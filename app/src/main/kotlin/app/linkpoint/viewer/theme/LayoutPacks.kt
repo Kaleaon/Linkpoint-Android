@@ -91,15 +91,6 @@ enum class DensityProfile(val label: String, @param:StringRes val labelRes: Int)
 }
 
 /**
- * Motion curve profile from linkpoint-design `android-canonical-tokens.schema.v4.json`.
- */
-enum class MotionProfile(val label: String, @param:StringRes val labelRes: Int) {
-    REDUCED("Reduced", labelRes = R.string.enum_motion_profile_reduced),
-    STANDARD("Standard", labelRes = R.string.enum_motion_profile_standard),
-    EXPRESSIVE("Expressive", labelRes = R.string.enum_motion_profile_expressive),
-}
-
-/**
  * Explicit four-corner navigation indicator radius contract from linkpoint-design schema v4
  * (`navIndicatorRadiusDp`), preserving asymmetric indicators such as LCARS (`0, 999, 999, 0`).
  */
@@ -587,11 +578,11 @@ object LayoutPacks {
             controlRadius = 0.dp,
             borderWidth = 1.dp,
             shadow = DesktopShadowSpec(
-                enabled = true,
+                enabled = false,
                 offsetX = 0.dp,
-                offsetY = 6.dp,
-                blurRadius = 16.dp,
-                color = Color(0x26000000),
+                offsetY = 0.dp,
+                blurRadius = 0.dp,
+                color = Color(0x00000000),
             ),
         ),
         menuBar = DesktopMenuBarTokens(
@@ -601,11 +592,11 @@ object LayoutPacks {
             textTransform = DesktopTextTransform.NONE,
             dropdownRadius = 0.dp,
             dropdownShadow = DesktopShadowSpec(
-                enabled = true,
+                enabled = false,
                 offsetX = 0.dp,
-                offsetY = 8.dp,
-                blurRadius = 20.dp,
-                color = Color(0x26000000),
+                offsetY = 0.dp,
+                blurRadius = 0.dp,
+                color = Color(0x00000000),
             ),
         ),
         taskbar = DesktopTaskbarTokens(
@@ -618,11 +609,11 @@ object LayoutPacks {
             panelRadius = 0.dp,
             buttonRadius = 0.dp,
             shadow = DesktopShadowSpec(
-                enabled = true,
+                enabled = false,
                 offsetX = 0.dp,
-                offsetY = 4.dp,
-                blurRadius = 12.dp,
-                color = Color(0x1F000000),
+                offsetY = 0.dp,
+                blurRadius = 0.dp,
+                color = Color(0x00000000),
             ),
         ),
         sweep = DesktopSweepTokens(
@@ -858,7 +849,7 @@ object LayoutPacks {
                 color = Color(0x33003C78),
             ),
         ),
-        sweep = DesktopAdaptation.DEFAULT.sweep,
+        sweep = DesktopAdaptation.DEFAULT.sweep.copy(showElbowBar = false),
     )
 
     val FRUTIGER_AERO: LayoutPack = CanonicalLayoutPacks.FRUTIGER_AERO.copy(
@@ -1028,7 +1019,7 @@ object LayoutPacks {
                 color = Color(0x26000000),
             ),
         ),
-        sweep = DesktopAdaptation.DEFAULT.sweep,
+        sweep = DesktopAdaptation.DEFAULT.sweep.copy(showElbowBar = false),
     )
 
     val LIQUID_GLASS: LayoutPack = CanonicalLayoutPacks.LIQUID_GLASS.copy(
@@ -1195,6 +1186,27 @@ object LayoutPacks {
             layoutKey = PIP_BOY.key,
             paletteKey = "pipboy_amber",
             labelRes = R.string.settings_theme_combo_mojave_amber_label,
+        ),
+        FeaturedDesignCombo(
+            id = "pipboy_vault_blue",
+            label = "Vault Blue",
+            layoutKey = PIP_BOY.key,
+            paletteKey = "pipboy_blue",
+            labelRes = R.string.settings_theme_combo_pipboy_vault_blue_label,
+        ),
+        FeaturedDesignCombo(
+            id = "pipboy_monochrome",
+            label = "Monochrome",
+            layoutKey = PIP_BOY.key,
+            paletteKey = "pipboy_white",
+            labelRes = R.string.settings_theme_combo_pipboy_monochrome_label,
+        ),
+        FeaturedDesignCombo(
+            id = "pipboy_field_manual",
+            label = "Field Manual",
+            layoutKey = PIP_BOY.key,
+            paletteKey = "pipboy_manual",
+            labelRes = R.string.settings_theme_combo_pipboy_field_manual_label,
         ),
         FeaturedDesignCombo(
             id = "metro_zune_hd",

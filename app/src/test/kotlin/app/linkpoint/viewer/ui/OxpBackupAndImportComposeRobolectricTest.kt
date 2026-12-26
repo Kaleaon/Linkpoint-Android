@@ -51,8 +51,11 @@ import app.linkpoint.core.model.UploadedAssetResult
 import app.linkpoint.core.net.GridPlatform
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Received
+import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FlexibleParams
 import app.linkpoint.core.scene.GltfMaterial
+import app.linkpoint.core.scene.LegacyAlphaMode
+import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.LightImageParams
 import app.linkpoint.core.scene.LightParams
 import app.linkpoint.core.scene.ObjectPhysicsData
@@ -77,6 +80,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -91,6 +95,7 @@ import java.io.File
 import java.io.IOException
 import java.io.OutputStream
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
 class OxpBackupAndImportComposeRobolectricTest {
@@ -598,6 +603,255 @@ class OxpBackupAndImportComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("oxp_import_rez_button").assertIsNotEnabled()
     }
 
+    private fun measureOxpImportQuotePeakConcurrency(tierDefaults: DeviceTierDefaults): Int {
+        val selfId = UUID.randomUUID()
+        val assetIds = List(6) { UUID.randomUUID() }
+        val archive = OxpArchive(
+            name = "Concurrency_Import_${tierDefaults.tier}",
+            linkset = listOf(
+                OxpPrim(
+                    linkNumber = 1,
+                    isRoot = true,
+                    name = "Root",
+                    position = Vec3(0f, 0f, 0f),
+                    scale = Vec3(1f, 1f, 1f),
+                    permissions = OxpPermissionsMetadata(creatorId = selfId, ownerId = selfId),
+                ),
+            ),
+            assets = assetIds.associateWith { id ->
+                OxpBundledAsset(
+                    assetId = id,
+                    assetType = OxpArchiveCodec.ASSET_TYPE_TEXTURE,
+                    bytes = byteArrayOf(1, 2, 3, 4),
+                )
+            },
+        )
+        val inFlight = AtomicInteger(0)
+        val maxObserved = AtomicInteger(0)
+        val completed = AtomicInteger(0)
+        val fakeSession = FakeUiImportSession(
+            selfId = selfId,
+            pricePerAsset = 10,
+            onQuoteRequest = {
+                val current = inFlight.incrementAndGet()
+                val _ = maxObserved.accumulateAndGet(current, ::maxOf)
+                try {
+                    delay(40L)
+                    10
+                } finally {
+                    val _ = inFlight.decrementAndGet()
+                    val _ = completed.incrementAndGet()
+                }
+            },
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                OxpImportWizardDialog(
+                    importSession = fakeSession,
+                    rlvaAllowsRez = true,
+                    onDismiss = {},
+                    initialArchive = archive,
+                    initialFileName = "Concurrency.oxp",
+                    deviceTierDefaults = tierDefaults,
+                )
+            }
+        }
+
+        composeRule.waitUntil(timeoutMillis = 5_000L) { completed.get() == assetIds.size }
+        composeRule.waitForIdle()
+        return maxObserved.get()
+    }
+
+    @Test
+    fun oxpImportQuoteCapsAssetBatchConcurrencyAtTwoOnConstrainedTier() {
+        assertEquals(2, measureOxpImportQuotePeakConcurrency(DeviceTierDefaults.CONSTRAINED))
+    }
+
+    @Test
+    fun oxpImportQuoteUsesFourParallelAssetBatchRequestsOnStandardTier() {
+        assertEquals(4, measureOxpImportQuotePeakConcurrency(DeviceTierDefaults.STANDARD))
+    }
+
+    private fun measureOxpExportPeakConcurrencies(tierDefaults: DeviceTierDefaults): Pair<Int, Int> {
+        val selfId = UUID.randomUUID()
+        val scene = SceneStore()
+        val rootLocalId = 200L
+        val rootFullId = UUID.randomUUID()
+        val primIds = (0 until 6).map { index ->
+            val localId = rootLocalId + index
+            val fullId = if (index == 0) rootFullId else UUID.randomUUID()
+            scene.process(
+                Received(
+                    Msg.ObjectUpdate,
+                    ObjectPackets.full(
+                        ObjectSpec(
+                            localId = localId,
+                            fullId = fullId,
+                            parent = if (index == 0) 0L else rootLocalId,
+                            position = Vec3(128f + index, 128f, 25f),
+                            scale = Vec3(1f, 1f, 1f),
+                        ),
+                    ),
+                ),
+            )
+            localId to fullId
+        }
+
+        val properties = primIds.associate { (localId, fullId) ->
+            fullId to ObjectInspectInfo(
+                objectId = fullId,
+                name = "Prim_$localId",
+                creatorId = selfId,
+                ownerId = selfId,
+                baseMask = ObjectPermissionsLogic.PERM_FULL_MOD_COPY_TRANS,
+                ownerMask = ObjectPermissionsLogic.PERM_FULL_MOD_COPY_TRANS,
+            )
+        }
+        val folderId = UUID.randomUUID()
+        val scriptItemsByPrim = primIds.associate { (localId, fullId) ->
+            val itemId = UUID.randomUUID()
+            val assetId = UUID.randomUUID()
+            fullId to listOf(
+                TaskInventoryItem(
+                    itemId = itemId,
+                    parentId = fullId,
+                    name = "Script_$localId.lsl",
+                    description = "",
+                    assetType = OxpArchiveCodec.ASSET_TYPE_LSL_TEXT,
+                    invType = OxpArchiveCodec.ASSET_TYPE_LSL_TEXT,
+                    ownerId = selfId,
+                    baseMask = ObjectPermissionsLogic.PERM_FULL_MOD_COPY_TRANS,
+                    ownerMask = ObjectPermissionsLogic.PERM_FULL_MOD_COPY_TRANS,
+                    assetId = assetId,
+                ),
+            )
+        }
+        val inventoryState = InventoryState(
+            items = mapOf(
+                folderId to scriptItemsByPrim.values.flatten().map { item ->
+                    InventoryItem(
+                        id = UUID.randomUUID(),
+                        parentId = folderId,
+                        name = item.name,
+                        assetType = item.assetType,
+                        invType = item.invType,
+                        description = item.description,
+                        assetId = item.assetId ?: item.itemId,
+                        creatorId = selfId,
+                        ownerId = selfId,
+                        ownerMask = ObjectPermissionsLogic.PERM_FULL_MOD_COPY_TRANS,
+                    )
+                },
+            ),
+        )
+        val taskAssetBytes = scriptItemsByPrim.values.flatten().associate { item ->
+            item.itemId to "default { state_entry() {} }".toByteArray()
+        }
+
+        val metadataInFlight = AtomicInteger(0)
+        val maxMetadataObserved = AtomicInteger(0)
+        val assetInFlight = AtomicInteger(0)
+        val maxAssetObserved = AtomicInteger(0)
+        val fullIdByLocalId = primIds.toMap()
+        val pendingTaskInventoryLocalIds = java.util.concurrent.ConcurrentLinkedQueue<Long>()
+
+        lateinit var fakeSession: FakeUiExportSession
+        fakeSession = FakeUiExportSession(
+            selfId = selfId,
+            scene = scene,
+            properties = properties,
+            taskInventories = emptyMap(),
+            taskInventoryStatesOverride = emptyMap(),
+            inventoryState = inventoryState,
+            taskAssetBytes = taskAssetBytes,
+            onRequestTaskInventory = { localId ->
+                val current = metadataInFlight.incrementAndGet()
+                val _ = maxMetadataObserved.accumulateAndGet(current, ::maxOf)
+                val _ = pendingTaskInventoryLocalIds.add(localId)
+            },
+            onFetchTaskAssetBytes = {
+                val current = assetInFlight.incrementAndGet()
+                val _ = maxAssetObserved.accumulateAndGet(current, ::maxOf)
+                try {
+                    delay(60L)
+                } finally {
+                    val _ = assetInFlight.decrementAndGet()
+                }
+            },
+        )
+
+        val sink = ByteArrayOutputStream()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ObjectBackupExportDialog(
+                    exportSession = fakeSession,
+                    targetLocalId = rootLocalId,
+                    fallbackName = "Linkset",
+                    onDismiss = {},
+                    deviceTierDefaults = tierDefaults,
+                    exportSinkOverride = { sink },
+                )
+            }
+        }
+
+        // Drain bounded task-inventory metadata batches deterministically without racing metadataTimeoutMs.
+        var completedMetadata = 0
+        var ticks = 0
+        while (completedMetadata < primIds.size && ticks < 50) {
+            composeRule.mainClock.advanceTimeBy(10L)
+            composeRule.waitForIdle()
+            val batch = mutableListOf<Long>()
+            while (true) {
+                val next = pendingTaskInventoryLocalIds.poll() ?: break
+                batch += next
+            }
+            if (batch.isNotEmpty()) {
+                val nextInventories = fakeSession.taskInventories.value.toMutableMap()
+                val nextStates = fakeSession.taskInventoryStates.value.toMutableMap()
+                for (localId in batch) {
+                    val fullId = fullIdByLocalId.getValue(localId)
+                    val items = scriptItemsByPrim[fullId].orEmpty()
+                    nextInventories[fullId] = items
+                    nextStates[fullId] = TaskInventoryLoadState.Loaded(items)
+                    val _ = metadataInFlight.decrementAndGet()
+                    completedMetadata++
+                }
+                fakeSession.taskInventories.value = nextInventories
+                fakeSession.taskInventoryStates.value = nextStates
+            }
+            ticks++
+        }
+        assertEquals(primIds.size, completedMetadata)
+        composeRule.mainClock.autoAdvance = true
+
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            runCatching {
+                composeRule.onNodeWithTag("oxp_backup_export_button").assertIsEnabled()
+                true
+            }.getOrDefault(false)
+        }
+        val _ = composeRule.onNodeWithTag("oxp_backup_export_button").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            runCatching {
+                composeRule.onNodeWithTag("oxp_backup_outcome_banner").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        return maxMetadataObserved.get() to maxAssetObserved.get()
+    }
+
+    @Test
+    fun objectBackupExportCapsMetadataAndAssetBatchConcurrencyAtTwoOnConstrainedTier() {
+        assertEquals(2 to 2, measureOxpExportPeakConcurrencies(DeviceTierDefaults.CONSTRAINED))
+    }
+
+    @Test
+    fun objectBackupExportUsesFourParallelMetadataAndAssetBatchesOnStandardTier() {
+        assertEquals(4 to 4, measureOxpExportPeakConcurrencies(DeviceTierDefaults.STANDARD))
+    }
+
     @Test
     fun importFilePickerRejectsOversizedOxpOnConstrainedTierWithoutOpeningStream() {
         val authority = "app.linkpoint.test.oxp.oversized"
@@ -1044,6 +1298,88 @@ class OxpBackupAndImportComposeRobolectricTest {
         )
     }
 
+    @Test
+    fun importWizardDisplaysOutcomeWarningsWhenRenderMaterialsUnavailable() {
+        val selfId = UUID.randomUUID()
+        val normTexId = UUID.randomUUID()
+        val legacyMatId = UUID.randomUUID()
+        val archive = OxpArchive(
+            name = "Legacy_Warning_Build",
+            linkset = listOf(
+                OxpPrim(
+                    linkNumber = 1,
+                    isRoot = true,
+                    name = "Root Prim",
+                    position = Vec3(0f, 0f, 0f),
+                    scale = Vec3(1f, 1f, 1f),
+                    textures = TextureEntry(
+                        default = FaceAppearance(
+                            textureId = FaceAppearance.BLANK_ID,
+                            color = floatArrayOf(1f, 1f, 1f, 1f),
+                            repeatU = 1f,
+                            repeatV = 1f,
+                            glow = 0f,
+                            materialId = legacyMatId,
+                        ),
+                        faces = emptyMap(),
+                    ),
+                    permissions = OxpPermissionsMetadata(creatorId = selfId, ownerId = selfId),
+                ),
+            ),
+            assets = mapOf(
+                normTexId to OxpBundledAsset(
+                    assetId = normTexId,
+                    assetType = OxpArchiveCodec.ASSET_TYPE_TEXTURE,
+                    name = "NormalMap",
+                    extension = "j2c",
+                    bytes = byteArrayOf(1, 2, 3),
+                ),
+            ),
+            legacyMaterials = mapOf(
+                legacyMatId to LegacyMaterial(
+                    diffuseAlphaMode = LegacyAlphaMode.MASK,
+                    alphaMaskCutoff = 128,
+                    normMap = normTexId,
+                ),
+            ),
+        )
+        val fakeSession = FakeUiImportSession(
+            selfId = selfId,
+            pricePerAsset = 10,
+            supportsLegacyMaterials = false,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                OxpImportWizardDialog(
+                    importSession = fakeSession,
+                    rlvaAllowsRez = true,
+                    onDismiss = {},
+                    initialArchive = archive,
+                    initialFileName = "Legacy_Warning_Build.oxp",
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("oxp_import_rez_button")
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .performClick()
+
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            runCatching {
+                composeRule.onNodeWithTag("oxp_import_outcome_warnings").assertExists()
+                true
+            }.getOrDefault(false)
+        }
+        val _ = composeRule.onNodeWithTag("oxp_import_outcome_warnings")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("RenderMaterials", substring = true)
+        assertEquals(0, fakeSession.uploadCallCount)
+    }
+
     class FakeOxpSafProvider : ContentProvider() {
         var queryBehavior: () -> Cursor? = { null }
         var openFileBehavior: (Uri, String) -> ParcelFileDescriptor? = { _, _ -> null }
@@ -1109,6 +1445,8 @@ class OxpBackupAndImportComposeRobolectricTest {
         taskInventoryStatesOverride: Map<UUID, TaskInventoryLoadState>? = null,
         inventoryState: InventoryState = InventoryState(),
         private val taskAssetBytes: Map<UUID, ByteArray> = emptyMap(),
+        private val onRequestTaskInventory: ((localId: Long) -> Unit)? = null,
+        private val onFetchTaskAssetBytes: (suspend (itemId: UUID) -> Unit)? = null,
     ) : OxpExportSession {
         override val state = MutableStateFlow(ConnectionState.CONNECTED)
         override val gridPlatform = GridPlatform.SECOND_LIFE
@@ -1122,7 +1460,9 @@ class OxpBackupAndImportComposeRobolectricTest {
         override val inventory = MutableStateFlow(inventoryState)
 
         override fun requestObjectProperties(localId: Long, fullId: UUID?, force: Boolean) = Unit
-        override fun requestTaskInventory(localId: Long) = Unit
+        override fun requestTaskInventory(localId: Long) {
+            onRequestTaskInventory?.invoke(localId)
+        }
         override suspend fun fetchRawTextureBytes(textureId: UUID): ByteArray? = null
         override suspend fun fetchRawAssetBytes(assetId: UUID, assetType: Int): ByteArray? = null
         override suspend fun fetchTaskAssetBytes(
@@ -1131,13 +1471,18 @@ class OxpBackupAndImportComposeRobolectricTest {
             assetType: Int,
             ownerId: UUID?,
             assetId: UUID?,
-        ): ByteArray? = taskAssetBytes[itemId]
+        ): ByteArray? {
+            onFetchTaskAssetBytes?.invoke(itemId)
+            return taskAssetBytes[itemId]
+        }
     }
 
     private class FakeUiImportSession(
         override val selfId: UUID,
         private val pricePerAsset: Int,
         private val onQuoteRequest: (suspend (callIndex: Int) -> Int)? = null,
+        override val supportsLegacyMaterials: Boolean = true,
+        private val commitLegacyMaterialsResult: Boolean = true,
     ) : OxpImportSession {
         override val state = MutableStateFlow(ConnectionState.CONNECTED)
         override val parcel = MutableStateFlow<ParcelInfo?>(
@@ -1252,6 +1597,11 @@ class OxpBackupAndImportComposeRobolectricTest {
         override fun updateObjectFlexible(localId: Long, params: FlexibleParams?) = Unit
         override fun updateObjectPhysics(localId: Long, physics: ObjectPhysicsData) = Unit
         override fun updateObjectTextureEntry(localId: Long, textureEntry: TextureEntry) = Unit
+        override suspend fun commitLegacyFaceMaterials(
+            localId: Long,
+            faceIndices: Collection<Int>,
+            material: LegacyMaterial?,
+        ): Boolean = commitLegacyMaterialsResult
         override fun queueFaceMaterialApply(objectId: UUID, side: Int, assetId: UUID): Boolean = true
         override suspend fun flushMaterialUpdates(): Boolean = true
         override fun copyInventoryToTask(localId: Long, item: InventoryItem) = Unit

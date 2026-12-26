@@ -721,9 +721,11 @@
     <string name="settings_cache_shared_offline_outbox_label">オフライン送信キュー</string>
     <string name="settings_cache_shared_offline_studio_project_label">オフラインスタジオプロジェクト</string>
     <string name="settings_cache_shared_outfit_lookbook_label">アウトフィットルックブックサムネイル</string>
+    <string name="settings_cache_shared_performance_deck_label">パフォーマンスデッキ</string>
     <string name="settings_cache_shared_rent_leases_label">レンタル契約</string>
     <string name="settings_cache_shared_snapshot_journal_index_label">旅行ジャーナル索引</string>
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">旅行ジャーナルのサムネイル</string>
+    <string name="settings_cache_shared_spatial_pins_label">空間ピン</string>
     <string name="settings_cache_shared_storage_subtitle">すべてのグリッドで %1$s を共有</string>
     <string name="settings_cache_shared_storage_title">共有アプリストレージ</string>
     <string name="settings_cache_shared_studio_build_sync_label">ビルドスタジオ同期マニフェスト</string>
@@ -1327,6 +1329,10 @@
     <string name="settings_graphics_atmospheric_sky">大気 / 動的スカイライティング</string>
     <string name="settings_graphics_atmospheric_sky_summary_active">空、反射、IBLライティングがリージョンのEEP日中サイクルに連動します</string>
     <string name="settings_graphics_atmospheric_sky_summary_off">オフ — 単色の空と従来の環境光</string>
+    <string name="settings_graphics_avatar_physics_label">アバター物理</string>
+    <string name="settings_graphics_avatar_physics_summary">アバター物理ウェアラブル（胸・腹部・臀部）のリアルタイムな揺れをシミュレートします。</string>
+    <string name="settings_graphics_avatar_physics_summary_off">無効 (0%) — 静的なコリジョンボリューム。</string>
+    <string name="settings_graphics_avatar_physics_summary_scaled">有効 — 省電力または温度制限時に自動的にスケールダウンされます。</string>
     <string name="settings_graphics_avatar_silhouette_fresnel_summary">読み込み完了時に足元から滑らかに現れる発光3Dリム輪郭</string>
     <string name="settings_graphics_avatar_silhouette_fresnel_title">フレネル表示</string>
     <string name="settings_graphics_avatar_silhouette_off_summary">アバターのパーツや装着物を読み込み次第そのまま表示します</string>
@@ -1499,6 +1505,16 @@
     <string name="settings_graphics_status_preset">プリセット: %1$s</string>
     <string name="settings_graphics_subtitle_custom">カスタム (~%1$s)</string>
     <string name="settings_graphics_subtitle_eco">%1$s · 30 FPS 省電力</string>
+    <string name="settings_graphics_telemetry_verbosity_advanced_summary">描画距離、オブジェクト数、VRAM、Ping（ms）などの生カウンター。</string>
+    <string name="settings_graphics_telemetry_verbosity_advanced_title">詳細（技術向け）</string>
+    <string name="settings_graphics_telemetry_verbosity_preview_advanced">描画 %1$dm · 1,420 オブジェクト · 412 MB VRAM · 48 ms</string>
+    <string name="settings_graphics_telemetry_verbosity_preview_label">ワールド表示プレビュー</string>
+    <string name="settings_graphics_telemetry_verbosity_preview_region">ヘリオトロープ（中央）</string>
+    <string name="settings_graphics_telemetry_verbosity_preview_simple">表示距離 %1$d m · 快適（34 フレーム/秒）</string>
+    <string name="settings_graphics_telemetry_verbosity_simple_summary">「表示距離」「フレームレート」「快適」などの平易なラベル。</string>
+    <string name="settings_graphics_telemetry_verbosity_simple_title">シンプル（分かりやすい）</string>
+    <string name="settings_graphics_telemetry_verbosity_summary">ワールドオーバーレイに分かりやすい表示を使うか、プロトコル生データを使うか選択します。</string>
+    <string name="settings_graphics_telemetry_verbosity_title">テレメトリの表示詳細</string>
     <string name="settings_graphics_tier_budget">エントリー</string>
     <string name="settings_graphics_tier_high_end">ハイエンド</string>
     <string name="settings_graphics_tier_low_ram">低RAM</string>
@@ -1631,6 +1647,17 @@
     <string name="settings_lovense_enable_title">Lovense標準APIを有効にする</string>
     <string name="settings_lovense_endpoint_host_invalid">ホストは 127.0.0.1、localhost、またはプライベート LAN IP / .lovense.club ホストである必要があります。</string>
     <string name="settings_lovense_endpoint_saved">エンドポイントを保存しました: %1$s</string>
+    <string name="settings_lovense_error_api_code">Lovense APIエラー (%1$d)。</string>
+    <string name="settings_lovense_error_api_code_detail">Lovense APIエラー (%1$d): %2$s</string>
+    <string name="settings_lovense_error_command_failed">Lovenseコマンドに失敗しました。</string>
+    <string name="settings_lovense_error_command_failed_detail">Lovenseコマンドに失敗しました: %1$s</string>
+    <string name="settings_lovense_error_companion_unreachable">Lovenseコンパニオンアプリに接続できません。</string>
+    <string name="settings_lovense_error_companion_unreachable_detail">Lovenseコンパニオンアプリに接続できません: %1$s</string>
+    <string name="settings_lovense_error_disabled">Lovense連携は無効です。</string>
+    <string name="settings_lovense_error_http_status">Lovenseコンパニオンアプリが HTTP %1$d を返しました。</string>
+    <string name="settings_lovense_error_status">エラー: %1$s</string>
+    <string name="settings_lovense_error_test_pulse_failed">テストパルスに失敗しました。</string>
+    <string name="settings_lovense_error_test_pulse_failed_detail">テストパルスに失敗しました: %1$s</string>
     <plurals name="settings_lovense_found_toys">
         <item quantity="other">%1$d 個のトイが見つかりました: %2$s</item>
     </plurals>
@@ -1687,6 +1714,8 @@
     <string name="settings_lsl_preproc_lazy_lists_summary">list[index] の読み取りと代入を標準LSLリスト呼び出しに変換します。</string>
     <string name="settings_lsl_preproc_lazy_lists_title">遅延リスト</string>
     <string name="settings_lsl_preproc_local_folder_not_set">未設定（インベントリのみから解決）</string>
+    <string name="settings_lsl_preproc_local_folder_permission_revoked">このフォルダへのアクセス権が取り消されました。フォルダを再選択するかクリアしてください。</string>
+    <string name="settings_lsl_preproc_local_folder_persist_failed">選択したフォルダへのアクセス権を保持できませんでした。以前のフォルダ設定を維持します。</string>
     <string name="settings_lsl_preproc_local_folder_title">ローカル #include フォルダ</string>
     <string name="settings_lsl_preproc_optimizer_summary">アップロード前に未使用のグローバル変数とユーザー関数を除去します。</string>
     <string name="settings_lsl_preproc_optimizer_title">デッドコード最適化</string>
@@ -1700,6 +1729,13 @@
     <string name="settings_maturity_desc_adult">一般、モデレート、アダルトのリージョンと検索結果。</string>
     <string name="settings_maturity_desc_general">一般レーティングのリージョン、区画、検索結果のみ。</string>
     <string name="settings_maturity_desc_moderate">一般およびモデレートのリージョン、イベント、検索結果。</string>
+    <string name="settings_maturity_error_disconnected">アカウントのレーティングを変更する前にグリッドへ接続してください。</string>
+    <string name="settings_maturity_error_exceeds_eligibility">要求されたレーティング (%1$s) はアカウントの利用資格 (%2$s) を超えています。</string>
+    <string name="settings_maturity_error_http_rejected">レーティング更新が拒否されました (HTTP %1$d)。</string>
+    <string name="settings_maturity_error_missing_grid_limit">このグリッドはアカウントのレーティング上限を通知していません。</string>
+    <string name="settings_maturity_error_unsupported_capabilities">このグリッドはレーティング設定の更新機能を提供していません。</string>
+    <string name="settings_maturity_error_update_failed">アカウントのレーティング更新に失敗しました。</string>
+    <string name="settings_maturity_error_update_failed_detail">アカウントのレーティング更新に失敗しました: %1$s</string>
     <string name="settings_maturity_ineligible">このアカウントでは利用できません（上限: %1$s）。</string>
     <string name="settings_maturity_notice_disconnected">サーバー同期されたアカウントのレーティングを表示・変更するにはグリッドに接続してください。</string>
     <string name="settings_maturity_notice_unsupported">このグリッドはレーティング設定の変更に対応していません。</string>
@@ -1901,6 +1937,21 @@
     <string name="settings_outfits_appearance_no_inventory_textures">在庫がまだ積み込まれるテクスチャはありません。 テクスチャフォルダを開き、下にあるテクスチャUUIDを貼り付けます。</string>
     <string name="settings_outfits_appearance_no_modify_hint">変更不可アイテム — 「コピーとして保存」を使用してください</string>
     <string name="settings_outfits_appearance_outfits">アウトフィット</string>
+    <string name="settings_outfits_appearance_physics_cat_belly_bounce">腹部の揺れ</string>
+    <string name="settings_outfits_appearance_physics_cat_breast_bounce">胸の上下の揺れ</string>
+    <string name="settings_outfits_appearance_physics_cat_breast_cleavage_sway">胸の寄せと左右の揺れ</string>
+    <string name="settings_outfits_appearance_physics_cat_butt_bounce_sway">臀部の上下・左右の揺れ</string>
+    <string name="settings_outfits_appearance_physics_collapse_cd">%1$s を折りたたむ</string>
+    <string name="settings_outfits_appearance_physics_expand_cd">%1$s を展開</string>
+    <string name="settings_outfits_appearance_physics_reset_status">物理スライダーをデフォルトにリセットしました</string>
+    <string name="settings_outfits_appearance_physics_reset_undo">物理スライダーをデフォルトにリセットしました</string>
+    <string name="settings_outfits_appearance_physics_search_empty">「%1$s」に一致する物理スライダーはありません。</string>
+    <plurals name="settings_outfits_appearance_physics_search_placeholder">
+        <item quantity="other">%1$d 件の物理スライダーを検索…</item>
+    </plurals>
+    <plurals name="settings_outfits_appearance_physics_slider_count">
+        <item quantity="other">%1$d スライダー</item>
+    </plurals>
     <string name="settings_outfits_appearance_pick">ピックアップ</string>
     <string name="settings_outfits_appearance_pick_texture_title">%1$sを選ぶ</string>
     <string name="settings_outfits_appearance_readonly_title">%1$s (変更なし)</string>
@@ -2371,6 +2422,9 @@
     <string name="settings_theme_combo_metro_zune_hd_label">Zune メトロ</string>
     <string name="settings_theme_combo_mojave_amber_label">モハビアンバー</string>
     <string name="settings_theme_combo_pipboy_3000_label">Pip-Boy 3000</string>
+    <string name="settings_theme_combo_pipboy_field_manual_label">フィールドマニュアル</string>
+    <string name="settings_theme_combo_pipboy_monochrome_label">モノクロ</string>
+    <string name="settings_theme_combo_pipboy_vault_blue_label">ボルトブルー</string>
     <string name="settings_theme_combo_psp_xmb_wave_label">PSP XMB</string>
     <string name="settings_theme_combo_skeuomorph_cassette_label">スキューモーフィズム</string>
     <string name="settings_theme_combo_stargate_atlantis_label">アトランティス</string>
@@ -2738,4 +2792,8 @@
     <string name="theme_studio_unsaved_message">閉じる前にカスタムテーマの変更を保存するか、破棄して最後に保存したテーマを復元します。</string>
     <string name="theme_studio_unsaved_save">保存</string>
     <string name="theme_studio_unsaved_title">未保存のテーマ変更</string>
+    <string name="theme_studio_void_override_badge">上書き: %1$s</string>
+    <string name="theme_studio_void_override_banner_dark">%1$sはOLED Voidサーフェスを適用します。保存されたサーフェス色は他のレイアウト用に保持されます。</string>
+    <string name="theme_studio_void_override_banner_light">%1$sはOLED Voidサーフェスとライトパレット用のテキスト上書きを適用します。保存された色は他のレイアウト用に保持されます。</string>
+    <string name="theme_studio_void_override_layout_fallback">このレイアウト</string>
 </resources>

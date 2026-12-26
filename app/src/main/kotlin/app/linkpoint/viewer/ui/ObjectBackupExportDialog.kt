@@ -48,6 +48,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -111,7 +112,15 @@ internal fun ObjectBackupExportDialog(
     val resolvedTierDefaults = deviceTierDefaults ?: remember(context) {
         LocalGridRuntime.resolveDeviceTierDefaults(context)
     }
-    val coordinator = remember(exportSession) { OxpExportCoordinator(exportSession) }
+    val assetBatchConcurrency = resolvedTierDefaults.assetBatchConcurrency
+    val metadataBatchConcurrency = resolvedTierDefaults.metadataBatchConcurrency
+    val coordinator = remember(exportSession, assetBatchConcurrency, metadataBatchConcurrency) {
+        OxpExportCoordinator(
+            session = exportSession,
+            assetBatchConcurrency = assetBatchConcurrency,
+            metadataBatchConcurrency = metadataBatchConcurrency,
+        )
+    }
 
     var includeContents by remember { mutableStateOf(true) }
     var isAuditing by remember { mutableStateOf(true) }
@@ -267,6 +276,7 @@ internal fun ObjectBackupExportDialog(
         canDismiss = !isExporting,
         showCloseButton = !isExporting,
         closeTestTag = "oxp_backup_close_icon",
+        archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
         modifier = Modifier.testTag("oxp_backup_export_dialog"),
         dismissButton = {
             if (isExporting) {

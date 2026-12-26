@@ -43,6 +43,7 @@ import app.linkpoint.core.scene.PoseBoneGroup
 import app.linkpoint.core.scene.StudioBackdropMode
 import app.linkpoint.core.scene.StudioLightPlacement
 import app.linkpoint.core.scene.ToneMapperCurve
+import app.linkpoint.core.scene.VideoPolicyBlockReason
 import app.linkpoint.core.tools.AoSlot
 import app.linkpoint.core.tools.LinkService
 import app.linkpoint.core.tools.PresenceStatus
@@ -59,6 +60,7 @@ import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.isExplicitSlimExport
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.locale.AppLanguages
+import app.linkpoint.viewer.resolveLocaleCatalogFile
 import app.linkpoint.viewer.theme.CanonicalLayoutPacks
 import app.linkpoint.viewer.theme.CanonicalPalettes
 import app.linkpoint.viewer.theme.CornerProfile
@@ -137,18 +139,13 @@ class UiLocalizationCoverageTest {
             File("app/$relativePath"),
             File("../world/$relativePath"),
             File("world/$relativePath"),
+            File("../viewer-host/$relativePath"),
+            File("viewer-host/$relativePath"),
         )
         return candidates.firstOrNull { it.exists() } ?: File("app/$relativePath")
     }
 
     private fun readUtf8(file: File): String = Files.readString(file.toPath())
-
-    private fun resolveLocaleCatalogFile(resDir: File, localeDirName: String, catalogFileName: String): File {
-        val candidate = File(File(resDir, localeDirName), catalogFileName)
-        if (candidate.isFile || !isExplicitSlimExport(resDir)) return candidate
-        val merged = File(File(resDir, localeDirName), "strings.xml")
-        return if (merged.isFile) merged else candidate
-    }
 
     private val exemptExactTokens = setOf(
         "L$", "L$%s", "FPS", "HUD", "GLES", "PBR", "UUID", "SLURL", "MCP", "AO", "RLVa",
@@ -439,6 +436,64 @@ class UiLocalizationCoverageTest {
         return results
     }
 
+    private val rawMappedEnumLabelRegex =
+        Regex("""\b(?:preset|pending\.category|category|wearableType|type)\.label\b""")
+    private val uiFallbackIfBlankRegex =
+        Regex("""\.ifBlank\s*\{\s*"((?:[^"\\]|\\.)+)"\s*\}""")
+    private val uiFallbackElvisRegex =
+        Regex("""\?:\s*"((?:[^"\\]|\\.)+)"""")
+    private val auditedEnglishFallbackNouns = setOf(
+        "Resident",
+        "Teleport offer",
+        "Unknown",
+        "Object",
+        "Folder",
+        "My Inventory",
+        "Conference",
+        "Group",
+        "Favorite Landmark",
+        "Outfit",
+        "Unpacked Item",
+        "Unpacked Object",
+        "Item",
+    )
+
+    internal fun findRawMappedEnumLabelFormatArgs(src: String): List<String> {
+        val results = mutableListOf<String>()
+        val monitoredFormatCalls = listOf(
+            "stringResource",
+            "getString",
+            "LocalizedStringSpec",
+            "formatApprovalRequest",
+            "mcpHudFormat",
+        )
+        for (callName in monitoredFormatCalls) {
+            for (argList in extractCallArgs(src, callName)) {
+                for (match in generateSequence(rawMappedEnumLabelRegex.find(argList)) { it.next() }) {
+                    results += "$callName(${match.value})"
+                }
+            }
+        }
+        return results
+    }
+
+    internal fun findHardcodedUiFallbackLiterals(src: String): List<String> {
+        val results = mutableListOf<String>()
+        for (match in generateSequence(uiFallbackIfBlankRegex.find(src)) { it.next() }) {
+            val lit = match.groupValues[1]
+            if (lit in auditedEnglishFallbackNouns) {
+                results += "ifBlank { \"$lit\" }"
+            }
+        }
+        for (match in generateSequence(uiFallbackElvisRegex.find(src)) { it.next() }) {
+            val lit = match.groupValues[1]
+            if (lit in auditedEnglishFallbackNouns) {
+                results += "?: \"$lit\""
+            }
+        }
+        return results
+    }
+
     internal fun findNonExemptLocalVariableTextLiterals(src: String): List<String> {
         val results = mutableListOf<String>()
         for ((callOffset, argList) in extractCallArgsWithOffsets(src, "Text")) {
@@ -544,15 +599,20 @@ class UiLocalizationCoverageTest {
         var conditionalHardcodedCount = 0
         var localVarHardcodedCount = 0
         var uploadFlowLocalVarCount = 0
+        var rawMappedEnumLabelCount = 0
+        var hardcodedUiFallbackCount = 0
         val offenders = mutableListOf<String>()
         val conditionalOffenders = mutableListOf<String>()
         val localVarOffenders = mutableListOf<String>()
         val uploadFlowLocalVarOffenders = mutableListOf<String>()
+        val rawMappedEnumLabelOffenders = mutableListOf<String>()
+        val hardcodedUiFallbackOffenders = mutableListOf<String>()
         val uploadFlowFiles = setOf(
             "AssetUploadPreviewCards.kt",
             "AssetUploadBulkQueue.kt",
             "MeshUploadDialog.kt",
         )
+        val uiDirPath = File(viewerDir, "ui").path
 
         for (file in ktFiles) {
             val src = file.readText()
@@ -579,18 +639,43 @@ class UiLocalizationCoverageTest {
                     uploadFlowLocalVarOffenders += "${file.name}: $raw"
                 }
             }
+            for (raw in findRawMappedEnumLabelFormatArgs(src)) {
+                rawMappedEnumLabelCount++
+                if (rawMappedEnumLabelOffenders.size < 15) {
+                    rawMappedEnumLabelOffenders += "${file.name}: $raw"
+                }
+            }
+            if (file.path.startsWith(uiDirPath)) {
+                for (raw in findHardcodedUiFallbackLiterals(src)) {
+                    hardcodedUiFallbackCount++
+                    if (hardcodedUiFallbackOffenders.size < 15) {
+                        hardcodedUiFallbackOffenders += "${file.name}: $raw"
+                    }
+                }
+            }
         }
 
         val total = localizedCount + hardcodedEnglishCount
         assertTrue("Expected localized string calls across viewer files", total > 0)
         val coverage = localizedCount.toDouble() / total.toDouble()
         val maxAllowed = 0
-        val maxLocalVarRatchet = 25
+        val maxLocalVarRatchet = 9
 
         assertTrue(
             "Upload-flow files must have zero hardcoded local-variable Text literals " +
                 "(found $uploadFlowLocalVarCount): $uploadFlowLocalVarOffenders",
             uploadFlowLocalVarCount == 0,
+        )
+        assertTrue(
+            "Mapped core enums (PrimPreset, McpToolCategory, WearableType) must use @StringRes labelRes() " +
+                "instead of raw .label in formatted UI strings (found $rawMappedEnumLabelCount): " +
+                "$rawMappedEnumLabelOffenders",
+            rawMappedEnumLabelCount == 0,
+        )
+        assertTrue(
+            "UI files must not hardcode English fallback nouns in ifBlank or ?: expressions " +
+                "(found $hardcodedUiFallbackCount): $hardcodedUiFallbackOffenders",
+            hardcodedUiFallbackCount == 0,
         )
 
         assertTrue(
@@ -605,6 +690,39 @@ class UiLocalizationCoverageTest {
                 conditionalHardcodedCount == 0 &&
                 localVarHardcodedCount <= maxLocalVarRatchet,
         )
+    }
+
+    @Test
+    fun indirectEnumLabelAndUiFallbackScannersDetectLeaksAndAllowLocalizedForms() {
+        val leakyEnumSrc = """
+            val a = resources.getString(R.string.world_build_studio_status_changed_shape, preset.label)
+            val b = stringResource(R.string.settings_mcp_hud_wants_to_run, pending.clientName, pending.toolTitle, pending.category.label)
+            val c = LocalizedStringSpec(R.string.core_notice_rlva_remove_wearable_restricted, listOf(wearableType.label))
+            val d = LocalizedStringSpec(R.string.core_notice_cannot_remove_required_body_part_named, listOf(type.label))
+        """.trimIndent()
+        val enumHits = findRawMappedEnumLabelFormatArgs(leakyEnumSrc)
+        assertEquals(4, enumHits.size)
+
+        val localizedEnumSrc = """
+            val a = resources.getString(R.string.world_build_studio_status_changed_shape, resources.getString(preset.labelRes()))
+            val b = stringResource(R.string.settings_mcp_hud_wants_to_run, pending.clientName, pending.toolTitle, stringResource(pending.category.labelRes()))
+            val c = LocalizedStringSpec(R.string.core_notice_rlva_remove_wearable_restricted, listOf(LocalizedStringSpec(wearableType.labelRes())))
+        """.trimIndent()
+        assertEquals(emptyList<String>(), findRawMappedEnumLabelFormatArgs(localizedEnumSrc))
+
+        val leakyFallbackSrc = """
+            val a = name.ifBlank { "Resident" }
+            val b = dest.name.ifBlank { "My Inventory" }
+            val c = label ?: "Folder"
+        """.trimIndent()
+        assertEquals(3, findHardcodedUiFallbackLiterals(leakyFallbackSrc).size)
+
+        val localizedFallbackSrc = """
+            val a = name.ifBlank { residentFallback }
+            val b = dest.name.ifBlank { ctx.getString(R.string.inventory_picker_root_my_inventory) }
+            val c = label ?: folderFallback
+        """.trimIndent()
+        assertEquals(emptyList<String>(), findHardcodedUiFallbackLiterals(localizedFallbackSrc))
     }
 
     @Test
@@ -735,7 +853,6 @@ class UiLocalizationCoverageTest {
             "src/main/kotlin/app/linkpoint/viewer/ui/GestureEditorDialog.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/GesturesScreen.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/GridSearchScreen.kt",
-            "src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/InventoryScreen.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/GroupsScreen.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/InventoryActionBottomSheet.kt",
@@ -3191,6 +3308,7 @@ class UiLocalizationCoverageTest {
         StudioLightPlacement.entries.forEach { record("StudioLightPlacement.${it.name}", it.labelRes()) }
         TerraformAction.entries.forEach { record("TerraformAction.${it.name}", it.labelRes()) }
         ToneMapperCurve.entries.forEach { record("ToneMapperCurve.${it.name}", it.labelRes()) }
+        VideoPolicyBlockReason.entries.forEach { record("VideoPolicyBlockReason.${it.name}", it.labelRes()) }
         WearableCategory.entries.forEach { record("WearableCategory.${it.name}", it.labelRes()) }
         WearableType.entries.forEach { record("WearableType.${it.name}", it.labelRes()) }
         WeatherPreset.entries.forEach { record("WeatherPreset.${it.name}", it.labelRes()) }
@@ -3415,7 +3533,6 @@ class UiLocalizationCoverageTest {
             "viewer/ui/GroupDetailItems.kt" to setOf("locale_root"),
             "viewer/ui/GroupListSortFilter.kt" to setOf("locale_root"),
             "viewer/ui/GroupsChat.kt" to setOf("locale_root"),
-            "viewer/ui/InfoScreens.kt" to setOf("locale_root"),
             "viewer/ui/LslScriptEditorDialog.kt" to setOf("locale_root"),
             "viewer/ui/OfflineCompanionHubLogic.kt" to setOf("locale_root"),
             "viewer/ui/PeopleScreens.kt" to setOf("locale_root"),
@@ -4752,7 +4869,7 @@ class UiLocalizationCoverageTest {
         )
         assertEquals("Frutiger Aero (Localized)", localizedTile.formattedTitle)
 
-        // 4. Verify all 186 theme catalog keys exist and are non-blank in default + all 10 shipped locales.
+        // 4. Verify all 190 theme catalog keys exist and are non-blank in default + all 10 shipped locales.
         val localeDirs = listOf(
             "values",
             "values-ar",
@@ -4784,7 +4901,7 @@ class UiLocalizationCoverageTest {
                 add(key)
             }
         }
-        assertEquals("Expected 187 canonical theme catalog keys", 187, requiredCatalogKeys.size)
+        assertEquals("Expected 190 canonical theme catalog keys", 190, requiredCatalogKeys.size)
         val missingOrBlank = mutableListOf<String>()
         for (dirName in localeDirs) {
             val catalog = parseStringMap(resolveLocaleCatalogFile(resDir, dirName, "strings_settings.xml"))
@@ -5213,7 +5330,11 @@ class UiLocalizationCoverageTest {
         // while keeping standalone unit symbols like "Ease-In (s)" exempt.
         val pluralSuffixRegex = Regex("""\b[A-Za-z]+\(s\)""")
         val countableNounRegex = Regex(
-            """%\d+\$[ds]\s+(?:[A-Za-z]+\s+){0,2}(?:assets?|bytes?|faces?|layers?|prims?|seconds?|sliders?|slots?|wearables?)\b""",
+            """%\d+\$[ds]\s+(?:[A-Za-z]+\s+){0,2}(?:assets?|bytes?|faces?|groups?|layers?|notices?|prims?|seconds?|sliders?|slots?|wearables?)\b""",
+            RegexOption.IGNORE_CASE,
+        )
+        val unsuppressedIntegerCountPluralRegex = Regex(
+            """%\d+[$]d\s+(?:[A-Za-z]+\s+){0,2}(?:assets|bytes|faces|groups|layers|notices|prims|seconds|sliders|slots|wearables)\b""",
             RegexOption.IGNORE_CASE,
         )
         val knownMultiCountExemptions = setOf(
@@ -5251,11 +5372,13 @@ class UiLocalizationCoverageTest {
                 val ignoredChecks = node.getAttributeNS("http://schemas.android.com/tools", "ignore")
                     .split(',')
                     .map { it.trim() }
-                if (ignoredChecks.any { it == "PluralsCandidate" } &&
-                    name !in knownMultiCountExemptions &&
-                    countableNounRegex.find(text) != null
-                ) {
-                    violations += "$fileName/$name suppresses PluralsCandidate on countable noun: \"$text\""
+                val ignoresPluralsCandidate = ignoredChecks.any { it == "PluralsCandidate" }
+                if (name !in knownMultiCountExemptions) {
+                    if (ignoresPluralsCandidate && countableNounRegex.find(text) != null) {
+                        violations += "$fileName/$name suppresses PluralsCandidate on countable noun: \"$text\""
+                    } else if (!ignoresPluralsCandidate && unsuppressedIntegerCountPluralRegex.find(text) != null) {
+                        violations += "$fileName/$name uses fixed-plural <string> for integer count: \"$text\""
+                    }
                 }
             }
         }

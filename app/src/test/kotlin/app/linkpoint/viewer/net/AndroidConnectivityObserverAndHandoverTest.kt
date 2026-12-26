@@ -44,6 +44,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -1606,5 +1607,70 @@ class AndroidConnectivityObserverAndHandoverTest {
         advanceUntilIdle()
         assertEquals(listOf(1), attemptsSeen)
         assertEquals(AutoReconnectState.Idle, controller.state.value)
+    }
+
+    @Test
+    fun companionOnlyNetworkHandoverEvictsHttpAndProbesCompanionsWithoutPrimaryVoiceOrParcelAudio() = runTest {
+        val sc = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
+        val monitor = BasicNetworkMonitor(initialOnline = true)
+        val primaryState = ConnectionState.DISCONNECTED
+        val companionState = ConnectionState.CONNECTED
+        val events = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val handoverDone = CompletableDeferred<Unit>()
+
+        val coordinator = NetworkHandoverCoordinator(
+            scope = sc,
+            networkMonitor = monitor,
+            debounceMs = 0L,
+            connectionStateProvider = {
+                app.linkpoint.viewer.resolveEffectiveKeepaliveConnectionState(
+                    primaryState = primaryState,
+                    companionState = companionState,
+                )
+            },
+            withWakeLock = { reason, block ->
+                events += "wake_lock:$reason"
+                try {
+                    block()
+                } finally {
+                    val _ = handoverDone.complete(Unit)
+                }
+            },
+            onEvictHttpConnections = { events += "evict_http" },
+            probeOrReconnect = {
+                if (app.linkpoint.viewer.isPrimarySessionRecoveryEligible(primaryState)) {
+                    events += "primary_probe"
+                }
+                events += "companion_probe"
+            },
+            rebindTransport = {
+                events += "companion_rebind"
+            },
+            onVoiceHandover = {
+                if (app.linkpoint.viewer.isPrimarySessionRecoveryEligible(primaryState)) {
+                    events += "primary_voice"
+                }
+            },
+            onParcelAudioReconnect = {
+                if (app.linkpoint.viewer.isPrimarySessionRecoveryEligible(primaryState)) {
+                    events += "primary_parcel_audio"
+                }
+            },
+        )
+        coordinator.start()
+
+        try {
+            monitor.notifyNetworkHandover()
+            runCurrent()
+            assertTrue("Expected companion recovery to complete", handoverDone.isCompleted)
+            assertEquals(
+                listOf("wake_lock:network_handover", "evict_http", "companion_probe"),
+                events,
+            )
+        } finally {
+            coordinator.stop()
+            sc.cancel()
+            runCurrent()
+        }
     }
 }

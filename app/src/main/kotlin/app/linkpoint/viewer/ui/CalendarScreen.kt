@@ -1,10 +1,6 @@
 package app.linkpoint.viewer.ui
 
-import android.app.Activity
-import android.content.ClipData
-import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -36,12 +32,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.content.FileProvider
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.tools.Ics
@@ -50,6 +46,7 @@ import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.calendar.CalendarEventDraft
 import app.linkpoint.viewer.calendar.EventCalendarIntents
+import app.linkpoint.viewer.calendar.EventReminderNotification
 import app.linkpoint.viewer.calendar.EventReminderScheduler
 import app.linkpoint.viewer.calendar.EventReminderStore
 import app.linkpoint.viewer.calendar.ScheduledEventReminder
@@ -59,6 +56,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -75,17 +73,12 @@ import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.nextHalfHourLocalDateTime
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.io.File
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeParseException
-import java.util.UUID
 
 internal data class CalendarFormValidation(
     val titleError: UiText? = null,
@@ -199,6 +192,8 @@ internal fun CalendarScreen(
     var statusFeedback by remember { mutableStateOf<String?>(null) }
     var showExactAlarmSettingsAction by remember { mutableStateOf(false) }
     var reminderDraft by remember { mutableStateOf<CalendarEventDraft?>(null) }
+    var reminderDraftExpandKit by remember { mutableStateOf(false) }
+    val readyKitSources = rememberReadyKitPickerSources(host)
     val reminderScheduledLabel = stringResource(R.string.event_reminder_scheduled_feedback)
     val reminderApproximateLabel = stringResource(R.string.event_reminder_scheduled_approximate_feedback)
     val reminderCanceledLabel = stringResource(R.string.event_reminder_canceled_feedback)
@@ -242,6 +237,7 @@ internal fun CalendarScreen(
                 val selectedTabIndex = if (activeTabId == "watchdog") 1 else 0
                 ThemedTabRow(
                     selectedTabIndex = selectedTabIndex,
+                    scrollable = true,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("calendar_tab_row"),
@@ -332,31 +328,51 @@ internal fun CalendarScreen(
                                     reminder = reminder,
                                     nowMs = nowMs,
                                     onTeleportNow = {
-                                        if (reminder.slurl.isNotBlank()) {
+                                        if (reminder.slurl.isNotBlank() || reminder.hasReadyKit) {
                                             if (host != null) {
-                                                val _ = host.handleReminderSlurl(reminder.slurl, reminder.gridScope)
+                                                val _ = host.handleReminderSlurl(
+                                                    rawUri = reminder.slurl,
+                                                    reminderGridScope = reminder.gridScope,
+                                                    reminderId = reminder.id,
+                                                )
                                             } else if (
                                                 reminder.gridScope.isNotBlank() &&
                                                 !reminder.gridScope.equals(activeGridScope, ignoreCase = true)
                                             ) {
                                                 pendingCrossGridReminder = reminder
                                             } else {
-                                                val viewIntent = Intent(
-                                                    Intent.ACTION_VIEW,
-                                                    reminder.slurl.toUri(),
-                                                    ctx,
-                                                    app.linkpoint.viewer.MainActivity::class.java,
-                                                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).apply {
+                                                val viewIntent = if (reminder.slurl.isNotBlank()) {
+                                                    Intent(
+                                                        Intent.ACTION_VIEW,
+                                                        reminder.slurl.toUri(),
+                                                        ctx,
+                                                        app.linkpoint.viewer.MainActivity::class.java,
+                                                    )
+                                                } else {
+                                                    Intent(ctx, app.linkpoint.viewer.MainActivity::class.java)
+                                                }.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).apply {
                                                     if (reminder.gridScope.isNotBlank()) {
                                                         putExtra(
-                                                            app.linkpoint.viewer.calendar.EventReminderNotification.EXTRA_REMINDER_GRID_SCOPE,
+                                                            EventReminderNotification.EXTRA_REMINDER_GRID_SCOPE,
                                                             reminder.gridScope,
                                                         )
                                                     }
+                                                    putExtra(
+                                                        EventReminderNotification.EXTRA_REMINDER_ID,
+                                                        reminder.id,
+                                                    )
                                                 }
                                                 val _ = runCatching { ctx.startActivity(viewIntent) }
                                             }
                                         }
+                                    },
+                                    onEditKit = if (reminder.hasReadyKit) {
+                                        {
+                                            reminderDraftExpandKit = true
+                                            reminderDraft = EventCalendarIntents.fromReminder(reminder)
+                                        }
+                                    } else {
+                                        null
                                     },
                                     onAddToTour = if (host != null && reminder.slurl.isNotBlank()) {
                                         {
@@ -661,7 +677,7 @@ internal fun CalendarScreen(
             draft = draft,
             existingReminder = existing,
             onSelectLeadTime = { lead ->
-                val reminder = ScheduledEventReminder.fromDraft(draft, lead)
+                val reminder = ScheduledEventReminder.fromDraft(draft, lead, readyKit = existing?.readyKit)
                 val usedExact = EventReminderScheduler.scheduleReminder(ctx, reminder)
                 val feedback = resolveReminderScheduleFeedback(
                     usedExactAlarm = usedExact,
@@ -673,6 +689,23 @@ internal fun CalendarScreen(
                 statusFeedback = feedback.message
                 showExactAlarmSettingsAction = feedback.showExactAlarmSettingsAction
                 reminderDraft = null
+                reminderDraftExpandKit = false
+                showNewEventSheet = false
+            },
+            onSaveReminder = { lead, kit ->
+                val reminder = ScheduledEventReminder.fromDraft(draft, lead, readyKit = kit)
+                val usedExact = EventReminderScheduler.scheduleReminder(ctx, reminder)
+                val feedback = resolveReminderScheduleFeedback(
+                    usedExactAlarm = usedExact,
+                    hasNotificationPermission = EventReminderScheduler.hasNotificationPermission(ctx),
+                    exactScheduledMessage = reminderScheduledLabel,
+                    approximateScheduledMessage = reminderApproximateLabel,
+                    permissionDeniedMessage = reminderPermissionDeniedLabel,
+                )
+                statusFeedback = feedback.message
+                showExactAlarmSettingsAction = feedback.showExactAlarmSettingsAction
+                reminderDraft = null
+                reminderDraftExpandKit = false
                 showNewEventSheet = false
             },
             onCancelReminder = {
@@ -680,8 +713,14 @@ internal fun CalendarScreen(
                 statusFeedback = reminderCanceledLabel
                 showExactAlarmSettingsAction = false
                 reminderDraft = null
+                reminderDraftExpandKit = false
             },
-            onDismiss = { reminderDraft = null },
+            onDismiss = {
+                reminderDraft = null
+                reminderDraftExpandKit = false
+            },
+            readyKitSources = readyKitSources,
+            initialReadyKitExpanded = reminderDraftExpandKit || existing?.hasReadyKit == true,
         )
     }
 
@@ -709,7 +748,9 @@ internal fun CalendarScreen(
                             mismatch.slurl.toUri(),
                             ctx,
                             app.linkpoint.viewer.MainActivity::class.java,
-                        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).apply {
+                            putExtra(EventReminderNotification.EXTRA_REMINDER_ID, mismatch.id)
+                        }
                         val _ = runCatching { ctx.startActivity(viewIntent) }
                     },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp),
@@ -735,6 +776,7 @@ private fun UpcomingReminderCard(
     reminder: ScheduledEventReminder,
     nowMs: Long,
     onTeleportNow: () -> Unit,
+    onEditKit: (() -> Unit)? = null,
     onAddToTour: (() -> Unit)? = null,
     onSaveToCalendar: () -> Unit,
     onCancel: () -> Unit,
@@ -797,6 +839,87 @@ private fun UpcomingReminderCard(
                     modifier = Modifier.testTag("calendar_reminder_location_${reminder.id}"),
                 )
             }
+            val kit = reminder.readyKit?.takeUnless { it.isEmpty }
+            if (kit != null) {
+                FlowRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("calendar_reminder_ready_kit_summary_${reminder.id}"),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                ) {
+                    val outfitId = kit.outfitFolderId
+                    if (!outfitId.isNullOrBlank()) {
+                        ThemedChip(
+                            onClick = { onEditKit?.invoke() },
+                            enabled = onEditKit != null,
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = LinkpointIcons.Avatar.Outfit,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            },
+                            label = {
+                                Text(
+                                    text = kit.outfitLabel ?: outfitId.take(8),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            modifier = Modifier.testTag("calendar_reminder_kit_outfit_${reminder.id}"),
+                        )
+                    }
+                    val presetId = kit.lookPresetId
+                    if (!presetId.isNullOrBlank()) {
+                        ThemedChip(
+                            onClick = { onEditKit?.invoke() },
+                            enabled = onEditKit != null,
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = LinkpointIcons.System.ThemeStudio,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            },
+                            label = {
+                                Text(
+                                    text = kit.lookPresetName ?: presetId,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            modifier = Modifier.testTag("calendar_reminder_kit_look_${reminder.id}"),
+                        )
+                    }
+                    if (kit.inviteFriendIds.isNotEmpty()) {
+                        val friendCount = kit.inviteFriendIds.size
+                        ThemedChip(
+                            onClick = { onEditKit?.invoke() },
+                            enabled = onEditKit != null,
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = LinkpointIcons.Nav.FriendsGroups,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            },
+                            label = {
+                                Text(
+                                    text = pluralStringResource(
+                                        R.plurals.event_ready_kit_friends_chip,
+                                        friendCount,
+                                        LocaleFormatters.formatInteger(friendCount),
+                                    ),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            modifier = Modifier.testTag("calendar_reminder_kit_friends_${reminder.id}"),
+                        )
+                    }
+                }
+            }
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -804,12 +927,31 @@ private fun UpcomingReminderCard(
             ) {
                 ThemedButton(
                     onClick = onTeleportNow,
-                    enabled = reminder.slurl.isNotBlank(),
+                    enabled = reminder.slurl.isNotBlank() || reminder.hasReadyKit,
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("calendar_reminder_teleport_${reminder.id}"),
                 ) {
-                    Text(stringResource(R.string.event_reminder_action_teleport_now))
+                    Text(
+                        stringResource(
+                            if (reminder.hasReadyKit) {
+                                R.string.event_reminder_action_launch_ready_kit
+                            } else {
+                                R.string.event_reminder_action_teleport_now
+                            },
+                        ),
+                    )
+                }
+                if (onEditKit != null) {
+                    ThemedButton(
+                        onClick = onEditKit,
+                        variant = ThemedButtonVariant.TONAL,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("calendar_reminder_edit_kit_${reminder.id}"),
+                    ) {
+                        Text(stringResource(R.string.event_reminder_action_edit_kit))
+                    }
                 }
                 if (onAddToTour != null) {
                     ThemedButton(
@@ -842,69 +984,5 @@ private fun UpcomingReminderCard(
                 }
             }
         }
-    }
-}
-
-internal fun buildCalendarShareIntent(
-    ctx: Context,
-    uri: Uri,
-    chooserTitle: CharSequence = ctx.getString(R.string.social_calendar_save_event_chooser_title),
-    addNewTaskFlag: Boolean = ctx !is Activity,
-): Intent {
-    val sendIntent =
-        Intent(Intent.ACTION_SEND).apply {
-            type = "text/calendar"
-            putExtra(Intent.EXTRA_STREAM, uri)
-            clipData = ClipData.newUri(ctx.contentResolver, chooserTitle, uri)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-    return Intent.createChooser(sendIntent, chooserTitle).apply {
-        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        if (addNewTaskFlag) {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-    }
-}
-
-private fun uniqueCalendarIcsFileName(name: String): String {
-    val withoutExt =
-        if (name.endsWith(".ics", ignoreCase = true)) {
-            name.dropLast(4)
-        } else {
-            name
-        }
-    val stem =
-        withoutExt
-            .replace(Regex("[^A-Za-z0-9._-]+"), "-")
-            .trim('-', '.')
-            .take(40)
-            .ifEmpty { "notice" }
-    return "$stem-${UUID.randomUUID()}.ics"
-}
-
-internal suspend fun shareCalendarIcs(
-    ctx: Context,
-    name: String,
-    ics: String,
-): Result<Unit> {
-    val uriResult =
-        withContext(Dispatchers.IO) {
-            runCatching {
-                val dir = File(ctx.cacheDir, "shared").apply { val _ = mkdirs() }
-                val _ = app.linkpoint.viewer.diagnostics.AutoBugReporter.sweepExpiredSharedExports(dir)
-                val file = File(dir, uniqueCalendarIcsFileName(name)).apply { writeText(ics) }
-                FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", file)
-            }
-        }
-    val uri =
-        uriResult.getOrElse { error ->
-            if (error is CancellationException) throw error
-            return Result.failure(error)
-        }
-    val chooser = buildCalendarShareIntent(ctx = ctx, uri = uri)
-    return runCatching {
-        ctx.startActivity(chooser)
-    }.onFailure { error ->
-        if (error is CancellationException) throw error
     }
 }

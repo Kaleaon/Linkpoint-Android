@@ -581,7 +581,7 @@ class GlesEngineTest {
         val es3RiggedVs = GlesShaderCatalog.shaderPair(GlesShaderProgramId.RIGGED_MESH, useEs3 = true).vertexSource
         assertTrue(
             "ES3 RIGGED_MESH must declare bones in std140 BoneUniforms UBO",
-            es3RiggedVs.contains("layout(std140) uniform BoneUniforms") &&
+            "layout(std140) uniform BoneUniforms" in es3RiggedVs &&
                 "uBones[${GlesShaderCatalog.MAX_GPU_BONES_ES3}]" in es3RiggedVs,
         )
         val es3PlainVertexUniformVectors = 10
@@ -611,8 +611,8 @@ class GlesEngineTest {
         val glesRenderer = readAppSource("../world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
         assertTrue("GlesProgram.uniform must fall back to array [0] lookup", shaderLib.contains("\"\$name[0]\""))
         assertTrue(
-            "GlesWorldRenderer must require all faces rigged for GPU skinning",
-            glesRenderer.contains("decoded.faces.all { it.isRigged }"),
+            "GlesWorldRenderer must require all faces rigged for direct GPU skinning",
+            "val allFacesRigged = faces.all { it.isRigged }" in glesRenderer,
         )
         assertTrue(
             "GlesWorldRenderer must map classic avatar body faces via FACE_TO_BAKED_SLOT",
@@ -874,7 +874,7 @@ class GlesEngineTest {
         )
         assertTrue(
             "GlesWorldRenderer must toggle face culling for doubleSided materials",
-            glesRenderer.contains("drawGlesItemWithCullPolicy(") &&
+            "drawGlesItemWithCullPolicy(" in glesRenderer &&
                 "doubleSided = item.doubleSided" in glesRenderer &&
                 "val wantCull = !rep.doubleSided" in glesRenderer,
         )

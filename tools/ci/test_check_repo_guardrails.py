@@ -326,6 +326,40 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertIn("Latency baseline validation failed", result.stderr)
         self.assertIn("blinding minDeltaMs", result.stderr)
 
+    def test_opensim_live_latency_ratchet_enforces_provenance_and_positive_elapsed_ms(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=("tools/ci",))
+        baseline = fixture / "tools/ci/opensim_live_latency_baseline.json"
+        data = json.loads(baseline.read_text(encoding="utf-8"))
+        # Adding commit.workflow alone activates --require-run-provenance via auto-ratchet,
+        # which rejects both missing runId and 0.0 elapsedMs entries.
+        data["commit"]["workflow"] = "OpenSim Live Latency Baseline Refresh"
+        baseline.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Latency baseline validation failed", result.stderr)
+        self.assertIn("runId", result.stderr)
+
+        # Adding runId still fails because the committed baseline has 0.0 elapsedMs entries.
+        data["commit"]["runId"] = "51525520576"
+        baseline.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+        result_zero = self._run_guardrails(fixture)
+        self.assertNotEqual(result_zero.returncode, 0)
+        self.assertIn("Latency baseline validation failed", result_zero.stderr)
+        self.assertIn("elapsedMs", result_zero.stderr)
+
+    def test_opensim_workload_ratchet_enforces_provenance_when_commit_metadata_present(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=("tools/ci",))
+        baseline = fixture / "tools/ci/opensim_workload_baseline.json"
+        data = json.loads(baseline.read_text(encoding="utf-8"))
+        data["commit"]["workflow"] = "Benchmark Baseline Refresh"
+        baseline.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Baseline validation failed", result.stderr)
+        self.assertIn("runId", result.stderr)
+
     def test_fails_when_wear_string_catalog_is_out_of_order(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=("wear/src/main/res",))
         catalog = fixture / "wear/src/main/res/values/strings.xml"
@@ -484,20 +518,21 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         downstream_jobs = (
             ("ci-helper-tests", "    name: CI & OpenSim Helper Unit Tests\n", "    needs: [detect-changes]\n"),
             ("core-and-mockgrid", "    name: Core & MockGrid JVM Tests\n", "    needs: [detect-changes]\n"),
-            ("app-checks", "    name: Android App Checks & Library Unit Tests\n", "    needs: [detect-changes, repo-guardrails]\n"),
-            ("app-unit-tests", "    name: Android App Unit Tests\n", "    needs: [detect-changes, repo-guardrails]\n"),
-            ("app-lint-debug", "    name: Android App Debug Lint\n", "    needs: [detect-changes, repo-guardrails]\n"),
-            ("app-lint-release", "    name: Android App Release Lint\n", "    needs: [detect-changes, repo-guardrails, app-checks]\n"),
-            ("app-build", "    name: Android App Debug & Release APKs\n", "    needs: [detect-changes, repo-guardrails, app-checks]\n"),
-            ("app-instrumentation", "    name: Android App Instrumentation & JNI Tests\n", "    needs: [detect-changes, repo-guardrails, app-checks]\n"),
-            ("app-macrobenchmark", "    name: Android App Macrobenchmarks\n", "    needs: [detect-changes, repo-guardrails, app-checks]\n"),
+            ("app-compile-debug", "    name: Android App Debug Compile Warm-Up\n", "    needs: [detect-changes, repo-guardrails]\n"),
+            ("app-checks", "    name: Android App Checks & Library Unit Tests\n", "    needs: [detect-changes, repo-guardrails, app-compile-debug]\n"),
+            ("app-unit-tests", "    name: Android App Unit Tests (Shard ${{ matrix.shard_index }}/3)\n", "    needs: [detect-changes, repo-guardrails, app-compile-debug]\n"),
+            ("app-lint-debug", "    name: Android App Debug Lint\n", "    needs: [detect-changes, repo-guardrails, app-compile-debug]\n"),
+            ("app-lint-release", "    name: Android App Release Lint\n", "    needs: [detect-changes, repo-guardrails, app-build]\n"),
+            ("app-build", "    name: Android App Debug & Release APKs\n", "    needs: [detect-changes, repo-guardrails, app-compile-debug]\n"),
+            ("app-instrumentation", "    name: Android App Instrumentation & JNI Tests\n", "    needs: [detect-changes, repo-guardrails, app-compile-debug]\n"),
+            ("app-macrobenchmark", "    name: Android App Macrobenchmarks\n", "    needs: [detect-changes, repo-guardrails, app-build]\n"),
             ("wear-test-and-lint", "    name: Wear OS Unit Tests & Lint\n", "    needs: [detect-changes, repo-guardrails]\n"),
-            ("import-build-compile", "    name: Slim Import-Build Compile Check\n", "    needs: [detect-changes, repo-guardrails, app-checks]\n"),
-            ("benchmarks", "    name: JVM Benchmarks\n", "    needs: [detect-changes, repo-guardrails, core-and-mockgrid, app-checks]\n"),
+            ("import-build-compile", "    name: Slim Import-Build Compile Check\n", "    needs: [detect-changes, repo-guardrails, app-compile-debug]\n"),
+            ("benchmarks", "    name: JVM Benchmarks\n", "    needs: [detect-changes, repo-guardrails, core-and-mockgrid, app-compile-debug]\n"),
             (
                 "verify-gate",
                 "    name: Verify Gate\n",
-                "    needs: [detect-changes, repo-guardrails, ci-helper-tests, core-and-mockgrid, app-checks, app-unit-tests, app-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n",
+                "    needs: [detect-changes, repo-guardrails, ci-helper-tests, core-and-mockgrid, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n",
             ),
         )
         for job_id, name_line, needs_line in downstream_jobs:
@@ -521,7 +556,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         target = (
             "  app-checks:\n"
             "    name: Android App Checks & Library Unit Tests\n"
-            "    needs: [detect-changes, repo-guardrails]\n"
+            "    needs: [detect-changes, repo-guardrails, app-compile-debug]\n"
         )
         self.assertIn(target, content)
         workflow_path.write_text(
@@ -529,7 +564,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 target,
                 "  app-checks:\n"
                 "    name: Android App Checks & Library Unit Tests\n"
-                "    needs: [detect-changes]\n",
+                "    needs: [detect-changes, app-compile-debug]\n",
                 1,
             ),
             encoding="utf-8",
@@ -544,7 +579,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         gate_target = (
             "  verify-gate:\n"
             "    name: Verify Gate\n"
-            "    needs: [detect-changes, repo-guardrails, ci-helper-tests, core-and-mockgrid, app-checks, app-unit-tests, app-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n"
+            "    needs: [detect-changes, repo-guardrails, ci-helper-tests, core-and-mockgrid, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n"
         )
         self.assertIn(gate_target, content2)
         workflow_path2.write_text(
@@ -552,7 +587,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 gate_target,
                 "  verify-gate:\n"
                 "    name: Verify Gate\n"
-                "    needs: [detect-changes, ci-helper-tests, core-and-mockgrid, app-checks, app-unit-tests, app-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n",
+                "    needs: [detect-changes, ci-helper-tests, core-and-mockgrid, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n",
                 1,
             ),
             encoding="utf-8",
@@ -581,13 +616,13 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         target = (
             "  verify-gate:\n"
             "    name: Verify Gate\n"
-            "    needs: [detect-changes, repo-guardrails, ci-helper-tests, core-and-mockgrid, app-checks, app-unit-tests, app-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n"
+            "    needs: [detect-changes, repo-guardrails, ci-helper-tests, core-and-mockgrid, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n"
             "    if: ${{ !cancelled() }}\n"
         )
         replacement = (
             "  verify-gate:\n"
             "    name: Verify Gate\n"
-            "    needs: [detect-changes, repo-guardrails, ci-helper-tests, core-and-mockgrid, app-checks, app-unit-tests, app-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n"
+            "    needs: [detect-changes, repo-guardrails, ci-helper-tests, core-and-mockgrid, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n"
             "    if: always()\n"
         )
         self.assertIn(target, content)
@@ -605,13 +640,13 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         target = (
             "  verify-gate:\n"
             "    name: Verify Gate\n"
-            "    needs: [detect-changes, repo-guardrails, ci-helper-tests, core-and-mockgrid, app-checks, app-unit-tests, app-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n"
+            "    needs: [detect-changes, repo-guardrails, ci-helper-tests, core-and-mockgrid, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n"
             "    if: ${{ !cancelled() }}\n"
         )
         replacement = (
             "  verify-gate:\n"
             "    name: Verify Gate\n"
-            "    needs: [detect-changes, repo-guardrails, ci-helper-tests, core-and-mockgrid, app-checks, app-unit-tests, app-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n"
+            "    needs: [detect-changes, repo-guardrails, ci-helper-tests, core-and-mockgrid, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n"
         )
         self.assertIn(target, content)
         workflow_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
@@ -959,6 +994,65 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 self.assertIn("job compute-refresh", result.stderr)
                 self.assertIn(
                     "every --write-verification-metadata command must pass --no-build-cache",
+                    result.stderr,
+                )
+
+    def test_fails_when_refresh_steps_or_docs_omit_build_logic_compile_test_kotlin(
+        self,
+    ) -> None:
+        target = "            :build-logic:compileTestKotlin \\\n"
+
+        with self.subTest(step="write"):
+            fixture = self._create_repo_fixture(writable_dirs=(".github",))
+            workflow_path = fixture / ".github/workflows/refresh-verification-metadata.yml"
+            content = workflow_path.read_text(encoding="utf-8")
+            self.assertEqual(content.count(target), 2)
+            workflow_path.write_text(content.replace(target, "", 1), encoding="utf-8")
+
+            result = self._run_guardrails(fixture)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(
+                "write-verification-metadata step must include :build-logic:compileTestKotlin",
+                result.stderr,
+            )
+
+        with self.subTest(step="strict"):
+            fixture = self._create_repo_fixture(writable_dirs=(".github",))
+            workflow_path = fixture / ".github/workflows/refresh-verification-metadata.yml"
+            content = workflow_path.read_text(encoding="utf-8")
+            self.assertEqual(content.count(target), 2)
+            first_idx = content.index(target)
+            second_idx = content.index(target, first_idx + len(target))
+            updated = content[:second_idx] + content[second_idx + len(target) :]
+            workflow_path.write_text(updated, encoding="utf-8")
+
+            result = self._run_guardrails(fixture)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(
+                "strict re-verification step must include :build-logic:compileTestKotlin",
+                result.stderr,
+            )
+
+        for rel_path in ("AGENTS.md", "docs/AUTO-PUBLISH.md"):
+            with self.subTest(doc=rel_path, missing=":build-logic:compileTestKotlin"):
+                fixture = self._create_repo_fixture()
+                doc_path = fixture / rel_path
+                content = doc_path.read_text(encoding="utf-8")
+                idx = content.index("--write-verification-metadata")
+                start = content.rfind("`", 0, idx)
+                end = content.find("`", idx)
+                cmd = content[start : end + 1]
+                self.assertIn(" :build-logic:compileTestKotlin ", cmd)
+                updated_cmd = cmd.replace(" :build-logic:compileTestKotlin ", " ", 1)
+                doc_path.write_text(
+                    content[:start] + updated_cmd + content[end + 1 :],
+                    encoding="utf-8",
+                )
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(
+                    f"{rel_path}: local --write-verification-metadata command must include :build-logic:compileTestKotlin",
                     result.stderr,
                 )
 
@@ -1620,6 +1714,49 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         res_pub = self._run_guardrails(fixture_pub)
         self.assertNotEqual(res_pub.returncode, 0)
         self.assertIn("actions/checkout must check out ref: ${{ needs.verify.outputs.target_sha }}", res_pub.stderr)
+
+    def test_fails_when_core_workflows_drop_scoped_label_concurrency_or_job_guards(self) -> None:
+        cases = (
+            (
+                "ci_noop_concurrency",
+                ".github/workflows/ci.yml",
+                "format('ci-noop-{0}', github.run_id)",
+                "format('ci-shared-{0}', github.event.pull_request.number)",
+                "ci.yml: concurrency.group must route non-duplicate-pr pull_request labeled/unlabeled events",
+            ),
+            (
+                "ci_verify_label_guard",
+                ".github/workflows/ci.yml",
+                " && ((github.event.action != 'labeled' && github.event.action != 'unlabeled') || github.event.label.name == 'duplicate-pr')",
+                "",
+                "ci.yml (job verify): if guard must skip non-duplicate-pr pull_request labeled/unlabeled events",
+            ),
+            (
+                "opensim_noop_concurrency",
+                ".github/workflows/opensim-live.yml",
+                "format('opensim-live-noop-{0}', github.run_id)",
+                "format('opensim-live-shared-{0}', github.event.pull_request.number)",
+                "opensim-live.yml: concurrency.group must route unrelated pull_request labeled/unlabeled events",
+            ),
+            (
+                "sensitive_noop_concurrency",
+                ".github/workflows/sensitive-path-gate.yml",
+                "format('sensitive-path-gate-noop-{0}', github.run_id)",
+                "format('sensitive-path-gate-shared-{0}', github.event.pull_request.number)",
+                "sensitive-path-gate.yml: concurrency.group must route non-duplicate-pr pull_request labeled/unlabeled events",
+            ),
+        )
+        for case_name, rel_path, target, replacement, expected_msg in cases:
+            with self.subTest(case=case_name):
+                fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                wf_path = fixture / rel_path
+                content = wf_path.read_text(encoding="utf-8")
+                self.assertIn(target, content)
+                wf_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(expected_msg, result.stderr)
 
     def test_fails_when_actions_cache_pins_diverge(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
@@ -2305,7 +2442,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
         workflow_path = fixture / ".github/workflows/reusable-verify.yml"
         content = workflow_path.read_text(encoding="utf-8")
-        target = "    name: Android App Macrobenchmarks\n    needs: [detect-changes, repo-guardrails, app-checks]\n"
+        target = "    name: Android App Macrobenchmarks\n    needs: [detect-changes, repo-guardrails, app-build]\n"
         self.assertIn(target, content)
         marker = content.index(target)
         timeout_snippet = "    timeout-minutes: 90\n"
@@ -3533,6 +3670,40 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                     self.assertNotEqual(result.returncode, 0)
                     self.assertIn(expected_error, result.stderr)
 
+    def test_fails_when_pre_commit_or_agents_md_or_ci_omits_build_logic_test_task(self) -> None:
+        task = ":build-logic:test"
+        cases = (
+            (
+                ".githooks/pre-commit",
+                (".githooks",),
+                f'.githooks/pre-commit: missing required CI task "{task}"',
+            ),
+            (
+                "AGENTS.md",
+                (),
+                f'AGENTS.md: missing required CI task "{task}"',
+            ),
+            (
+                ".github/workflows/reusable-verify.yml",
+                (".github",),
+                f'reusable-verify.yml: expected active CI task "{task}" not found in workflow steps',
+            ),
+        )
+        for rel_path, writable_dirs, expected_error in cases:
+            with self.subTest(file=rel_path, task=task):
+                fixture = self._create_repo_fixture(writable_dirs=writable_dirs)
+                target_path = fixture / rel_path
+                content = target_path.read_text(encoding="utf-8")
+                self.assertIn(task, content)
+                target_path.write_text(
+                    content.replace(task, "REMOVED_TASK"),
+                    encoding="utf-8",
+                )
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(expected_error, result.stderr)
+
     def test_fails_when_pre_commit_or_agents_md_or_ci_omits_core_settings_test_task(self) -> None:
         task = ":core:settingsTest"
         cases = (
@@ -3831,6 +4002,86 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn(
             "AGENTS.md: must document :app:recordRoborazziDebug for regenerating approved Roborazzi snapshot baselines",
+            result.stderr,
+        )
+
+    def test_fails_when_agents_md_or_pre_commit_omits_roborazzi_only_with_record_task(self) -> None:
+        cases = (
+            (
+                "AGENTS.md",
+                (),
+                "./gradlew :app:recordRoborazziDebug -Plinkpoint.roborazziOnly=true",
+                "./gradlew :app:recordRoborazziDebug",
+                "AGENTS.md: :app:recordRoborazziDebug command must include -Plinkpoint.roborazziOnly=true",
+            ),
+            (
+                ".githooks/pre-commit",
+                (".githooks",),
+                "./gradlew :app:recordRoborazziDebug -Plinkpoint.roborazziOnly=true",
+                "./gradlew :app:recordRoborazziDebug",
+                ".githooks/pre-commit: :app:recordRoborazziDebug hint must include -Plinkpoint.roborazziOnly=true",
+            ),
+        )
+        for rel_path, writable_dirs, old_snippet, new_snippet, expected_error in cases:
+            with self.subTest(file=rel_path):
+                fixture = self._create_repo_fixture(writable_dirs=writable_dirs)
+                target_path = fixture / rel_path
+                content = target_path.read_text(encoding="utf-8")
+                self.assertIn(old_snippet, content)
+                target_path.write_text(
+                    content.replace(old_snippet, new_snippet),
+                    encoding="utf-8",
+                )
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(expected_error, result.stderr)
+
+    def test_fails_when_bare_roborazzi_record_command_sits_beside_flagged_one(self) -> None:
+        cases = (
+            (
+                "AGENTS.md",
+                (),
+                "\n`./gradlew :app:recordRoborazziDebug`\n",
+                "AGENTS.md: :app:recordRoborazziDebug command must include -Plinkpoint.roborazziOnly=true",
+            ),
+            (
+                ".githooks/pre-commit",
+                (".githooks",),
+                '\necho "./gradlew :app:recordRoborazziDebug"\n',
+                ".githooks/pre-commit: :app:recordRoborazziDebug hint must include -Plinkpoint.roborazziOnly=true",
+            ),
+        )
+        for rel_path, writable_dirs, appended, expected_error in cases:
+            with self.subTest(file=rel_path):
+                fixture = self._create_repo_fixture(writable_dirs=writable_dirs)
+                target_path = fixture / rel_path
+                content = target_path.read_text(encoding="utf-8")
+                # The flagged command stays; only a bare duplicate is added.
+                self.assertIn(
+                    "./gradlew :app:recordRoborazziDebug -Plinkpoint.roborazziOnly=true",
+                    content,
+                )
+                target_path.write_text(content + appended, encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(expected_error, result.stderr)
+
+    def test_fails_when_auto_publish_md_references_stale_setup_gradle_v5(self) -> None:
+        fixture = self._create_repo_fixture()
+        doc_path = fixture / "docs/AUTO-PUBLISH.md"
+        content = doc_path.read_text(encoding="utf-8")
+        self.assertIn("gradle/actions/setup-gradle@v6.5.0", content)
+        doc_path.write_text(
+            content.replace("gradle/actions/setup-gradle@v6.5.0", "gradle/actions/setup-gradle@v5", 1),
+            encoding="utf-8",
+        )
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(
+            'docs/AUTO-PUBLISH.md: must not reference stale "setup-gradle@v5"',
             result.stderr,
         )
 
@@ -5592,20 +5843,43 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             (
                 "app-checks",
                 "            :app:checkDebugAarMetadata \\\n"
+                "            -Plinkpoint.enableSpotless=false \\\n"
+                "            -Plinkpoint.skipNativeBuild=true \\\n"
                 "            --dependency-verification=strict \\\n"
                 "            --continue \\\n",
                 "            :app:checkDebugAarMetadata \\\n"
+                "            -Plinkpoint.enableSpotless=false \\\n"
+                "            -Plinkpoint.skipNativeBuild=true \\\n"
                 "            --dependency-verification=strict \\\n",
                 "job app-checks, step app-checks): must pass --continue",
             ),
             (
                 "app-unit-tests",
-                "            :app:verifyRoborazziDebug \\\n"
+                "            -Plinkpoint.testShardCount=3 \\\n"
+                "            -Plinkpoint.enableSpotless=false \\\n"
+                "            -Plinkpoint.excludeRoborazzi=true \\\n"
+                "            -Plinkpoint.skipNativeBuild=true \\\n"
                 "            --dependency-verification=strict \\\n"
                 "            --continue \\\n",
-                "            :app:verifyRoborazziDebug \\\n"
+                "            -Plinkpoint.testShardCount=3 \\\n"
+                "            -Plinkpoint.enableSpotless=false \\\n"
+                "            -Plinkpoint.excludeRoborazzi=true \\\n"
+                "            -Plinkpoint.skipNativeBuild=true \\\n"
                 "            --dependency-verification=strict \\\n",
                 "job app-unit-tests, step app-unit-tests): must pass --continue",
+            ),
+            (
+                "app-roborazzi",
+                "            -Plinkpoint.roborazziOnly=true \\\n"
+                "            -Plinkpoint.enableSpotless=false \\\n"
+                "            -Plinkpoint.skipNativeBuild=true \\\n"
+                "            --dependency-verification=strict \\\n"
+                "            --continue \\\n",
+                "            -Plinkpoint.roborazziOnly=true \\\n"
+                "            -Plinkpoint.enableSpotless=false \\\n"
+                "            -Plinkpoint.skipNativeBuild=true \\\n"
+                "            --dependency-verification=strict \\\n",
+                "job app-roborazzi, step app-roborazzi): must pass --continue",
             ),
         )
         for job_id, target, replacement, expected_err in cases:
@@ -5623,6 +5897,45 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(expected_err, result.stderr)
 
+    def test_fails_when_app_unit_tests_sharding_or_roborazzi_contract_is_broken(self) -> None:
+        cases = (
+            (
+                "fail-fast enabled",
+                "    strategy:\n      fail-fast: false\n      matrix:\n        shard_index: [0, 1, 2]\n",
+                "    strategy:\n      fail-fast: true\n      matrix:\n        shard_index: [0, 1, 2]\n",
+                "job app-unit-tests): strategy.fail-fast must be false",
+            ),
+            (
+                "wrong shard matrix",
+                "        shard_index: [0, 1, 2]\n",
+                "        shard_index: [0, 1]\n",
+                "job app-unit-tests): strategy.matrix.shard_index must be [0, 1, 2]",
+            ),
+            (
+                "unit-tests missing excludeRoborazzi flag",
+                "            -Plinkpoint.testShardCount=3 \\\n            -Plinkpoint.enableSpotless=false \\\n            -Plinkpoint.excludeRoborazzi=true \\\n",
+                "            -Plinkpoint.testShardCount=3 \\\n            -Plinkpoint.enableSpotless=false \\\n",
+                "job app-unit-tests, step app-unit-tests): must pass -Plinkpoint.excludeRoborazzi=true",
+            ),
+            (
+                "roborazzi missing roborazziOnly flag",
+                "            :app:verifyRoborazziDebug \\\n            -Plinkpoint.roborazziOnly=true \\\n",
+                "            :app:verifyRoborazziDebug \\\n",
+                "job app-roborazzi, step app-roborazzi): must pass -Plinkpoint.roborazziOnly=true",
+            ),
+        )
+        for label, target, replacement, expected_err in cases:
+            with self.subTest(case=label):
+                fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                workflow = fixture / ".github/workflows/reusable-verify.yml"
+                content = workflow.read_text(encoding="utf-8")
+                self.assertIn(target, content)
+                workflow.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(expected_err, result.stderr)
+
     def test_fails_when_app_lint_debug_depends_on_app_test_and_lint(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
         workflow = fixture / ".github/workflows/reusable-verify.yml"
@@ -5630,7 +5943,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         target = (
             "  app-lint-debug:\n"
             "    name: Android App Debug Lint\n"
-            "    needs: [detect-changes, repo-guardrails]\n"
+            "    needs: [detect-changes, repo-guardrails, app-compile-debug]\n"
         )
         self.assertIn(target, content)
         workflow.write_text(
@@ -6049,6 +6362,97 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         result = self._run_guardrails(fixture)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("unprivileged job must not reference secrets.*", result.stderr)
+
+    def test_rejects_non_allowlisted_checkout_omitting_persist_credentials_false(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        workflow = fixture / ".github/workflows/publish.yml"
+        original = workflow.read_text(encoding="utf-8")
+        needle = (
+            "      - name: Check out verified commit\n"
+            "        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n"
+            "        with:\n"
+            "          persist-credentials: false\n"
+        )
+        replacement = (
+            "      - name: Check out verified commit\n"
+            "        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n"
+            "        with:\n"
+        )
+        self.assertIn(needle, original)
+        workflow.write_text(original.replace(needle, replacement, 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(
+            '.github/workflows/publish.yml (job build, "Check out verified commit"): '
+            "actions/checkout must set persist-credentials: false",
+            result.stderr,
+        )
+
+    def test_rejects_composite_action_checkout_omitting_persist_credentials_false(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        action_dir = fixture / ".github/actions/synthetic-checkout-test"
+        action_dir.mkdir(parents=True, exist_ok=True)
+        (action_dir / "action.yml").write_text(
+            "name: Synthetic checkout test\n"
+            "description: Test composite action checkout guardrail\n"
+            "runs:\n"
+            "  using: composite\n"
+            "  steps:\n"
+            "    - name: Check out in composite\n"
+            "      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n",
+            encoding="utf-8",
+        )
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(
+            '.github/actions/synthetic-checkout-test/action.yml (composite, "Check out in composite"): '
+            "actions/checkout must set persist-credentials: false",
+            result.stderr,
+        )
+
+    def test_rejects_stale_persisted_checkout_allowlist_entry(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=("tools/ci",))
+        guardrails = fixture / "tools/ci/check_repo_guardrails.sh"
+        original = guardrails.read_text(encoding="utf-8")
+        needle = '  [".github/workflows/sync-branches.yml", "sync-branches", "Check out repository"],\n'
+        replacement = (
+            needle
+            + '  [".github/workflows/nonexistent.yml", "phantom-job", "Check out phantom"],\n'
+        )
+        self.assertIn(needle, original)
+        guardrails.write_text(original.replace(needle, replacement, 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("stale allowlist entry", result.stderr)
+        self.assertIn(".github/workflows/nonexistent.yml", result.stderr)
+
+    def test_rejects_allowlisted_checkout_that_sets_persist_credentials_false(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        workflow = fixture / ".github/workflows/branch-hygiene.yml"
+        original = workflow.read_text(encoding="utf-8")
+        needle = (
+            "      - name: Check out repository\n"
+            "        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n"
+            "        with:\n"
+            "          fetch-depth: 0\n"
+        )
+        replacement = (
+            "      - name: Check out repository\n"
+            "        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n"
+            "        with:\n"
+            "          persist-credentials: false\n"
+            "          fetch-depth: 0\n"
+        )
+        self.assertIn(needle, original)
+        workflow.write_text(original.replace(needle, replacement, 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("remove stale entry", result.stderr)
+        self.assertIn(".github/workflows/branch-hygiene.yml", result.stderr)
 
 
 def load_tests(

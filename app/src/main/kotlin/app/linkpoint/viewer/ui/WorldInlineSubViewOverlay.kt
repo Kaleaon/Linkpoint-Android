@@ -32,6 +32,7 @@ import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.TelemetryVerbosity
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -58,6 +59,23 @@ internal const val WORLD_INLINE_CAM_PILL_HEIGHT_DP: Float = 56f
 internal const val WORLD_INLINE_CAM_ROW_WIDTH_DP: Float = 256f
 internal const val WORLD_INLINE_CAM_ROW_HEIGHT_DP: Float = 48f
 private val WORLD_INLINE_SEATED_EXTRA_CLEARANCE: Dp = 56.dp
+
+/** Three-state vertical layout mode for the inline `GFX` readout strip. */
+internal enum class WorldInlineGfxStripMode {
+    FULL,
+    COMPACT_ROW,
+    HIDDEN,
+}
+
+/** Resolved layout and obstacle state for [WorldInlineSubViewOverlay]. */
+internal data class WorldInlineSubViewLayout(
+    val visible: Boolean,
+    val inlineBottomPadding: Dp,
+    val effectiveInlineTopClearance: Dp,
+    val availableVerticalClearance: Dp,
+    val gfxStripMode: WorldInlineGfxStripMode,
+    val obstacleBounds: HudRect? = null,
+)
 
 /**
  * Pure-Kotlin visibility gate for the inline 3D viewport `CAM` / `GFX` sub-view pill and strip.
@@ -92,6 +110,46 @@ internal fun shouldShowWorldInlineSubViewOverlay(
     (!hudMacroStripVisible || hasMacroStripClearance) &&
     hasVerticalClearance
 
+/**
+ * Computes effective top clearance for [WorldInlineSubViewOverlay], accounting for active
+ * top-center banners as well as active (collapsed or expanded) minimap height.
+ */
+internal fun resolveWorldInlineTopClearance(
+    hudTopClearance: Dp,
+    minimapTopClearance: Dp,
+    activeTopBannerHeightDp: Dp = 0.dp,
+    minimapVisible: Boolean = false,
+    minimapHeightDp: Dp = HUD_MINIMAP_COLLAPSED_PILL_HEIGHT,
+    verticalGutter: Dp = HUD_SLOT_VERTICAL_GUTTER,
+): Dp {
+    val bannerClearance = if (activeTopBannerHeightDp > 0.dp) {
+        hudTopClearance + activeTopBannerHeightDp + verticalGutter
+    } else {
+        hudTopClearance
+    }
+    val minimapClearance = if (minimapVisible) {
+        minimapTopClearance + minimapHeightDp.coerceAtLeast(0.dp) + verticalGutter
+    } else {
+        minimapTopClearance
+    }
+    return maxOf(bannerClearance, minimapClearance)
+}
+
+/**
+ * Resolves the effective [HudMacroStripOverlay] height (in dp), preferring the measured height
+ * when available and falling back to [HUD_MACRO_STRIP_HEIGHT] scaled by [macroStripScale].
+ */
+internal fun resolveWorldInlineMacroStripHeightDp(
+    measuredMacroStripHeightDp: Dp = Dp.Unspecified,
+    macroStripScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
+): Dp {
+    if (measuredMacroStripHeightDp != Dp.Unspecified && measuredMacroStripHeightDp > 0.dp) {
+        return measuredMacroStripHeightDp
+    }
+    val clampedScale = HudOverlayLayoutSettings.clampClusterScale(macroStripScale)
+    return (HUD_MACRO_STRIP_HEIGHT * clampedScale).coerceAtLeast(HUD_MIN_TOUCH_TARGET)
+}
+
 /** Computes the remaining vertical clearance (in dp) between top HUD/banners and the inline strip bottom. */
 internal fun computeWorldInlineAvailableVerticalClearance(
     viewportHeightDp: Dp,
@@ -105,10 +163,84 @@ internal fun hasWorldInlineOverlayVerticalClearance(
     availableVerticalClearanceDp: Dp,
 ): Boolean = availableVerticalClearanceDp >= WORLD_INLINE_CAM_HEIGHT
 
-/** Returns true when the 176dp GFX readout block fits without colliding with top banners or minimap. */
+/**
+ * Resolves the 3-state [WorldInlineGfxStripMode] from remaining vertical clearance:
+ * - `>= 176.dp`: [WorldInlineGfxStripMode.FULL] (5-tile 2-row readout strip)
+ * - `112.dp..<176.dp`: [WorldInlineGfxStripMode.COMPACT_ROW] (3-tile single-row Draw/Quality/FPS strip)
+ * - `< 112.dp`: [WorldInlineGfxStripMode.HIDDEN] (hides GFX tab and falls back to CAM)
+ */
+internal fun resolveWorldInlineGfxStripMode(
+    availableVerticalClearanceDp: Dp,
+): WorldInlineGfxStripMode = when {
+    availableVerticalClearanceDp >= WORLD_INLINE_GFX_HEIGHT -> WorldInlineGfxStripMode.FULL
+    availableVerticalClearanceDp >= WORLD_INLINE_CAM_HEIGHT -> WorldInlineGfxStripMode.COMPACT_ROW
+    else -> WorldInlineGfxStripMode.HIDDEN
+}
+
+/** Returns true when the full 176dp GFX readout block fits without colliding with top banners or minimap. */
 internal fun canShowWorldInlineGfxReadoutStrip(
     availableVerticalClearanceDp: Dp,
-): Boolean = availableVerticalClearanceDp >= WORLD_INLINE_GFX_HEIGHT
+): Boolean = resolveWorldInlineGfxStripMode(availableVerticalClearanceDp) == WorldInlineGfxStripMode.FULL
+
+/** Resolves the fallback height (in dp) of [WorldInlineSubViewOverlay] before first measurement. */
+internal fun resolveWorldInlineFallbackHeightDp(
+    worldSubView: String,
+    gfxStripMode: WorldInlineGfxStripMode,
+): Dp = if (worldSubView == "gfx" && gfxStripMode == WorldInlineGfxStripMode.FULL) {
+    WORLD_INLINE_GFX_HEIGHT
+} else {
+    WORLD_INLINE_CAM_HEIGHT
+}
+
+/**
+ * Computes the viewport-space dp bounding box of [WorldInlineSubViewOverlay] for 2D HUD obstacle
+ * avoidance, using measured dimensions when available and falling back to
+ * [WORLD_INLINE_STRIP_MAX_WIDTH] x [resolveWorldInlineFallbackHeightDp].
+ */
+internal fun computeWorldInlineSubViewBounds(
+    viewportWidthDp: Dp,
+    viewportHeightDp: Dp,
+    bottomPaddingDp: Dp,
+    worldSubView: String,
+    gfxStripMode: WorldInlineGfxStripMode,
+    startPaddingDp: Dp = 12.dp,
+    endPaddingDp: Dp = startPaddingDp,
+    measuredWidthDp: Dp = Dp.Unspecified,
+    measuredHeightDp: Dp = Dp.Unspecified,
+    paneLeftDp: Dp = 0.dp,
+    paneTopDp: Dp = 0.dp,
+): HudRect {
+    val safeW = viewportWidthDp.coerceAtLeast(0.dp)
+    val safeH = viewportHeightDp.coerceAtLeast(0.dp)
+    val safeStart = startPaddingDp.coerceAtLeast(0.dp)
+    val safeEnd = endPaddingDp.coerceAtLeast(0.dp)
+    val availableWidth = (safeW - safeStart - safeEnd).coerceAtLeast(0.dp)
+    val rawWidth = if (measuredWidthDp != Dp.Unspecified && measuredWidthDp > 0.dp) {
+        measuredWidthDp
+    } else {
+        WORLD_INLINE_STRIP_MAX_WIDTH
+    }
+    val effectiveWidth = minOf(rawWidth, availableWidth)
+    val fallbackHeight = resolveWorldInlineFallbackHeightDp(
+        worldSubView = worldSubView,
+        gfxStripMode = gfxStripMode,
+    )
+    val effectiveHeight = if (measuredHeightDp != Dp.Unspecified && measuredHeightDp > 0.dp) {
+        measuredHeightDp
+    } else {
+        fallbackHeight
+    }
+    val left = paneLeftDp + safeStart + (availableWidth - effectiveWidth) * 0.5f
+    val right = left + effectiveWidth
+    val bottom = paneTopDp + (safeH - bottomPaddingDp.coerceAtLeast(0.dp)).coerceIn(0.dp, safeH)
+    val top = (bottom - effectiveHeight).coerceAtLeast(paneTopDp)
+    return HudRect(
+        left = left.value,
+        top = top.value,
+        right = right.value,
+        bottom = bottom.value,
+    )
+}
 
 /** Cycles draw distance across [WORLD_INLINE_DRAW_DISTANCE_STEPS], wrapping back to `64f`. */
 internal fun nextInlineDrawDistanceMeters(currentMeters: Float): Float = WORLD_INLINE_DRAW_DISTANCE_STEPS.firstOrNull { it > currentMeters + 0.5f }
@@ -147,7 +279,7 @@ internal fun WorldInlineSubViewOverlayHost(
     onSelectOrbit: () -> Unit,
     onSelectMouselook: () -> Unit,
     modifier: Modifier = Modifier,
-    showGfxReadoutStrip: Boolean = true,
+    gfxStripMode: WorldInlineGfxStripMode = WorldInlineGfxStripMode.FULL,
 ) {
     val drawDistanceMeters by host.drawDistanceMeters.collectAsStateWithLifecycle()
     val maxDrawnObjects by host.maxDrawnObjects.collectAsStateWithLifecycle()
@@ -163,6 +295,7 @@ internal fun WorldInlineSubViewOverlayHost(
     val vramBudgetMb by host.vramBudgetMb.collectAsStateWithLifecycle()
     val maxTextureDimension by host.maxTextureDimension.collectAsStateWithLifecycle()
     val maxAvatarComplexity by host.maxAvatarComplexity.collectAsStateWithLifecycle()
+    val avatarPhysicsDetail by host.avatarPhysicsDetail.collectAsStateWithLifecycle()
     val antiAliasingMode by host.antiAliasingMode.collectAsStateWithLifecycle()
     val ssaoQuality by host.ssaoQuality.collectAsStateWithLifecycle()
     val ssrEnabled by host.ssrEnabled.collectAsStateWithLifecycle()
@@ -189,6 +322,7 @@ internal fun WorldInlineSubViewOverlayHost(
         vramBudgetMb,
         maxTextureDimension,
         maxAvatarComplexity,
+        avatarPhysicsDetail,
         antiAliasingMode,
         ssaoQuality,
         ssrEnabled,
@@ -212,6 +346,7 @@ internal fun WorldInlineSubViewOverlayHost(
             gpuSkinningEnabled = gpuSkinning,
             vramBudgetMb = vramBudgetMb,
             maxAvatarComplexity = maxAvatarComplexity,
+            avatarPhysicsDetail = avatarPhysicsDetail,
             antiAliasingMode = antiAliasingMode,
             ssaoQuality = ssaoQuality,
             ssrEnabled = ssrEnabled,
@@ -258,7 +393,7 @@ internal fun WorldInlineSubViewOverlayHost(
             host.setBatterySaverEnabled(!batterySaverEnabled)
         },
         modifier = modifier,
-        showGfxReadoutStrip = showGfxReadoutStrip,
+        gfxStripMode = gfxStripMode,
         telemetryVerbosity = telemetryVerbosity,
     )
 }
@@ -288,12 +423,13 @@ internal fun WorldInlineSubViewOverlay(
     onCycleShadowDetail: () -> Unit,
     onToggleBatterySaver: () -> Unit,
     modifier: Modifier = Modifier,
-    showGfxReadoutStrip: Boolean = true,
+    gfxStripMode: WorldInlineGfxStripMode = WorldInlineGfxStripMode.FULL,
     telemetryVerbosity: TelemetryVerbosity = TelemetryVerbosity.SIMPLE,
 ) {
     val cs = MaterialTheme.colorScheme
     val densityTokens = LocalLinkpointLook.current.densityTokens
-    val isGfxActive = worldSubView == "gfx"
+    val showGfxTab = gfxStripMode != WorldInlineGfxStripMode.HIDDEN
+    val isGfxActive = showGfxTab && worldSubView == "gfx"
 
     Column(
         modifier = modifier
@@ -326,36 +462,37 @@ internal fun WorldInlineSubViewOverlay(
                         .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
                         .testTag("world_inline_subview_cam"),
                 )
-                ThemedHudChip(
-                    label = stringResource(R.string.shell_subview_world_graphics_short),
-                    selected = isGfxActive,
-                    accent = cs.primary,
-                    role = Role.Tab,
-                    contentDescription = stringResource(R.string.world_inline_subview_gfx_cd),
-                    onClick = { onSelectSubView("gfx") },
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
-                        .testTag("world_inline_subview_gfx"),
-                )
+                if (showGfxTab) {
+                    ThemedHudChip(
+                        label = stringResource(R.string.shell_subview_world_graphics_short),
+                        selected = isGfxActive,
+                        accent = cs.primary,
+                        role = Role.Tab,
+                        contentDescription = stringResource(R.string.world_inline_subview_gfx_cd),
+                        onClick = { onSelectSubView("gfx") },
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
+                            .testTag("world_inline_subview_gfx"),
+                    )
+                }
             }
         }
 
         if (isGfxActive) {
-            if (showGfxReadoutStrip) {
-                WorldInlineGfxReadoutStrip(
-                    drawDistanceMeters = drawDistanceMeters,
-                    qualityPreset = qualityPreset,
-                    frameRateCap = frameRateCap,
-                    shadowDetail = shadowDetail,
-                    batterySaverEnabled = batterySaverEnabled,
-                    telemetryVerbosity = telemetryVerbosity,
-                    onCycleDrawDistance = onCycleDrawDistance,
-                    onCycleQuality = onCycleQuality,
-                    onCycleFrameRateCap = onCycleFrameRateCap,
-                    onCycleShadowDetail = onCycleShadowDetail,
-                    onToggleBatterySaver = onToggleBatterySaver,
-                )
-            }
+            WorldInlineGfxReadoutStrip(
+                drawDistanceMeters = drawDistanceMeters,
+                qualityPreset = qualityPreset,
+                frameRateCap = frameRateCap,
+                shadowDetail = shadowDetail,
+                batterySaverEnabled = batterySaverEnabled,
+                telemetryVerbosity = telemetryVerbosity,
+                compactRow = gfxStripMode == WorldInlineGfxStripMode.COMPACT_ROW,
+                onCycleDrawDistance = onCycleDrawDistance,
+                onCycleQuality = onCycleQuality,
+                onCycleFrameRateCap = onCycleFrameRateCap,
+                onCycleShadowDetail = onCycleShadowDetail,
+                onToggleBatterySaver = onToggleBatterySaver,
+            )
         } else {
             WorldInlineCamPresetRow(
                 camMode = camMode,
@@ -421,6 +558,7 @@ private fun WorldInlineGfxReadoutStrip(
     shadowDetail: Int,
     batterySaverEnabled: Boolean,
     telemetryVerbosity: TelemetryVerbosity,
+    compactRow: Boolean,
     onCycleDrawDistance: () -> Unit,
     onCycleQuality: () -> Unit,
     onCycleFrameRateCap: () -> Unit,
@@ -510,31 +648,33 @@ private fun WorldInlineGfxReadoutStrip(
             )
         }
 
-        // Bottom row: centered SHADOWS, BATTERY
-        Row(
-            modifier = Modifier.fillMaxWidth(0.68f),
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-        ) {
-            WorldInlineGfxReadoutTile(
-                label = stringResource(R.string.world_inline_gfx_shadows_label),
-                value = shadowsValue,
-                accessibleDescription = stringResource(R.string.world_inline_gfx_shadows_cd, shadowsValue),
-                highlighted = shadowDetail > 0,
-                onClick = onCycleShadowDetail,
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("world_inline_gfx_shadows"),
-            )
-            WorldInlineGfxReadoutTile(
-                label = stringResource(R.string.world_inline_gfx_battery_label),
-                value = batteryValue,
-                accessibleDescription = stringResource(R.string.world_inline_gfx_battery_cd, batteryValue),
-                highlighted = batterySaverEnabled,
-                onClick = onToggleBatterySaver,
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("world_inline_gfx_battery"),
-            )
+        // Bottom row: centered SHADOWS, BATTERY (omitted in COMPACT_ROW mode)
+        if (!compactRow) {
+            Row(
+                modifier = Modifier.fillMaxWidth(0.68f),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+            ) {
+                WorldInlineGfxReadoutTile(
+                    label = stringResource(R.string.world_inline_gfx_shadows_label),
+                    value = shadowsValue,
+                    accessibleDescription = stringResource(R.string.world_inline_gfx_shadows_cd, shadowsValue),
+                    highlighted = shadowDetail > 0,
+                    onClick = onCycleShadowDetail,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("world_inline_gfx_shadows"),
+                )
+                WorldInlineGfxReadoutTile(
+                    label = stringResource(R.string.world_inline_gfx_battery_label),
+                    value = batteryValue,
+                    accessibleDescription = stringResource(R.string.world_inline_gfx_battery_cd, batteryValue),
+                    highlighted = batterySaverEnabled,
+                    onClick = onToggleBatterySaver,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("world_inline_gfx_battery"),
+                )
+            }
         }
     }
 }

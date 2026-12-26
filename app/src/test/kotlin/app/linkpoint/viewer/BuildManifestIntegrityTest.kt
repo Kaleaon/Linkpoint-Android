@@ -68,6 +68,10 @@ class BuildManifestIntegrityTest {
         "viewer-data/build.gradle.kts",
         "media-audio/build.gradle.kts",
         "core/build.gradle.kts",
+        "world/build.gradle.kts",
+        "viewer-data/build.gradle.kts",
+        "media-audio/build.gradle.kts",
+        "viewer-host/build.gradle.kts",
         "mockgrid/build.gradle.kts",
         "wear/build.gradle.kts",
         "macrobenchmark/build.gradle.kts",
@@ -168,12 +172,9 @@ class BuildManifestIntegrityTest {
             assertEquals("duplicate <$tag> declaration", names.size, names.toSet().size)
             if (tag in listOf("activity", "service")) {
                 for (name in names.filter { it.startsWith(".") }) {
-                    val source =
-                        File(
-                            root,
-                            "app/src/main/kotlin/app/linkpoint/viewer/${name.removePrefix(".")}.kt",
-                        )
-                    assertTrue("manifest component $name has no source file", source.isFile)
+                    val rel = "src/main/kotlin/app/linkpoint/viewer/${name.removePrefix(".")}.kt"
+                    val source = listOf("app", "viewer-host").map { File(root, "$it/$rel") }.firstOrNull { it.isFile }
+                    assertTrue("manifest component $name has no source file", source != null)
                 }
             }
         }
@@ -1575,6 +1576,23 @@ class BuildManifestIntegrityTest {
                     Regex("""resolveConfiguredUnitTestTimeoutMinutes\(\s*providers\s*,\s*defaultMinutes\s*=\s*15L\s*\)""").find(appBuild) != null
                 ) &&
                 Regex("""test\.timeout\.set\(Duration\.ofMinutes\(appUnitTestTimeoutMinutes\)\)""").find(appBuild) != null,
+        )
+    }
+
+    @Test
+    fun coreUnitTestTimeoutDefaultsToFifteenMinutesAndSupportsGradlePropertyOverride() {
+        val root = repoRoot()
+        val coreBuild = stripGradleComments(Files.readString(File(root, "core/build.gradle.kts").toPath()))
+        val testConfigHelpers = buildLogicSource(root, "TestConfigHelpers.kt")
+        assertTrue(
+            "core/build.gradle.kts must support -Plinkpoint.unitTestTimeoutMinutes override via build-logic",
+            Regex("""resolveConfiguredUnitTestTimeoutMinutes\(""").find(coreBuild) != null &&
+                Regex("""providers\.gradleProperty\("linkpoint\.unitTestTimeoutMinutes"\)""").find(testConfigHelpers) != null,
+        )
+        assertTrue(
+            "core/build.gradle.kts must default unit test timeout to 15 minutes",
+            Regex("""resolveConfiguredUnitTestTimeoutMinutes\(\s*providers\s*,\s*defaultMinutes\s*=\s*15L\s*\)""").find(coreBuild) != null &&
+                Regex("""timeout\.set\(Duration\.ofMinutes\(coreUnitTestTimeoutMinutes\)\)""").find(coreBuild) != null,
         )
     }
 

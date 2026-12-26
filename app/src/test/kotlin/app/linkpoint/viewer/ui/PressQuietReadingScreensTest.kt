@@ -181,45 +181,62 @@ class PressQuietReadingScreensTest {
     @Test
     fun boxedLayoutPackPreservesFilledAndFourSidedBorderedChatRows() {
         val palette = Palettes.ALL.first()
-        val cs = buildLinkpointColorScheme(palette, boxPack)
-        val extra = buildLinkpointExtraColors(palette, boxPack)
-        val look = LookResolver.resolve(boxPack, cs, extra)
-        val alertStyle = KeywordAlertStyleResolver.resolveFromAccent(
-            rawAccent = extra.warn,
-            baseSurface = cs.surfaceContainer,
-            onSurface = cs.onSurface,
+        val boxPacks = LayoutPacks.ALL.filter { it.look.card == CardStyle.BOX }
+        assertTrue(
+            "Expected at least one wireframe CardStyle.BOX pack",
+            boxPacks.any { LookResolver.usesWireframeHudChrome(it) },
+        )
+        assertTrue(
+            "Expected at least one elevated CardStyle.BOX pack",
+            boxPacks.any { !LookResolver.usesWireframeHudChrome(it) },
         )
 
-        val standard = resolveChatTranscriptRowSurfaceStyle(
-            look = look,
-            colorScheme = cs,
-            bubbleBg = cs.surfaceContainer,
-            bubbleBorder = cs.outlineVariant.copy(alpha = 0.45f),
-            resolvedAlertStyle = alertStyle,
-            isKeywordMatch = false,
-            isHistorical = false,
-            isActiveSearchMessage = false,
-        )
-        assertEquals(cs.surfaceContainer, standard.containerColor)
-        assertNotEquals(Color.Transparent, standard.containerColor)
-        assertNotNull(standard.border)
-        assertEquals(0.dp, standard.bottomRuleWidth)
-        assertEquals(0.dp, standard.startAccentBarWidth)
+        for (pack in boxPacks) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val look = LookResolver.resolve(pack, cs, extra)
+            val alertStyle = KeywordAlertStyleResolver.resolveFromAccent(
+                rawAccent = extra.warn,
+                baseSurface = cs.surfaceContainer,
+                onSurface = cs.onSurface,
+            )
 
-        val activeSearch = resolveChatTranscriptRowSurfaceStyle(
-            look = look,
-            colorScheme = cs,
-            bubbleBg = cs.surfaceContainer,
-            bubbleBorder = cs.outlineVariant.copy(alpha = 0.45f),
-            resolvedAlertStyle = alertStyle,
-            isKeywordMatch = false,
-            isHistorical = false,
-            isActiveSearchMessage = true,
-        )
-        assertNotNull(activeSearch.border)
-        assertTrue(activeSearch.border!!.width >= 2.dp)
-        assertEquals(0.dp, activeSearch.bottomRuleWidth)
-        assertEquals(0.dp, activeSearch.startAccentBarWidth)
+            val standard = resolveChatTranscriptRowSurfaceStyle(
+                look = look,
+                colorScheme = cs,
+                bubbleBg = cs.surfaceContainer,
+                bubbleBorder = cs.outlineVariant.copy(alpha = 0.45f),
+                resolvedAlertStyle = alertStyle,
+                isKeywordMatch = false,
+                isHistorical = false,
+                isActiveSearchMessage = false,
+            )
+            assertEquals("${pack.key}: standard containerColor", cs.surfaceContainer, standard.containerColor)
+            assertNotEquals("${pack.key}: standard containerColor must not be transparent", Color.Transparent, standard.containerColor)
+            assertNotNull("${pack.key}: standard border must be present", standard.border)
+            assertEquals("${pack.key}: standard bottomRuleWidth", 0.dp, standard.bottomRuleWidth)
+            assertEquals("${pack.key}: standard startAccentBarWidth", 0.dp, standard.startAccentBarWidth)
+
+            val activeSearch = resolveChatTranscriptRowSurfaceStyle(
+                look = look,
+                colorScheme = cs,
+                bubbleBg = cs.surfaceContainer,
+                bubbleBorder = cs.outlineVariant.copy(alpha = 0.45f),
+                resolvedAlertStyle = alertStyle,
+                isKeywordMatch = false,
+                isHistorical = false,
+                isActiveSearchMessage = true,
+            )
+            assertNotNull("${pack.key}: activeSearch border must be present", activeSearch.border)
+            val expectedActiveWidth = if (look.usesWireframeHudChrome) 1.dp else 2.dp
+            assertEquals(
+                "${pack.key}: activeSearch border width",
+                expectedActiveWidth,
+                activeSearch.border!!.width,
+            )
+            assertEquals("${pack.key}: activeSearch bottomRuleWidth", 0.dp, activeSearch.bottomRuleWidth)
+            assertEquals("${pack.key}: activeSearch startAccentBarWidth", 0.dp, activeSearch.startAccentBarWidth)
+        }
     }
 
     @Test
@@ -610,6 +627,7 @@ class PressQuietReadingScreensTest {
                 Triple(false, false, null),
                 Triple(true, false, null),
                 Triple(true, false, NotificationAlertSeverity.INFO),
+                Triple(true, false, NotificationAlertSeverity.SUCCESS),
                 Triple(true, false, NotificationAlertSeverity.WARNING),
                 Triple(true, false, NotificationAlertSeverity.CRITICAL),
                 Triple(true, true, NotificationAlertSeverity.CRITICAL),
@@ -622,6 +640,7 @@ class PressQuietReadingScreensTest {
                     isUnread = isUnread,
                     isCautionCard = isCaution,
                     alertSeverity = severity,
+                    successColor = pressExtra.ok,
                 )
                 assertEquals(Color.Transparent, style.containerColor)
                 assertNull("${palette.key}: Press notification card must omit 4-sided border", style.border)
@@ -722,6 +741,19 @@ class PressQuietReadingScreensTest {
             )
             assertEquals(m3Cs.subtleContainerTint(ContainerTone.TERTIARY), warning.containerColor)
             assertNull("${palette.key}: M3_EXPRESSIVE warning notification card must omit border", warning.border)
+
+            val success = resolveNotificationCardSurfaceStyle(
+                look = m3Look,
+                colorScheme = m3Cs,
+                isActive = true,
+                isUnread = true,
+                isCautionCard = false,
+                alertSeverity = NotificationAlertSeverity.SUCCESS,
+                successColor = m3Extra.ok,
+            )
+            assertNotEquals(Color.Transparent, success.containerColor)
+            assertNull("${palette.key}: M3_EXPRESSIVE success notification card must omit border", success.border)
+            assertNull(success.accentBarColor)
 
             val info = resolveNotificationCardSurfaceStyle(
                 look = m3Look,

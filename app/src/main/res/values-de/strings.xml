@@ -23,6 +23,8 @@
     <string name="ar_inspector_action_reanchor_cd">Flächenanker zurücksetzen und Objekt neu platzieren</string>
     <string name="ar_inspector_action_reset_view">Ansicht zurücksetzen</string>
     <string name="ar_inspector_action_reset_view_cd">3D-Orbit-Kameraansicht zurücksetzen</string>
+    <string name="ar_inspector_action_retry_camera">Kamera aktivieren</string>
+    <string name="ar_inspector_action_retry_camera_cd">Kameraberechtigung anfordern, um den AR-Modus zu aktivieren</string>
     <string name="ar_inspector_close_cd">Raum-Inspektor schließen</string>
     <string name="ar_inspector_dimensions_format">%1$s × %2$s × %3$s m</string>
     <string name="ar_inspector_dimensions_with_li_format">%1$s × %2$s × %3$s m · Land-Impact %4$d</string>
@@ -352,6 +354,7 @@
     <string name="core_notice_no_copy_permission">%1$s kann nicht kopiert werden, da es nicht kopierbar ist.</string>
     <string name="core_notice_no_modify_object">Du hast keine Berechtigung, dieses Objekt zu ändern.</string>
     <string name="core_notice_no_modify_script">Du hast keine Berechtigung, dieses Skript zu ändern.</string>
+    <string name="core_notice_no_transfer_object_drop">%1$s kann keinem Objekt hinzugefügt werden, das dir nicht gehört, da es nicht übertragbar ist.</string>
     <string name="core_notice_not_connected">Nicht mit einem Simulator verbunden.</string>
     <string name="core_notice_outfit_folder_load_failed">Outfit-Ordner konnte nicht geladen werden.</string>
     <string name="core_notice_outfit_op_in_progress">Ein anderer Outfit-Wechsel läuft bereits.</string>
@@ -469,6 +472,7 @@
     <string name="desktop_taskbar_cam_hud">KAMERA</string>
     <string name="desktop_taskbar_cam_hud_cd">Schwebendes Kamera-Steuerungs-HUD umschalten</string>
     <string name="diagnostics_active_agents_label">Aktive Avatare</string>
+    <string name="diagnostics_active_objects_label">Aktive Objekte / IPS</string>
     <string name="diagnostics_active_scripts_label">Aktive Skripte</string>
     <string name="diagnostics_copy_system_info">Systeminfos kopieren</string>
     <string name="diagnostics_copy_telemetry">Telemetrie-Snapshot kopieren</string>
@@ -494,6 +498,8 @@
     <string name="diagnostics_sim_fps_meter_cd">Sim-FPS: %1$s von %2$s</string>
     <string name="diagnostics_sim_fps_target">Ziel: %1$s FPS</string>
     <string name="diagnostics_sim_host_label">Simulator-Host</string>
+    <string name="diagnostics_sim_pps_label">Simulator-PPS</string>
+    <string name="diagnostics_spare_time_label">Reserve- / Ruhezeit</string>
     <string name="diagnostics_system_info_copied">Systeminfos in die Zwischenablage kopiert.</string>
     <string name="diagnostics_telemetry_age_days">vor %1$d T.</string>
     <string name="diagnostics_telemetry_age_hours">vor %1$d Std.</string>
@@ -1104,8 +1110,10 @@
         <item quantity="one">%1$d-Element verschieben</item>
         <item quantity="other">%1$d-Elemente verschieben</item>
     </plurals>
+    <string name="inventory_bulk_past_copied">Kopiert</string>
     <string name="inventory_bulk_past_deleted">Dauerhaft gelöscht</string>
     <string name="inventory_bulk_past_detached">Abgeschieden</string>
+    <string name="inventory_bulk_past_linked">Verknüpft</string>
     <string name="inventory_bulk_past_moved">Bewegt</string>
     <string name="inventory_bulk_past_permissions">Aktualisiert</string>
     <string name="inventory_bulk_past_restored">Wiederhergestellt</string>
@@ -1180,8 +1188,10 @@
         <item quantity="one">Anteil %1$d-Position</item>
         <item quantity="other">Aktien %1$d-Positionen</item>
     </plurals>
+    <string name="inventory_bulk_verb_copying">Kopieren</string>
     <string name="inventory_bulk_verb_deleting">Umzug nach Trash</string>
     <string name="inventory_bulk_verb_detaching">Lösen</string>
+    <string name="inventory_bulk_verb_linking">Verknüpfen</string>
     <string name="inventory_bulk_verb_moving">Umzug</string>
     <string name="inventory_bulk_verb_permissions">Berechtigungen werden aktualisiert</string>
     <string name="inventory_bulk_verb_purging">Wird dauerhaft gelöscht</string>
@@ -1830,6 +1840,12 @@
     <string name="offline_grid_status_online_pill">ONLINE</string>
     <string name="offline_grid_status_starting_pill">STARTET</string>
     <string name="offline_grid_stop_grid_btn">GRID STOPPEN</string>
+    <string name="offline_hub_field_notes_empty">Noch keine räumlichen Pins gespeichert. Setze einen 3D-Pin in der Welt oder importiere eine Pin-SLURL, um ihn hier zu sehen.</string>
+    <string name="offline_hub_field_notes_empty_search">Keine Feldnotizen entsprechen deiner Suche.</string>
+    <plurals name="offline_hub_field_notes_pin_count_format">
+        <item quantity="one">%1$d Pin</item>
+        <item quantity="other">%1$d Pins</item>
+    </plurals>
     <string name="offline_hub_inventory_badge_cached">Zwischengespeichert</string>
     <string name="offline_hub_inventory_badge_metadata_only">Nur Metadaten</string>
     <string name="offline_hub_inventory_clear_search_cd">Inventarsuche löschen</string>
@@ -1861,6 +1877,8 @@
     <string name="offline_hub_inventory_type_outfit">Kleidungssatz</string>
     <string name="offline_hub_inventory_type_script">Skript</string>
     <string name="offline_hub_inventory_type_texture">Textur</string>
+    <string name="offline_hub_journal_filter_field_notes">Feldnotizen</string>
+    <string name="offline_hub_journal_filter_snapshots">Schnappschüsse</string>
     <string name="offline_hub_notecard_close_cd">Notizkarte schließen</string>
     <string name="offline_hub_notecard_copy_slurl">SLURL kopieren</string>
     <string name="offline_hub_notecard_copy_text">Text kopieren</string>
@@ -2196,8 +2214,13 @@
     <string name="presence_widget_unread_im_cd_one">%1$s ungelesene IM</string>
     <string name="presence_widget_unread_im_cd_other">%1$s ungelesene IMs</string>
     <string name="profile_classifieds_load_failed">Kleinanzeigen konnten nicht aus dem Grid geladen werden.</string>
+    <string name="profile_im_disconnected_feedback">Verbinde dich mit einem Grid, bevor du eine Sofortnachricht sendest.</string>
+    <string name="profile_im_offline_queued_feedback">%1$s ist offline. Deine Nachricht wird für die Zustellung eingereiht.</string>
     <string name="profile_load_failed">Das Raster antwortete nicht.</string>
     <string name="profile_notes_load_failed">Notizen konnten nicht aus dem Grid geladen werden.</string>
+    <string name="profile_offer_tp_disconnected_feedback">Verbinde dich mit einem Grid, bevor du ein Teleport-Angebot sendest.</string>
+    <string name="profile_offer_tp_offline_feedback">%1$s ist offline. Teleport-Angebot kann nicht gesendet werden.</string>
+    <string name="profile_offer_tp_unavailable_state">Offline nicht verfügbar</string>
     <string name="profile_open_editor">Vollständigen Profil-Editor öffnen</string>
     <string name="profile_picks_empty">Für diesen Bewohner wurden noch keine Empfehlungen geladen.</string>
     <string name="profile_picks_load_failed">Auswahl konnte nicht aus dem Grid geladen werden.</string>
@@ -2334,6 +2357,7 @@
     <string name="settings_backup_security_note">Gespeicherte Passwörter, MFA-Geräte-Hashes, MCP-Tokens, Geräte-IDs, Nutzungsbedingungen-Flags und Sicherheitssteuerungen (Biometrie, Ausgabenlimits, RLVa- und Lovense-Vertrauen, MCP sowie Fehlerbericht-Upload-Endpunkte) bleiben lokal auf dem Gerät und werden niemals exportiert, überschrieben oder zurückgesetzt.</string>
     <string name="settings_backup_select_all">Alle auswählen</string>
     <string name="settings_backup_select_none">Keine auswählen</string>
+    <string name="settings_cache_shared_group_notice_digest_label">Gruppenmitteilungs-Übersicht</string>
     <string name="settings_cache_shared_inventory_snapshots_label">Offline-Inventarschnappschüsse</string>
     <string name="settings_graphics_max_texture_res_summary">Begrenzt die dekodierte Größe von Welt- und Avatar-Texturen (auf GPU-Hardwaregrenzen) für Schärfe und Speicherbalance</string>
     <string name="settings_graphics_max_texture_res_title">Maximale Texturauflösung</string>
@@ -2343,6 +2367,7 @@
     <string name="settings_local_region_entity_invite_code">Einladungscode</string>
     <string name="settings_local_region_entity_login_url">Login-URL</string>
     <string name="shell_more_back_cd">Zurück</string>
+    <string name="shortcut_fallback_favorite_landmark">Favoriten-Landmarke</string>
     <string name="shortcut_run_routine_long">Routine ausführen: %1$s</string>
     <string name="shortcut_switch_account_long">Zu %1$s (%2$s) wechseln</string>
     <string name="shortcut_teleport_home_long">Nach Hause teleportieren</string>
@@ -2461,6 +2486,54 @@
     <string name="sound_spoken_readout_tts_unavailable_notice">Keine Text-to-Speech-Engine auf dem Gerät verfügbar. Installiere oder aktiviere Sprachdienste in den Android-Einstellungen.</string>
     <string name="sound_spoken_readout_unmute_chip">Vorlesen aktivieren</string>
     <string name="sound_spoken_readout_volume_label">Sprachlautstärke</string>
+    <string name="spatial_pin_badge_cd">%1$s, %2$s-Pin, %3$s</string>
+    <string name="spatial_pin_cancel">Abbrechen</string>
+    <string name="spatial_pin_category_build">Bauen</string>
+    <string name="spatial_pin_category_explore">Erkunden</string>
+    <string name="spatial_pin_category_label">Kategorie</string>
+    <string name="spatial_pin_category_note">Notiz</string>
+    <string name="spatial_pin_category_photo">Foto</string>
+    <string name="spatial_pin_color_amber">Bernstein</string>
+    <string name="spatial_pin_color_coral">Koralle</string>
+    <string name="spatial_pin_color_cyan">Zyan</string>
+    <string name="spatial_pin_color_emerald">Smaragd</string>
+    <string name="spatial_pin_color_label">Pin-Farbe</string>
+    <string name="spatial_pin_color_violet">Violett</string>
+    <string name="spatial_pin_coords_format">%1$s · %2$d, %3$d, %4$d</string>
+    <string name="spatial_pin_create_title">Räumlichen 3D-Pin setzen</string>
+    <string name="spatial_pin_delete_action">Löschen</string>
+    <string name="spatial_pin_delete_cd">Pin löschen</string>
+    <string name="spatial_pin_delete_confirm_body">„%1$s“ aus deinen lokalen Feldnotizen entfernen?</string>
+    <string name="spatial_pin_delete_confirm_title">Räumlichen Pin löschen?</string>
+    <string name="spatial_pin_drop_chip">Pin</string>
+    <string name="spatial_pin_edit_cd">Pin bearbeiten</string>
+    <string name="spatial_pin_edit_title">Räumlichen Pin bearbeiten</string>
+    <string name="spatial_pin_export_pack">Region-Paket exportieren</string>
+    <string name="spatial_pin_import_cancel">Abbrechen</string>
+    <string name="spatial_pin_import_confirm">In Feldnotizen importieren</string>
+    <string name="spatial_pin_import_source">Von %1$s</string>
+    <plurals name="spatial_pin_import_success">
+        <item quantity="one">%1$d räumlicher Pin importiert</item>
+        <item quantity="other">%1$d räumliche Pins importiert</item>
+    </plurals>
+    <plurals name="spatial_pin_import_title_pack">
+        <item quantity="one">%1$d räumlichen Pin importieren</item>
+        <item quantity="other">%1$d räumliche Pins importieren</item>
+    </plurals>
+    <string name="spatial_pin_import_title_single">Räumlichen Pin importieren</string>
+    <string name="spatial_pin_minimap_drop_here">Pin hier setzen</string>
+    <string name="spatial_pin_minimap_teleport_here">Hierher teleportieren</string>
+    <string name="spatial_pin_no_note">Noch keine Feldnotiz hinzugefügt.</string>
+    <string name="spatial_pin_note_label">Feldnotiz</string>
+    <string name="spatial_pin_note_placeholder">Beleuchtung, Kamerawinkel oder Baunotizen…</string>
+    <string name="spatial_pin_pack_copied">SLURL des Region-Pin-Pakets kopiert</string>
+    <string name="spatial_pin_save">Pin speichern</string>
+    <string name="spatial_pin_set_waypoint">Wegpunkt setzen</string>
+    <string name="spatial_pin_share_pin">Pin teilen</string>
+    <string name="spatial_pin_slurl_copied">Pin-SLURL kopiert</string>
+    <string name="spatial_pin_title_label">Pin-Titel</string>
+    <string name="spatial_pin_title_placeholder">z. B. Fotopunkt — Sonnenuntergang am Pier</string>
+    <string name="spatial_pin_waypoint_set">Wegpunkt auf %1$s gesetzt</string>
     <string name="spoken_readout_dialog_choices_inline">Auswahlmöglichkeiten: %1$s.</string>
     <plurals name="spoken_readout_dialog_choices_overflow">
         <item quantity="one">%1$d Auswahlmöglichkeit, darunter %2$s.</item>
@@ -2787,6 +2860,7 @@
     <string name="uri_label_remove_friend">Freund entfernen</string>
     <string name="uri_label_remove_friend_named">%1$s aus Freunden entfernen</string>
     <string name="uri_label_resident_profile">Einwohnerprofil</string>
+    <string name="uri_label_spatial_pin">Räumlicher Pin</string>
     <string name="uri_label_unblock_resident">Bewohner freigeben</string>
     <string name="uri_label_unblock_resident_named">%1$s freigeben</string>
     <string name="uri_object_im_group_owned">Gruppeneigentum</string>
@@ -2894,6 +2968,10 @@
     <string name="world_hud_loupe_toggle">4x-Lupe</string>
     <string name="world_hud_loupe_zoom_badge">4x</string>
     <string name="world_hud_macro_delete_cd">HUD-Makro löschen</string>
+    <string name="world_hud_macro_delete_confirm_action">Löschen</string>
+    <string name="world_hud_macro_delete_confirm_body">HUD-Makro \"%1$s\" löschen? Sie müssen es erneut aufzeichnen, um es wiederherzustellen.</string>
+    <string name="world_hud_macro_delete_confirm_title">HUD-Makro löschen?</string>
+    <string name="world_hud_macro_deleted_status">HUD-Makro gelöscht: %1$s</string>
     <string name="world_hud_macro_dialog_target_hud">Ziel-HUD: %1$s</string>
     <string name="world_hud_macro_move_down_cd">Makro nach unten verschieben</string>
     <string name="world_hud_macro_move_up_cd">Makro nach oben verschieben</string>

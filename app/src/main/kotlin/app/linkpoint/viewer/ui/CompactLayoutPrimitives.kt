@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -15,6 +16,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
+
+/**
+ * Effective font scale threshold at or above which compact layout primitives stack controls
+ * vertically to prevent crowding and label clipping on phones.
+ */
+internal const val COMPACT_FONT_SCALE_BREAKPOINT: Float = 1.5f
 
 /**
  * Height threshold below which modal sheets and compact footers switch to space-saving
@@ -24,17 +32,22 @@ internal val COMPACT_VIEWPORT_HEIGHT_BREAKPOINT: Dp = 600.dp
 
 /**
  * Returns `true` when the active window width is strictly below
- * [SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT] (`360.dp`).
+ * [SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT] (`360.dp`) or when [currentEffectiveFontScale] is at
+ * least [COMPACT_FONT_SCALE_BREAKPOINT] (`1.5f`).
  */
 @Composable
 internal fun rememberIsUltraCompactWidth(): Boolean {
     val windowWidth = rememberWindowWidthDp()
-    return windowWidth > 0.dp && windowWidth < SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT
+    val fontScale = currentEffectiveFontScale()
+    return (windowWidth > 0.dp && windowWidth < SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT) ||
+        fontScale >= COMPACT_FONT_SCALE_BREAKPOINT
 }
 
 /**
- * Returns `true` when the active window is narrower than [minWidth] (`360.dp`) or shorter than
- * [minHeight] (`600.dp`). Viewports at or above both thresholds preserve their standard layout.
+ * Returns `true` when the active window is narrower than [minWidth] (`360.dp`), shorter than
+ * [minHeight] (`600.dp`), or when [currentEffectiveFontScale] is at least
+ * [COMPACT_FONT_SCALE_BREAKPOINT] (`1.5f`). Viewports at or above both thresholds with standard
+ * font scale preserve their standard layout.
  */
 @Composable
 internal fun rememberIsCompactViewport(
@@ -43,8 +56,10 @@ internal fun rememberIsCompactViewport(
 ): Boolean {
     val windowWidth = rememberWindowWidthDp()
     val windowHeight = rememberWindowHeightDp()
+    val fontScale = currentEffectiveFontScale()
     return (windowWidth > 0.dp && windowWidth < minWidth) ||
-        (windowHeight > 0.dp && windowHeight < minHeight)
+        (windowHeight > 0.dp && windowHeight < minHeight) ||
+        fontScale >= COMPACT_FONT_SCALE_BREAKPOINT
 }
 
 /**
@@ -110,30 +125,13 @@ internal fun AdaptiveCompactEntityHeader(
     title: @Composable ColumnScope.() -> Unit,
     trailing: (@Composable RowScope.() -> Unit)? = null,
 ) {
-    if (!isUltraCompact || trailing == null) {
-        Row(
-            modifier = modifier.fillMaxWidth(),
-            verticalAlignment = verticalAlignment,
-            horizontalArrangement = Arrangement.spacedBy(horizontalSpacing),
-        ) {
-            leading?.invoke(this)
-            Column(modifier = Modifier.weight(1f)) {
-                title()
-            }
-            if (trailing != null) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = trailingHorizontalArrangement,
-                ) {
-                    trailing()
-                }
-            }
-        }
-    } else {
-        Column(
-            modifier = modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(verticalSpacing),
-        ) {
+    // Pane-aware: a narrow pane (split-screen / foldable dual-pane sheet) stacks
+    // trailing content even when the window itself is wide, so an uncapped
+    // trailing slot can never starve the weighted title column to zero width.
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        val effectiveUltraCompact =
+            isUltraCompact || maxWidth < SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT
+        if (!effectiveUltraCompact || trailing == null) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = verticalAlignment,
@@ -143,13 +141,37 @@ internal fun AdaptiveCompactEntityHeader(
                 Column(modifier = Modifier.weight(1f)) {
                     title()
                 }
+                if (trailing != null) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = trailingHorizontalArrangement,
+                    ) {
+                        trailing()
+                    }
+                }
             }
-            Row(
+        } else {
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = trailingHorizontalArrangement,
+                verticalArrangement = Arrangement.spacedBy(verticalSpacing),
             ) {
-                trailing()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = verticalAlignment,
+                    horizontalArrangement = Arrangement.spacedBy(horizontalSpacing),
+                ) {
+                    leading?.invoke(this)
+                    Column(modifier = Modifier.weight(1f)) {
+                        title()
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = trailingHorizontalArrangement,
+                ) {
+                    trailing()
+                }
             }
         }
     }

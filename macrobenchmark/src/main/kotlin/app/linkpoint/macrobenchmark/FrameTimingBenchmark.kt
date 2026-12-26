@@ -417,6 +417,14 @@ class FrameTimingBenchmark {
                     BenchmarkConfig.triggerBenchmarkTeleport(
                         device = device,
                         regionName = nextRegion.name,
+                        transitionFailureDetails = {
+                            "region=${server.activeRegion.index}/${nextRegion.index}, " +
+                                "seed=${server.seedRequestCount}/${prevSeedCount + 1}, " +
+                                "completedTeleports=${server.completedTeleportCount}/${prevCompletedTeleports + 1}, " +
+                                "targetTextures=${server.textureFetchCountForRegion(nextRegion.index)}/1, " +
+                                "targetMeshes=${server.meshFetchCountForRegion(nextRegion.index)}/1, " +
+                                "routes=${server.teleportRouteDiagnostics()}"
+                        },
                         waitForTransition = {
                             server.waitForRegionTransition(
                                 expectedRegionIndex = nextRegion.index,
@@ -462,10 +470,7 @@ class FrameTimingBenchmark {
                         "(${server.diagnosticSummary()})",
                     server.meshHits > 0,
                 )
-                if (workload == BenchmarkWorkload.DENSE_PBR ||
-                    workload == BenchmarkWorkload.CROWDED_AVATARS ||
-                    workload == BenchmarkWorkload.TELEPORT_CHURN
-                ) {
+                if (server.tierSpec.usesPbrMaterials) {
                     assertTrue(
                         "Expected non-zero ViewerAsset PBR material fetches during " +
                             "$backendLabel/${workload.argValue} (${server.diagnosticSummary()})",

@@ -1,23 +1,17 @@
 package app.linkpoint.viewer.ui
 
 import android.content.ClipData
-import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ClosedCaption
@@ -28,35 +22,20 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEvent
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onKeyEvent
-import androidx.compose.ui.input.key.type
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.Clipboard
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.CustomAccessibilityAction
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.customActions
-import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
@@ -64,14 +43,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.chat.SupportedTranslationLanguages
-import app.linkpoint.core.voice.VoiceActionResult
-import app.linkpoint.core.voice.VoiceFailure
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.theme.ContainerTone
@@ -80,9 +57,11 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
+import app.linkpoint.viewer.theme.hudRecessedOverlayColors
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
-import app.linkpoint.viewer.ui.components.AsyncActionFeedback
+import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
+import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
@@ -90,12 +69,10 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
-import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
-import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
-import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
+import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.voice.VoiceCaptionDisplayMode
 import app.linkpoint.viewer.voice.VoiceCaptionError
 import app.linkpoint.viewer.voice.VoiceCaptionLayoutMode
@@ -109,257 +86,40 @@ import app.linkpoint.viewer.voice.setVoiceLiveCaptionsSpokenLanguageTag
 import app.linkpoint.viewer.voice.setVoiceLiveCaptionsTranslationEnabled
 import app.linkpoint.viewer.voice.setVoiceLiveCaptionsVerticalOffset
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
 import kotlin.math.abs
-import kotlin.math.roundToInt
 
 /**
- * Independent concurrency groups for network-backed voice actions so overlapping signaling
- * requests are blocked within a group while unrelated controls remain responsive.
- *
- * Local-only audio toggles (`setMicrophoneMuted`, `setPeerMuted`) intentionally bypass this
- * coordinator so they are never blocked by network signaling busy state.
+ * Feedback notice displayed for live caption transcript actions (copy, save, clear).
+ * Error notices render in error color with assertive TalkBack alert semantics.
  */
-enum class VoiceActionGroup {
-    CALL_SIGNALING,
-    CHANNEL_SWITCH_OR_REJOIN,
-    MODERATION,
-}
+internal data class VoiceCaptionFeedback(
+    val message: String,
+    val isError: Boolean = false,
+)
 
-/**
- * Snapshot of an action group's [AsyncActionFeedback] along with an optional [scopeKey]
- * (e.g. `"im:<uuid>"`, `"group:<uuid>"`, `"incoming"`) so surfaces sharing the
- * [VoiceActionGroup.CALL_SIGNALING] lock can render scoped banners without leaking errors
- * into unrelated chat threads.
- */
-data class VoiceActionGroupState(
-    val feedback: AsyncActionFeedback = AsyncActionFeedback.Idle,
-    val scopeKey: String? = null,
-    val lastFailure: VoiceFailure? = null,
-) {
-    val isBusy: Boolean get() = feedback is AsyncActionFeedback.Running
-
-    fun feedbackForScope(expectedScopeKey: String?): AsyncActionFeedback = when {
-        expectedScopeKey == null -> feedback
-        scopeKey == expectedScopeKey -> feedback
-        else -> AsyncActionFeedback.Idle
-    }
-}
-
-/**
- * Shared coordinator for voice call signaling, channel switching / microphone rejoin, and
- * spatial voice moderation across [VoiceCockpitPill], [VoiceControlsSheet], [ChatVoiceBar],
- * [IncomingVoiceCallBanner], [ChatScreen], and [WorldScreen].
- */
-class VoiceActionCoordinator {
-    private val lock = Any()
-    private val inFlightGroups = mutableSetOf<VoiceActionGroup>()
-
-    private val states: Map<VoiceActionGroup, MutableStateFlow<VoiceActionGroupState>> =
-        VoiceActionGroup.entries.associateWith { MutableStateFlow(VoiceActionGroupState()) }
-
-    val callState: StateFlow<VoiceActionGroupState> =
-        states.getValue(VoiceActionGroup.CALL_SIGNALING).asStateFlow()
-
-    val channelState: StateFlow<VoiceActionGroupState> =
-        states.getValue(VoiceActionGroup.CHANNEL_SWITCH_OR_REJOIN).asStateFlow()
-
-    val moderationState: StateFlow<VoiceActionGroupState> =
-        states.getValue(VoiceActionGroup.MODERATION).asStateFlow()
-
-    fun stateFor(group: VoiceActionGroup): StateFlow<VoiceActionGroupState> = states.getValue(group).asStateFlow()
-
-    fun isBusy(group: VoiceActionGroup): Boolean = synchronized(lock) {
-        group in inFlightGroups
-    }
-
-    /** Dismiss a non-running feedback banner for [group] (optionally restricted to [scopeKey]). */
-    fun dismiss(group: VoiceActionGroup, scopeKey: String? = null) {
-        val flow = states.getValue(group)
-        synchronized(lock) {
-            if (group in inFlightGroups) return
-            val current = flow.value
-            if (scopeKey == null || current.scopeKey == scopeKey) {
-                flow.value = VoiceActionGroupState()
-            }
-        }
-    }
-
-    /**
-     * Synchronously acquires the busy lock for [group] and launches [action] in [scope].
-     *
-     * Returns `null` without launching if an action in [group] is already in flight, ensuring
-     * rapid repeated taps on the same frame issue at most one signaling request.
-     */
-    fun tryLaunch(
-        scope: CoroutineScope,
-        group: VoiceActionGroup,
-        runningLabel: String? = null,
-        scopeKey: String? = null,
-        formatFailure: (VoiceFailure) -> String,
-        action: suspend () -> VoiceActionResult,
-    ): Job? {
-        val flow = states.getValue(group)
-        val acquired = synchronized(lock) {
-            if (inFlightGroups.add(group)) {
-                flow.value = VoiceActionGroupState(
-                    feedback = AsyncActionFeedback.Running(runningLabel),
-                    scopeKey = scopeKey,
-                )
-                true
-            } else {
-                false
-            }
-        }
-        if (!acquired) return null
-        return try {
-            scope.launch {
-                executeAcquired(
-                    group = group,
-                    scopeKey = scopeKey,
-                    formatFailure = formatFailure,
-                    action = action,
-                )
-            }
-        } catch (t: Throwable) {
-            release(group, resetToIdle = true)
-            throw t
-        }
-    }
-
-    /**
-     * Suspending counterpart of [tryLaunch] for direct coroutine callers and tests.
-     *
-     * Returns `null` if [group] is already busy; otherwise returns the [VoiceActionResult].
-     */
-    suspend fun runAction(
-        group: VoiceActionGroup,
-        runningLabel: String? = null,
-        scopeKey: String? = null,
-        formatFailure: (VoiceFailure) -> String,
-        action: suspend () -> VoiceActionResult,
-    ): VoiceActionResult? {
-        val flow = states.getValue(group)
-        val acquired = synchronized(lock) {
-            if (inFlightGroups.add(group)) {
-                flow.value = VoiceActionGroupState(
-                    feedback = AsyncActionFeedback.Running(runningLabel),
-                    scopeKey = scopeKey,
-                )
-                true
-            } else {
-                false
-            }
-        }
-        if (!acquired) return null
-        return executeAcquired(
-            group = group,
-            scopeKey = scopeKey,
-            formatFailure = formatFailure,
-            action = action,
+internal suspend fun copyVoiceCaptionTranscript(
+    clipboard: Clipboard,
+    transcript: String,
+    copiedNotice: String,
+    copyFailedNotice: String,
+): VoiceCaptionFeedback {
+    val copied = runCatching {
+        clipboard.setClipEntry(
+            ClipEntry(ClipData.newPlainText("voice_transcript", transcript)),
         )
-    }
-
-    private suspend fun executeAcquired(
-        group: VoiceActionGroup,
-        scopeKey: String?,
-        formatFailure: (VoiceFailure) -> String,
-        action: suspend () -> VoiceActionResult,
-    ): VoiceActionResult {
-        val flow = states.getValue(group)
-        return try {
-            val result = action()
-            when (result) {
-                is VoiceActionResult.Success -> {
-                    flow.value = VoiceActionGroupState(
-                        feedback = AsyncActionFeedback.Idle,
-                        scopeKey = scopeKey,
-                    )
-                }
-
-                is VoiceActionResult.Failure -> {
-                    val message = formatFailure(result.reason)
-                    flow.value = VoiceActionGroupState(
-                        feedback = AsyncActionFeedback.Error(message),
-                        scopeKey = scopeKey,
-                        lastFailure = result.reason,
-                    )
-                }
-            }
-            result
-        } catch (e: CancellationException) {
-            flow.value = VoiceActionGroupState()
-            throw e
-        } catch (e: Exception) {
-            val failure = VoiceFailure.SignalingError(detail = e.message?.takeIf { it.isNotBlank() })
-            val message = formatFailure(failure)
-            flow.value = VoiceActionGroupState(
-                feedback = AsyncActionFeedback.Error(message),
-                scopeKey = scopeKey,
-                lastFailure = failure,
-            )
-            VoiceActionResult.Failure(failure)
-        } finally {
-            release(group, resetToIdle = false)
-        }
-    }
-
-    private fun release(group: VoiceActionGroup, resetToIdle: Boolean) {
-        synchronized(lock) {
-            val _ = inFlightGroups.remove(group)
-            if (resetToIdle) {
-                states.getValue(group).value = VoiceActionGroupState()
-            }
-        }
+    }.onFailure { error ->
+        if (error is CancellationException) throw error
+    }.isSuccess
+    return if (copied) {
+        VoiceCaptionFeedback(message = copiedNotice, isError = false)
+    } else {
+        VoiceCaptionFeedback(message = copyFailedNotice, isError = true)
     }
 }
-
-/**
- * Formats a typed [VoiceFailure] into a localized, actionable message stating what failed
- * and how the resident can recover, falling back to [fallbackMessage] when no more specific
- * cause applies.
- */
-fun formatVoiceFailure(
-    context: Context,
-    failure: VoiceFailure,
-    fallbackMessage: String,
-    isCallAction: Boolean = false,
-): String = when (failure) {
-    is VoiceFailure.MissingCapability -> when (failure.capability) {
-        "ChatSessionRequest" -> context.getString(R.string.voice_error_missing_call_capability)
-        "SpatialVoiceModerationRequest" -> context.getString(R.string.voice_error_missing_moderation_capability)
-        else -> context.getString(R.string.voice_error_missing_voice_capability)
-    }
-
-    is VoiceFailure.SignalingError -> {
-        val code = failure.httpCode
-        if (code != null) {
-            context.getString(R.string.voice_error_signaling_http, code)
-        } else {
-            context.getString(R.string.voice_error_signaling_network)
-        }
-    }
-
-    is VoiceFailure.NoActiveSession -> {
-        if (isCallAction) {
-            context.getString(R.string.voice_error_no_active_call)
-        } else {
-            context.getString(R.string.voice_error_no_active_session)
-        }
-    }
-
-    is VoiceFailure.MissingVoiceEngine -> context.getString(R.string.voice_error_missing_engine)
-
-    is VoiceFailure.ListenOnlyFallback -> context.getString(R.string.voice_error_listen_only_fallback)
-}.ifBlank { fallbackMessage }
 
 @Composable
 internal fun VoiceLiveCaptionsMixerHostSection(
@@ -370,10 +130,14 @@ internal fun VoiceLiveCaptionsMixerHostSection(
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboard.current
-    var captionFeedback by remember { mutableStateOf<String?>(null) }
+    val snackbarHostState = LocalSnackbarHostState.current
+    var captionFeedback by remember { mutableStateOf<VoiceCaptionFeedback?>(null) }
     val copiedNotice = stringResource(R.string.social_voice_captions_copied)
+    val copyFailedNotice = stringResource(R.string.social_voice_captions_copy_failed)
     val savedNotice = stringResource(R.string.social_voice_captions_saved)
     val saveFailedNotice = stringResource(R.string.social_voice_captions_save_failed)
+    val clearedNotice = stringResource(R.string.social_voice_captions_cleared)
+    val undoLabel = stringResource(R.string.shell_undo_action)
     val saveTranscriptLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("text/plain"),
     ) { uri ->
@@ -387,14 +151,18 @@ internal fun VoiceLiveCaptionsMixerHostSection(
                         content = content,
                     ).isSuccess
                 }
-                captionFeedback = if (saved) savedNotice else saveFailedNotice
+                captionFeedback = if (saved) {
+                    VoiceCaptionFeedback(savedNotice)
+                } else {
+                    VoiceCaptionFeedback(saveFailedNotice, isError = true)
+                }
             }
         }
     }
 
     VoiceLiveCaptionsMixerSection(
         state = captionState,
-        feedbackMessage = captionFeedback,
+        feedback = captionFeedback,
         onToggleEnabled = {
             captionFeedback = null
             host.setVoiceLiveCaptionsEnabled(it)
@@ -402,22 +170,37 @@ internal fun VoiceLiveCaptionsMixerHostSection(
         onCopyTranscript = {
             val transcript = captionState.formatTranscript(locale = AppLocaleController.resolveEffectiveLocale(ctx))
             scope.launch {
-                val _ = runCatching {
-                    clipboard.setClipEntry(
-                        ClipEntry(ClipData.newPlainText("voice_transcript", transcript)),
-                    )
-                }
-                captionFeedback = copiedNotice
+                captionFeedback = copyVoiceCaptionTranscript(
+                    clipboard = clipboard,
+                    transcript = transcript,
+                    copiedNotice = copiedNotice,
+                    copyFailedNotice = copyFailedNotice,
+                )
             }
         },
         onSaveTranscript = {
             val _ = saveTranscriptLauncher.safeLaunch("linkpoint-voice-transcript.txt") {
-                captionFeedback = ctx.getString(R.string.picker_file_unavailable)
+                captionFeedback = VoiceCaptionFeedback(
+                    message = ctx.getString(R.string.picker_file_unavailable),
+                    isError = true,
+                )
             }
         },
         onClearTranscript = {
-            captionFeedback = null
-            host.voiceLiveCaptions.clearTranscript()
+            val snapshot = host.voiceLiveCaptions.clearTranscript()
+            captionFeedback = VoiceCaptionFeedback(clearedNotice)
+            if (!snapshot.isEmpty && snackbarHostState != null) {
+                scope.launch {
+                    val _ = showUndoSnackbar(
+                        hostState = snackbarHostState,
+                        message = clearedNotice,
+                        undoLabel = undoLabel,
+                    ) {
+                        host.voiceLiveCaptions.restoreTranscript(snapshot)
+                        captionFeedback = null
+                    }
+                }
+            }
         },
         onToggleTranslation = { host.setVoiceLiveCaptionsTranslationEnabled(it) },
         onSelectSpokenLanguage = { host.setVoiceLiveCaptionsSpokenLanguageTag(it) },
@@ -432,7 +215,7 @@ internal fun VoiceLiveCaptionsMixerHostSection(
 @Composable
 internal fun VoiceLiveCaptionsMixerSection(
     state: VoiceCaptionState,
-    feedbackMessage: String?,
+    feedback: VoiceCaptionFeedback?,
     onToggleEnabled: (Boolean) -> Unit,
     onCopyTranscript: () -> Unit,
     onSaveTranscript: () -> Unit,
@@ -448,6 +231,12 @@ internal fun VoiceLiveCaptionsMixerSection(
     if (!state.supported) return
     val cs = MaterialTheme.colorScheme
     val densityTokens = LocalLinkpointLook.current.densityTokens
+    var pendingClearConfirmation by remember { mutableStateOf(false) }
+    LaunchedEffect(state.hasTranscript) {
+        if (!state.hasTranscript) {
+            pendingClearConfirmation = false
+        }
+    }
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
@@ -516,21 +305,39 @@ internal fun VoiceLiveCaptionsMixerSection(
                 ThemedHudChip(
                     label = stringResource(R.string.social_voice_captions_clear_action),
                     icon = Icons.Filled.DeleteSweep,
-                    onClick = onClearTranscript,
+                    onClick = { pendingClearConfirmation = true },
                     modifier = Modifier.testTag("voice_mixer_captions_clear_button"),
                 )
             }
         }
-        if (!feedbackMessage.isNullOrBlank()) {
+        val activeFeedback = feedback?.takeIf { it.message.isNotBlank() }
+        if (activeFeedback != null) {
+            val feedbackModifier = if (activeFeedback.isError) {
+                Modifier.linkpointAssertiveAlert()
+            } else {
+                Modifier.linkpointPoliteStatus()
+            }
             Text(
-                text = feedbackMessage,
+                text = activeFeedback.message,
                 style = MaterialTheme.typography.labelSmall,
-                color = cs.primary,
-                modifier = Modifier
-                    .linkpointPoliteStatus()
-                    .testTag("voice_mixer_captions_feedback"),
+                color = if (activeFeedback.isError) cs.error else cs.primary,
+                modifier = feedbackModifier.testTag("voice_mixer_captions_feedback"),
             )
         }
+    }
+    if (pendingClearConfirmation && state.hasTranscript) {
+        ConfirmDestructiveDialog(
+            title = stringResource(R.string.social_voice_captions_clear_confirm_title),
+            message = stringResource(R.string.social_voice_captions_clear_confirm_message),
+            confirmLabel = stringResource(R.string.social_voice_captions_clear_action),
+            onConfirm = {
+                pendingClearConfirmation = false
+                onClearTranscript()
+            },
+            onDismiss = { pendingClearConfirmation = false },
+            confirmTestTag = "voice_mixer_captions_clear_confirm",
+            dismissTestTag = "voice_mixer_captions_clear_dismiss",
+        )
     }
 }
 
@@ -785,19 +592,22 @@ private fun VoiceCaptionLineItem(
 fun VoiceLiveCaptionOverlay(
     host: ViewerHost,
     modifier: Modifier = Modifier,
+    scale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
     positionedSpeakerIds: Set<UUID> = emptySet(),
     verticalBounds: VoiceCaptionVerticalBounds = VoiceCaptionVerticalBounds(
         minOffsetDp = VOICE_CAPTION_MIN_OFFSET_DP,
         maxOffsetDp = VOICE_CAPTION_MAX_OFFSET_DP,
     ),
     onOffsetYPxChanged: ((Int) -> Unit)? = null,
+    recessed: Boolean = false,
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboard.current
     val captionState by host.voiceLiveCaptions.state.collectAsStateWithLifecycle()
-    var feedbackMessage by remember { mutableStateOf<String?>(null) }
+    var feedback by remember { mutableStateOf<VoiceCaptionFeedback?>(null) }
     val copiedNotice = stringResource(R.string.social_voice_captions_copied)
+    val copyFailedNotice = stringResource(R.string.social_voice_captions_copy_failed)
     val savedNotice = stringResource(R.string.social_voice_captions_saved)
     val saveFailedNotice = stringResource(R.string.social_voice_captions_save_failed)
     val pickerUnavailableNotice = stringResource(R.string.picker_file_unavailable)
@@ -815,7 +625,11 @@ fun VoiceLiveCaptionOverlay(
                         content = content,
                     ).isSuccess
                 }
-                feedbackMessage = if (saved) savedNotice else saveFailedNotice
+                feedback = if (saved) {
+                    VoiceCaptionFeedback(savedNotice)
+                } else {
+                    VoiceCaptionFeedback(saveFailedNotice, isError = true)
+                }
             }
         }
     }
@@ -826,27 +640,27 @@ fun VoiceLiveCaptionOverlay(
             val transcript = captionState.formatTranscript(locale = AppLocaleController.resolveEffectiveLocale(ctx))
             if (transcript.isNotBlank()) {
                 scope.launch {
-                    val _ = runCatching {
-                        clipboard.setClipEntry(
-                            ClipEntry(ClipData.newPlainText("voice_transcript", transcript)),
-                        )
-                    }
-                    feedbackMessage = copiedNotice
+                    feedback = copyVoiceCaptionTranscript(
+                        clipboard = clipboard,
+                        transcript = transcript,
+                        copiedNotice = copiedNotice,
+                        copyFailedNotice = copyFailedNotice,
+                    )
                 }
             }
         },
         onSaveTranscript = {
             if (captionState.hasTranscript) {
                 val _ = saveLauncher.safeLaunch("linkpoint-voice-transcript.txt") {
-                    feedbackMessage = pickerUnavailableNotice
+                    feedback = VoiceCaptionFeedback(pickerUnavailableNotice, isError = true)
                 }
             }
         },
         onHideCaptions = {
-            feedbackMessage = null
+            feedback = null
             host.setVoiceLiveCaptionsEnabled(false)
         },
-        feedbackMessage = feedbackMessage,
+        feedback = feedback,
         onToggleTranslation = { host.setVoiceLiveCaptionsTranslationEnabled(it) },
         onSelectSpokenLanguage = { host.setVoiceLiveCaptionsSpokenLanguageTag(it) },
         onSelectDisplayMode = { host.setVoiceLiveCaptionsDisplayMode(it) },
@@ -857,6 +671,8 @@ fun VoiceLiveCaptionOverlay(
         verticalBounds = verticalBounds,
         onVerticalOffsetFractionChange = { host.setVoiceLiveCaptionsVerticalOffset(it) },
         onOffsetYPxChanged = onOffsetYPxChanged,
+        scale = scale,
+        recessed = recessed,
         modifier = modifier,
     )
 }
@@ -1030,6 +846,7 @@ internal fun nearestVoiceCaptionDetent(
     return entries[nearestIndex]
 }
 
+@Suppress("UNUSED_PARAMETER")
 @Composable
 internal fun VoiceLiveCaptionOverlayContent(
     state: VoiceCaptionState,
@@ -1037,7 +854,8 @@ internal fun VoiceLiveCaptionOverlayContent(
     onSaveTranscript: () -> Unit,
     onHideCaptions: () -> Unit,
     modifier: Modifier = Modifier,
-    feedbackMessage: String? = null,
+    scale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
+    feedback: VoiceCaptionFeedback? = null,
     onToggleTranslation: ((Boolean) -> Unit)? = null,
     onSelectSpokenLanguage: ((String?) -> Unit)? = null,
     onSelectDisplayMode: ((VoiceCaptionDisplayMode) -> Unit)? = null,
@@ -1051,139 +869,20 @@ internal fun VoiceLiveCaptionOverlayContent(
     ),
     onVerticalOffsetFractionChange: ((Float) -> Unit)? = null,
     onOffsetYPxChanged: ((Int) -> Unit)? = null,
+    recessed: Boolean = false,
 ) {
+    val clampedScale = HudOverlayLayoutSettings.clampClusterScale(scale)
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val densityTokens = look.densityTokens
-    val density = LocalDensity.current
-    val minOffsetPx = with(density) { verticalBounds.safeMinOffsetDp.dp.toPx() }
-    val maxOffsetPx = with(density) { verticalBounds.safeMaxOffsetDp.dp.toPx() }
-    val stepPx = with(density) { VOICE_CAPTION_KEY_STEP_DP.dp.toPx() }
-    val detentsPx = remember(minOffsetPx, maxOffsetPx) {
-        resolveVoiceCaptionDetentsPx(minOffsetPx = minOffsetPx, maxOffsetPx = maxOffsetPx)
-    }
-    var isDragging by remember { mutableStateOf(false) }
-    var dragOffsetPx by remember { mutableFloatStateOf(0f) }
-    var normalizedOffset by remember(state.verticalOffsetFraction) {
-        mutableFloatStateOf(sanitizeVoiceCaptionNormalizedOffset(state.verticalOffsetFraction))
-    }
-    val effectiveOffsetPx = if (isDragging) {
-        dragOffsetPx.coerceIn(minOffsetPx, maxOffsetPx)
-    } else {
-        denormalizeVoiceCaptionOffset(normalizedOffset, minOffsetPx, maxOffsetPx)
-    }
-    val latestEffectiveOffsetPx by rememberUpdatedState(effectiveOffsetPx)
-    val latestDetentsPx by rememberUpdatedState(detentsPx)
-    val latestMinOffsetPx by rememberUpdatedState(minOffsetPx)
-    val latestMaxOffsetPx by rememberUpdatedState(maxOffsetPx)
-    val latestStepPx by rememberUpdatedState(stepPx)
-    val latestOnVerticalOffsetFractionChange by rememberUpdatedState(onVerticalOffsetFractionChange)
+    val buttonMinSize = (48.dp * clampedScale).coerceAtLeast(48.dp)
+    val actionIconSize = 18.dp * clampedScale
     val latestOnOffsetYPxChanged by rememberUpdatedState(onOffsetYPxChanged)
-    val reportedOffsetYPx = effectiveOffsetPx.roundToInt()
-    LaunchedEffect(reportedOffsetYPx) {
-        latestOnOffsetYPxChanged?.invoke(reportedOffsetYPx)
+    LaunchedEffect(Unit) {
+        latestOnOffsetYPxChanged?.invoke(0)
     }
     var showSpokenLanguagePicker by remember { mutableStateOf(false) }
-    val dragState = rememberDraggableState { delta ->
-        dragOffsetPx = stepVoiceCaptionOffsetPx(
-            currentOffsetPx = dragOffsetPx,
-            deltaPx = delta,
-            minOffsetPx = latestMinOffsetPx,
-            maxOffsetPx = latestMaxOffsetPx,
-        )
-    }
-    val commitOffsetPx: (Float) -> Unit = { targetOffsetPx ->
-        val currentMin = latestMinOffsetPx
-        val currentMax = latestMaxOffsetPx
-        val clamped = targetOffsetPx.coerceIn(currentMin, currentMax)
-        dragOffsetPx = clamped
-        val nextNormalized = normalizeVoiceCaptionOffset(clamped, currentMin, currentMax)
-        normalizedOffset = nextNormalized
-        latestOnVerticalOffsetFractionChange?.invoke(nextNormalized)
-    }
 
-    val cyclePosition: () -> Unit = {
-        commitOffsetPx(
-            nextVoiceCaptionDetentOffsetPx(
-                currentOffsetPx = latestEffectiveOffsetPx,
-                detentsPx = latestDetentsPx,
-                minOffsetPx = latestMinOffsetPx,
-                maxOffsetPx = latestMaxOffsetPx,
-            ),
-        )
-    }
-    val moveUp: () -> Unit = {
-        commitOffsetPx(
-            stepVoiceCaptionOffsetPx(
-                currentOffsetPx = latestEffectiveOffsetPx,
-                deltaPx = -latestStepPx,
-                minOffsetPx = latestMinOffsetPx,
-                maxOffsetPx = latestMaxOffsetPx,
-            ),
-        )
-    }
-    val moveDown: () -> Unit = {
-        commitOffsetPx(
-            stepVoiceCaptionOffsetPx(
-                currentOffsetPx = latestEffectiveOffsetPx,
-                deltaPx = latestStepPx,
-                minOffsetPx = latestMinOffsetPx,
-                maxOffsetPx = latestMaxOffsetPx,
-            ),
-        )
-    }
-    val resetPosition: () -> Unit = {
-        commitOffsetPx(0f)
-    }
-    val handleResetShortcutKeyEvent: (KeyEvent) -> Boolean = { keyEvent ->
-        if (keyEvent.type == KeyEventType.KeyDown && keyEvent.key == Key.MoveHome) {
-            resetPosition()
-            true
-        } else {
-            false
-        }
-    }
-    val performUiAudio = rememberUiAudioPerformer()
-    val invokeCyclePosition: () -> Unit = {
-        performUiAudio(UiInteractionSound.BUTTON_TAP)
-        cyclePosition()
-    }
-    val handlePositionKeyEvent: (KeyEvent) -> Boolean = { keyEvent ->
-        if (keyEvent.type != KeyEventType.KeyDown) {
-            false
-        } else {
-            when (keyEvent.key) {
-                Key.DirectionUp -> {
-                    moveUp()
-                    true
-                }
-
-                Key.DirectionDown -> {
-                    moveDown()
-                    true
-                }
-
-                Key.MoveHome -> {
-                    resetPosition()
-                    true
-                }
-
-                else -> false
-            }
-        }
-    }
-
-    val dragCd = stringResource(R.string.social_voice_captions_drag_cd)
-    val cyclePosCd = stringResource(R.string.social_voice_captions_cycle_position_cd)
-    val moveUpLabel = stringResource(R.string.social_voice_captions_move_up)
-    val moveDownLabel = stringResource(R.string.social_voice_captions_move_down)
-    val resetPosLabel = stringResource(R.string.social_voice_captions_reset_position)
-    val positionStateLabel = when (nearestVoiceCaptionDetent(effectiveOffsetPx, detentsPx)) {
-        VoiceCaptionPositionDetent.DEFAULT -> stringResource(R.string.social_voice_captions_position_default)
-        VoiceCaptionPositionDetent.MIDDLE -> stringResource(R.string.social_voice_captions_position_middle)
-        VoiceCaptionPositionDetent.TOP -> stringResource(R.string.social_voice_captions_position_top)
-        VoiceCaptionPositionDetent.BOTTOM -> stringResource(R.string.social_voice_captions_position_bottom)
-    }
     val copyCd = stringResource(R.string.social_voice_captions_copy_cd)
     val saveCd = stringResource(R.string.social_voice_captions_save_cd)
     val hideCd = stringResource(R.string.social_voice_captions_hide_cd)
@@ -1208,115 +907,68 @@ internal fun VoiceLiveCaptionOverlayContent(
         state.error != null ||
         lines.isNotEmpty()
 
-    val captionSurfaceColor = cs.hudOverlaySurface(look)
+    val recessedColors = if (recessed) cs.hudRecessedOverlayColors(look) else null
+    val captionSurfaceColor = recessedColors?.surface ?: cs.hudOverlaySurface(look)
+    val captionBorderColor = recessedColors?.border ?: cs.hudOverlayBorderColor(
+        look = look,
+        baseColor = cs.primary,
+        surfaceBackground = captionSurfaceColor,
+    )
     ThemedSurface(
         role = ThemedSurfaceRole.PANEL,
         containerColor = captionSurfaceColor,
+        contentColor = recessedColors?.content,
         shape = MaterialTheme.shapes.small,
-        borderColor = cs.hudOverlayBorderColor(
-            look = look,
-            baseColor = cs.primary,
-            surfaceBackground = captionSurfaceColor,
-        ),
+        borderColor = captionBorderColor,
         modifier = modifier
+            .widthIn(max = 420.dp * clampedScale)
             .fillMaxWidth()
-            .offset { IntOffset(0, effectiveOffsetPx.roundToInt()) }
-            .draggable(
-                orientation = Orientation.Vertical,
-                state = dragState,
-                onDragStarted = {
-                    dragOffsetPx = latestEffectiveOffsetPx
-                    isDragging = true
-                },
-                onDragStopped = {
-                    val nextNormalized = normalizeVoiceCaptionOffset(
-                        offsetPx = dragOffsetPx,
-                        minOffsetPx = latestMinOffsetPx,
-                        maxOffsetPx = latestMaxOffsetPx,
-                    )
-                    normalizedOffset = nextNormalized
-                    isDragging = false
-                    latestOnVerticalOffsetFractionChange?.invoke(nextNormalized)
-                },
-            )
-            .onKeyEvent(handleResetShortcutKeyEvent)
-            .semantics {
-                contentDescription = dragCd
-                stateDescription = positionStateLabel
-                customActions = listOf(
-                    CustomAccessibilityAction(moveUpLabel) {
-                        moveUp()
-                        true
-                    },
-                    CustomAccessibilityAction(moveDownLabel) {
-                        moveDown()
-                        true
-                    },
-                    CustomAccessibilityAction(resetPosLabel) {
-                        resetPosition()
-                        true
-                    },
-                )
-            }
             .testTag("voice_live_caption_overlay"),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing / 4),
+                .padding(
+                    horizontal = LocalLinkpointDensity.current.listSpacing * clampedScale,
+                    vertical = 6.dp * clampedScale,
+                ),
+            verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing * clampedScale / 4),
         ) {
-            val headerSpacing = densityTokens.listSpacing / 2
+            val headerSpacing = densityTokens.listSpacing * clampedScale / 2
             AdaptiveContentActionRow(
                 horizontalSpacing = headerSpacing,
                 content = {
-                    Box(
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .linkpointDpadCapture(
-                                shape = MaterialTheme.shapes.small,
-                                baseStateDescription = positionStateLabel,
-                                onNavigationKeyEvent = handleResetShortcutKeyEvent,
-                                onCapturedKeyEvent = handlePositionKeyEvent,
-                            )
-                            .pointerInput(Unit) {
-                                detectTapGestures(onTap = { invokeCyclePosition() })
-                            }
-                            .semantics {
-                                role = Role.Button
-                                stateDescription = positionStateLabel
-                                onClick(label = cyclePosCd) {
-                                    invokeCyclePosition()
-                                    true
-                                }
-                            }
-                            .testTag("voice_captions_position_button"),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Layout.DragHandle,
-                            contentDescription = cyclePosCd,
-                            tint = cs.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                    Spacer(Modifier.width(headerSpacing))
                     Icon(
                         imageVector = Icons.Filled.ClosedCaption,
                         contentDescription = null,
                         tint = cs.primary,
-                        modifier = Modifier.size(16.dp),
+                        modifier = Modifier.size(16.dp * clampedScale),
                     )
                     Spacer(Modifier.width(headerSpacing))
+                    val activeFeedback = feedback?.takeIf { it.message.isNotBlank() }
+                    val headerModifier = Modifier
+                        .weight(1f)
+                        .let { base ->
+                            when {
+                                activeFeedback == null -> base
+                                activeFeedback.isError -> base.linkpointAssertiveAlert()
+                                else -> base.linkpointPoliteStatus()
+                            }
+                        }
+                        .testTag("voice_captions_overlay_feedback")
                     Text(
-                        text = feedbackMessage?.takeIf { it.isNotBlank() }
+                        text = activeFeedback?.message
                             ?: stringResource(R.string.social_voice_captions_title),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
-                        color = if (!feedbackMessage.isNullOrBlank()) cs.primary else cs.onSurfaceVariant,
+                        color = when {
+                            activeFeedback == null -> cs.onSurfaceVariant
+                            activeFeedback.isError -> cs.error
+                            else -> cs.primary
+                        },
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
+                        modifier = headerModifier,
                     )
                 },
                 actions = {
@@ -1326,7 +978,7 @@ internal fun VoiceLiveCaptionOverlayContent(
                             onClick = { onSelectLayoutMode(state.layoutMode.next()) },
                             label = { Text(layoutModeLabel) },
                             modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .defaultMinSize(minWidth = buttonMinSize, minHeight = buttonMinSize)
                                 .semantics { contentDescription = layoutModeCd }
                                 .testTag("voice_captions_layout_mode_chip"),
                         )
@@ -1340,14 +992,14 @@ internal fun VoiceLiveCaptionOverlayContent(
                                 onToggleTranslation(!state.translationEnabled)
                             },
                             modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .defaultMinSize(minWidth = buttonMinSize, minHeight = buttonMinSize)
                                 .testTag("voice_captions_translate_button"),
                         ) {
                             Icon(
                                 imageVector = LinkpointIcons.System.Locale,
                                 contentDescription = translateCd,
                                 tint = if (state.translationEnabled) cs.primary else cs.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp),
+                                modifier = Modifier.size(actionIconSize),
                             )
                         }
                     }
@@ -1356,41 +1008,41 @@ internal fun VoiceLiveCaptionOverlayContent(
                         onClick = onCopyTranscript,
                         enabled = state.hasTranscript,
                         modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .defaultMinSize(minWidth = buttonMinSize, minHeight = buttonMinSize)
                             .testTag("voice_captions_copy_button"),
                     ) {
                         Icon(
                             imageVector = LinkpointIcons.Action.Copy,
                             contentDescription = copyCd,
                             tint = if (state.hasTranscript) cs.onSurface else stateTokens.iconButtonDisabledContentColor,
-                            modifier = Modifier.size(18.dp),
+                            modifier = Modifier.size(actionIconSize),
                         )
                     }
                     ThemedIconButton(
                         onClick = onSaveTranscript,
                         enabled = state.hasTranscript,
                         modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .defaultMinSize(minWidth = buttonMinSize, minHeight = buttonMinSize)
                             .testTag("voice_captions_save_button"),
                     ) {
                         Icon(
                             imageVector = LinkpointIcons.Action.Save,
                             contentDescription = saveCd,
                             tint = if (state.hasTranscript) cs.onSurface else stateTokens.iconButtonDisabledContentColor,
-                            modifier = Modifier.size(18.dp),
+                            modifier = Modifier.size(actionIconSize),
                         )
                     }
                     ThemedIconButton(
                         onClick = onHideCaptions,
                         modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .defaultMinSize(minWidth = buttonMinSize, minHeight = buttonMinSize)
                             .testTag("voice_captions_hide_button"),
                     ) {
                         Icon(
                             imageVector = LinkpointIcons.Action.Close,
                             contentDescription = hideCd,
                             tint = cs.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp),
+                            modifier = Modifier.size(actionIconSize),
                         )
                     }
                 },

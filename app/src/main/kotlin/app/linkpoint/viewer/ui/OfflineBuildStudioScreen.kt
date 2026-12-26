@@ -8,7 +8,6 @@ import android.os.storage.StorageManager
 import android.provider.DocumentsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +17,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -38,6 +38,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -89,6 +90,7 @@ import app.linkpoint.core.scene.MaterialOverride
 import app.linkpoint.core.scene.ParcelBudgetPreset
 import app.linkpoint.core.scene.PrimToColladaExporter
 import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.sim.PfsAssetKind
 import app.linkpoint.core.sim.PfsBundledAsset
 import app.linkpoint.core.sim.PfsManifest
@@ -107,6 +109,7 @@ import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
+import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -140,13 +143,16 @@ import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.RenderMemoryTrimmable
 import app.linkpoint.viewer.world.shared.GizmoCoordFrame
 import app.linkpoint.viewer.world.shared.GizmoMode
+import app.linkpoint.viewer.world.shared.MeasurePinId
 import app.linkpoint.viewer.world.shared.ViewportGizmoCallbacks
 import app.linkpoint.viewer.world.shared.ViewportGizmoConfig
 import app.linkpoint.viewer.world.shared.ViewportGizmoKind
+import app.linkpoint.viewer.world.shared.ViewportGizmoProjector
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -286,10 +292,14 @@ internal fun formatOfflineColladaExportError(
         AssetCacheManager.formatBytes(error.availableBytes),
     )
 
+    is FileNotFoundException -> resources.getString(
+        R.string.offline_build_collada_export_failed,
+        resources.getString(R.string.shell_saf_open_destination_failed),
+    )
+
     else -> resources.getString(
         R.string.offline_build_collada_export_failed,
-        error.message?.takeIf { it.isNotBlank() }
-            ?: resources.getString(R.string.shell_dest_unknown_error),
+        resources.getString(R.string.shell_dest_unknown_error),
     )
 }
 
@@ -506,6 +516,13 @@ internal fun OfflineBuildStudioScreen(
         )
     }
 
+    LaunchedEffect(host, studioAssetResolver, studioSession) {
+        host?.assetCacheClearGeneration?.drop(1)?.collect {
+            studioAssetResolver.clearAll()
+            studioSession.clearCaches()
+        }
+    }
+
     val backend = remember(state) { OfflineSceneBuildBackend(state) }
     var activeTab by rememberSaveable { mutableStateOf(BuildStudioTab.OBJECT) }
     var createPreset by rememberSaveable { mutableStateOf(OfflinePrimShapePreset.BOX) }
@@ -570,6 +587,7 @@ internal fun OfflineBuildStudioScreen(
                                         inspectInfoByLocalId = restored.inspectInfoByLocalId,
                                         taskInventoryByLocalId = restored.taskInventoryByLocalId,
                                         faceMaterialOverridesByLocalId = restored.faceMaterialOverridesByLocalId,
+                                        faceLegacyMaterialsByLocalId = restored.faceLegacyMaterialsByLocalId,
                                     )
                                 }
                                 parsed
@@ -599,7 +617,7 @@ internal fun OfflineBuildStudioScreen(
                         statusBanner = BuildStudioStatus(
                             message = ctx.getString(
                                 R.string.shell_dest_pfs_failed,
-                                err.message?.takeIf { it.isNotBlank() } ?: ctx.getString(R.string.shell_dest_unknown_error),
+                                err.toUserFacingError(ctx),
                             ),
                             isError = true,
                         )
@@ -660,7 +678,7 @@ internal fun OfflineBuildStudioScreen(
                         statusBanner = BuildStudioStatus(
                             message = ctx.getString(
                                 R.string.shell_dest_pfs_failed,
-                                err.message?.takeIf { it.isNotBlank() } ?: ctx.getString(R.string.shell_dest_unknown_error),
+                                err.toUserFacingError(ctx),
                             ),
                             isError = true,
                         )
@@ -712,8 +730,7 @@ internal fun OfflineBuildStudioScreen(
                         statusBanner = BuildStudioStatus(
                             message = ctx.getString(
                                 R.string.shell_dest_pfs_failed,
-                                err.message?.takeIf { it.isNotBlank() }
-                                    ?: ctx.getString(R.string.shell_dest_unknown_error),
+                                err.toUserFacingError(ctx),
                             ),
                             isError = true,
                         )
@@ -726,6 +743,24 @@ internal fun OfflineBuildStudioScreen(
     }
 
     var gizmoMode by rememberSaveable { mutableStateOf(GizmoMode.TRANSLATE) }
+    var measurePointA by remember(state) { mutableStateOf<Vec3?>(null) }
+    var measurePointB by remember(state) { mutableStateOf<Vec3?>(null) }
+    var measureShowAvatarSilhouette by rememberSaveable { mutableStateOf(false) }
+    var measureAvatarHeightMeters by rememberSaveable {
+        mutableFloatStateOf(ViewportGizmoProjector.DEFAULT_AVATAR_HEIGHT_METERS)
+    }
+    fun pinMeasurePoint(point: Vec3) {
+        when {
+            measurePointA == null -> measurePointA = point
+
+            measurePointB == null -> measurePointB = point
+
+            else -> {
+                measurePointA = point
+                measurePointB = null
+            }
+        }
+    }
     var lightingPreset by rememberSaveable { mutableStateOf(DressingRoomLightingPreset.SOFT_STUDIO) }
     var force2DFallback by rememberSaveable { mutableStateOf(false) }
     var cameraState by remember(state) {
@@ -776,6 +811,10 @@ internal fun OfflineBuildStudioScreen(
         isGizmoLocked,
         gizmoMode,
         uiDensity,
+        measurePointA,
+        measurePointB,
+        measureShowAvatarSilhouette,
+        measureAvatarHeightMeters,
     ) {
         ViewportGizmoConfig(
             kind = ViewportGizmoKind.BUILD_STUDIO,
@@ -794,6 +833,10 @@ internal fun OfflineBuildStudioScreen(
             buildMultiSelectMode = state.multiSelectEnabled,
             selectedLocalIds = state.selectedLocalIds,
             density = uiDensity,
+            measurePointA = measurePointA,
+            measurePointB = measurePointB,
+            measureShowAvatarSilhouette = measureShowAvatarSilhouette,
+            measureAvatarHeightMeters = measureAvatarHeightMeters,
         )
     }
 
@@ -805,6 +848,12 @@ internal fun OfflineBuildStudioScreen(
                     isFinal = isFinal,
                     beforePositions = beforePositions,
                 )
+            },
+            onMeasurePinDrag = { pin, worldPoint, _ ->
+                when (pin) {
+                    MeasurePinId.POINT_A -> measurePointA = worldPoint
+                    MeasurePinId.POINT_B -> measurePointB = worldPoint
+                }
             },
         )
     }
@@ -1066,8 +1115,7 @@ internal fun OfflineBuildStudioScreen(
                             statusBanner = BuildStudioStatus(
                                 message = ctx.getString(
                                     R.string.shell_dest_pfs_failed,
-                                    e.message?.takeIf { it.isNotBlank() }
-                                        ?: ctx.getString(R.string.shell_dest_unknown_error),
+                                    e.toUserFacingError(ctx),
                                 ),
                                 isError = true,
                             )
@@ -1250,6 +1298,8 @@ internal fun OfflineBuildStudioScreen(
             trimEventFlow = host?.buildStudioTrimEvent,
             registerAsActiveEngine = registerAsActiveEngine,
             unregisterAsActiveEngine = unregisterAsActiveEngine,
+            hasRequestedCameraPermission = host?.let { viewerHost -> { viewerHost.hasRequestedCameraPermission() } },
+            markCameraPermissionRequested = host?.let { viewerHost -> { viewerHost.markCameraPermissionRequested() } },
         )
     }
 
@@ -1265,10 +1315,14 @@ internal fun OfflineBuildStudioScreen(
                 Modifier
                     .fillMaxWidth()
                     .weight(1f)
+            } else if (force2DFallback) {
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 96.dp, max = 160.dp)
             } else {
                 Modifier
                     .fillMaxWidth()
-                    .height(if (force2DFallback) 96.dp else 188.dp)
+                    .height(188.dp)
             }
             OfflineBuildStudioViewport(
                 session = studioSession,
@@ -1289,7 +1343,11 @@ internal fun OfflineBuildStudioScreen(
                 },
                 onGizmoSnapToggle = { state.toggleSnap(!state.gridSettings.snapEnabled) },
                 onPickHit = { hit ->
-                    if (hit == null) {
+                    if (gizmoMode == GizmoMode.MEASURE) {
+                        if (hit != null) {
+                            pinMeasurePoint(hit.worldPoint)
+                        }
+                    } else if (hit == null) {
                         state.clearSelection()
                     } else {
                         state.handleViewportPick(hit.obj.localId)
@@ -1297,6 +1355,23 @@ internal fun OfflineBuildStudioScreen(
                 },
                 viewportContentDescription = viewportContentDescription,
                 modifier = viewportModifier.clip(look.cardShape),
+                onMeasureReset = {
+                    measurePointA = null
+                    measurePointB = null
+                },
+                onMeasureSwapPins = {
+                    if (measurePointA != null || measurePointB != null) {
+                        val prevA = measurePointA
+                        measurePointA = measurePointB
+                        measurePointB = prevA
+                    }
+                },
+                onMeasureAvatarSilhouetteToggle = {
+                    measureShowAvatarSilhouette = !measureShowAvatarSilhouette
+                },
+                onMeasureAvatarHeightCycle = {
+                    measureAvatarHeightMeters = ViewportGizmoProjector.nextAvatarHeightPreset(measureAvatarHeightMeters)
+                },
                 assetCacheManager = host?.caches,
                 localAssetStore = effectiveLocalAssetStore,
                 gridKey = gridKey,
@@ -1321,6 +1396,7 @@ internal fun OfflineBuildStudioScreen(
                     OfflineBuildViewportFallbackCard(
                         primCount = prims.size,
                         selectedCount = state.selectedLocalIds.size,
+                        fillHeight = fillViewportHeight,
                     )
                 },
             )
@@ -1356,10 +1432,10 @@ internal fun OfflineBuildStudioScreen(
         }
     }
 
-    val inspectorPane: @Composable (Modifier) -> Unit = { paneModifier ->
+    val inspectorPane: @Composable (Modifier, Boolean) -> Unit = { paneModifier, ownVerticalScroll ->
         Column(
             modifier = paneModifier
-                .verticalScroll(inspectorScrollState)
+                .then(if (ownVerticalScroll) Modifier.verticalScroll(inspectorScrollState) else Modifier)
                 .testTag("offline_build_inspector_pane"),
             verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
         ) {
@@ -2314,12 +2390,15 @@ internal fun OfflineBuildStudioScreen(
         windowContainerSize.height.toFloat()
     }
     val maxWidthDp = with(composeDensity) { effectiveWidthPx.toDp().value }
+    val maxHeightDp = with(composeDensity) { effectiveHeightPx.toDp().value }
     val splitMode = resolveOfflineBuildStudioSplitMode(
         maxWidthDp = maxWidthDp,
         posture = posture,
         windowLayoutClass = windowLayoutClass,
         splitSelection = splitSelection,
     )
+    val useUnifiedCompactScroll = splitMode == SplitCockpitMode.NONE &&
+        (maxHeightDp < 440f || app.linkpoint.viewer.theme.currentEffectiveFontScale() >= 1.5f)
     val fillViewportHeight = splitMode != SplitCockpitMode.NONE
     val focusCoordinator = remember { BuildStudioFocusCoordinator() }
     var lastSettledSplitMode by remember { mutableStateOf(splitMode) }
@@ -2346,30 +2425,43 @@ internal fun OfflineBuildStudioScreen(
             .testTag("offline_build_studio_screen"),
     ) {
         CompositionLocalProvider(LocalBuildStudioFocusCoordinator provides focusCoordinator) {
-            FoldableTwoPaneScaffold(
-                splitMode = splitMode,
-                posture = posture,
-                containerOriginInWindow = containerOriginInWindow,
-                containerWidthPx = effectiveWidthPx,
-                containerHeightPx = effectiveHeightPx,
-                modifier = Modifier.testTag(
-                    if (splitMode == SplitCockpitMode.NONE) {
-                        "offline_build_split_compact"
-                    } else {
-                        "offline_build_split_expanded"
+            if (useUnifiedCompactScroll) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(inspectorScrollState)
+                        .testTag("offline_build_split_compact"),
+                    verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                ) {
+                    viewportPane(Modifier.fillMaxWidth(), false)
+                    inspectorPane(Modifier.fillMaxWidth(), false)
+                }
+            } else {
+                FoldableTwoPaneScaffold(
+                    splitMode = splitMode,
+                    posture = posture,
+                    containerOriginInWindow = containerOriginInWindow,
+                    containerWidthPx = effectiveWidthPx,
+                    containerHeightPx = effectiveHeightPx,
+                    modifier = Modifier.testTag(
+                        if (splitMode == SplitCockpitMode.NONE) {
+                            "offline_build_split_compact"
+                        } else {
+                            "offline_build_split_expanded"
+                        },
+                    ),
+                    primaryWeight = 1.05f,
+                    secondaryWeight = 0.95f,
+                    stackVerticallyWhenCompact = true,
+                    compactVerticalSpacing = density.listSpacing,
+                    primaryContent = { paneModifier ->
+                        viewportPane(paneModifier, fillViewportHeight)
                     },
-                ),
-                primaryWeight = 1.05f,
-                secondaryWeight = 0.95f,
-                stackVerticallyWhenCompact = true,
-                compactVerticalSpacing = density.listSpacing,
-                primaryContent = { paneModifier ->
-                    viewportPane(paneModifier, fillViewportHeight)
-                },
-                secondaryContent = { paneModifier ->
-                    inspectorPane(paneModifier)
-                },
-            )
+                    secondaryContent = { paneModifier ->
+                        inspectorPane(paneModifier, true)
+                    },
+                )
+            }
         }
         if (hostSnack == null) {
             LinkpointSnackbarHost(
@@ -2466,17 +2558,17 @@ private fun buildStudioLightingPresetLabelRes(preset: DressingRoomLightingPreset
 private fun OfflineBuildViewportFallbackCard(
     primCount: Int,
     selectedCount: Int,
+    fillHeight: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointLook.current.densityTokens
     ThemedCard(
-        modifier = Modifier
-            .fillMaxSize()
+        modifier = (if (fillHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth())
             .testTag("offline_build_viewport_fallback_card"),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxSize()
+            modifier = (if (fillHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth())
+                .verticalScroll(rememberScrollState())
                 .padding(density.cardPadding),
             verticalArrangement = Arrangement.Center,
         ) {
@@ -2492,7 +2584,7 @@ private fun OfflineBuildViewportFallbackCard(
                 text = stringResource(R.string.offline_build_studio_viewport_fallback_body),
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.onSurfaceVariant,
-                maxLines = 2,
+                maxLines = if (app.linkpoint.viewer.theme.currentEffectiveFontScale() >= COMPACT_FONT_SCALE_BREAKPOINT) 1 else 2,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
@@ -2540,12 +2632,11 @@ internal fun OfflineBuildViewportControlBar(
         },
     )
 
-    Row(
+    LinkpointHorizontalScrollStrip(
         modifier = Modifier
             .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
             .testTag("offline_build_viewport_controls"),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         ThemedHudChip(

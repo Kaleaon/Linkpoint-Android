@@ -12,7 +12,11 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -54,6 +58,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -95,6 +100,8 @@ internal data class XmbSwitchColors(
 
 private fun resolveWinampNativeBevel(look: ResolvedLook): RetroControlBevelTokens = look.retroControlBevel.takeIf { it.enabled } ?: LookResolver.retroControlBevelFor(LayoutPacks.WINAMP)
 
+internal fun resolveWin95NativeBevel(look: ResolvedLook): RetroControlBevelTokens = look.retroControlBevel.takeIf { it.enabled } ?: LookResolver.retroControlBevelFor(LayoutPacks.WIN95)
+
 internal data class XmbCheckboxColors(
     val boxFill: Color,
     val border: Color,
@@ -131,6 +138,91 @@ internal data class StargateRadioColors(
 internal data class StargateSliderThumbColors(
     val fill: Color,
     val border: Color,
+)
+
+internal data class OrbitalSwitchColors(
+    val trackFill: Color,
+    val border: Color,
+    val thumbFill: Color,
+    val thumbBorder: Color,
+)
+
+internal data class OrbitalCheckboxColors(
+    val boxFill: Color,
+    val border: Color,
+    val checkTint: Color,
+)
+
+internal data class OrbitalRadioColors(
+    val ringFill: Color,
+    val ringBorder: Color,
+    val dotFill: Color,
+)
+
+internal data class OrbitalSliderThumbColors(
+    val fill: Color,
+    val border: Color,
+)
+
+internal fun resolveOrbitalSwitchColors(
+    resolved: ResolvedLook,
+    specularHighlight: Color,
+    checked: Boolean,
+): OrbitalSwitchColors = OrbitalSwitchColors(
+    trackFill = if (checked) resolved.controlTrackOn else resolved.controlTrackOff,
+    border = if (checked) resolved.controlTrackOn else resolved.controlBorder,
+    thumbFill = if (checked) resolved.controlThumbOn else resolved.controlThumbOff,
+    thumbBorder = if (checked) specularHighlight.copy(alpha = 0.75f) else Color.Transparent,
+)
+
+internal fun resolveOrbitalCheckboxColors(
+    resolved: ResolvedLook,
+    colorScheme: ColorScheme,
+    checked: Boolean,
+): OrbitalCheckboxColors = OrbitalCheckboxColors(
+    boxFill = if (checked) resolved.controlTrackOn else colorScheme.surfaceContainerLow,
+    border = if (checked) resolved.controlTrackOn else resolved.controlBorder,
+    checkTint = resolved.controlThumbOn,
+)
+
+internal fun resolveOrbitalRadioColors(
+    resolved: ResolvedLook,
+    activeSurface: Color,
+    selected: Boolean,
+    surfaceEnvelope: List<Color> = emptyList(),
+): OrbitalRadioColors {
+    val ringFill = if (selected) resolved.controlTrackOn.copy(alpha = 0.14f) else Color.Transparent
+    val ringBorder = if (selected) resolved.controlTrackOn else resolved.controlBorder
+    val dotFill = if (selected) {
+        val baseSurfaces = if (surfaceEnvelope.isNotEmpty()) {
+            surfaceEnvelope
+        } else {
+            listOf(activeSurface.copy(alpha = 1f))
+        }
+        val compositedRingBackgrounds = baseSurfaces.map { bg ->
+            ColorContrast.compositeOver(ringFill, bg.copy(alpha = 1f))
+        }
+        ColorContrast.ensureMinContrastAgainstAll(
+            fg = resolved.controlTrackOn,
+            backgrounds = compositedRingBackgrounds,
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        )
+    } else {
+        Color.Transparent
+    }
+    return OrbitalRadioColors(
+        ringFill = ringFill,
+        ringBorder = ringBorder,
+        dotFill = dotFill,
+    )
+}
+
+internal fun resolveOrbitalSliderThumbColors(
+    resolved: ResolvedLook,
+    specularHighlight: Color,
+): OrbitalSliderThumbColors = OrbitalSliderThumbColors(
+    fill = resolved.controlTrackOn,
+    border = specularHighlight.copy(alpha = 0.85f),
 )
 
 internal fun resolveStargateSwitchColors(
@@ -375,15 +467,40 @@ fun SkinSwitchIndicator(
     checked: Boolean,
     enabled: Boolean,
     modifier: Modifier = Modifier,
+    hovered: Boolean = false,
+    pressed: Boolean = false,
+    dragged: Boolean = false,
+) {
+    val resolved = LocalLinkpointLook.current
+    val stateTokens = rememberThemedControlStateTokens()
+    SkinSwitchIndicatorContent(
+        checked = checked,
+        enabled = enabled,
+        modifier = modifier.themedInteractiveStateOverlay(
+            tokens = stateTokens,
+            shape = resolved.controlTrackShape,
+            enabled = enabled,
+            hovered = hovered,
+            pressed = pressed,
+            dragged = dragged,
+            borderWidth = resolved.controlBorderWidth,
+        ),
+        stateTokens = stateTokens,
+    )
+}
+
+@Composable
+private fun SkinSwitchIndicatorContent(
+    checked: Boolean,
+    enabled: Boolean,
+    modifier: Modifier,
+    stateTokens: ThemedControlStateTokens,
 ) {
     val resolved = LocalLinkpointLook.current
     val profile = resolved.controlProfile
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val glassEnabled = LocalGlassEffectsEnabled.current
-    val stateTokens = remember(resolved, cs, lp.trackFill) {
-        ThemedControlStateTokens.resolve(resolved, cs, lp.trackFill)
-    }
     val disabledAlpha = if (enabled) 1f else ThemedControlStateTokens.DISABLED_ALPHA
 
     when (profile.switchStyle) {
@@ -587,10 +704,15 @@ fun SkinSwitchIndicator(
         }
 
         SwitchControlStyle.WIN95_BEVEL -> {
+            val retroBevel = resolveWin95NativeBevel(resolved)
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
-                    .bevel3DFrame(raised = !checked, thickness = 1.5.dp)
+                    .bevel3DFrame(
+                        raised = !checked,
+                        thickness = retroBevel.thickness,
+                        doubleBevel = retroBevel.doubleBevel,
+                    )
                     .background(if (checked) cs.primaryContainer else cs.surfaceContainer)
                     .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp)
                     .testTag("skin_switch_win95"),
@@ -842,7 +964,14 @@ fun SkinSwitchIndicator(
                                 ),
                             ),
                         )
-                        .border(1.dp, resolved.controlBorder.copy(alpha = 0.7f), resolved.controlThumbShape)
+                        .border(
+                            1.dp,
+                            resolveSkeuomorphSwitchThumbBorderColor(
+                                look = resolved,
+                                containerColor = cs.surfaceContainerHigh,
+                            ),
+                            resolved.controlThumbShape,
+                        )
                         .testTag("skin_switch_skeuomorph_thumb"),
                 )
             }
@@ -922,15 +1051,18 @@ fun SkinSwitchIndicator(
 
         SwitchControlStyle.ORBITAL_BEACON -> {
             // Orbital HUD capsule canopy switch with illuminated beacon thumb
-            val trackBg = if (checked) resolved.controlTrackOn else resolved.controlTrackOff
-            val thumbBg = if (checked) resolved.controlThumbOn else resolved.controlThumbOff
+            val colors = resolveOrbitalSwitchColors(
+                resolved = resolved,
+                specularHighlight = lp.specularHighlight,
+                checked = checked,
+            )
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
                     .size(width = 48.dp, height = 26.dp)
                     .clip(resolved.controlTrackShape)
-                    .background(trackBg)
-                    .border(1.25.dp, if (checked) cs.primary else resolved.controlBorder, resolved.controlTrackShape)
+                    .background(colors.trackFill)
+                    .border(resolved.controlBorderWidth, colors.border, resolved.controlTrackShape)
                     .padding(3.dp)
                     .testTag("skin_switch_orbital"),
             ) {
@@ -939,8 +1071,8 @@ fun SkinSwitchIndicator(
                         .align(if (checked) Alignment.CenterEnd else Alignment.CenterStart)
                         .size(18.dp)
                         .clip(resolved.controlThumbShape)
-                        .background(thumbBg)
-                        .border(1.dp, if (checked) lp.specularHighlight.copy(alpha = 0.75f) else Color.Transparent, resolved.controlThumbShape),
+                        .background(colors.thumbFill)
+                        .border(1.dp, colors.thumbBorder, resolved.controlThumbShape),
                 )
             }
         }
@@ -1390,15 +1522,40 @@ fun SkinCheckboxIndicator(
     checked: Boolean,
     enabled: Boolean,
     modifier: Modifier = Modifier,
+    hovered: Boolean = false,
+    pressed: Boolean = false,
+    dragged: Boolean = false,
+) {
+    val resolved = LocalLinkpointLook.current
+    val stateTokens = rememberThemedControlStateTokens()
+    SkinCheckboxIndicatorContent(
+        checked = checked,
+        enabled = enabled,
+        modifier = modifier.themedInteractiveStateOverlay(
+            tokens = stateTokens,
+            shape = resolved.checkboxShape,
+            enabled = enabled,
+            hovered = hovered,
+            pressed = pressed,
+            dragged = dragged,
+            borderWidth = resolved.controlBorderWidth,
+        ),
+        stateTokens = stateTokens,
+    )
+}
+
+@Composable
+private fun SkinCheckboxIndicatorContent(
+    checked: Boolean,
+    enabled: Boolean,
+    modifier: Modifier,
+    stateTokens: ThemedControlStateTokens,
 ) {
     val resolved = LocalLinkpointLook.current
     val profile = resolved.controlProfile
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val glassEnabled = LocalGlassEffectsEnabled.current
-    val stateTokens = remember(resolved, cs, lp.trackFill) {
-        ThemedControlStateTokens.resolve(resolved, cs, lp.trackFill)
-    }
     val disabledAlpha = if (enabled) 1f else ThemedControlStateTokens.DISABLED_ALPHA
 
     when (profile.checkboxStyle) {
@@ -1485,11 +1642,12 @@ fun SkinCheckboxIndicator(
         }
 
         CheckboxControlStyle.WIN95_INSET -> {
+            val retroBevel = resolveWin95NativeBevel(resolved)
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
                     .size(18.dp)
-                    .bevel3DFrame(raised = false, thickness = 1.5.dp)
+                    .bevel3DFrame(raised = false, thickness = retroBevel.thickness)
                     .background(cs.surface)
                     .testTag("skin_checkbox_win95"),
                 contentAlignment = Alignment.Center,
@@ -1809,18 +1967,23 @@ fun SkinCheckboxIndicator(
 
         CheckboxControlStyle.ORBITAL_BEACON -> {
             val boxShape = resolved.checkboxShape
+            val colors = resolveOrbitalCheckboxColors(
+                resolved = resolved,
+                colorScheme = cs,
+                checked = checked,
+            )
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
                     .size(20.dp)
                     .clip(boxShape)
-                    .background(if (checked) resolved.controlTrackOn else cs.surfaceContainerLow)
-                    .border(1.5.dp, if (checked) cs.primary else resolved.controlBorder, boxShape)
+                    .background(colors.boxFill)
+                    .border(resolved.controlBorderWidth, colors.border, boxShape)
                     .testTag("skin_checkbox_orbital"),
                 contentAlignment = Alignment.Center,
             ) {
                 if (checked) {
-                    Icon(LinkpointIcons.Status.Confirm, contentDescription = null, tint = resolved.controlThumbOn, modifier = Modifier.size(14.dp))
+                    Icon(LinkpointIcons.Status.Confirm, contentDescription = null, tint = colors.checkTint, modifier = Modifier.size(14.dp))
                 }
             }
         }
@@ -1889,15 +2052,40 @@ fun SkinRadioIndicator(
     selected: Boolean,
     enabled: Boolean,
     modifier: Modifier = Modifier,
+    hovered: Boolean = false,
+    pressed: Boolean = false,
+    dragged: Boolean = false,
+) {
+    val resolved = LocalLinkpointLook.current
+    val stateTokens = rememberThemedControlStateTokens()
+    SkinRadioIndicatorContent(
+        selected = selected,
+        enabled = enabled,
+        modifier = modifier.themedInteractiveStateOverlay(
+            tokens = stateTokens,
+            shape = resolved.radioShape,
+            enabled = enabled,
+            hovered = hovered,
+            pressed = pressed,
+            dragged = dragged,
+            borderWidth = resolved.controlBorderWidth,
+        ),
+        stateTokens = stateTokens,
+    )
+}
+
+@Composable
+private fun SkinRadioIndicatorContent(
+    selected: Boolean,
+    enabled: Boolean,
+    modifier: Modifier,
+    stateTokens: ThemedControlStateTokens,
 ) {
     val resolved = LocalLinkpointLook.current
     val profile = resolved.controlProfile
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val glassEnabled = LocalGlassEffectsEnabled.current
-    val stateTokens = remember(resolved, cs, lp.trackFill) {
-        ThemedControlStateTokens.resolve(resolved, cs, lp.trackFill)
-    }
     val disabledAlpha = if (enabled) 1f else ThemedControlStateTokens.DISABLED_ALPHA
 
     when (profile.radioStyle) {
@@ -1984,11 +2172,7 @@ fun SkinRadioIndicator(
         }
 
         RadioControlStyle.WIN95_INSET -> {
-            val bevelThickness = if (resolved.retroControlBevel.enabled) {
-                resolved.retroControlBevel.thickness
-            } else {
-                2.dp
-            }
+            val bevelThickness = resolveWin95NativeBevel(resolved).thickness
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
@@ -2237,7 +2421,11 @@ fun SkinRadioIndicator(
                     .circularSunkenBevel(thickness = 1.5.dp)
                     .border(
                         1.dp,
-                        if (selected) resolved.controlTrackOn else resolved.controlBorder.copy(alpha = 0.65f),
+                        resolveSkeuomorphRadioRingBorderColor(
+                            look = resolved,
+                            selected = selected,
+                            containerColor = cs.surfaceContainerLowest,
+                        ),
                         CircleShape,
                     )
                     .testTag("skin_radio_skeuomorph"),
@@ -2312,15 +2500,20 @@ fun SkinRadioIndicator(
 
         RadioControlStyle.ORBITAL_BEACON -> {
             val ringShape = resolved.radioShape
+            val colors = resolveOrbitalRadioColors(
+                resolved = resolved,
+                activeSurface = resolved.cardContrastSurface,
+                selected = selected,
+            )
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
                     .size(20.dp)
                     .clip(ringShape)
-                    .background(if (selected) cs.primary.copy(alpha = 0.14f) else Color.Transparent)
+                    .background(colors.ringFill)
                     .border(
-                        width = if (selected) 2.dp else 1.5.dp,
-                        color = if (selected) cs.primary else resolved.controlBorder,
+                        width = if (selected) resolved.controlBorderWidth.coerceAtLeast(2.dp) else resolved.controlBorderWidth,
+                        color = colors.ringBorder,
                         shape = ringShape,
                     )
                     .testTag("skin_radio_orbital"),
@@ -2331,7 +2524,7 @@ fun SkinRadioIndicator(
                         modifier = Modifier
                             .size(10.dp)
                             .clip(resolved.controlThumbShape)
-                            .background(resolved.controlTrackOn),
+                            .background(colors.dotFill),
                     )
                 }
             }
@@ -2453,9 +2646,10 @@ fun SkinSlider(
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val glassEnabled = LocalGlassEffectsEnabled.current
-    val stateTokens = remember(resolved, cs, lp.trackFill) {
-        ThemedControlStateTokens.resolve(resolved, cs, lp.trackFill)
-    }
+    val stateTokens = rememberThemedControlStateTokens()
+    val isHovered by interactionSource.collectIsHoveredAsState()
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val isDragged by interactionSource.collectIsDraggedAsState()
     val chamferPath = remember { Path() }
     val bevelTopLeftPath = remember { Path() }
     val bevelBottomRightPath = remember { Path() }
@@ -2470,9 +2664,25 @@ fun SkinSlider(
             onValueChangeFinished = onValueChangeFinished,
             enabled = enabled,
             interactionSource = interactionSource,
-            modifier = modifier.padding(horizontal = SKIN_SLIDER_HORIZONTAL_INSET),
+            modifier = modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .padding(horizontal = SKIN_SLIDER_HORIZONTAL_INSET)
+                .hoverable(interactionSource = interactionSource, enabled = enabled)
+                .themedPointerHoverIcon(enabled = enabled, icon = PointerIcon.Hand),
             thumb = {
-                Box(modifier = Modifier.themedEnabledState(enabled)) {
+                Box(
+                    modifier = Modifier
+                        .themedEnabledState(enabled, stateTokens.disabledAlpha)
+                        .themedInteractiveStateOverlay(
+                            tokens = stateTokens,
+                            shape = resolved.controlThumbShape,
+                            enabled = enabled,
+                            hovered = isHovered,
+                            pressed = isPressed,
+                            dragged = isDragged,
+                            borderWidth = resolved.controlBorderWidth,
+                        ),
+                ) {
                     when (profile.sliderThumbStyle) {
                         SliderThumbStyle.TERMINAL_BLOCK -> {
                             val shape = resolved.controlThumbShape
@@ -2503,7 +2713,7 @@ fun SkinSlider(
                                     .linkpointFocusRing(interactionSource = interactionSource, shape = shape)
                                     .clip(shape)
                                     .background(cs.primary)
-                                    .border(1.5.dp, cs.background, shape)
+                                    .border(resolved.controlBorderWidth, cs.background, shape)
                                     .testTag("skin_slider_thumb_lcars"),
                             )
                         }
@@ -2547,11 +2757,12 @@ fun SkinSlider(
                         }
 
                         SliderThumbStyle.WIN95_BEVEL -> {
+                            val retroBevel = resolveWin95NativeBevel(resolved)
                             Box(
                                 modifier = Modifier
                                     .size(width = 12.dp, height = 22.dp)
                                     .linkpointFocusRing(interactionSource = interactionSource, shape = RectangleShape)
-                                    .bevel3DFrame(raised = true, thickness = 1.5.dp)
+                                    .bevel3DFrame(raised = true, thickness = retroBevel.thickness)
                                     .background(cs.surfaceContainer),
                             )
                         }
@@ -2721,13 +2932,18 @@ fun SkinSlider(
                         }
 
                         SliderThumbStyle.ORBITAL_BEACON -> {
+                            val colors = resolveOrbitalSliderThumbColors(
+                                resolved = resolved,
+                                specularHighlight = lp.specularHighlight,
+                            )
                             Box(
                                 modifier = Modifier
                                     .size(18.dp)
                                     .linkpointFocusRing(interactionSource = interactionSource, shape = resolved.controlThumbShape)
                                     .clip(resolved.controlThumbShape)
-                                    .background(resolved.controlTrackOn)
-                                    .border(1.5.dp, lp.specularHighlight.copy(alpha = 0.85f), resolved.controlThumbShape),
+                                    .background(colors.fill)
+                                    .border(1.5.dp, colors.border, resolved.controlThumbShape)
+                                    .testTag("skin_slider_thumb_orbital"),
                             )
                         }
 
@@ -2760,7 +2976,7 @@ fun SkinSlider(
                 val frac = if (span > 0f) ((state.value - state.valueRange.start) / span).coerceIn(0f, 1f) else 0f
                 Canvas(
                     modifier = Modifier
-                        .themedEnabledState(enabled)
+                        .themedEnabledState(enabled, stateTokens.disabledAlpha)
                         .fillMaxWidth()
                         .height(14.dp),
                 ) {
@@ -3438,3 +3654,22 @@ internal fun SkinRetroCircularProgressIndicator(
         }
     }
 }
+
+internal fun resolveSkeuomorphSwitchThumbBorderColor(
+    look: ResolvedLook,
+    containerColor: Color,
+): Color = look.resolveInteractiveBorderColor(
+    color = look.controlBorder,
+    containerColor = containerColor,
+    clampOpaque = true,
+)
+
+internal fun resolveSkeuomorphRadioRingBorderColor(
+    look: ResolvedLook,
+    selected: Boolean,
+    containerColor: Color,
+): Color = look.resolveInteractiveBorderColor(
+    color = if (selected) look.controlTrackOn else look.controlBorder,
+    containerColor = containerColor,
+    clampOpaque = true,
+)

@@ -143,15 +143,6 @@ internal enum class CameraCaptureMode {
 }
 
 /** Preview channel displayed inside [CameraTextureCaptureDialog] when in [CameraCaptureMode.PBR_MATERIAL]. */
-internal enum class PbrPreviewChannel(
-    val tagSuffix: String,
-    val labelRes: Int,
-) {
-    BASE_COLOR(tagSuffix = "base_color", labelRes = R.string.upload_pbr_channel_base_color),
-    NORMAL(tagSuffix = "normal", labelRes = R.string.upload_pbr_channel_normal),
-    ROUGHNESS(tagSuffix = "roughness", labelRes = R.string.upload_pbr_channel_roughness),
-    OCCLUSION(tagSuffix = "occlusion", labelRes = R.string.upload_pbr_channel_occlusion),
-}
 
 internal fun buildCameraCaptureResolutionSelector(
     maxDimension: Int = LocalTextureRegistry.MAX_DIMENSION,
@@ -677,7 +668,7 @@ internal fun CameraTextureCaptureDialog(
                             variant = CrystalLoaderVariant.Inline,
                             modifier = Modifier.testTag("camera_capture_use_busy"),
                         )
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                         Text(
                             stringResource(
                                 if (isPbrBusy) {
@@ -689,7 +680,7 @@ internal fun CameraTextureCaptureDialog(
                         )
                     } else {
                         Icon(LinkpointIcons.Status.Confirm, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                         Text(
                             stringResource(
                                 if (mode == CameraCaptureMode.PBR_MATERIAL) {
@@ -736,11 +727,11 @@ internal fun CameraTextureCaptureDialog(
                             variant = CrystalLoaderVariant.Inline,
                             modifier = Modifier.testTag("camera_capture_snap_busy"),
                         )
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                         Text(stringResource(R.string.upload_camera_capturing))
                     } else {
                         Icon(Icons.Filled.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                         Text(stringResource(R.string.upload_camera_snap))
                     }
                 }
@@ -851,7 +842,7 @@ internal fun CameraTextureCaptureDialog(
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("camera_capture_retake_btn"),
                     ) {
                         Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                         Text(stringResource(R.string.upload_camera_retake))
                     }
                 }
@@ -919,7 +910,7 @@ internal fun CameraTextureCaptureDialog(
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("camera_capture_flip_btn"),
                     ) {
                         Icon(Icons.Filled.Cameraswitch, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                         Text(stringResource(R.string.upload_camera_flip))
                     }
                 }
@@ -946,7 +937,7 @@ internal fun CameraTextureCaptureDialog(
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("camera_capture_retry_btn"),
                     ) {
                         Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                         Text(stringResource(R.string.upload_camera_retry))
                     }
                 }
@@ -1380,7 +1371,7 @@ internal fun CameraColorEyedropperDialog(
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                     Text(stringResource(R.string.world_build_studio_eyedropper_apply_color))
                 }
             }
@@ -1511,7 +1502,7 @@ internal fun CameraColorEyedropperDialog(
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                         Text(
                             stringResource(
                                 if (isFrozen) {
@@ -1540,7 +1531,7 @@ internal fun CameraColorEyedropperDialog(
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                         Text(stringResource(R.string.world_build_studio_camera_eyedropper_switch_camera))
                     }
                     if (sessionHandle?.hasTorch == true && !useFrontCamera) {
@@ -1561,7 +1552,7 @@ internal fun CameraColorEyedropperDialog(
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
                             )
-                            Spacer(Modifier.width(6.dp))
+                            Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                             Text(stringResource(R.string.world_build_studio_camera_eyedropper_torch))
                         }
                     }
@@ -1694,7 +1685,7 @@ private fun CameraEyedropperFallbackContent(
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                         Text(stringResource(R.string.world_build_studio_viewport_eyedropper_label))
                     }
                 }
@@ -1711,7 +1702,7 @@ private fun CameraEyedropperFallbackContent(
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                         Text(stringResource(R.string.outfits_color_manual_swatch_fallback))
                     }
                 }
@@ -1828,7 +1819,7 @@ internal fun ViewportColorLoupeDialog(
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                 Text(stringResource(R.string.world_build_studio_eyedropper_apply_color))
             }
         },
@@ -2182,7 +2173,7 @@ internal fun BuildStudioPbrScannerCard(
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_pbr_scan_btn"),
                 ) {
                     Icon(Icons.Filled.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                     Text(stringResource(R.string.world_build_studio_pbr_local_scan_btn))
                 }
                 val previewCandidate = activeLocalPbrEntry ?: localPbrMaterials.lastOrNull()
@@ -2211,7 +2202,7 @@ internal fun BuildStudioPbrScannerCard(
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_pbr_local_preview_btn"),
                     ) {
                         Icon(LinkpointIcons.Action.VisibilityOn, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                         Text(stringResource(R.string.world_build_studio_pbr_local_preview_btn))
                     }
                     if (activeLocalPbrEntry != null) {
@@ -2228,7 +2219,7 @@ internal fun BuildStudioPbrScannerCard(
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_pbr_local_revert"),
                         ) {
                             Icon(LinkpointIcons.Action.ResetUndo, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
+                            Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                             Text(stringResource(R.string.world_build_studio_pbr_local_revert_btn))
                         }
                     }
@@ -2241,7 +2232,7 @@ internal fun BuildStudioPbrScannerCard(
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_pbr_local_upload_pack"),
                     ) {
                         Icon(Icons.Filled.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                         Text(stringResource(R.string.world_build_studio_pbr_local_upload_pack_btn))
                     }
                 }

@@ -1,27 +1,106 @@
 package app.linkpoint.viewer
 
+import android.content.Context
+import androidx.appsearch.app.GenericDocument
+import androidx.core.content.edit
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.login.AccountKey
 import app.linkpoint.core.login.Grid
+import app.linkpoint.viewer.calendar.EventReminderScheduler
+import app.linkpoint.viewer.calendar.EventReminderStore
+import app.linkpoint.viewer.calendar.ScheduledEventReminder
+import app.linkpoint.viewer.data.ChatLogRecord
+import app.linkpoint.viewer.data.FakeWebViewProfileBackend
+import app.linkpoint.viewer.data.GridWebViewStorageManager
+import app.linkpoint.viewer.data.NotecardDraft
+import app.linkpoint.viewer.data.NotecardDraftKey
 import app.linkpoint.viewer.data.SavedAccountProfile
+import app.linkpoint.viewer.search.AppSearchIndexManager
+import app.linkpoint.viewer.search.AppSearchSessionBackend
+import app.linkpoint.viewer.search.AppSearchStorageKind
+import app.linkpoint.viewer.search.LandmarkIndexEntry
 import com.sun.net.httpserver.HttpServer
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.LooperMode
+import java.io.File
 import java.net.InetSocketAddress
+import java.util.Locale
+import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
 @LooperMode(LooperMode.Mode.INSTRUMENTATION_TEST)
 class ViewerHostCustomGridEditRefreshRobolectricTest {
+
+    private class SimpleInMemorySearchBackend(
+        override val storageKind: AppSearchStorageKind = AppSearchStorageKind.PLATFORM,
+    ) : AppSearchSessionBackend {
+        private val store = LinkedHashMap<Pair<String, String>, GenericDocument>()
+
+        override suspend fun putDocuments(documents: List<Any>) {
+            for (doc in documents) {
+                val generic = GenericDocument.fromDocumentClass(doc)
+                store[generic.namespace to generic.id] = generic
+            }
+        }
+
+        override suspend fun removeByIds(namespace: String, ids: Set<String>) {
+            for (id in ids) {
+                val _ = store.remove(namespace to id)
+            }
+        }
+
+        override suspend fun removeByNamespaces(namespaces: List<String>) {
+            val target = namespaces.toSet()
+            val _ = store.entries.removeIf { it.key.first in target }
+        }
+
+        override suspend fun removeAll() {
+            store.clear()
+        }
+
+        override suspend fun queryDocumentIds(namespace: String): Set<String> = store.keys
+            .asSequence()
+            .filter { it.first == namespace }
+            .map { it.second }
+            .toSet()
+
+        override suspend fun search(
+            query: String,
+            namespaces: List<String>,
+            limit: Int,
+        ): List<GenericDocument> {
+            val q = query.trim().lowercase(Locale.ROOT)
+            val nsFilter = namespaces.toSet()
+            return store.values
+                .asSequence()
+                .filter { it.namespace in nsFilter }
+                .filter { doc ->
+                    if (q.isEmpty()) return@filter true
+                    doc.propertyNames.any { prop ->
+                        doc.getPropertyString(prop)?.lowercase(Locale.ROOT)?.contains(q) == true
+                    }
+                }
+                .take(limit)
+                .toList()
+        }
+
+        override fun close() = Unit
+    }
 
     private fun awaitActiveGridCacheKey(host: ViewerHost, expectedKey: String) {
         runBlocking {
@@ -30,6 +109,46 @@ class ViewerHostCustomGridEditRefreshRobolectricTest {
             }
         }
     }
+
+    private fun awaitGridCacheIdleBlocking(host: ViewerHost) {
+        runBlocking {
+            withTimeout(10_000L) {
+                host.awaitGridCacheIdle()
+            }
+        }
+    }
+
+    private fun startGridInfoServer(gridName: String, welcomeUrl: String): HttpServer {
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/get_grid_info") { exchange ->
+            val body = """
+                <gridinfo>
+                    <gridname>$gridName</gridname>
+                    <login>http://127.0.0.1:${server.address.port}/</login>
+                    <welcome>$welcomeUrl</welcome>
+                </gridinfo>
+            """.trimIndent().toByteArray()
+            exchange.sendResponseHeaders(200, body.size.toLong())
+            exchange.responseBody.use { it.write(body) }
+        }
+        server.start()
+        return server
+    }
+
+    private fun buildReminder(id: String, gridScope: String, nowMs: Long): ScheduledEventReminder = ScheduledEventReminder(
+        id = id,
+        title = "Event $id",
+        regionName = "Welcome",
+        localX = 128,
+        localY = 128,
+        localZ = 25,
+        slurl = "secondlife://Welcome/128/128/25",
+        startTimeUtcMs = nowMs + 2L * 60L * 60_000L,
+        endTimeUtcMs = nowMs + 3L * 60L * 60_000L,
+        leadTimeMinutes = 15,
+        triggerAtUtcMs = nowMs + 105L * 60_000L,
+        gridScope = gridScope,
+    )
 
     @Test
     fun refreshCustomGridUpdatesMetadataInPlaceWithoutWipingSavedAccountsOrCredentials() {
@@ -258,5 +377,497 @@ class ViewerHostCustomGridEditRefreshRobolectricTest {
             }
         }.exceptionOrNull()
         assertTrue(aditiRefreshErr is IllegalArgumentException)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun updateCustomGridPurgesOldGridCacheKeyStorageWhilePreservingCredentialsAndLegacyChatLogs() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val prefs = host.prefs
+        app.getSharedPreferences(AppSearchIndexManager.SCOPE_REGISTRY_PREFS_NAME, Context.MODE_PRIVATE).edit { clear() }
+
+        val originalAppSearch = host.appSearchIndexManager
+        val originalWebView = host.webViewStorage.backend
+        val searchBackend = SimpleInMemorySearchBackend()
+        val testSearchManager = AppSearchIndexManager(
+            context = app,
+            // In-memory backend has no Binder or network suspension. Its work can
+            // run eagerly on the test scheduler while the real grid HTTP jobs complete.
+            ioDispatcher = UnconfinedTestDispatcher(),
+            backendFactory = { searchBackend },
+        )
+        val fakeWebView = FakeWebViewProfileBackend(multiProfileSupported = true)
+        host.appSearchIndexManager = testSearchManager
+        host.webViewStorage.backend = fakeWebView
+
+        val server1 = startGridInfoServer("Old Endpoint", "https://old.example/welcome")
+        val server2 = startGridInfoServer("New Endpoint", "https://new.example/welcome")
+        try {
+            val initial = runBlocking {
+                withTimeout(10_000L) {
+                    host.addCustomGrid(
+                        rawUri = "http://127.0.0.1:${server1.address.port}/",
+                        customLabel = "Migrating Grid",
+                        allowCleartextCaps = true,
+                    )
+                }
+            }
+            val oldCacheKey = GridCacheKey.fromGrid(initial)
+            awaitActiveGridCacheKey(host, oldCacheKey)
+            awaitGridCacheIdleBlocking(host)
+
+            val account = SavedAccountProfile(
+                gridKey = initial.key,
+                gridLabel = initial.label,
+                residentName = "Alice Migrator",
+            )
+            val _ = prefs.upsertSavedAccount(account)
+            host.savedAccounts.value = prefs.loadSavedAccounts()
+            val pwdKey = AccountKey.passwordStorageKey(initial.key, account.residentName)
+            val mfaKey = AccountKey.mfaStorageKey(initial.key, account.residentName)
+            prefs.sp.edit {
+                putString(pwdKey, "encrypted-pwd")
+                putString(mfaKey, "encrypted-mfa")
+            }
+            prefs.setTosAccepted(initial.key, true)
+
+            val oldAccountScope = prefs.canonicalAccountScope(initial.key, account.residentName)
+            val legacyAccountKey = "${initial.key}_${account.residentName}"
+            val agniCacheKey = GridCacheKey.fromGrid(Grid.AGNI)
+            val agniAccountScope = prefs.canonicalAccountScope(Grid.AGNI.key, account.residentName)
+
+            // Seed disk cache, WebView profile, AppSearch, filesDir stores, and event reminders.
+            val oldCacheFile = File(host.caches.gridDirectory(oldCacheKey).apply { mkdirs() }, "orphaned.dat")
+            oldCacheFile.writeBytes(ByteArray(64) { 3 })
+            val oldWebViewProfile = GridWebViewStorageManager.profileNameForGridKey(oldCacheKey)
+            val _ = fakeWebView.profiles.add(oldWebViewProfile)
+
+            runBlocking {
+                assertTrue(
+                    testSearchManager.syncLandmarks(
+                        oldAccountScope,
+                        listOf(LandmarkIndexEntry(id = "lm_old", name = "Old Landmark", regionName = "OldRegion", x = 128, y = 128, z = 25)),
+                    ),
+                )
+                assertTrue(
+                    testSearchManager.syncLandmarks(
+                        agniAccountScope,
+                        listOf(LandmarkIndexEntry(id = "lm_agni", name = "Agni Landmark", regionName = "Ahern", x = 128, y = 128, z = 25)),
+                    ),
+                )
+            }
+
+            val draftKey = NotecardDraftKey.Edit(UUID.randomUUID())
+            assertTrue(host.notecardDraftStore.save(oldAccountScope, draftKey, NotecardDraft(draftKey, "Old", "body", 10L)))
+            assertTrue(host.notecardDraftStore.save(agniAccountScope, draftKey, NotecardDraft(draftKey, "Agni", "body", 20L)))
+            val nowMs = System.currentTimeMillis()
+            host.chatLogStore.append(
+                oldAccountScope,
+                ChatLogRecord(nowMs, "local", "Local", "Alice", "old grid message", outgoing = false),
+            )
+            host.chatLogStore.append(
+                legacyAccountKey,
+                ChatLogRecord(nowMs, "local", "Local", "Alice", "legacy grid key message", outgoing = false),
+            )
+
+            val oldReminder = buildReminder("rem_old_update", oldCacheKey, nowMs)
+            val agniReminder = buildReminder("rem_agni_update", agniCacheKey, nowMs)
+            val _ = EventReminderScheduler.scheduleReminder(app, oldReminder, nowMs = nowMs)
+            val _ = EventReminderScheduler.scheduleReminder(app, agniReminder, nowMs = nowMs)
+
+            val updated = runBlocking {
+                withTimeout(10_000L) {
+                    host.updateCustomGrid(
+                        existingKey = initial.key,
+                        rawUri = "http://127.0.0.1:${server2.address.port}/",
+                        customLabel = "Migrating Grid v2",
+                        allowCleartextCaps = true,
+                    )
+                }
+            }
+            val newCacheKey = GridCacheKey.fromGrid(updated)
+            assertNotEquals(oldCacheKey, newCacheKey)
+            awaitActiveGridCacheKey(host, newCacheKey)
+            awaitGridCacheIdleBlocking(host)
+
+            // Old GridCacheKey storage, WebView profile, AppSearch docs, filesDir stores, and reminders are purged.
+            assertFalse("Old disk cache file must be purged", oldCacheFile.exists())
+            assertTrue("Old WebView profile must be deleted", oldWebViewProfile in fakeWebView.deletedProfiles)
+            assertFalse("Old WebView profile must no longer exist", oldWebViewProfile in fakeWebView.profiles)
+            runBlocking {
+                assertTrue(
+                    "Old AppSearch docs must be purged",
+                    testSearchManager.search("", accountScope = oldAccountScope).isEmpty(),
+                )
+                assertEquals(
+                    "Agni AppSearch docs must remain intact",
+                    1,
+                    testSearchManager.search("", accountScope = agniAccountScope).size,
+                )
+            }
+            assertFalse("Old notecard draft must be purged", host.notecardDraftStore.exists(oldAccountScope, draftKey))
+            assertTrue("Agni notecard draft must remain intact", host.notecardDraftStore.exists(agniAccountScope, draftKey))
+            assertTrue("Old GridCacheKey chat logs must be purged", host.chatLogStore.loadAll(oldAccountScope).isEmpty())
+            assertTrue(
+                "Legacy existingGrid.key chat logs must be preserved when legacyGridKey = null",
+                host.chatLogStore.loadAll(legacyAccountKey).isNotEmpty(),
+            )
+            assertFalse(
+                "Old GridCacheKey reminder must be cancelled",
+                EventReminderStore.loadAll(app).any { it.id == oldReminder.id },
+            )
+            assertTrue(
+                "Agni reminder must remain scheduled",
+                EventReminderStore.loadAll(app).any { it.id == agniReminder.id },
+            )
+
+            // Saved accounts, credentials, MFA tokens, and ToS flags remain intact.
+            assertEquals(listOf(account), prefs.loadSavedAccounts())
+            assertEquals("encrypted-pwd", prefs.sp.getString(pwdKey, null))
+            assertEquals("encrypted-mfa", prefs.sp.getString(mfaKey, null))
+            assertTrue(prefs.tosAccepted(initial.key))
+        } finally {
+            server1.stop(0)
+            server2.stop(0)
+            host.appSearchIndexManager = originalAppSearch
+            host.webViewStorage.backend = originalWebView
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun refreshCustomGridWithChangedUrlPurgesOldGridCacheKeyStorage() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val prefs = host.prefs
+        app.getSharedPreferences(AppSearchIndexManager.SCOPE_REGISTRY_PREFS_NAME, Context.MODE_PRIVATE).edit { clear() }
+
+        val originalAppSearch = host.appSearchIndexManager
+        val originalWebView = host.webViewStorage.backend
+        val searchBackend = SimpleInMemorySearchBackend()
+        val testSearchManager = AppSearchIndexManager(
+            context = app,
+            // In-memory backend has no Binder or network suspension. Its work can
+            // run eagerly on the test scheduler while the real grid HTTP jobs complete.
+            ioDispatcher = UnconfinedTestDispatcher(),
+            backendFactory = { searchBackend },
+        )
+        val fakeWebView = FakeWebViewProfileBackend(multiProfileSupported = true)
+        host.appSearchIndexManager = testSearchManager
+        host.webViewStorage.backend = fakeWebView
+
+        val server1 = startGridInfoServer("Refresh Old", "https://refresh-old.example/welcome")
+        val server2 = startGridInfoServer("Refresh New", "https://refresh-new.example/welcome")
+        try {
+            val initial = runBlocking {
+                withTimeout(10_000L) {
+                    host.addCustomGrid(
+                        rawUri = "http://127.0.0.1:${server1.address.port}/",
+                        customLabel = "Refreshing Grid",
+                        allowCleartextCaps = true,
+                    )
+                }
+            }
+            val oldCacheKey = GridCacheKey.fromGrid(initial)
+            awaitActiveGridCacheKey(host, oldCacheKey)
+            awaitGridCacheIdleBlocking(host)
+
+            val oldAccountScope = prefs.canonicalAccountScope(initial.key, "Bob Refresher")
+            val oldCacheFile = File(host.caches.gridDirectory(oldCacheKey).apply { mkdirs() }, "stale-refresh.dat")
+            oldCacheFile.writeBytes(ByteArray(32) { 5 })
+            val oldWebViewProfile = GridWebViewStorageManager.profileNameForGridKey(oldCacheKey)
+            val _ = fakeWebView.profiles.add(oldWebViewProfile)
+            runBlocking {
+                assertTrue(
+                    testSearchManager.syncLandmarks(
+                        oldAccountScope,
+                        listOf(LandmarkIndexEntry(id = "lm_refresh", name = "Old Refresh Landmark", regionName = "OldRefresh", x = 128, y = 128, z = 25)),
+                    ),
+                )
+            }
+            val draftKey = NotecardDraftKey.Edit(UUID.randomUUID())
+            assertTrue(host.notecardDraftStore.save(oldAccountScope, draftKey, NotecardDraft(draftKey, "Old", "body", 10L)))
+            val nowMs = System.currentTimeMillis()
+            val oldReminder = buildReminder("rem_old_refresh", oldCacheKey, nowMs)
+            val _ = EventReminderScheduler.scheduleReminder(app, oldReminder, nowMs = nowMs)
+
+            val refreshed = runBlocking {
+                withTimeout(10_000L) {
+                    host.refreshCustomGrid(
+                        existingKey = initial.key,
+                        rawUri = "http://127.0.0.1:${server2.address.port}/",
+                    )
+                }
+            }
+            val newCacheKey = GridCacheKey.fromGrid(refreshed)
+            assertNotEquals(oldCacheKey, newCacheKey)
+            awaitActiveGridCacheKey(host, newCacheKey)
+            awaitGridCacheIdleBlocking(host)
+
+            assertFalse("Old disk cache file must be purged on refreshCustomGrid URL change", oldCacheFile.exists())
+            assertTrue("Old WebView profile must be deleted on refreshCustomGrid URL change", oldWebViewProfile in fakeWebView.deletedProfiles)
+            runBlocking {
+                assertTrue(
+                    "Old AppSearch docs must be purged on refreshCustomGrid URL change",
+                    testSearchManager.search("", accountScope = oldAccountScope).isEmpty(),
+                )
+            }
+            assertFalse("Old notecard draft must be purged on refreshCustomGrid URL change", host.notecardDraftStore.exists(oldAccountScope, draftKey))
+            assertFalse(
+                "Old reminder must be cancelled on refreshCustomGrid URL change",
+                EventReminderStore.loadAll(app).any { it.id == oldReminder.id },
+            )
+        } finally {
+            server1.stop(0)
+            server2.stop(0)
+            host.appSearchIndexManager = originalAppSearch
+            host.webViewStorage.backend = originalWebView
+        }
+    }
+
+    @Test
+    fun updateCustomGridSkipsPurgeWhenOldCacheKeyUnchangedOrSharedWithPresetGrid() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val prefs = host.prefs
+        val originalWebView = host.webViewStorage.backend
+        val fakeWebView = FakeWebViewProfileBackend(multiProfileSupported = true)
+        host.webViewStorage.backend = fakeWebView
+
+        val server1 = startGridInfoServer("Same URL Grid", "https://same.example/welcome")
+        val server2 = startGridInfoServer("Moved Alias Target", "https://moved.example/welcome")
+        try {
+            // 1. Same-URL edit skips purging oldCacheKey storage and reminders.
+            val sameUrlGrid = runBlocking {
+                withTimeout(10_000L) {
+                    host.addCustomGrid(
+                        rawUri = "http://127.0.0.1:${server1.address.port}/",
+                        customLabel = "Same URL Grid",
+                        allowCleartextCaps = true,
+                    )
+                }
+            }
+            val sameCacheKey = GridCacheKey.fromGrid(sameUrlGrid)
+            awaitActiveGridCacheKey(host, sameCacheKey)
+            awaitGridCacheIdleBlocking(host)
+
+            val sameAccountScope = prefs.canonicalAccountScope(sameUrlGrid.key, "Same User")
+            val sameCacheFile = File(host.caches.gridDirectory(sameCacheKey).apply { mkdirs() }, "keep.dat")
+            sameCacheFile.writeBytes(ByteArray(16) { 1 })
+            val sameWebViewProfile = GridWebViewStorageManager.profileNameForGridKey(sameCacheKey)
+            val _ = fakeWebView.profiles.add(sameWebViewProfile)
+            val draftKey = NotecardDraftKey.Edit(UUID.randomUUID())
+            assertTrue(host.notecardDraftStore.save(sameAccountScope, draftKey, NotecardDraft(draftKey, "Keep", "body", 10L)))
+            val nowMs = System.currentTimeMillis()
+            val sameReminder = buildReminder("rem_same_url", sameCacheKey, nowMs)
+            val _ = EventReminderScheduler.scheduleReminder(app, sameReminder, nowMs = nowMs)
+
+            val _ = runBlocking {
+                withTimeout(10_000L) {
+                    host.updateCustomGrid(
+                        existingKey = sameUrlGrid.key,
+                        rawUri = "http://127.0.0.1:${server1.address.port}/",
+                        customLabel = "Same URL Grid Renamed",
+                        allowCleartextCaps = true,
+                    )
+                }
+            }
+            awaitGridCacheIdleBlocking(host)
+
+            assertTrue("Same-URL edit must preserve disk cache file", sameCacheFile.exists())
+            assertTrue("Same-URL edit must preserve WebView profile", sameWebViewProfile in fakeWebView.profiles)
+            assertFalse("Same-URL edit must not delete WebView profile", sameWebViewProfile in fakeWebView.deletedProfiles)
+            assertTrue("Same-URL edit must preserve notecard draft", host.notecardDraftStore.exists(sameAccountScope, draftKey))
+            assertTrue("Same-URL edit must preserve scheduled reminder", EventReminderStore.loadAll(app).any { it.id == sameReminder.id })
+
+            // 2. Editing an alias grid whose oldCacheKey is shared with Grid.LOCAL skips purging Grid.LOCAL storage.
+            val localAlias = Grid(
+                key = "custom-local-shared",
+                label = "Local Alias",
+                loginUrl = Grid.LOCAL.loginUrl,
+                allowCleartextCaps = true,
+            )
+            val _ = prefs.addCustomGrid(localAlias)
+            host.customGrids.value = prefs.loadCustomGrids()
+            val localCacheKey = GridCacheKey.fromGrid(Grid.LOCAL)
+            assertEquals(localCacheKey, GridCacheKey.fromGrid(localAlias))
+
+            val localAccountScope = prefs.canonicalAccountScope(Grid.LOCAL.key, "Local User")
+            val localCacheFile = File(host.caches.gridDirectory(localCacheKey).apply { mkdirs() }, "local-keep.dat")
+            localCacheFile.writeBytes(ByteArray(16) { 2 })
+            val localWebViewProfile = GridWebViewStorageManager.profileNameForGridKey(localCacheKey)
+            val _ = fakeWebView.profiles.add(localWebViewProfile)
+            assertTrue(host.notecardDraftStore.save(localAccountScope, draftKey, NotecardDraft(draftKey, "Local", "body", 20L)))
+            val localReminder = buildReminder("rem_local_shared", localCacheKey, nowMs)
+            val _ = EventReminderScheduler.scheduleReminder(app, localReminder, nowMs = nowMs)
+
+            val _ = runBlocking {
+                withTimeout(10_000L) {
+                    host.updateCustomGrid(
+                        existingKey = localAlias.key,
+                        rawUri = "http://127.0.0.1:${server2.address.port}/",
+                        customLabel = "Moved Local Alias",
+                        allowCleartextCaps = true,
+                    )
+                }
+            }
+            awaitGridCacheIdleBlocking(host)
+
+            assertTrue("Shared Grid.LOCAL disk cache must remain intact", localCacheFile.exists())
+            assertTrue("Shared Grid.LOCAL WebView profile must remain intact", localWebViewProfile in fakeWebView.profiles)
+            assertFalse("Shared Grid.LOCAL WebView profile must not be deleted", localWebViewProfile in fakeWebView.deletedProfiles)
+            assertTrue("Shared Grid.LOCAL notecard draft must remain intact", host.notecardDraftStore.exists(localAccountScope, draftKey))
+            assertTrue(
+                "Shared Grid.LOCAL reminder must remain scheduled",
+                EventReminderStore.loadAll(app).any { it.id == localReminder.id },
+            )
+        } finally {
+            server1.stop(0)
+            server2.stop(0)
+            host.webViewStorage.backend = originalWebView
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun updateCustomGridPurgesOldGridStorageWhileCompanionSessionIsActive() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val prefs = host.prefs
+        app.getSharedPreferences(AppSearchIndexManager.SCOPE_REGISTRY_PREFS_NAME, Context.MODE_PRIVATE).edit { clear() }
+
+        val originalAppSearch = host.appSearchIndexManager
+        val originalWebView = host.webViewStorage.backend
+        val searchBackend = SimpleInMemorySearchBackend()
+        val testSearchManager = AppSearchIndexManager(
+            context = app,
+            ioDispatcher = UnconfinedTestDispatcher(),
+            backendFactory = { searchBackend },
+        )
+        val fakeWebView = FakeWebViewProfileBackend(multiProfileSupported = true)
+        host.appSearchIndexManager = testSearchManager
+        host.webViewStorage.backend = fakeWebView
+
+        val holdLatch = CountDownLatch(1)
+        val holdServer = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        holdServer.createContext("/") { exchange ->
+            val _ = holdLatch.await(15, TimeUnit.SECONDS)
+            exchange.sendResponseHeaders(503, -1)
+            exchange.close()
+        }
+        holdServer.start()
+
+        val server1 = startGridInfoServer("Companion Old Endpoint", "https://companion-old.example/welcome")
+        val server2 = startGridInfoServer("Companion New Endpoint", "https://companion-new.example/welcome")
+        try {
+            val initial = runBlocking {
+                withTimeout(10_000L) {
+                    host.addCustomGrid(
+                        rawUri = "http://127.0.0.1:${server1.address.port}/",
+                        customLabel = "Companion Migrating Grid",
+                        allowCleartextCaps = true,
+                    )
+                }
+            }
+            val oldCacheKey = GridCacheKey.fromGrid(initial)
+            awaitActiveGridCacheKey(host, oldCacheKey)
+            awaitGridCacheIdleBlocking(host)
+
+            val companionGrid = Grid(
+                key = "custom-companion-purge-test",
+                label = "Companion Purge Hold Grid",
+                loginUrl = "http://127.0.0.1:${holdServer.address.port}/",
+                allowCleartextCaps = true,
+            )
+            val companionProfile = SavedAccountProfile(
+                gridKey = companionGrid.key,
+                gridLabel = companionGrid.label,
+                residentName = "Companion Purge Alt",
+                startLocation = "last",
+            )
+            val started = host.companionSessionManager.startCompanion(
+                profile = companionProfile,
+                grid = companionGrid,
+                password = "companion-password",
+                mfaHash = "",
+                tosAccepted = true,
+            )
+            assertTrue("Expected companion alt to start", started is CompanionStartResult.Started)
+            assertTrue(host.companionSessionManager.hasActiveCompanionSessions())
+            assertTrue(host.isAnySessionActiveOrReconnecting())
+            assertFalse(host.isPrimarySessionActiveOrReconnecting())
+
+            val oldAccountScope = prefs.canonicalAccountScope(initial.key, "Alice Companion")
+            val oldCacheFile = File(host.caches.gridDirectory(oldCacheKey).apply { mkdirs() }, "orphaned-companion.dat")
+            oldCacheFile.writeBytes(ByteArray(64) { 7 })
+            val oldWebViewProfile = GridWebViewStorageManager.profileNameForGridKey(oldCacheKey)
+            val _ = fakeWebView.profiles.add(oldWebViewProfile)
+            runBlocking {
+                assertTrue(
+                    testSearchManager.syncLandmarks(
+                        oldAccountScope,
+                        listOf(LandmarkIndexEntry(id = "lm_comp_old", name = "Old Companion Landmark", regionName = "OldRegion", x = 128, y = 128, z = 25)),
+                    ),
+                )
+            }
+            val draftKey = NotecardDraftKey.Edit(UUID.randomUUID())
+            assertTrue(host.notecardDraftStore.save(oldAccountScope, draftKey, NotecardDraft(draftKey, "Old", "body", 10L)))
+            val nowMs = System.currentTimeMillis()
+            host.chatLogStore.append(
+                oldAccountScope,
+                ChatLogRecord(nowMs, "local", "Local", "Alice", "old companion grid message", outgoing = false),
+            )
+            val oldReminder = buildReminder("rem_old_companion_update", oldCacheKey, nowMs)
+            val _ = EventReminderScheduler.scheduleReminder(app, oldReminder, nowMs = nowMs)
+
+            val updated = runBlocking {
+                withTimeout(10_000L) {
+                    host.updateCustomGrid(
+                        existingKey = initial.key,
+                        rawUri = "http://127.0.0.1:${server2.address.port}/",
+                        customLabel = "Companion Migrating Grid v2",
+                        allowCleartextCaps = true,
+                    )
+                }
+            }
+            val newCacheKey = GridCacheKey.fromGrid(updated)
+            assertNotEquals(oldCacheKey, newCacheKey)
+            awaitActiveGridCacheKey(host, newCacheKey)
+            awaitGridCacheIdleBlocking(host)
+
+            assertEquals(newCacheKey, prefs.activeGridCacheKey)
+            assertEquals(newCacheKey, host.activeGridCacheKey.value)
+            assertEquals(newCacheKey, host.caches.activeGridKey())
+            assertFalse("Old disk cache file must be purged while companion alt runs", oldCacheFile.exists())
+            assertTrue("Old WebView profile must be deleted while companion alt runs", oldWebViewProfile in fakeWebView.deletedProfiles)
+            assertFalse("Old WebView profile must no longer exist", oldWebViewProfile in fakeWebView.profiles)
+            runBlocking {
+                assertTrue(
+                    "Old AppSearch docs must be purged while companion alt runs",
+                    testSearchManager.search("", accountScope = oldAccountScope).isEmpty(),
+                )
+            }
+            assertFalse("Old notecard draft must be purged while companion alt runs", host.notecardDraftStore.exists(oldAccountScope, draftKey))
+            assertTrue("Old GridCacheKey chat logs must be purged while companion alt runs", host.chatLogStore.loadAll(oldAccountScope).isEmpty())
+            assertFalse(
+                "Old GridCacheKey reminder must be cancelled while companion alt runs",
+                EventReminderStore.loadAll(app).any { it.id == oldReminder.id },
+            )
+            assertTrue(
+                "Companion alt must remain active for ViewerService keepalive",
+                host.companionSessionManager.hasActiveCompanionSessions(),
+            )
+            assertTrue(host.isAnySessionActiveOrReconnecting())
+            assertFalse(host.isPrimarySessionActiveOrReconnecting())
+        } finally {
+            holdLatch.countDown()
+            runBlocking { host.companionSessionManager.disconnectAll() }
+            holdServer.stop(0)
+            server1.stop(0)
+            server2.stop(0)
+            host.appSearchIndexManager = originalAppSearch
+            host.webViewStorage.backend = originalWebView
+        }
     }
 }

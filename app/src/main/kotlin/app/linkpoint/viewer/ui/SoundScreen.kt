@@ -19,13 +19,13 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Cast
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.MusicNote
@@ -51,6 +51,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -65,11 +66,13 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.ui.PlayerView
+import app.linkpoint.core.audio.ActiveSoundInfo
 import app.linkpoint.core.audio.MediaDomainEvaluation
 import app.linkpoint.core.audio.MediaFilterSource
 import app.linkpoint.core.audio.SoundExplorerFilter
 import app.linkpoint.core.audio.SoundHistoryEntry
 import app.linkpoint.core.audio.SoundSourceCategory
+import app.linkpoint.core.audio.SoundSourceOverrides
 import app.linkpoint.core.audio.StreamUrlResolver
 import app.linkpoint.core.audio.filterSoundHistory
 import app.linkpoint.core.cache.AssetCacheManager
@@ -104,10 +107,12 @@ import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointUiAudio
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
+import app.linkpoint.viewer.ui.components.SegmentedMeter
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
@@ -117,6 +122,7 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSlider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -135,9 +141,11 @@ import kotlin.math.roundToInt
 internal const val SOUND_VOICE_PANEL_KEY = "voice_sheet"
 internal const val SOUND_UI_SOUNDS_PANEL_KEY = "local_ui_sounds"
 internal const val SOUND_NOTIFICATIONS_PANEL_KEY = "sound_notifications_panel"
+internal const val SOUND_LOCAL_3D_PANEL_KEY = "sound_local_3d_panel"
 
 internal fun resolveSoundTargetIndex(targetKey: String): Int = when (targetKey) {
     SOUND_VOICE_PANEL_KEY -> 0
+    SOUND_LOCAL_3D_PANEL_KEY -> 3
     SOUND_UI_SOUNDS_PANEL_KEY -> 4
     SOUND_NOTIFICATIONS_PANEL_KEY -> 5
     else -> -1
@@ -220,6 +228,8 @@ private fun SpatialAndRadarControlsSection(
 fun SoundScreen(host: ViewerHost) {
     val cfg by host.audioSettings.collectAsStateWithLifecycle()
     val playing by host.soundController.playing.collectAsStateWithLifecycle()
+    val activeSources by host.soundController.activeSources.collectAsStateWithLifecycle()
+    val sourceOverrides by host.soundController.sourceOverrides.collectAsStateWithLifecycle()
     val soundHistory by host.soundController.soundHistory.collectAsStateWithLifecycle()
     val logPaused by host.soundController.logPaused.collectAsStateWithLifecycle()
     val previewingSoundId by host.inventorySoundPreview.playingSoundId.collectAsStateWithLifecycle()
@@ -417,6 +427,21 @@ fun SoundScreen(host: ViewerHost) {
                         cfg = cfg,
                         spatialStatus = spatialStatus,
                         host = host,
+                    )
+                    ThemedHorizontalDivider()
+                    LiveSpatialMixerSection(
+                        activeSources = activeSources,
+                        overrides = sourceOverrides,
+                        onSetSourceGain = { sourceKey, gain ->
+                            host.soundController.setSourceGain(sourceKey, gain)
+                        },
+                        onToggleSessionMute = { sourceKey ->
+                            val nextMuted = host.soundController.toggleSessionMute(sourceKey)
+                            LinkpointUiAudio.performToggle(performUiAudio, !nextMuted)
+                        },
+                        onResetAllOverrides = {
+                            host.soundController.resetSourceOverrides()
+                        },
                     )
                     ThemedHorizontalDivider()
                     SoundExplorerSection(
@@ -889,7 +914,7 @@ fun SoundScreen(host: ViewerHost) {
                                                     minHeight = 48.dp,
                                                 ).testTag("sound_media_cast_video"),
                                         ) {
-                                            Icon(Icons.Filled.Cast, contentDescription = null)
+                                            Icon(LinkpointIcons.Media.ParcelStream, contentDescription = null)
                                             Spacer(Modifier.width(4.dp))
                                             Text(stringResource(R.string.world_sound_cast_video_button))
                                         }
@@ -1073,13 +1098,13 @@ private fun ParcelMusicStreamPanel(
                     castState.activeSource == CastMediaSource.PARCEL_MEDIA_AUDIO
                 )
         ) {
-            ActiveCastRouteStrip(
+            ParcelAudioCastRouteStrip(
                 castState = castState,
-                onTogglePlayPause = { host.castCoordinator.togglePlayPauseRemote() },
-                onStop = { host.castCoordinator.stopRemote() },
+                onPlay = host.parcelAudio::playFromMediaControls,
+                onPause = host.parcelAudio::pauseFromMediaControls,
+                onStop = host.parcelAudio::stopFromMediaControls,
                 onVolumeChange = { host.castCoordinator.setRemoteVolume(it) },
                 onDisconnect = { host.castCoordinator.disconnect() },
-                testTagPrefix = "sound_music_cast_strip",
             )
         }
         Row(
@@ -1924,6 +1949,198 @@ internal fun formatSoundExplorerTime(
             locale = locale,
         )
     }.getOrDefault("—")
+}
+
+@Composable
+internal fun LiveSpatialMixerSection(
+    activeSources: List<ActiveSoundInfo>,
+    overrides: SoundSourceOverrides,
+    onSetSourceGain: (UUID, Float) -> Unit,
+    onToggleSessionMute: (UUID) -> Unit,
+    onResetAllOverrides: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val density = LocalLinkpointLook.current.densityTokens
+    val cs = MaterialTheme.colorScheme
+    val avatarCategoryLabel = stringResource(R.string.world_sound_explorer_category_avatar)
+    val objectCategoryLabel = stringResource(R.string.world_sound_explorer_category_object)
+    val loopingLabel = stringResource(R.string.world_sound_explorer_looping)
+    val oneShotLabel = stringResource(R.string.world_sound_explorer_one_shot)
+    val loudnessBarLabel = stringResource(R.string.world_sound_live_mixer_loudness_label)
+    val muteSessionLabel = stringResource(R.string.world_sound_live_mixer_mute_session)
+    val unmuteSessionLabel = stringResource(R.string.world_sound_live_mixer_unmute_session)
+    val mutedBadgeLabel = stringResource(R.string.world_sound_live_mixer_muted_badge)
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("live_spatial_mixer_section"),
+        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = stringResource(R.string.world_sound_live_mixer_title),
+                style = MaterialTheme.typography.labelLarge,
+            )
+            if (overrides.hasOverrides) {
+                ThemedButton(
+                    onClick = onResetAllOverrides,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("live_spatial_mixer_reset_all"),
+                ) {
+                    Text(stringResource(R.string.world_sound_live_mixer_reset_all))
+                }
+            }
+        }
+
+        Text(
+            text = stringResource(R.string.world_sound_live_mixer_session_note),
+            style = MaterialTheme.typography.bodySmall,
+            color = cs.onSurfaceVariant,
+        )
+
+        if (activeSources.isEmpty()) {
+            Text(
+                text = stringResource(R.string.world_sound_live_mixer_empty),
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.testTag("live_spatial_mixer_empty"),
+            )
+        } else {
+            for (source in activeSources) {
+                val sourceKey = source.sourceKey
+                val isMuted = overrides.isMuted(sourceKey)
+                val effectiveGain = if (isMuted) 0f else overrides.gainFor(sourceKey).coerceIn(0f, 1f)
+                val gainPercent = (effectiveGain * 100f).roundToInt().coerceIn(0, 100)
+                val categoryText = when (source.sourceCategory) {
+                    SoundSourceCategory.AVATAR -> avatarCategoryLabel
+                    SoundSourceCategory.OBJECT -> objectCategoryLabel
+                }
+                val modeText = if (source.looping) loopingLabel else oneShotLabel
+                val distanceText = LocaleFormatters.formatMeters(source.distanceMeters.coerceAtLeast(0f))
+                val subtitle = if (isMuted) {
+                    "$categoryText · $modeText · $distanceText · $mutedBadgeLabel"
+                } else {
+                    "$categoryText · $modeText · $distanceText"
+                }
+                val sliderContentDescription = stringResource(
+                    R.string.world_sound_live_mixer_source_volume_cd,
+                    source.label,
+                )
+                val sliderStateDesc = if (isMuted) mutedBadgeLabel else "$gainPercent%"
+
+                ThemedCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("live_mixer_row_$sourceKey"),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(density.cardPadding),
+                        verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = source.label,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = subtitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (isMuted) cs.error else cs.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            ThemedIconButton(
+                                onClick = { onToggleSessionMute(sourceKey) },
+                                playInteractionSound = false,
+                                modifier = Modifier
+                                    .defaultMinSize(48.dp, 48.dp)
+                                    .testTag("live_mixer_mute_$sourceKey"),
+                            ) {
+                                Icon(
+                                    imageVector = if (isMuted) {
+                                        LinkpointIcons.Media.VolumeMuted
+                                    } else {
+                                        LinkpointIcons.Media.VolumeOn
+                                    },
+                                    contentDescription = if (isMuted) {
+                                        unmuteSessionLabel
+                                    } else {
+                                        muteSessionLabel
+                                    },
+                                    tint = if (isMuted) cs.error else cs.primary,
+                                )
+                            }
+                        }
+
+                        SegmentedMeter(
+                            value = if (isMuted) 0f else source.loudness.coerceIn(0f, 1f) * 100f,
+                            min = 0f,
+                            max = 100f,
+                            segments = 12,
+                            isLive = !isMuted,
+                            contentDescription = "$loudnessBarLabel: ${(source.loudness.coerceIn(0f, 1f) * 100f).roundToInt()}%",
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("live_mixer_meter_$sourceKey"),
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("live_mixer_slider_$sourceKey"),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                ThemedSlider(
+                                    value = effectiveGain,
+                                    onValueChange = { nextGain -> onSetSourceGain(sourceKey, nextGain) },
+                                    valueRange = 0f..1f,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .semantics {
+                                            contentDescription = sliderContentDescription
+                                            stateDescription = sliderStateDesc
+                                        },
+                                )
+                            }
+                            Text(
+                                text = "$gainPercent%",
+                                style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                                color = if (isMuted) cs.error else cs.onSurface,
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 44.dp)
+                                    .testTag("live_mixer_percent_$sourceKey"),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable

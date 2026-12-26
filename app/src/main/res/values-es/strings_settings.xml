@@ -759,9 +759,11 @@
     <string name="settings_cache_shared_offline_outbox_label">Cola de salida sin conexión</string>
     <string name="settings_cache_shared_offline_studio_project_label">Proyecto de estudio sin conexión</string>
     <string name="settings_cache_shared_outfit_lookbook_label">Miniaturas del catálogo de atuendos</string>
+    <string name="settings_cache_shared_performance_deck_label">Consola de actuación</string>
     <string name="settings_cache_shared_rent_leases_label">Contratos de alquiler</string>
     <string name="settings_cache_shared_snapshot_journal_index_label">Índice del Diario de viaje</string>
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">Miniaturas del Diario de viaje</string>
+    <string name="settings_cache_shared_spatial_pins_label">Pines espaciales</string>
     <string name="settings_cache_shared_storage_subtitle">%1$s compartidos entre todos los grids</string>
     <string name="settings_cache_shared_storage_title">Almacenamiento compartido de la app</string>
     <string name="settings_cache_shared_studio_build_sync_label">Manifiestos de sincronización de Build Studio</string>
@@ -1387,6 +1389,10 @@
     <string name="settings_graphics_atmospheric_sky">Iluminación atmosférica / dinámica del cielo</string>
     <string name="settings_graphics_atmospheric_sky_summary_active">El cielo, los reflejos y la iluminación IBL siguen el ciclo diario EEP de la región</string>
     <string name="settings_graphics_atmospheric_sky_summary_off">Desactivado — cielo plano e iluminación ambiental clásica</string>
+    <string name="settings_graphics_avatar_physics_label">Física del avatar</string>
+    <string name="settings_graphics_avatar_physics_summary">Simulación en tiempo real de rebote y balanceo para prendas de física del avatar (pecho, abdomen, glúteos).</string>
+    <string name="settings_graphics_avatar_physics_summary_off">Desactivado (0%) — volúmenes de colisión estáticos.</string>
+    <string name="settings_graphics_avatar_physics_summary_scaled">Activo — se reduce automáticamente con ahorro de batería o límites térmicos.</string>
     <string name="settings_graphics_avatar_silhouette_fresnel_summary">Contorno 3D brillante con barrido suave de abajo hacia arriba al completarse la carga</string>
     <string name="settings_graphics_avatar_silhouette_fresnel_title">Revelado Fresnel</string>
     <string name="settings_graphics_avatar_silhouette_off_summary">Mostrar las partes y accesorios del avatar directamente al recibirse</string>
@@ -1563,6 +1569,16 @@
     <string name="settings_graphics_status_preset">Preajuste: %1$s</string>
     <string name="settings_graphics_subtitle_custom">Personalizado (~%1$s)</string>
     <string name="settings_graphics_subtitle_eco">%1$s · 30 FPS Eco ahorro</string>
+    <string name="settings_graphics_telemetry_verbosity_advanced_summary">Contadores técnicos como distancia de dibujo, objetos, VRAM y ping en ms.</string>
+    <string name="settings_graphics_telemetry_verbosity_advanced_title">Avanzado (Técnico)</string>
+    <string name="settings_graphics_telemetry_verbosity_preview_advanced">Dist. %1$dm · 1.420 objs · 412 MB VRAM · 48 ms</string>
+    <string name="settings_graphics_telemetry_verbosity_preview_label">Vista previa de lectura del mundo</string>
+    <string name="settings_graphics_telemetry_verbosity_preview_region">Heliotrope (Centro)</string>
+    <string name="settings_graphics_telemetry_verbosity_preview_simple">Distancia de visión %1$d m · Fluido (34 f/s)</string>
+    <string name="settings_graphics_telemetry_verbosity_simple_summary">Etiquetas claras como Distancia de visión, Fotogramas y Fluido.</string>
+    <string name="settings_graphics_telemetry_verbosity_simple_title">Simple (Amigable)</string>
+    <string name="settings_graphics_telemetry_verbosity_summary">Elige etiquetas claras o telemetría técnica de protocolo para las superposiciones del mundo.</string>
+    <string name="settings_graphics_telemetry_verbosity_title">Detalle de telemetría</string>
     <string name="settings_graphics_tier_budget">Económico</string>
     <string name="settings_graphics_tier_high_end">Gama alta</string>
     <string name="settings_graphics_tier_low_ram">RAM baja</string>
@@ -1695,6 +1711,17 @@
     <string name="settings_lovense_enable_title">Activar la API estándar Lovense</string>
     <string name="settings_lovense_endpoint_host_invalid">El host debe ser 127.0.0.1, localhost o una IP LAN privada / host .lovense.club.</string>
     <string name="settings_lovense_endpoint_saved">Punto de conexión guardado: %1$s</string>
+    <string name="settings_lovense_error_api_code">Error de la API de Lovense (%1$d).</string>
+    <string name="settings_lovense_error_api_code_detail">Error de la API de Lovense (%1$d): %2$s</string>
+    <string name="settings_lovense_error_command_failed">El comando de Lovense falló.</string>
+    <string name="settings_lovense_error_command_failed_detail">El comando de Lovense falló: %1$s</string>
+    <string name="settings_lovense_error_companion_unreachable">No se puede conectar con la app complementaria de Lovense.</string>
+    <string name="settings_lovense_error_companion_unreachable_detail">No se puede conectar con la app complementaria de Lovense: %1$s</string>
+    <string name="settings_lovense_error_disabled">La integración con Lovense está desactivada.</string>
+    <string name="settings_lovense_error_http_status">La app complementaria de Lovense devolvió HTTP %1$d.</string>
+    <string name="settings_lovense_error_status">Fallo: %1$s</string>
+    <string name="settings_lovense_error_test_pulse_failed">El pulso de prueba falló.</string>
+    <string name="settings_lovense_error_test_pulse_failed_detail">El pulso de prueba falló: %1$s</string>
     <plurals name="settings_lovense_found_toys">
         <item quantity="one">Se encontró %1$d juguete: %2$s</item>
         <item quantity="many">Se encontraron %1$d juguetes: %2$s</item>
@@ -1759,6 +1786,8 @@
     <string name="settings_lsl_preproc_lazy_lists_summary">Convertir lecturas y asignaciones list[index] en llamadas estándar de listas LSL.</string>
     <string name="settings_lsl_preproc_lazy_lists_title">Listas perezosas</string>
     <string name="settings_lsl_preproc_local_folder_not_set">Sin definir (resolviendo solo desde el inventario)</string>
+    <string name="settings_lsl_preproc_local_folder_permission_revoked">Se revocó el acceso a esta carpeta. Elige la carpeta de nuevo o límpiala.</string>
+    <string name="settings_lsl_preproc_local_folder_persist_failed">No se pudo conservar el acceso a la carpeta seleccionada. Se mantuvo la configuración de carpeta anterior.</string>
     <string name="settings_lsl_preproc_local_folder_title">Carpeta local de #include</string>
     <string name="settings_lsl_preproc_optimizer_summary">Eliminar variables globales y funciones de usuario sin usar antes de subir.</string>
     <string name="settings_lsl_preproc_optimizer_title">Optimizador de código muerto</string>
@@ -1772,6 +1801,13 @@
     <string name="settings_maturity_desc_adult">Regiones y resultados de búsqueda General, Moderado y Adulto.</string>
     <string name="settings_maturity_desc_general">Solo regiones, parcelas y resultados de búsqueda con clasificación General.</string>
     <string name="settings_maturity_desc_moderate">Regiones, eventos y resultados de búsqueda General y Moderado.</string>
+    <string name="settings_maturity_error_disconnected">Conéctate a un grid antes de cambiar la madurez de la cuenta.</string>
+    <string name="settings_maturity_error_exceeds_eligibility">La clasificación solicitada (%1$s) supera la elegibilidad de la cuenta (%2$s).</string>
+    <string name="settings_maturity_error_http_rejected">Actualización de madurez rechazada (HTTP %1$d).</string>
+    <string name="settings_maturity_error_missing_grid_limit">Este grid no informa un límite de madurez de la cuenta.</string>
+    <string name="settings_maturity_error_unsupported_capabilities">Este grid no anuncia actualizaciones de preferencias de madurez.</string>
+    <string name="settings_maturity_error_update_failed">No se pudo actualizar la madurez de la cuenta.</string>
+    <string name="settings_maturity_error_update_failed_detail">No se pudo actualizar la madurez de la cuenta: %1$s</string>
     <string name="settings_maturity_ineligible">No disponible para esta cuenta (elegible hasta %1$s).</string>
     <string name="settings_maturity_notice_disconnected">Conéctate a un grid para ver o actualizar la clasificación de madurez sincronizada con el servidor.</string>
     <string name="settings_maturity_notice_unsupported">Este grid no anunció controles de preferencia de madurez. No es posible cambiar la clasificación aquí.</string>
@@ -2001,6 +2037,25 @@
     <string name="settings_outfits_appearance_no_inventory_textures">Aún no hay texturas cargadas en inventario. Abre la carpeta Textures o pega una textura UUID a continuación.</string>
     <string name="settings_outfits_appearance_no_modify_hint">No-modificar el artículo — use Guardar como Copiar</string>
     <string name="settings_outfits_appearance_outfits">Atuendos</string>
+    <string name="settings_outfits_appearance_physics_cat_belly_bounce">Rebote de abdomen</string>
+    <string name="settings_outfits_appearance_physics_cat_breast_bounce">Rebote de pecho</string>
+    <string name="settings_outfits_appearance_physics_cat_breast_cleavage_sway">Escote y balanceo de pecho</string>
+    <string name="settings_outfits_appearance_physics_cat_butt_bounce_sway">Rebote y balanceo de glúteos</string>
+    <string name="settings_outfits_appearance_physics_collapse_cd">Contraer %1$s</string>
+    <string name="settings_outfits_appearance_physics_expand_cd">Expandir %1$s</string>
+    <string name="settings_outfits_appearance_physics_reset_status">Controles de física restablecidos a predeterminados</string>
+    <string name="settings_outfits_appearance_physics_reset_undo">Controles de física restablecidos a predeterminados</string>
+    <string name="settings_outfits_appearance_physics_search_empty">Ningún control de física coincide con “%1$s”.</string>
+    <plurals name="settings_outfits_appearance_physics_search_placeholder">
+        <item quantity="one">Buscar %1$d control de física…</item>
+        <item quantity="many">Buscar %1$d controles de física…</item>
+        <item quantity="other">Buscar %1$d controles de física…</item>
+    </plurals>
+    <plurals name="settings_outfits_appearance_physics_slider_count">
+        <item quantity="one">%1$d control</item>
+        <item quantity="many">%1$d controles</item>
+        <item quantity="other">%1$d controles</item>
+    </plurals>
     <string name="settings_outfits_appearance_pick">Elija</string>
     <string name="settings_outfits_appearance_pick_texture_title">Elija %1$s</string>
     <string name="settings_outfits_appearance_readonly_title">%1$s (No Modificar)</string>
@@ -2485,6 +2540,9 @@
     <string name="settings_theme_combo_metro_zune_hd_label">Zune Metro</string>
     <string name="settings_theme_combo_mojave_amber_label">Ámbar Mojave</string>
     <string name="settings_theme_combo_pipboy_3000_label">Pip-Boy 3000</string>
+    <string name="settings_theme_combo_pipboy_field_manual_label">Manual de campo</string>
+    <string name="settings_theme_combo_pipboy_monochrome_label">Monocromo</string>
+    <string name="settings_theme_combo_pipboy_vault_blue_label">Azul Refugio</string>
     <string name="settings_theme_combo_psp_xmb_wave_label">PSP XMB</string>
     <string name="settings_theme_combo_skeuomorph_cassette_label">Esqueumórfico</string>
     <string name="settings_theme_combo_stargate_atlantis_label">Stargate Atlantis</string>
@@ -2852,4 +2910,8 @@
     <string name="theme_studio_unsaved_message">Guarda los cambios de tu tema personalizado antes de cerrar o descártalos para restaurar el último tema guardado.</string>
     <string name="theme_studio_unsaved_save">Guardar</string>
     <string name="theme_studio_unsaved_title">Cambios de tema sin guardar</string>
+    <string name="theme_studio_void_override_badge">Anulado: %1$s</string>
+    <string name="theme_studio_void_override_banner_dark">%1$s aplica superficies OLED Void. Tus colores de superficie guardados se conservan para otros diseños.</string>
+    <string name="theme_studio_void_override_banner_light">%1$s aplica superficies OLED Void y anulaciones de texto para paletas claras. Tus colores guardados se conservan para otros diseños.</string>
+    <string name="theme_studio_void_override_layout_fallback">Este diseño</string>
 </resources>

@@ -82,6 +82,8 @@ class RecordingClient:
         *,
         merge_states: dict[int, audit.PullRequestMergeState | None] | None = None,
         active_run_ids_by_pr: dict[int, list[int]] | None = None,
+        recent_merged_prs: Sequence[audit.PullRequestMergeState] | None = (),
+        recent_merged_prs_error: Exception | None = None,
     ) -> None:
         self.calls: list[tuple[str, Any]] = []
         self.merge_states: dict[int, audit.PullRequestMergeState | None] = dict(merge_states or {})
@@ -89,6 +91,24 @@ class RecordingClient:
             k: list(v) for k, v in (active_run_ids_by_pr or {}).items()
         }
         self.merge_state_lookups: list[int] = []
+        self.recent_merged_prs: list[audit.PullRequestMergeState] | None = (
+            list(recent_merged_prs) if recent_merged_prs is not None else None
+        )
+        self.recent_merged_prs_error = recent_merged_prs_error
+        self.recent_merged_lookups: list[str] = []
+
+    def fetch_recent_merged_pull_requests(
+        self,
+        base_branch: str,
+        *,
+        max_pages: int = audit.DEFAULT_MERGED_PR_LOOKUP_MAX_PAGES,
+    ) -> list[audit.PullRequestMergeState] | None:
+        self.recent_merged_lookups.append(base_branch)
+        if self.recent_merged_prs_error is not None:
+            raise self.recent_merged_prs_error
+        if self.recent_merged_prs is None:
+            return None
+        return [pr for pr in self.recent_merged_prs if pr.base_ref_name == base_branch]
 
     def fetch_pull_request_merge_state(self, pr_number: int) -> audit.PullRequestMergeState | None:
         self.merge_state_lookups.append(pr_number)
@@ -4726,7 +4746,7 @@ class DependabotAutoRebaseTest(unittest.TestCase):
                 super().update_branch(pr_number, expected_head_sha)
 
         prs = (
-            make_pr(number=2701, author_login="octocat", behind_by=50, head_ref_oid="1" * 40, check_contexts=self._failing_checks()),
+            make_pr(number=2701, author_login="octocat", behind_by=50, head_ref_oid="1" * 40, check_contexts=make_passing_checks()),
             make_pr(number=2702, author_login="alice", behind_by=60, head_ref_oid="2" * 40, check_contexts=make_passing_checks()),
             make_pr(number=2703, author_login="dependabot[bot]", behind_by=70, head_ref_oid="3" * 40, check_contexts=self._failing_checks()),
             make_pr(number=2704, author_login="bob", behind_by=80, head_ref_oid="4" * 40, check_contexts=make_passing_checks()),
@@ -4746,13 +4766,13 @@ class DependabotAutoRebaseTest(unittest.TestCase):
                 branch_update_client=branch_client,
             )
         # #2701 failed with 409 (non-fatal, does not consume cap, no branch-update marker written).
-        # #2702 and #2703 consume cap of 2; #2704 is capped.
-        self.assertEqual([r["branch_updated"] for r in results], [False, True, True, False])
-        self.assertEqual([r["dependabot_rebase"] for r in results], [False, False, True, False])
+        # Passing PRs #2702 and #2704 consume cap of 2 ahead of failing PR #2703.
+        self.assertEqual([r["branch_updated"] for r in results], [False, True, False, True])
+        self.assertEqual([r["dependabot_rebase"] for r in results], [False, False, False, False])
         self.assertEqual([c for c in client.calls if c[0] == "update_branch"], [])
         self.assertEqual(
             [c for c in branch_client.calls if c[0] == "update_branch"],
-            [("update_branch", 2702, "2" * 40), ("update_branch", 2703, "3" * 40)],
+            [("update_branch", 2702, "2" * 40), ("update_branch", 2704, "4" * 40)],
         )
         pr2701_comments = [
             c[2] for c in client.calls if c[0] == "create_comment" and c[1] == 2701
@@ -5578,11 +5598,26 @@ class DependabotAutoRebaseTest(unittest.TestCase):
             workflow_text,
         )
         self.assertIn(
-            "BRANCH_UPDATE_TOKEN: ${{ secrets.BRANCH_UPDATE_TOKEN }}",
+            "APP_BRANCH_UPDATE_TOKEN: ${{ steps.app-token.outputs.token }}",
             workflow_text,
         )
-        self.assertIn("--max-branch-updates 2", workflow_text)
-        self.assertIn("--branch-update-cooldown-hours 6", workflow_text)
+        self.assertIn(
+            "SECRET_BRANCH_UPDATE_TOKEN: ${{ secrets.BRANCH_UPDATE_TOKEN }}",
+            workflow_text,
+        )
+        self.assertIn(
+            "SECRET_PR_AUTOMATION_TOKEN: ${{ secrets.PR_AUTOMATION_TOKEN }}",
+            workflow_text,
+        )
+        self.assertIn("vars.PR_AUDIT_MAX_BRANCH_UPDATES || '10'", workflow_text)
+        self.assertIn("vars.PR_AUDIT_BRANCH_UPDATE_COOLDOWN_HOURS || '2'", workflow_text)
+        self.assertIn("vars.PR_AUDIT_AUTO_RECOVER_STALLED_MAX || '3'", workflow_text)
+        self.assertIn("vars.PR_AUDIT_AUTO_RECOVER_STALLED_GRACE_MINUTES || '15'", workflow_text)
+        self.assertIn("vars.PR_AUDIT_UNKNOWN_MERGEABLE_RECHECK_MAX || '15'", workflow_text)
+        self.assertIn("PR_AUDIT_REQUIRE_BRANCH_UPDATE_TOKEN: ${{ vars.PR_AUDIT_REQUIRE_BRANCH_UPDATE_TOKEN }}", workflow_text)
+        self.assertIn("--verify-refresh-token", workflow_text)
+        self.assertIn("--max-branch-updates \"${MAX_BRANCH_UPDATES}\"", workflow_text)
+        self.assertIn("--branch-update-cooldown-hours \"${BRANCH_UPDATE_COOLDOWN_HOURS}\"", workflow_text)
         self.assertIn("update-branch", workflow_text)
 
     def test_main_warns_in_stderr_and_step_summary_when_branch_update_token_unset(self) -> None:
@@ -5844,15 +5879,16 @@ class DuplicatePrDetectionTest(unittest.TestCase):
             self.assertTrue(item["enable_auto_merge"])
             self.assertTrue(item["branch_updated"])
 
-        # Non-canonical candidates (#2853 and #2933) get a triage comment, no blocking label,
-        # and have auto-merge, direct-merge, and branch updates paused.
+        # Non-canonical duplicates (#2853 and #2933) with open viable canonical siblings
+        # receive duplicate-pr label, a triage comment, and have auto-merge, direct-merge,
+        # and branch updates paused.
         for dup_num, canonical_num in ((2853, 2797), (2933, 2867)):
             item = by_num[dup_num]
             self.assertTrue(item["is_duplicate"])
             self.assertEqual(item["duplicate_of"], canonical_num)
             self.assertEqual(item["duplicate_siblings"], [canonical_num])
             self.assertIn("identical normalized title", item["duplicate_reason"])
-            self.assertNotIn(audit.LABEL_DUPLICATE_PR, item["desired_labels"])
+            self.assertIn(audit.LABEL_DUPLICATE_PR, item["desired_labels"])
             self.assertFalse(item["enable_auto_merge"])
             self.assertFalse(item["direct_merge"])
             self.assertFalse(item["branch_updated"])
@@ -6054,7 +6090,7 @@ class DuplicatePrDetectionTest(unittest.TestCase):
             duplicate_info=dup_info,
         )
         self.assertTrue(decision.is_duplicate)
-        self.assertNotIn(audit.LABEL_DUPLICATE_PR, decision.desired_labels)
+        self.assertIn(audit.LABEL_DUPLICATE_PR, decision.desired_labels)
         self.assertFalse(decision.should_enable_auto_merge)
         self.assertFalse(decision.should_direct_merge)
         self.assertTrue(decision.should_disable_auto_merge)
@@ -6326,6 +6362,12 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
             ("Fix HUD layout - Replaces #410", 410, "fix hud layout"),
             ("[WIP] Fix HUD layout (replaces #3908)", 3908, "fix hud layout"),
             ("Draft: Fix HUD layout [Replaces #3845]", 3845, "fix hud layout"),
+            ("Fix HUD layout (Supersedes #3908)", 3908, "fix hud layout"),
+            ("Fix HUD layout [Supersedes #3845]", 3845, "fix hud layout"),
+            ("Fix HUD layout Supersedes #3936", 3936, "fix hud layout"),
+            ("Fix HUD layout - Supersedes #410", 410, "fix hud layout"),
+            ("[WIP] Fix HUD layout (supersedes #3908)", 3908, "fix hud layout"),
+            ("Draft: Fix HUD layout [Supersedes #3845]", 3845, "fix hud layout"),
         )
         for title, expected_num, expected_norm in cases:
             with self.subTest(title=title):
@@ -6335,16 +6377,26 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
         # Non-trailing or non-PR phrases are not parsed or stripped.
         self.assertIsNone(audit.extract_replaces_pr_number("Replaces old renderer with Filament"))
         self.assertIsNone(audit.extract_replaces_pr_number("Replaces #123 in docs"))
+        self.assertIsNone(audit.extract_replaces_pr_number("Supersedes old renderer with Filament"))
+        self.assertIsNone(audit.extract_replaces_pr_number("Supersedes #123 in docs"))
         self.assertEqual(
             audit.normalize_pr_title("Replaces old renderer with Filament"),
             "replaces old renderer with filament",
+        )
+        self.assertEqual(
+            audit.normalize_pr_title("Supersedes old renderer with Filament"),
+            "supersedes old renderer with filament",
         )
 
         # Snapshots and candidates auto-populate replaces_pr_number and ignore self-references.
         snap = make_pr(number=3970, title="Fix HUD layout (Replaces #3936)")
         self.assertEqual(snap.replaces_pr_number, 3936)
+        snap_sup = make_pr(number=3971, title="Fix HUD layout (Supersedes #3936)")
+        self.assertEqual(snap_sup.replaces_pr_number, 3936)
         self_ref = make_pr(number=3970, title="Fix HUD layout (Replaces #3970)")
         self.assertIsNone(self_ref.replaces_pr_number)
+        self_ref_sup = make_pr(number=3971, title="Fix HUD layout (Supersedes #3971)")
+        self.assertIsNone(self_ref_sup.replaces_pr_number)
 
         cand = audit.DuplicatePrCandidate(
             number=3908,
@@ -6357,8 +6409,20 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
         )
         self.assertEqual(cand.replaces_pr_number, 3845)
 
+        cand_sup = audit.DuplicatePrCandidate(
+            number=3909,
+            title="Improve chat scroll [Supersedes #3845]",
+            base_ref_name="main",
+            is_draft=False,
+            in_merge_queue=False,
+            changed_files=("app/Chat.kt",),
+            files_complete=True,
+        )
+        self.assertEqual(cand_sup.replaces_pr_number, 3845)
+
     def test_detect_duplicate_prs_unions_replaces_target_and_shared_targets(self) -> None:
-        # Replacement #3908 references open target #3845 even with different title & disjoint files.
+        # Viable replacement #3908 becomes canonical over open non-queued target #3845
+        # even with different title & disjoint files.
         pr_3845 = make_pr(
             number=3845,
             title="Original chat scrolling fix",
@@ -6370,14 +6434,16 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
             changed_files=("app/ChatB.kt",),
         )
         dup_map = audit.detect_duplicate_prs([pr_3845, pr_3908])
-        self.assertNotIn(3845, dup_map)
-        self.assertIn(3908, dup_map)
-        self.assertEqual(dup_map[3908].canonical_pr_number, 3845)
-        self.assertTrue(dup_map[3908].matched_by_replaces)
-        self.assertEqual(dup_map[3908].replaces_target_number, 3845)
-        self.assertIn("Replaces #3845", audit.format_duplicate_match_reason(dup_map[3908]))
+        self.assertNotIn(3908, dup_map)
+        self.assertIn(3845, dup_map)
+        self.assertEqual(dup_map[3845].canonical_pr_number, 3908)
+        self.assertTrue(dup_map[3845].matched_by_replaces)
+        self.assertEqual(dup_map[3845].replaces_target_number, 3845)
+        self.assertTrue(dup_map[3845].explicitly_superseded)
+        self.assertIn("Replaces #3845", audit.format_duplicate_match_reason(dup_map[3845]))
 
-        # Two PRs sharing the same Replaces #N target on the same base branch are unioned.
+        # Two PRs sharing the same Replaces #N target on the same base branch are unioned
+        # and tie-break by PR number without marking either as explicitly superseded.
         pr_a = make_pr(number=4001, title="Attempt A (Replaces #3936)", changed_files=("app/A.kt",))
         pr_b = make_pr(number=4002, title="Attempt B [Replaces #3936]", changed_files=("app/B.kt",))
         shared_map = audit.detect_duplicate_prs([pr_a, pr_b])
@@ -6386,6 +6452,7 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
         self.assertEqual(shared_map[4002].canonical_pr_number, 4001)
         self.assertTrue(shared_map[4002].matched_by_replaces)
         self.assertEqual(shared_map[4002].replaces_target_number, 3936)
+        self.assertFalse(shared_map[4002].explicitly_superseded)
 
         # Different base branches are NOT unioned even with the same Replaces #N target.
         pr_other_base = make_pr(
@@ -6395,6 +6462,81 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
             changed_files=("app/C.kt",),
         )
         self.assertEqual(audit.detect_duplicate_prs([pr_a, pr_other_base]), {})
+
+    def test_detect_duplicate_prs_honors_supersedes_merge_queue_health_chains_and_cycles(self) -> None:
+        # 1. Viable Supersedes #N PR becomes canonical over non-queued target.
+        pr_3621 = make_pr(number=3621, title="Refresh material caches", changed_files=("app/Mat.kt",))
+        pr_3918 = make_pr(
+            number=3918,
+            title="Refresh material caches (Supersedes #3621)",
+            changed_files=("app/Mat.kt",),
+        )
+        sup_map = audit.detect_duplicate_prs([pr_3621, pr_3918])
+        self.assertNotIn(3918, sup_map)
+        self.assertEqual(sup_map[3621].canonical_pr_number, 3918)
+        self.assertTrue(sup_map[3621].explicitly_superseded)
+
+        # 2. Merge-queue protection: an older target already in the merge queue stays canonical.
+        queued_target = make_pr(
+            number=3621,
+            title="Refresh material caches",
+            in_merge_queue=True,
+            changed_files=("app/Mat.kt",),
+        )
+        queued_map = audit.detect_duplicate_prs([queued_target, pr_3918])
+        self.assertNotIn(3621, queued_map)
+        self.assertEqual(queued_map[3918].canonical_pr_number, 3621)
+        self.assertFalse(queued_map[3918].explicitly_superseded)
+
+        # 3. Empty or conflicting replacement must not dethrone a healthy older target.
+        empty_replacement = make_pr(
+            number=3918,
+            title="Refresh material caches (Replaces #3621)",
+            changed_files=(),
+        )
+        empty_map = audit.detect_duplicate_prs([pr_3621, empty_replacement])
+        self.assertNotIn(3621, empty_map)
+        self.assertEqual(empty_map[3918].canonical_pr_number, 3621)
+        self.assertFalse(empty_map[3918].explicitly_superseded)
+
+        conflicting_replacement = make_pr(
+            number=3918,
+            title="Refresh material caches (Supersedes #3621)",
+            changed_files=("app/Mat.kt",),
+            mergeable="CONFLICTING",
+            merge_state_status="DIRTY",
+        )
+        conflict_map = audit.detect_duplicate_prs([pr_3621, conflicting_replacement])
+        self.assertNotIn(3621, conflict_map)
+        self.assertEqual(conflict_map[3918].canonical_pr_number, 3621)
+        self.assertFalse(conflict_map[3918].explicitly_superseded)
+
+        # 4. Replacement chain: #100 <- #200 (Replaces #100) <- #300 (Supersedes #200).
+        chain_100 = make_pr(number=100, title="Old fix", changed_files=("app/A.kt",))
+        chain_200 = make_pr(number=200, title="Mid fix (Replaces #100)", changed_files=("app/B.kt",))
+        chain_300 = make_pr(number=300, title="Latest fix (Supersedes #200)", changed_files=("app/C.kt",))
+        chain_map = audit.detect_duplicate_prs([chain_100, chain_200, chain_300])
+        self.assertNotIn(300, chain_map)
+        self.assertEqual(chain_map[200].canonical_pr_number, 300)
+        self.assertTrue(chain_map[200].explicitly_superseded)
+        self.assertEqual(chain_map[100].canonical_pr_number, 300)
+        self.assertTrue(chain_map[100].explicitly_superseded)
+
+        # 5. Contradictory replacement cycle tie-breaks by PR number without marking explicitly_superseded.
+        cycle_a = make_pr(number=100, title="Cycle A (Replaces #200)", changed_files=("app/A.kt",))
+        cycle_b = make_pr(number=200, title="Cycle B (Supersedes #100)", changed_files=("app/B.kt",))
+        cycle_map = audit.detect_duplicate_prs([cycle_a, cycle_b])
+        self.assertNotIn(100, cycle_map)
+        self.assertEqual(cycle_map[200].canonical_pr_number, 100)
+        self.assertFalse(cycle_map[200].explicitly_superseded)
+
+        # 6. Heuristic title-only duplicate stays lowest-number canonical and is not explicitly superseded.
+        heur_a = make_pr(number=500, title="Fix voice gain", changed_files=("app/V1.kt",))
+        heur_b = make_pr(number=501, title="Fix voice gain", changed_files=("app/V2.kt",))
+        heur_map = audit.detect_duplicate_prs([heur_a, heur_b])
+        self.assertNotIn(500, heur_map)
+        self.assertEqual(heur_map[501].canonical_pr_number, 500)
+        self.assertFalse(heur_map[501].explicitly_superseded)
 
     def test_auto_close_when_replaces_target_merged_into_same_base_branch(self) -> None:
         existing_comment = audit.ExistingComment(
@@ -6640,10 +6782,12 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
                 self.assertEqual([call for call in c.calls if call[0] == "close_pull_request"], [])
 
     def test_run_cancellation_on_duplicate_label_and_github_client_filtering(self) -> None:
-        # An unverified duplicate candidate with changed files must retain CI.
+        # Explicitly superseded non-queued PR #3845 receives duplicate-pr and cancels active CI
+        # even with non-empty diff, while viable replacement #3908 stays canonical, unlabeled,
+        # and retains CI. Non-empty #3845 does not auto-close while #3908 is still open.
         pr_1 = make_pr(number=3845, node_id="PR_3845", title="Fix chat layout", changed_files=("app/A.kt", "app/B.kt"))
         pr_2 = make_pr(number=3908, node_id="PR_3908", title="Fix chat layout (Replaces #3845)", changed_files=("app/A.kt", "app/B.kt"))
-        rec = RecordingClient(active_run_ids_by_pr={3908: [7001, 7002]})
+        rec = RecordingClient(active_run_ids_by_pr={3845: [7001, 7002], 3908: [7003]})
         results = audit.audit_pull_requests(
             client=rec,
             pull_requests=[pr_1, pr_2],
@@ -6652,11 +6796,83 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
             sensitive_policy={},
         )
         by_num = {r["number"]: r for r in results}
-        self.assertTrue(by_num[3908]["is_duplicate"])
+        self.assertTrue(by_num[3845]["is_duplicate"])
+        self.assertEqual(by_num[3845]["duplicate_of"], 3908)
+        self.assertFalse(by_num[3908]["is_duplicate"])
+        self.assertIn(("cancel_active_pr_workflow_runs", 3845, pr_1.head_ref_oid), rec.calls)
         self.assertNotIn(("cancel_active_pr_workflow_runs", 3908, pr_2.head_ref_oid), rec.calls)
+        self.assertIn(audit.LABEL_DUPLICATE_PR, by_num[3845]["desired_labels"])
         self.assertNotIn(audit.LABEL_DUPLICATE_PR, by_num[3908]["desired_labels"])
-        self.assertNotIn(("cancel_active_pr_workflow_runs", 3845, pr_1.head_ref_oid), rec.calls)
+        self.assertFalse(by_num[3845]["should_close"])
+        self.assertTrue(any("cancel workflow runs [7001, 7002]" in a for a in by_num[3845]["actions"]))
         self.assertFalse(any("cancel workflow runs" in a for a in by_num[3908]["actions"]))
+
+        # Non-empty heuristic duplicate with an open viable canonical sibling receives duplicate-pr
+        # and cancels competing CI runs while staying open; canonical #3850 stays unlabeled and keeps CI.
+        heur_1 = make_pr(number=3850, node_id="PR_3850", title="Fix chat layout", changed_files=("app/A.kt", "app/B.kt"))
+        heur_2 = make_pr(number=3910, node_id="PR_3910", title="Fix chat layout", changed_files=("app/A.kt", "app/B.kt"))
+        rec_heur = RecordingClient(active_run_ids_by_pr={3850: [8001], 3910: [8002]})
+        heur_results = audit.audit_pull_requests(
+            client=rec_heur,
+            pull_requests=[heur_1, heur_2],
+            required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+            merge_method="MERGE",
+            sensitive_policy={},
+        )
+        heur_by_num = {r["number"]: r for r in heur_results}
+        self.assertTrue(heur_by_num[3910]["is_duplicate"])
+        self.assertEqual(heur_by_num[3910]["duplicate_of"], 3850)
+        self.assertIn(audit.LABEL_DUPLICATE_PR, heur_by_num[3910]["desired_labels"])
+        self.assertNotIn(audit.LABEL_DUPLICATE_PR, heur_by_num[3850]["desired_labels"])
+        self.assertIn(("cancel_active_pr_workflow_runs", 3910, heur_2.head_ref_oid), rec_heur.calls)
+        self.assertNotIn(("cancel_active_pr_workflow_runs", 3850, heur_1.head_ref_oid), rec_heur.calls)
+        self.assertFalse(heur_by_num[3910]["should_close"])
+        self.assertTrue(any("cancel workflow runs [8002]" in a for a in heur_by_num[3910]["actions"]))
+        self.assertFalse(any("cancel workflow runs" in a for a in heur_by_num[3850]["actions"]))
+
+        # Supersedes #N cancels active CI on the superseded non-queued target, while a merge-queue
+        # target stays canonical, unlabeled, and retains CI.
+        sup_old = make_pr(number=3621, node_id="PR_3621", title="Refresh materials", changed_files=("app/M.kt",))
+        sup_new = make_pr(number=3918, node_id="PR_3918", title="Refresh materials (Supersedes #3621)", changed_files=("app/M.kt",))
+        rec_sup = RecordingClient(active_run_ids_by_pr={3621: [9001, 9002], 3918: [9003]})
+        sup_results = audit.audit_pull_requests(
+            client=rec_sup,
+            pull_requests=[sup_old, sup_new],
+            required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+            merge_method="MERGE",
+            sensitive_policy={},
+        )
+        sup_by_num = {r["number"]: r for r in sup_results}
+        self.assertTrue(sup_by_num[3621]["is_duplicate"])
+        self.assertEqual(sup_by_num[3621]["duplicate_of"], 3918)
+        self.assertIn(audit.LABEL_DUPLICATE_PR, sup_by_num[3621]["desired_labels"])
+        self.assertNotIn(audit.LABEL_DUPLICATE_PR, sup_by_num[3918]["desired_labels"])
+        self.assertIn(("cancel_active_pr_workflow_runs", 3621, sup_old.head_ref_oid), rec_sup.calls)
+        self.assertNotIn(("cancel_active_pr_workflow_runs", 3918, sup_new.head_ref_oid), rec_sup.calls)
+
+        queued_old = make_pr(
+            number=3621,
+            node_id="PR_3621",
+            title="Refresh materials",
+            in_merge_queue=True,
+            changed_files=("app/M.kt",),
+        )
+        rec_queued = RecordingClient(active_run_ids_by_pr={3621: [9101], 3918: [9102]})
+        queued_results = audit.audit_pull_requests(
+            client=rec_queued,
+            pull_requests=[queued_old, sup_new],
+            required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+            merge_method="MERGE",
+            sensitive_policy={},
+        )
+        queued_by_num = {r["number"]: r for r in queued_results}
+        self.assertFalse(queued_by_num[3621]["is_duplicate"])
+        self.assertTrue(queued_by_num[3918]["is_duplicate"])
+        self.assertEqual(queued_by_num[3918]["duplicate_of"], 3621)
+        self.assertNotIn(audit.LABEL_DUPLICATE_PR, queued_by_num[3621]["desired_labels"])
+        self.assertIn(audit.LABEL_DUPLICATE_PR, queued_by_num[3918]["desired_labels"])
+        self.assertNotIn(("cancel_active_pr_workflow_runs", 3621, queued_old.head_ref_oid), rec_queued.calls)
+        self.assertIn(("cancel_active_pr_workflow_runs", 3918, sup_new.head_ref_oid), rec_queued.calls)
 
         # GitHubClient.cancel_active_pr_workflow_runs filters only active pull_request runs and ignores 409.
         requests_made: list[tuple[str, str]] = []
@@ -6712,9 +6928,12 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
             dry_run=True,
         )
         by_num = {r["number"]: r for r in results}
-        # #3908 is detected as duplicate of #3845; #3970 is flagged for closure because #3936 merged.
-        self.assertTrue(by_num[3908]["is_duplicate"])
-        self.assertEqual(by_num[3908]["duplicate_of"], 3845)
+        # #3845 is detected as explicitly superseded by canonical #3908; #3970 is flagged for closure because #3936 merged.
+        self.assertTrue(by_num[3845]["is_duplicate"])
+        self.assertEqual(by_num[3845]["duplicate_of"], 3908)
+        self.assertFalse(by_num[3908]["is_duplicate"])
+        self.assertTrue(any("[dry-run] cancel active pull_request workflow runs" in a for a in by_num[3845]["actions"]))
+        self.assertFalse(any("cancel active pull_request workflow runs" in a for a in by_num[3908]["actions"]))
         self.assertTrue(by_num[3970]["should_close"])
         self.assertTrue(by_num[3970]["closed"])
         self.assertTrue(any("[dry-run] close superseded PR" in a for a in by_num[3970]["actions"]))
@@ -6764,13 +6983,184 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
         self.assertIn("unlabeled", ci_on["pull_request"]["types"])
         verify_if = str(ci_wf["jobs"]["verify"].get("if") or "")
         self.assertIn("duplicate-pr", verify_if)
+        self.assertIn(
+            "((github.event.action != 'labeled' && github.event.action != 'unlabeled') || github.event.label.name == 'duplicate-pr')",
+            verify_if,
+        )
+        ci_group_expr = str((ci_wf.get("concurrency") or {}).get("group") or "")
+        eval_group = WorkflowConfigTest._eval_gha_concurrency_group
+        self.assertEqual(
+            eval_group(
+                ci_group_expr,
+                {
+                    "github": {
+                        "workflow": "CI",
+                        "event_name": "pull_request",
+                        "run_id": 5001,
+                        "ref": "refs/pull/42/merge",
+                        "event": {
+                            "action": "labeled",
+                            "label": {"name": "merge-conflict"},
+                            "pull_request": {"number": 42},
+                        },
+                    }
+                },
+            ),
+            "ci-noop-5001",
+        )
+        self.assertEqual(
+            eval_group(
+                ci_group_expr,
+                {
+                    "github": {
+                        "workflow": "CI",
+                        "event_name": "pull_request",
+                        "run_id": 5002,
+                        "ref": "refs/pull/42/merge",
+                        "event": {
+                            "action": "unlabeled",
+                            "label": {"name": "stale-branch"},
+                            "pull_request": {"number": 42},
+                        },
+                    }
+                },
+            ),
+            "ci-noop-5002",
+        )
+        self.assertEqual(
+            eval_group(
+                ci_group_expr,
+                {
+                    "github": {
+                        "workflow": "CI",
+                        "event_name": "pull_request",
+                        "run_id": 5003,
+                        "ref": "refs/pull/42/merge",
+                        "event": {
+                            "action": "labeled",
+                            "label": {"name": "duplicate-pr"},
+                            "pull_request": {"number": 42},
+                        },
+                    }
+                },
+            ),
+            "ci-CI-42",
+        )
+        self.assertEqual(
+            eval_group(
+                ci_group_expr,
+                {
+                    "github": {
+                        "workflow": "CI",
+                        "event_name": "pull_request",
+                        "run_id": 5004,
+                        "ref": "refs/pull/42/merge",
+                        "event": {
+                            "action": "unlabeled",
+                            "label": {"name": "duplicate-pr"},
+                            "pull_request": {"number": 42},
+                        },
+                    }
+                },
+            ),
+            "ci-CI-42",
+        )
+        self.assertEqual(
+            eval_group(
+                ci_group_expr,
+                {
+                    "github": {
+                        "workflow": "CI",
+                        "event_name": "push",
+                        "run_id": 5005,
+                        "ref": "refs/heads/main",
+                        "event": {},
+                    }
+                },
+            ),
+            "ci-CI-refs/heads/main",
+        )
 
         opensim_wf = load_wf(".github/workflows/opensim-live.yml")
         opensim_on = opensim_wf.get("on", opensim_wf.get("true"))
         self.assertIn("labeled", opensim_on["pull_request"]["types"])
         self.assertIn("unlabeled", opensim_on["pull_request"]["types"])
+        opensim_group_expr = str((opensim_wf.get("concurrency") or {}).get("group") or "")
+        self.assertEqual(
+            eval_group(
+                opensim_group_expr,
+                {
+                    "github": {
+                        "workflow": "OpenSim Live Tests",
+                        "event_name": "pull_request",
+                        "run_id": 6001,
+                        "ref": "refs/pull/42/merge",
+                        "event": {
+                            "action": "labeled",
+                            "label": {"name": "auto-merge-excluded"},
+                            "pull_request": {"number": 42},
+                        },
+                    }
+                },
+            ),
+            "opensim-live-noop-6001",
+        )
+        self.assertEqual(
+            eval_group(
+                opensim_group_expr,
+                {
+                    "github": {
+                        "workflow": "OpenSim Live Tests",
+                        "event_name": "pull_request",
+                        "run_id": 6002,
+                        "ref": "refs/pull/42/merge",
+                        "event": {
+                            "action": "labeled",
+                            "label": {"name": "duplicate-pr"},
+                            "pull_request": {"number": 42},
+                        },
+                    }
+                },
+            ),
+            "opensim-live-OpenSim Live Tests-pull_request-42",
+        )
+        self.assertEqual(
+            eval_group(
+                opensim_group_expr,
+                {
+                    "github": {
+                        "workflow": "OpenSim Live Tests",
+                        "event_name": "pull_request",
+                        "run_id": 6003,
+                        "ref": "refs/pull/42/merge",
+                        "event": {
+                            "action": "labeled",
+                            "label": {"name": "run-opensim-benchmarks"},
+                            "pull_request": {"number": 42},
+                        },
+                    }
+                },
+            ),
+            "opensim-live-OpenSim Live Tests-pull_request-42",
+        )
+        self.assertEqual(
+            eval_group(
+                opensim_group_expr,
+                {
+                    "github": {
+                        "workflow": "OpenSim Live Tests",
+                        "event_name": "merge_group",
+                        "run_id": 6004,
+                        "ref": "refs/heads/gh-readonly-queue/main/pr-42-abc",
+                        "event": {},
+                    }
+                },
+            ),
+            "opensim-live-OpenSim Live Tests-merge_group-refs/heads/gh-readonly-queue/main/pr-42-abc",
+        )
         opensim_job = opensim_wf["jobs"]["opensim-live-gate"]
         self.assertNotIn("duplicate-pr", str(opensim_job.get("if") or ""))
+        self.assertNotIn("labeled", str(opensim_job.get("if") or ""))
         first_opensim_step = opensim_job["steps"][0]
         self.assertIn("duplicate-pr", str(first_opensim_step.get("if") or ""))
         self.assertIn("exit 1", str(first_opensim_step.get("run") or ""))
@@ -6780,12 +7170,1452 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
         sensitive_on = sensitive_wf.get("on", sensitive_wf.get("true"))
         self.assertIn("labeled", sensitive_on["pull_request"]["types"])
         self.assertIn("unlabeled", sensitive_on["pull_request"]["types"])
+        sensitive_group_expr = str((sensitive_wf.get("concurrency") or {}).get("group") or "")
+        self.assertEqual(
+            eval_group(
+                sensitive_group_expr,
+                {
+                    "github": {
+                        "event_name": "pull_request",
+                        "run_id": 7001,
+                        "ref": "refs/pull/42/merge",
+                        "event": {
+                            "action": "labeled",
+                            "label": {"name": "merge-conflict"},
+                            "pull_request": {"number": 42},
+                        },
+                    }
+                },
+            ),
+            "sensitive-path-gate-noop-7001",
+        )
+        self.assertEqual(
+            eval_group(
+                sensitive_group_expr,
+                {
+                    "github": {
+                        "event_name": "pull_request",
+                        "run_id": 7002,
+                        "ref": "refs/pull/42/merge",
+                        "event": {
+                            "action": "labeled",
+                            "label": {"name": "duplicate-pr"},
+                            "pull_request": {"number": 42},
+                        },
+                    }
+                },
+            ),
+            "sensitive-path-gate-42",
+        )
+        self.assertEqual(
+            eval_group(
+                sensitive_group_expr,
+                {
+                    "github": {
+                        "event_name": "pull_request_review",
+                        "run_id": 7003,
+                        "ref": "refs/pull/42/merge",
+                        "event": {
+                            "action": "submitted",
+                            "pull_request": {"number": 42},
+                        },
+                    }
+                },
+            ),
+            "sensitive-path-gate-42",
+        )
         sensitive_job = sensitive_wf["jobs"]["sensitive-path-gate"]
         self.assertNotIn("duplicate-pr", str(sensitive_job.get("if") or ""))
+        self.assertNotIn("labeled", str(sensitive_job.get("if") or ""))
         first_sensitive_step = sensitive_job["steps"][0]
         self.assertIn("duplicate-pr", str(first_sensitive_step.get("if") or ""))
         self.assertIn("exit 1", str(first_sensitive_step.get("run") or ""))
         self.assertTrue(str(sensitive_job["steps"][1].get("uses") or "").startswith("actions/checkout@"))
+
+    def test_fetch_recent_merged_pull_requests_bounded_pagination_and_fail_closed(self) -> None:
+        pages_queried: list[str | None] = []
+
+        class PagedMergedClient(audit.GitHubClient):
+            def __init__(self, responses: list[Any]) -> None:
+                super().__init__(repo="Kaleaon/Linkpoint-Android", token="test-token")
+                self._responses = list(responses)
+
+            def graphql(self, query: str, variables: dict[str, Any]) -> dict[str, Any]:
+                pages_queried.append(variables.get("cursor"))
+                nxt = self._responses.pop(0)
+                if isinstance(nxt, Exception):
+                    raise nxt
+                return nxt
+
+        page_1 = {
+            "repository": {
+                "pullRequests": {
+                    "pageInfo": {"hasNextPage": True, "endCursor": "c1"},
+                    "nodes": [
+                        {
+                            "number": 4941,
+                            "title": "Fix avatar shader (Replaces #3912)",
+                            "baseRefName": "main",
+                            "merged": True,
+                            "mergedAt": "2026-12-25T14:23:43Z",
+                        },
+                        {
+                            "number": 4940,
+                            "title": "Other branch fix (Replaces #3912)",
+                            "baseRefName": "release/1.0",
+                            "merged": True,
+                            "mergedAt": "2026-12-25T15:00:00Z",
+                        },
+                    ],
+                }
+            }
+        }
+        page_2 = {
+            "repository": {
+                "pullRequests": {
+                    "pageInfo": {"hasNextPage": True, "endCursor": "c2"},
+                    "nodes": [
+                        {
+                            "number": 4930,
+                            "title": "Fix hud sync [Supersedes #3800]",
+                            "baseRefName": "main",
+                            "merged": True,
+                            "mergedAt": "2026-12-24T10:00:00Z",
+                        },
+                        {
+                            "number": 4929,
+                            "title": "Self ref (Replaces #4929)",
+                            "baseRefName": "main",
+                            "merged": True,
+                            "mergedAt": "2026-12-24T09:00:00Z",
+                        },
+                    ],
+                }
+            }
+        }
+        client = PagedMergedClient([page_1, page_2])
+        merged = client.fetch_recent_merged_pull_requests("main", max_pages=2)
+        self.assertIsNotNone(merged)
+        assert merged is not None
+        self.assertEqual(pages_queried, [None, "c1"])
+        self.assertEqual([m.number for m in merged], [4941, 4930, 4929])
+        inbound = audit.build_inbound_merged_replacements(merged, base_branch="main")
+        self.assertEqual(set(inbound.keys()), {3912, 3800})
+        self.assertEqual(inbound[3912].number, 4941)
+        self.assertEqual(inbound[3800].number, 4930)
+
+        # Tie-breaking prefers latest merged_at then highest PR number.
+        older = audit.PullRequestMergeState(
+            number=4900,
+            state="MERGED",
+            merged=True,
+            base_ref_name="main",
+            merged_at="2026-12-24T00:00:00Z",
+            title="Attempt 1 (Replaces #3912)",
+        )
+        newer = audit.PullRequestMergeState(
+            number=4941,
+            state="MERGED",
+            merged=True,
+            base_ref_name="main",
+            merged_at="2026-12-25T14:23:43Z",
+            title="Attempt 2 (Replaces #3912)",
+        )
+        inbound_tie = audit.build_inbound_merged_replacements([older, newer], base_branch="main")
+        self.assertEqual(inbound_tie[3912].number, 4941)
+
+        # Fail-closed cases: GraphQL error, missing repository, missing endCursor before max_pages.
+        fail_cases = (
+            ("graphql_error", [RuntimeError("502 Bad Gateway")]),
+            ("missing_repo", [{"repository": None}]),
+            (
+                "truncated_cursor",
+                [
+                    {
+                        "repository": {
+                            "pullRequests": {
+                                "pageInfo": {"hasNextPage": True, "endCursor": None},
+                                "nodes": [],
+                            }
+                        }
+                    }
+                ],
+            ),
+            (
+                "page_2_error",
+                [page_1, RuntimeError("rate limited")],
+            ),
+        )
+        for case_name, responses in fail_cases:
+            with self.subTest(case=case_name):
+                fail_client = PagedMergedClient(responses)
+                with redirect_stderr(io.StringIO()):
+                    self.assertIsNone(
+                        fail_client.fetch_recent_merged_pull_requests("main", max_pages=2)
+                    )
+
+    def test_inbound_merged_replacement_closes_non_empty_pr_and_keeps_heuristic_sibling_open(self) -> None:
+        # Real-world scenario: PR #4941 (Replaces #3912) merged into main, while #3912 (2 files)
+        # and lower-numbered heuristic sibling #3436 (60 files) remain open.
+        merged_4941 = audit.PullRequestMergeState(
+            number=4941,
+            state="MERGED",
+            merged=True,
+            base_ref_name="main",
+            merged_at="2026-12-25T14:23:43Z",
+            title="Fix world terrain rendering (Replaces #3912)",
+        )
+        pr_3436 = make_pr(
+            number=3436,
+            node_id="PR_3436",
+            title="Fix world terrain rendering",
+            changed_files=tuple(f"world/src/main/kotlin/Terrain{i}.kt" for i in range(60)),
+        )
+        pr_3912 = make_pr(
+            number=3912,
+            node_id="PR_3912",
+            title="Fix world terrain rendering",
+            changed_files=("world/src/main/kotlin/Terrain0.kt", "world/src/main/kotlin/Terrain1.kt"),
+            auto_merge_enabled=True,
+        )
+
+        # Live mode: #3912 cancels runs, records #4941 in triage comment, closes, never deletes branches;
+        # non-empty heuristic sibling #3436 stays open and unlabeled.
+        client = RecordingClient(
+            recent_merged_prs=[merged_4941],
+            active_run_ids_by_pr={3912: [991201, 991202], 3436: [993436]},
+        )
+        results = audit.audit_pull_requests(
+            client=client,
+            pull_requests=[pr_3436, pr_3912],
+            required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+            merge_method="MERGE",
+            sensitive_policy={},
+        )
+        by_num = {r["number"]: r for r in results}
+        self.assertTrue(by_num[3912]["should_close"])
+        self.assertTrue(by_num[3912]["closed"])
+        self.assertIn("#4941", by_num[3912]["close_reason"] or "")
+        self.assertIn(("disable_auto_merge", "PR_3912"), client.calls)
+        self.assertIn(("cancel_active_pr_workflow_runs", 3912, pr_3912.head_ref_oid), client.calls)
+        self.assertIn(("close_pull_request", "PR_3912"), client.calls)
+        self.assertEqual([c for c in client.calls if c[0] == "delete_branch"], [])
+        comments_3912 = [c[2] for c in client.calls if c[0] == "create_comment" and c[1] == 3912]
+        self.assertEqual(len(comments_3912), 1)
+        self.assertIn("#### Superseded Pull Request Auto-Closed", comments_3912[0])
+        self.assertIn("#4941", comments_3912[0])
+
+        self.assertFalse(by_num[3436]["should_close"])
+        self.assertFalse(by_num[3436]["closed"])
+        self.assertNotIn(audit.LABEL_DUPLICATE_PR, by_num[3436]["desired_labels"])
+        self.assertNotIn(("close_pull_request", "PR_3436"), client.calls)
+        self.assertNotIn(("cancel_active_pr_workflow_runs", 3436, pr_3436.head_ref_oid), client.calls)
+
+        # Dry-run mode reports closure and cancellation without mutating GitHub.
+        dry_client = RecordingClient(recent_merged_prs=[merged_4941])
+        dry_results = audit.audit_pull_requests(
+            client=dry_client,
+            pull_requests=[pr_3436, pr_3912],
+            required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+            merge_method="MERGE",
+            sensitive_policy={},
+            dry_run=True,
+        )
+        dry_by_num = {r["number"]: r for r in dry_results}
+        self.assertTrue(dry_by_num[3912]["should_close"])
+        self.assertTrue(dry_by_num[3912]["closed"])
+        self.assertIn("#4941", dry_by_num[3912]["close_reason"] or "")
+        self.assertEqual(dry_client.calls, [])
+        dry_summary = audit.format_step_summary(dry_results, dry_run=True)
+        self.assertIn("### Superseded Pull Requests Flagged for Closure (Dry-Run)", dry_summary)
+        self.assertIn("#4941", dry_summary)
+
+        # --no-close-superseded keeps #3912 open and skips merged-PR lookup.
+        opt_out_client = RecordingClient(recent_merged_prs=[merged_4941])
+        opt_out_results = audit.audit_pull_requests(
+            client=opt_out_client,
+            pull_requests=[pr_3436, pr_3912],
+            required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+            merge_method="MERGE",
+            sensitive_policy={},
+            close_superseded=False,
+        )
+        opt_out_by_num = {r["number"]: r for r in opt_out_results}
+        self.assertFalse(opt_out_by_num[3912]["should_close"])
+        self.assertEqual(opt_out_client.recent_merged_lookups, [])
+        self.assertNotIn(("close_pull_request", "PR_3912"), opt_out_client.calls)
+
+    def test_merged_replacement_propagation_explicit_chain_and_empty_diff_sibling(self) -> None:
+        # 1. Explicit supersession chain: merged #4941 -> open #3912 -> open #3436 (both non-empty).
+        merged_4941 = audit.PullRequestMergeState(
+            number=4941,
+            state="MERGED",
+            merged=True,
+            base_ref_name="main",
+            merged_at="2026-12-25T14:23:43Z",
+            title="Fix world terrain rendering (Replaces #3912)",
+        )
+        pr_3912 = make_pr(
+            number=3912,
+            node_id="PR_3912",
+            title="Fix world terrain rendering (Supersedes #3436)",
+            changed_files=("world/A.kt", "world/B.kt"),
+        )
+        pr_3436 = make_pr(
+            number=3436,
+            node_id="PR_3436",
+            title="Fix world terrain rendering",
+            changed_files=("world/A.kt", "world/C.kt"),
+        )
+        chain_client = RecordingClient(
+            recent_merged_prs=[merged_4941],
+            active_run_ids_by_pr={3912: [1001], 3436: [1002]},
+        )
+        chain_results = audit.audit_pull_requests(
+            client=chain_client,
+            pull_requests=[pr_3436, pr_3912],
+            required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+            merge_method="MERGE",
+            sensitive_policy={},
+        )
+        chain_by_num = {r["number"]: r for r in chain_results}
+        self.assertTrue(chain_by_num[3912]["should_close"])
+        self.assertTrue(chain_by_num[3436]["should_close"])
+        self.assertIn("#4941", chain_by_num[3436]["close_reason"] or "")
+        self.assertIn("#3912", chain_by_num[3436]["close_reason"] or "")
+        self.assertIn(("close_pull_request", "PR_3912"), chain_client.calls)
+        self.assertIn(("close_pull_request", "PR_3436"), chain_client.calls)
+
+        # 2. Empty-diff duplicate sibling closes when canonical is replaced by merged PR,
+        #    while non-empty heuristic sibling stays open.
+        pr_canon = make_pr(
+            number=3912,
+            node_id="PR_3912",
+            title="Fix inventory filter",
+            changed_files=("app/Filter.kt",),
+        )
+        pr_empty_sib = make_pr(
+            number=3950,
+            node_id="PR_3950",
+            title="Fix inventory filter",
+            changed_files=(),
+            files_complete=True,
+        )
+        pr_non_empty_sib = make_pr(
+            number=3951,
+            node_id="PR_3951",
+            title="Fix inventory filter",
+            changed_files=("app/Filter.kt", "app/Extra.kt"),
+            files_complete=True,
+        )
+        sib_client = RecordingClient(recent_merged_prs=[merged_4941])
+        sib_results = audit.audit_pull_requests(
+            client=sib_client,
+            pull_requests=[pr_canon, pr_empty_sib, pr_non_empty_sib],
+            required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+            merge_method="MERGE",
+            sensitive_policy={},
+        )
+        sib_by_num = {r["number"]: r for r in sib_results}
+        self.assertTrue(sib_by_num[3912]["should_close"])
+        self.assertTrue(sib_by_num[3950]["should_close"])
+        self.assertIn("#4941", sib_by_num[3950]["close_reason"] or "")
+        self.assertFalse(sib_by_num[3951]["should_close"])
+        self.assertNotIn(("close_pull_request", "PR_3951"), sib_client.calls)
+
+        # 3. Shared outbound Replaces #3936 target merged -> both empty-diff siblings close.
+        pr_4001 = make_pr(number=4001, node_id="PR_4001", title="Attempt A (Replaces #3936)", changed_files=())
+        pr_4002 = make_pr(number=4002, node_id="PR_4002", title="Attempt B (Replaces #3936)", changed_files=())
+        out_client = RecordingClient(
+            merge_states={
+                3936: audit.PullRequestMergeState(number=3936, state="MERGED", merged=True, base_ref_name="main")
+            }
+        )
+        out_results = audit.audit_pull_requests(
+            client=out_client,
+            pull_requests=[pr_4001, pr_4002],
+            required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+            merge_method="MERGE",
+            sensitive_policy={},
+        )
+        out_by_num = {r["number"]: r for r in out_results}
+        self.assertTrue(out_by_num[4001]["should_close"])
+        self.assertTrue(out_by_num[4002]["should_close"])
+
+        # 4. Replacement cycle among open PRs terminates safely without infinite loop.
+        merged_300 = audit.PullRequestMergeState(
+            number=300,
+            state="MERGED",
+            merged=True,
+            base_ref_name="main",
+            title="Cycle root (Replaces #200)",
+        )
+        cyc_100 = make_pr(number=100, node_id="PR_100", title="A (Replaces #200)", changed_files=("app/A.kt",))
+        cyc_200 = make_pr(number=200, node_id="PR_200", title="B (Replaces #100)", changed_files=("app/B.kt",))
+        cyc_client = RecordingClient(recent_merged_prs=[merged_300])
+        cyc_results = audit.audit_pull_requests(
+            client=cyc_client,
+            pull_requests=[cyc_100, cyc_200],
+            required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+            merge_method="MERGE",
+            sensitive_policy={},
+        )
+        cyc_by_num = {r["number"]: r for r in cyc_results}
+        self.assertTrue(cyc_by_num[200]["should_close"])
+        self.assertTrue(cyc_by_num[100]["should_close"])
+
+    def test_inbound_merged_replacement_fail_closed_guards(self) -> None:
+        merged_main = audit.PullRequestMergeState(
+            number=4941,
+            state="MERGED",
+            merged=True,
+            base_ref_name="main",
+            title="Fix shader (Replaces #3912)",
+        )
+        merged_other_base = audit.PullRequestMergeState(
+            number=4942,
+            state="MERGED",
+            merged=True,
+            base_ref_name="release/1.0",
+            title="Fix shader (Replaces #3912)",
+        )
+        closed_unmerged = audit.PullRequestMergeState(
+            number=4943,
+            state="CLOSED",
+            merged=False,
+            base_ref_name="main",
+            title="Fix shader (Replaces #3912)",
+        )
+
+        # Draft PR and merge-queued PR must NEVER close.
+        draft_pr = make_pr(number=3912, is_draft=True, changed_files=("world/A.kt",))
+        queued_pr = make_pr(number=3912, in_merge_queue=True, changed_files=("world/A.kt",))
+        normal_pr = make_pr(number=3912, changed_files=("world/A.kt",))
+        inbound_main = audit.build_inbound_merged_replacements([merged_main], base_branch="main")
+        self.assertIsNone(
+            audit.evaluate_superseded_closure(
+                draft_pr, None, lambda _: None, inbound_merged_replacements=inbound_main
+            )
+        )
+        self.assertIsNone(
+            audit.evaluate_superseded_closure(
+                queued_pr, None, lambda _: None, inbound_merged_replacements=inbound_main
+            )
+        )
+        self.assertIsNone(
+            audit.evaluate_superseded_closure(
+                normal_pr,
+                None,
+                lambda _: None,
+                inbound_merged_replacements=inbound_main,
+                preserve_duplicate_state=True,
+            )
+        )
+
+        # Different base branch, closed-unmerged replacement, None lookup, or GraphQL exception fail closed.
+        for label, client in (
+            ("different_base", RecordingClient(recent_merged_prs=[merged_other_base])),
+            ("closed_unmerged", RecordingClient(recent_merged_prs=[closed_unmerged])),
+            ("lookup_returned_none", RecordingClient(recent_merged_prs=None)),
+            ("lookup_raised", RecordingClient(recent_merged_prs_error=RuntimeError("boom"))),
+        ):
+            with self.subTest(case=label):
+                with redirect_stderr(io.StringIO()):
+                    res = audit.audit_pull_requests(
+                        client=client,
+                        pull_requests=[normal_pr],
+                        required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+                        merge_method="MERGE",
+                        sensitive_policy={},
+                    )
+                self.assertFalse(res[0]["should_close"])
+                self.assertEqual([c for c in client.calls if c[0] == "close_pull_request"], [])
+
+    def test_non_empty_duplicate_pr_label_gating_non_viable_canonical_and_recovery(self) -> None:
+        # 1. Non-viable canonical (both PRs conflicting) does NOT apply duplicate-pr to non-empty sibling.
+        conflict_a = make_pr(
+            number=4100,
+            title="Fix texture cache",
+            changed_files=("world/CacheA.kt", "world/CacheB.kt"),
+            mergeable="CONFLICTING",
+            merge_state_status="DIRTY",
+        )
+        conflict_b = make_pr(
+            number=4101,
+            title="Fix texture cache",
+            changed_files=("world/CacheA.kt", "world/CacheB.kt"),
+            mergeable="CONFLICTING",
+            merge_state_status="DIRTY",
+        )
+        dup_map = audit.detect_duplicate_prs([conflict_a, conflict_b])
+        self.assertIn(4101, dup_map)
+        self.assertFalse(dup_map[4101].canonical_is_viable)
+        dec_b = audit.classify_pr(
+            conflict_b,
+            required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+            sensitive_policy={},
+            duplicate_info=dup_map[4101],
+        )
+        self.assertNotIn(audit.LABEL_DUPLICATE_PR, dec_b.desired_labels)
+
+        # 2. Non-empty duplicate pair applies duplicate-pr to non-canonical sibling, then removes it
+        #    when canonical closes unmerged on the next audit pass.
+        pr_canon = make_pr(
+            number=4200,
+            node_id="PR_4200",
+            title="Improve voice audio ducking",
+            changed_files=("app/VoiceA.kt", "app/VoiceB.kt"),
+        )
+        pr_dup = make_pr(
+            number=4201,
+            node_id="PR_4201",
+            title="Improve voice audio ducking",
+            changed_files=("app/VoiceA.kt", "app/VoiceB.kt"),
+        )
+        pass1_client = RecordingClient(active_run_ids_by_pr={4200: [501], 4201: [502]})
+        pass1 = audit.audit_pull_requests(
+            client=pass1_client,
+            pull_requests=[pr_canon, pr_dup],
+            required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+            merge_method="MERGE",
+            sensitive_policy={},
+        )
+        pass1_by_num = {r["number"]: r for r in pass1}
+        self.assertNotIn(audit.LABEL_DUPLICATE_PR, pass1_by_num[4200]["desired_labels"])
+        self.assertIn(audit.LABEL_DUPLICATE_PR, pass1_by_num[4201]["desired_labels"])
+        self.assertIn(("add_labels", 4201, [audit.LABEL_DUPLICATE_PR]), pass1_client.calls)
+        self.assertIn(("cancel_active_pr_workflow_runs", 4201, pr_dup.head_ref_oid), pass1_client.calls)
+
+        # Pass 2: canonical #4200 closed unmerged; #4201 has duplicate-pr label and triage comment from pass 1.
+        created_comment = next(
+            c[2] for c in pass1_client.calls if c[0] == "create_comment" and c[1] == 4201
+        )
+        pr_dup_after_close = make_pr(
+            number=4201,
+            node_id="PR_4201",
+            title="Improve voice audio ducking",
+            changed_files=("app/VoiceA.kt", "app/VoiceB.kt"),
+            labels=(audit.LABEL_DUPLICATE_PR,),
+            comments=(
+                audit.ExistingComment(
+                    database_id=7777,
+                    author_login="github-actions[bot]",
+                    created_at="2026-12-25T15:00:00Z",
+                    body=created_comment,
+                ),
+            ),
+        )
+        pass2_client = RecordingClient(
+            merge_states={
+                4200: audit.PullRequestMergeState(
+                    number=4200, state="CLOSED", merged=False, base_ref_name="main"
+                )
+            }
+        )
+        pass2 = audit.audit_pull_requests(
+            client=pass2_client,
+            pull_requests=[pr_dup_after_close],
+            required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+            merge_method="MERGE",
+            sensitive_policy={},
+        )
+        self.assertFalse(pass2[0]["is_duplicate"])
+        self.assertFalse(pass2[0]["should_close"])
+        self.assertNotIn(audit.LABEL_DUPLICATE_PR, pass2[0]["desired_labels"])
+        self.assertIn(("remove_label", 4201, audit.LABEL_DUPLICATE_PR), pass2_client.calls)
+
+
+class FairRefreshSchedulerAndTokenMintingTest(unittest.TestCase):
+    @staticmethod
+    def _failing_checks() -> tuple[dict[str, Any], ...]:
+        return (
+            {
+                "__typename": "CheckRun",
+                "name": "Sensitive Path Gate",
+                "status": "COMPLETED",
+                "conclusion": "SUCCESS",
+                "startedAt": "2026-12-24T10:00:00Z",
+                "completedAt": "2026-12-24T10:01:00Z",
+            },
+            {
+                "__typename": "CheckRun",
+                "name": "verify / Verify Gate",
+                "status": "COMPLETED",
+                "conclusion": "FAILURE",
+                "startedAt": "2026-12-24T10:00:00Z",
+                "completedAt": "2026-12-24T10:05:00Z",
+            },
+            {
+                "__typename": "CheckRun",
+                "name": "OpenSim Live Gate",
+                "status": "COMPLETED",
+                "conclusion": "SUCCESS",
+                "startedAt": "2026-12-24T10:00:00Z",
+                "completedAt": "2026-12-24T10:02:00Z",
+            },
+        )
+
+    def test_readiness_tier_ordering_prioritizes_passing_stalled_failing_excluded(self) -> None:
+        now = datetime(2026, 12, 24, 12, 0, tzinfo=timezone.utc)
+        sensitive_policy = {"ci": [".github/workflows/**"]}
+
+        # Deliberately assign lower PR numbers to lower-priority tiers to prove
+        # ascending PR number does NOT starve higher-priority newer PRs.
+        excluded_pr = make_pr(
+            number=101,
+            behind_by=40,
+            head_ref_oid="1" * 40,
+            changed_files=(".github/workflows/ci.yml",),
+            check_contexts=(
+                {
+                    "__typename": "CheckRun",
+                    "name": "Sensitive Path Gate",
+                    "status": "COMPLETED",
+                    "conclusion": "FAILURE",
+                    "startedAt": "2026-12-24T10:00:00Z",
+                    "completedAt": "2026-12-24T10:01:00Z",
+                },
+                {
+                    "__typename": "CheckRun",
+                    "name": "verify / Verify Gate",
+                    "status": "COMPLETED",
+                    "conclusion": "SUCCESS",
+                    "startedAt": "2026-12-24T10:00:00Z",
+                    "completedAt": "2026-12-24T10:02:00Z",
+                },
+                {
+                    "__typename": "CheckRun",
+                    "name": "OpenSim Live Gate",
+                    "status": "COMPLETED",
+                    "conclusion": "SUCCESS",
+                    "startedAt": "2026-12-24T10:00:00Z",
+                    "completedAt": "2026-12-24T10:02:00Z",
+                },
+            ),
+        )
+        failing_pr = make_pr(
+            number=102,
+            behind_by=40,
+            head_ref_oid="2" * 40,
+            check_contexts=self._failing_checks(),
+        )
+        stalled_pr = make_pr(
+            number=103,
+            behind_by=40,
+            head_ref_oid="3" * 40,
+            check_contexts=(),
+            head_commit_committed_at="2026-12-24T11:00:00Z",
+        )
+        passing_pr = make_pr(
+            number=104,
+            behind_by=40,
+            head_ref_oid="4" * 40,
+            check_contexts=make_passing_checks(),
+        )
+
+        prs = (excluded_pr, failing_pr, stalled_pr, passing_pr)
+        expected_order = [104, 103, 102, 101]
+
+        for cap in (1, 2, 3, 4):
+            with self.subTest(cap=cap):
+                client = RecordingClient()
+                branch_client = RecordingClient()
+                stats: dict[str, int] = {}
+                results = audit.audit_pull_requests(
+                    client=client,
+                    pull_requests=prs,
+                    required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+                    merge_method="MERGE",
+                    sensitive_policy=sensitive_policy,
+                    max_branch_updates=cap,
+                    now=now,
+                    branch_update_client=branch_client,
+                    auto_recover_stalled_max=3,
+                    auto_recover_stalled_grace_minutes=15.0,
+                    audit_stats=stats,
+                )
+                updated_order = [c[1] for c in branch_client.calls if c[0] == "update_branch"]
+                self.assertEqual(updated_order, expected_order[:cap])
+                # Results remain sorted deterministically by ascending PR number.
+                self.assertEqual([r["number"] for r in results], [101, 102, 103, 104])
+                self.assertEqual(stats["branch_updates_triggered"], cap)
+                self.assertEqual(stats["stale_skipped_cap"], 4 - cap)
+
+    def test_recency_fair_scheduling_within_equal_tier_avoids_starvation(self) -> None:
+        now = datetime(2026, 12, 24, 12, 0, tzinfo=timezone.utc)
+        # All three are Tier 0 (passing non-excluded) and past the 2-hour cooldown.
+        # #201 refreshed 3h ago, #202 refreshed 8h ago, #203 never refreshed.
+        pr_recent = make_pr(
+            number=201,
+            behind_by=30,
+            head_ref_oid="a" * 40,
+            check_contexts=make_passing_checks(),
+            comments=(
+                audit.ExistingComment(
+                    database_id=1,
+                    author_login="github-actions[bot]",
+                    created_at="2026-12-24T09:00:00Z",
+                    body=(
+                        f"{audit.COMMENT_MARKER}\n"
+                        f"{audit.format_branch_update_marker('0' * 40, datetime(2026, 12, 24, 9, 0, tzinfo=timezone.utc))}"
+                    ),
+                ),
+            ),
+        )
+        pr_older_refresh = make_pr(
+            number=202,
+            behind_by=30,
+            head_ref_oid="b" * 40,
+            check_contexts=make_passing_checks(),
+            comments=(
+                audit.ExistingComment(
+                    database_id=2,
+                    author_login="github-actions[bot]",
+                    created_at="2026-12-24T04:00:00Z",
+                    body=(
+                        f"{audit.COMMENT_MARKER}\n"
+                        f"{audit.format_branch_update_marker('0' * 40, datetime(2026, 12, 24, 4, 0, tzinfo=timezone.utc))}"
+                    ),
+                ),
+            ),
+        )
+        pr_never_refreshed = make_pr(
+            number=203,
+            behind_by=30,
+            head_ref_oid="c" * 40,
+            check_contexts=make_passing_checks(),
+        )
+
+        client = RecordingClient()
+        branch_client = RecordingClient()
+        audit.audit_pull_requests(
+            client=client,
+            pull_requests=(pr_recent, pr_older_refresh, pr_never_refreshed),
+            required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+            merge_method="MERGE",
+            sensitive_policy={},
+            max_branch_updates=2,
+            branch_update_cooldown_hours=2.0,
+            now=now,
+            branch_update_client=branch_client,
+        )
+        updated_order = [c[1] for c in branch_client.calls if c[0] == "update_branch"]
+        self.assertEqual(updated_order, [203, 202])
+
+    def test_bounded_unknown_mergeability_recheck_resolves_and_prioritizes(self) -> None:
+        now = datetime(2026, 12, 24, 12, 0, tzinfo=timezone.utc)
+
+        class RecheckClient(RecordingClient):
+            def __init__(self, responses: dict[int, tuple[str, str]]) -> None:
+                super().__init__()
+                self.responses = responses
+                self.rechecked: list[int] = []
+
+            def fetch_pull_request_mergeability(
+                self, pr_number: int, *, expected_head_oid: str = ""
+            ) -> tuple[str, str] | None:
+                self.rechecked.append(pr_number)
+                return self.responses.get(pr_number)
+
+        # #301 is failing UNKNOWN, #302 is passing UNKNOWN (resolves MERGEABLE),
+        # #303 is passing UNKNOWN (resolves CONFLICTING).
+        # With max_unknown_mergeable_rechecks=2, passing PRs #302 and #303 are rechecked
+        # ahead of failing PR #301.
+        pr_failing_unknown = make_pr(
+            number=301,
+            behind_by=30,
+            head_ref_oid="1" * 40,
+            mergeable="UNKNOWN",
+            merge_state_status="UNKNOWN",
+            check_contexts=self._failing_checks(),
+        )
+        pr_passing_becomes_mergeable = make_pr(
+            number=302,
+            behind_by=30,
+            head_ref_oid="2" * 40,
+            mergeable="UNKNOWN",
+            merge_state_status="UNKNOWN",
+            check_contexts=make_passing_checks(),
+        )
+        pr_passing_becomes_conflicting = make_pr(
+            number=303,
+            behind_by=30,
+            head_ref_oid="3" * 40,
+            mergeable="UNKNOWN",
+            merge_state_status="UNKNOWN",
+            check_contexts=make_passing_checks(),
+        )
+
+        client = RecheckClient(
+            {
+                301: ("MERGEABLE", "BEHIND"),
+                302: ("MERGEABLE", "BEHIND"),
+                303: ("CONFLICTING", "DIRTY"),
+            }
+        )
+        branch_client = RecordingClient()
+        stats: dict[str, int] = {}
+        results = audit.audit_pull_requests(
+            client=client,
+            pull_requests=(
+                pr_failing_unknown,
+                pr_passing_becomes_mergeable,
+                pr_passing_becomes_conflicting,
+            ),
+            required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+            merge_method="MERGE",
+            sensitive_policy={},
+            max_branch_updates=5,
+            max_unknown_mergeable_rechecks=2,
+            now=now,
+            branch_update_client=branch_client,
+            audit_stats=stats,
+        )
+        self.assertEqual(client.rechecked, [302, 303])
+        self.assertEqual(stats["unknown_mergeable_rechecked"], 2)
+        self.assertEqual(
+            [c[1] for c in branch_client.calls if c[0] == "update_branch"],
+            [302],
+        )
+        by_num = {r["number"]: r for r in results}
+        self.assertTrue(by_num[302]["branch_updated"])
+        self.assertFalse(by_num[303]["branch_updated"])
+        self.assertEqual(by_num[303]["classification"], "conflicting")
+        self.assertIn(audit.LABEL_MERGE_CONFLICT, by_num[303]["desired_labels"])
+        self.assertFalse(by_num[301]["branch_updated"])
+
+    def test_automatic_zero_check_stall_recovery_grace_window_cap_and_cooldown(self) -> None:
+        now = datetime(2026, 12, 24, 12, 0, tzinfo=timezone.utc)
+        # #401: zero checks, committed 5m ago (within 15m grace window -> skip)
+        pr_too_fresh = make_pr(
+            number=401,
+            behind_by=25,
+            head_ref_oid="1" * 40,
+            check_contexts=(),
+            head_commit_committed_at="2026-12-24T11:55:00Z",
+        )
+        # #402: zero checks, committed 40m ago (past grace window -> eligible)
+        pr_stalled_a = make_pr(
+            number=402,
+            behind_by=25,
+            head_ref_oid="2" * 40,
+            check_contexts=(),
+            head_commit_committed_at="2026-12-24T11:20:00Z",
+        )
+        # #403: zero checks, committed 45m ago (past grace window -> eligible, but capped at 1)
+        pr_stalled_b = make_pr(
+            number=403,
+            behind_by=25,
+            head_ref_oid="3" * 40,
+            check_contexts=(),
+            head_commit_committed_at="2026-12-24T11:15:00Z",
+        )
+        # #404: zero checks, committed 45m ago, refreshed 30m ago (suppressed by 2h cooldown)
+        pr_stalled_on_cooldown = make_pr(
+            number=404,
+            behind_by=25,
+            head_ref_oid="4" * 40,
+            check_contexts=(),
+            head_commit_committed_at="2026-12-24T11:15:00Z",
+            comments=(
+                audit.ExistingComment(
+                    database_id=4,
+                    author_login="github-actions[bot]",
+                    created_at="2026-12-24T11:30:00Z",
+                    body=(
+                        f"{audit.COMMENT_MARKER}\n"
+                        f"{audit.format_branch_update_marker('0' * 40, datetime(2026, 12, 24, 11, 30, tzinfo=timezone.utc))}"
+                    ),
+                ),
+            ),
+        )
+
+        client = RecordingClient()
+        branch_client = RecordingClient()
+        stats: dict[str, int] = {}
+        audit.audit_pull_requests(
+            client=client,
+            pull_requests=(pr_too_fresh, pr_stalled_a, pr_stalled_b, pr_stalled_on_cooldown),
+            required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+            merge_method="MERGE",
+            sensitive_policy={},
+            max_branch_updates=5,
+            branch_update_cooldown_hours=2.0,
+            auto_recover_stalled_max=1,
+            auto_recover_stalled_grace_minutes=15.0,
+            now=now,
+            branch_update_client=branch_client,
+            audit_stats=stats,
+        )
+        self.assertEqual(
+            [c[1] for c in branch_client.calls if c[0] == "update_branch"],
+            [402],
+        )
+        self.assertEqual(stats["auto_stalled_recovered"], 1)
+        self.assertEqual(stats["stale_skipped_cap"], 1)
+
+    def test_token_resolution_fallback_fail_closed_and_strict_enforcement(self) -> None:
+        # 1. Explicit source (e.g. GitHub App) preserved when BRANCH_UPDATE_TOKEN set.
+        tok, src = audit.resolve_branch_update_token(
+            {"BRANCH_UPDATE_TOKEN": "app-tok"},
+            gh_token="gh-tok",
+            explicit_source="github-app",
+        )
+        self.assertEqual((tok, src), ("app-tok", "github-app"))
+
+        # 2. Fallback to PR_AUTOMATION_TOKEN when BRANCH_UPDATE_TOKEN unset.
+        tok, src = audit.resolve_branch_update_token(
+            {"PR_AUTOMATION_TOKEN": "pat-tok"},
+            gh_token="gh-tok",
+        )
+        self.assertEqual((tok, src), ("pat-tok", "PR_AUTOMATION_TOKEN"))
+
+        # 3. Fail closed if candidate token matches GH_TOKEN.
+        stderr_buf = io.StringIO()
+        with redirect_stderr(stderr_buf):
+            tok, src = audit.resolve_branch_update_token(
+                {"BRANCH_UPDATE_TOKEN": "same-tok", "PR_AUTOMATION_TOKEN": "same-tok"},
+                gh_token="same-tok",
+            )
+        self.assertEqual((tok, src), ("", "unset"))
+        self.assertIn("fail-closed", stderr_buf.getvalue())
+
+        # 4. --require-branch-update-token exits 1 after auditing & writing step summary.
+        stale_pr = make_pr(
+            number=501,
+            behind_by=35,
+            head_ref_oid="5" * 40,
+            check_contexts=make_passing_checks(),
+        )
+
+        class StubClient:
+            def __init__(self, repo: str, token: str, api_base: str = "https://api.github.com") -> None:
+                self.repo = repo
+                self.token = token
+
+            def fetch_open_pull_requests(self, base_branch: str, pr_number: int | None = None) -> list[Any]:
+                return [stale_pr]
+
+            def add_labels(self, pr_number: int, labels: Sequence[str]) -> None:
+                pass
+
+            def create_comment(self, pr_number: int, body: str) -> None:
+                pass
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            summary_file = Path(tmpdir) / "summary.md"
+            err = io.StringIO()
+            with (
+                mock.patch.dict(
+                    "os.environ",
+                    {"GH_TOKEN": "default-gh-token", "GITHUB_STEP_SUMMARY": str(summary_file)},
+                    clear=True,
+                ),
+                mock.patch.object(audit, "GitHubClient", StubClient),
+                contextlib.redirect_stdout(io.StringIO()),
+                redirect_stderr(err),
+            ):
+                rc = audit.main(
+                    [
+                        "--repo",
+                        "Kaleaon/Linkpoint-Android",
+                        "--ruleset",
+                        str(RULESET_PATH),
+                        "--sensitive-paths",
+                        str(SENSITIVE_PATHS_FILE),
+                        "--max-branch-updates",
+                        "10",
+                        "--require-branch-update-token",
+                        "--dry-run",
+                    ]
+                )
+            self.assertEqual(rc, 1)
+            summary_text = summary_file.read_text(encoding="utf-8")
+            self.assertIn("`unset`", summary_text)
+            self.assertIn("**0 / 10**", summary_text)
+            self.assertIn("Stale PRs skipped (missing refresh credentials)**: **1**", summary_text)
+            self.assertIn("--require-branch-update-token", err.getvalue())
+
+    def test_format_step_summary_reports_token_source_budget_and_skips(self) -> None:
+        summary = audit.format_step_summary(
+            [
+                {
+                    "number": 601,
+                    "classification": "waiting",
+                    "behind_by": 25,
+                    "auto_merge_action": "none",
+                    "desired_labels": ["stale-branch"],
+                    "actions": ["update branch via update-branch API (head=111111111111)"],
+                    "branch_updated": True,
+                }
+            ],
+            dry_run=False,
+            branch_update_token_configured=True,
+            branch_update_token_source="github-app",
+            max_branch_updates=10,
+            stale_skipped_missing_token=0,
+            stale_skipped_cap=3,
+            unknown_mergeable_rechecked=4,
+        )
+        self.assertIn("`GitHub App installation token`", summary)
+        self.assertIn("**1 / 10**", summary)
+        self.assertIn("Stale PRs skipped (per-run refresh cap)**: **3**", summary)
+        self.assertIn("`UNKNOWN` mergeability re-checked**: **4**", summary)
+
+    def test_pr_audit_workflow_guardrail_compliance_and_pinned_app_token(self) -> None:
+        ruby_extract = subprocess.run(
+            [
+                "ruby",
+                "-ryaml",
+                "-rjson",
+                "-e",
+                (
+                    'wf = YAML.safe_load(File.read(ARGV[0], encoding: "UTF-8"), '
+                    "permitted_classes: [Symbol], aliases: true); "
+                    "puts JSON.generate(wf)"
+                ),
+                str(PR_AUDIT_WORKFLOW_PATH),
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        wf = json.loads(ruby_extract.stdout)
+        triggers = wf.get("on", wf.get("true"))
+        self.assertNotIn("pull_request_target", triggers)
+        self.assertNotIn("workflow_run", triggers)
+        self.assertIn("schedule", triggers)
+        self.assertIn("pull_request_review", triggers)
+        self.assertIn("workflow_dispatch", triggers)
+
+        job = wf["jobs"]["audit-open-prs"]
+        steps = job["steps"]
+        checkout_steps = [s for s in steps if str(s.get("uses") or "").startswith("actions/checkout@")]
+        self.assertEqual(len(checkout_steps), 1)
+        self.assertEqual(
+            checkout_steps[0]["with"]["ref"],
+            "${{ github.event.repository.default_branch }}",
+        )
+        self.assertFalse(checkout_steps[0]["with"]["persist-credentials"])
+
+        app_token_steps = [
+            s
+            for s in steps
+            if str(s.get("uses") or "").startswith("actions/create-github-app-token@")
+        ]
+        self.assertEqual(len(app_token_steps), 1)
+        app_uses = str(app_token_steps[0]["uses"]).split("#", 1)[0].strip()
+        self.assertRegex(
+            app_uses,
+            r"^actions/create-github-app-token@[0-9a-f]{40}$",
+        )
+        self.assertEqual(app_token_steps[0]["with"]["permission-contents"], "write")
+        self.assertEqual(app_token_steps[0]["with"]["permission-pull-requests"], "write")
+
+        audit_step = steps[-1]
+        run_script = str(audit_step.get("run") or "")
+        # Verify strict precedence order: App -> BRANCH_UPDATE_TOKEN -> PR_AUTOMATION_TOKEN.
+        idx_app = run_script.index("APP_BRANCH_UPDATE_TOKEN")
+        idx_branch = run_script.index("SECRET_BRANCH_UPDATE_TOKEN")
+        idx_automation = run_script.index("SECRET_PR_AUTOMATION_TOKEN")
+        self.assertLess(idx_app, idx_branch)
+        self.assertLess(idx_branch, idx_automation)
+        # Never fall back to GH_TOKEN / GITHUB_TOKEN for BRANCH_UPDATE_TOKEN.
+        self.assertNotIn('BRANCH_UPDATE_TOKEN="${GH_TOKEN', run_script)
+        self.assertNotIn('BRANCH_UPDATE_TOKEN="${GITHUB_TOKEN', run_script)
+
+    def test_pr_audit_workflow_strict_enforcement_resolution_across_triggers(self) -> None:
+        ruby_extract = subprocess.run(
+            [
+                "ruby",
+                "-ryaml",
+                "-rjson",
+                "-e",
+                (
+                    'wf = YAML.safe_load(File.read(ARGV[0], encoding: "UTF-8"), '
+                    "permitted_classes: [Symbol], aliases: true); "
+                    "puts JSON.generate(wf)"
+                ),
+                str(PR_AUDIT_WORKFLOW_PATH),
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        wf = json.loads(ruby_extract.stdout)
+        run_script = str(wf["jobs"]["audit-open-prs"]["steps"][-1]["run"])
+
+        def execute_workflow_script(
+            *,
+            event_name: str,
+            var_require: str = "",
+            dry_run: str = "false",
+            recover_stalled: str = "false",
+            app_token: str = "",
+            verify_exit_code: int = 0,
+        ) -> tuple[subprocess.CompletedProcess[str], list[dict[str, Any]], str]:
+            with tempfile.TemporaryDirectory() as tmpdir:
+                tmp_path = Path(tmpdir)
+                log_file = tmp_path / "invocations.jsonl"
+                summary_file = tmp_path / "summary.md"
+                stub_bin = tmp_path / "bin"
+                stub_bin.mkdir()
+                stub_py = stub_bin / "python3"
+                stub_py.write_text(
+                    f"#!{sys.executable}\n"
+                    "import json, os, sys\n"
+                    f"log_path = {str(log_file)!r}\n"
+                    "entry = {\n"
+                    "    'argv': sys.argv[1:],\n"
+                    "    'branch_token': os.environ.get('BRANCH_UPDATE_TOKEN', ''),\n"
+                    "    'branch_source': os.environ.get('BRANCH_UPDATE_TOKEN_SOURCE', ''),\n"
+                    "}\n"
+                    "with open(log_path, 'a', encoding='utf-8') as fh:\n"
+                    "    fh.write(json.dumps(entry) + '\\n')\n"
+                    "if '--verify-refresh-token' in sys.argv[1:]:\n"
+                    f"    sys.exit({verify_exit_code})\n"
+                    "sys.exit(0)\n",
+                    encoding="utf-8",
+                )
+                stub_py.chmod(0o755)
+                env = {
+                    "PATH": f"{stub_bin}:{audit.os.environ.get('PATH', '/usr/bin:/bin')}",
+                    "GITHUB_REPOSITORY": "Kaleaon/Linkpoint-Android",
+                    "GITHUB_EVENT_NAME": event_name,
+                    "GITHUB_STEP_SUMMARY": str(summary_file),
+                    "GH_TOKEN": "gh-default-token",
+                    "APP_BRANCH_UPDATE_TOKEN": app_token,
+                    "SECRET_BRANCH_UPDATE_TOKEN": "",
+                    "SECRET_PR_AUTOMATION_TOKEN": "",
+                    "DEPENDABOT_REBASE_TOKEN": "",
+                    "MAX_BRANCH_UPDATES": "10",
+                    "BRANCH_UPDATE_COOLDOWN_HOURS": "2",
+                    "AUTO_RECOVER_STALLED_MAX": "3",
+                    "AUTO_RECOVER_STALLED_GRACE_MINUTES": "15",
+                    "UNKNOWN_MERGEABLE_RECHECK_MAX": "15",
+                    "PR_AUDIT_REQUIRE_BRANCH_UPDATE_TOKEN": var_require,
+                    "INPUT_DRY_RUN": dry_run,
+                    "INPUT_PR_NUMBER": "",
+                    "INPUT_RECOVER_STALLED": recover_stalled,
+                }
+                proc = subprocess.run(
+                    ["bash", "-c", run_script],
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                invocations = (
+                    [json.loads(line) for line in log_file.read_text(encoding="utf-8").splitlines() if line.strip()]
+                    if log_file.is_file()
+                    else []
+                )
+                summary_text = summary_file.read_text(encoding="utf-8") if summary_file.is_file() else ""
+                return proc, invocations, summary_text
+
+        # 1. Scheduled run with unset variable defaults to strict (--require-branch-update-token).
+        proc, calls, _ = execute_workflow_script(event_name="schedule", var_require="")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(len(calls), 1)
+        self.assertIn("--require-branch-update-token", calls[0]["argv"])
+
+        # 2. Scheduled run with explicit false opt-out (case-insensitive) omits strict flag.
+        for opt_out in ("false", "FALSE", " false "):
+            proc, calls, _ = execute_workflow_script(event_name="schedule", var_require=opt_out)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertEqual(len(calls), 1)
+            self.assertNotIn("--require-branch-update-token", calls[0]["argv"])
+
+        # 3. pull_request_review is non-blocking when unset, blocking when var is true.
+        proc, calls, _ = execute_workflow_script(event_name="pull_request_review", var_require="")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertNotIn("--require-branch-update-token", calls[0]["argv"])
+
+        proc, calls, _ = execute_workflow_script(event_name="pull_request_review", var_require="true")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("--require-branch-update-token", calls[0]["argv"])
+
+        # 4. workflow_dispatch with dry_run=true is non-blocking when unset, blocking when var is true.
+        proc, calls, _ = execute_workflow_script(
+            event_name="workflow_dispatch", var_require="", dry_run="true"
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("--dry-run", calls[0]["argv"])
+        self.assertNotIn("--require-branch-update-token", calls[0]["argv"])
+
+        proc, calls, _ = execute_workflow_script(
+            event_name="workflow_dispatch", var_require="true", dry_run="true"
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("--dry-run", calls[0]["argv"])
+        self.assertIn("--require-branch-update-token", calls[0]["argv"])
+
+        # 5. workflow_dispatch with recover_stalled=true still fails closed when no token is configured.
+        proc, calls, summary = execute_workflow_script(
+            event_name="workflow_dispatch", var_require="", recover_stalled="true"
+        )
+        self.assertEqual(proc.returncode, 1)
+        self.assertEqual(calls, [])
+        self.assertIn("recover_stalled=true", summary)
+
+        # 6. Configured App token runs --verify-refresh-token first, then passes token to audit.
+        proc, calls, _ = execute_workflow_script(
+            event_name="schedule", app_token="ghs_app_token_123", verify_exit_code=0
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(len(calls), 2)
+        self.assertIn("--verify-refresh-token", calls[0]["argv"])
+        self.assertEqual(calls[0]["branch_token"], "ghs_app_token_123")
+        self.assertEqual(calls[0]["branch_source"], "github-app")
+        self.assertNotIn("--verify-refresh-token", calls[1]["argv"])
+        self.assertEqual(calls[1]["branch_token"], "ghs_app_token_123")
+        self.assertIn("--require-branch-update-token", calls[1]["argv"])
+
+        # 7. If --verify-refresh-token fails, token is cleared (fail closed) and audit still runs for triage.
+        proc, calls, _ = execute_workflow_script(
+            event_name="schedule", app_token="ghs_expired_token", verify_exit_code=1
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(len(calls), 2)
+        self.assertIn("--verify-refresh-token", calls[0]["argv"])
+        self.assertEqual(calls[1]["branch_token"], "")
+        self.assertEqual(calls[1]["branch_source"], "unset")
+        self.assertIn("--require-branch-update-token", calls[1]["argv"])
+
+    def test_verify_refresh_token_mode_read_only_and_fail_closed(self) -> None:
+        recorded_requests: list[tuple[str, str, str]] = []
+
+        class StubVerifyClient:
+            def __init__(self, repo: str, token: str, api_base: str = "https://api.github.com") -> None:
+                self.repo = repo
+                self.owner, self.name = repo.split("/", 1)
+                self.token = token
+                self.api_base = api_base.rstrip("/")
+
+            def verify_repository_access(self) -> dict[str, Any]:
+                recorded_requests.append(("GET", f"{self.api_base}/repos/{self.owner}/{self.name}", self.token))
+                if self.token == "bad-token":
+                    raise RuntimeError("GitHub API GET ... failed (401): Bad credentials")
+                return {"full_name": self.repo, "permissions": {"push": True}}
+
+        # 1. Valid non-GITHUB_TOKEN succeeds with a single read-only GET.
+        out = io.StringIO()
+        err = io.StringIO()
+        with (
+            mock.patch.dict(
+                "os.environ",
+                {"GH_TOKEN": "default-gh", "BRANCH_UPDATE_TOKEN": "valid-app-token"},
+                clear=True,
+            ),
+            mock.patch.object(audit, "GitHubClient", StubVerifyClient),
+            contextlib.redirect_stdout(out),
+            redirect_stderr(err),
+        ):
+            rc = audit.main(
+                [
+                    "--repo",
+                    "Kaleaon/Linkpoint-Android",
+                    "--branch-update-token-source",
+                    "github-app",
+                    "--verify-refresh-token",
+                ]
+            )
+        self.assertEqual(rc, 0)
+        self.assertIn("Verified refresh credential (source=github-app)", out.getvalue())
+        self.assertEqual(
+            recorded_requests,
+            [("GET", "https://api.github.com/repos/Kaleaon/Linkpoint-Android", "valid-app-token")],
+        )
+
+        # 2. Missing token returns 1 without making any API requests.
+        recorded_requests.clear()
+        err = io.StringIO()
+        with (
+            mock.patch.dict("os.environ", {"GH_TOKEN": "default-gh"}, clear=True),
+            mock.patch.object(audit, "GitHubClient", StubVerifyClient),
+            redirect_stderr(err),
+        ):
+            rc = audit.main(["--repo", "Kaleaon/Linkpoint-Android", "--verify-refresh-token"])
+        self.assertEqual(rc, 1)
+        self.assertEqual(recorded_requests, [])
+        self.assertIn("no valid non-GITHUB_TOKEN", err.getvalue())
+
+        # 3. Token matching GH_TOKEN fails closed and makes zero API requests.
+        recorded_requests.clear()
+        err = io.StringIO()
+        with (
+            mock.patch.dict(
+                "os.environ",
+                {"GH_TOKEN": "same-tok", "BRANCH_UPDATE_TOKEN": "same-tok"},
+                clear=True,
+            ),
+            mock.patch.object(audit, "GitHubClient", StubVerifyClient),
+            redirect_stderr(err),
+        ):
+            rc = audit.main(["--repo", "Kaleaon/Linkpoint-Android", "--verify-refresh-token"])
+        self.assertEqual(rc, 1)
+        self.assertEqual(recorded_requests, [])
+        self.assertIn("fail-closed", err.getvalue())
+
+        # 4. Rejected token returns 1 and logs error without leaking secret.
+        recorded_requests.clear()
+        err = io.StringIO()
+        with (
+            mock.patch.dict(
+                "os.environ",
+                {"GH_TOKEN": "default-gh", "BRANCH_UPDATE_TOKEN": "bad-token"},
+                clear=True,
+            ),
+            mock.patch.object(audit, "GitHubClient", StubVerifyClient),
+            redirect_stderr(err),
+        ):
+            rc = audit.main(["--repo", "Kaleaon/Linkpoint-Android", "--verify-refresh-token"])
+        self.assertEqual(rc, 1)
+        self.assertIn("401", err.getvalue())
+        self.assertNotIn("bad-token", err.getvalue())
+
+        # 5. Real GitHubClient.verify_repository_access rejects permissions.push == False.
+        client = audit.GitHubClient(repo="Kaleaon/Linkpoint-Android", token="read-only-tok")
+        with mock.patch.object(
+            client,
+            "_request_json",
+            return_value={"full_name": "Kaleaon/Linkpoint-Android", "permissions": {"push": False}},
+        ):
+            with self.assertRaisesRegex(RuntimeError, "push/write permission"):
+                client.verify_repository_access()
+
+    def test_require_branch_update_token_completes_triage_before_exit_1(self) -> None:
+        conflict_pr = make_pr(
+            number=701,
+            mergeable="CONFLICTING",
+            merge_state_status="DIRTY",
+            behind_by=0,
+            head_ref_oid="7" * 40,
+            check_contexts=make_passing_checks(),
+        )
+        stale_pr = make_pr(
+            number=702,
+            mergeable="MERGEABLE",
+            merge_state_status="BEHIND",
+            behind_by=40,
+            head_ref_oid="8" * 40,
+            check_contexts=make_passing_checks(),
+        )
+        recorded_calls: list[tuple[Any, ...]] = []
+
+        class RecordingMainClient:
+            def __init__(self, repo: str, token: str, api_base: str = "https://api.github.com") -> None:
+                self.repo = repo
+                self.token = token
+
+            def fetch_open_pull_requests(self, base_branch: str, pr_number: int | None = None) -> list[Any]:
+                return [conflict_pr, stale_pr]
+
+            def add_labels(self, pr_number: int, labels: Sequence[str]) -> None:
+                recorded_calls.append(("add_labels", pr_number, tuple(labels)))
+
+            def remove_label(self, pr_number: int, label: str) -> None:
+                recorded_calls.append(("remove_label", pr_number, label))
+
+            def create_comment(self, pr_number: int, body: str) -> None:
+                recorded_calls.append(("create_comment", pr_number))
+
+            def update_comment(self, comment_id: int, body: str) -> None:
+                recorded_calls.append(("update_comment", comment_id))
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            summary_file = Path(tmpdir) / "summary.md"
+            err = io.StringIO()
+            with (
+                mock.patch.dict(
+                    "os.environ",
+                    {"GH_TOKEN": "default-gh-token", "GITHUB_STEP_SUMMARY": str(summary_file)},
+                    clear=True,
+                ),
+                mock.patch.object(audit, "GitHubClient", RecordingMainClient),
+                mock.patch.object(audit, "detect_conflicting_files_git", return_value=("README.md",)),
+                contextlib.redirect_stdout(io.StringIO()),
+                redirect_stderr(err),
+            ):
+                rc = audit.main(
+                    [
+                        "--repo",
+                        "Kaleaon/Linkpoint-Android",
+                        "--ruleset",
+                        str(RULESET_PATH),
+                        "--sensitive-paths",
+                        str(SENSITIVE_PATHS_FILE),
+                        "--max-branch-updates",
+                        "10",
+                        "--require-branch-update-token",
+                    ]
+                )
+            self.assertEqual(rc, 1)
+            # Conflict label, stale label, and triage comments completed before exit 1.
+            self.assertIn(("add_labels", 701, (audit.LABEL_MERGE_CONFLICT,)), recorded_calls)
+            self.assertIn(("add_labels", 702, (audit.LABEL_STALE_BRANCH,)), recorded_calls)
+            self.assertIn(("create_comment", 701), recorded_calls)
+            self.assertIn(("create_comment", 702), recorded_calls)
+            summary_text = summary_file.read_text(encoding="utf-8")
+            self.assertIn("Stale PRs skipped (missing refresh credentials)**: **1**", summary_text)
+            self.assertIn("#701", summary_text)
+            self.assertIn("#702", summary_text)
+            self.assertIn("PR_AUDIT_REQUIRE_BRANCH_UPDATE_TOKEN=false", err.getvalue())
+
+    def test_branch_hygiene_workflow_shares_pinned_github_app_token(self) -> None:
+        branch_hygiene_path = REPO_ROOT / ".github/workflows/branch-hygiene.yml"
+        ruby_extract = subprocess.run(
+            [
+                "ruby",
+                "-ryaml",
+                "-rjson",
+                "-e",
+                (
+                    'wf = YAML.safe_load(File.read(ARGV[0], encoding: "UTF-8"), '
+                    "permitted_classes: [Symbol], aliases: true); "
+                    "puts JSON.generate(wf)"
+                ),
+                str(branch_hygiene_path),
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        wf = json.loads(ruby_extract.stdout)
+        steps = wf["jobs"]["prune-branches"]["steps"]
+
+        app_creds_steps = [s for s in steps if s.get("id") == "app-creds"]
+        self.assertEqual(len(app_creds_steps), 1)
+        self.assertEqual(
+            app_creds_steps[0]["env"]["PR_AUDIT_APP_ID"],
+            "${{ vars.PR_AUDIT_APP_ID || secrets.PR_AUDIT_APP_ID }}",
+        )
+        self.assertEqual(
+            app_creds_steps[0]["env"]["PR_AUDIT_APP_PRIVATE_KEY"],
+            "${{ secrets.PR_AUDIT_APP_PRIVATE_KEY }}",
+        )
+
+        app_token_steps = [
+            s
+            for s in steps
+            if str(s.get("uses") or "").startswith("actions/create-github-app-token@")
+        ]
+        self.assertEqual(len(app_token_steps), 1)
+        app_step = app_token_steps[0]
+        app_uses = str(app_step["uses"]).split("#", 1)[0].strip()
+        self.assertRegex(app_uses, r"^actions/create-github-app-token@[0-9a-f]{40}$")
+        self.assertTrue(app_step.get("continue-on-error"))
+        self.assertEqual(app_step["with"]["owner"], "${{ github.repository_owner }}")
+        self.assertEqual(app_step["with"]["repositories"], "${{ github.event.repository.name }}")
+        self.assertEqual(app_step["with"]["permission-contents"], "write")
+        self.assertEqual(app_step["with"]["permission-pull-requests"], "write")
+
+        prune_step = steps[-1]
+        self.assertEqual(
+            prune_step["env"]["PR_CREATE_TOKEN"],
+            "${{ steps.app-token.outputs.token || secrets.PR_AUTOMATION_TOKEN }}",
+        )
+        self.assertNotIn("github.token", str(prune_step["env"]["PR_CREATE_TOKEN"]))
 
 
 if __name__ == "__main__":

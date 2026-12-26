@@ -218,6 +218,7 @@ private fun OutfitsAndWornTab(
     var expandedOutfitIds by remember { mutableStateOf<Set<UUID>>(emptySet()) }
     var loadingOutfitIds by remember { mutableStateOf<Set<UUID>>(emptySet()) }
     var failedOutfitIds by remember { mutableStateOf<Set<UUID>>(emptySet()) }
+    var attemptedPrefetchOutfitIds by remember { mutableStateOf<Set<UUID>>(emptySet()) }
 
     val ctx = LocalContext.current
     val cofId = outfitsSnapshot.cofId
@@ -254,6 +255,7 @@ private fun OutfitsAndWornTab(
     LaunchedEffect(isConnected) {
         if (isConnected) {
             failedOutfitIds = emptySet()
+            attemptedPrefetchOutfitIds = emptySet()
         }
     }
 
@@ -285,6 +287,42 @@ private fun OutfitsAndWornTab(
                 }
             } finally {
                 loadingOutfitIds = loadingOutfitIds - toReload.toSet()
+            }
+        }
+    }
+
+    LaunchedEffect(
+        isConnected,
+        outfitsSnapshot.myOutfitsLoaded,
+        outfitsSnapshot.savedOutfitFolders,
+        outfitsSnapshot.loadedOutfitFolderIds,
+    ) {
+        if (!isConnected || !outfitsSnapshot.myOutfitsLoaded) return@LaunchedEffect
+        val toPrefetch =
+            selectSavedOutfitFoldersToPrefetch(
+                savedOutfitIds = outfitsSnapshot.savedOutfitFolders.map { it.id },
+                loadedFolders = outfitsSnapshot.loadedOutfitFolderIds,
+                loadingOutfitIds = loadingOutfitIds,
+                failedOutfitIds = failedOutfitIds,
+                attemptedPrefetchIds = attemptedPrefetchOutfitIds,
+            )
+        if (toPrefetch.isEmpty()) return@LaunchedEffect
+        attemptedPrefetchOutfitIds = attemptedPrefetchOutfitIds + toPrefetch
+        for (folderId in toPrefetch) {
+            if (
+                folderId in host.session.inventory.value.loaded ||
+                folderId in loadingOutfitIds ||
+                folderId in failedOutfitIds
+            ) {
+                continue
+            }
+            loadingOutfitIds = loadingOutfitIds + folderId
+            try {
+                val _ = executeInventoryFolderFetch(loadContentsFailedMsg, context = ctx) {
+                    host.session.fetchInventoryFolders(listOf(folderId))
+                }
+            } finally {
+                loadingOutfitIds = loadingOutfitIds - folderId
             }
         }
     }
@@ -2289,12 +2327,14 @@ internal fun launchAppearanceTabShapeSync(
                     itemId = itemIdToSave,
                     newItemId = syncedShapeItemId,
                 )
-                if (!outcome.baked && outcome.errorMessage != null) {
-                    onError(outcome.errorMessage)
+                val errMsg = outcome.errorMessage
+                if (!outcome.baked && errMsg != null) {
+                    onError(errMsg)
                 }
             } else {
-                if (outcome.errorMessage != null) {
-                    onError(outcome.errorMessage)
+                val errMsg = outcome.errorMessage
+                if (errMsg != null) {
+                    onError(errMsg)
                 }
                 host.appearanceDraft.onSyncFinishedWithError()
             }
@@ -2351,8 +2391,9 @@ internal fun launchAppearanceTabWearableInPlaceSave(
             } else {
                 onFailedIntent(FailedWearableSaveIntent.InPlace(slot = slotToSave, itemId = itemIdToSave))
             }
-            if (outcome.errorMessage != null) {
-                onError(outcome.errorMessage)
+            val errMsg = outcome.errorMessage
+            if (errMsg != null) {
+                onError(errMsg)
             } else if (outcome.saved) {
                 onStatus(context.getString(R.string.social_outfits_status_saved, displayNameToSave))
             } else {
@@ -2425,8 +2466,9 @@ internal fun launchAppearanceTabWearableCopySave(
                     ),
                 )
             }
-            if (outcome.errorMessage != null) {
-                onError(outcome.errorMessage)
+            val errMsg = outcome.errorMessage
+            if (errMsg != null) {
+                onError(errMsg)
             } else if (newWorn != null) {
                 onStatus(context.getString(R.string.social_outfits_status_saved_and_wearing, newWorn.name))
             } else {

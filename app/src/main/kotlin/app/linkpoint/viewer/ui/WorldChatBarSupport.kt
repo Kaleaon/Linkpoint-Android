@@ -28,6 +28,8 @@ import app.linkpoint.viewer.theme.NearbyChatToastSurfacePolicy
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.WorldChatBarChromeStyle
+import app.linkpoint.viewer.theme.hudRecessedOverlayColors
+import app.linkpoint.viewer.theme.hudRecessedOverlayContentColor
 import app.linkpoint.viewer.ui.components.MacAquaGelStyle
 import app.linkpoint.viewer.ui.components.macAquaGelSpecularPeak
 import app.linkpoint.viewer.ui.components.resolveMacAquaGelStyle
@@ -60,7 +62,28 @@ internal fun resolveWorldChatBarSurfaceConfig(
     look: ResolvedLook,
     inputFocused: Boolean,
     glassEnabled: Boolean,
+    colorScheme: ColorScheme? = null,
+    recessed: Boolean = false,
 ): WorldChatBarSurfaceConfig {
+    if (recessed && colorScheme != null) {
+        val recessedColors = colorScheme.hudRecessedOverlayColors(look)
+        val shape = when {
+            worldChatBarUsesTopPivotChrome(navChrome) -> RectangleShape
+            navChrome == NavChrome.FRUTIGER_AERO -> look.panelShape
+            else -> look.inputShape
+        }
+        return WorldChatBarSurfaceConfig(
+            shape = shape,
+            containerColor = recessedColors.surface,
+            border = look.borderStroke(
+                color = recessedColors.border,
+                width = look.hudOverlayBorderWidth,
+            ),
+            applySurfaceTreatment = false,
+            contentColor = recessedColors.content,
+            liquidGlassBorderColor = null,
+        )
+    }
     val defaultBorder = if (
         navChrome == NavChrome.WINAMP_CLASSIC || navChrome == NavChrome.WIN95_CLASSIC
     ) {
@@ -210,7 +233,7 @@ internal fun resolveWorldChatBarBorder(
     pack.navChrome == NavChrome.WINAMP_CLASSIC || pack.navChrome == NavChrome.WIN95_CLASSIC ->
         look.borderStroke(Color.Transparent, width = 0.5.dp)
 
-    pack.navChrome == NavChrome.STARGATE_COMMAND -> null
+    pack.navChrome == NavChrome.STARGATE_COMMAND || pack.navChrome == NavChrome.LEFT_RAIL -> null
 
     pack.navChrome == NavChrome.M3_EXPRESSIVE && !inputFocused -> null
 
@@ -427,7 +450,30 @@ internal fun resolveWorldChatBarContentColors(
     look: ResolvedLook,
     extra: LinkpointColors,
     glassEnabled: Boolean,
+    recessed: Boolean = false,
 ): WorldChatBarContentColors {
+    if (recessed) {
+        val recessedColors = colorScheme.hudRecessedOverlayColors(look)
+        val recessedPrimary = colorScheme.hudRecessedOverlayContentColor(
+            look = look,
+            baseColor = colorScheme.primary,
+            surfaceBackground = recessedColors.surface,
+        )
+        val recessedError = colorScheme.hudRecessedOverlayContentColor(
+            look = look,
+            baseColor = colorScheme.error,
+            surfaceBackground = recessedColors.surface,
+        )
+        return WorldChatBarContentColors(
+            inputText = recessedColors.content,
+            placeholder = recessedColors.secondaryContent,
+            cursor = recessedPrimary,
+            activeIcon = recessedPrimary,
+            inactiveIcon = recessedColors.secondaryContent,
+            listeningIcon = recessedError,
+            disabledSendIcon = recessedColors.secondaryContent,
+        )
+    }
     if (look.surfaceTreatment == SurfaceTreatment.GLOSS) {
         val envelope = resolveWorldChatBarGlossEnvelope(
             colorScheme = colorScheme,
@@ -508,6 +554,124 @@ internal fun resolveWorldChatBarContentColors(
 }
 
 private val NEARBY_CHAT_TOAST_AQUA_ALPHAS: List<Float> = listOf(0.88f, 0.80f, 0.72f)
+private val NEARBY_CHAT_TOAST_GLOSS_ALPHAS: List<Float> = listOf(0.88f, 0.80f, 0.72f)
+
+private fun bestAnchorContrast(backgrounds: List<Color>): Double {
+    val whiteMin = backgrounds.minOf { ColorContrast.contrastRatio(ColorContrast.WHITE, it) }
+    val blackMin = backgrounds.minOf { ColorContrast.contrastRatio(ColorContrast.BLACK, it) }
+    return maxOf(whiteMin, blackMin)
+}
+
+private fun nearbyChatToastGlossSurfaces(
+    opaqueBase: Color,
+    alpha: Float,
+    glossHighlight: Color,
+): List<Color> {
+    val clampedAlpha = alpha.coerceIn(0f, 1f)
+    val opaqueHighlight = glossHighlight.copy(alpha = 1f)
+    val upperPeak = ColorContrast.aeroGlossUpperPeak(ColorContrast.relativeLuminance(opaqueBase))
+    val agslGlossedOpaque = ColorContrast.aeroGlossCompositedSurface(
+        base = opaqueBase,
+        highlight = opaqueHighlight,
+    )
+    return buildList {
+        add(opaqueBase)
+        add(agslGlossedOpaque)
+        if (clampedAlpha < 1f) {
+            val translucentBase = opaqueBase.copy(alpha = clampedAlpha)
+            val baseOverBlack = ColorContrast.compositeOver(translucentBase, ColorContrast.BLACK)
+            val baseOverWhite = ColorContrast.compositeOver(translucentBase, ColorContrast.WHITE)
+            add(baseOverBlack)
+            add(baseOverWhite)
+            // AGSL path (FRUTIGER_AERO_GLOSS_AGSL): gloss blended onto opaque base, then premultiplied
+            // by toast alpha and composited over the 3D scene backdrop.
+            val agslGlossedTranslucent = agslGlossedOpaque.copy(alpha = clampedAlpha)
+            add(ColorContrast.compositeOver(agslGlossedTranslucent, ColorContrast.BLACK))
+            add(ColorContrast.compositeOver(agslGlossedTranslucent, ColorContrast.WHITE))
+            // Canvas fallback path (drawFrutigerAeroGloss): translucent base composited over backdrop,
+            // then upper specular gloss gradient drawn on top.
+            val canvasGlossOverlay = opaqueHighlight.copy(alpha = upperPeak)
+            add(ColorContrast.compositeOver(canvasGlossOverlay, baseOverBlack))
+            add(ColorContrast.compositeOver(canvasGlossOverlay, baseOverWhite))
+        }
+    }
+}
+
+/**
+ * Resolves the container color for [SurfaceTreatment.GLOSS] nearby chat toast pills.
+ * Preserves the requested translucent fade alpha (`0.88`, `0.80`, `0.72`) whenever black or white
+ * text can reach WCAG 2.1 AA (`4.5:1`) across unglossed, AGSL-glossed, and Canvas-fallback-glossed
+ * surfaces over `#000000` and `#FFFFFF` backdrops, and minimally lifts alpha via binary search only
+ * for mid-tone palettes that cannot mathematically reach `4.5:1` at the requested alpha.
+ */
+internal fun resolveNearbyChatToastGlossContainerColor(
+    containerColor: Color,
+    colorScheme: ColorScheme,
+    extra: LinkpointColors,
+): Color {
+    val opaqueBase = containerColor.copy(alpha = 1f)
+    val initialAlpha = containerColor.alpha.coerceIn(0f, 1f)
+    if (initialAlpha >= 1f) return opaqueBase
+    val glossHighlight = ColorContrast.specularHighlightFor(colorScheme, extra)
+    val minRatio = ColorContrast.WCAG_AA_TEXT + 0.05
+    val initialSurfaces = nearbyChatToastGlossSurfaces(
+        opaqueBase = opaqueBase,
+        alpha = initialAlpha,
+        glossHighlight = glossHighlight,
+    )
+    val resolvedAlpha = if (bestAnchorContrast(initialSurfaces) < minRatio) {
+        var lo = initialAlpha
+        var hi = 1f
+        repeat(16) {
+            val mid = (lo + hi) * 0.5f
+            val midSurfaces = nearbyChatToastGlossSurfaces(
+                opaqueBase = opaqueBase,
+                alpha = mid,
+                glossHighlight = glossHighlight,
+            )
+            if (bestAnchorContrast(midSurfaces) >= minRatio) {
+                hi = mid
+            } else {
+                lo = mid
+            }
+        }
+        hi
+    } else {
+        initialAlpha
+    }
+    return if (resolvedAlpha < 1f) opaqueBase.copy(alpha = resolvedAlpha) else opaqueBase
+}
+
+/**
+ * Computes the worst-case background surface envelope for [SurfaceTreatment.GLOSS] nearby chat
+ * toast pills across all standard fade alphas (`0.88`, `0.80`, `0.72`), modeling opaque fallback
+ * (`glassEnabled = false`), unglossed translucent bases, AGSL gloss compositing, and Canvas
+ * fallback gloss compositing over `#000000` and `#FFFFFF` backdrops.
+ */
+internal fun resolveNearbyChatToastGlossEnvelope(
+    colorScheme: ColorScheme,
+    look: ResolvedLook,
+    extra: LinkpointColors,
+): List<Color> {
+    val glossHighlight = ColorContrast.specularHighlightFor(colorScheme, extra)
+    val opaqueBase = look.panelSurface.copy(alpha = 1f)
+    return buildList {
+        for (alpha in NEARBY_CHAT_TOAST_GLOSS_ALPHAS) {
+            val resolvedContainer = resolveNearbyChatToastGlossContainerColor(
+                containerColor = look.panelSurface.copy(alpha = alpha),
+                colorScheme = colorScheme,
+                extra = extra,
+            )
+            addAll(
+                nearbyChatToastGlossSurfaces(
+                    opaqueBase = opaqueBase,
+                    alpha = resolvedContainer.alpha,
+                    glossHighlight = glossHighlight,
+                ),
+            )
+        }
+    }
+}
 
 /**
  * Resolves grounded [MacAquaGelStyle] colors and specular highlight for [NavChrome.MAC_AQUA]
@@ -533,19 +697,13 @@ internal fun resolveNearbyChatToastAquaGelStyle(
     val initialAlpha = initial.base.alpha.coerceIn(0f, 1f)
     val minRatio = ColorContrast.WCAG_AA_TEXT + 0.05
 
-    fun bestAnchorContrast(backgrounds: List<Color>): Double {
-        val whiteMin = backgrounds.minOf { ColorContrast.contrastRatio(Color.White, it) }
-        val blackMin = backgrounds.minOf { ColorContrast.contrastRatio(Color.Black, it) }
-        return maxOf(whiteMin, blackMin)
-    }
-
     fun baseSurfaces(alpha: Float): List<Color> {
         if (alpha >= 1f) return listOf(opaqueBase)
         val translucent = opaqueBase.copy(alpha = alpha)
         return listOf(
             opaqueBase,
-            ColorContrast.compositeOver(translucent, Color.Black),
-            ColorContrast.compositeOver(translucent, Color.White),
+            ColorContrast.compositeOver(translucent, ColorContrast.BLACK),
+            ColorContrast.compositeOver(translucent, ColorContrast.WHITE),
         )
     }
 
@@ -577,8 +735,8 @@ internal fun resolveNearbyChatToastAquaGelStyle(
             add(opaqueBase)
             add(peakSurface)
             if (resolvedAlpha < 1f) {
-                val baseOverBlack = ColorContrast.compositeOver(resolvedBase, Color.Black)
-                val baseOverWhite = ColorContrast.compositeOver(resolvedBase, Color.White)
+                val baseOverBlack = ColorContrast.compositeOver(resolvedBase, ColorContrast.BLACK)
+                val baseOverWhite = ColorContrast.compositeOver(resolvedBase, ColorContrast.WHITE)
                 add(baseOverBlack)
                 add(baseOverWhite)
                 add(ColorContrast.blend(baseOverBlack, opaqueHighlight, peakAlpha))
@@ -638,8 +796,8 @@ internal fun resolveNearbyChatToastAquaGelEnvelope(
         add(opaqueBase)
         add(gel.specularPeakSurface)
         if (baseAlpha < 1f) {
-            val baseOverBlack = ColorContrast.compositeOver(gel.base, Color.Black)
-            val baseOverWhite = ColorContrast.compositeOver(gel.base, Color.White)
+            val baseOverBlack = ColorContrast.compositeOver(gel.base, ColorContrast.BLACK)
+            val baseOverWhite = ColorContrast.compositeOver(gel.base, ColorContrast.WHITE)
             add(baseOverBlack)
             add(baseOverWhite)
             add(ColorContrast.blend(baseOverBlack, opaqueHighlight, peakAlpha))
@@ -653,12 +811,13 @@ internal fun resolveNearbyChatToastAquaGelEnvelope(
  * When frosted glass is active (`glassEnabled` with [SurfaceTreatment.FROSTED]), routes body text
  * through [ResolvedLook.liquidGlassForeground] and enforces WCAG 2.2 AA text contrast (`4.5:1`) for
  * sender labels against the frosted composite envelope. Under [SurfaceTreatment.GLOSS], calibrates
- * body and sender text against the raw and peak-glossed [ColorScheme.surfaceContainerHigh] and
- * [ResolvedLook.panelSurface] backgrounds regardless of `glassEnabled`. Under
- * [SurfaceTreatment.AQUA_PORCELAIN], calibrates body and sender text against the grounded Aqua gel
- * base, specular peak, and translucent composite envelope across toast alphas (`0.88`, `0.80`,
- * `0.72`) regardless of `glassEnabled`. Other non-frosted packs and frosted `glassEnabled = false`
- * preserve theme defaults unchanged.
+ * body and sender text against the translucent gloss envelope ([resolveNearbyChatToastGlossEnvelope])
+ * covering opaque fallback, unglossed translucent bases, AGSL gloss, and Canvas fallback gloss over
+ * `#000000` and `#FFFFFF` backdrops across toast alphas (`0.88`, `0.80`, `0.72`) regardless of
+ * `glassEnabled`. Under [SurfaceTreatment.AQUA_PORCELAIN], calibrates body and sender text against
+ * the grounded Aqua gel base, specular peak, and translucent composite envelope across toast alphas
+ * (`0.88`, `0.80`, `0.72`) regardless of `glassEnabled`. Other non-frosted packs and frosted
+ * `glassEnabled = false` preserve theme defaults unchanged.
  */
 internal fun resolveNearbyChatToastColors(
     colorScheme: ColorScheme,
@@ -688,7 +847,7 @@ internal fun resolveNearbyChatToastColors(
         )
     }
     if (look.surfaceTreatment == SurfaceTreatment.GLOSS) {
-        val envelope = resolveWorldChatBarGlossEnvelope(
+        val envelope = resolveNearbyChatToastGlossEnvelope(
             colorScheme = colorScheme,
             look = look,
             extra = extra,

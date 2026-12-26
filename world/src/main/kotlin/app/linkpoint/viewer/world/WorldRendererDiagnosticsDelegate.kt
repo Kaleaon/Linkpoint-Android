@@ -98,7 +98,7 @@ internal class WorldRendererDiagnosticsDelegate(
                 hasSceneLayer = arCoreSceneLayer != null,
                 deactivateActiveSession = ::teardownArCorePassthroughResources,
                 destroySceneLayer = {
-                    arCoreSceneLayer?.destroy()
+                    val _ = arCoreSceneLayer?.destroy()
                     arCoreSceneLayer = null
                 },
             )
@@ -232,12 +232,7 @@ internal class WorldRendererDiagnosticsDelegate(
 
     private fun refreshGpuMemoryStatsAfterTrim() {
         with(host) {
-            val textureBytes =
-                gpuTextures.textureBytesUsed +
-                    gpuTextures.mediaTextureBytesUsed +
-                    splitSpecularGpuBytes() +
-                    splitTransmissionThicknessGpuBytes() +
-                    terrain.estimatedGpuTextureBytes
+            val textureBytes = totalTrackedGpuTextureBytes()
             val geometryBytes = totalTrackedGeometryBytes()
             val shadowBufferBytes = estimateShadowAndPassBufferBytes()
             frameTelemetry.recordGpuMemory(
@@ -411,8 +406,8 @@ internal class WorldRendererDiagnosticsDelegate(
             }
             if (splitTransmissionThicknessGpuCacheLazy.isInitialized()) {
                 splitTransmissionThicknessGpuCache.resize(
-                    newMaxEntries = budget.gpuSplitSpecularCacheEntries,
-                    newMaxBytes = budget.gpuSplitSpecularCacheBytes,
+                    newMaxEntries = budget.gpuSplitTransmissionThicknessCacheEntries,
+                    newMaxBytes = budget.gpuSplitTransmissionThicknessCacheBytes,
                 )
             }
             val tierPolicy = RenderTierPolicy.forTier(deviceTier)

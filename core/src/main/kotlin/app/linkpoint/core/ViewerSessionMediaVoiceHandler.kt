@@ -464,19 +464,35 @@ internal class ViewerSessionMediaVoiceHandler(
         with(session) {
             if (from == Messages.NULL_UUID || from == agentIdBacking) return
             if (!typing) {
-                localTypingPeerTracker.noteStop(from)
-                _localTypingPeers.update { current -> if (from in current) current - from else current }
+                synchronized(localTypingLock) {
+                    localTypingPeerTracker.noteStop(from)
+                    _localTypingPeers.update { current -> if (from in current) current - from else current }
+                }
                 return
             }
             val resolvedName = fromName.trim().ifEmpty { names[from]?.trim().orEmpty() }
-            val deadline = localTypingPeerTracker.noteStart(from, clock())
-            _localTypingPeers.update { it + (from to resolvedName) }
+            val deadline = synchronized(localTypingLock) {
+                val nextDeadline = localTypingPeerTracker.noteStart(from, clock())
+                _localTypingPeers.update { it + (from to resolvedName) }
+                nextDeadline
+            }
             scope.launch {
                 delay((deadline - clock()).coerceAtLeast(1L))
-                val expired = localTypingPeerTracker.expireDue(clock())
-                if (expired.isNotEmpty()) {
-                    _localTypingPeers.update { it - expired }
+                synchronized(localTypingLock) {
+                    val expired = localTypingPeerTracker.expireDue(clock())
+                    if (expired.isNotEmpty()) {
+                        _localTypingPeers.update { it - expired }
+                    }
                 }
+            }
+        }
+    }
+
+    fun clearLocalTypingPeers() {
+        with(session) {
+            synchronized(localTypingLock) {
+                localTypingPeerTracker.clear()
+                _localTypingPeers.value = emptyMap()
             }
         }
     }
@@ -485,8 +501,7 @@ internal class ViewerSessionMediaVoiceHandler(
         with(session) {
             typingPeerTracker.clear()
             _typingPeers.value = emptySet()
-            localTypingPeerTracker.clear()
-            _localTypingPeers.value = emptyMap()
+            clearLocalTypingPeers()
         }
     }
 
@@ -565,6 +580,7 @@ internal class ViewerSessionMediaVoiceHandler(
             }
             _selfAnimationSources.value = emptyList()
             _selfActiveAnimations.value = emptySet()
+            localOneShotAnimationCoordinator.reset()
             advanceSimulatorAnimationEpoch()
         }
     }
@@ -1872,6 +1888,13 @@ internal class ViewerSessionMediaVoiceHandler(
                 scriptsTimeMs = stats[SimStatId.SCRIPTS_TIME] ?: prev.scriptsTimeMs,
                 agentTimeMs = stats[SimStatId.AGENT_TIME] ?: prev.agentTimeMs,
                 imageTimeMs = stats[SimStatId.IMAGE_TIME] ?: prev.imageTimeMs,
+                simObjects = stats[SimStatId.SIM_OBJECTS]?.toInt() ?: prev.simObjects,
+                activeObjects = stats[SimStatId.SIM_ACTIVE_OBJECTS]?.toInt() ?: prev.activeObjects,
+                spareTimeMs = stats[SimStatId.SIM_SPARE_MS] ?: prev.spareTimeMs,
+                sleepTimeMs = stats[SimStatId.SIM_SLEEP_MS] ?: prev.sleepTimeMs,
+                scriptIps = stats[SimStatId.SIM_SCRIPT_IPS] ?: prev.scriptIps,
+                inPps = stats[SimStatId.SIM_IN_PPS] ?: prev.inPps,
+                outPps = stats[SimStatId.SIM_OUT_PPS] ?: prev.outPps,
             )
             return true
         }

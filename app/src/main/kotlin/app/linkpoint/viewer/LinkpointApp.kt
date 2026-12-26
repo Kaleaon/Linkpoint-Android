@@ -2,7 +2,6 @@ package app.linkpoint.viewer
 
 import android.annotation.SuppressLint
 import android.app.Application
-import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.res.Configuration
 import android.os.Build
@@ -47,23 +46,6 @@ typealias MemoryTrimTier = app.linkpoint.core.MemoryTrimTier
  * On [DeviceTier.CONSTRAINED] devices, `TRIM_MEMORY_UI_HIDDEN` escalates to [MemoryTrimTier.AGGRESSIVE]
  * while preserving [MemoryTrimTier.NORMAL] on [DeviceTier.STANDARD] and [DeviceTier.HIGH_END] tiers.
  */
-internal fun mapTrimMemoryLevel(
-    level: Int,
-    deviceTier: DeviceTier = DeviceTier.STANDARD,
-): MemoryTrimTier? = when {
-    level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND || level == 15 -> MemoryTrimTier.AGGRESSIVE
-
-    level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN -> {
-        if (deviceTier == DeviceTier.CONSTRAINED) MemoryTrimTier.AGGRESSIVE else MemoryTrimTier.NORMAL
-    }
-
-    level == 10 -> MemoryTrimTier.NORMAL
-
-    level == 5 -> MemoryTrimTier.MODERATE
-
-    else -> null
-}
-
 open class LinkpointApp : Application() {
     lateinit var bugReporter: AutoBugReporter
         private set
@@ -127,6 +109,7 @@ open class LinkpointApp : Application() {
         app.linkpoint.viewer.world.AppWorldHostBridge.installIfNeeded()
         app.linkpoint.viewer.data.AppViewerDataHostBridge.installIfNeeded()
         app.linkpoint.viewer.mediaaudio.AppMediaAudioHostBridge.install()
+        app.linkpoint.viewer.host.AppViewerHostBridge.installIfNeeded()
         CoreTrace.bridge = object : TraceBridge {
             override fun isEnabled(): Boolean = Trace.isEnabled()
 
@@ -230,7 +213,6 @@ open class LinkpointApp : Application() {
      */
     protected open fun initNativeGraphics() {
         val filamentError = NativeGraphicsLoader.initializeFilament(
-            initFilament = { com.google.android.filament.Filament.init() },
             onFilamentFailure = { error ->
                 val _ = bugReporter.captureException(
                     throwable = error,

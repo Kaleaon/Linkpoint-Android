@@ -422,7 +422,13 @@
     <string name="hud_layout_cluster_action_cluster_label">مجموعة الإجراءات</string>
     <string name="hud_layout_cluster_chat_bar">شريط الدردشة</string>
     <string name="hud_layout_cluster_chat_bar_label">شريط الدردشة</string>
+    <string name="hud_layout_cluster_desktop_camera_hud">واجهة كاميرا سطح المكتب</string>
+    <string name="hud_layout_cluster_desktop_camera_hud_label">واجهة كاميرا سطح المكتب</string>
     <string name="hud_layout_cluster_hidden_placeholder">%1$s (مخفي)</string>
+    <string name="hud_layout_cluster_hop_itinerary">مسار التنقل</string>
+    <string name="hud_layout_cluster_hop_itinerary_label">مسار التنقل</string>
+    <string name="hud_layout_cluster_macro_strip">شريط الماكرو</string>
+    <string name="hud_layout_cluster_macro_strip_label">شريط الماكرو</string>
     <string name="hud_layout_cluster_minimap">الخريطة المصغّرة</string>
     <string name="hud_layout_cluster_minimap_label">الخريطة المصغّرة</string>
     <string name="hud_layout_cluster_movement_pad">لوحة الحركة</string>
@@ -430,8 +436,11 @@
     <string name="hud_layout_cluster_perf_lag">الأداء والتأخير</string>
     <string name="hud_layout_cluster_perf_overlay_label">تراكب الأداء</string>
     <string name="hud_layout_cluster_scales_label">مقاييس مجموعات HUD ثنائية الأبعاد</string>
+    <string name="hud_layout_cluster_sound_radar_label">رادار الصوت</string>
     <string name="hud_layout_cluster_top_essentials">الأساسيات العلوية</string>
     <string name="hud_layout_cluster_top_essentials_label">الأساسيات العلوية</string>
+    <string name="hud_layout_cluster_voice_captions">ترجمة الصوت</string>
+    <string name="hud_layout_cluster_voice_captions_label">ترجمة الصوت</string>
     <string name="hud_layout_edit_2d_banner_announce">جارٍ تعديل تخطيط HUD ثنائي الأبعاد. اسحب أي مقبض مجموعة للمحاذاة مع شبكة المنطقة الآمنة، أو استخدم إجراءات إمكانية الوصول للتحريك التدريجي.</string>
     <string name="hud_layout_edit_2d_banner_hint">اسحب أي مقبض للمحاذاة مع الشبكة</string>
     <string name="hud_layout_edit_2d_banner_title">تعديل تخطيط HUD ثنائي الأبعاد</string>
@@ -464,7 +473,7 @@
     <string name="hud_layout_padding_top_label">الهامش العلوي</string>
     <string name="hud_layout_panel_subtitle">المقياس %1$d%% · الهامش أفقي %2$d%% · علوي %3$d%% · سفلي %4$d%%</string>
     <string name="hud_layout_panel_summary">غيّر حجم واجهات HUD المرتداة بشكل عام واضبط هوامش حواف العرض حتى تبقى التراكبات بعيدة عن النتوءات والحواف المنحنية وأزرار التحكم السفلية.</string>
-    <string name="hud_layout_preview_cd">معاينة تخطيط تراكب HUD (%1$s، %2$d/6 مرئية) بمقياس %3$d%% وهامش أفقي %4$d%% وعلوي %5$d%% وسفلي %6$d%%</string>
+    <string name="hud_layout_preview_cd">معاينة تخطيط تراكب HUD (%1$s، %2$d/%7$d مرئية) بمقياس %3$d%% وهامش أفقي %4$d%% وعلوي %5$d%% وسفلي %6$d%%</string>
     <string name="hud_layout_reset_button">إعادة تعيين كل المقاييس والهوامش والمواضع</string>
     <string name="hud_layout_reset_undo">تمت إعادة تعيين جميع مقاييس HUD والهوامش والمواضع العمودية والأفقية إلى الافتراضيات</string>
     <string name="hud_layout_section_title">تراكبات HUD والهوامش</string>
@@ -472,8 +481,14 @@
     <string name="hud_visibility_action_cluster_title">مجموعة الإجراءات</string>
     <string name="hud_visibility_bottom_chat_bar_summary">محرر الدردشة المحلية والسجل السريع</string>
     <string name="hud_visibility_bottom_chat_bar_title">شريط الدردشة السفلي</string>
+    <string name="hud_visibility_desktop_camera_hud_summary">لوحة كاميرا عائمة للدوران والنظر على نمط سطح المكتب</string>
+    <string name="hud_visibility_desktop_camera_hud_title">واجهة كاميرا سطح المكتب</string>
+    <string name="hud_visibility_hop_itinerary_summary">شريط تقدّم نشط لجولة المناطق متعددة المحطات</string>
+    <string name="hud_visibility_hop_itinerary_title">شريط مسار التنقل</string>
     <string name="hud_visibility_inline_cam_gfx_summary">شريط سريع لإعدادات الكاميرا المسبقة وقراءات الرسوميات</string>
     <string name="hud_visibility_inline_cam_gfx_title">شريط الكاميرا والرسوميات المدمج</string>
+    <string name="hud_visibility_macro_strip_summary">اختصارات ماكرو مثبتة بنقرة واحدة لوحدات HUD المرتداة</string>
+    <string name="hud_visibility_macro_strip_title">شريط ماكرو HUD</string>
     <string name="hud_visibility_minimap_summary">تراكب الخريطة المصغرة ثلاثية الأبعاد للمنطقة</string>
     <string name="hud_visibility_minimap_title">الخريطة المصغرة</string>
     <string name="hud_visibility_movement_pad_summary">عصا التحكم أو أزرار الاتجاه على الشاشة</string>
@@ -482,8 +497,12 @@
     <string name="hud_visibility_performance_title">تراكبات الأداء</string>
     <string name="hud_visibility_section_title">رؤية HUD ثنائي الأبعاد</string>
     <string name="hud_visibility_show_all_button">إظهار HUD الأساسي</string>
+    <string name="hud_visibility_sound_radar_summary">حلقة رادار صوتي اتجاهي بملء الشاشة وتعليقات على الحواف</string>
+    <string name="hud_visibility_sound_radar_title">تراكب رادار الصوت</string>
     <string name="hud_visibility_top_bar_summary">أزرار الصوت والمحادثة الصوتية والتفضيلات السريعة والأدوات</string>
     <string name="hud_visibility_top_bar_title">شريط الأساسيات العلوي</string>
+    <string name="hud_visibility_voice_captions_summary">ترجمة نصية مباشرة للكلام على الشاشة أثناء الجلسات الصوتية</string>
+    <string name="hud_visibility_voice_captions_title">الترجمة الصوتية المباشرة</string>
     <string name="land_watchdog_action_calendar">التقويم</string>
     <string name="land_watchdog_action_delete">حذف</string>
     <string name="land_watchdog_action_edit">تعديل</string>
@@ -575,7 +594,7 @@
     <string name="performance_deck_feedback_parcel_pushed">تم دفع البث إلى القطعة: %1$s</string>
     <string name="performance_deck_feedback_supporter_thanked">تم شكر %1$s</string>
     <string name="performance_deck_feedback_track_announced">تم الإعلان عن المقطع في الدردشة.</string>
-    <string name="performance_deck_linden_amount">L$ %1$s</string>
+    <string name="performance_deck_linden_amount">المبلغ: &#x2066;L$ %1$s&#x2069;</string>
     <string name="performance_deck_location_hidden">الموقع مخفي</string>
     <string name="performance_deck_no_station">لا توجد محطة نشطة</string>
     <string name="performance_deck_notif_summary_desc">عرض حالة الجلسة المباشرة في إشعار المقدمة</string>
@@ -591,7 +610,7 @@
     <string name="performance_deck_status_idle">استعداد</string>
     <string name="performance_deck_status_live">مباشر</string>
     <string name="performance_deck_stream_switcher_title">مبدّل بث المكان</string>
-    <string name="performance_deck_supporter_meta">L$ %1$s · %2$s</string>
+    <string name="performance_deck_supporter_meta">المبلغ: &#x2066;L$ %1$s&#x2069; · %2$s</string>
     <string name="performance_deck_thank_action">شكر</string>
     <string name="performance_deck_thank_template_label">قالب الشكر ({supporter}، {amount})</string>
     <string name="performance_deck_thanked_action">تم الشكر</string>
@@ -599,8 +618,8 @@
     <string name="performance_deck_time_minutes_ago">منذ %1$d د</string>
     <plurals name="performance_deck_tip_count">
         <item quantity="zero">%1$d إكرامية</item>
-        <item quantity="one">إكرامية واحدة</item>
-        <item quantity="two">إكراميتان</item>
+        <item quantity="one">%1$d إكرامية</item>
+        <item quantity="two">%1$d إكراميتان</item>
         <item quantity="few">%1$d إكراميات</item>
         <item quantity="many">%1$d إكرامية</item>
         <item quantity="other">%1$d إكرامية</item>
@@ -735,13 +754,18 @@
     <string name="roleplay_dice_roll_action">رمي</string>
     <string name="roleplay_dice_tray_toggle_cd">تبديل درج النرد المخصص</string>
     <string name="roleplay_export_ic_log_cd">تصدير سجل دردشة IC</string>
-    <string name="roleplay_ooc_placeholder">رسالة خارج الشخصية...</string>
+    <string name="roleplay_ooc_placeholder">رسالة خارج الشخصية…</string>
     <string name="roleplay_persona_active_badge">نشط</string>
+    <string name="roleplay_persona_ao_picker_title">اختر مجموعة AO</string>
     <string name="roleplay_persona_ao_section">مجموعة AO</string>
     <string name="roleplay_persona_cancel_action">إلغاء</string>
     <string name="roleplay_persona_chip_ao">مجموعة AO: %1$s</string>
     <string name="roleplay_persona_chip_outfit">الزي: %1$s</string>
     <string name="roleplay_persona_chip_titler_range">/%1$d · %2$s</string>
+    <string name="roleplay_persona_clear_selection_cd">مسح تحديد %1$s</string>
+    <string name="roleplay_persona_confirm_delete_active_message">حذف الشخصية النشطة \"%1$s\" نهائياً؟ سيتم مسح شخصيتك النشطة.</string>
+    <string name="roleplay_persona_confirm_delete_message">حذف الشخصية \"%1$s\" نهائياً؟</string>
+    <string name="roleplay_persona_confirm_delete_title">حذف الشخصية؟</string>
     <string name="roleplay_persona_delete_cd">حذف الشخصية %1$s</string>
     <string name="roleplay_persona_edit_cd">تعديل الشخصية %1$s</string>
     <string name="roleplay_persona_empty_summary">أنشئ شخصية لتبديل الزي ومجموعة AO وأمر اللقب ونطاق الدردشة بنقرة واحدة.</string>
@@ -753,7 +777,10 @@
     <string name="roleplay_persona_new_action">جديد</string>
     <string name="roleplay_persona_none_option">بلا</string>
     <string name="roleplay_persona_ooc_style_section">نمط أقواس OOC</string>
+    <string name="roleplay_persona_outfit_picker_title">اختر مجلد الزي</string>
     <string name="roleplay_persona_outfit_section">مجلد الزي</string>
+    <string name="roleplay_persona_picker_empty_search">لم يتم العثور على عناصر مطابقة.</string>
+    <string name="roleplay_persona_picker_search_hint">ابحث بالاسم…</string>
     <string name="roleplay_persona_pill_cd">الشخصية النشطة: %1$s. فتح استوديو الشخصيات</string>
     <string name="roleplay_persona_range_section">نطاق الدردشة الافتراضي</string>
     <string name="roleplay_persona_save_action">حفظ الشخصية</string>
@@ -762,7 +789,7 @@
     <string name="roleplay_persona_switch_done">تم التبديل إلى الشخصية %1$s</string>
     <string name="roleplay_persona_switch_partial">تم التبديل إلى %1$s مع تحذيرات: %2$s</string>
     <string name="roleplay_persona_titler_channel_label">قناة اللقب</string>
-    <string name="roleplay_persona_titler_command_hint">مثال: title Captain Lyra</string>
+    <string name="roleplay_persona_titler_command_hint">مثال: title الكابتن ليرا</string>
     <string name="roleplay_persona_titler_command_label">أمر اللقب</string>
     <string name="roleplay_strip_toggle_cd">تبديل أدوات تقمص الأدوار</string>
     <string name="sketchpad_brush_size_label">حجم الفرشاة</string>
@@ -918,6 +945,9 @@
     <string name="unpack_banner_working_label">جارٍ تفريغ الصندوق…</string>
     <string name="unpack_banner_working_title">جارٍ تفريغ %1$s</string>
     <string name="unpack_box_did_not_rez">لم يظهر الصندوق هنا. تأكد من أن هذه القطعة تسمح بالبناء أو الإظهار، أو انتقل إلى منطقة تجارب.</string>
+    <string name="unpack_copied_and_moved_into_folder">تم نسخ %1$s ونقل %2$s إلى \"%3$s\".</string>
+    <string name="unpack_copied_and_moved_returned">تم نسخ %1$s ونقل %2$s إلى \"%3$s\" وإعادة الصندوق إلى المخزون.</string>
+    <string name="unpack_copied_and_moved_wearing">تم نسخ %1$s ونقل %2$s إلى \"%3$s\" وجارٍ ارتداء %4$s.</string>
     <plurals name="unpack_copied_and_returned">
         <item quantity="zero">تم نسخ %1$d عنصر إلى \"%2$s\" وإعادة الصندوق إلى المخزون.</item>
         <item quantity="one">تم نسخ عنصر واحد (%1$d) إلى \"%2$s\" وإعادة الصندوق إلى المخزون.</item>
@@ -964,6 +994,8 @@
         <item quantity="other">تم التسليم من %1$s (%2$d عنصر).</item>
     </plurals>
     <string name="unpack_failed_returned">%1$s تمت إعادة الصندوق إلى المخزون.</string>
+    <string name="unpack_fallback_item">عنصر مُفرَّغ</string>
+    <string name="unpack_fallback_object">كائن مُفرَّغ</string>
     <plurals name="unpack_item_count">
         <item quantity="zero">%1$d عنصر</item>
         <item quantity="one">عنصر واحد (%1$d)</item>
@@ -971,6 +1003,23 @@
         <item quantity="few">%1$d عناصر</item>
         <item quantity="many">%1$d عنصرًا</item>
         <item quantity="other">%1$d عنصر</item>
+    </plurals>
+    <plurals name="unpack_moved_and_returned">
+        <item quantity="zero">تم نقل %1$d عنصر إلى \"%2$s\" وإعادة الصندوق إلى المخزون.</item>
+        <item quantity="one">تم نقل عنصر واحد (%1$d) إلى \"%2$s\" وإعادة الصندوق إلى المخزون.</item>
+        <item quantity="two">تم نقل عنصرين (%1$d) إلى \"%2$s\" وإعادة الصندوق إلى المخزون.</item>
+        <item quantity="few">تم نقل %1$d عناصر إلى \"%2$s\" وإعادة الصندوق إلى المخزون.</item>
+        <item quantity="many">تم نقل %1$d عنصرًا إلى \"%2$s\" وإعادة الصندوق إلى المخزون.</item>
+        <item quantity="other">تم نقل %1$d عنصر إلى \"%2$s\" وإعادة الصندوق إلى المخزون.</item>
+    </plurals>
+    <string name="unpack_moved_and_wearing">تم نقل %1$s إلى \"%2$s\" وجارٍ ارتداء %3$s.</string>
+    <plurals name="unpack_moved_into_folder">
+        <item quantity="zero">تم نقل %1$d عنصر إلى \"%2$s\".</item>
+        <item quantity="one">تم نقل عنصر واحد (%1$d) إلى \"%2$s\".</item>
+        <item quantity="two">تم نقل عنصرين (%1$d) إلى \"%2$s\".</item>
+        <item quantity="few">تم نقل %1$d عناصر إلى \"%2$s\".</item>
+        <item quantity="many">تم نقل %1$d عنصرًا إلى \"%2$s\".</item>
+        <item quantity="other">تم نقل %1$d عنصر إلى \"%2$s\".</item>
     </plurals>
     <string name="unpack_no_copyable">لم يتم العثور على عناصر قابلة للنسخ داخل \"%1$s\" (قد يستخدم نصًا للتفريغ باللمس — جرّب لمسه في العالم).</string>
     <string name="unpack_no_copyable_returned">لم يتم العثور على عناصر قابلة للنسخ داخل \"%1$s\" (قد يستخدم نصًا للتفريغ باللمس — جرّب ارتداءه أو لمسه في العالم). تمت إعادة الصندوق إلى المخزون.</string>
@@ -996,6 +1045,15 @@
     <string name="unpack_reading_named_box_contents">جارٍ قراءة محتويات \"%1$s\"…</string>
     <string name="unpack_returning_box">جارٍ إعادة الصندوق إلى المخزون…</string>
     <string name="unpack_rezzing_box">جارٍ إظهار الصندوق أمام الأفاتار…</string>
+    <plurals name="unpack_skipped_item_count">
+        <item quantity="zero">تم تخطي %1$d عنصر</item>
+        <item quantity="one">تم تخطي عنصر واحد (%1$d)</item>
+        <item quantity="two">تم تخطي عنصرين (%1$d)</item>
+        <item quantity="few">تم تخطي %1$d عناصر</item>
+        <item quantity="many">تم تخطي %1$d عنصرًا</item>
+        <item quantity="other">تم تخطي %1$d عنصر</item>
+    </plurals>
+    <string name="unpack_summary_with_skipped">%1$s (%2$s.)</string>
     <string name="unpack_timeout_reading">انتهت مهلة قراءة محتويات \"%1$s\".</string>
     <string name="unpack_timeout_reading_returned">انتهت مهلة قراءة محتويات \"%1$s\". تمت إعادة الصندوق إلى المخزون.</string>
     <plurals name="unpack_unconfirmed_timeout">
@@ -1115,12 +1173,14 @@
     <string name="world_action_drop_desc">إسقاط على الأرض في العالم</string>
     <string name="world_action_error_request_failed">فشل الطلب</string>
     <string name="world_action_inspect_attachments">فحص المرفقات</string>
+    <string name="world_action_inspect_picked_attachment">فحص المرفق</string>
     <string name="world_action_object_blocked">تم حظر الكائن</string>
     <string name="world_action_object_unblocked">تم إلغاء حظر الكائن</string>
     <string name="world_action_owner_fallback">المالك</string>
     <string name="world_action_render_override_always_render">عرض دائمًا</string>
     <string name="world_action_render_override_auto">تلقائي</string>
     <string name="world_action_render_override_jellydoll">JellyDoll</string>
+    <string name="world_action_resident_actions">إجراءات المقيم</string>
     <string name="world_action_resident_blocked">تم حظر المقيم</string>
     <string name="world_action_resident_unblocked">تم إلغاء حظر المقيم</string>
     <string name="world_action_scan_sign">مسح اللافتة</string>
@@ -1718,6 +1778,24 @@
     <string name="world_build_axis_increase_cd">زيادة %1$s بمقدار %2$s</string>
     <string name="world_build_axis_step_group_cd">حجم الخطوة</string>
     <string name="world_build_copy_to_inventory_cd">نسخ العنصر إلى المخزون</string>
+    <string name="world_build_default_perms_category_gestures">الإيماءات</string>
+    <string name="world_build_default_perms_category_notecards">البطاقات النصية</string>
+    <string name="world_build_default_perms_category_objects">الكائنات</string>
+    <string name="world_build_default_perms_category_scripts">النصوص البرمجية</string>
+    <string name="world_build_default_perms_category_uploads">عمليات الرفع</string>
+    <string name="world_build_default_perms_category_wearables">الملابس</string>
+    <string name="world_build_default_perms_chip">الأذونات الافتراضية</string>
+    <string name="world_build_default_perms_copy">نسخ</string>
+    <string name="world_build_default_perms_everyone_copy">السماح للجميع بالنسخ</string>
+    <string name="world_build_default_perms_modify">تعديل</string>
+    <string name="world_build_default_perms_next_owner_rule">يجب أن يحتفظ المالك التالي على الأقل بإذن النسخ أو النقل.</string>
+    <string name="world_build_default_perms_reset">إعادة تعيين</string>
+    <string name="world_build_default_perms_saved_status">تم حفظ أذونات الإنشاء الافتراضية</string>
+    <string name="world_build_default_perms_section_next_owner">المالك التالي</string>
+    <string name="world_build_default_perms_section_sharing">المشاركة</string>
+    <string name="world_build_default_perms_share_group">المشاركة مع المجموعة</string>
+    <string name="world_build_default_perms_title">أذونات الإنشاء الافتراضية</string>
+    <string name="world_build_default_perms_transfer">نقل</string>
     <string name="world_build_edit_kind_features">الميزات</string>
     <string name="world_build_edit_kind_legacy_material">المادة</string>
     <string name="world_build_edit_kind_object_flags">علامات الكائن</string>
@@ -1766,6 +1844,30 @@
         <item quantity="many">%1$d كائنًا تحتوي على نص عائم لا يمكن مزامنته عبر البروتوكول وسيتم تجاهله.</item>
         <item quantity="other">%1$d كائن تحتوي على نص عائم لا يمكن مزامنته عبر البروتوكول وسيتم تجاهله.</item>
     </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_missing_legacy_mat_cap">
+        <item quantity="zero">لا توجد كائنات (%1$d) تستخدم مواد تقليدية غير مدعومة عبر RenderMaterials في هذه المنطقة.</item>
+        <item quantity="one">كائن واحد (%1$d) يستخدم مواد تقليدية، لكن هذه المنطقة لا تدعم RenderMaterials؛ سيتم تجاهل المواد التقليدية.</item>
+        <item quantity="two">كائنان (%1$d) يستخدمان مواد تقليدية، لكن هذه المنطقة لا تدعم RenderMaterials؛ سيتم تجاهل المواد التقليدية.</item>
+        <item quantity="few">%1$d كائنات تستخدم مواد تقليدية، لكن هذه المنطقة لا تدعم RenderMaterials؛ سيتم تجاهل المواد التقليدية.</item>
+        <item quantity="many">%1$d كائنًا تستخدم مواد تقليدية، لكن هذه المنطقة لا تدعم RenderMaterials؛ سيتم تجاهل المواد التقليدية.</item>
+        <item quantity="other">%1$d كائن تستخدم مواد تقليدية، لكن هذه المنطقة لا تدعم RenderMaterials؛ سيتم تجاهل المواد التقليدية.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_missing_media_cap">
+        <item quantity="zero">لا توجد كائنات (%1$d) تستخدم وسائط غير مدعومة عبر ObjectMedia في هذه المنطقة.</item>
+        <item quantity="one">كائن واحد (%1$d) يستخدم وسائط الكائن، لكن هذه المنطقة لا تدعم ObjectMedia؛ سيتم تجاهل الوسائط.</item>
+        <item quantity="two">كائنان (%1$d) يستخدمان وسائط الكائن، لكن هذه المنطقة لا تدعم ObjectMedia؛ سيتم تجاهل الوسائط.</item>
+        <item quantity="few">%1$d كائنات تستخدم وسائط الكائن، لكن هذه المنطقة لا تدعم ObjectMedia؛ سيتم تجاهل الوسائط.</item>
+        <item quantity="many">%1$d كائنًا تستخدم وسائط الكائن، لكن هذه المنطقة لا تدعم ObjectMedia؛ سيتم تجاهل الوسائط.</item>
+        <item quantity="other">%1$d كائن تستخدم وسائط الكائن، لكن هذه المنطقة لا تدعم ObjectMedia؛ سيتم تجاهل الوسائط.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_missing_pbr_cap">
+        <item quantity="zero">لا توجد كائنات (%1$d) تستخدم مواد PBR غير مدعومة عبر ModifyMaterialParams في هذه المنطقة.</item>
+        <item quantity="one">كائن واحد (%1$d) يستخدم مواد أو تعديلات PBR، لكن هذه المنطقة لا تدعم ModifyMaterialParams؛ سيتم تجاهل مواد PBR.</item>
+        <item quantity="two">كائنان (%1$d) يستخدمان مواد أو تعديلات PBR، لكن هذه المنطقة لا تدعم ModifyMaterialParams؛ سيتم تجاهل مواد PBR.</item>
+        <item quantity="few">%1$d كائنات تستخدم مواد أو تعديلات PBR، لكن هذه المنطقة لا تدعم ModifyMaterialParams؛ سيتم تجاهل مواد PBR.</item>
+        <item quantity="many">%1$d كائنًا تستخدم مواد أو تعديلات PBR، لكن هذه المنطقة لا تدعم ModifyMaterialParams؛ سيتم تجاهل مواد PBR.</item>
+        <item quantity="other">%1$d كائن تستخدم مواد أو تعديلات PBR، لكن هذه المنطقة لا تدعم ModifyMaterialParams؛ سيتم تجاهل مواد PBR.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_compat_particles">
         <item quantity="zero">لا توجد كائنات (%1$d) تحتوي على نظام جسيمات لا يمكن مزامنته عبر البروتوكول.</item>
         <item quantity="one">كائن واحد (%1$d) يحتوي على نظام جسيمات لا يمكن مزامنته عبر البروتوكول وسيتم تجاهله.</item>
@@ -1781,6 +1883,14 @@
         <item quantity="few">%1$d كائنات تستخدم هندسة منحوتة لا يمكن مزامنتها عبر البروتوكول وسيتم تجاهلها.</item>
         <item quantity="many">%1$d كائنًا تستخدم هندسة منحوتة لا يمكن مزامنتها عبر البروتوكول وسيتم تجاهلها.</item>
         <item quantity="other">%1$d كائن تستخدم هندسة منحوتة لا يمكن مزامنتها عبر البروتوكول وسيتم تجاهلها.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_staged_contents">
+        <item quantity="zero">لا توجد كائنات (%1$d) تحتوي على محتويات محضّرة غير قابلة للرفع المباشر.</item>
+        <item quantity="one">كائن واحد (%1$d) يحتوي على محتويات محضّرة (نصوص برمجية أو بطاقات ملاحظات) لا يمكن رفعها مباشرة أثناء المزامنة وسيتم تجاهلها.</item>
+        <item quantity="two">كائنان (%1$d) يحتويان على محتويات محضّرة (نصوص برمجية أو بطاقات ملاحظات) لا يمكن رفعها مباشرة أثناء المزامنة وسيتم تجاهلها.</item>
+        <item quantity="few">%1$d كائنات تحتوي على محتويات محضّرة (نصوص برمجية أو بطاقات ملاحظات) لا يمكن رفعها مباشرة أثناء المزامنة وسيتم تجاهلها.</item>
+        <item quantity="many">%1$d كائنًا تحتوي على محتويات محضّرة (نصوص برمجية أو بطاقات ملاحظات) لا يمكن رفعها مباشرة أثناء المزامنة وسيتم تجاهلها.</item>
+        <item quantity="other">%1$d كائن تحتوي على محتويات محضّرة (نصوص برمجية أو بطاقات ملاحظات) لا يمكن رفعها مباشرة أثناء المزامنة وسيتم تجاهلها.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_texture_anim">
         <item quantity="zero">لا توجد كائنات (%1$d) تحتوي على حركة خامات لا يمكن مزامنتها عبر البروتوكول.</item>
@@ -1904,6 +2014,7 @@
         <item quantity="many">%1$d نسيجًا محليًا مشار إليها</item>
         <item quantity="other">%1$d نسيج محلي مشار إليه</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_memory_trimmed_notice">تم مسح خطة الاستوديو المحمّلة لتحرير الذاكرة. اختر ملف .pfs مرة أخرى للمتابعة.</string>
     <string name="world_build_rez_studio_plan_parcel_label">القطعة: %1$s</string>
     <string name="world_build_rez_studio_plan_parse_empty_file">ملف خطة الاستوديو فارغ.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_archive">أرشيف مشروع الاستوديو ‎.pfs غير صالح أو غير قابل للقراءة.</string>
@@ -1985,8 +2096,10 @@
     <string name="world_build_section_target_face">الوجه المستهدف</string>
     <string name="world_build_studio_add_item">البند</string>
     <string name="world_build_studio_add_item_empty">لا يوجد تطابق مع أصناف المخزون المحملة، فتح الملفات في المخزون لتحميل المواد.</string>
+    <string name="world_build_studio_add_item_empty_transferable">لا توجد عناصر مخزون محملة وقابلة للتحويل مطابقة. افتح المجلدات في المخزون لتحميل العناصر.</string>
     <string name="world_build_studio_add_item_search">أصناف المخزون المحملة</string>
     <string name="world_build_studio_add_item_title">يضاف بند الجرد إلى الاعتراض</string>
+    <string name="world_build_studio_add_item_transferable_only_hint">يمكن إضافة العناصر القابلة للتحويل فقط إلى الكائنات التي لا تملكها.</string>
     <plurals name="world_build_studio_align_planar_applied_status">
         <item quantity="zero">تمت محاذاة الأوجه المستوية على %1$d كائن</item>
         <item quantity="one">تمت محاذاة الأوجه المستوية على كائن واحد (%1$d)</item>
@@ -2075,6 +2188,7 @@
     <string name="world_build_studio_copy_rotation_cd">نسخ الدوران</string>
     <string name="world_build_studio_copy_size_cd">نسخ الحجم</string>
     <string name="world_build_studio_copy_to_inventory_failed">تعذر نسخ %1$s إلى المخزون.</string>
+    <string name="world_build_studio_copying_and_moving_items">جارٍ نسخ %1$s ونقل %2$s إلى المخزون…</string>
     <plurals name="world_build_studio_copying_items">
         <item quantity="zero">جارٍ نسخ %1$d عنصر إلى المخزون…</item>
         <item quantity="one">جارٍ نسخ عنصر واحد (%1$d) إلى المخزون…</item>
@@ -2083,6 +2197,7 @@
         <item quantity="many">جارٍ نسخ %1$d عنصرًا إلى المخزون…</item>
         <item quantity="other">جارٍ نسخ %1$d عنصر إلى المخزون…</item>
     </plurals>
+    <string name="world_build_studio_copying_moving_wearing_items">جارٍ نسخ %1$s ونقل %2$s والارتداء…</string>
     <plurals name="world_build_studio_copying_wearing_items">
         <item quantity="zero">جارٍ نسخ وارتداء %1$d عنصر…</item>
         <item quantity="one">جارٍ نسخ وارتداء عنصر واحد (%1$d)…</item>
@@ -2138,6 +2253,16 @@
     <string name="world_build_studio_features_physics_density">الكثافة (كغ/م³)</string>
     <string name="world_build_studio_features_physics_friction">الاحتكاك</string>
     <string name="world_build_studio_features_physics_gravity">مضاعف الجاذبية</string>
+    <string name="world_build_studio_features_physics_material">المادة الفيزيائية</string>
+    <string name="world_build_studio_features_physics_material_current">المادة الحالية: %1$s</string>
+    <string name="world_build_studio_features_physics_material_flesh">لحم</string>
+    <string name="world_build_studio_features_physics_material_glass">زجاج</string>
+    <string name="world_build_studio_features_physics_material_metal">معدن</string>
+    <string name="world_build_studio_features_physics_material_plastic">بلاستيك</string>
+    <string name="world_build_studio_features_physics_material_rubber">مطاط</string>
+    <string name="world_build_studio_features_physics_material_stone">حجر</string>
+    <string name="world_build_studio_features_physics_material_updated">تم تحديث المادة الفيزيائية</string>
+    <string name="world_build_studio_features_physics_material_wood">خشب</string>
     <string name="world_build_studio_features_physics_restitution">الارتداد</string>
     <string name="world_build_studio_features_physics_shape">نوع الشكل الفيزيائي</string>
     <string name="world_build_studio_features_physics_shape_convex">غلاف محدب</string>
@@ -2329,6 +2454,22 @@
     <string name="world_build_studio_move_no_copy_body">\"%1$s\" غير قابل للنسخ. سيؤدي نقله إلى هذا الكائن إلى إزالته من مخزونك.</string>
     <string name="world_build_studio_move_no_copy_confirm">نقل إلى الكائن</string>
     <string name="world_build_studio_move_no_copy_title">نقل عنصر غير قابل للنسخ؟</string>
+    <plurals name="world_build_studio_moving_items">
+        <item quantity="zero">جارٍ نقل %1$d عنصر إلى المخزون…</item>
+        <item quantity="one">جارٍ نقل عنصر واحد (%1$d) إلى المخزون…</item>
+        <item quantity="two">جارٍ نقل عنصرين (%1$d) إلى المخزون…</item>
+        <item quantity="few">جارٍ نقل %1$d عناصر إلى المخزون…</item>
+        <item quantity="many">جارٍ نقل %1$d عنصرًا إلى المخزون…</item>
+        <item quantity="other">جارٍ نقل %1$d عنصر إلى المخزون…</item>
+    </plurals>
+    <plurals name="world_build_studio_moving_wearing_items">
+        <item quantity="zero">جارٍ نقل وارتداء %1$d عنصر…</item>
+        <item quantity="one">جارٍ نقل وارتداء عنصر واحد (%1$d)…</item>
+        <item quantity="two">جارٍ نقل وارتداء عنصرين (%1$d)…</item>
+        <item quantity="few">جارٍ نقل وارتداء %1$d عناصر…</item>
+        <item quantity="many">جارٍ نقل وارتداء %1$d عنصرًا…</item>
+        <item quantity="other">جارٍ نقل وارتداء %1$d عنصر…</item>
+    </plurals>
     <string name="world_build_studio_multi_select">الانتقاء المتعدد</string>
     <string name="world_build_studio_name">الاسم</string>
     <string name="world_build_studio_new_script">شريحة جديدة</string>
@@ -2440,6 +2581,53 @@
     <string name="world_build_studio_position_local_section">الموضع (محلي)</string>
     <string name="world_build_studio_position_pasted">تم لصق الموضع</string>
     <string name="world_build_studio_position_reference_section">الموضع (مرجع)</string>
+    <string name="world_build_studio_preflight_collapse_cd">طي تدقيق الصلاحيات المسبق</string>
+    <string name="world_build_studio_preflight_expand_cd">توسيع تدقيق الصلاحيات المسبق</string>
+    <string name="world_build_studio_preflight_fix_all">إصلاح كل المؤهل</string>
+    <plurals name="world_build_studio_preflight_fix_all_confirm_message">
+        <item quantity="zero">تحديث صلاحيات المالك التالي لـ %1$d عنصر في \"%2$s\" لمطابقة %3$s؟</item>
+        <item quantity="one">تحديث صلاحيات المالك التالي لـ %1$d عنصر مؤهل في \"%2$s\" لمطابقة %3$s؟</item>
+        <item quantity="two">تحديث صلاحيات المالك التالي لعنصرين مؤهلين (%1$d) في \"%2$s\" لمطابقة %3$s؟</item>
+        <item quantity="few">تحديث صلاحيات المالك التالي لـ %1$d عناصر مؤهلة في \"%2$s\" لمطابقة %3$s؟</item>
+        <item quantity="many">تحديث صلاحيات المالك التالي لـ %1$d عنصراً مؤهلاً في \"%2$s\" لمطابقة %3$s؟</item>
+        <item quantity="other">تحديث صلاحيات المالك التالي لـ %1$d عنصر مؤهل في \"%2$s\" لمطابقة %3$s؟</item>
+    </plurals>
+    <string name="world_build_studio_preflight_fix_all_confirm_title">إصلاح صلاحيات العناصر المؤهلة؟</string>
+    <plurals name="world_build_studio_preflight_fix_all_status">
+        <item quantity="zero">تم تحديث صلاحيات المالك التالي لـ %1$d عنصر في %2$s</item>
+        <item quantity="one">تم تحديث صلاحيات المالك التالي لـ %1$d عنصر في %2$s</item>
+        <item quantity="two">تم تحديث صلاحيات المالك التالي لعنصرين (%1$d) في %2$s</item>
+        <item quantity="few">تم تحديث صلاحيات المالك التالي لـ %1$d عناصر في %2$s</item>
+        <item quantity="many">تم تحديث صلاحيات المالك التالي لـ %1$d عنصراً في %2$s</item>
+        <item quantity="other">تم تحديث صلاحيات المالك التالي لـ %1$d عنصر في %2$s</item>
+    </plurals>
+    <string name="world_build_studio_preflight_fix_item">إصلاح</string>
+    <string name="world_build_studio_preflight_fix_item_status">تم تحديث صلاحيات المالك التالي لـ %1$s</string>
+    <string name="world_build_studio_preflight_item_leak_tag">تسرب نسخ+تحويل</string>
+    <string name="world_build_studio_preflight_item_mismatch_tag">عدم تطابق الإعداد</string>
+    <string name="world_build_studio_preflight_item_read_only_tag">للقراءة فقط</string>
+    <plurals name="world_build_studio_preflight_leak_alert">
+        <item quantity="zero">تم اكتشاف تسرب نسخ+تحويل في %1$d عنصر.</item>
+        <item quantity="one">تم اكتشاف تسرب نسخ+تحويل في %1$d عنصر. قد يتمكن المشتري من نسخه وإعادة بيعه.</item>
+        <item quantity="two">تم اكتشاف تسرب نسخ+تحويل في عنصرين (%1$d). قد يتمكن المشتري من نسخهما وإعادة بيعهما.</item>
+        <item quantity="few">تم اكتشاف تسرب نسخ+تحويل في %1$d عناصر. قد يتمكن المشتري من نسخها وإعادة بيعها.</item>
+        <item quantity="many">تم اكتشاف تسرب نسخ+تحويل في %1$d عنصراً. قد يتمكن المشتري من نسخها وإعادة بيعها.</item>
+        <item quantity="other">تم اكتشاف تسرب نسخ+تحويل في %1$d عنصر. قد يتمكن المشتري من نسخها وإعادة بيعها.</item>
+    </plurals>
+    <string name="world_build_studio_preflight_next_owner_cd">صلاحيات المالك التالي: %1$s</string>
+    <string name="world_build_studio_preflight_preset_copy_no_trans">نسخ / بلا تحويل</string>
+    <string name="world_build_studio_preflight_preset_full_perm">صلاحيات كاملة</string>
+    <string name="world_build_studio_preflight_preset_label">سياسة المنشئ</string>
+    <string name="world_build_studio_preflight_preset_mod_copy_no_trans">تعديل / نسخ / بلا تحويل</string>
+    <string name="world_build_studio_preflight_preset_mod_no_copy_trans">تعديل / بلا نسخ / تحويل</string>
+    <string name="world_build_studio_preflight_preset_no_copy_trans">بلا نسخ / تحويل</string>
+    <string name="world_build_studio_preflight_status_attention">يحتاج مراجعة</string>
+    <string name="world_build_studio_preflight_status_ready">جاهز</string>
+    <string name="world_build_studio_preflight_title">تدقيق الصلاحيات المسبق</string>
+    <string name="world_build_studio_preflight_warning_default_name">يستخدم الكائن الحاوي اسماً فارغاً أو الاسم الافتراضي \"Object\".</string>
+    <string name="world_build_studio_preflight_warning_missing_landmark">لا يوجد معلم في المحتويات.</string>
+    <string name="world_build_studio_preflight_warning_missing_notecard">لا توجد بطاقة ملاحظات في المحتويات.</string>
+    <string name="world_build_studio_preflight_warning_missing_script">لا يوجد سكربت فك الحزمة في المحتويات.</string>
     <string name="world_build_studio_prev_part">الجزء السابق</string>
     <string name="world_build_studio_price_l">السعر (&#x2066;L$&#x2069;)</string>
     <string name="world_build_studio_prim_number">شكل #%1$d</string>
@@ -2774,6 +2962,7 @@
     <string name="world_command_palette_category_routines">الإجراءات</string>
     <string name="world_command_palette_category_settings">الإعدادات</string>
     <string name="world_command_palette_category_social">اجتماعي</string>
+    <string name="world_command_palette_chip_cd">فتح لوحة الأوامر</string>
     <string name="world_command_palette_chip_label">الأوامر</string>
     <string name="world_command_palette_clear_cd">مسح البحث</string>
     <string name="world_command_palette_confirm_title">التأكيد مطلوب: %1$s</string>
@@ -3253,19 +3442,29 @@
     <string name="world_inline_cam_orbit_cd">تبديل الكاميرا إلى الوضع المداري</string>
     <string name="world_inline_gfx_battery_cd">وضع البطارية: %1$s. انقر للتبديل.</string>
     <string name="world_inline_gfx_battery_full">كامل</string>
+    <string name="world_inline_gfx_battery_full_simple">طاقة كاملة</string>
     <string name="world_inline_gfx_battery_label">البطارية</string>
     <string name="world_inline_gfx_battery_saver">توفير</string>
+    <string name="world_inline_gfx_battery_saver_simple">وضع التوفير</string>
     <string name="world_inline_gfx_draw_cd">مسافة العرض: %1$s. انقر للتبديل.</string>
+    <string name="world_inline_gfx_draw_cd_simple">مسافة الرؤية: %1$s. انقر للتبديل.</string>
     <string name="world_inline_gfx_draw_label">المدى</string>
+    <string name="world_inline_gfx_draw_label_simple">مسافة الرؤية</string>
     <string name="world_inline_gfx_fps_cd">حد معدل الإطارات: %1$s. انقر للتبديل.</string>
+    <string name="world_inline_gfx_fps_cd_simple">معدل الإطارات: %1$s. انقر للتبديل.</string>
     <string name="world_inline_gfx_fps_label">FPS</string>
+    <string name="world_inline_gfx_fps_label_simple">معدل الإطارات</string>
     <string name="world_inline_gfx_quality_cd">جودة الرسوميات: %1$s. انقر للتبديل.</string>
     <string name="world_inline_gfx_quality_label">الجودة</string>
+    <string name="world_inline_gfx_quality_label_simple">الرسوميات</string>
     <string name="world_inline_gfx_shadows_all">الكل</string>
+    <string name="world_inline_gfx_shadows_all_simple">الكل</string>
     <string name="world_inline_gfx_shadows_cd">الظلال: %1$s. انقر للتبديل.</string>
     <string name="world_inline_gfx_shadows_label">الظلال</string>
     <string name="world_inline_gfx_shadows_off">إيقاف</string>
+    <string name="world_inline_gfx_shadows_off_simple">معطّل</string>
     <string name="world_inline_gfx_shadows_sun">الشمس</string>
+    <string name="world_inline_gfx_shadows_sun_simple">الشمس</string>
     <string name="world_inline_subview_cam_cd">إعدادات الكاميرا المسبقة</string>
     <string name="world_inline_subview_gfx_cd">عناصر التحكم السريع بالرسوميات</string>
     <string name="world_inspect_attachments_blacklist">القائمة السوداء</string>
@@ -3298,9 +3497,27 @@
     <string name="world_inspector_action_derender">إخفاء</string>
     <string name="world_inspector_action_reset_scripts">إعادة ضبط السكربتات</string>
     <string name="world_inspector_card_geometry">التحويل والهندسة</string>
+    <string name="world_inspector_card_linkset_parts">أجزاء المجموعة المرتبطة (%1$d)</string>
     <string name="world_inspector_card_ownership">الملكية والإنشاء</string>
     <string name="world_inspector_card_permissions">مصفوفة الصلاحيات</string>
     <string name="world_inspector_card_scripts">محرك السكربت والتشغيل</string>
+    <string name="world_inspector_copy_uuid_cd">نسخ معرف الكائن %1$s</string>
+    <string name="world_inspector_linkset_created_value">تاريخ الإنشاء: %1$s</string>
+    <string name="world_inspector_linkset_creator_value">المنشئ: %1$s</string>
+    <string name="world_inspector_linkset_empty">لا توجد أجزاء فرعية في المجموعة المرتبطة</string>
+    <string name="world_inspector_linkset_owner_value">المالك: %1$s</string>
+    <string name="world_inspector_linkset_part_title">#%1$d %2$s</string>
+    <string name="world_inspector_linkset_root_badge">الجذر</string>
+    <plurals name="world_inspector_linkset_show_more">
+        <item quantity="zero">عرض المزيد (لا يتبقى أي عنصر، %1$d)</item>
+        <item quantity="one">عرض المزيد (يتبقى عنصر واحد، %1$d)</item>
+        <item quantity="two">عرض المزيد (يتبقى عنصران، %1$d)</item>
+        <item quantity="few">عرض المزيد (يتبقى %1$d عناصر)</item>
+        <item quantity="many">عرض المزيد (يتبقى %1$d عنصرًا)</item>
+        <item quantity="other">عرض المزيد (يتبقى %1$d عنصر)</item>
+    </plurals>
+    <string name="world_inspector_linkset_toggle_collapse_cd">طي أجزاء المجموعة المرتبطة</string>
+    <string name="world_inspector_linkset_toggle_expand_cd">توسيع أجزاء المجموعة المرتبطة</string>
     <string name="world_inspector_perm_copy_short">نسخ</string>
     <string name="world_inspector_perm_mod_short">تعديل</string>
     <string name="world_inspector_perm_trans_short">نقل</string>
@@ -3319,6 +3536,7 @@
         <item quantity="many">تمت إعادة ضبط %1$d سكربتًا</item>
         <item quantity="other">تمت إعادة ضبط %1$d سكربت</item>
     </plurals>
+    <string name="world_inspector_status_uuid_copied">تم نسخ معرف الكائن %1$s</string>
     <string name="world_inspector_uuid_label">معرف الكائن</string>
     <string name="world_inventory_restore_no_copy_blocked">تم حظر استعادة العنصر غير القابل للنسخ \"%1$s\" إلى آخر موقع له في Second Life لمنع فقدانه الدائم. استخدم الإظهار في العالم بدلاً من ذلك.</string>
     <plurals name="world_inventory_restore_no_copy_dialog_body_bulk">
@@ -3374,6 +3592,7 @@
     <string name="world_lag_meter_cause_telemetry_no_sample">في انتظار بيانات قياس المحاكي.</string>
     <string name="world_lag_meter_cause_telemetry_stale">بيانات القياس قديمة (%1$s)؛ قد تتأخر تحديثات المحاكي.</string>
     <string name="world_lag_meter_client_chip">العميل %1$s</string>
+    <string name="world_lag_meter_client_chip_simple">معدل الإطارات %1$s</string>
     <string name="world_lag_meter_client_details">نداءات الرسم %1$s · %2$s ألف مثلث · مرسوم %3$d/%4$d</string>
     <string name="world_lag_meter_client_pacing">توقيت p50 %1$s · p95 %2$s · أفاتار %3$d</string>
     <plurals name="world_lag_meter_client_pending">
@@ -3391,6 +3610,7 @@
     <string name="world_lag_meter_fps_value">%1$s إ/ث</string>
     <string name="world_lag_meter_hidden_state">مقياس التأخير مخفي</string>
     <string name="world_lag_meter_network_chip">الشبكة %1$s</string>
+    <string name="world_lag_meter_network_chip_simple">الاتصال %1$s</string>
     <string name="world_lag_meter_network_summary">الاستجابة %1$s · فقدان الحزم %2$s</string>
     <string name="world_lag_meter_region_fallback">هذه المنطقة</string>
     <string name="world_lag_meter_section_causes">سبب التأخير</string>
@@ -3398,6 +3618,7 @@
     <string name="world_lag_meter_section_network">الشبكة</string>
     <string name="world_lag_meter_section_simulator">المحاكي</string>
     <string name="world_lag_meter_server_chip">الخادم %1$s</string>
+    <string name="world_lag_meter_server_chip_simple">المنطقة %1$s</string>
     <string name="world_lag_meter_severity_critical">حرج</string>
     <string name="world_lag_meter_severity_normal">طبيعي</string>
     <string name="world_lag_meter_severity_unknown">غير معروف</string>
@@ -3665,6 +3886,7 @@
     <string name="world_map_enter_valid_destination">أدخل اسم منطقة صالحاً أو Region/x/y/z أو SLurl</string>
     <string name="world_map_find">اعثروا على</string>
     <string name="world_map_friend_dismiss">الانصراف</string>
+    <string name="world_map_friend_located_coords">%1$s (%2$s، %3$s) · الشبكة %4$s، %5$s</string>
     <string name="world_map_friend_locating">جارٍ تحديد موقع %1$s على الخريطة…</string>
     <string name="world_map_friend_refresh">التجديد</string>
     <string name="world_map_friend_teleport">انتقال فوري إلى %1$s</string>
@@ -3720,7 +3942,6 @@
     <string name="world_map_legend_reset">إعادة تعيين</string>
     <string name="world_map_legend_title">وسيلة الإيضاح والطبقات</string>
     <string name="world_map_mini_bookmark">علامة الكتاب</string>
-    <string name="world_map_mini_coords">&lt;%1$d, %2$d, %3$d&gt;</string>
     <string name="world_map_mini_home">انتقال فوري للمنزل</string>
     <string name="world_map_mini_north">ش</string>
     <string name="world_map_mini_recenter">أحدث</string>
@@ -3732,6 +3953,7 @@
         <item quantity="many">الخريطة المصغرة · الشمال للأعلى · %1$d مقيمًا بالجوار</item>
         <item quantity="other">الخريطة المصغرة · الشمال للأعلى · %1$d مقيم بالجوار</item>
     </plurals>
+    <string name="world_map_mini_status_north_up">الخريطة المصغرة · الشمال للأعلى</string>
     <string name="world_map_mini_title">الخريطة المصغرة · %1$s</string>
     <string name="world_map_navigation_mode_active_state">%1$s · التنقل نشط</string>
     <string name="world_map_no_regions_found">لا توجد مناطق على الانترنت وجدت مطابقة \"%1$s\".</string>
@@ -3831,6 +4053,8 @@
     <string name="world_map_tile_current_region">%1$s، المنطقة الحالية</string>
     <string name="world_map_tile_named">%1$s، الشبكة %2$d، %3$d</string>
     <string name="world_map_tile_offline_water">مربع ماء غير متصل عند %1$d، %2$d</string>
+    <string name="world_map_tile_status_cdn_unreachable">تعذر الوصول إلى خادم مربعات الخريطة · وضع الشبكة الاحتياطي</string>
+    <string name="world_map_tile_status_live">مربع خريطة SL مباشر · z%1$d</string>
     <string name="world_map_tile_unnamed">منطقة عند الشبكة %1$d، %2$d</string>
     <string name="world_map_waiting_region_data">بانتظار بيانات المنطقة.</string>
     <string name="world_media_filter_action_add">إضافة</string>
@@ -3943,6 +4167,7 @@
     <string name="world_mouselook_click_to_recapture">انقر على منفذ العرض لاستعادة التقاط الماوس</string>
     <string name="world_movement_hide_cd">حركة الاختباء</string>
     <string name="world_movement_reveal_cd">محرك العرض</string>
+    <string name="world_nameplate_distance_typing">%1$s · يكتب…</string>
     <string name="world_nearby_resident">مقيم قريب</string>
     <string name="world_notecard_tp_chip">انتقال: %1$s</string>
     <plurals name="world_object_buy_contents_header">
@@ -3971,6 +4196,7 @@
     <string name="world_object_detail_not_for_sale">ليس للبيع</string>
     <string name="world_object_detail_owner">المالك</string>
     <string name="world_object_detail_position">الموضع</string>
+    <string name="world_object_detail_rotation">الدوران</string>
     <string name="world_object_detail_sale">البيع</string>
     <string name="world_object_detail_traits">السمات</string>
     <string name="world_object_detail_your_perms">صلاحياتك</string>
@@ -4005,6 +4231,8 @@
     <string name="world_one_handed_swap_to_right_cd">نقل قوس الإبهام إلى اليد اليمنى</string>
     <string name="world_outfit_lookbook_add">إضافة</string>
     <string name="world_outfit_lookbook_close_cd">إغلاق معرض الأزياء</string>
+    <string name="world_outfit_lookbook_current">الحالي</string>
+    <string name="world_outfit_lookbook_current_cd">الزي الحالي، %1$s</string>
     <string name="world_outfit_lookbook_empty_all">لا توجد أزياء محفوظة بعد.</string>
     <string name="world_outfit_lookbook_empty_pinned">لا توجد أزياء مثبتة بعد. اضغط على أيقونة التثبيت في بطاقة الزي لتثبيته.</string>
     <string name="world_outfit_lookbook_filter_all">الكل (%1$d)</string>
@@ -4017,6 +4245,7 @@
         <item quantity="many">%1$d عنصراً</item>
         <item quantity="other">%1$d عنصر</item>
     </plurals>
+    <string name="world_outfit_lookbook_metadata_with_summary">%1$s · %2$s</string>
     <string name="world_outfit_lookbook_pin_action">تثبيت الزي</string>
     <string name="world_outfit_lookbook_remove">إزالة</string>
     <string name="world_outfit_lookbook_search_cd">البحث في الأزياء</string>
@@ -4736,8 +4965,10 @@
     <string name="world_radial_pie_cancel">إلغاء</string>
     <string name="world_radial_pie_cancel_cd">إلغاء الإجراءات لـ %1$s</string>
     <string name="world_radial_pie_dismiss_scrim_cd">إغلاق القائمة الدائرية</string>
+    <string name="world_radial_pie_inspect_attachment">فحص المرفق</string>
     <string name="world_radial_pie_menu_cd">إجراءات العنصر %1$s</string>
     <string name="world_radial_pie_more_actions">مزيد من الإجراءات</string>
+    <string name="world_radial_pie_resident">مقيم</string>
     <string name="world_radial_pie_slice_inspect">فحص</string>
     <string name="world_radial_pie_slice_mute">كتم</string>
     <string name="world_radial_pie_slice_pay">دفع</string>
@@ -4924,6 +5155,19 @@
     </plurals>
     <string name="world_sound_explorer_title">مستكشف الأصوات</string>
     <string name="world_sound_head_tracked_spatial_audio">صوت مكاني مع تتبع حركة الرأس</string>
+    <string name="world_sound_live_mixer_activity_high">نشاط مرتفع</string>
+    <string name="world_sound_live_mixer_activity_moderate">متوسط</string>
+    <string name="world_sound_live_mixer_activity_muted">مكتوم</string>
+    <string name="world_sound_live_mixer_activity_quiet">هادئ</string>
+    <string name="world_sound_live_mixer_empty">لا توجد مصادر صوت ثلاثي الأبعاد نشطة بالجوار.</string>
+    <string name="world_sound_live_mixer_loudness_label">شدة الصوت المباشرة</string>
+    <string name="world_sound_live_mixer_mute_session">كتم للجلسة</string>
+    <string name="world_sound_live_mixer_muted_badge">مكتوم في الجلسة</string>
+    <string name="world_sound_live_mixer_reset_all">إعادة تعيين الكل</string>
+    <string name="world_sound_live_mixer_session_note">عناصر تحكم للجلسة فقط. يبقى الكتم الدائم في مستكشف الصوت أدناه.</string>
+    <string name="world_sound_live_mixer_source_volume_cd">مستوى الصوت لـ %1$s</string>
+    <string name="world_sound_live_mixer_title">مازج الصوت المكاني المباشر</string>
+    <string name="world_sound_live_mixer_unmute_session">إلغاء كتم الجلسة</string>
     <plurals name="world_sound_local_3d_panel_subtitle_active">
         <item quantity="zero">%1$d قناة نشطة · أصوات قصيرة وحلقات 30 ث</item>
         <item quantity="one">%1$d قناة نشطة · أصوات قصيرة وحلقات 30 ث</item>
@@ -4952,6 +5196,10 @@
     <string name="world_sound_parcel_video_stream_title">بث فيديو القطعة</string>
     <string name="world_sound_play_media">تشغيل الوسائط</string>
     <string name="world_sound_play_stream">مسرحية المسرح</string>
+    <string name="world_sound_radar_blip_cd">%1$s، على بُعد %2$s. انقر للتحكم السريع بمستوى الصوت والكتم.</string>
+    <string name="world_sound_radar_open_mixer">فتح المازج</string>
+    <string name="world_sound_radar_popover_close_cd">إغلاق عناصر التحكم السريعة بالصوت</string>
+    <string name="world_sound_radar_popover_hint">صوت الجلسة فقط · انقر خارجًا للإغلاق</string>
     <string name="world_sound_recent_tracks_clear">مسح السجل</string>
     <string name="world_sound_recent_tracks_clear_message">سيؤدي هذا إلى إزالة كل سجل الأغاني المحفوظ من هذا الجهاز.</string>
     <string name="world_sound_recent_tracks_clear_title">مسح المقاطع الأخيرة؟</string>
@@ -5009,6 +5257,19 @@
     <string name="world_sound_world_master_note">يكتم الصوت ثلاثي الأبعاد وموسيقى ووسائط القطعة. تبقى نغمات الواجهة مستقلة.</string>
     <string name="world_sound_world_master_percent">رئيسي العالم %1$d%%</string>
     <string name="world_sound_world_master_volume">مستوى الصوت الرئيسي للعالم</string>
+    <plurals name="world_stats_simple_avatars">
+        <item quantity="zero">لا يوجد أشخاص بالجوار (%1$d)%2$s</item>
+        <item quantity="one">شخص واحد بالجوار (%1$d)%2$s</item>
+        <item quantity="two">شخصان بالجوار (%1$d)%2$s</item>
+        <item quantity="few">%1$d أشخاص بالجوار%2$s</item>
+        <item quantity="many">%1$d شخصًا بالجوار%2$s</item>
+        <item quantity="other">%1$d شخص بالجوار%2$s</item>
+    </plurals>
+    <string name="world_stats_simple_battery_saver_suffix">" · وضع التوفير"</string>
+    <string name="world_stats_simple_fps_measuring">جارٍ قياس معدل الإطارات…</string>
+    <string name="world_stats_simple_fps_summary">%1$s (%2$d إطار/ث)%3$s</string>
+    <string name="world_stats_simple_loading">جارٍ تحميل تفاصيل المشهد…</string>
+    <string name="world_stats_simple_shadows_suffix">" · الظلال مفعّلة"</string>
     <string name="world_target_picker_close_cd">إغلاق منتقي الأهداف</string>
     <string name="world_target_picker_empty_all">لا توجد أفاتارات أو كائنات قريبة ضمن %1$s.</string>
     <string name="world_target_picker_empty_avatars">لا توجد أفاتارات قريبة ضمن %1$s.</string>
@@ -5020,6 +5281,9 @@
     <string name="world_target_picker_title">اختر هدفاً</string>
     <string name="world_target_picker_type_avatar">أفاتار</string>
     <string name="world_target_picker_type_object">كائن</string>
+    <string name="world_telemetry_health_heavy">ثقيل</string>
+    <string name="world_telemetry_health_moderate">متوسط</string>
+    <string name="world_telemetry_health_smooth">سلس</string>
     <string name="world_teleport_destination_fallback">الوجهة</string>
     <string name="world_teleport_failed_destination">فشل الانتقال الفوري · %1$s</string>
     <string name="world_teleport_history_collapse_cd">طي قائمة مواقع الانتقال الفوري الأخيرة</string>

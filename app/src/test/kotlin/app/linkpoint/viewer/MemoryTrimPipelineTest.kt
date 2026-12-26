@@ -45,6 +45,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -60,6 +62,8 @@ import org.robolectric.Shadows
 import java.io.File
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
@@ -820,8 +824,21 @@ class MemoryTrimPipelineTest {
             assertEquals(1, host.companionAlts.value.size)
 
             host.altMonitorSheetOpen.value = false
+            val altsCleared = CountDownLatch(1)
+            val altsWatcher = Thread {
+                runBlocking { host.companionAlts.first { it.isEmpty() } }
+                altsCleared.countDown()
+            }.apply {
+                isDaemon = true
+                start()
+            }
             host.trimMemory(MemoryTrimTier.AGGRESSIVE)
-            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            val deadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+            while (altsCleared.count > 0L && System.nanoTime() < deadlineNanos) {
+                Shadows.shadowOf(Looper.getMainLooper()).idle()
+                val _ = altsCleared.await(25L, TimeUnit.MILLISECONDS)
+            }
+            altsWatcher.interrupt()
             assertTrue(
                 "ViewerHost.trimMemory(AGGRESSIVE) must disconnect non-viewed companion on CONSTRAINED",
                 host.companionAlts.value.isEmpty(),
@@ -832,7 +849,7 @@ class MemoryTrimPipelineTest {
     }
 
     private fun readAppSource(relPath: String): String {
-        val candidates = listOf(File(relPath), File("app", relPath))
+        val candidates = listOf(File(relPath), File("app", relPath), File("../viewer-host", relPath), File("viewer-host", relPath))
         val file = candidates.firstOrNull { it.exists() }
             ?: error("Could not locate $relPath from ${File(".").absolutePath}")
         return file.readText()

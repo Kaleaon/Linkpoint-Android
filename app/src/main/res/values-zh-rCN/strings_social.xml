@@ -39,6 +39,8 @@
         <item quantity="other">%1$d 条未读</item>
     </plurals>
     <string name="alt_monitor_you_label">你</string>
+    <string name="camera_permission_recovery_ar_inspector_body">相机权限已关闭。请打开 Android 设置以允许访问相机，从而在 AR 中放置并检查对象。</string>
+    <string name="camera_permission_recovery_ar_inspector_title">用于 AR 空间检查器的相机权限</string>
     <string name="camera_permission_recovery_color_eyedropper_body">相机权限已关闭。请打开 Android 设置以允许访问相机，从而使用相机吸管实时取色。</string>
     <string name="camera_permission_recovery_color_eyedropper_title">用于颜色吸管的相机权限</string>
     <string name="camera_permission_recovery_eep_lighting_body">相机权限已关闭。请打开 Android 设置允许访问相机，以便采集现实光照并匹配 EEP 天空。</string>
@@ -168,10 +170,8 @@
     <string name="chat_im_compose_action_pending_cd">正在向 %1$s 发送好友请求</string>
     <string name="chat_im_compose_clear_search_cd">清除居民搜索</string>
     <string name="chat_im_compose_disconnected_add_friend">连接到网格后即可发送好友请求。</string>
-    <string name="chat_im_compose_empty">未找到匹配的居民。请尝试其他名称或粘贴居民 UUID。</string>
     <string name="chat_im_compose_empty_friends">暂无好友。切换到“搜索”或“附近”即可向居民发送消息。</string>
     <string name="chat_im_compose_empty_friends_filtered">未找到匹配的好友。</string>
-    <string name="chat_im_compose_empty_initial">暂无好友或附近居民。请输入名称搜索目录或粘贴居民 UUID。</string>
     <string name="chat_im_compose_empty_nearby">当前附近无人。</string>
     <string name="chat_im_compose_empty_nearby_filtered">未找到匹配的附近居民。</string>
     <string name="chat_im_compose_empty_search_no_results">网格目录中未找到匹配的居民。</string>
@@ -182,7 +182,6 @@
     <string name="chat_im_compose_meta_friend_online">好友 · 在线</string>
     <string name="chat_im_compose_meta_nearby_resident">附近居民</string>
     <string name="chat_im_compose_search_people_placeholder">居民名称（至少 2 个字符）</string>
-    <string name="chat_im_compose_search_placeholder">搜索好友、附近、目录或 UUID</string>
     <string name="chat_im_compose_searching">正在搜索网格目录…</string>
     <string name="chat_im_compose_subtitle">选择好友、附近居民或搜索网格目录</string>
     <string name="chat_im_compose_tab_friends">好友</string>
@@ -292,11 +291,15 @@
     <string name="group_notice_no_subject">（无主题）</string>
     <string name="group_notices_digest_banner_action">打开通知</string>
     <string name="group_notices_digest_banner_empty">浏览所有已加入群组的归档通知与群组礼物。</string>
-    <string name="group_notices_digest_banner_summary">%1$d 条通知 · %2$d 条未读 · %3$d 条含附件</string>
+    <plurals name="group_notices_digest_banner_summary">
+        <item quantity="other">%1$d 条通知 · %2$d 条未读 · %3$d 条含附件</item>
+    </plurals>
     <string name="group_notices_digest_banner_title">群组通知摘要</string>
     <string name="group_notices_digest_cached_status">正在显示缓存的通知</string>
     <string name="group_notices_digest_empty">暂无群组通知。点击刷新以加载来自您群组的最新通知。</string>
-    <string name="group_notices_digest_refresh_progress">正在刷新第 %1$d / %2$d 个群组…</string>
+    <plurals name="group_notices_digest_refresh_progress">
+        <item quantity="other">正在刷新第 %1$d / %2$d 个群组…</item>
+    </plurals>
     <string name="group_notices_digest_title">全部群组通知 (%1$d)</string>
     <string name="group_notices_digest_unread_badge">未读</string>
     <string name="group_notices_digest_updated_at">更新于 %1$s</string>
@@ -454,6 +457,10 @@
     <string name="notif_channel_vip_friend_im_name">VIP 好友私聊</string>
     <string name="notif_channel_world_alerts_desc">Linkpoint 在后台运行时的传送邀请、好友请求、群组邀请、脚本对话框和模拟器提醒</string>
     <string name="notif_channel_world_alerts_name">世界提醒</string>
+    <string name="notif_companion_disconnected_kicked">会话已被模拟器断开。</string>
+    <string name="notif_companion_reconnect_auth_refused">登录已暂停：需要检查账户凭据或网格条款。</string>
+    <string name="notif_companion_reconnect_exhausted">重试重新连接后会话已断开。点按以重新连接。</string>
+    <string name="notif_companion_reconnect_mfa_required">登录已暂停：需要多重身份验证。</string>
     <plurals name="notif_conversations_count">
         <item quantity="other">%1$d 个对话</item>
     </plurals>
@@ -1617,10 +1624,8 @@
     <string name="social_voice_captions_copied">已复制文字记录</string>
     <string name="social_voice_captions_copy_action">复制文字记录</string>
     <string name="social_voice_captions_copy_cd">复制语音文字记录</string>
-    <string name="social_voice_captions_cycle_position_cd">切换实时字幕位置</string>
     <string name="social_voice_captions_display_bilingual">双语</string>
     <string name="social_voice_captions_display_translated_only">仅译文</string>
-    <string name="social_voice_captions_drag_cd">拖动实时字幕浮层</string>
     <string name="social_voice_captions_error_audio_interrupted">语音字幕音频流已中断。</string>
     <string name="social_voice_captions_error_language_unavailable">设备端语音语言包不可用。</string>
     <string name="social_voice_captions_error_recognizer_busy">设备端语音识别器正忙。</string>

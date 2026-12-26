@@ -56,6 +56,7 @@ import app.linkpoint.viewer.BoundedBitmapDecoder
 import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.world.shared.GizmoBuildTransformUpdate
 import app.linkpoint.viewer.world.shared.GizmoHandleId
+import app.linkpoint.viewer.world.shared.GizmoMode
 import app.linkpoint.viewer.world.shared.ProjectedGizmoState
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import app.linkpoint.viewer.world.shared.SharedWorldPickingSupport
@@ -78,7 +79,6 @@ import com.google.android.filament.Texture
 import com.google.android.filament.ToneMapper
 import com.google.android.filament.View
 import com.google.android.filament.Viewport
-import com.google.android.filament.filamat.MaterialBuilder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -90,6 +90,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
 import java.util.concurrent.Executor
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.round
@@ -1428,6 +1429,9 @@ class OfflineBuildStudioSession(
                 onPoserBoneDrag = { bone, rot, isFinal ->
                     externalGizmoCallbacks.onPoserBoneDrag(bone, rot, isFinal)
                 },
+                onMeasurePinDrag = { pin, worldPoint, isFinal ->
+                    externalGizmoCallbacks.onMeasurePinDrag(pin, worldPoint, isFinal)
+                },
                 onHapticEvent = { haptic ->
                     externalGizmoCallbacks.onHapticEvent(haptic)
                 },
@@ -1479,17 +1483,23 @@ class OfflineBuildStudioSession(
 
     fun onGizmoGrabMove(xPx: Float, yPx: Float) {
         gizmoController.onGizmoGrabMove(xPx, yPx)
-        onSceneMutated()
+        if (gizmoState.value.mode != GizmoMode.MEASURE) {
+            onSceneMutated()
+        }
     }
 
     fun onGizmoGrabUp(xPx: Float, yPx: Float) {
         gizmoController.onGizmoGrabUp(xPx, yPx)
-        onSceneMutated()
+        if (gizmoState.value.mode != GizmoMode.MEASURE) {
+            onSceneMutated()
+        }
     }
 
     fun onGizmoGrabCancel() {
         gizmoController.onGizmoGrabCancel()
-        onSceneMutated()
+        if (gizmoState.value.mode != GizmoMode.MEASURE) {
+            onSceneMutated()
+        }
     }
 
     fun pickAtNormalized(
@@ -1576,7 +1586,9 @@ class OfflineBuildStudioSession(
  * [app.linkpoint.viewer.ui.OfflineBuildStudioViewport] can be unit-tested in Robolectric
  * without loading native Filament libraries.
  */
-interface BuildStudioViewportRenderer : RenderMemoryTrimmable {
+interface BuildStudioViewportRenderer :
+    RenderMemoryTrimmable,
+    GpuCacheInvalidatable {
     val gizmoState: StateFlow<ProjectedGizmoState>
 
     fun attach(surfaceView: SurfaceView)
@@ -1686,6 +1698,14 @@ class OfflineBuildStudioRenderer(
     private var appliedCoreLitMaterialGeneration: Int = -1
 
     private val pendingTrim = PendingTrimSignal()
+    private val pendingGpuCacheFlush = PendingGpuCacheFlushSignal()
+    private val pendingGpuCacheFlushDrainScheduled = AtomicBoolean(false)
+    private val pendingGpuCacheFlushDrainRunnable: Runnable = Runnable {
+        pendingGpuCacheFlushDrainScheduled.set(false)
+        if (!destroyed) {
+            drainPendingGpuCacheFlush(fromStoppedHandler = true)
+        }
+    }
     private val pendingDeviceTier = PendingDeviceTierSignal()
     private val displayPowerMonitor = DevicePowerDisplayMonitor(context)
     private val vsyncController = AdaptiveVSyncController()
@@ -1829,11 +1849,7 @@ class OfflineBuildStudioRenderer(
         get() = session.gizmoState
 
     init {
-        val targetApi = if (activeFilamentApi == FilamentBackendApi.VULKAN) {
-            MaterialBuilder.TargetApi.VULKAN
-        } else {
-            MaterialBuilder.TargetApi.OPENGL
-        }
+        val targetApi = activeFilamentApi.toMaterialTargetApi()
         renderer = engine.createRenderer()
         scene = engine.createScene()
         view = engine.createView()
@@ -1869,14 +1885,24 @@ class OfflineBuildStudioRenderer(
     override fun attach(surfaceView: SurfaceView) {
         if (destroyed) return
         if (attachedSurface === surfaceView) return
-        attachedHolder?.removeCallback(this)
-        attachedSurface = surfaceView
+        SurfaceCallbackPolicy.attach(
+            previousSurface = attachedSurface,
+            newSurface = surfaceView,
+            holderOf = { it.holder },
+            removeCallback = { it.removeCallback(this) },
+            addCallback = { it.addCallback(this) },
+            onReplaceSurface = {
+                val _ = swapChainCoordinator.onSurfaceDestroyed()
+            },
+            onAttachSurface = { nextSurfaceView ->
+                attachedSurface = nextSurfaceView
+                attachedHolder = nextSurfaceView.holder
+                displayPowerMonitor.start(nextSurfaceView.display)
+                vsyncDirty = true
+                profileDirty = true
+            },
+        )
         val holder = surfaceView.holder
-        attachedHolder = holder
-        holder.addCallback(this)
-        displayPowerMonitor.start(surfaceView.display)
-        vsyncDirty = true
-        profileDirty = true
         val surface = holder.surface
         if (surface != null && surface.isValid) {
             width = surfaceView.width.coerceAtLeast(1)
@@ -1947,6 +1973,9 @@ class OfflineBuildStudioRenderer(
                 onPoserBoneDrag = { bone, rot, isFinal ->
                     callbacks?.onPoserBoneDrag?.invoke(bone, rot, isFinal)
                 },
+                onMeasurePinDrag = { pin, worldPoint, isFinal ->
+                    callbacks?.onMeasurePinDrag?.invoke(pin, worldPoint, isFinal)
+                },
                 onHapticEvent = { haptic ->
                     callbacks?.onHapticEvent?.invoke(haptic)
                 },
@@ -1964,17 +1993,23 @@ class OfflineBuildStudioRenderer(
 
     override fun onGizmoGrabMove(xPx: Float, yPx: Float) {
         session.onGizmoGrabMove(xPx, yPx)
-        markSceneTransformsDirty()
+        if (gizmoState.value.mode != GizmoMode.MEASURE) {
+            markSceneTransformsDirty()
+        }
     }
 
     override fun onGizmoGrabUp(xPx: Float, yPx: Float) {
         session.onGizmoGrabUp(xPx, yPx)
-        markSceneTransformsDirty()
+        if (gizmoState.value.mode != GizmoMode.MEASURE) {
+            markSceneTransformsDirty()
+        }
     }
 
     override fun onGizmoGrabCancel() {
         session.onGizmoGrabCancel()
-        markSceneTransformsDirty()
+        if (gizmoState.value.mode != GizmoMode.MEASURE) {
+            markSceneTransformsDirty()
+        }
     }
 
     override fun pickAtPixels(xPx: Float, yPx: Float): PickHit? = session.pickAtPixels(
@@ -1988,6 +2023,28 @@ class OfflineBuildStudioRenderer(
 
     override fun trimMemory(tier: MemoryTrimTier) {
         trimDispatcher.requestTrim(tier)
+    }
+
+    override fun invalidateGpuCaches(
+        flushTextures: Boolean,
+        flushGeometry: Boolean,
+        flushMedia: Boolean,
+    ) {
+        if (destroyed) return
+        pendingGpuCacheFlush.request(
+            flushTextures = flushTextures,
+            flushGeometry = flushGeometry,
+            flushMedia = flushMedia,
+        )
+        if (pendingGpuCacheFlush.isPending && !framePacer.isFrameScheduled) {
+            scheduleStoppedGpuCacheFlushDrain()
+        }
+    }
+
+    private fun scheduleStoppedGpuCacheFlushDrain() {
+        if (!destroyed && pendingGpuCacheFlushDrainScheduled.compareAndSet(false, true)) {
+            val _ = mainHandler.post(pendingGpuCacheFlushDrainRunnable)
+        }
     }
 
     override fun applyDeviceTier(tier: DeviceTier) {
@@ -2123,6 +2180,74 @@ class OfflineBuildStudioRenderer(
         }
     }
 
+    private fun drainPendingGpuCacheFlush(fromStoppedHandler: Boolean = false) {
+        if (destroyed) return
+        val request = pendingGpuCacheFlush.consume() ?: return
+        val result = trimCoordinator.executeGpuCacheFlush(
+            flushTextures = request.flushTextures,
+            flushGeometry = request.flushGeometry,
+            cancelTextureLoad = {
+                textureLoadQueue.clearPendingAndInFlight()
+                textureLoadJob?.cancel()
+                textureLoadJob = null
+                assetResolutionJob?.cancel()
+                assetResolutionJob = null
+            },
+            clearPrimScene = ::clearPrimScene,
+            flushAndWait = {
+                flushFilamentEngineBounded(
+                    timeoutNanos = SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS,
+                    flushAndWait = { ns -> engine.flushAndWait(ns) },
+                    onTimeout = { waitedNanos ->
+                        Log.w(
+                            TAG,
+                            "Filament engine.flushAndWait($waitedNanos ns) timed out during build studio GPU cache flush; deferring teardown",
+                        )
+                    },
+                )
+            },
+            onBeforeDestroyTexture = { tex ->
+                materials?.onBeforeDestroyTexture(tex, null)
+            },
+            destroyTexture = { tex ->
+                engine.destroyTexture(tex)
+            },
+            trimMaterials = {
+                materials?.trimCaches(aggressive = false)
+            },
+            reclaimRetiredMaterials = {
+                reclaimUnusedRetiredMaterials()
+            },
+            clearStagingPool = {
+                stagingBufferPool.clear()
+            },
+            clearSessionCaches = {
+                session.clearCaches()
+                assetResolver.clearAll()
+            },
+            releaseScratchBuffers = {
+                Geometry.releaseScratchBuffers()
+            },
+            markSceneGeometryDirty = {
+                sceneGeometryDirty = true
+            },
+            requestActiveFrameIfVisible = {
+                val hasVisibleSurface = started && !framePacer.isPaused && swapChainCoordinator.windowSwapChain != null
+                if ((!fromStoppedHandler && hasVisibleSurface) || framePacer.isPaused) {
+                    framePacer.markDirty(started = started, destroyed = destroyed)
+                }
+            },
+        )
+        textureLoadQueue.retainAttempted(textureBudgetController.attemptedTextureIds)
+        if (!result.completed) {
+            pendingGpuCacheFlush.request(
+                flushTextures = request.flushTextures,
+                flushGeometry = request.flushGeometry,
+                flushMedia = request.flushMedia,
+            )
+        }
+    }
+
     private fun applyRenderProfileToView(profile: BuildStudioRenderProfile) {
         val activeView = view ?: return
         activeView.antiAliasing = if (profile.antiAliasingEnabled) {
@@ -2209,7 +2334,7 @@ class OfflineBuildStudioRenderer(
     }
 
     override fun surfaceCreated(holder: SurfaceHolder) {
-        if (destroyed) return
+        if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return
         displayPowerMonitor.start(attachedSurface?.display)
         vsyncDirty = true
         profileDirty = true
@@ -2218,7 +2343,7 @@ class OfflineBuildStudioRenderer(
     }
 
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
-        if (destroyed) return
+        if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return
         this.width = width.coerceAtLeast(1)
         this.height = height.coerceAtLeast(1)
         view?.viewport = Viewport(0, 0, this.width, this.height)
@@ -2230,9 +2355,13 @@ class OfflineBuildStudioRenderer(
     }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
+        if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return
         displayPowerMonitor.stop()
         val _ = swapChainCoordinator.onSurfaceDestroyed()
         trimDispatcher.onStopped()
+        if (pendingGpuCacheFlush.isPending && !framePacer.isFrameScheduled) {
+            scheduleStoppedGpuCacheFlushDrain()
+        }
     }
 
     override fun doFrame(frameTimeNanos: Long) {
@@ -2243,6 +2372,9 @@ class OfflineBuildStudioRenderer(
         if (pendingTrim.isPending) {
             drainPendingTrim(fromStoppedHandler = false)
             if (destroyed) return
+        }
+        if (pendingGpuCacheFlush.isPending) {
+            drainPendingGpuCacheFlush(fromStoppedHandler = false)
         }
         drainPendingDeviceTier()
         syncVSyncAndDisplayInfo()
@@ -3104,6 +3236,9 @@ class OfflineBuildStudioRenderer(
         destroyed = true
         started = false
         trimDispatcher.cancel()
+        mainHandler.removeCallbacks(pendingGpuCacheFlushDrainRunnable)
+        pendingGpuCacheFlushDrainScheduled.set(false)
+        pendingGpuCacheFlush.clear()
         displayPowerMonitor.stop()
         textureLoadQueue.clear()
         textureLoadJob?.cancel()

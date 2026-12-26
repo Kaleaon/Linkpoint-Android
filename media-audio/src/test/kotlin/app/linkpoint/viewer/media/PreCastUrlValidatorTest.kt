@@ -251,4 +251,107 @@ class PreCastUrlValidatorTest {
         assertEquals("https://cdn.example.com/live/index.m3u8", allowed.resolvedUrl)
         assertTrue(allowed.isHls)
     }
+
+    @Test
+    fun nestedHlsTargetMustPassGuardedRequestBeforeHandoff() = runTest {
+        val requested = mutableListOf<String>()
+        val validator = PreCastUrlValidator(
+            dnsDelegate = publicDns,
+            okHttpClientOverride = stubClient { url ->
+                requested += url
+                when (url) {
+                    "https://radio.example.org/listen.pls" -> responseFor(
+                        requestUrl = url,
+                        contentType = "audio/x-scpls",
+                        body = "[playlist]\nFile1=https://internal.example.com/live.m3u8\n",
+                    )
+
+                    else -> throw java.net.UnknownHostException("Blocked non-public media address for internal.example.com")
+                }
+            },
+        )
+        val result = validator.validate("https://radio.example.org/listen.pls")
+        assertEquals(
+            listOf("https://radio.example.org/listen.pls", "https://internal.example.com/live.m3u8"),
+            requested,
+        )
+        assertTrue(result is PreCastValidationResult.Rejected)
+        assertEquals(
+            PreCastRejectionReason.INVALID_OR_NON_PUBLIC_URL,
+            (result as PreCastValidationResult.Rejected).reason,
+        )
+    }
+
+    @Test
+    fun nestedPublicHlsTargetIsFetchedThenAllowed() = runTest {
+        val requested = mutableListOf<String>()
+        val validator = PreCastUrlValidator(
+            dnsDelegate = publicDns,
+            okHttpClientOverride = stubClient { url ->
+                requested += url
+                if (url.endsWith(".pls")) {
+                    responseFor(
+                        requestUrl = url,
+                        contentType = "audio/x-scpls",
+                        body = "[playlist]\nFile1=https://cdn.example.com/live.m3u8\n",
+                    )
+                } else {
+                    responseFor(url, contentType = "application/vnd.apple.mpegurl", body = "#EXTM3U\n")
+                }
+            },
+        )
+        val result = validator.validate("https://radio.example.org/listen.pls")
+        assertEquals(
+            listOf("https://radio.example.org/listen.pls", "https://cdn.example.com/live.m3u8"),
+            requested,
+        )
+        assertTrue(result is PreCastValidationResult.Allowed)
+        assertTrue((result as PreCastValidationResult.Allowed).isHls)
+    }
+
+    @Test
+    fun nestedPlaylistsHaveBoundedCandidateBudget() = runTest {
+        var calls = 0
+        val validator = PreCastUrlValidator(
+            dnsDelegate = publicDns,
+            okHttpClientOverride = stubClient { url ->
+                calls++
+                if (calls <= 24) {
+                    responseFor(
+                        requestUrl = url,
+                        contentType = "audio/x-scpls",
+                        body = "[playlist]\nFile1=https://radio.example.org/list-$calls.pls\n",
+                    )
+                } else {
+                    responseFor(url)
+                }
+            },
+        )
+        val result = validator.validate("https://radio.example.org/start.pls")
+        assertTrue(result is PreCastValidationResult.Rejected)
+        assertEquals(16, calls)
+        assertEquals("Too many media playlist candidates", (result as PreCastValidationResult.Rejected).detail)
+    }
+
+    @Test
+    fun broadPlaylistCannotQueueUnboundedCandidates() = runTest {
+        var calls = 0
+        val validator = PreCastUrlValidator(
+            dnsDelegate = publicDns,
+            okHttpClientOverride = stubClient { url ->
+                calls++
+                responseFor(
+                    requestUrl = url,
+                    contentType = "audio/x-scpls",
+                    body = (1..32).joinToString("\n", prefix = "[playlist]\n") {
+                        "File$it=https://radio.example.org/stream-$it.mp3"
+                    },
+                )
+            },
+        )
+        val result = validator.validate("https://radio.example.org/start.pls")
+        assertTrue(result is PreCastValidationResult.Rejected)
+        assertEquals(1, calls)
+        assertEquals("Too many media playlist candidates", (result as PreCastValidationResult.Rejected).detail)
+    }
 }

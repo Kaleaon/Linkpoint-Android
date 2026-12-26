@@ -11,15 +11,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Cast
-import androidx.compose.material.icons.filled.CastConnected
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Speaker
-import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -39,6 +30,7 @@ import androidx.mediarouter.media.MediaRouteSelector
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.media.CastMediaSource
 import app.linkpoint.viewer.media.CastRouteState
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -68,7 +60,7 @@ internal fun CastRouteButton(
             .testTag(testTag),
     ) {
         Icon(
-            imageVector = if (isConnected) Icons.Filled.CastConnected else Icons.Filled.Cast,
+            imageVector = LinkpointIcons.Media.ParcelStream,
             contentDescription = if (isConnected) {
                 stringResource(R.string.world_sound_cast_connected_cd)
             } else {
@@ -101,14 +93,15 @@ internal fun ActiveCastRouteStrip(
 ) {
     if (!castState.isConnected) return
     val cs = MaterialTheme.colorScheme
-    val density = LocalLinkpointLook.current.densityTokens
+    val look = LocalLinkpointLook.current
+    val density = look.densityTokens
     val deviceLabel = castState.deviceName?.takeIf { it.isNotBlank() }
         ?: stringResource(R.string.world_sound_cast_default_device)
     val isVideoCast = castState.activeSource == CastMediaSource.PARCEL_VIDEO ||
         castState.activeSource == CastMediaSource.SHARED_MEDIA_VIDEO
 
     Surface(
-        shape = RoundedCornerShape(12.dp),
+        shape = look.cardShape,
         color = cs.primaryContainer.copy(alpha = 0.16f),
         border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.35f)),
         modifier = modifier
@@ -127,7 +120,11 @@ internal fun ActiveCastRouteStrip(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Icon(
-                    imageVector = if (isVideoCast) Icons.Filled.Tv else Icons.Filled.Speaker,
+                    imageVector = if (isVideoCast) {
+                        LinkpointIcons.Media.ParcelStream
+                    } else {
+                        LinkpointIcons.Media.VolumeOn
+                    },
                     contentDescription = null,
                     tint = cs.primary,
                     modifier = Modifier.size(24.dp),
@@ -195,7 +192,11 @@ internal fun ActiveCastRouteStrip(
                                 .testTag("${testTagPrefix}_play_pause"),
                         ) {
                             Icon(
-                                imageVector = if (castState.isRemotePlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                imageVector = if (castState.isRemotePlaying) {
+                                    LinkpointIcons.Media.VolumeMuted
+                                } else {
+                                    LinkpointIcons.Media.Play
+                                },
                                 contentDescription = if (castState.isRemotePlaying) {
                                     stringResource(R.string.world_sound_cast_pause_cd)
                                 } else {
@@ -210,7 +211,7 @@ internal fun ActiveCastRouteStrip(
                                 .testTag("${testTagPrefix}_stop"),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Stop,
+                                imageVector = LinkpointIcons.Action.Close,
                                 contentDescription = stringResource(R.string.world_sound_cast_stop_cd),
                             )
                         }
@@ -228,6 +229,31 @@ internal fun ActiveCastRouteStrip(
             )
         }
     }
+}
+
+/**
+ * Parcel audio owns autonomous playback selection. Route user transport requests through
+ * that policy, not directly to the Cast player, or its collector may immediately restart.
+ */
+@Composable
+internal fun ParcelAudioCastRouteStrip(
+    castState: CastRouteState,
+    onPlay: () -> Unit,
+    onPause: () -> Unit,
+    onStop: () -> Unit,
+    onVolumeChange: (Float) -> Unit,
+    onDisconnect: () -> Unit,
+) {
+    ActiveCastRouteStrip(
+        castState = castState,
+        onTogglePlayPause = {
+            if (castState.isRemotePlaying) onPause() else onPlay()
+        },
+        onStop = onStop,
+        onVolumeChange = onVolumeChange,
+        onDisconnect = onDisconnect,
+        testTagPrefix = "sound_music_cast_strip",
+    )
 }
 
 /**

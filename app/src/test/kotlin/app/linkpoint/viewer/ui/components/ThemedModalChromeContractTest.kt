@@ -206,10 +206,10 @@ class ThemedModalChromeContractTest {
                 )
 
                 val isBeveled = pack.navChrome == NavChrome.WINAMP_CLASSIC || pack.navChrome == NavChrome.WIN95_CLASSIC
-                val isStargate = pack.navChrome == NavChrome.STARGATE_COMMAND
-                if (isBeveled || isStargate || treatment == SurfaceTreatment.FROSTED || treatment == SurfaceTreatment.GLOSS || pack.look.card == CardStyle.TONAL) {
+                val isFrameOwned = LookResolver.toolPanelChromeFor(pack).frameOwnsOuterBorder
+                if (isBeveled || isFrameOwned || treatment == SurfaceTreatment.FROSTED || treatment == SurfaceTreatment.GLOSS || pack.look.card == CardStyle.TONAL) {
                     assertNull(
-                        "$tag ($treatment) modal must suppress outer Surface border for bevel, Stargate tactical frame, frosted/gloss rim, or borderless tonal hierarchy",
+                        "$tag ($treatment) modal must suppress outer Surface border for bevel, frame-owned perimeter, frosted/gloss rim, or borderless tonal hierarchy",
                         tokens.border,
                     )
                 } else {
@@ -628,7 +628,7 @@ class ThemedModalChromeContractTest {
                 "LocalPanelHeaderFocusRequester" to "ThemedBottomSheet must provide LocalPanelHeaderFocusRequester when title is null",
                 "title: String," to "ThemedBottomSheet must expose a compile-time-safe titled overload with non-null title: String",
                 "paneTitleText: String," to "ThemedBottomSheet must expose a compile-time-safe untitled overload with non-null paneTitleText: String",
-                "title == null && !delegateHeaderFocus" to "ThemedBottomSheet must not bind headerFocusRequester to the outer container when delegating focus",
+                "currentTitle == null && !currentDelegateHeaderFocus" to "ThemedBottomSheet must not bind headerFocusRequester to the outer container when delegating focus",
                 "SyncDialogWindowSystemBars()" to "ThemedBottomSheet must invoke SyncDialogWindowSystemBars()",
             ),
         )

@@ -213,7 +213,7 @@ fun ReportAbuseDialog(
                 ) {
                     MetadataRow(
                         label = stringResource(R.string.report_abuse_offender_label),
-                        value = offenderDisplay,
+                        value = offenderDisplay.orEmpty(),
                     )
                     if (objectDisplay != null) {
                         MetadataRow(
@@ -235,7 +235,7 @@ fun ReportAbuseDialog(
                 ThemedSurface(
                     containerColor = cs.surfaceContainerHigh,
                     shape = MaterialTheme.shapes.small,
-                    border = LocalLinkpointLook.current.borderStroke(color = if (selectedCategory != null) cs.primary.copy(alpha = 0.6f) else cs.outlineVariant),
+                    border = LocalLinkpointLook.current.borderStroke(color = if (selectedCategory != null) cs.primary else cs.outlineVariant),
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)

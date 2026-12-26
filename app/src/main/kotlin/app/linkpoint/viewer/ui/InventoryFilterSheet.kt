@@ -94,6 +94,7 @@ internal fun InventoryFilterSheet(
         paneTitleText = filterSheetTitle,
         sheetState = sheetState,
         delegateHeaderFocus = true,
+        compactHeightScrollAdaptive = false,
         modifier = Modifier.testTag("inventory_filter_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
@@ -104,12 +105,11 @@ internal fun InventoryFilterSheet(
                 .padding(bottom = LocalLinkpointDensity.current.controlHorizontalPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
         ) {
-            ThemedFlowActionRow(
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
-                verticalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
-                horizontalArrangement = Arrangement.SpaceBetween,
-                itemVerticalAlignment = Alignment.CenterVertically,
+                verticalArrangement = Arrangement.spacedBy(
+                    LocalLinkpointLook.current.densityTokens.microSpacing,
+                ),
             ) {
                 val filterHeaderFocusRequester = LocalPanelHeaderFocusRequester.current
                 Text(
@@ -124,9 +124,10 @@ internal fun InventoryFilterSheet(
                     ),
                 )
                 ThemedFlowActionRow(
-                    fillMaxWidth = false,
+                    modifier = Modifier.fillMaxWidth(),
                     horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
                     verticalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
+                    horizontalArrangement = Arrangement.End,
                     itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
                     ThemedButton(

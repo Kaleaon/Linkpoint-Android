@@ -54,7 +54,17 @@ if (!isImportBuild && !isJvmOnly) {
     }
 }
 
-if (!isImportBuild) {
+val enableSpotless =
+    !isImportBuild &&
+        providers
+            .gradleProperty("linkpoint.enableSpotless")
+            .map(String::trim)
+            .filter(String::isNotEmpty)
+            .map { it.equals("true", ignoreCase = true) }
+            .orElse(true)
+            .get()
+
+if (enableSpotless) {
     apply(plugin = libs.plugins.spotless.get().pluginId)
 
     val ktlintVersion =
@@ -64,16 +74,8 @@ if (!isImportBuild) {
             .get()
             .requiredVersion
 
-    val spotlessTaskRequested =
-        gradle.startParameter.taskNames.any { taskName ->
-            taskName.contains("spotless", ignoreCase = true) ||
-                taskName == "check" ||
-                taskName.endsWith(":check")
-        }
-
     extensions.configure<com.diffplug.gradle.spotless.SpotlessExtension> {
-        if (spotlessTaskRequested &&
-            layout.projectDirectory
+        if (layout.projectDirectory
                 .file(".git")
                 .asFile
                 .exists()
@@ -141,6 +143,8 @@ if (!isImportBuild && layout.projectDirectory.dir(".githooks").asFile.isDirector
         ":world" to "preBuild",
         ":viewer-data" to "preBuild",
         ":media-audio" to "preBuild",
+        ":viewer-host" to "preBuild",
+        ":wear-contract" to "compileKotlin",
         ":core" to "compileKotlin",
         ":mockgrid" to "compileKotlin",
         ":wear" to "preBuild",
@@ -154,7 +158,7 @@ if (!isImportBuild && layout.projectDirectory.dir(".githooks").asFile.isDirector
 }
 
 val verificationResolutionProjects =
-    listOf(":viewer-contracts", ":world", ":viewer-data", ":media-audio", ":app", ":wear", ":macrobenchmark")
+    listOf(":viewer-contracts", ":world", ":viewer-data", ":media-audio", ":viewer-host", ":app", ":wear", ":macrobenchmark")
 verificationResolutionProjects.forEach { projectPath ->
     findProject(projectPath)?.pluginManager?.apply("linkpoint.verification-dependencies")
 }

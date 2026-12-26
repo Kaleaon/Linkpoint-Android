@@ -128,6 +128,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 1
 
       # Filament AAR classes (version pinned in gradle/libs.versions.toml) target Java 21 bytecode
@@ -181,7 +182,6 @@ jobs:
         with:
           scope: import-build-sync
           key-version: v3
-          key-suffix: ${{ github.sha }}-${{ github.run_attempt }}
           path: |
             ${{ runner.temp }}/sync-verify-staging/import-build/.gradle/configuration-cache
             ~/.gradle/caches/*/dependencies-accessors
@@ -192,11 +192,8 @@ jobs:
         uses: ./.github/actions/setup-ccache
         with:
           base_dir: ${{ runner.temp }}/sync-verify-staging/import-build
-          key: ccache-v2-${{ runner.os }}-import-build-sync-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
-          restore_keys: |
-            ccache-v2-${{ runner.os }}-import-build-sync-ndk-28.2.13676358-
-            ccache-v2-${{ runner.os }}-app-build-ndk-28.2.13676358-
-            ccache-v2-${{ runner.os }}-app-instrumentation-ndk-28.2.13676358-
+          profile: release-arm
+          fallback_profiles: debug-x86_64
 
       - name: Verify exported import-build compiles debug and release APKs
         id: verify-import-build-compile
@@ -263,12 +260,15 @@ jobs:
               if not apk.is_file():
                   sys.exit(f"ERROR: Expected APK not found: {apk}")
               with zipfile.ZipFile(apk) as zf:
-                  names = set(zf.namelist())
-              missing = [entry for entry in expected if entry not in names]
+                  infos = {info.filename: info for info in zf.infolist()}
+              missing = [
+                  entry for entry in expected
+                  if entry not in infos or infos[entry].file_size == 0
+              ]
               if missing:
                   sys.exit(
-                      f"ERROR: {apk} is missing {len(missing)}/{len(expected)} compiled Filament "
-                      f"shader asset(s): {', '.join(missing)}"
+                      f"ERROR: {apk} is missing or has empty compiled Filament "
+                      f"shader asset(s) ({len(missing)}/{len(expected)}): {', '.join(missing)}"
                   )
               print(f"OK: {apk} contains all {len(expected)} compiled assets/materials/*.filamat bundles.")
           PY
@@ -299,4 +299,4 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ccache
-          key: ccache-v2-${{ runner.os }}-import-build-sync-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
+          key: ${{ steps.restore-ccache.outputs.cache-key }}

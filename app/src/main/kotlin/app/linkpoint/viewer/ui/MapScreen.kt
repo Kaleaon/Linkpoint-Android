@@ -28,9 +28,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.key
@@ -71,7 +73,9 @@ import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.model.TeleportHistoryState
+import app.linkpoint.core.model.TeleportPhase
 import app.linkpoint.core.model.TeleportPresentationMode
+import app.linkpoint.core.model.TeleportSessionState
 import app.linkpoint.core.model.TrackedFriendLocation
 import app.linkpoint.core.net.MapBlockInfo
 import app.linkpoint.core.net.MapItemInfo
@@ -97,6 +101,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.MAP_LABEL_SCRIM_ALPHA
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.effectiveFontScale
 import app.linkpoint.viewer.theme.hudOverlaySurface
@@ -126,6 +131,7 @@ import app.linkpoint.viewer.ui.components.drawPipBoyMapScopeOverlay
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.linkpointHeading
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.pipBoyMapBackdropColor
 import app.linkpoint.viewer.ui.components.pipBoyTacticalPanelFrame
 import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
@@ -381,8 +387,105 @@ internal fun <V> rememberReactiveMapTierCacheState(
     )
 }
 
+internal data class VisibleTileOutcome(
+    val state: MapTileLoadState,
+    val isOnlineRegion: Boolean,
+)
+
+internal enum class WorldMapTileStatus {
+    LIVE,
+    CDN_UNREACHABLE,
+    HIDDEN,
+}
+
+internal fun resolveWorldMapTileStatus(
+    outcomes: Collection<VisibleTileOutcome>,
+): WorldMapTileStatus {
+    var hasLoaded = false
+    for (outcome in outcomes) {
+        if (outcome.isOnlineRegion && outcome.state == MapTileLoadState.UNAVAILABLE) {
+            return WorldMapTileStatus.CDN_UNREACHABLE
+        }
+        if (outcome.state == MapTileLoadState.LOADED) {
+            hasLoaded = true
+        }
+    }
+    return if (hasLoaded) WorldMapTileStatus.LIVE else WorldMapTileStatus.HIDDEN
+}
+
+@Composable
+internal fun WorldMapTileStatusPill(
+    status: WorldMapTileStatus,
+    zoomLevel: Int,
+    modifier: Modifier = Modifier,
+) {
+    if (status == WorldMapTileStatus.HIDDEN) return
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val isUnavailable = status == WorldMapTileStatus.CDN_UNREACHABLE
+    val borderColor = if (isUnavailable) cs.secondary else cs.outlineVariant
+    val textColor = if (isUnavailable) cs.secondary else cs.onSurface
+    val statusText = if (isUnavailable) {
+        stringResource(R.string.world_map_tile_status_cdn_unreachable)
+    } else {
+        stringResource(R.string.world_map_tile_status_live, zoomLevel)
+    }
+    ThemedSurface(
+        role = ThemedSurfaceRole.BADGE,
+        containerColor = cs.hudOverlaySurface(look),
+        borderColor = borderColor,
+        modifier = modifier
+            .semantics(mergeDescendants = true) {}
+            .linkpointPoliteStatus()
+            .testTag("map_tile_status_pill"),
+    ) {
+        Row(
+            modifier = Modifier.padding(
+                horizontal = LocalLinkpointDensity.current.listSpacing,
+                vertical = LocalLinkpointLook.current.densityTokens.microSpacing,
+            ),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+        ) {
+            if (isUnavailable) {
+                Icon(
+                    imageVector = LinkpointIcons.Status.Warning,
+                    contentDescription = null,
+                    tint = cs.secondary,
+                    modifier = Modifier.size(14.dp),
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .clip(look.hudStatusIndicatorShape)
+                        .background(cs.primary),
+                )
+            }
+            Text(
+                text = statusText,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontFamily = look.monoFontFamily,
+                    fontWeight = FontWeight.Medium,
+                ),
+                color = textColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
 @Composable
 fun MapScreen(host: ViewerHost) {
+    MapScreen(host = host, onOpenMaturitySettings = {})
+}
+
+@Composable
+internal fun MapScreen(
+    host: ViewerHost,
+    onOpenMaturitySettings: () -> Unit,
+) {
     val context = LocalContext.current
     val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
@@ -420,6 +523,13 @@ fun MapScreen(host: ViewerHost) {
     val inventoryState by host.session.inventory.collectAsStateWithLifecycle()
     val activeBeacon by host.activeBeacon.collectAsStateWithLifecycle()
     val trackedFriend by host.session.trackedFriendLocation.collectAsStateWithLifecycle()
+    val teleportState by host.session.teleportSession.collectAsStateWithLifecycle()
+    val accountMaturity by host.session.accountMaturity.collectAsStateWithLifecycle()
+    val hopItineraryState by host.hopItineraryController.state.collectAsStateWithLifecycle()
+    val canSkipAndRetryLater = remember(teleportState, hopItineraryState) {
+        host.hopItineraryController.canSkipAndRetryLater(teleportState)
+    }
+    val activeTeleportFailure = teleportState?.takeIf { it.phase == TeleportPhase.FAILED }
     val scope = rememberCoroutineScope()
     val snack = remember { SnackbarHostState() }
     val clipboard = LocalClipboard.current
@@ -683,10 +793,13 @@ fun MapScreen(host: ViewerHost) {
                 )
             }
         }
-        val sharedTerrainTile: ImageBitmap? = if (mapServerUrl == null) {
+        val sharedTerrainBitmap = if (mapServerUrl == null) {
             host.terrainTileBitmap.collectAsStateWithLifecycle().value
         } else {
             null
+        }
+        val sharedTerrainTile: ImageBitmap? = remember(sharedTerrainBitmap) {
+            sharedTerrainBitmap?.asImageBitmap()
         }
         val localTerrainTile = remember(r.gridX, r.gridY, mapServerUrl, sharedTerrainTile) {
             if (mapServerUrl == null) {
@@ -912,6 +1025,40 @@ fun MapScreen(host: ViewerHost) {
                 )
             }
 
+        val renderTeleportRecoverySheet: @Composable (TeleportSessionState, Modifier) -> Unit =
+            { failure, sheetModifier ->
+                TeleportRecoverySheet(
+                    teleport = failure,
+                    accountMaturity = accountMaturity,
+                    hideLocation = hideLocation,
+                    canSkipAndRetryLater = canSkipAndRetryLater,
+                    isConnected = isConnected,
+                    onRetry = { host.session.retryTeleport() },
+                    onTeleportHome = {
+                        val _ = runConnectedSessionAction(
+                            session = host.session,
+                            disconnectedMessage = disconnectedMsg,
+                            onDisconnected = { msg -> scope.launch { snack.showSnackbar(msg) } },
+                        ) {
+                            host.session.teleportHome()
+                        }
+                    },
+                    onDismiss = { host.session.cancelTeleportSession() },
+                    onCancelAutoRetry = { host.session.cancelTeleportAutoRetry() },
+                    onRaiseMaturityAndRetry = { host.raiseAccountMaturityAndRetryTeleport() },
+                    onOpenMaturitySettings = {
+                        host.session.cancelTeleportSession()
+                        host.openSettingsTargetKey.value = SETTINGS_MATURITY_PANEL_KEY
+                        host.openSettingsRequested.value = true
+                        onOpenMaturitySettings()
+                    },
+                    onSkipAndRetryLater = {
+                        val _ = host.hopItineraryController.skipAndRetryLaterCurrentStop()
+                    },
+                    modifier = sheetModifier,
+                )
+            }
+
         val windowLayoutClass = LocalWindowLayoutClass.current
         val splitSelection = LocalNonWorldSplitSelection.current
         BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -967,12 +1114,41 @@ fun MapScreen(host: ViewerHost) {
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
                 ) {
                     worldMapCanvas(Modifier.weight(1.15f).fillMaxHeight(), false, false, 0f)
-                    activeInspectorSheet(Modifier.weight(0.85f).fillMaxHeight(), false, Dp.Unspecified)
+                    Column(
+                        modifier = Modifier
+                            .weight(0.85f)
+                            .fillMaxHeight(),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    ) {
+                        if (activeTeleportFailure != null) {
+                            val twoPaneRecoveryMaxHeight = (availH * 0.45f).coerceAtLeast(160.dp)
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = twoPaneRecoveryMaxHeight)
+                                    .verticalScroll(rememberScrollState()),
+                            ) {
+                                renderTeleportRecoverySheet(activeTeleportFailure, Modifier.fillMaxWidth())
+                            }
+                        }
+                        activeInspectorSheet(
+                            Modifier
+                                .weight(1f)
+                                .fillMaxWidth(),
+                            false,
+                            Dp.Unspecified,
+                        )
+                    }
                 }
             } else {
                 val showPortraitBottomChrome = MapScreenAccessibility.shouldShowPortraitBottomChrome(availH.value)
                 val reservedBottomDp = if (showPortraitBottomChrome) 68f else 0f
                 val expandedMaxHeight = MapScreenAccessibility.computeExpandedInspectorMaxHeightDp(availH.value).dp
+                val portraitRecoveryMaxHeight = if (availH < 360.dp) {
+                    (availH - 180.dp).coerceAtLeast(96.dp)
+                } else {
+                    (availH * 0.42f).coerceIn(140.dp, 320.dp)
+                }
                 Column(
                     Modifier
                         .fillMaxSize()
@@ -1008,6 +1184,23 @@ fun MapScreen(host: ViewerHost) {
                                     },
                                 ),
                         )
+                    }
+                    if (activeTeleportFailure != null) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(cs.background)
+                                .padding(
+                                    start = LocalLinkpointDensity.current.screenPadding,
+                                    end = LocalLinkpointDensity.current.screenPadding,
+                                    top = LocalLinkpointDensity.current.listSpacing,
+                                    bottom = LocalLinkpointDensity.current.listSpacing,
+                                )
+                                .heightIn(max = portraitRecoveryMaxHeight)
+                                .verticalScroll(rememberScrollState()),
+                        ) {
+                            renderTeleportRecoverySheet(activeTeleportFailure, Modifier.fillMaxWidth())
+                        }
                     }
                     if (showPortraitBottomChrome) {
                         MapPortraitActionFooter(
@@ -1256,7 +1449,7 @@ internal fun MapPortraitActionFooter(
                 .fillMaxWidth()
                 .shellOverlayBottomPadding()
                 .safeBottomBarPadding()
-                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
         )
     }
 }
@@ -1349,7 +1542,7 @@ private fun MapInspectorSheet(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = if (isCompactPortrait) 4.dp else LocalLinkpointDensity.current.rowVerticalPadding),
+                    .padding(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = if (isCompactPortrait) LocalLinkpointDensity.current.microSpacing else LocalLinkpointDensity.current.rowVerticalPadding),
                 verticalArrangement = Arrangement.spacedBy(if (isCompactPortrait) 6.dp else 10.dp),
             ) {
                 if (isCompactPortrait) {
@@ -1543,7 +1736,7 @@ internal fun MapInspectorPeekHandle(
                 },
             )
             .audioClickable(role = Role.Button) { onExpandedChange(!isExpanded) }
-            .padding(vertical = 4.dp)
+            .padding(vertical = LocalLinkpointDensity.current.microSpacing)
             .testTag("map_inspector_handle"),
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
     ) {
@@ -1812,6 +2005,26 @@ private fun WorldMapCanvasPanel(
                     }
                 },
         ) {
+            val visibleTileOutcomes = remember(mapServerUrl, worldZoomLevel) {
+                mutableStateMapOf<String, VisibleTileOutcome>()
+            }
+            val onTileLoadStateChange: (String, MapTileLoadState, Boolean) -> Unit = remember(visibleTileOutcomes) {
+                { tileUrl, state, isOnlineRegion ->
+                    visibleTileOutcomes[tileUrl] = VisibleTileOutcome(
+                        state = state,
+                        isOnlineRegion = isOnlineRegion,
+                    )
+                }
+            }
+            val onTileDisposed: (String) -> Unit = remember(visibleTileOutcomes) {
+                { tileUrl ->
+                    val _ = visibleTileOutcomes.remove(tileUrl)
+                }
+            }
+            val tileStatus by remember(visibleTileOutcomes) {
+                derivedStateOf { resolveWorldMapTileStatus(visibleTileOutcomes.values) }
+            }
+
             // 1. Static/viewport-keyed tile layer isolated from live movement and radar emissions
             WorldMapTileLayer(
                 viewport = effectiveViewport,
@@ -1826,6 +2039,8 @@ private fun WorldMapCanvasPanel(
                 tileSpan = tileSpan,
                 displayTileSizePx = viewport.tileSizePx,
                 maxHalfSpan = tierDefaults.worldMapRenderHalfSpan,
+                onTileLoadStateChange = onTileLoadStateChange,
+                onTileDisposed = onTileDisposed,
             )
 
             // 1.5. Optional Pip-Boy phosphor terrain scrim (sibling of WorldMapTileLayer to preserve isolation)
@@ -1877,7 +2092,7 @@ private fun WorldMapCanvasPanel(
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 2.dp),
                         )
                     }
                     ThemedSurface(
@@ -1976,7 +2191,7 @@ private fun WorldMapCanvasPanel(
                             color = cs.primary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 2.dp),
                         )
                     }
                     ThemedSurface(
@@ -2032,7 +2247,7 @@ private fun WorldMapCanvasPanel(
                     borderColor = cs.outlineVariant,
                 ) {
                     FlowRow(
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 2.dp),
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                         itemVerticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -2045,7 +2260,7 @@ private fun WorldMapCanvasPanel(
                                     onJumpGridYInputChange(floor(viewport.centerGridY).toInt().toString())
                                     showJumpGridDialog = true
                                 }
-                                .padding(horizontal = 4.dp, vertical = 6.dp)
+                                .padding(horizontal = LocalLinkpointDensity.current.microSpacing, vertical = LocalLinkpointDensity.current.compactSpacing)
                                 .testTag("map_jump_grid_button"),
                             contentAlignment = Alignment.Center,
                         ) {
@@ -2182,6 +2397,10 @@ private fun WorldMapCanvasPanel(
                         )
                         gridHudChip(Modifier)
                     }
+                    WorldMapTileStatusPill(
+                        status = tileStatus,
+                        zoomLevel = worldZoomLevel,
+                    )
                     val sel = selectedTarget
                     WorldMapFloatingSearchResultsOverlay(
                         isSearching = isSearching,
@@ -2197,11 +2416,19 @@ private fun WorldMapCanvasPanel(
                     )
                 }
             } else {
-                gridHudChip(
-                    Modifier
+                Column(
+                    modifier = Modifier
                         .align(Alignment.TopStart)
                         .padding(LocalLinkpointDensity.current.listSpacing),
-                )
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                    horizontalAlignment = Alignment.Start,
+                ) {
+                    gridHudChip(Modifier)
+                    WorldMapTileStatusPill(
+                        status = tileStatus,
+                        zoomLevel = worldZoomLevel,
+                    )
+                }
             }
 
             // 3. Adaptive Top-Right Zoom, Recenter & Layers Pill (48.dp touch targets)
@@ -2440,7 +2667,7 @@ internal fun WorldMapFloatingSearchBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 4.dp, vertical = 2.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.microSpacing, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
@@ -3015,6 +3242,8 @@ internal fun WorldMapTileLayer(
     maxHalfSpan: Int = WorldMapViewport.MAX_RENDER_HALF_SPAN,
     onComposed: (() -> Unit)? = null,
     tileSlot: (@Composable (WorldMapTileSpec) -> Unit)? = null,
+    onTileLoadStateChange: ((String, MapTileLoadState, Boolean) -> Unit)? = null,
+    onTileDisposed: ((String) -> Unit)? = null,
 ) {
     onComposed?.invoke()
     val cw = canvasSize.width.toFloat().coerceAtLeast(1f)
@@ -3140,6 +3369,8 @@ internal fun WorldMapTileLayer(
                         localTerrainTile = if (isCurrent) localTerrainTile else null,
                         mapTileLoader = mapTileLoader,
                         onSelectTile = onSelectTile,
+                        onTileLoadStateChange = onTileLoadStateChange,
+                        onTileDisposed = onTileDisposed,
                     )
                 }
                 gx += safeTileSpan
@@ -3162,6 +3393,8 @@ internal fun WorldMapTile(
     localTerrainTile: ImageBitmap?,
     onSelectTile: (MapTapResult) -> Unit,
     mapTileLoader: MapTileLoader? = null,
+    onTileLoadStateChange: ((String, MapTileLoadState, Boolean) -> Unit)? = null,
+    onTileDisposed: ((String) -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -3233,11 +3466,19 @@ internal fun WorldMapTile(
         if (isOnline || (worldZoomLevel > 1 && tileUrl != null)) {
             when {
                 tileUrl != null && mapTileLoader != null -> {
+                    if (onTileDisposed != null) {
+                        DisposableEffect(tileUrl, onTileDisposed) {
+                            onDispose { onTileDisposed(tileUrl) }
+                        }
+                    }
                     MapTileImage(
                         tileUrl = tileUrl,
                         mapTileLoader = mapTileLoader,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),
+                        onLoadStateChange = onTileLoadStateChange?.let { callback ->
+                            { state -> callback(tileUrl, state, isOnline) }
+                        },
                         fallback = {
                             if (isCurrent && localTerrainTile != null) {
                                 Image(
@@ -3275,6 +3516,7 @@ internal fun WorldMapTile(
                 }
             }
             if (tileSizePx >= 64f && isOnline && !tileRegionName.isNullOrBlank()) {
+                val look = LocalLinkpointLook.current
                 Text(
                     text = tileRegionName,
                     style = MaterialTheme.typography.labelSmall,
@@ -3283,12 +3525,12 @@ internal fun WorldMapTile(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .align(Alignment.TopStart)
-                        .padding(4.dp)
+                        .padding(LocalLinkpointDensity.current.microSpacing)
                         .background(
-                            mapPalette.overlayScrim.copy(alpha = MAP_LABEL_SCRIM_ALPHA),
-                            LocalLinkpointLook.current.chipShape,
+                            resolveMapBadgeScrimColor(mapPalette.overlayScrim, look),
+                            look.chipShape,
                         )
-                        .padding(horizontal = 4.dp, vertical = 1.dp),
+                        .padding(horizontal = LocalLinkpointDensity.current.microSpacing, vertical = 1.dp),
                 )
             }
         } else if (tileSizePx >= 96f && (gx + gy) % 2 == 0) {
@@ -3299,7 +3541,7 @@ internal fun WorldMapTile(
                 modifier = Modifier
                     .align(Alignment.Center)
                     .background(mapPalette.water)
-                    .padding(horizontal = 4.dp, vertical = 1.dp),
+                    .padding(horizontal = LocalLinkpointDensity.current.microSpacing, vertical = 1.dp),
             )
         }
     }
@@ -3613,7 +3855,7 @@ private fun WorldMapLiveOverlayContent(
     ) {
         Text(
             text = stringResource(R.string.world_map_center_badge_you),
-            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
+            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.microSpacing, vertical = 1.dp),
             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -3695,6 +3937,7 @@ internal fun MiniMapView(
     val miniTileUrl = remember(region.gridX, region.gridY, mapServerUrl) {
         MapTiles.tileUrl(region.gridX, region.gridY, mapServerUrl)
     }
+    var miniTileLoadState by remember(miniTileUrl) { mutableStateOf<MapTileLoadState?>(null) }
     val miniSize = minOf(availW - 64.dp, 180.dp).coerceAtLeast(136.dp)
     val miniCanvasCd = stringResource(
         R.string.world_map_mini_title,
@@ -3752,6 +3995,7 @@ internal fun MiniMapView(
                                 mapTileLoader = mapTileLoader,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.fillMaxSize(),
+                                onLoadStateChange = { miniTileLoadState = it },
                                 fallback = {
                                     if (localTerrainTile != null) {
                                         Image(
@@ -3795,23 +4039,69 @@ internal fun MiniMapView(
                         role = ThemedSurfaceRole.BADGE,
                         modifier = Modifier
                             .align(Alignment.TopCenter)
-                            .padding(6.dp),
+                            .padding(LocalLinkpointDensity.current.compactSpacing),
                         shape = look.chipShape,
-                        containerColor = mapPalette.overlayScrim.copy(alpha = MAP_LABEL_SCRIM_ALPHA),
+                        containerColor = resolveMapBadgeScrimColor(mapPalette.overlayScrim, look),
                     ) {
                         Text(
                             text = stringResource(R.string.world_map_mini_north),
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                             color = mapPalette.overlayInk,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 2.dp),
                         )
                     }
                     MiniMapNearbyCountBadge(
                         nearbyFlow = nearbyFlow,
                         modifier = Modifier
                             .align(Alignment.BottomStart)
-                            .padding(6.dp),
+                            .padding(LocalLinkpointDensity.current.compactSpacing),
                     )
+                }
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                ) {
+                    Text(
+                        text = stringResource(R.string.world_map_mini_status_north_up),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = look.monoFontFamily,
+                            fontWeight = FontWeight.Medium,
+                        ),
+                        color = cs.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .linkpointPoliteStatus()
+                            .testTag("map_mini_status_line"),
+                    )
+                    if (miniTileLoadState == MapTileLoadState.UNAVAILABLE) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                            modifier = Modifier
+                                .semantics(mergeDescendants = true) {}
+                                .linkpointPoliteStatus()
+                                .testTag("map_mini_tile_fallback_notice"),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Status.Warning,
+                                contentDescription = null,
+                                tint = cs.secondary,
+                                modifier = Modifier.size(14.dp),
+                            )
+                            Text(
+                                text = stringResource(R.string.world_map_tile_status_cdn_unreachable),
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontFamily = look.monoFontFamily,
+                                    fontWeight = FontWeight.Medium,
+                                ),
+                                color = cs.secondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
                 }
                 ThemedFlowActionRow(
                     modifier = Modifier.fillMaxWidth(),
@@ -3826,7 +4116,7 @@ internal fun MiniMapView(
                         variant = ThemedButtonVariant.TONAL,
                     ) {
                         Icon(LinkpointIcons.World.TargetCrosshair, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                         Text(stringResource(R.string.world_map_mini_recenter))
                     }
                     ThemedButton(
@@ -3838,7 +4128,7 @@ internal fun MiniMapView(
                         variant = ThemedButtonVariant.OUTLINED,
                     ) {
                         Icon(LinkpointIcons.Nav.Home, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                         Text(stringResource(R.string.world_map_mini_home))
                     }
                     ThemedButton(
@@ -3850,7 +4140,7 @@ internal fun MiniMapView(
                         variant = ThemedButtonVariant.OUTLINED,
                     ) {
                         Icon(Icons.Filled.BookmarkAdd, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                         Text(stringResource(R.string.world_map_mini_bookmark))
                     }
                 }
@@ -3907,6 +4197,18 @@ internal fun MiniMapRadarCanvas(
     }
 }
 
+/**
+ * Resolves the map badge scrim fill for World Map tile region labels and the Mini-Map North badge:
+ * solid `1.0f` alpha when [ResolvedLook.hudOverlaySurfaceAlpha] requests opaque overlays (Brutalist),
+ * and [MAP_LABEL_SCRIM_ALPHA] (`0.78f`) for non-Brutalist layout packs.
+ */
+internal fun resolveMapBadgeScrimColor(
+    overlayScrim: Color,
+    look: ResolvedLook,
+): Color = overlayScrim.copy(
+    alpha = if (look.hudOverlaySurfaceAlpha >= 1f) 1f else MAP_LABEL_SCRIM_ALPHA,
+)
+
 @Composable
 internal fun MiniMapNearbyCountBadge(
     nearbyFlow: StateFlow<List<NearbyAvatar>>,
@@ -3926,7 +4228,7 @@ internal fun MiniMapNearbyCountBadge(
                 text = pluralStringResource(R.plurals.world_map_mini_status, nearbyCount, nearbyCount),
                 style = MaterialTheme.typography.labelSmall,
                 color = cs.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 2.dp),
             )
         }
     },

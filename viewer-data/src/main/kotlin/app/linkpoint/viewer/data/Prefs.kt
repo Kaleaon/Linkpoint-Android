@@ -1028,6 +1028,12 @@ class Prefs(
         const val KEY_BUILD_SELECT_MOVABLE_ONLY = "build_select_movable_only"
         const val KEY_BUILD_LIMIT_SELECT_DISTANCE = "build_limit_select_distance"
         const val KEY_BUILD_MAX_SELECT_DISTANCE_METERS = "build_max_select_distance_meters"
+        const val KEY_DEFAULT_CREATION_PERMS_OBJECTS = "default_creation_perms_objects"
+        const val KEY_DEFAULT_CREATION_PERMS_UPLOADS = "default_creation_perms_uploads"
+        const val KEY_DEFAULT_CREATION_PERMS_SCRIPTS = "default_creation_perms_scripts"
+        const val KEY_DEFAULT_CREATION_PERMS_NOTECARDS = "default_creation_perms_notecards"
+        const val KEY_DEFAULT_CREATION_PERMS_GESTURES = "default_creation_perms_gestures"
+        const val KEY_DEFAULT_CREATION_PERMS_WEARABLES = "default_creation_perms_wearables"
         const val KEY_LSL_PREPROCESSOR_ENABLED = "lsl_preprocessor_enabled"
         const val KEY_LSL_PREPROC_OPTIMIZER = "lsl_preproc_optimizer"
         const val KEY_LSL_PREPROC_SWITCH = "lsl_preproc_switch"
@@ -1039,6 +1045,7 @@ class Prefs(
         const val KEY_HUD_SHOW_BOTTOM_CHAT_BAR = "hud_show_bottom_chat_bar"
         const val KEY_HUD_SHOW_DESKTOP_CAMERA_HUD = "hud_show_desktop_camera_hud"
         const val KEY_HUD_SHOW_INLINE_CAM_GFX_OVERLAY = "hud_show_inline_cam_gfx_overlay"
+        const val KEY_HUD_SHOW_HOP_ITINERARY = "hud_show_hop_itinerary"
         const val KEY_HUD_2D_CLUSTER_POSITIONS = "hud_2d_cluster_positions"
         const val KEY_HUD_2D_CLUSTER_POSITIONS_LANDSCAPE = "hud_2d_cluster_positions_landscape"
         const val KEY_HUD_ONE_HANDED_MODE = "hud_one_handed_mode"
@@ -1203,6 +1210,7 @@ class Prefs(
                     !replacement.allowCleartextCaps && !replacement.allowInsecureTls
                 ),
         ) { "Remove the pinned grid and pair again to change its fingerprint or transport." }
+        val oldScope = GridCacheKey.fromGrid(existingGrid)
         val incomingScope = GridCacheKey.fromGrid(replacement)
         val duplicateOther = existing.withIndex().any { (index, other) ->
             index != existingIndex && (
@@ -1214,8 +1222,58 @@ class Prefs(
         val updated = existing.toMutableList().apply {
             this[existingIndex] = replacement
         }
-        saveCustomGrids(updated)
+        val oldScopeInUse = updated.any { GridCacheKey.fromGrid(it) == oldScope } ||
+            Grid.ALL.any { GridCacheKey.fromGrid(it) == oldScope }
+        val keysToPurge = if (oldScope != incomingScope && !oldScopeInUse) {
+            val purgeScopes = setOf(oldScope)
+            sp.all.keys.filter { storedKey -> matchesScopedGridPrefKey(storedKey, purgeScopes) }
+        } else {
+            emptyList()
+        }
+        sp.edit {
+            putString("custom_grids", Grid.encodeCustomList(updated))
+            for (storedKey in keysToPurge) {
+                remove(storedKey)
+            }
+        }
         return loadCustomGrids()
+    }
+
+    private fun matchesScopedGridPrefKey(storedKey: String, scopes: Set<String>): Boolean {
+        if (scopes.isEmpty()) return false
+        return matchesFixedSuffixScopedKey(storedKey, "mute_raw_", scopes) ||
+            matchesFixedSuffixScopedKey(storedKey, "mute_crc_", scopes) ||
+            matchesFixedSuffixScopedKey(storedKey, "notifications_", scopes) ||
+            matchesFixedSuffixScopedKey(storedKey, "cached_favorites_", scopes) ||
+            matchesFixedSuffixScopedKey(storedKey, "avatar_hover_z_", scopes) ||
+            matchesFixedSuffixScopedKey(storedKey, KEY_MULTI_HUD_STATE_PREFIX, scopes) ||
+            matchesFixedSuffixScopedKey(storedKey, KEY_HUD_TAP_MACROS_PREFIX, scopes) ||
+            matchesFixedSuffixScopedKey(storedKey, KEY_ROLEPLAY_PERSONAS_PREFIX, scopes) ||
+            matchesAccountScopedKey(storedKey, "ao_profile_", scopes) ||
+            matchesAccountScopedKey(storedKey, "asset_blacklist_v1_", scopes) ||
+            matchesAccountScopedKey(storedKey, KEY_MEDIA_FILTER_V1_PREFIX, scopes) ||
+            matchesAccountScopedKey(storedKey, KEY_OUTFIT_PINNED_PREFIX, scopes) ||
+            matchesAccountScopedKey(storedKey, KEY_PROTECTED_FOLDERS_V1_PREFIX, scopes) ||
+            matchesAccountScopedKey(storedKey, KEY_VIP_FRIENDS_V1_PREFIX, scopes) ||
+            matchesAccountScopedKey(storedKey, KEY_LAST_LOGOFF_EPOCH_SEC_V1_PREFIX, scopes) ||
+            matchesAccountScopedKey(storedKey, KEY_CONTACT_SETS_V1_PREFIX, scopes) ||
+            matchesAccountScopedKey(storedKey, KEY_RECENT_PEOPLE_V1_PREFIX, scopes) ||
+            matchesAccountScopedKey(storedKey, KEY_OUTFIT_METADATA_PREFIX, scopes) ||
+            matchesAccountScopedKey(storedKey, KEY_FAVORITES_ORDER_V1_PREFIX, scopes) ||
+            matchesAccountScopedKey(storedKey, KEY_LINDEN_SPEND_GUARDRAILS_V1_PREFIX, scopes) ||
+            scopes.any { scope ->
+                storedKey == "recent_teleports_$scope" ||
+                    storedKey == "avatar_overrides_v2_$scope" ||
+                    storedKey == "${KEY_CONTACTS_V2_PREFIX}$scope" ||
+                    storedKey == "${KEY_RLVA_TRUSTED_OWNERS_V2_PREFIX}$scope" ||
+                    storedKey == "${KEY_LOVENSE_TRUSTED_OWNERS_V2_PREFIX}$scope" ||
+                    storedKey == "${KEY_CHAT_TRANSLATION_AUTO_THREADS_V2_PREFIX}$scope" ||
+                    storedKey == "${KEY_CHAT_AI_OPTOUT_THREADS_V1_PREFIX}$scope" ||
+                    storedKey == "${KEY_GROUP_CHAT_MUTE_RULES_PREFIX}$scope" ||
+                    storedKey == "${KEY_ACCOUNT_MATURITY_RATING_V2_PREFIX}$scope" ||
+                    storedKey == "${KEY_AUTOMATION_CUSTOM_ROUTINES_V2_PREFIX}$scope" ||
+                    storedKey == "${KEY_AUTOMATION_RULES_V2_PREFIX}$scope"
+            }
     }
 
     fun removeCustomGrid(key: String): List<Grid> {
@@ -1270,39 +1328,7 @@ class Prefs(
             mfaPrefixes.any { storedKey.startsWith(it) } ||
                 pwdPrefixes.any { storedKey.startsWith(it) } ||
                 tosExactKeys.any { storedKey.equals(it, ignoreCase = true) } ||
-                matchesFixedSuffixScopedKey(storedKey, "mute_raw_", scopes) ||
-                matchesFixedSuffixScopedKey(storedKey, "mute_crc_", scopes) ||
-                matchesFixedSuffixScopedKey(storedKey, "notifications_", scopes) ||
-                matchesFixedSuffixScopedKey(storedKey, "cached_favorites_", scopes) ||
-                matchesFixedSuffixScopedKey(storedKey, "avatar_hover_z_", scopes) ||
-                matchesFixedSuffixScopedKey(storedKey, KEY_MULTI_HUD_STATE_PREFIX, scopes) ||
-                matchesFixedSuffixScopedKey(storedKey, KEY_HUD_TAP_MACROS_PREFIX, scopes) ||
-                matchesFixedSuffixScopedKey(storedKey, KEY_ROLEPLAY_PERSONAS_PREFIX, scopes) ||
-                matchesAccountScopedKey(storedKey, "ao_profile_", scopes) ||
-                matchesAccountScopedKey(storedKey, "asset_blacklist_v1_", scopes) ||
-                matchesAccountScopedKey(storedKey, KEY_MEDIA_FILTER_V1_PREFIX, scopes) ||
-                matchesAccountScopedKey(storedKey, KEY_OUTFIT_PINNED_PREFIX, scopes) ||
-                matchesAccountScopedKey(storedKey, KEY_PROTECTED_FOLDERS_V1_PREFIX, scopes) ||
-                matchesAccountScopedKey(storedKey, KEY_VIP_FRIENDS_V1_PREFIX, scopes) ||
-                matchesAccountScopedKey(storedKey, KEY_LAST_LOGOFF_EPOCH_SEC_V1_PREFIX, scopes) ||
-                matchesAccountScopedKey(storedKey, KEY_CONTACT_SETS_V1_PREFIX, scopes) ||
-                matchesAccountScopedKey(storedKey, KEY_RECENT_PEOPLE_V1_PREFIX, scopes) ||
-                matchesAccountScopedKey(storedKey, KEY_OUTFIT_METADATA_PREFIX, scopes) ||
-                matchesAccountScopedKey(storedKey, KEY_FAVORITES_ORDER_V1_PREFIX, scopes) ||
-                matchesAccountScopedKey(storedKey, KEY_LINDEN_SPEND_GUARDRAILS_V1_PREFIX, scopes) ||
-                scopes.any { scope ->
-                    storedKey == "recent_teleports_$scope" ||
-                        storedKey == "avatar_overrides_v2_$scope" ||
-                        storedKey == "${KEY_CONTACTS_V2_PREFIX}$scope" ||
-                        storedKey == "${KEY_RLVA_TRUSTED_OWNERS_V2_PREFIX}$scope" ||
-                        storedKey == "${KEY_LOVENSE_TRUSTED_OWNERS_V2_PREFIX}$scope" ||
-                        storedKey == "${KEY_CHAT_TRANSLATION_AUTO_THREADS_V2_PREFIX}$scope" ||
-                        storedKey == "${KEY_CHAT_AI_OPTOUT_THREADS_V1_PREFIX}$scope" ||
-                        storedKey == "${KEY_GROUP_CHAT_MUTE_RULES_PREFIX}$scope" ||
-                        storedKey == "${KEY_ACCOUNT_MATURITY_RATING_V2_PREFIX}$scope" ||
-                        storedKey == "${KEY_AUTOMATION_CUSTOM_ROUTINES_V2_PREFIX}$scope" ||
-                        storedKey == "${KEY_AUTOMATION_RULES_V2_PREFIX}$scope"
-                }
+                matchesScopedGridPrefKey(storedKey, scopes)
         }
         val currentSavedAccounts = loadSavedAccounts()
         val filteredSavedAccounts = currentSavedAccounts.filterNot { profile ->
@@ -1581,6 +1607,18 @@ class Prefs(
             )
         }
 
+    /** Avatar body physics detail factor (`RenderAvatarPhysicsLODFactor`, 0.0f..1.0f). */
+    var avatarPhysicsDetail: Float
+        get() = app.linkpoint.viewer.world.RenderSettingBounds.clampAvatarPhysicsDetail(
+            sp.getFloat("avatar_physics_detail", deviceTierDefaults.avatarPhysicsDetail),
+        )
+        set(v) = sp.edit {
+            putFloat(
+                "avatar_physics_detail",
+                app.linkpoint.viewer.world.RenderSettingBounds.clampAvatarPhysicsDetail(v),
+            )
+        }
+
     /** Filament GPU-timed dynamic resolution scaling (on by default for smoother mobile framerates). */
     var dynamicResolutionEnabled: Boolean
         get() = sp.getBoolean("dynamic_resolution_enabled", true)
@@ -1639,6 +1677,7 @@ class Prefs(
             putBoolean("aurora_god_rays_enabled", s.auroraGodRaysEnabled)
             putBoolean("aurora_sky_enabled", s.auroraSkyEnabled)
             putBoolean("pbr_materials_enabled", s.pbrMaterialsEnabled)
+            putFloat("avatar_physics_detail", s.avatarPhysicsDetail)
         }
     }
 
@@ -2913,6 +2952,11 @@ class Prefs(
             chatBarScale = sp.getFloat("hud_scale_chat_bar", HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE),
             minimapScale = sp.getFloat("hud_scale_minimap", HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE),
             perfOverlayScale = sp.getFloat("hud_scale_perf_overlay", HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE),
+            desktopCameraHudScale = sp.getFloat("hud_scale_desktop_camera_hud", HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE),
+            macroStripScale = sp.getFloat("hud_scale_macro_strip", HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE),
+            voiceCaptionsScale = sp.getFloat("hud_scale_voice_captions", HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE),
+            hopItineraryScale = sp.getFloat("hud_scale_hop_itinerary", HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE),
+            soundRadarScale = sp.getFloat("hud_scale_sound_radar", HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE),
             oneHandedMode = OneHandedHudMode.fromKey(sp.getString(KEY_HUD_ONE_HANDED_MODE, null)),
         ).normalized()
         set(v) {
@@ -2940,6 +2984,11 @@ class Prefs(
                 putFloat("hud_scale_chat_bar", normalized.chatBarScale)
                 putFloat("hud_scale_minimap", normalized.minimapScale)
                 putFloat("hud_scale_perf_overlay", normalized.perfOverlayScale)
+                putFloat("hud_scale_desktop_camera_hud", normalized.desktopCameraHudScale)
+                putFloat("hud_scale_macro_strip", normalized.macroStripScale)
+                putFloat("hud_scale_voice_captions", normalized.voiceCaptionsScale)
+                putFloat("hud_scale_hop_itinerary", normalized.hopItineraryScale)
+                putFloat("hud_scale_sound_radar", normalized.soundRadarScale)
                 putString(KEY_HUD_ONE_HANDED_MODE, normalized.oneHandedMode.key)
             }
         }
@@ -2966,8 +3015,13 @@ class Prefs(
 
     /** Persisted visibility for the floating desktop Camera Controls HUD on WorldScreen (defaults to visible). */
     var hudShowDesktopCameraHud: Boolean
-        get() = sp.getBoolean(KEY_HUD_SHOW_DESKTOP_CAMERA_HUD, true)
+        get() = sp.getBoolean(KEY_HUD_SHOW_DESKTOP_CAMERA_HUD, HudClusterVisibilitySettings.DEFAULT_SHOW_DESKTOP_CAMERA_HUD)
         set(v) = sp.edit { putBoolean(KEY_HUD_SHOW_DESKTOP_CAMERA_HUD, v) }
+
+    /** Persisted visibility for the Hop Itinerary HUD Pill on WorldScreen (defaults to visible when a tour is active). */
+    var hudShowHopItinerary: Boolean
+        get() = sp.getBoolean(KEY_HUD_SHOW_HOP_ITINERARY, HudClusterVisibilitySettings.DEFAULT_SHOW_HOP_ITINERARY)
+        set(v) = sp.edit { putBoolean(KEY_HUD_SHOW_HOP_ITINERARY, v) }
 
     /** Persisted opt-in visibility for the inline CAM/GFX overlay strip on WorldScreen (defaults to hidden). */
     var hudShowInlineCamGfxOverlay: Boolean
@@ -2977,7 +3031,7 @@ class Prefs(
         )
         set(v) = sp.edit { putBoolean(KEY_HUD_SHOW_INLINE_CAM_GFX_OVERLAY, v) }
 
-    /** Unified persisted visibility snapshot across all 2D World HUD clusters and opt-in overlays. */
+    /** Unified persisted visibility snapshot across all 2D World HUD clusters and secondary overlays. */
     var hudClusterVisibilitySettings: HudClusterVisibilitySettings
         get() = HudClusterVisibilitySettings(
             showTopEssentialsBar = hudShowTopEssentialsBar,
@@ -2989,6 +3043,11 @@ class Prefs(
             showRenderStats = showRenderStats,
             showLagMeter = showLagMeter,
             showInlineCamGfxOverlay = hudShowInlineCamGfxOverlay,
+            showDesktopCameraHud = hudShowDesktopCameraHud,
+            showMacroStrip = hudMacroStripVisible,
+            showVoiceCaptions = voiceLiveCaptionsEnabled,
+            showHopItinerary = hudShowHopItinerary,
+            soundRadarMode = soundRadarMode,
         )
         set(v) {
             sp.edit {
@@ -3001,6 +3060,11 @@ class Prefs(
                 putBoolean("show_render_stats", v.showRenderStats)
                 putBoolean("show_lag_meter", v.showLagMeter)
                 putBoolean(KEY_HUD_SHOW_INLINE_CAM_GFX_OVERLAY, v.showInlineCamGfxOverlay)
+                putBoolean(KEY_HUD_SHOW_DESKTOP_CAMERA_HUD, v.showDesktopCameraHud)
+                putBoolean("hud_macro_strip_visible", v.showMacroStrip)
+                putBoolean("voice_live_captions_enabled", v.showVoiceCaptions)
+                putBoolean(KEY_HUD_SHOW_HOP_ITINERARY, v.showHopItinerary)
+                putString("sound_radar_mode", v.soundRadarMode.key)
             }
         }
 
@@ -3703,6 +3767,7 @@ class Prefs(
         val pinnedOutfitsKey = pinnedOutfitsStorageKey(gridKey, residentName)
         val protectedFoldersKey = protectedFoldersStorageKey(gridKey, residentName)
         val vipFriendsKey = vipFriendsStorageKey(gridKey, residentName)
+        val lastLogoffKey = lastLogoffEpochSecStorageKey(gridKey, residentName)
         val contactSetsKey = contactSetsStorageKey(gridKey, residentName)
         val recentPeopleKey = recentPeopleStorageKey(gridKey, residentName)
         val outfitMetadataKey = outfitMetadataStorageKey(gridKey, residentName)
@@ -3730,6 +3795,9 @@ class Prefs(
             }
             if (vipFriendsKey != null) {
                 remove(vipFriendsKey)
+            }
+            if (lastLogoffKey != null) {
+                remove(lastLogoffKey)
             }
             if (contactSetsKey != null) {
                 remove(contactSetsKey)
@@ -3843,6 +3911,14 @@ class Prefs(
         if (cleanGrid.isEmpty() || cleanName.isEmpty()) return null
         val scope = canonicalAccountScope(cleanGrid, cleanName)
         return "$KEY_VIP_FRIENDS_V1_PREFIX${ChatLogStore.sanitizeKey(scope)}"
+    }
+
+    private fun lastLogoffEpochSecStorageKey(gridKey: String, residentName: String): String? {
+        val cleanGrid = gridKey.trim().lowercase(Locale.US)
+        val cleanName = residentName.trim()
+        if (cleanGrid.isEmpty() || cleanName.isEmpty()) return null
+        val scope = canonicalAccountScope(cleanGrid, cleanName)
+        return "$KEY_LAST_LOGOFF_EPOCH_SEC_V1_PREFIX${ChatLogStore.sanitizeKey(scope)}"
     }
 
     private fun outfitMetadataStorageKey(gridKey: String, residentName: String): String? {

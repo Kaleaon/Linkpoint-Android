@@ -7,6 +7,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.platform.LocalDensity
@@ -615,6 +617,54 @@ class AppearanceBottomSheetThemeStudioRobolectricTest {
     }
 
     @Test
+    fun appearanceStudioLauncherCardGatesCrtBadgeToPipBoyAndShowsPausedState() {
+        var layoutKey by mutableStateOf(LayoutPacks.DEFAULT.key)
+        var paletteKey by mutableStateOf("ink")
+        var crtEnabled by mutableStateOf(true)
+        var crtPaused by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey(paletteKey),
+                layout = LayoutPacks.byKey(layoutKey),
+            ) {
+                AppearanceStudioLauncherCard(
+                    currentLayoutKey = layoutKey,
+                    currentPaletteKey = paletteKey,
+                    crtEffectsEnabled = crtEnabled,
+                    crtPausedByPowerPolicy = crtPaused,
+                    onOpenStudio = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Non-Pip-Boy layout must omit CRT badge and subtitle segment even when crtEffectsEnabled is true
+        composeRule.onNodeWithTag("settings_appearance_crt_badge").assertDoesNotExist()
+        composeRule.onNodeWithText("CRT", substring = true).assertDoesNotExist()
+
+        // Switching to Pip-Boy shows CRT ON badge and subtitle segment
+        layoutKey = LayoutPacks.PIP_BOY.key
+        paletteKey = "pipboy_green"
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("settings_appearance_crt_badge").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("CRT ON").assertIsDisplayed()
+
+        // Power pause shows CRT PAUSED badge
+        crtEnabled = false
+        crtPaused = true
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("settings_appearance_crt_badge").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("CRT PAUSED").assertIsDisplayed()
+
+        // Disabled without power pause shows CRT OFF badge
+        crtPaused = false
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("settings_appearance_crt_badge").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("CRT OFF").assertIsDisplayed()
+    }
+
+    @Test
     fun terminalFeaturedComboAppliesTerminalLayoutAndInkPaletteAndBracketsPreviewTitle() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         app.host.setLayout(LayoutPacks.POLISHED.key)
@@ -889,5 +939,77 @@ class AppearanceBottomSheetThemeStudioRobolectricTest {
             "Editing one token on Material You in OS light mode must remain light",
             requireNotNull(observedExtra).isLight,
         )
+    }
+
+    @Test
+    fun oledVoidLayoutDisclosesOverridesAndUpdatesContrastWarningsWithoutLosingDraftEdits() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        app.host.resetCustomTheme()
+        app.host.setPalette("aero")
+        app.host.setLayout(LayoutPacks.DEFAULT.key)
+
+        composeRule.setContent {
+            val paletteKey by app.host.palette.collectAsState()
+            val layoutKey by app.host.layout.collectAsState()
+            val customTheme by app.host.customTheme.collectAsState()
+            LinkpointTheme(
+                palette = Palettes.byKey(paletteKey),
+                layout = LayoutPacks.byKey(layoutKey),
+                customTheme = customTheme,
+            ) {
+                AppearanceBottomSheet(host = app.host, onDismiss = {})
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Non-void layout hides the void override banner and token override badges
+        composeRule.onNodeWithTag("theme_studio_void_override_banner").assertDoesNotExist()
+        composeRule.onNodeWithTag("theme_token_bg_void_override", useUnmergedTree = true).assertDoesNotExist()
+
+        // Make an unsaved draft edit (rename theme)
+        composeRule.onNodeWithTag("theme_studio_name_input").performTextClearance()
+        composeRule.onNodeWithTag("theme_studio_name_input").performTextInput("Aero Void Draft")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("theme_studio_name_counter").assertTextContains("15/48")
+
+        // Switch to LCARS (OLED Void layout)
+        val voidLayout = LayoutPacks.ALL.first { it.useVoidBackground }
+        app.host.setLayout(voidLayout.key)
+        composeRule.waitForIdle()
+
+        // Unsaved draft edit is preserved across layout switch
+        val _ = composeRule.onNodeWithTag("theme_studio_name_counter").assertTextContains("15/48")
+
+        // Void override banner and contrast warnings appear
+        val _ = composeRule.onNodeWithTag("theme_studio_void_override_banner")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains(voidLayout.name, substring = true)
+        val _ = composeRule.onNodeWithTag("theme_studio_contrast_warning")
+            .performScrollTo()
+            .assertIsDisplayed()
+
+        // Overridden light-palette tokens show void override indicator; accent tokens do not
+        for (overriddenKey in listOf("bg", "surf", "surf2", "ink", "ink2")) {
+            val _ = composeRule.onNodeWithTag("theme_token_$overriddenKey")
+                .performScrollTo()
+                .assertHeightIsAtLeast(48.dp)
+            val _ = composeRule.onNodeWithTag(
+                "theme_token_${overriddenKey}_void_override",
+                useUnmergedTree = true,
+            ).assertExists()
+            val _ = composeRule.onNodeWithTag(
+                "theme_token_${overriddenKey}_void_swatch",
+                useUnmergedTree = true,
+            ).assertExists()
+        }
+        composeRule.onNodeWithTag("theme_token_pri_void_override", useUnmergedTree = true).assertDoesNotExist()
+
+        // Switching back to non-void layout hides void banner and badges while preserving draft
+        app.host.setLayout(LayoutPacks.DEFAULT.key)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("theme_studio_void_override_banner").assertDoesNotExist()
+        composeRule.onNodeWithTag("theme_token_bg_void_override", useUnmergedTree = true).assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("theme_studio_name_counter").assertTextContains("15/48")
     }
 }

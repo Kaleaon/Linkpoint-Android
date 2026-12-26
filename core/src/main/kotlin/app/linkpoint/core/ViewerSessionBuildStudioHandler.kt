@@ -28,6 +28,8 @@ import app.linkpoint.core.scene.PARAMS_LIGHT
 import app.linkpoint.core.scene.PARAMS_LIGHT_IMAGE
 import app.linkpoint.core.scene.PARAMS_REFLECTION_PROBE
 import app.linkpoint.core.scene.PARAMS_SCULPT
+import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.PhysicalMaterial
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.ReflectionProbeParams
 import app.linkpoint.core.scene.SceneStore
@@ -45,6 +47,163 @@ import java.util.UUID
 internal class ViewerSessionBuildStudioHandler(
     private val session: ViewerSession,
 ) {
+    private data class PendingPostRezPermissions(
+        val circuit: Circuit,
+        val rezTarget: Vec3,
+        val preset: PrimPreset,
+        val permissions: CategoryDefaultPermissions,
+        val knownLocalIds: Set<Long>,
+        val createdAtMs: Long,
+    )
+
+    private val pendingPostRezLock = Any()
+    private val pendingPostRezPermissions = ArrayDeque<PendingPostRezPermissions>()
+    private val appliedPostRezLocalIds = HashSet<Long>()
+
+    internal fun clearPendingPostRezPermissions() {
+        synchronized(pendingPostRezLock) {
+            pendingPostRezPermissions.clear()
+            appliedPostRezLocalIds.clear()
+        }
+    }
+
+    /**
+     * Match newly arrived root prims from `ObjectUpdate` against pending [rezPrim] requests,
+     * expire stale entries past [POST_REZ_PERMISSIONS_TIMEOUT_MS], and send `ObjectPermissions`
+     * with the saved [CreationPermissionCategory.OBJECTS] defaults.
+     */
+    internal fun onSceneObjectsUpdated() {
+        val activeCircuit = session.circuit ?: return
+        if (session._state.value != ConnectionState.CONNECTED) return
+        val nowMs = session.monotonicClock()
+        val matched = ArrayList<Pair<Long, CategoryDefaultPermissions>>()
+
+        synchronized(pendingPostRezLock) {
+            if (pendingPostRezPermissions.isEmpty()) return
+            // Drop expired or stale-circuit entries cleanly without touching unrelated objects.
+            val iter = pendingPostRezPermissions.iterator()
+            while (iter.hasNext()) {
+                val entry = iter.next()
+                if (entry.circuit !== activeCircuit || nowMs - entry.createdAtMs > POST_REZ_PERMISSIONS_TIMEOUT_MS) {
+                    iter.remove()
+                }
+            }
+            if (pendingPostRezPermissions.isEmpty()) {
+                appliedPostRezLocalIds.clear()
+                return
+            }
+
+            val claimedThisPass = HashSet<Long>()
+            val matchIter = pendingPostRezPermissions.iterator()
+            while (matchIter.hasNext()) {
+                val entry = matchIter.next()
+                val localId = findNewlyRezzedPrimLocalId(entry, claimedThisPass)
+                if (localId != null) {
+                    val _ = claimedThisPass.add(localId)
+                    val _ = appliedPostRezLocalIds.add(localId)
+                    val _ = matched.add(localId to entry.permissions)
+                    matchIter.remove()
+                }
+            }
+            if (appliedPostRezLocalIds.size > MAX_APPLIED_POST_REZ_IDS) {
+                appliedPostRezLocalIds.clear()
+            }
+        }
+
+        for ((localId, perms) in matched) {
+            applyPostRezDefaultPermissions(localId, perms)
+        }
+    }
+
+    private fun findNewlyRezzedPrimLocalId(
+        entry: PendingPostRezPermissions,
+        claimedThisPass: Set<Long>,
+    ): Long? {
+        val maxDistSq = POST_REZ_MATCH_RADIUS_METERS * POST_REZ_MATCH_RADIUS_METERS
+        var bestCreateSelectedId: Long? = null
+        var bestCreateSelectedDistSq = Float.POSITIVE_INFINITY
+        var bestShapeMatchId: Long? = null
+        var bestShapeMatchDistSq = Float.POSITIVE_INFINITY
+
+        session.scene.forEachObject { obj ->
+            if (
+                obj.pcode != PCode.PRIM ||
+                obj.parentId != 0L ||
+                obj.attachmentPoint != 0 ||
+                obj.localId in entry.knownLocalIds ||
+                obj.localId in appliedPostRezLocalIds ||
+                obj.localId in claimedThisPass
+            ) {
+                return@forEachObject
+            }
+            val dx = obj.position.x - entry.rezTarget.x
+            val dy = obj.position.y - entry.rezTarget.y
+            val dz = obj.position.z - entry.rezTarget.z
+            val distSq = dx * dx + dy * dy + dz * dz
+            if (distSq > maxDistSq) return@forEachObject
+
+            if ((obj.updateFlags and SimObject.FLAGS_CREATE_SELECTED) != 0L) {
+                if (distSq < bestCreateSelectedDistSq) {
+                    bestCreateSelectedId = obj.localId
+                    bestCreateSelectedDistSq = distSq
+                }
+                return@forEachObject
+            }
+
+            val params = obj.params
+            if (
+                params.pathCurve == entry.preset.pathCurve &&
+                (params.profileCurve and 0x0F) == (entry.preset.profileCurve and 0x0F)
+            ) {
+                if (distSq < bestShapeMatchDistSq) {
+                    bestShapeMatchId = obj.localId
+                    bestShapeMatchDistSq = distSq
+                }
+            }
+        }
+        return bestCreateSelectedId ?: bestShapeMatchId
+    }
+
+    private fun applyPostRezDefaultPermissions(
+        localId: Long,
+        permissions: CategoryDefaultPermissions,
+    ) {
+        val clean = permissions.sanitized()
+        val desiredNextOwner = clean.nextOwnerMask and ObjectPermissionsLogic.PERM_FULL_MOD_COPY_TRANS
+        val clearNextOwner = ObjectPermissionsLogic.PERM_FULL_MOD_COPY_TRANS and desiredNextOwner.inv()
+        if (desiredNextOwner != 0L && clearNextOwner != 0L) {
+            // Enable desired bits first so the simulator's Copy/Transfer invariant is satisfied before clearing.
+            updateObjectPermissions(
+                localId = localId,
+                field = ObjectPermissionsLogic.FIELD_NEXT_OWNER,
+                set = true,
+                mask = desiredNextOwner,
+            )
+            updateObjectPermissions(
+                localId = localId,
+                field = ObjectPermissionsLogic.FIELD_NEXT_OWNER,
+                set = false,
+                mask = clearNextOwner,
+            )
+        }
+        if (clean.groupMask != 0L) {
+            updateObjectPermissions(
+                localId = localId,
+                field = ObjectPermissionsLogic.FIELD_GROUP,
+                set = true,
+                mask = clean.groupMask,
+            )
+        }
+        if (clean.everyoneMask != 0L) {
+            updateObjectPermissions(
+                localId = localId,
+                field = ObjectPermissionsLogic.FIELD_EVERYONE,
+                set = true,
+                mask = clean.everyoneMask,
+            )
+        }
+    }
+
     /**
      * Rez a prim of [preset] 2 meters ahead of the avatar with [addFlags] (for example
      * [SimObject.FLAGS_CREATE_SELECTED]) and return the computed world-space rez target,
@@ -70,7 +229,33 @@ internal class ViewerSessionBuildStudioHandler(
             val dy = kotlin.math.sin(bodyYaw) * 2.0f
             val rezTarget = Vec3(ox + dx, oy + dy, oz)
             val activeGroup = _activeGroupId.value ?: UUID(0, 0)
-            circuit!!.send(
+            val activeCircuit = circuit!!
+            val objectDefaults = defaultCreationPermissions().objects
+            if (objectDefaults.needsPostRezPermissionsUpdate()) {
+                val knownIds = HashSet<Long>()
+                scene.forEachObject { obj ->
+                    if (obj.pcode == PCode.PRIM && obj.parentId == 0L) {
+                        val _ = knownIds.add(obj.localId)
+                    }
+                }
+                val nowMs = monotonicClock()
+                synchronized(pendingPostRezLock) {
+                    while (pendingPostRezPermissions.size >= MAX_PENDING_POST_REZ_ENTRIES) {
+                        val _ = pendingPostRezPermissions.removeFirst()
+                    }
+                    pendingPostRezPermissions.addLast(
+                        PendingPostRezPermissions(
+                            circuit = activeCircuit,
+                            rezTarget = rezTarget,
+                            preset = preset,
+                            permissions = objectDefaults,
+                            knownLocalIds = knownIds,
+                            createdAtMs = nowMs,
+                        ),
+                    )
+                }
+            }
+            activeCircuit.send(
                 Messages.objectAdd(
                     agentId = agentId,
                     sessionId = sessionId,
@@ -184,6 +369,19 @@ internal class ViewerSessionBuildStudioHandler(
             val normalized = clickAction and 0xFF
             circuit!!.send(Messages.objectClickAction(agentId, sessionId, listOf(localId), normalized))
             scene.updateObjectLocal(localId) { it.copy(clickAction = normalized) }
+        }
+    }
+
+    /**
+     * Update an object's physical material (`ObjectMaterial`, Low 97) and optimistically
+     * update [SceneStore].
+     */
+    fun updateObjectMaterial(localId: Long, material: Int) {
+        with(session) {
+            requireConnected()
+            val normalized = material and PhysicalMaterial.MASK
+            circuit!!.send(Messages.objectMaterial(agentId, sessionId, listOf(localId), normalized))
+            scene.updateObjectLocal(localId) { it.copy(physicalMaterial = normalized) }
         }
     }
 
@@ -1173,6 +1371,7 @@ internal class ViewerSessionBuildStudioHandler(
             val reqAgentId = agentId
             val reqSessionId = sessionId
             val activeGroup = _activeGroupId.value ?: UUID(0, 0)
+            val scriptDefaults = defaultCreationPermissions().scripts
             expectedCircuit.send(
                 Messages.rezScript(
                     agentId = reqAgentId,
@@ -1181,6 +1380,9 @@ internal class ViewerSessionBuildStudioHandler(
                     groupId = activeGroup,
                     enabled = enabled,
                     name = name,
+                    groupMask = scriptDefaults.groupMask,
+                    everyoneMask = scriptDefaults.everyoneMask,
+                    nextOwnerMask = scriptDefaults.nextOwnerMask,
                 ),
             )
             scheduleTaskInventoryRefresh(
@@ -1231,6 +1433,58 @@ internal class ViewerSessionBuildStudioHandler(
                 "This item type cannot be added to objects."
             }
             requireCanModifyTaskObject(localId)
+            val targetObject = scene.get(localId)
+            val targetProperties = targetObject?.fullId?.let {
+                objectPropertiesBacking[it] ?: _objectProperties.value[it]
+            }
+            val dropTarget = ObjectPermissionsLogic.classifyTaskDropTarget(
+                objectProperties = targetProperties,
+                objectOwnerId = targetObject?.ownerId,
+                agentId = selfId,
+            )
+            when (
+                ObjectPermissionsLogic.evaluateTaskInventoryDropEligibility(
+                    target = dropTarget,
+                    canOwnerTransfer = item.canOwnerTransfer,
+                    rlvaAllowsRez = rlva.canRez(),
+                    rlvaAllowsShare = rlva.canShare(dropTarget.recipientOwnerId),
+                )
+            ) {
+                ObjectPermissionsLogic.TaskDropEligibility.ELIGIBLE -> Unit
+
+                ObjectPermissionsLogic.TaskDropEligibility.RLVA_REZ_RESTRICTED -> {
+                    val msg = "Rezzing objects is blocked by RLVa restrictions."
+                    _notices.tryEmit(
+                        ViewerNotice.Error(
+                            msg,
+                            typedReason = SessionNoticeReason.RlvaRezRestricted,
+                        ),
+                    )
+                    throw IllegalArgumentException(msg)
+                }
+
+                ObjectPermissionsLogic.TaskDropEligibility.RLVA_SHARE_RESTRICTED -> {
+                    val msg = "Sharing inventory is blocked by RLVa restrictions."
+                    _notices.tryEmit(
+                        ViewerNotice.Error(
+                            msg,
+                            typedReason = SessionNoticeReason.RlvaShareRestricted,
+                        ),
+                    )
+                    throw IllegalArgumentException(msg)
+                }
+
+                ObjectPermissionsLogic.TaskDropEligibility.NO_TRANSFER_PERMISSION -> {
+                    val msg = "Cannot add ${item.name} to an object you do not own because it is no-transfer."
+                    _notices.tryEmit(
+                        ViewerNotice.Error(
+                            msg,
+                            typedReason = SessionNoticeReason.NoTransferPermissionForObjectDrop(item.name),
+                        ),
+                    )
+                    throw IllegalArgumentException(msg)
+                }
+            }
             val expectedCircuit = circuit!!
             val reqAgentId = agentId
             val reqSessionId = sessionId
@@ -1258,6 +1512,51 @@ internal class ViewerSessionBuildStudioHandler(
                     "Moved \"${item.name}\" to object #$localId"
                 },
             )
+        }
+    }
+
+    /**
+     * Update a task inventory item's next-owner permission mask (`UpdateTaskInventory`, Low 286),
+     * sanitizing via [ObjectPermissionsLogic.sanitizeNextOwnerMask] and scheduling a task inventory refresh.
+     */
+    fun updateTaskInventoryItemPermissions(
+        localId: Long,
+        objectId: UUID,
+        item: TaskInventoryItem,
+        desiredNextOwnerMask: Long,
+    ) {
+        with(session) {
+            requireConnected()
+            requireCanModifyTaskObject(localId, objectId)
+            val properties = objectPropertiesBacking[objectId] ?: _objectProperties.value[objectId]
+            if (!ObjectPermissionsLogic.canModifyTaskItem(properties, item, selfId, _activeGroupId.value)) {
+                val message = "You do not have modify permission for this item."
+                _notices.tryEmit(ViewerNotice.Error(message, typedReason = SessionNoticeReason.NoModifyPermissionForObject))
+                throw IllegalArgumentException(message)
+            }
+            val sanitizedMask = ObjectPermissionsLogic.sanitizeNextOwnerMask(
+                ownerMask = item.ownerMask,
+                desiredNextOwnerMask = desiredNextOwnerMask,
+            )
+            val expectedCircuit = circuit!!
+            val reqAgentId = agentId
+            val reqSessionId = sessionId
+            expectedCircuit.send(
+                Messages.updateTaskInventory(
+                    agentId = reqAgentId,
+                    sessionId = reqSessionId,
+                    localId = localId,
+                    item = item,
+                    nextOwnerMask = sanitizedMask,
+                ),
+            )
+            scheduleTaskInventoryRefresh(
+                localId = localId,
+                expectedCircuit = expectedCircuit,
+                reqAgentId = reqAgentId,
+                reqSessionId = reqSessionId,
+            )
+            system("Updated next-owner permissions for \"${item.name}\" in object #$localId")
         }
     }
 
@@ -2020,5 +2319,12 @@ internal class ViewerSessionBuildStudioHandler(
             source = source,
             target = ScriptTarget.fromMonoFlag(isMono),
         )
+    }
+
+    companion object {
+        internal const val POST_REZ_PERMISSIONS_TIMEOUT_MS: Long = 10_000L
+        internal const val POST_REZ_MATCH_RADIUS_METERS: Float = 8.0f
+        internal const val MAX_PENDING_POST_REZ_ENTRIES: Int = 32
+        internal const val MAX_APPLIED_POST_REZ_IDS: Int = 256
     }
 }

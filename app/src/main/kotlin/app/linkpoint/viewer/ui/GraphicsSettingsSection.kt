@@ -341,6 +341,7 @@ internal fun GraphicsSettingsPanel(
     val vramBudgetMb by host.vramBudgetMb.collectAsStateWithLifecycle()
     val maxTextureDimension by host.maxTextureDimension.collectAsStateWithLifecycle()
     val maxArc by host.maxAvatarComplexity.collectAsStateWithLifecycle()
+    val avatarPhysicsDetail by host.avatarPhysicsDetail.collectAsStateWithLifecycle()
     val savedPresets by host.savedGraphicsPresets.collectAsStateWithLifecycle()
     val stereoPreview by host.stereoPreviewEnabled.collectAsStateWithLifecycle()
     val xrIpdMm by host.xrIpdMm.collectAsStateWithLifecycle()
@@ -410,6 +411,7 @@ internal fun GraphicsSettingsPanel(
         vramBudgetMb,
         maxTextureDimension,
         maxArc,
+        avatarPhysicsDetail,
         antiAliasingMode,
         ssaoQuality,
         ssrEnabled,
@@ -433,6 +435,7 @@ internal fun GraphicsSettingsPanel(
             gpuSkinningEnabled = gpuSkinning,
             vramBudgetMb = vramBudgetMb,
             maxAvatarComplexity = maxArc,
+            avatarPhysicsDetail = avatarPhysicsDetail,
             antiAliasingMode = antiAliasingMode,
             ssaoQuality = ssaoQuality,
             ssrEnabled = ssrEnabled,
@@ -940,6 +943,22 @@ internal fun GraphicsSettingsPanel(
                     valueFormatter = { "${it.roundToInt()} ARC" },
                     sliderModifier = Modifier.testTag("settings_arc_slider"),
                 )
+                ThemedLabeledSlider(
+                    label = stringResource(R.string.settings_graphics_avatar_physics_label),
+                    summary = when {
+                        avatarPhysicsDetail <= 0f -> stringResource(R.string.settings_graphics_avatar_physics_summary_off)
+
+                        thermalProtectionActive || effectiveBatterySaver ->
+                            stringResource(R.string.settings_graphics_avatar_physics_summary_scaled)
+
+                        else -> stringResource(R.string.settings_graphics_avatar_physics_summary)
+                    },
+                    value = avatarPhysicsDetail,
+                    onValueChange = { host.setAvatarPhysicsDetail(it) },
+                    valueRange = 0f..1f,
+                    unit = SliderValueUnit.PERCENT,
+                    sliderModifier = Modifier.testTag("settings_avatar_physics_slider"),
+                )
                 val friendsSummary = if (maxArc > 0) {
                     val arcLabel = "${(maxArc / 1_000f).roundToInt()}k"
                     stringResource(
@@ -1376,7 +1395,7 @@ private fun RenderEngineStatusCard(
             cs.onSurfaceVariant
         },
         borderColor = if (hasRendererExplanation) {
-            cs.tertiary.copy(alpha = 0.45f)
+            cs.tertiary
         } else {
             cs.outlineVariant
         },
@@ -1809,7 +1828,7 @@ internal fun TelemetryVerbositySettingsCard(
         shape = look.panelShape,
         containerColor = cs.surfaceContainer,
         contentColor = cs.onSurface,
-        borderColor = cs.outlineVariant.copy(alpha = 0.55f),
+        borderColor = cs.outlineVariant,
         modifier = modifier
             .fillMaxWidth()
             .testTag("settings_telemetry_verbosity_card"),
@@ -1868,16 +1887,16 @@ internal fun TelemetryVerbositySettingsCard(
                 ThemedSurface(
                     role = ThemedSurfaceRole.BADGE,
                     shape = look.panelShape,
-                    containerColor = cs.surfaceContainerLowest.copy(alpha = 0.85f),
+                    containerColor = cs.surfaceContainerLowest,
                     contentColor = cs.onSurface,
-                    borderColor = cs.outlineVariant.copy(alpha = 0.5f),
+                    borderColor = cs.outlineVariant,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     ) {
                         Text(
                             text = stringResource(R.string.settings_graphics_telemetry_verbosity_preview_region),
@@ -1969,14 +1988,14 @@ private fun TelemetryPreviewTile(
         shape = look.badgeShape,
         containerColor = cs.surfaceContainerLow,
         contentColor = cs.onSurface,
-        borderColor = cs.outlineVariant.copy(alpha = 0.4f),
+        borderColor = cs.outlineVariant,
         modifier = modifier.semantics(mergeDescendants = true) {},
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 8.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             Text(
                 text = label,

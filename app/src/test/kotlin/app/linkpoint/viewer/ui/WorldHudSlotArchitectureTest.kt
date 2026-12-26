@@ -25,6 +25,8 @@ class WorldHudSlotArchitectureTest {
     private fun appSource(relativePath: String): String {
         val candidates = listOf(
             File("app/src/main/kotlin/$relativePath"),
+            File("viewer-host/src/main/kotlin/$relativePath"),
+            File("../viewer-host/src/main/kotlin/$relativePath"),
             File("src/main/kotlin/$relativePath"),
             File("viewer-data/src/main/kotlin/$relativePath"),
             File("../viewer-data/src/main/kotlin/$relativePath"),
@@ -894,7 +896,7 @@ class WorldHudSlotArchitectureTest {
             phoneChips,
         )
         assertEquals(
-            phoneChips.map { it.estimatedWidthDp },
+            phoneChips.map { it.estimatedWidthDp() },
             DEFAULT_TOP_START_CHIP_WIDTHS_DP,
         )
 
@@ -909,9 +911,53 @@ class WorldHudSlotArchitectureTest {
             tabletChips,
         )
         assertEquals(
-            tabletChips.map { it.estimatedWidthDp },
+            tabletChips.map { it.estimatedWidthDp() },
             DEFAULT_TABLET_TOP_START_CHIP_WIDTHS_DP,
         )
+
+        val compactWidths = estimateDefaultTopStartChipWidthsDp(
+            isTabletViewport = false,
+            densityProfile = app.linkpoint.viewer.theme.DensityProfile.COMPACT,
+        )
+        val standardWidths = estimateDefaultTopStartChipWidthsDp(
+            isTabletViewport = false,
+            densityProfile = app.linkpoint.viewer.theme.DensityProfile.STANDARD,
+        )
+        val comfortableWidths = estimateDefaultTopStartChipWidthsDp(
+            isTabletViewport = false,
+            densityProfile = app.linkpoint.viewer.theme.DensityProfile.COMFORTABLE,
+        )
+        val scaledWidths = estimateDefaultTopStartChipWidthsDp(
+            isTabletViewport = false,
+            densityProfile = app.linkpoint.viewer.theme.DensityProfile.COMFORTABLE,
+            fontScale = 1.3f,
+        )
+        for (i in compactWidths.indices) {
+            assertTrue(compactWidths[i] < standardWidths[i])
+            assertTrue(standardWidths[i] < comfortableWidths[i])
+            assertTrue(comfortableWidths[i] < scaledWidths[i])
+        }
+
+        for (profile in app.linkpoint.viewer.theme.DensityProfile.entries) {
+            val portrait = WorldHudSlotLayout.defaultChromeCoverageFraction(
+                viewportWidthDp = 390f,
+                viewportHeightDp = 844f,
+                densityProfile = profile,
+            )
+            assertTrue(
+                "Expected default HUD chrome coverage <= 15% on 390x844dp under $profile, got ${portrait * 100f}%",
+                portrait <= 0.15f,
+            )
+            val landscape = WorldHudSlotLayout.defaultChromeCoverageFraction(
+                viewportWidthDp = 844f,
+                viewportHeightDp = 390f,
+                densityProfile = profile,
+            )
+            assertTrue(
+                "Expected default HUD chrome coverage <= 15% on 844x390dp under $profile, got ${landscape * 100f}%",
+                landscape <= 0.15f,
+            )
+        }
 
         val viewports = listOf(
             360f to 800f,
@@ -941,6 +987,102 @@ class WorldHudSlotArchitectureTest {
         assertTrue(
             "Expected open vertical center >= 65% on 360x800dp phone, got ${openCenter360 * 100f}%",
             openCenter360 >= 0.65f,
+        )
+    }
+
+    @Test
+    fun desktopCameraHudScaleMatrixDrivesBottomSlotsAndChromeCoverageIndependentlyOfActionClusterScale() {
+        val scales = listOf(0.75f, 1.0f, 1.40f)
+        val chatWidths = mutableMapOf<Float, Float>()
+        val coverageByScale = mutableMapOf<Float, Float>()
+
+        for (desktopScale in scales) {
+            val mismatchedActionScale = if (desktopScale > 1.0f) 0.75f else 1.40f
+            val bottom = WorldHudSlotLayout.solveBottomSlots(
+                viewportWidthDp = 840f,
+                viewportHeightDp = 480f,
+                layoutSettings = HudOverlayLayoutSettings.DEFAULT.copy(
+                    desktopCameraHudScale = desktopScale,
+                    actionClusterScale = mismatchedActionScale,
+                ),
+                hasDesktopTaskbar = false,
+            )
+            val chatBar = requireNotNull(bottom.chatBarBounds)
+            chatWidths[desktopScale] = chatBar.width
+
+            val fallback = resolveDesktopCameraHudScaledFallbackDimensions(desktopScale)
+            val toggleLeft = 840f - HUD_BOTTOM_CLUSTER_EDGE_PADDING.value - fallback.taskbarToggleWidthDp.value
+            assertTrue(
+                "solveBottomSlots chat bar must clear ${desktopScale}x taskbar toggle on 840x480dp " +
+                    "(chatRight=${chatBar.right}, toggleLeft=$toggleLeft)",
+                toggleLeft - chatBar.right >= HUD_SLOT_HORIZONTAL_GUTTER.value - 0.01f,
+            )
+
+            // Same layout with actionClusterScale = 1.0f must produce identical chat bar width.
+            val bottomMatchedAction = WorldHudSlotLayout.solveBottomSlots(
+                viewportWidthDp = 840f,
+                viewportHeightDp = 480f,
+                layoutSettings = HudOverlayLayoutSettings.DEFAULT.copy(
+                    desktopCameraHudScale = desktopScale,
+                    actionClusterScale = 1.0f,
+                ),
+                hasDesktopTaskbar = false,
+            )
+            assertEquals(
+                "Chat bar width must depend on desktopCameraHudScale, not actionClusterScale ($desktopScale)",
+                requireNotNull(bottomMatchedAction.chatBarBounds).width,
+                chatBar.width,
+                0.01f,
+            )
+
+            coverageByScale[desktopScale] = WorldHudSlotLayout.defaultChromeCoverageFraction(
+                viewportWidthDp = 1024f,
+                viewportHeightDp = 600f,
+                desktopCameraHudVisible = true,
+                hasDesktopTaskbar = false,
+                desktopCameraHudScale = desktopScale,
+            )
+        }
+
+        assertEquals(chatWidths.getValue(1.0f), chatWidths.getValue(0.75f), 0.01f)
+        assertTrue(
+            "1.40x desktopCameraHudScale must narrow 840x480dp bottom slot chat bar vs 1.0x",
+            chatWidths.getValue(1.40f) < chatWidths.getValue(1.0f),
+        )
+
+        // Chrome coverage scales up at 1.40x and down at 0.75x on desktop viewports.
+        assertTrue(
+            "0.75x desktop chrome coverage (${coverageByScale.getValue(0.75f)}) must be < 1.0x (${coverageByScale.getValue(1.0f)})",
+            coverageByScale.getValue(0.75f) < coverageByScale.getValue(1.0f),
+        )
+        assertTrue(
+            "1.40x desktop chrome coverage (${coverageByScale.getValue(1.40f)}) must be > 1.0x (${coverageByScale.getValue(1.0f)})",
+            coverageByScale.getValue(1.40f) > coverageByScale.getValue(1.0f),
+        )
+
+        // Default parameter preserves exact 1.0x chrome coverage.
+        assertEquals(
+            coverageByScale.getValue(1.0f),
+            WorldHudSlotLayout.defaultChromeCoverageFraction(
+                viewportWidthDp = 1024f,
+                viewportHeightDp = 600f,
+                desktopCameraHudVisible = true,
+                hasDesktopTaskbar = false,
+            ),
+            1e-6f,
+        )
+
+        // With hasDesktopTaskbar = true, chrome coverage omits taskbar toggle area even at 1.40x.
+        val coverageWithTaskbar140 = WorldHudSlotLayout.defaultChromeCoverageFraction(
+            viewportWidthDp = 1024f,
+            viewportHeightDp = 600f,
+            desktopCameraHudVisible = true,
+            hasDesktopTaskbar = true,
+            desktopCameraHudScale = 1.40f,
+        )
+        assertTrue(
+            "hasDesktopTaskbar=true must omit scaled taskbar toggle area at 1.40x",
+            coverageWithTaskbar140 < coverageByScale.getValue(1.40f),
         )
     }
 }

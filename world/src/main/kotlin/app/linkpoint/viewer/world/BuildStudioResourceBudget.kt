@@ -282,7 +282,7 @@ internal class BuildStudioTextureBudgetController<T : Any>(
 
         if (!flushAndWait()) return 0
         for (id in toEvict) {
-            evictSingleIdLocked(
+            val _ = evictSingleIdLocked(
                 id = id,
                 onBeforeDestroyTexture = onBeforeDestroyTexture,
                 destroyTexture = destroyTexture,
@@ -325,7 +325,7 @@ internal class BuildStudioTextureBudgetController<T : Any>(
 
         if (!flushAndWait()) return 0
         for (id in toEvict) {
-            evictSingleIdLocked(
+            val _ = evictSingleIdLocked(
                 id = id,
                 onBeforeDestroyTexture = onBeforeDestroyTexture,
                 destroyTexture = destroyTexture,
@@ -447,6 +447,28 @@ internal class BuildStudioTextureBudgetController<T : Any>(
     }
 
     /**
+     * Evicts any resident GPU textures matching [ids], unbinding each before destruction, and
+     * clears their tracked byte counts, ordering, metadata, and attempted-ID entries.
+     *
+     * Returns the number of GPU texture entries destroyed.
+     */
+    fun evictIds(
+        ids: Iterable<UUID>,
+        onBeforeDestroyTexture: (T) -> Unit,
+        destroyTexture: (T) -> Unit,
+    ): Int {
+        var evictedCount = 0
+        for (id in ids) {
+            evictedCount += evictSingleIdLocked(
+                id = id,
+                onBeforeDestroyTexture = onBeforeDestroyTexture,
+                destroyTexture = destroyTexture,
+            )
+        }
+        return evictedCount
+    }
+
+    /**
      * Evicts all resident GPU textures, unbinding each before destruction, and clears metadata and
      * evicted entries from [attemptedTextureIds].
      */
@@ -483,8 +505,9 @@ internal class BuildStudioTextureBudgetController<T : Any>(
         id: UUID,
         onBeforeDestroyTexture: (T) -> Unit,
         destroyTexture: (T) -> Unit,
-    ) {
-        for (tex in textureCache.remove(id)) {
+    ): Int {
+        val removed = textureCache.remove(id)
+        for (tex in removed) {
             onBeforeDestroyTexture(tex)
             destroyTexture(tex)
         }
@@ -496,6 +519,7 @@ internal class BuildStudioTextureBudgetController<T : Any>(
         residentBytes = (residentBytes - removedBytes).coerceAtLeast(0L)
         val _ = textureMetadataMap.remove(id)
         val _ = attemptedIds.remove(id)
+        return removed.size
     }
 
     companion object {
@@ -556,6 +580,68 @@ internal class BuildStudioTrimCoordinator<T : Any>(
         markSceneGeometryDirty()
         requestActiveFrameIfVisible()
         return BuildStudioTrimResult(completed = true, evictedTextures = evictedCount)
+    }
+
+    /**
+     * Executes a GPU cache invalidation flush (triggered by active-grid or bucket cache clears)
+     * on the owning render thread.
+     *
+     * When [flushTextures] is true, waits for bounded Filament engine flush before destroying
+     * uploaded GPU textures and returns `completed = false` on timeout so the caller can re-arm
+     * its coalescing flush signal without leaking or tearing down live textures prematurely.
+     */
+    fun executeGpuCacheFlush(
+        flushTextures: Boolean,
+        flushGeometry: Boolean,
+        cancelTextureLoad: () -> Unit,
+        clearPrimScene: () -> Unit,
+        flushAndWait: () -> Boolean,
+        onBeforeDestroyTexture: (T) -> Unit,
+        destroyTexture: (T) -> Unit,
+        trimMaterials: () -> Unit,
+        reclaimRetiredMaterials: () -> Unit,
+        clearStagingPool: () -> Unit,
+        clearSessionCaches: () -> Unit,
+        releaseScratchBuffers: () -> Unit,
+        markSceneGeometryDirty: () -> Unit,
+        requestActiveFrameIfVisible: () -> Unit,
+    ): BuildStudioTrimResult {
+        if (!flushTextures && !flushGeometry) {
+            return BuildStudioTrimResult(completed = true, evictedTextures = 0)
+        }
+        cancelTextureLoad()
+        if (flushTextures) {
+            if (!flushAndWait()) {
+                clearStagingPool()
+                clearSessionCaches()
+                releaseScratchBuffers()
+                return BuildStudioTrimResult(completed = false, evictedTextures = 0)
+            }
+            clearPrimScene()
+            val evictedCount = textureController.evictAll(
+                onBeforeDestroyTexture = onBeforeDestroyTexture,
+                destroyTexture = destroyTexture,
+            )
+            trimMaterials()
+            reclaimRetiredMaterials()
+            clearStagingPool()
+            clearSessionCaches()
+            releaseScratchBuffers()
+            texturesEvictedByTrim = true
+            markSceneGeometryDirty()
+            requestActiveFrameIfVisible()
+            return BuildStudioTrimResult(completed = true, evictedTextures = evictedCount)
+        }
+        clearPrimScene()
+        trimMaterials()
+        reclaimRetiredMaterials()
+        clearStagingPool()
+        clearSessionCaches()
+        releaseScratchBuffers()
+        texturesEvictedByTrim = true
+        markSceneGeometryDirty()
+        requestActiveFrameIfVisible()
+        return BuildStudioTrimResult(completed = true, evictedTextures = 0)
     }
 
     /**

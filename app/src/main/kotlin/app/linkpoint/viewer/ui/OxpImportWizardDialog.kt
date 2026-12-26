@@ -139,8 +139,13 @@ internal fun OxpImportWizardDialog(
     val resolvedTierDefaults = deviceTierDefaults ?: remember(context) {
         LocalGridRuntime.resolveDeviceTierDefaults(context)
     }
-    val coordinator = remember(importSession, rezObjectTimeoutMs) {
-        OxpImportCoordinator(importSession, rezObjectTimeoutMs = rezObjectTimeoutMs)
+    val assetBatchConcurrency = resolvedTierDefaults.assetBatchConcurrency
+    val coordinator = remember(importSession, rezObjectTimeoutMs, assetBatchConcurrency) {
+        OxpImportCoordinator(
+            session = importSession,
+            rezObjectTimeoutMs = rezObjectTimeoutMs,
+            assetBatchConcurrency = assetBatchConcurrency,
+        )
     }
 
     val connectionState by importSession.state.collectAsStateWithLifecycle()
@@ -425,6 +430,7 @@ internal fun OxpImportWizardDialog(
         showCloseButton = !isRunning,
         closeTestTag = "oxp_import_close_icon",
         archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+        fillMaxHeight = true,
         modifier = Modifier.testTag("oxp_import_wizard_dialog"),
         dismissButton = {
             if (isRunning) {
@@ -1120,6 +1126,13 @@ private fun OxpImportOutcomeSection(outcome: OxpImportOutcome) {
                     tone = StatusBadgeTone.POSITIVE,
                     modifier = Modifier.testTag("oxp_import_outcome_banner"),
                 )
+                if (outcome.warnings.isNotEmpty()) {
+                    ThemedInlineStatusBanner(
+                        message = outcome.warnings.joinToString(separator = "\n"),
+                        tone = StatusBadgeTone.WARNING,
+                        modifier = Modifier.testTag("oxp_import_outcome_warnings"),
+                    )
+                }
             }
 
             is OxpImportOutcome.Blocked -> {

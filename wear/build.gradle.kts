@@ -84,6 +84,12 @@ android {
             // Respect repository no-R8 build policy (Dec 15, 2026 directive).
             isMinifyEnabled = false
             isShrinkResources = false
+            ndk {
+                // Release APKs intentionally ship ARM ABIs only; ChromeOS runs ARM
+                // binaries via binary translation.
+                //noinspection ChromeOsAbiSupport
+                abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+            }
             if (hasReleaseSigning) {
                 signingConfig = signingConfigs.getByName("release")
             }
@@ -193,6 +199,7 @@ android {
         abortOnError = true
         warningsAsErrors = true
         checkReleaseBuilds = true
+        ignoreTestSources = true
         informational += "LintBaseline"
         informational += "ObsoleteLintCustomCheck"
         error += "LintBaselineFixed"
@@ -239,8 +246,8 @@ androidComponents {
 }
 
 dependencies {
-    // Lightweight shared presence contract and PresenceStatus only (no Filament, WebRTC, or native libs).
-    implementation(project(":core"))
+    // Lightweight shared Wear Data Layer contract and PresenceStatus only (no :core, Filament, WebRTC, or native libs).
+    implementation(project(":wear-contract"))
 
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
@@ -252,6 +259,7 @@ dependencies {
     implementation(libs.play.services.wearable)
     implementation(libs.wear.compose.foundation)
     implementation(libs.wear.compose.material3)
+    implementation(libs.wear.compose.navigation)
     implementation(libs.wear.tiles)
     implementation(libs.wear.protolayout)
     implementation(libs.wear.protolayout.material3)

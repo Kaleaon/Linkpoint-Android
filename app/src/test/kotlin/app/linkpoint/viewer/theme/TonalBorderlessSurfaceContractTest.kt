@@ -126,7 +126,7 @@ class TonalBorderlessSurfaceContractTest {
 
             val expectNullBorder = pack.navChrome == NavChrome.WINAMP_CLASSIC ||
                 pack.navChrome == NavChrome.WIN95_CLASSIC ||
-                pack.navChrome == NavChrome.STARGATE_COMMAND ||
+                LookResolver.toolPanelChromeFor(pack).frameOwnsOuterBorder ||
                 LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.FROSTED ||
                 LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.GLOSS ||
                 pack.look.card == CardStyle.TONAL
@@ -253,8 +253,14 @@ class TonalBorderlessSurfaceContractTest {
                         toastBorder,
                     )
                 } else if (pack.navChrome == NavChrome.LEFT_RAIL) {
-                    assertNotNull("${pack.key} WorldChatMiniFeed unfocused border must be preserved", unfocusedBorder)
-                    assertNotNull("${pack.key} WorldChatMiniFeed focused border must be preserved", focusedBorder)
+                    assertNull(
+                        "LEFT_RAIL WorldChatMiniFeed unfocused border must be null (framed by artDecoSteppedFrame)",
+                        unfocusedBorder,
+                    )
+                    assertNull(
+                        "LEFT_RAIL WorldChatMiniFeed focused border must be null (framed by artDecoSteppedFrame)",
+                        focusedBorder,
+                    )
                     assertNull(
                         "LEFT_RAIL WorldChatBar surface config unfocused border must be null (framed by artDecoSteppedFrame)",
                         unfocusedSurface.border,
@@ -638,7 +644,7 @@ class TonalBorderlessSurfaceContractTest {
         assertEquals("M3_EXPRESSIVE snackbar tonalElevation must be 0.dp", 0.dp, m3Snackbar.tonalElevation)
         assertTrue("M3_EXPRESSIVE snackbar shadow elevation must remain >= 6.dp", m3Snackbar.elevation >= 6.dp)
 
-        for (pack in listOf(LayoutPacks.COMPACT, LayoutPacks.PIP_BOY, LayoutPacks.SKEUOMORPH, LayoutPacks.MAC_AQUA)) {
+        for (pack in listOf(LayoutPacks.COMPACT, LayoutPacks.SKEUOMORPH, LayoutPacks.MAC_AQUA)) {
             val cs = buildLinkpointColorScheme(palette, pack)
             val extra = buildLinkpointExtraColors(palette, pack)
             val resolved = LookResolver.resolve(pack, cs, extra)
@@ -663,5 +669,28 @@ class TonalBorderlessSurfaceContractTest {
                 ),
             )
         }
+        val pipBoyCs = buildLinkpointColorScheme(palette, LayoutPacks.PIP_BOY)
+        val pipBoyExtra = buildLinkpointExtraColors(palette, LayoutPacks.PIP_BOY)
+        val pipBoyResolved = LookResolver.resolve(LayoutPacks.PIP_BOY, pipBoyCs, pipBoyExtra)
+        val pipBoyStyle = panelChromeStyle(
+            pack = LayoutPacks.PIP_BOY,
+            accentColor = pipBoyCs.primary,
+            colorScheme = pipBoyCs,
+            typography = typography,
+            extra = pipBoyExtra,
+            resolvedLook = pipBoyResolved,
+        )
+        assertFalse("pipboy must not suppress tonal elevation", pipBoyStyle.suppressTonalElevation)
+        assertEquals(
+            "pipboy uses ShadowPolicy.NONE so dialog chrome elevation must resolve flat 0.dp",
+            ChromeElevation(tonal = 0.dp, shadow = 0.dp),
+            chromeElevationFor(
+                shadowPolicy = pipBoyStyle.shadowPolicy,
+                elevatedShadow = 12.dp,
+                bevelShadow = 3.dp,
+                flatOverlayChrome = pipBoyStyle.flatOverlayChrome,
+                suppressTonalElevation = pipBoyStyle.suppressTonalElevation,
+            ),
+        )
     }
 }

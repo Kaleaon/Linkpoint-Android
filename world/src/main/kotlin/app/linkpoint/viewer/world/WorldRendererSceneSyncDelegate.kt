@@ -29,6 +29,7 @@ import app.linkpoint.viewer.world.WorldRenderer.Companion.CAMERA_NEAR
 import app.linkpoint.viewer.world.WorldRenderer.Companion.INVISIBLE_APPEARANCE
 import app.linkpoint.viewer.world.WorldRenderer.Companion.MAX_READY_FLEX_GEOMETRY_BYTES
 import app.linkpoint.viewer.world.WorldRenderer.Companion.MAX_READY_FLEX_GEOMETRY_ENTRIES
+import app.linkpoint.viewer.world.WorldRenderer.Companion.OCCLUSION_BUFFER_RETENTION_FRAMES
 import app.linkpoint.viewer.world.WorldRenderer.Companion.PREDICTIVE_PRELOAD_SCHEDULE_INTERVAL_NS
 import app.linkpoint.viewer.world.WorldRenderer.Companion.RETIRED_RECLAIM_INTERVAL_NS
 import app.linkpoint.viewer.world.WorldRenderer.Companion.RETIRED_RECLAIM_THRESHOLD
@@ -45,13 +46,17 @@ import app.linkpoint.viewer.world.shared.BackgroundFramePrepWorker
 import app.linkpoint.viewer.world.shared.BackgroundGeometryWorker
 import app.linkpoint.viewer.world.shared.CubemapCaptureCoordinator
 import app.linkpoint.viewer.world.shared.GeometryBuildSpec
+import app.linkpoint.viewer.world.shared.OcclusionCullingConfig
+import app.linkpoint.viewer.world.shared.OcclusionViewProj
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
 import app.linkpoint.viewer.world.shared.ReadyPackedGeometry
 import app.linkpoint.viewer.world.shared.SceneDrawCandidate
+import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
 import app.linkpoint.viewer.world.shared.SharedCrowdBudgetPolicy
 import app.linkpoint.viewer.world.shared.SharedGeometryKey
 import app.linkpoint.viewer.world.shared.SharedSceneCuller
 import app.linkpoint.viewer.world.shared.SharedWaterPrimSyncCache
+import app.linkpoint.viewer.world.shared.SoftwareOcclusionPolicy
 import app.linkpoint.viewer.world.shared.SplitSpecularKey
 import app.linkpoint.viewer.world.shared.SplitTransmissionThicknessKey
 import app.linkpoint.viewer.world.shared.TextureColorSpace
@@ -67,6 +72,20 @@ import kotlin.math.sqrt
 internal class WorldRendererSceneSyncDelegate(
     private val host: WorldRenderer,
 ) {
+    private val occlusionViewProj = FloatArray(16)
+    private var occlusionViewProjValid = false
+    private val occlusionPbrAlphaResolver: (SimObject, Int) -> AlphaMode? = ::resolvePbrAlphaModeNoFetch
+
+    private fun buildOcclusionConfig(filter: RenderDebugFilter): OcclusionCullingConfig? {
+        if (!SoftwareOcclusionPolicy.isEnabled(host.deviceTier, filter)) return null
+        if (!occlusionViewProjValid) return null
+        return OcclusionCullingConfig(
+            enabled = true,
+            viewProj = occlusionViewProj,
+            pbrAlphaModeForFace = occlusionPbrAlphaResolver,
+        )
+    }
+
     fun update(dt: Float, now: Long) {
         with(host) {
             val activeRegionHandle = session.region.value?.handle ?: 0L
@@ -143,12 +162,14 @@ internal class WorldRendererSceneSyncDelegate(
             val cullFovDegrees = (fovDegrees + 8f).coerceAtMost(165f)
             val activeCubemapPose = activeFrameCubemapToken.pose
             frustumCuller = if (activeCubemapPose != null) {
+                occlusionViewProjValid = false
                 CubemapCaptureCoordinator.buildCubemapFrustumCuller(
                     cubemapPose = activeCubemapPose,
                     near = CAMERA_NEAR,
                     far = effectiveDrawDist + 32f,
                 )
             } else if (isEffectiveStereoPreviewActive()) {
+                occlusionViewProjValid = false
                 val halfW = viewportWidth / 2
                 val stereoAspect = halfW.toFloat() / viewportHeight.coerceAtLeast(1)
                 val (leftEye, rightEye) = cameraRig.resolveStereoEyes(
@@ -165,9 +186,17 @@ internal class WorldRendererSceneSyncDelegate(
                     far = effectiveDrawDist + 32f,
                 )
             } else {
+                val safeAspect = aspect.toFloat().coerceAtLeast(0.2f)
+                occlusionViewProjValid = OcclusionViewProj.buildFromCamera(
+                    pose = pose,
+                    aspect = safeAspect,
+                    near = CAMERA_NEAR,
+                    far = effectiveDrawDist + 32f,
+                    outMatrix = occlusionViewProj,
+                )
                 FrustumCuller.fromCamera(
                     pose = pose.copy(fovYDegrees = cullFovDegrees),
-                    aspect = aspect.toFloat().coerceAtLeast(0.2f),
+                    aspect = safeAspect,
                     near = CAMERA_NEAR,
                     far = effectiveDrawDist + 32f,
                 )
@@ -348,35 +377,24 @@ internal class WorldRendererSceneSyncDelegate(
                     nowNanos = now,
                 )
             }
-            val enclosingProbe = ReflectionProbeEvaluator.findEnclosingProbe(
-                session.scene,
-                camPos[0],
-                camPos[1],
-                camPos[2],
-                includeMirrors = false,
-                previousProbeLocalId = enclosingLocalProbeObj?.localId,
-                hysteresisMeters = ReflectionProbeEvaluator.DEFAULT_HYSTERESIS_METERS,
-            )
-            enclosingLocalProbeObj = enclosingProbe
-            val nextActiveProbes = ReflectionProbeEvaluator.selectActiveProbes(
+            ReflectionProbeEvaluator.selectActiveProbesInto(
                 scene = session.scene,
                 camX = camPos[0],
                 camY = camPos[1],
                 camZ = camPos[2],
-                culler = frustumCuller,
-                maxDistanceMeters = effectiveDrawDistanceMeters(),
-                previousCameraProbeLocalId = enclosingProbe?.localId,
-                hysteresisMeters = ReflectionProbeEvaluator.DEFAULT_HYSTERESIS_METERS,
+                out = activeProbeSelectionScratch,
                 maxCount = LocalProbeCapturePass.MAX_CACHED_PROBES,
+                includeMirrors = false,
+                previousCameraProbeLocalId = enclosingLocalProbeObj?.localId,
+                hysteresisMeters = ReflectionProbeEvaluator.DEFAULT_HYSTERESIS_METERS,
+                maxDistanceMeters = effectiveDrawDistanceMeters(),
+                culler = frustumCuller,
             )
-            val nextActiveProbeIds = LongArray(nextActiveProbes.size) { idx -> nextActiveProbes[idx].localId }
-            if (!activeLocalProbeIds.contentEquals(nextActiveProbeIds)) {
-                activeLocalProbes = nextActiveProbes
-                activeLocalProbeIds = nextActiveProbeIds
-                preparedStaticCandidateCache.clear()
+            val enclosingProbe = activeProbeSelectionScratch.enclosingProbe
+            enclosingLocalProbeObj = enclosingProbe
+            activeLocalProbes = activeProbeSelectionScratch.activeProbes
+            if (activeBoxProbeSetTracker.updateFromActiveProbes(activeLocalProbes)) {
                 forceSync = true
-            } else {
-                activeLocalProbes = nextActiveProbes
             }
             if (localProbeAmbiance.update(enclosingProbe, dt) && effectiveDynamicSkyIbl) {
                 val _ = ibl.updateLocalProbeAmbiance(localProbeAmbiance.currentAmbiance)
@@ -414,7 +432,7 @@ internal class WorldRendererSceneSyncDelegate(
                     config = rippleConfig,
                 )
             }
-            val causticsConfig = if (renderDebugFilter.showWater && renderDebugFilter.showTerrain && renderDebugFilter.isolatedLocalId == null) {
+            val causticsConfig = if (renderDebugFilter.showWater && renderDebugFilter.isolatedLocalId == null) {
                 UnderwaterCausticsPolicy.resolve(
                     deviceTier = deviceTier,
                     presetLevel = waterPresetLevel,
@@ -437,8 +455,16 @@ internal class WorldRendererSceneSyncDelegate(
                     causticsTintScratch[0] > 1e-4f ||
                         causticsTintScratch[1] > 1e-4f ||
                         causticsTintScratch[2] > 1e-4f
+                val effectiveStrength = if (hasCausticLight) causticsConfig.strength else 0f
                 terrain.updateUnderwaterCaustics(
-                    strength = if (hasCausticLight) causticsConfig.strength else 0f,
+                    strength = if (renderDebugFilter.showTerrain) effectiveStrength else 0f,
+                    timeSeconds = envTimeSeconds,
+                    colorR = causticsTintScratch[0],
+                    colorG = causticsTintScratch[1],
+                    colorB = causticsTintScratch[2],
+                )
+                materials.updateUnderwaterCaustics(
+                    strength = effectiveStrength,
                     timeSeconds = envTimeSeconds,
                     colorR = causticsTintScratch[0],
                     colorG = causticsTintScratch[1],
@@ -446,6 +472,7 @@ internal class WorldRendererSceneSyncDelegate(
                 )
             } else {
                 terrain.updateUnderwaterCaustics(0f, 0f, 0f, 0f, 0f)
+                materials.updateUnderwaterCaustics(0f, 0f, 0f, 0f, 0f)
             }
             if (!frozen) {
                 waterPrimRenderer.updateFrame(camPos, elapsedSeconds)
@@ -692,6 +719,7 @@ internal class WorldRendererSceneSyncDelegate(
                                 session.scene,
                                 d.isRiggedAttachment,
                                 isAnimesh = d.isAnimesh && d.riggedSkin != null,
+                                nowNanos = nowNanos,
                             ) ?: continue
                             applyTransformAndMarkProjectorShadow(
                                 d,
@@ -794,6 +822,7 @@ internal class WorldRendererSceneSyncDelegate(
                 jellyDollStateVersion = avatarRenderer.jellyDollStateVersion,
                 crowdBudget = SharedCrowdBudgetPolicy.resolve(RenderTierPolicy.forTier(deviceTier), currentBudget),
                 maxDrawnObjects = effectiveMaxDrawnObjects(),
+                occlusionConfig = buildOcclusionConfig(filter),
             )
         }
     }
@@ -896,6 +925,7 @@ internal class WorldRendererSceneSyncDelegate(
                     readyAttachmentsVersion = readyAttachmentsVersion,
                     materialVersion = materialVersionBeforeSync,
                     baseColorResolver = ::resolveBaseColorNoFetch,
+                    pbrFaceVisibleResolver = ::isPbrFaceVisibleNoFetch,
                     triangleLookup = attachmentTriangleLookup,
                     meshDecodeVersion = meshes.decodeCompletionVersion,
                     frustumCuller = frustumCuller,
@@ -905,12 +935,14 @@ internal class WorldRendererSceneSyncDelegate(
                     nameLookup = attachmentNameLookup,
                     effectiveMaxAvatarComplexity = effectiveMaxArc,
                     faceCountLookup = attachmentFaceCountLookup,
+                    isRiggedLookup = attachmentIsRiggedLookup,
                     maxNonImpostorAvatars = crowdBudget.maxNonImpostorAvatars,
                     maxActiveWorldAnimesh = crowdBudget.maxActiveWorldAnimesh,
                     exemptMaxAvatarComplexity = crowdBudget.exemptMaxAvatarComplexity,
                     maxMorphedRemoteAvatars = crowdBudget.maxMorphedRemoteAvatars,
                     avatarMorphMaxDistanceMeters = crowdBudget.avatarMorphMaxDistanceMeters,
                     gpuMorphTargetsSupported = effectiveGpuSkinningEnabled,
+                    animeshCullRadiusLookup = refreshAnimeshCullRadii(),
                 )
             }
             val keep = HashSet<Long>()
@@ -982,9 +1014,12 @@ internal class WorldRendererSceneSyncDelegate(
                 cullWorldAnimeshByScreenSize = crowdBudget.cullWorldAnimeshByScreenSize,
                 mouselookSelfVisibility = mouselookSelfVisibilitySnapshot,
                 scratch = sceneCullerScratch,
+                occlusionConfig = buildOcclusionConfig(filter),
             )
             cubemapCapture.markSceneSynced(activeFrameCubemapToken)
             val candidates = culling.candidates
+            val occludedLocalIds = culling.occludedLocalIds
+            val occludedCount = culling.occludedCount
             lastVisibleCandidateIds.clear()
             for (c in candidates) {
                 lastVisibleCandidateIds += c.obj.localId
@@ -1582,6 +1617,13 @@ internal class WorldRendererSceneSyncDelegate(
                     val e = it.next()
                     if (e.key !in keep) {
                         val evicted = e.value
+                        if (occludedLocalIds.isNotEmpty() &&
+                            e.key in occludedLocalIds &&
+                            evicted.occludedFramesRetained < OCCLUSION_BUFFER_RETENTION_FRAMES
+                        ) {
+                            evicted.occludedFramesRetained++
+                            continue
+                        }
                         it.remove()
                         ownedDrawnGeometryTracker.onRemove(evicted.ownedGeometryBytes)
                         readyAttachmentsVersion++
@@ -1617,12 +1659,13 @@ internal class WorldRendererSceneSyncDelegate(
                 pendingEvictedDrawn.clear()
             }
             avatarRevealCoordinator.pruneAbsent(drawn.keys)
-            // Issue #51: hide all-alpha-blend objects whose bounds contain the
-            // camera (glass sheet = full-screen tint overlay); restore on exit.
+            // Issue #51 + software Hi-Z occlusion: hide camera-enclosing alpha sheets and
+            // briefly occluded entities while preserving GPU buffers; restore immediately on exit/unhide.
             sceneRemoveBatch.clear()
             sceneAddBatch.clear()
-            for (d in drawn.values) {
-                val hide = CameraInsideAlphaPolicy.shouldHide(
+            for ((localId, d) in drawn) {
+                val prevHidden = d.isHiddenInScene
+                val hideByAlpha = CameraInsideAlphaPolicy.shouldHide(
                     shaderPaths = d.appliedShaderPath,
                     isAvatarOrAttachment = d.ownerAvatarLocalId != null || d.isSelfAvatar ||
                         d.isBodyAttachment || d.isSelfAttachment,
@@ -1631,9 +1674,15 @@ internal class WorldRendererSceneSyncDelegate(
                     halfExtents = d.worldHalfExtents,
                     worldRot = d.worldCenterRot,
                 )
-                if (hide != d.hiddenByCameraInsideAlpha) {
-                    d.hiddenByCameraInsideAlpha = hide
-                    setDrawnSceneHidden(d, hide, hideBatch = sceneRemoveBatch, showBatch = sceneAddBatch)
+                val hideByOcclusion = localId !in keep && occludedLocalIds.isNotEmpty() && localId in occludedLocalIds
+                if (!hideByOcclusion) {
+                    d.occludedFramesRetained = 0
+                }
+                d.hiddenByCameraInsideAlpha = hideByAlpha
+                d.hiddenByOcclusion = hideByOcclusion
+                val nowHidden = d.isHiddenInScene
+                if (nowHidden != prevHidden) {
+                    setDrawnSceneHidden(d, nowHidden, hideBatch = sceneRemoveBatch, showBatch = sceneAddBatch)
                 }
             }
             sceneRemoveBatch.flush { entities -> scene.removeEntities(entities) }
@@ -1664,6 +1713,8 @@ internal class WorldRendererSceneSyncDelegate(
                     materialVersion = currentMaterialVersion,
                     baseColorResolver = ::resolveBaseColorNoFetch,
                     faceCountLookup = attachmentFaceCountLookup,
+                    pbrFaceVisibleResolver = ::isPbrFaceVisibleNoFetch,
+                    isRiggedLookup = attachmentIsRiggedLookup,
                 )
                 for (avId in hiddenChangedAvatars) {
                     val avDrawn = drawn[avId] ?: continue
@@ -1723,6 +1774,7 @@ internal class WorldRendererSceneSyncDelegate(
                 attachments = attachments,
                 texturesPending = textureFetcherRef.pending,
                 culled = culled,
+                occluded = occludedCount,
                 jellyDolls = avatarRenderer.jellyDollCount(),
                 gpuSkinned = drawn.values.count { it.isGpuSkinned },
                 waterPrims = waterHiddenLocalIds.size,
@@ -2355,7 +2407,7 @@ internal class WorldRendererSceneSyncDelegate(
                 currentPrimaryFaceIndices = d.primaryFaceIndices,
                 currentBlendFaceIndices = d.blendFaceIndices,
                 plan = plan,
-                hiddenInScene = d.hiddenByCameraInsideAlpha,
+                hiddenInScene = d.isHiddenInScene,
                 createCompanionEntity = {
                     EntityManager.get().create().also { ent ->
                         tm.create(ent)
@@ -3203,6 +3255,17 @@ internal class WorldRendererSceneSyncDelegate(
         }
     }
 
+    fun isPbrFaceVisibleNoFetch(o: SimObject, faceIndex: Int): Boolean {
+        with(host) {
+            if (!pbrMaterialsEnabled) return true
+            val matOverride = session.scene.overridesFor(o.localId)?.get(faceIndex)
+            val id = o.materialIds.getOrNull(faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
+            if (matOverride == null && id == null) return true
+            val base = id?.let { materialFetcher.peek(it) }
+            return AvatarAppearanceResolver.isPbrFaceVisible(base, matOverride)
+        }
+    }
+
     private fun computeLocalHalfExtents(faces: List<GpuFace>): Vec3 {
         with(host) {
             var minX = Float.MAX_VALUE
@@ -3256,6 +3319,7 @@ internal class WorldRendererSceneSyncDelegate(
             allowTwoPassBlend = allowTwoPassBlend,
             pbrMaterialVersion = pbrMaterialVersion,
             legacyMaterialVersion = legacyMaterialVersion,
+            localProbeId = resolveObjectLocalProbeId(o, hud = false),
         )
     }
 
@@ -4099,6 +4163,29 @@ internal class WorldRendererSceneSyncDelegate(
                 d.primaryFaceIndices = splitPlan.primaryFaceIndices
                 d.blendFaceIndices = splitPlan.blendFaceIndices
                 d.localBoundingBox = localBoundingBox
+                if (isAnimesh && riggedSkin != null) {
+                    if (initialPosedBounds != null && initialPosedBounds.size >= MeshSkinner.POSED_BOUNDS_SCRATCH_SIZE) {
+                        d.posedCullRadius = SharedAvatarPoseCoordinator.conservativeBoundingSphereRadius(
+                            initialPosedBounds[0],
+                            initialPosedBounds[1],
+                            initialPosedBounds[2],
+                            initialPosedBounds[3],
+                            initialPosedBounds[4],
+                            initialPosedBounds[5],
+                        )
+                    } else if (!isGpuSkinned) {
+                        val ctr = localBoundingBox.center
+                        val he = localBoundingBox.halfExtent
+                        d.posedCullRadius = SharedAvatarPoseCoordinator.conservativeBoundingSphereRadius(
+                            ctr[0],
+                            ctr[1],
+                            ctr[2],
+                            he[0],
+                            he[1],
+                            he[2],
+                        )
+                    }
+                }
                 val initialLitBlendAllowed = isLitBlendAllowed()
                 val initialTwoPassBlendAllowed = !hud && isTwoPassBlendAllowed(initialLitBlendAllowed)
                 val initialCoreLitGeneration = materials.coreLitMaterialGeneration
@@ -4120,12 +4207,12 @@ internal class WorldRendererSceneSyncDelegate(
 
     internal fun resolveObjectLocalProbeId(o: SimObject, hud: Boolean): Long = with(host) {
         if (hud || activeLocalProbes.isEmpty()) return@with 0L
-        val worldPos = session.scene.worldTransform(o)?.first ?: return@with 0L
+        if (!session.scene.worldPosition(o, objectLocalProbePosScratch)) return@with 0L
         ReflectionProbeEvaluator.findEnclosingProbeAmong(
             scene = session.scene,
-            pointX = worldPos.x,
-            pointY = worldPos.y,
-            pointZ = worldPos.z,
+            pointX = objectLocalProbePosScratch[0],
+            pointY = objectLocalProbePosScratch[1],
+            pointZ = objectLocalProbePosScratch[2],
             candidates = activeLocalProbes,
             boxOnly = true,
         )?.localId ?: 0L

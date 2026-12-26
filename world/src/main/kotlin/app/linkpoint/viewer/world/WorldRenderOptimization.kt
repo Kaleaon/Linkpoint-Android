@@ -7,6 +7,7 @@ import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.AlphaResolver
 import app.linkpoint.core.scene.AvatarComplexity
+import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.FilamentDithering
 import app.linkpoint.core.scene.FilamentQualityLevel
 import app.linkpoint.core.scene.FilamentRenderPolicy
@@ -73,6 +74,7 @@ enum class GraphicsPreset(
     val auroraGodRaysEnabled: Boolean = true,
     val auroraSkyEnabled: Boolean = true,
     val pbrMaterialsEnabled: Boolean = true,
+    val avatarPhysicsDetail: Float = 0.5f,
     @param:StringRes val labelRes: Int,
     @param:StringRes val shortLabelRes: Int,
     @param:StringRes val summaryRes: Int,
@@ -111,6 +113,7 @@ enum class GraphicsPreset(
         auroraGodRaysEnabled = false,
         auroraSkyEnabled = false,
         pbrMaterialsEnabled = false,
+        avatarPhysicsDetail = 0.0f,
         labelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_LOW),
         shortLabelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_LOW_SHORT_LABEL),
         summaryRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_LOW_SUMMARY),
@@ -148,6 +151,7 @@ enum class GraphicsPreset(
         predictiveTexturePreloading = true,
         auroraGodRaysEnabled = false,
         auroraSkyEnabled = false,
+        avatarPhysicsDetail = 0.25f,
         labelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_LOW_MID),
         shortLabelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_LOW_MID_SHORT_LABEL),
         summaryRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_LOW_MID_SUMMARY),
@@ -181,6 +185,7 @@ enum class GraphicsPreset(
         maxParticles = 1024,
         maxWeatherDrops = 640,
         anisotropyLevel = 4f,
+        avatarPhysicsDetail = 0.50f,
         labelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_MID),
         shortLabelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_MID_SHORT_LABEL),
         summaryRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_MID_SUMMARY),
@@ -214,6 +219,7 @@ enum class GraphicsPreset(
         maxParticles = 1280,
         maxWeatherDrops = 768,
         anisotropyLevel = 4f,
+        avatarPhysicsDetail = 0.75f,
         labelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_MID_HIGH),
         shortLabelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_MID_HIGH_SHORT_LABEL),
         summaryRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_MID_HIGH_SUMMARY),
@@ -250,6 +256,7 @@ enum class GraphicsPreset(
         terrainTriplanarEnabled = true,
         terrainTriplanarFadeStartMeters = 64f,
         terrainTriplanarFadeEndMeters = 96f,
+        avatarPhysicsDetail = 1.0f,
         labelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_HIGH),
         shortLabelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_HIGH_SHORT_LABEL),
         summaryRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_HIGH_SUMMARY),
@@ -286,6 +293,7 @@ enum class GraphicsPreset(
         terrainTriplanarEnabled = true,
         terrainTriplanarFadeStartMeters = 96f,
         terrainTriplanarFadeEndMeters = 144f,
+        avatarPhysicsDetail = 1.0f,
         labelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_HIGH_ULTRA),
         shortLabelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_HIGH_ULTRA_SHORT_LABEL),
         summaryRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_HIGH_ULTRA_SUMMARY),
@@ -322,6 +330,7 @@ enum class GraphicsPreset(
         terrainTriplanarEnabled = true,
         terrainTriplanarFadeStartMeters = 128f,
         terrainTriplanarFadeEndMeters = 192f,
+        avatarPhysicsDetail = 1.0f,
         labelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_ULTRA),
         shortLabelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_ULTRA_SHORT_LABEL),
         summaryRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_ULTRA_SUMMARY),
@@ -351,6 +360,7 @@ enum class GraphicsPreset(
         auroraGodRaysEnabled = auroraGodRaysEnabled,
         auroraSkyEnabled = auroraSkyEnabled,
         pbrMaterialsEnabled = pbrMaterialsEnabled,
+        avatarPhysicsDetail = avatarPhysicsDetail,
     )
 
     companion object {
@@ -843,6 +853,7 @@ object WorldRenderOptimization {
         fxaaSupported: Boolean = true,
         postProcessingSupported: Boolean = true,
         directionalContactShadowsActive: Boolean = presetLevel.coerceIn(0, GraphicsPreset.ULTRA.level) >= GraphicsPreset.HIGH.level,
+        cubemapCaptureActive: Boolean = false,
     ): QualityPostOptionsProfile {
         val tierPolicy = RenderTierPolicy.forTier(deviceTier)
         // Publish #646: on software OpenGL ES renderers Filament's post-processing
@@ -856,10 +867,10 @@ object WorldRenderOptimization {
             !tierPolicy.allowHeavyPostAndAa ||
             !postProcessingSupported
         val clampedPresetLevel = presetLevel.coerceIn(0, GraphicsPreset.ULTRA.level)
-        val effectiveSsao = if (throttled) SsaoQuality.OFF else ssaoQuality
+        val effectiveSsao = if (throttled || cubemapCaptureActive) SsaoQuality.OFF else ssaoQuality
         val ssrPlan = FilamentRenderPolicy.resolveSsrQuality(
             presetLevel = clampedPresetLevel,
-            ssrRequested = ssrEnabled && postProcessingSupported,
+            ssrRequested = ssrEnabled && postProcessingSupported && !cubemapCaptureActive,
             dynamicSkyIbl = dynamicSkyIbl,
             batterySaver = batterySaverEnabled,
             gpuOverloaded = gpuOverloaded,
@@ -878,7 +889,7 @@ object WorldRenderOptimization {
             FilamentQualityLevel.MEDIUM
         }
 
-        val wantTaa = !throttled && antiAliasingMode == AntiAliasingMode.TAA
+        val wantTaa = !throttled && !cubemapCaptureActive && antiAliasingMode == AntiAliasingMode.TAA
         val requiresPost = wantTaa || effectiveSsr
 
         val taaMotionVectorsEnabled = wantTaa && postProcessingActive && motionVectorsSupported && !stereoActive
@@ -913,7 +924,7 @@ object WorldRenderOptimization {
         }
 
         val ssaoEnabled = effectiveSsao != SsaoQuality.OFF
-        val guardBandEnabled = !throttled && postProcessingActive && (bloomEnabled || ssaoEnabled || effectiveSsr)
+        val guardBandEnabled = !throttled && !cubemapCaptureActive && postProcessingActive && (bloomEnabled || ssaoEnabled || effectiveSsr)
         val ssaoResolution = when (effectiveSsao) {
             SsaoQuality.HIGH -> 1.0f
             SsaoQuality.OFF, SsaoQuality.LOW, SsaoQuality.MEDIUM -> 0.5f
@@ -1011,13 +1022,26 @@ object WorldRenderOptimization {
     fun resolveViewDithering(
         viewQualityDithering: FilamentDithering,
         colorGradingTemporalDitheringEnabled: Boolean,
+        cubemapCaptureActive: Boolean = false,
     ): FilamentDithering = if (
-        viewQualityDithering == FilamentDithering.TEMPORAL && colorGradingTemporalDitheringEnabled
+        !cubemapCaptureActive &&
+        viewQualityDithering == FilamentDithering.TEMPORAL &&
+        colorGradingTemporalDitheringEnabled
     ) {
         FilamentDithering.TEMPORAL
     } else {
         FilamentDithering.NONE
     }
+
+    /**
+     * Return `true` when [cubemapPoseOverride] transitions across the null/non-null boundary
+     * (entering or leaving 360-degree cubemap panorama capture) so quality post-processing options
+     * are immediately re-evaluated on the main Filament `View`.
+     */
+    fun shouldMarkQualityPostDirtyOnCubemapTransition(
+        previousPose: CameraPose?,
+        nextPose: CameraPose?,
+    ): Boolean = (previousPose == null) != (nextPose == null)
 
     /**
      * Resolve whether Filament's main View post-processing stage should be enabled for the active
