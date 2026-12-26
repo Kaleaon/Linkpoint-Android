@@ -5468,6 +5468,10 @@ class ViewerSession(
         _agentPosition.value = pos
     }
 
+    internal fun setSeatedForTest(seated: Boolean) {
+        _isSeated.value = seated
+    }
+
     internal fun stepAutoPilot(
         initialState: AutoPilotState? = null,
         initialStopDistance: Float? = null,

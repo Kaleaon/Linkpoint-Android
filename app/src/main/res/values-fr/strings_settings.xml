@@ -759,9 +759,11 @@
     <string name="settings_cache_shared_offline_outbox_label">File d\'envoi hors ligne</string>
     <string name="settings_cache_shared_offline_studio_project_label">Projet de studio hors ligne</string>
     <string name="settings_cache_shared_outfit_lookbook_label">Miniatures du catalogue de tenues</string>
+    <string name="settings_cache_shared_performance_deck_label">Pupitre de performance</string>
     <string name="settings_cache_shared_rent_leases_label">Baux de location</string>
     <string name="settings_cache_shared_snapshot_journal_index_label">Index du carnet de voyage</string>
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">Miniatures du carnet de voyage</string>
+    <string name="settings_cache_shared_spatial_pins_label">Épingles spatiales</string>
     <string name="settings_cache_shared_storage_subtitle">%1$s partagés sur toutes les grilles</string>
     <string name="settings_cache_shared_storage_title">Stockage partagé de l\'application</string>
     <string name="settings_cache_shared_studio_build_sync_label">Manifestes de synchronisation Build Studio</string>
@@ -1784,6 +1786,8 @@
     <string name="settings_lsl_preproc_lazy_lists_summary">Convertir les lectures et affectations list[index] en appels de listes LSL standard.</string>
     <string name="settings_lsl_preproc_lazy_lists_title">Listes paresseuses</string>
     <string name="settings_lsl_preproc_local_folder_not_set">Non défini (résolution depuis l\'inventaire uniquement)</string>
+    <string name="settings_lsl_preproc_local_folder_permission_revoked">L\'accès à ce dossier a été révoqué. Choisissez à nouveau le dossier ou effacez-le.</string>
+    <string name="settings_lsl_preproc_local_folder_persist_failed">Impossible de conserver l\'accès au dossier sélectionné. Le dossier précédent a été conservé.</string>
     <string name="settings_lsl_preproc_local_folder_title">Dossier #include local</string>
     <string name="settings_lsl_preproc_optimizer_summary">Supprimer les variables globales et fonctions utilisateur inutilisées avant l\'envoi.</string>
     <string name="settings_lsl_preproc_optimizer_title">Optimiseur de code mort</string>
