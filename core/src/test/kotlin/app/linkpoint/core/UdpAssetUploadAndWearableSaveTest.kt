@@ -29,8 +29,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
@@ -1379,15 +1377,17 @@ class UdpAssetUploadAndWearableSaveTest {
             val oldShirtAssetId = UUID.fromString("cccccccc-0000-4000-8000-000000000004")
             val noModMask = InventoryItem.PERM_COPY or InventoryItem.PERM_TRANSFER
 
-            val activeLegacyFetches = MutableStateFlow(0)
+            val legacyFetchStarted = kotlinx.coroutines.CompletableDeferred<Unit>()
+            val activeLegacyFetches = java.util.concurrent.atomic.AtomicInteger()
             val http = object : Http {
                 override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse {
                     if (!url.startsWith("https://sim.test/viewer-asset")) return HttpResponse(404, ByteArray(0))
-                    activeLegacyFetches.update { it + 1 }
+                    val _ = activeLegacyFetches.incrementAndGet()
+                    legacyFetchStarted.complete(Unit)
                     try {
                         kotlinx.coroutines.awaitCancellation()
                     } finally {
-                        activeLegacyFetches.update { it - 1 }
+                        val _ = activeLegacyFetches.decrementAndGet()
                     }
                 }
 
@@ -1473,11 +1473,10 @@ class UdpAssetUploadAndWearableSaveTest {
 
                 // An already-running legacy bake must not overwrite this save's terminal failure.
                 session.syncAppearanceToGrid()
-                val activeCount = activeLegacyFetches.awaitState(what = "active legacy fetch") { it > 0 }
-                assertTrue(activeCount > 0)
+                kotlinx.coroutines.withTimeout(5_000L) { legacyFetchStarted.await() }
+                assertTrue(activeLegacyFetches.get() > 0)
                 assertFalse(session.saveAndSyncShape(VisualParams.defaultParams(), saveAsNew = false))
-                val _ = activeLegacyFetches.awaitState(what = "legacy fetches cancelled") { it == 0 }
-                assertEquals(0, activeLegacyFetches.value)
+                assertEquals(0, activeLegacyFetches.get())
                 val failedState = session.appearanceSyncState.value as? app.linkpoint.core.model.AppearanceSyncState.Failed
                 assertNotNull(failedState)
                 assertEquals(AppearanceSyncFailureReason.WornShapeNoModify, failedState!!.failureReason)
