@@ -756,6 +756,61 @@ class HudSharedMediaWebViewProducerTest {
     }
 
     @Test
+    fun missingFaceEntryBlocksNavigationAndEvictsCachedPlaybackWithoutEvictingReplacement() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val session = ViewerSession(stubHttp(), scope, deviceTier = DeviceTier.STANDARD)
+            val cameraPos = Vec3(128f, 128f, 25f)
+            val url = "https://trusted.example/screen"
+            val id = seedMediaPrim(
+                session = session,
+                localId = 607L,
+                position = cameraPos,
+                url = url,
+                widthPx = 64,
+                heightPx = 64,
+                whitelistEnable = true,
+                whitelist = listOf("https://trusted.example/"),
+            )
+            val original = session.scene.findByFullId(id)!!
+            val surfaces = mutableListOf<FakeSurface>()
+            val intercepts = mutableListOf<(String) -> Boolean>()
+            val producer = HudSharedMediaWebViewProducer(
+                session = session,
+                deviceTierProvider = { DeviceTier.STANDARD },
+                surfaceFactory = { _, _, _ -> null },
+                faceSurfaceFactory = { _, width, height, intercept, crash ->
+                    intercepts += intercept
+                    FakeSurface(width, height, crash).also { surfaces += it }
+                },
+                referencePositionProvider = { cameraPos },
+            )
+            assertEquals(1, producer.pollAndProduce(1_000L))
+            assertFalse(intercepts.single()(url))
+            val _ = session.drainMediaFrames()
+
+            // Scene state and cached playback state are updated separately.
+            session.scene.putForTest(original.copy(mediaEntries = emptyList()))
+            assertTrue(intercepts.single()(url))
+            assertEquals(0, producer.pollAndProduce(1_200L))
+            assertTrue(surfaces.single().isDestroyed)
+            assertEquals(0, producer.activePoolSize)
+
+            session.scene.putForTest(original)
+            session.focusObjectMedia(id, 0)
+            assertEquals(1, producer.pollAndProduce(1_400L))
+            assertEquals(2, surfaces.size)
+            assertTrue(intercepts.first()(url))
+            assertFalse(intercepts.last()(url))
+            surfaces.first().simulateRenderProcessGone()
+            assertFalse(surfaces.last().isDestroyed)
+            assertEquals(setOf(HudSharedMediaFaceKey(id, 0)), producer.activeFaceKeys)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun enforcesDomainFilterPromptDeduplicationConsentResumptionAndPolicyEviction() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         try {
