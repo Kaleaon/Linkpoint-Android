@@ -68,6 +68,9 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
+import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -563,17 +566,16 @@ internal fun bulkUploadConcurrencyForTier(tier: DeviceTier): Int = if (tier == D
  */
 internal object BulkUploadRunner {
 
-    private fun isAuthorizedBulkRequote(approved: AssetUploadQuote, fresh: AssetUploadQuote): Boolean =
-        fresh.uploadPrice in 0..approved.uploadPrice &&
-            fresh.uploadScopeId == approved.uploadScopeId &&
-            fresh.assetType == approved.assetType &&
-            fresh.inventoryType == approved.inventoryType &&
-            fresh.assetTypeCode == approved.assetTypeCode &&
-            fresh.invTypeCode == approved.invTypeCode &&
-            fresh.folderId == approved.folderId &&
-            fresh.name == approved.name &&
-            fresh.description == approved.description &&
-            fresh.nextOwnerMask == approved.nextOwnerMask
+    private fun isAuthorizedBulkRequote(approved: AssetUploadQuote, fresh: AssetUploadQuote): Boolean = fresh.uploadPrice in 0..approved.uploadPrice &&
+        fresh.uploadScopeId == approved.uploadScopeId &&
+        fresh.assetType == approved.assetType &&
+        fresh.inventoryType == approved.inventoryType &&
+        fresh.assetTypeCode == approved.assetTypeCode &&
+        fresh.invTypeCode == approved.invTypeCode &&
+        fresh.folderId == approved.folderId &&
+        fresh.name == approved.name &&
+        fresh.description == approved.description &&
+        fresh.nextOwnerMask == approved.nextOwnerMask
 
     suspend fun runSequentialBulkUpload(
         items: List<BulkUploadItem>,
@@ -790,45 +792,30 @@ internal fun BulkUploadActionBar(
     modifier: Modifier = Modifier,
 ) {
     val densityTokens = LocalLinkpointLook.current.densityTokens
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-    ) {
-        ThemedButton(
-            onClick = onAddPhotos,
-            enabled = !busy,
-            variant = ThemedButtonVariant.OUTLINED,
-            modifier = Modifier
-                .weight(1f)
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("bulk_add_photos_btn"),
-        ) {
-            Icon(Icons.Filled.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(6.dp))
-            Text(
-                text = stringResource(R.string.upload_bulk_add_photos),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        ThemedButton(
-            onClick = onAddFiles,
-            enabled = !busy,
-            variant = ThemedButtonVariant.OUTLINED,
-            modifier = Modifier
-                .weight(1f)
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("bulk_add_files_btn"),
-        ) {
-            Icon(LinkpointIcons.Inventory.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(6.dp))
-            Text(
-                text = stringResource(R.string.upload_bulk_add_files),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
+    AdaptiveCardActionBar(
+        actions = listOf(
+            AdaptiveCardButtonAction(
+                label = stringResource(R.string.upload_bulk_add_photos),
+                onClick = onAddPhotos,
+                enabled = !busy,
+                variant = ThemedButtonVariant.OUTLINED,
+                icon = Icons.Filled.PhotoLibrary,
+                testTag = "bulk_add_photos_btn",
+            ),
+            AdaptiveCardButtonAction(
+                label = stringResource(R.string.upload_bulk_add_files),
+                onClick = onAddFiles,
+                enabled = !busy,
+                variant = ThemedButtonVariant.OUTLINED,
+                icon = LinkpointIcons.Inventory.FolderOpen,
+                testTag = "bulk_add_files_btn",
+            ),
+        ),
+        modifier = modifier,
+        strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+        horizontalSpacing = densityTokens.listSpacing,
+        verticalSpacing = densityTokens.listSpacing,
+    )
 }
 
 /** Compact vertical list of typed bulk upload items with thumbnails, inline rename, skip toggle, and warning rows. */

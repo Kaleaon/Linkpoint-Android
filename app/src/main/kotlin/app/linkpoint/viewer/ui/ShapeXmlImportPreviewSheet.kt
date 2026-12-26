@@ -57,9 +57,11 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
+import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
-import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCheckbox
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
@@ -589,47 +591,33 @@ internal fun ShapeXmlImportPreviewSheet(
 
             ThemedHorizontalDivider()
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("shape_import_preview_footer"),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ThemedButton(
-                    onClick = onDismiss,
-                    variant = ThemedButtonVariant.OUTLINED,
-                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 0.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("shape_import_preview_cancel"),
-                ) {
-                    Text(
-                        text = stringResource(R.string.settings_outfits_appearance_xml_import_cancel),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                ThemedButton(
-                    onClick = { onApply(selectedCategories) },
-                    enabled = selectedChangedCount > 0,
-                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 0.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("shape_import_preview_apply"),
-                ) {
-                    Text(
-                        text = stringResource(
+            val footerPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 0.dp)
+            val footerSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
+            AdaptiveCardActionBar(
+                modifier = Modifier.testTag("shape_import_preview_footer"),
+                strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+                horizontalSpacing = footerSpacing,
+                verticalSpacing = footerSpacing,
+                actions = listOf(
+                    AdaptiveCardButtonAction(
+                        label = stringResource(R.string.settings_outfits_appearance_xml_import_cancel),
+                        onClick = onDismiss,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        contentPadding = footerPadding,
+                        testTag = "shape_import_preview_cancel",
+                    ),
+                    AdaptiveCardButtonAction(
+                        label = stringResource(
                             R.string.settings_outfits_appearance_xml_import_apply_button,
                             selectedChangedCount,
                         ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
+                        onClick = { onApply(selectedCategories) },
+                        enabled = selectedChangedCount > 0,
+                        contentPadding = footerPadding,
+                        testTag = "shape_import_preview_apply",
+                    ),
+                ),
+            )
         }
     }
 }

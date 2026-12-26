@@ -6,7 +6,6 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -14,7 +13,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -25,7 +23,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.image.J2kEncodeOptions
@@ -48,7 +45,9 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
+import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -894,42 +893,30 @@ internal fun PbrMaterialFilePickerRow(
     onScanPbrMaterial: () -> Unit,
     onPickDocument: () -> Unit,
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-    ) {
-        ThemedButton(
-            onClick = onScanPbrMaterial,
-            modifier = Modifier
-                .weight(1f)
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("upload_scan_pbr_btn"),
-        ) {
-            Icon(Icons.Filled.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(6.dp))
-            Text(stringResource(R.string.upload_pbr_scan_button))
-        }
-        ThemedButton(
-            onClick = onPickDocument,
-            modifier = Modifier
-                .weight(1f)
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("upload_pick_file_btn"),
-            variant = ThemedButtonVariant.OUTLINED,
-        ) {
-            Icon(LinkpointIcons.Inventory.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(6.dp))
-            Text(
-                text = if (fileName.isBlank()) {
+    AdaptiveCardActionBar(
+        actions = listOf(
+            AdaptiveCardButtonAction(
+                label = stringResource(R.string.upload_pbr_scan_button),
+                onClick = onScanPbrMaterial,
+                icon = Icons.Filled.CameraAlt,
+                testTag = "upload_scan_pbr_btn",
+            ),
+            AdaptiveCardButtonAction(
+                label = if (fileName.isBlank()) {
                     stringResource(R.string.upload_choose_file, kindLabel)
                 } else {
                     stringResource(R.string.upload_selected_file, fileName)
                 },
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
+                onClick = onPickDocument,
+                variant = ThemedButtonVariant.OUTLINED,
+                icon = LinkpointIcons.Inventory.FolderOpen,
+                testTag = "upload_pick_file_btn",
+            ),
+        ),
+        strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+        horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+        verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+    )
 }
 
 @Composable

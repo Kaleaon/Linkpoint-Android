@@ -58,6 +58,9 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
+import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.BuildStudioExtendedFields
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -436,8 +439,10 @@ internal fun BuildStudioTextureTab(
             onPickFace = { onStartFaceDropper?.invoke() },
             onSaveCurrentFace = {
                 if (backend.isLiveSession &&
-                    (host?.liveBuildStudioSwatches() !== swatchSession ||
-                        BuildStudioMaterialSwatchLogic.resolveCurrentSwatchPick(backend.scene, liveObject) == null)
+                    (
+                        host?.liveBuildStudioSwatches() !== swatchSession ||
+                            BuildStudioMaterialSwatchLogic.resolveCurrentSwatchPick(backend.scene, liveObject) == null
+                        )
                 ) {
                     onStatus(resources.getString(R.string.world_build_studio_status_object_uuid_unavailable), true)
                     return@BuildStudioMaterialSwatchTray
@@ -480,8 +485,10 @@ internal fun BuildStudioTextureTab(
             },
             onApplySwatch = { swatch ->
                 if (backend.isLiveSession &&
-                    (host?.liveBuildStudioSwatches() !== swatchSession ||
-                        BuildStudioMaterialSwatchLogic.resolveCurrentSwatchPick(backend.scene, liveObject) == null)
+                    (
+                        host?.liveBuildStudioSwatches() !== swatchSession ||
+                            BuildStudioMaterialSwatchLogic.resolveCurrentSwatchPick(backend.scene, liveObject) == null
+                        )
                 ) {
                     onStatus(resources.getString(R.string.world_build_studio_status_object_uuid_unavailable), true)
                     return@BuildStudioMaterialSwatchTray
@@ -1724,52 +1731,37 @@ private fun BuildStudioLegacyTextureCard(
                             color = cs.tertiary,
                         )
                         if (host != null || canRevertLocalTexture) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                            ) {
+                            val localTextureActions = buildList {
                                 if (host != null) {
-                                    ThemedButton(
-                                        onClick = { onPromoteLocalTexture(parsedLegacyUuid) },
-                                        modifier =
-                                        Modifier
-                                            .weight(1f)
-                                            .defaultMinSize(minHeight = 48.dp)
-                                            .testTag("build_local_tex_upload"),
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.CloudUpload,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(16.dp),
-                                        )
-                                        Text(
-                                            text = stringResource(R.string.world_build_studio_local_texture_upload),
-                                            modifier = Modifier.padding(start = 6.dp),
-                                        )
-                                    }
+                                    add(
+                                        AdaptiveCardButtonAction(
+                                            label = stringResource(R.string.world_build_studio_local_texture_upload),
+                                            onClick = { onPromoteLocalTexture(parsedLegacyUuid) },
+                                            icon = Icons.Filled.CloudUpload,
+                                            testTag = "build_local_tex_upload",
+                                        ),
+                                    )
                                 }
                                 if (canRevertLocalTexture) {
-                                    ThemedButton(
-                                        enabled = enabled,
-                                        onClick = onRevertLocalTexture,
-                                        variant = ThemedButtonVariant.OUTLINED,
-                                        modifier =
-                                        Modifier
-                                            .defaultMinSize(minHeight = 48.dp)
-                                            .testTag("build_local_tex_revert"),
-                                    ) {
-                                        Icon(
-                                            imageVector = LinkpointIcons.Action.ResetUndo,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(16.dp),
-                                        )
-                                        Text(
-                                            text = stringResource(R.string.world_build_studio_local_texture_revert),
-                                            modifier = Modifier.padding(start = 6.dp),
-                                        )
-                                    }
+                                    add(
+                                        AdaptiveCardButtonAction(
+                                            label = stringResource(R.string.world_build_studio_local_texture_revert),
+                                            onClick = onRevertLocalTexture,
+                                            enabled = enabled,
+                                            variant = ThemedButtonVariant.OUTLINED,
+                                            icon = LinkpointIcons.Action.ResetUndo,
+                                            weight = null,
+                                            testTag = "build_local_tex_revert",
+                                        ),
+                                    )
                                 }
                             }
+                            AdaptiveCardActionBar(
+                                actions = localTextureActions,
+                                strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+                                horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                                verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                            )
                         }
                     }
                 }
