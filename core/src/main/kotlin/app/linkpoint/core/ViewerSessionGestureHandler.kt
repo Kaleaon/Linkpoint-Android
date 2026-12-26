@@ -419,8 +419,18 @@ internal class ViewerSessionGestureHandler(
         val claimed = ArrayList<PendingGestureFetch>(requests.size)
         for (req in requests) {
             if (isSentinelGestureId(req.assetId)) continue
-            if (session.gestureFetchInFlight.add(req.itemId)) {
+            if (!session.gestureFetchInFlight.add(req.itemId)) continue
+            // A queued batch may start after another batch has hydrated the same asset.
+            // Recheck the live item and asset after acquiring the claim.
+            val stillPending = session._activeGestures.value.any {
+                it.itemId == req.itemId && it.assetId == req.assetId && !it.loaded
+            }
+            if (stillPending) {
                 val _ = claimed.add(req)
+            } else {
+                val _ = session.gestureFetchInFlight.remove(req.itemId)
+                // A newer active asset may have encountered this claim; preserve re-drive.
+                redriveGestureFetchIfAssetChanged(req.itemId, req.assetId)
             }
         }
         if (claimed.isEmpty()) return

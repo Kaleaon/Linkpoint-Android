@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import android.content.Intent
-import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
@@ -80,14 +79,6 @@ import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.util.UUID
-
-internal enum class ProfileTab(@param:StringRes val labelRes: Int) {
-    ABOUT(R.string.social_profile_tab_about),
-    GROUPS(R.string.social_profile_tab_groups),
-    PICKS(R.string.social_profile_tab_picks),
-    CLASSIFIEDS(R.string.social_profile_tab_classifieds),
-    NOTES(R.string.social_profile_tab_notes),
-}
 
 /**
  * Full resident profile dialog with desktop viewer (Firestorm / Official Viewer) parity:
@@ -932,14 +923,7 @@ private fun ProfileExtrasDialogState.AboutTabContent(
                     val safeWebUri = parseSafeHttpUri(rawUrl)
                     if (safeWebUri != null) {
                         ThemedButton(
-                            onClick = {
-                                val _ = runCatching {
-                                    context.startActivity(
-                                        Intent(Intent.ACTION_VIEW, safeWebUri)
-                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                                    )
-                                }
-                            },
+                            onClick = { val _ = runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, safeWebUri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } },
                             contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.microSpacing, vertical = 2.dp),
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                             variant = ThemedButtonVariant.TEXT,
@@ -951,6 +935,9 @@ private fun ProfileExtrasDialogState.AboutTabContent(
                     } else {
                         Text(stringResource(R.string.social_profile_extras_web, rawUrl), style = MaterialTheme.typography.labelSmall, color = cs.primary)
                     }
+                }
+                if (!isOwnProfile) {
+                    ResidentIdentityLinksAndNotesSection(host = host, residentId = id, residentDisplayName = resolvedTitle, onOpenAltProfile = host::openProfile)
                 }
                 if (isOwnProfile) {
                     ThemedSurface(

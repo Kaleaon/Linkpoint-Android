@@ -45,6 +45,24 @@ class BundledAnimsTest {
     }
 
     @Test
+    fun `Canonical modern locomotion ids agree with bundled clips and inferred posture`() {
+        val walk = UUID.fromString("33339176-7ddc-9397-94a4-bf3403cbc8f5")
+        val run = UUID.fromString("85995026-eade-5d78-d364-94a64512cb66")
+        val nonLocomotion = UUID.fromString("3147d815-6338-b932-f011-16b56d9ac18b")
+        assertEquals("walk.anim", BundledAnims.MANIFEST[walk])
+        assertEquals("run.anim", BundledAnims.MANIFEST[run])
+        assertEquals(AvatarMotionPose.WALK, AvatarAnimations.classify(listOf(walk), 0f))
+        assertEquals(AvatarMotionPose.RUN, AvatarAnimations.classify(listOf(run), 0f))
+        assertEquals(AvatarMotionPose.STAND, AvatarAnimations.classify(listOf(nonLocomotion), 0f))
+        assertNull(AvatarAnimations.inferPostureState(listOf(nonLocomotion)))
+        assertNull(BundledAnims.MANIFEST[nonLocomotion])
+        val sit = UUID.fromString("245f3c54-f1c0-bf2e-811f-46d8eeb386e7")
+        val groundSit = UUID.fromString("1a2bd58e-87ff-0df8-0b4c-53e047b0bb6e")
+        assertEquals(AvatarMotionPose.SIT, AvatarAnimations.classify(listOf(sit), 0f))
+        assertEquals(AvatarMotionPose.SIT_GROUND, AvatarAnimations.classify(listOf(groundSit), 0f))
+    }
+
+    @Test
     fun `AnimFetcher resolves all bundled built-in UUIDs locally with zero HTTP requests`() = runBlocking {
         val http = CountingHttp { HttpResponse(404, ByteArray(0)) }
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)

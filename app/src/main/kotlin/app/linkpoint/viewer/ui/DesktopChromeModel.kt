@@ -352,6 +352,18 @@ internal fun resolveDesktopDockActiveIds(
         destination == NavDestination.INVENTORY
     }
     if (inventoryActive) add(DesktopDockButtonId.INV)
+    val mapActive = if (desktopModeEnabled) {
+        desktopFloaters.any { it.id == "map" && it.isVisibleInViewMenu }
+    } else {
+        destination == NavDestination.MAP
+    }
+    if (mapActive) add(DesktopDockButtonId.MAP)
+    val radarActive = if (desktopModeEnabled) {
+        desktopFloaters.any { it.id == "radar" && it.isVisibleInViewMenu }
+    } else {
+        destination == NavDestination.RADAR
+    }
+    if (radarActive) add(DesktopDockButtonId.RADAR)
 }
 
 internal fun resolveDesktopDockAction(buttonId: DesktopDockButtonId): DesktopMenuAction = when (buttonId) {
@@ -810,6 +822,13 @@ internal fun KeyEvent.isUnmodifiedF10KeyDown(): Boolean = type == KeyEventType.K
     !isShiftPressed &&
     !isAltPressed
 
+/** Consumes an unmodified F10 down event, but invokes the menu toggle only for its first down. */
+internal fun KeyEvent.consumeUnmodifiedF10KeyDown(onFirstKeyDown: () -> Unit): Boolean {
+    if (!isUnmodifiedF10KeyDown()) return false
+    if (nativeKeyEvent.repeatCount == 0) onFirstKeyDown()
+    return true
+}
+
 internal fun dispatchRootBubbleKeyEvent(
     keyEvent: KeyEvent,
     textInputFocused: Boolean,
@@ -836,8 +855,10 @@ internal fun dispatchRootBubbleKeyEvent(
     ) {
         return false
     }
-    performUiAudio(UiInteractionSound.SELECTION_TICK)
-    onActivateMenuBar()
+    if (keyEvent.nativeKeyEvent.repeatCount == 0) {
+        performUiAudio(UiInteractionSound.SELECTION_TICK)
+        onActivateMenuBar()
+    }
     return true
 }
 
