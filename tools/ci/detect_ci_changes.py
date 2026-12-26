@@ -212,6 +212,8 @@ APP_INSTRUMENTATION_RE = re.compile(
     r"|tools/ci/canonical_workloads\.json$"
     r"|tools/ci/macrobenchmark_baseline\.json$"
     r"|tools/ci/macrobenchmark_baseline_physical\.json$"
+    r"|tools/ci/device_baseline_ratchet\.py$"
+    r"|tools/ci/device_baseline_ratchet\.json$"
     r"|tools/ci/pss_soak_baseline\.json$"
     r"|tools/ci/pss_soak_baseline_physical\.json$"
     r"|tools/ci/report_pss_soak\.py$"

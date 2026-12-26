@@ -829,6 +829,8 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             "app/src/benchmark/res/xml/network_security_config.xml",
             "tools/ci/macrobenchmark_baseline.json",
             "tools/ci/macrobenchmark_baseline_physical.json",
+            "tools/ci/device_baseline_ratchet.py",
+            "tools/ci/device_baseline_ratchet.json",
             "tools/ci/pss_soak_baseline.json",
             "tools/ci/pss_soak_baseline_physical.json",
             "tools/ci/report_pss_soak.py",
@@ -4275,7 +4277,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         workflow = self._load_workflow_yaml(".github/workflows/reusable-verify.yml")
         jobs = workflow["jobs"]
         script_re = re.compile(r"\b(tools/ci/[A-Za-z0-9_.-]+\.py)\b")
-        baseline_re = re.compile(r"--baseline(?:=|\s+)['\"]?(tools/ci/[A-Za-z0-9_.-]+\.json)['\"]?")
+        baseline_re = re.compile(r"\b(tools/ci/[A-Za-z0-9_.-]+\.json)\b")
 
         discovered_scripts: set[str] = set()
         discovered_baselines: set[str] = set()
@@ -4329,13 +4331,15 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         self.assertEqual(
             uncovered,
             [],
-            "Blocking tools/ci scripts and --baseline files used by app-instrumentation / app-macrobenchmark "
-            f"must trigger app_instrumentation=True (update APP_INSTRUMENTATION_RE): {uncovered}",
+            "Blocking tools/ci scripts and JSON config or baseline files used by app-instrumentation / "
+            f"app-macrobenchmark must trigger app_instrumentation=True (update APP_INSTRUMENTATION_RE): {uncovered}",
         )
 
     def test_gmd_workflow_input_parity_fails_when_blocking_input_omitted(self) -> None:
         blocking_rules = (
             ("tools/ci/macrobenchmark_baseline.json", r"|tools/ci/macrobenchmark_baseline\.json$"),
+            ("tools/ci/device_baseline_ratchet.py", r"|tools/ci/device_baseline_ratchet\.py$"),
+            ("tools/ci/device_baseline_ratchet.json", r"|tools/ci/device_baseline_ratchet\.json$"),
             ("tools/ci/pss_soak_baseline.json", r"|tools/ci/pss_soak_baseline\.json$"),
             ("tools/ci/report_pss_soak.py", r"|tools/ci/report_pss_soak\.py$"),
             ("tools/ci/thermal_stability_baseline.json", r"|tools/ci/thermal_stability_baseline\.json$"),
