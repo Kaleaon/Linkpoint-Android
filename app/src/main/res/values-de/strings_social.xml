@@ -511,6 +511,13 @@
     <string name="notif_offer_lure_fallback">Hat einen Teleport angeboten</string>
     <string name="notif_offer_teleport_request">Teleport-Anfrage von %1$s: %2$s</string>
     <string name="notif_offer_teleport_request_fallback">Hat einen Teleport angefordert</string>
+    <string name="notif_payment_paid">%1$s an %2$s gezahlt</string>
+    <string name="notif_payment_paid_detail">%1$s an %2$s gezahlt — %3$s</string>
+    <string name="notif_payment_received">%1$s von %2$s erhalten</string>
+    <string name="notif_payment_received_detail">%1$s von %2$s erhalten — %3$s</string>
+    <string name="notif_payment_system">Zahlungsaktualisierung (%1$s)</string>
+    <string name="notif_payment_system_detail">Zahlungsaktualisierung (%1$s) — %2$s</string>
+    <string name="notif_payment_system_fallback">Zahlungsaktualisierung</string>
     <plurals name="notif_pending_alerts_count">
         <item quantity="one">%1$d ausstehende Warnung</item>
         <item quantity="other">%1$d ausstehende Warnungen</item>
