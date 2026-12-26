@@ -8170,6 +8170,73 @@ class LookTokenAndControlContractTest {
     }
 
     @Test
+    fun borderStrokeEnforcesControlBorderWidthFloorInZeroBorderPacksWhilePreservingTransparentAndOptOut() {
+        val zeroBorderPacks = listOf(
+            LayoutPacks.LCARS,
+            LayoutPacks.METRO,
+            LayoutPacks.M3_EXPRESSIVE,
+            LayoutPacks.PSP_XMB,
+        )
+        for (layout in zeroBorderPacks) {
+            assertEquals("${layout.key} must remain a 0.dp borderWidth pack", 0.dp, layout.borderWidth)
+            for (palette in Palettes.ALL) {
+                val tag = "${palette.key} × ${layout.key}"
+                val scheme = buildLinkpointColorScheme(palette, layout, highContrast = false)
+                val extra = buildLinkpointExtraColors(palette, layout, scheme)
+                val look = LookResolver.resolve(layout, scheme, extra, highContrast = false)
+
+                val zeroWidthStroke = look.borderStroke(color = scheme.outlineVariant, width = 0.dp)
+                assertTrue(
+                    "$tag borderStroke(width = 0.dp) width ${zeroWidthStroke.width} must be >= 1.dp",
+                    zeroWidthStroke.width >= 1.dp,
+                )
+                assertEquals(
+                    "$tag borderStroke(width = 0.dp) must clamp to controlBorderWidth",
+                    look.controlBorderWidth,
+                    zeroWidthStroke.width,
+                )
+
+                val subFloorStroke = look.borderStroke(color = scheme.outlineVariant, width = 0.5.dp)
+                assertEquals(
+                    "$tag borderStroke(width = 0.5.dp) must clamp to controlBorderWidth",
+                    look.controlBorderWidth,
+                    subFloorStroke.width,
+                )
+
+                val widerStroke = look.borderStroke(color = scheme.primary, width = 3.dp)
+                assertEquals(
+                    "$tag borderStroke(width = 3.dp) must preserve wider explicit width",
+                    3.dp,
+                    widerStroke.width,
+                )
+
+                val transparentStroke = look.borderStroke(color = Color.Transparent, width = 0.5.dp)
+                assertEquals(
+                    "$tag borderStroke(Color.Transparent, width = 0.5.dp) must preserve requested width",
+                    0.5.dp,
+                    transparentStroke.width,
+                )
+                assertEquals(
+                    "$tag borderStroke(Color.Transparent, width = 0.5.dp) must preserve Color.Transparent",
+                    Color.Transparent,
+                    (transparentStroke.brush as SolidColor).value,
+                )
+
+                val hairlineOptOut = look.borderStroke(
+                    color = scheme.outlineVariant,
+                    width = 0.75.dp,
+                    enforceMinWidth = false,
+                )
+                assertEquals(
+                    "$tag borderStroke(enforceMinWidth = false, width = 0.75.dp) must preserve requested width",
+                    0.75.dp,
+                    hairlineOptOut.width,
+                )
+            }
+        }
+    }
+
+    @Test
     fun desktopCapsuleChromeGatingPreservesNonCapsuleFrostedTaskbarShapesAndGuardsTerminalDividers() {
         // Capsule gating restricts 999dp capsule chrome to LIQUID_GLASS and ORBITAL_HUD
         assertTrue(LookResolver.usesFrostedCapsuleFloaterCorners(LayoutPacks.LIQUID_GLASS))

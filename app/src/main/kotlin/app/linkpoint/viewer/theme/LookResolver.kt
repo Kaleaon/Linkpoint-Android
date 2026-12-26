@@ -1181,11 +1181,8 @@ data class ResolvedLook(
     }
 
     /**
-     * Constructs a semantic [BorderStroke] using this look's [controlBorderWidth] (or an optional
-     * [width] override) and [color], avoiding raw `BorderStroke(1.dp, ...)` literals at call sites.
-     * Active border colors are clamped to at least `3.0:1` (or `4.5:1` when [highContrast] is
-     * `true`) against [cardContrastSurface], [panelSurface], an optional [containerColor], and any
-     * [extraBackgrounds] unless [enforceContrast] is `false`.
+     * Constructs a semantic [BorderStroke] using [controlBorderWidth] (or [width]) and [color], clamping non-[Color.Transparent]
+     * widths to >=[controlBorderWidth] when [enforceMinWidth] is `true` and active colors to >=3.0:1 (4.5:1 in [highContrast]) unless [enforceContrast] is `false`.
      */
     fun borderStroke(
         color: Color = controlBorder,
@@ -1194,8 +1191,9 @@ data class ResolvedLook(
         containerColor: Color? = null,
         extraBackgrounds: List<Color> = emptyList(),
         clampOpaque: Boolean = highContrast || containerColor != null || extraBackgrounds.isNotEmpty(),
+        enforceMinWidth: Boolean = true,
     ): BorderStroke = BorderStroke(
-        width,
+        if (enforceMinWidth && color != Color.Transparent) width.coerceAtLeast(controlBorderWidth) else width,
         resolveInteractiveBorderColor(
             color = color,
             enforceContrast = enforceContrast,
