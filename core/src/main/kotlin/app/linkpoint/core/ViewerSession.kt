@@ -1304,7 +1304,6 @@ class ViewerSession(
             val fetcher = animFetcher
             fetcher?.peek(animId) ?: fetcher?.request(animId)?.await()?.getOrNull()
         },
-        onStopAnimation = { animId -> sendAnimations(listOf(animId to false)) },
         delayFn = oneShotAnimationDelay,
     )
 
@@ -1327,7 +1326,11 @@ class ViewerSession(
     val simulatorAnimationEpoch: StateFlow<Long> = _simulatorAnimationEpoch
 
     internal fun advanceSimulatorAnimationEpoch() {
-        _simulatorAnimationEpoch.update { it + 1L }
+        // Epoch transition is linearized with one-shot dispatch, including the
+        // AgentMovementComplete path that doesn't explicitly reset the coordinator.
+        localOneShotAnimationCoordinator.reset {
+            _simulatorAnimationEpoch.update { it + 1L }
+        }
     }
 
     internal fun resetOutgoingTypingState() = mediaVoiceHandler.resetOutgoingTypingState()
@@ -2534,6 +2537,8 @@ class ViewerSession(
 
     @JvmName("onMessage")
     internal fun onMessage(rx: Received, allowMovementRetry: Boolean = true) = messageSyncHandler.onMessage(rx, allowMovementRetry)
+
+    internal fun onCircuitMessage(rx: Received, sourceCircuit: Circuit) = messageSyncHandler.onMessage(rx, sourceCircuit = sourceCircuit)
 
     /**
      * GenericStreamingMessage dispatch (design §6, step 3a; llviewergenericmessage.cpp
@@ -4208,6 +4213,9 @@ class ViewerSession(
     )
     fun copyTaskInventoryToFolder(localId: Long, folderId: UUID, itemId: UUID) = groupNotecardHandler.copyTaskInventoryToFolder(localId, folderId, itemId)
     fun sendAnimations(updates: List<Pair<UUID, Boolean>>) = shapeAppearanceHandler.sendAnimations(updates)
+
+    /** Explicit viewer-owned gesture/Play in World animation; opt in to one-shot expiry. */
+    fun sendOneShotAnimation(animationId: UUID) = shapeAppearanceHandler.sendAnimations(listOf(animationId to true), autoStopOneShots = true)
     fun playSoundInWorld(soundId: UUID, gain: Float = 1.0f): Boolean = shapeAppearanceHandler.playSoundInWorld(soundId, gain)
     fun setPresence(status: PresenceStatus) = shapeAppearanceHandler.setPresence(status)
     fun setPresenceFromOsDnd(status: PresenceStatus) = shapeAppearanceHandler.setPresenceFromOsDnd(status)

@@ -758,9 +758,9 @@ internal class ViewerSessionGestureHandler(
                 if (session._state.value != ConnectionState.CONNECTED) break
                 when (step) {
                     is GestureStep.Animation -> {
-                        val circuit = session.circuit ?: break
+                        if (session.circuit == null) break
                         if (!isSentinelGestureId(step.assetId)) {
-                            circuit.send(Messages.agentAnimation(session.agentId, session.sessionId, step.assetId, start = !step.stop))
+                            if (step.stop) session.sendAnimations(listOf(step.assetId to false)) else session.sendOneShotAnimation(step.assetId)
                             if (step.stop) {
                                 val _ = startedAnimations.remove(step.assetId)
                             } else {
@@ -830,7 +830,7 @@ internal class ViewerSessionGestureHandler(
             if (circuit != null && startedAnimations.isNotEmpty() && session._state.value == ConnectionState.CONNECTED) {
                 withContext(NonCancellable) {
                     for (animId in startedAnimations) {
-                        circuit.send(Messages.agentAnimation(session.agentId, session.sessionId, animId, start = false))
+                        if (session.circuit === circuit) session.sendAnimations(listOf(animId to false))
                     }
                 }
             }
