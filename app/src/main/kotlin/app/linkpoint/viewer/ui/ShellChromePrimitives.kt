@@ -65,6 +65,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -204,6 +205,7 @@ internal val SHELL_TEXT_RAIL_MAX_BASE_WIDTH: Dp = 180.dp
 internal val SHELL_TEXT_RAIL_MAX_WIDTH: Dp = 220.dp
 
 private val LocalCompactNavBarScrollable = compositionLocalOf<Boolean?> { null }
+private val LocalCompactNavBarAvailableWidth = compositionLocalOf<Dp?> { null }
 
 /**
  * Measured chrome insets for floating overlay shells (such as [LiquidGlassShell] and the floating
@@ -226,6 +228,49 @@ private val LocalCompactNavBarScrollable = compositionLocalOf<Boolean?> { null }
  *   double-count safe-area insets.
  */
 internal val LocalShellOverlayInsets = compositionLocalOf<PaddingValues> { PaddingValues(0.dp) }
+
+/**
+ * Measured pre-IME bottom chrome height in [Dp] reserved by the active docked navigation shell
+ * (such as [ShellScaffoldFrame], [LcarsSplitFrameShell], or the Zen soft-key scaffold).
+ *
+ * Floating overlay shells that do not shrink their content container for a docked bottom bar
+ * (such as [LiquidGlassShell], [OrbitalHudShell], and [PolishedGlassShell] when its floating pill
+ * dock is active) keep this at `0.dp` so split-pane scaffolds never double-count
+ * [LocalShellOverlayInsets].
+ *
+ * Docked shells hold the last non-IME measured height while the soft keyboard is visible so
+ * `hideBottomBarOnIme` never resets structural `TABLETOP` / `PORTRAIT_STACKED` pane height
+ * classifications mid-edit.
+ */
+internal val LocalShellBottomChromeHeightDp = compositionLocalOf<Dp> { 0.dp }
+
+private class PreImeBottomChromeHolder(var heightDp: Dp? = null)
+
+/**
+ * Tracks a scaffold's pre-IME bottom chrome height in [Dp], holding the last non-IME measurement
+ * while [imeVisible] is `true` so `hideBottomBarOnIme` does not reset structural bottom chrome to
+ * `0.dp` during typing, and resetting whenever [configKeys] change (such as layout pack, compact
+ * height policy, keypad mode, or density changes).
+ */
+@Composable
+internal fun rememberPreImeBottomChromeHeightDp(
+    measuredBottomPaddingDp: Dp,
+    imeVisible: Boolean,
+    vararg configKeys: Any?,
+): Dp {
+    val safeMeasured = measuredBottomPaddingDp.coerceAtLeast(0.dp)
+    val holder = remember(*configKeys) { PreImeBottomChromeHolder() }
+    SideEffect {
+        if (!imeVisible) {
+            holder.heightDp = safeMeasured
+        }
+    }
+    return if (imeVisible) {
+        holder.heightDp ?: safeMeasured
+    } else {
+        safeMeasured
+    }
+}
 
 /**
  * Indicates whether the active floating shell has constrained its bottom navigation dock strictly
@@ -332,11 +377,13 @@ internal fun rememberWindowHeightDp(): Dp {
 }
 
 @Composable
-internal fun rememberShouldScrollCompactNavBar(): Boolean {
+internal fun rememberShouldScrollCompactNavBar(
+    availableWidthDp: Dp? = null,
+): Boolean {
     val effectiveScale = currentEffectiveFontScale()
-    val windowWidthDp = rememberWindowWidthDp()
+    val widthDp = availableWidthDp ?: LocalCompactNavBarAvailableWidth.current ?: rememberWindowWidthDp()
     return shouldScrollCompactNavBar(
-        windowWidthDp = windowWidthDp,
+        windowWidthDp = widthDp,
         fontScale = effectiveScale,
     )
 }
@@ -508,13 +555,14 @@ internal fun AdaptiveCompactNavBar(
     ),
     verticalAlignment: Alignment.Vertical = Alignment.CenterVertically,
     forceScroll: Boolean = false,
+    availableWidthDp: Dp? = null,
     overflowFadeColor: Color = MaterialTheme.colorScheme.surface,
     overflowChevronInset: Dp = 0.dp,
     surfaceTreatment: SurfaceTreatment = LocalLinkpointLook.current.surfaceTreatment,
     overflowChevronTint: Color = Color.Unspecified,
     content: @Composable AdaptiveCompactNavBarScope.() -> Unit,
 ) {
-    val isScrollable = forceScroll || rememberShouldScrollCompactNavBar()
+    val isScrollable = forceScroll || rememberShouldScrollCompactNavBar(availableWidthDp = availableWidthDp)
     val scrollState = rememberScrollState()
     val scope = rememberCoroutineScope()
     val showStartOverflow by remember(scrollState, isScrollable) {
@@ -588,7 +636,10 @@ internal fun AdaptiveCompactNavBar(
                     }
                 }
             }
-            CompositionLocalProvider(LocalCompactNavBarScrollable provides isScrollable) {
+            CompositionLocalProvider(
+                LocalCompactNavBarScrollable provides isScrollable,
+                LocalCompactNavBarAvailableWidth provides availableWidthDp,
+            ) {
                 navScope.content()
             }
         }
@@ -631,6 +682,7 @@ internal fun <T> AdaptiveCompactNavBar(
     verticalAlignment: Alignment.Vertical = Alignment.CenterVertically,
     minScrollItemWidth: Dp = 48.dp,
     forceScroll: Boolean = false,
+    availableWidthDp: Dp? = null,
     overflowFadeColor: Color = MaterialTheme.colorScheme.surface,
     overflowChevronInset: Dp = 0.dp,
     surfaceTreatment: SurfaceTreatment = LocalLinkpointLook.current.surfaceTreatment,
@@ -638,7 +690,7 @@ internal fun <T> AdaptiveCompactNavBar(
     leadingContent: (@Composable RowScope.() -> Unit)? = null,
     itemContent: @Composable RowScope.(item: T, itemModifier: Modifier, isScrollable: Boolean) -> Unit,
 ) {
-    val isScrollable = forceScroll || rememberShouldScrollCompactNavBar()
+    val isScrollable = forceScroll || rememberShouldScrollCompactNavBar(availableWidthDp = availableWidthDp)
     val scrollState = rememberScrollState()
     val scope = rememberCoroutineScope()
     val showStartOverflow by remember(scrollState, isScrollable) {
@@ -682,7 +734,10 @@ internal fun <T> AdaptiveCompactNavBar(
             horizontalArrangement = if (isScrollable) scrollHorizontalArrangement else horizontalArrangement,
             verticalAlignment = verticalAlignment,
         ) {
-            CompositionLocalProvider(LocalCompactNavBarScrollable provides isScrollable) {
+            CompositionLocalProvider(
+                LocalCompactNavBarScrollable provides isScrollable,
+                LocalCompactNavBarAvailableWidth provides availableWidthDp,
+            ) {
                 leadingContent?.invoke(this)
                 items.forEach { item ->
                     val isSelected = item == selectedItem
@@ -1151,6 +1206,10 @@ internal data class ShellCompactHeightPolicy(
  * - Separating tabletop foldables (`posture.isTabletop = true`) always suppress start rails and
  *   header-into-rail merging so vertical chrome never crosses the horizontal hinge, keeping bottom
  *   navigation visible while still collapsing the top header in compact height.
+ * - Separating narrow book foldables (`posture.isBook = true && windowWidthDp < 840.dp`) suppress
+ *   start rails and header-into-rail merging (matching [shouldUseWideNavChrome]) so the leading
+ *   split pane keeps the full left half beside the physical vertical hinge, keeping bottom
+ *   navigation visible while still collapsing the top header in compact height.
  */
 internal fun resolveShellCompactHeightPolicy(
     isWide: Boolean,
@@ -1159,7 +1218,9 @@ internal fun resolveShellCompactHeightPolicy(
     keypadActive: Boolean = false,
     posture: WindowPostureState = WindowPostureState.FLAT,
 ): ShellCompactHeightPolicy {
-    val suppressStartRail = keypadActive || posture.isTabletop
+    val suppressStartRail = keypadActive ||
+        posture.isTabletop ||
+        (posture.isBook && windowWidthDp < BOOK_WIDE_NAV_CHROME_MIN_WIDTH_DP.dp)
     val compactLandscapeRail = !suppressStartRail && isCompactHeight && windowWidthDp >= SHELL_COMPACT_HEIGHT_RAIL_MIN_WIDTH
     val useStartRail = !suppressStartRail && (isWide || compactLandscapeRail)
     val mergeHeaderIntoRail = !suppressStartRail && isWide && isCompactHeight
@@ -1678,7 +1739,7 @@ internal fun rememberCompactNavBarNeedsOverflowScroll(
     interTabSpacing: Dp,
     tabHorizontalPadding: Dp,
     activePrefix: String = "",
-    availableWidthDp: Dp = rememberWindowWidthDp(),
+    availableWidthDp: Dp = LocalCompactNavBarAvailableWidth.current ?: rememberWindowWidthDp(),
     useMonospaceShortLabelThreshold: Boolean = LocalLinkpointLayout.current.usesMonospaceCompactNavLabels(),
 ): Boolean {
     if (items.isEmpty() || availableWidthDp <= 0.dp) return false
@@ -1752,7 +1813,7 @@ internal fun Modifier.compactTabFullLabelSemantics(
     isScrollable: Boolean = LocalCompactNavBarScrollable.current ?: rememberShouldScrollCompactNavBar(),
     useMonospaceShortLabelThreshold: Boolean = LocalLinkpointLayout.current.usesMonospaceCompactNavLabels(),
 ): Modifier {
-    val windowWidthDp = rememberWindowWidthDp()
+    val windowWidthDp = LocalCompactNavBarAvailableWidth.current ?: rememberWindowWidthDp()
     if (destination.compactShortLabelRes == destination.labelRes ||
         !shouldUseCompactShortTabLabel(
             windowWidthDp = windowWidthDp,
@@ -1819,7 +1880,7 @@ internal fun localizedTabLabel(
     useRailLabel: Boolean = false,
     useMonospaceShortLabelThreshold: Boolean = LocalLinkpointLayout.current.usesMonospaceCompactNavLabels(),
 ): String {
-    val windowWidthDp = rememberWindowWidthDp()
+    val windowWidthDp = LocalCompactNavBarAvailableWidth.current ?: rememberWindowWidthDp()
     val isScrollable = LocalCompactNavBarScrollable.current ?: rememberShouldScrollCompactNavBar()
     val useCompactShortLabel = shouldUseCompactShortTabLabel(
         windowWidthDp = windowWidthDp,
@@ -2223,8 +2284,11 @@ private fun DecoratedChromeSurface(
         contentColor = contentColor,
         shape = shape,
         border = border,
+        useDefaultBorder = false,
         tonalElevation = surfaceStyle.tonalElevation,
         shadowElevation = surfaceStyle.shadowElevation,
+        applySurfaceTreatment = false,
+        allowSurfaceTreatment = false,
         modifier = decoratedModifier,
     ) {
         FrostedBackdropScope(
@@ -3663,6 +3727,7 @@ internal fun ShellTopBarFrame(
     contentModifier: Modifier = Modifier,
     applyStatusBarsPadding: Boolean = true,
     applySurfaceTreatment: Boolean = false,
+    bannerOutsideSurface: Boolean = false,
     containerColor: Color = Color.Unspecified,
     contentColor: Color = Color.Unspecified,
     shape: Shape = RectangleShape,
@@ -3696,6 +3761,37 @@ internal fun ShellTopBarFrame(
     val cs = MaterialTheme.colorScheme
     val fallbackColor = if (containerColor != Color.Unspecified) containerColor else cs.surfaceContainer
     val resolvedContentColor = if (contentColor != Color.Unspecified) contentColor else cs.onSurface
+    if (bannerOutsideSurface) {
+        Column(
+            modifier = modifier
+                .fillMaxWidth()
+                .then(if (applyStatusBarsPadding) Modifier.safeTopBarPadding() else Modifier),
+        ) {
+            ErrorRecoveryBanner(host)
+            DecoratedChromeSurface(
+                color = fallbackColor,
+                contentColor = resolvedContentColor,
+                shape = shape,
+                border = border,
+                tonalElevation = tonalElevation,
+                shadowElevation = shadowElevation,
+                applySurfaceTreatment = true,
+                glassAlpha = glassAlpha,
+                cornerRadius = cornerRadius ?: if (shape == RectangleShape) 0.dp else null,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(containerModifier),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(contentModifier),
+                    content = content,
+                )
+            }
+        }
+        return
+    }
     DecoratedChromeSurface(
         color = fallbackColor,
         contentColor = resolvedContentColor,

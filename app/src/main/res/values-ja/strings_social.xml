@@ -457,6 +457,10 @@
     <string name="notif_channel_vip_friend_im_name">VIPフレンドのIM</string>
     <string name="notif_channel_world_alerts_desc">Linkpointがバックグラウンドにある間のテレポート招待、フレンド申請、グループ招待、スクリプトダイアログ、シミュレーター通知</string>
     <string name="notif_channel_world_alerts_name">ワールドアラート</string>
+    <string name="notif_companion_disconnected_kicked">シミュレーターによりセッションが切断されました。</string>
+    <string name="notif_companion_reconnect_auth_refused">サインインを一時停止しました：アカウント認証情報またはグリッド規約の確認が必要です。</string>
+    <string name="notif_companion_reconnect_exhausted">再接続の再試行後にセッションが切断されました。タップして再接続してください。</string>
+    <string name="notif_companion_reconnect_mfa_required">サインインを一時停止しました：多要素認証が必要です。</string>
     <plurals name="notif_conversations_count">
         <item quantity="other">%1$d 件の会話</item>
     </plurals>
@@ -1617,9 +1621,13 @@
     <string name="social_voice_call_decline">スケジュール</string>
     <string name="social_voice_call_silence">消音</string>
     <string name="social_voice_captions_clear_action">消去</string>
+    <string name="social_voice_captions_clear_confirm_message">現在の音声字幕の文字起こしを消去しますか？必要に応じてすぐに元に戻せます。</string>
+    <string name="social_voice_captions_clear_confirm_title">文字起こしを消去しますか？</string>
+    <string name="social_voice_captions_cleared">文字起こしを消去しました</string>
     <string name="social_voice_captions_copied">文字起こしをコピーしました</string>
     <string name="social_voice_captions_copy_action">文字起こしをコピー</string>
     <string name="social_voice_captions_copy_cd">音声の文字起こしをコピー</string>
+    <string name="social_voice_captions_copy_failed">文字起こしをコピーできませんでした</string>
     <string name="social_voice_captions_display_bilingual">二言語表示</string>
     <string name="social_voice_captions_display_translated_only">翻訳のみ</string>
     <string name="social_voice_captions_error_audio_interrupted">音声字幕のオーディオストリームが中断されました。</string>

@@ -6204,7 +6204,6 @@ class UiSemanticTokenGuardrailTest {
         "MeshUploadDialog.kt" to 1,
         "MeshUploadStudioCard.kt" to 3,
         "PlanetScreen.kt" to 1,
-        "WorldHudTopOverlay.kt" to 1,
         "WorldOverlaySheetHost.kt" to 1,
         "WorldViewportAndOverlayHost.kt" to 1,
         "components/AdaptiveActionBarPrimitives.kt" to 1,

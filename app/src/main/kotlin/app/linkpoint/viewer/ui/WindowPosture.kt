@@ -279,15 +279,17 @@ data class WindowLayoutClass(
      * Evaluates whether a hosted screen may open an internal horizontal two-pane split for
      * [containerWidthDp].
      *
-     * Returns `false` whenever [splitSelection] reports an active [NonWorldSplitHost] secondary
-     * pane so hosted screens fill the 56% primary pane cleanly instead of nesting a three-pane
-     * split. When the host split pane is collapsed or absent (`false` or `null`), delegates to
-     * [supportsTwoPaneForContainer].
+     * Returns `false` in [WindowPostureState.isBook] posture so non-hinge-aware internal rows
+     * never span the vertical hinge, and whenever [splitSelection] reports an active
+     * [NonWorldSplitHost] secondary pane so hosted screens fill the 56% primary pane cleanly
+     * instead of nesting a three-pane split. When the host split pane is collapsed or absent
+     * (`false` or `null`) outside `BOOK` posture, delegates to [supportsTwoPaneForContainer].
      */
     fun canUseInternalTwoPaneSplit(
         containerWidthDp: Dp,
         splitSelection: NonWorldSplitSelectionState? = null,
     ): Boolean = if (
+        posture.isBook ||
         splitSelection?.isSplitSecondaryPaneVisible == true ||
         splitSelection?.isSplitDetailPaneActive == true
     ) {

@@ -704,7 +704,7 @@
     <string name="offline_outbox_banner_title">보낼 편지함 준비됨</string>
     <string name="offline_outbox_build_dialog_edit_title">대기 중인 스튜디오 빌드 편집</string>
     <string name="offline_outbox_build_fee_cap_label">승인된 업로드 요금 한도 (L$)</string>
-    <string name="offline_outbox_build_overwrite_conflicts_label">충돌 시 원격 인월드 편집 내용 덮어쓰기</string>
+    <string name="offline_outbox_build_quoted_fee_hint">최근 견적 업로드 수수료: L$%1$d</string>
     <string name="offline_outbox_build_upload_assets_label">포함된 텍스처 및 PBR 재질 업로드</string>
     <string name="offline_outbox_compose_notecard">새 노트카드 초안</string>
     <string name="offline_outbox_discard_confirm_body">이 예약 항목은 오프라인 보낼 편지함에서 영구적으로 삭제됩니다.</string>
@@ -755,8 +755,10 @@
     <string name="offline_outbox_status_syncing">동기화 중…</string>
     <string name="offline_outbox_sync_error_build_conflict">원격 인월드 편집 내용과 이 빌드가 충돌했습니다.</string>
     <string name="offline_outbox_sync_error_build_fee_approval_required">업로드 요금이 승인된 L$ 한도를 초과합니다. 항목을 편집하여 승인하세요.</string>
+    <string name="offline_outbox_sync_error_build_fee_approval_required_quoted">업로드 수수료(L$%1$d)가 승인된 L$ 한도를 초과합니다. 대기 항목을 편집하여 승인하세요.</string>
     <string name="offline_outbox_sync_error_build_file_unavailable">대기 중인 .pfs 빌드 파일을 읽을 수 없습니다.</string>
     <string name="offline_outbox_sync_error_build_interrupted">빌드 동기화가 중단되었습니다. 프림 중복 없이 재개하려면 다시 시도하세요.</string>
+    <string name="offline_outbox_sync_error_build_parcel_mismatch">이 대기 중인 빌드의 대상 구획에 있지 않습니다.</string>
     <string name="offline_outbox_sync_error_build_preflight_blocked">구획 권한, 랜드 임팩트 또는 RLVa가 이 빌드를 차단했습니다.</string>
     <string name="offline_outbox_sync_error_build_region_mismatch">이 대기 빌드의 대상 지역에 있지 않습니다.</string>
     <string name="offline_outbox_sync_error_generic">동기화에 실패했습니다. 연결이 안정되면 다시 시도하세요.</string>
@@ -1442,7 +1444,10 @@
     <string name="shell_dest_oar_import_failed">OAR 가져오기 실패: %1$s</string>
     <string name="shell_dest_oar_import_open_failed">선택한 OAR 아카이브를 열 수 없습니다</string>
     <plurals name="shell_dest_oar_imported">
-        <item quantity="other">%3$s에서 프림 %1$d개(아카이브 항목 %2$d개)를 가져왔습니다.</item>
+        <item quantity="other">%3$s에서 프림 %1$d개(에셋 %2$d개 로드됨)를 가져왔습니다.</item>
+    </plurals>
+    <plurals name="shell_dest_oar_imported_with_skipped">
+        <item quantity="other">%4$s에서 프림 %1$d개(에셋 %2$d개 로드됨, %3$d개 건너뜀)를 가져왔습니다.</item>
     </plurals>
     <string name="shell_dest_oar_limit_entries">아카이브가 이 기기의 항목 제한(%1$s개)을 초과했습니다.</string>
     <string name="shell_dest_oar_limit_entry_size">아카이브 항목이 이 기기의 파일 크기 제한(%1$s)을 초과했습니다.</string>

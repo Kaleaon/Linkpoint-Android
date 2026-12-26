@@ -734,7 +734,7 @@
     <string name="offline_outbox_banner_title">Outbox Ready</string>
     <string name="offline_outbox_build_dialog_edit_title">Edit queued studio build</string>
     <string name="offline_outbox_build_fee_cap_label">Approved upload fee cap (L$)</string>
-    <string name="offline_outbox_build_overwrite_conflicts_label">Overwrite remote in-world edits on conflict</string>
+    <string name="offline_outbox_build_quoted_fee_hint">Last quoted upload fee: L$%1$d</string>
     <string name="offline_outbox_build_upload_assets_label">Upload bundled textures and PBR materials</string>
     <string name="offline_outbox_compose_notecard">New Notecard Draft</string>
     <string name="offline_outbox_discard_confirm_body">This queued item will be permanently removed from your offline outbox.</string>
@@ -786,8 +786,10 @@
     <string name="offline_outbox_status_syncing">Syncing…</string>
     <string name="offline_outbox_sync_error_build_conflict">Remote in-world edits conflicted with this build. Edit the item or reconcile manually.</string>
     <string name="offline_outbox_sync_error_build_fee_approval_required">Upload fees exceed your approved L$ cap. Edit the queued item to approve.</string>
+    <string name="offline_outbox_sync_error_build_fee_approval_required_quoted">Upload fees (L$%1$d) exceed your approved L$ cap. Edit the queued item to approve.</string>
     <string name="offline_outbox_sync_error_build_file_unavailable">The queued .pfs build file could not be read.</string>
     <string name="offline_outbox_sync_error_build_interrupted">Build sync was interrupted. Retry to resume without duplicating prims.</string>
+    <string name="offline_outbox_sync_error_build_parcel_mismatch">You are not on the target parcel for this queued build.</string>
     <string name="offline_outbox_sync_error_build_preflight_blocked">Parcel permissions, land impact, or RLVa blocked this build.</string>
     <string name="offline_outbox_sync_error_build_region_mismatch">You are not in the target region for this queued build.</string>
     <string name="offline_outbox_sync_error_generic">Sync failed. Try again when your connection stabilizes.</string>
@@ -1501,8 +1503,12 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_dest_oar_import_failed">OAR import failed: %1$s</string>
     <string name="shell_dest_oar_import_open_failed">Unable to open selected OAR archive</string>
     <plurals name="shell_dest_oar_imported">
-        <item quantity="one">Imported %1$d prim (%2$d archive entries) from %3$s.</item>
-        <item quantity="other">Imported %1$d prims (%2$d archive entries) from %3$s.</item>
+        <item quantity="one">Imported %1$d prim (%2$d assets loaded) from %3$s.</item>
+        <item quantity="other">Imported %1$d prims (%2$d assets loaded) from %3$s.</item>
+    </plurals>
+    <plurals name="shell_dest_oar_imported_with_skipped">
+        <item quantity="one">Imported %1$d prim (%2$d assets loaded, %3$d skipped) from %4$s.</item>
+        <item quantity="other">Imported %1$d prims (%2$d assets loaded, %3$d skipped) from %4$s.</item>
     </plurals>
     <string name="shell_dest_oar_limit_entries">Archive exceeds this device\'s %1$s entry limit.</string>
     <string name="shell_dest_oar_limit_entry_size">An archive entry exceeds this device\'s %1$s file size limit.</string>

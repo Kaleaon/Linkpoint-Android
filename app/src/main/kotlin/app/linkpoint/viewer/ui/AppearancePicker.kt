@@ -1056,6 +1056,7 @@ internal fun AppearanceStudioLauncherCard(
     val activeGroup = activePalette.family()
     val panelAccent = SettingsThemeStyle.sectionAccent(SettingsSectionRole.APPEARANCE, activeGroup, cs, lp)
     val buttonShape = SettingsThemeStyle.buttonShape(activeLayout)
+    val isPipBoy = activeLayout.navChrome == NavChrome.PIP_BOY
     val isEffectiveLight = if (activePalette.isDynamicPalette()) lp.isLight else activePalette.light
     val modeLabel = stringResource(
         if (isEffectiveLight) {
@@ -1064,7 +1065,6 @@ internal fun AppearanceStudioLauncherCard(
             R.string.settings_appearance_mode_dark
         },
     )
-    val isPipBoy = activeLayout.navChrome == NavChrome.PIP_BOY
     val crtLabel = if (isPipBoy) {
         stringResource(
             when {
@@ -1424,6 +1424,7 @@ internal fun LiveDesignPreviewCard(
                     containerColor = cardColor,
                     colorScheme = cs,
                     cutSize = activeLayout.cornerMedium.coerceAtLeast(6.dp),
+                    highContrast = LocalLinkpointLook.current.highContrast,
                 )
         }
 
@@ -3169,7 +3170,6 @@ internal fun LayoutWireframePreview(
                         color = if (i == 0) accent else surface,
                         topLeft = Offset(4.5f + i * (segW + segGap), h - 6.5f),
                         size = Size(segW, 3.5f),
-                        cornerRadius = CornerRadius(2.5f, 2.5f),
                     )
                 }
             }
