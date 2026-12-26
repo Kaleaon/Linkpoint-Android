@@ -1931,15 +1931,10 @@ fun AssetUploadScreen(
                 ArSpatialInspectorSheet(
                     subject = activeSubject,
                     onDismiss = { arPreviewSubject = null },
+                    host = host,
                     deviceTier = deviceTier,
                     memoryBudgetProfile = host.memoryBudgetProfile,
-                    assetCacheManager = host.caches,
                     filamentApiPreference = filamentApiPreference,
-                    trimEventFlow = host.buildStudioTrimEvent,
-                    registerAsActiveEngine = { engine -> host.registerActiveRenderEngine(engine) },
-                    unregisterAsActiveEngine = { engine -> host.unregisterActiveRenderEngine(engine) },
-                    hasRequestedCameraPermission = { host.hasRequestedCameraPermission() },
-                    markCameraPermissionRequested = { host.markCameraPermissionRequested() },
                 )
             }
 
