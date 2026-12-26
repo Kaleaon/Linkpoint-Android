@@ -218,6 +218,7 @@ private fun OutfitsAndWornTab(
     var expandedOutfitIds by remember { mutableStateOf<Set<UUID>>(emptySet()) }
     var loadingOutfitIds by remember { mutableStateOf<Set<UUID>>(emptySet()) }
     var failedOutfitIds by remember { mutableStateOf<Set<UUID>>(emptySet()) }
+    var attemptedPrefetchOutfitIds by remember { mutableStateOf<Set<UUID>>(emptySet()) }
 
     val ctx = LocalContext.current
     val cofId = outfitsSnapshot.cofId
@@ -254,6 +255,7 @@ private fun OutfitsAndWornTab(
     LaunchedEffect(isConnected) {
         if (isConnected) {
             failedOutfitIds = emptySet()
+            attemptedPrefetchOutfitIds = emptySet()
         }
     }
 
@@ -285,6 +287,42 @@ private fun OutfitsAndWornTab(
                 }
             } finally {
                 loadingOutfitIds = loadingOutfitIds - toReload.toSet()
+            }
+        }
+    }
+
+    LaunchedEffect(
+        isConnected,
+        outfitsSnapshot.myOutfitsLoaded,
+        outfitsSnapshot.savedOutfitFolders,
+        outfitsSnapshot.loadedOutfitFolderIds,
+    ) {
+        if (!isConnected || !outfitsSnapshot.myOutfitsLoaded) return@LaunchedEffect
+        val toPrefetch =
+            selectSavedOutfitFoldersToPrefetch(
+                savedOutfitIds = outfitsSnapshot.savedOutfitFolders.map { it.id },
+                loadedFolders = outfitsSnapshot.loadedOutfitFolderIds,
+                loadingOutfitIds = loadingOutfitIds,
+                failedOutfitIds = failedOutfitIds,
+                attemptedPrefetchIds = attemptedPrefetchOutfitIds,
+            )
+        if (toPrefetch.isEmpty()) return@LaunchedEffect
+        attemptedPrefetchOutfitIds = attemptedPrefetchOutfitIds + toPrefetch
+        for (folderId in toPrefetch) {
+            if (
+                folderId in host.session.inventory.value.loaded ||
+                folderId in loadingOutfitIds ||
+                folderId in failedOutfitIds
+            ) {
+                continue
+            }
+            loadingOutfitIds = loadingOutfitIds + folderId
+            try {
+                val _ = executeInventoryFolderFetch(loadContentsFailedMsg, context = ctx) {
+                    host.session.fetchInventoryFolders(listOf(folderId))
+                }
+            } finally {
+                loadingOutfitIds = loadingOutfitIds - folderId
             }
         }
     }

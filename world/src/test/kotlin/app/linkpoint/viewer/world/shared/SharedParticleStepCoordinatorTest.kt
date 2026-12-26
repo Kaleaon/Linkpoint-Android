@@ -2,6 +2,7 @@ package app.linkpoint.viewer.world.shared
 
 import app.linkpoint.core.diagnostics.MouselookSelfVisibility
 import app.linkpoint.core.diagnostics.RenderDebugFilter
+import app.linkpoint.core.env.WeatherFrame
 import app.linkpoint.core.model.MuteEntry
 import app.linkpoint.core.model.MuteFlags
 import app.linkpoint.core.model.MuteListCodec
@@ -24,6 +25,7 @@ import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
@@ -1159,5 +1161,198 @@ class SharedParticleStepCoordinatorTest {
 
         val resolved = SharedParticleStepCoordinator.resolveMutedParticleIds(entries)
         assertEquals(setOf(fullMuteId, particlesOnlyId), resolved)
+    }
+
+    @Test
+    fun `resolveParticleWind maps finite weather drift and falls back to Vec3 ZERO without allocating`() {
+        assertSame(Vec3.ZERO, SharedParticleStepCoordinator.resolveParticleWind(null))
+        assertSame(Vec3.ZERO, SharedParticleStepCoordinator.resolveParticleWind(WeatherFrame.CLEAR))
+        assertSame(
+            Vec3.ZERO,
+            SharedParticleStepCoordinator.resolveParticleWind(
+                WeatherFrame.CLEAR.copy(windDriftX = Float.NaN, windDriftY = 2.5f),
+            ),
+        )
+        assertSame(
+            Vec3.ZERO,
+            SharedParticleStepCoordinator.resolveParticleWind(
+                WeatherFrame.CLEAR.copy(windDriftX = 1.5f, windDriftY = Float.POSITIVE_INFINITY),
+            ),
+        )
+        assertSame(
+            Vec3.ZERO,
+            SharedParticleStepCoordinator.resolveParticleWind(
+                WeatherFrame.CLEAR.copy(windDriftX = Float.NEGATIVE_INFINITY, windDriftY = 0f),
+            ),
+        )
+
+        val resolved = SharedParticleStepCoordinator.resolveParticleWind(
+            WeatherFrame.CLEAR.copy(windDriftX = 4.25f, windDriftY = -2.5f),
+        )
+        assertEquals(4.25f, resolved.x, 1e-5f)
+        assertEquals(-2.5f, resolved.y, 1e-5f)
+        assertEquals(0f, resolved.z, 1e-5f)
+    }
+
+    @Test
+    fun `applies resolved weather wind to PSYS_PART_WIND_MASK emitters while leaving non-wind emitters unaffected`() {
+        val scene = SceneStore()
+        val origin = Vec3(0f, 5f, 0f)
+        val windParams = testParams(
+            textureId = defaultTex,
+            burstRate = 0.25f,
+            burstPartCount = 1,
+            partMaxAge = 5f,
+        ).copy(dataFlags = ParticleParams.FLAG_INTERP_COLOR or ParticleParams.FLAG_WIND)
+        val calmParams = testParams(
+            textureId = secondTex,
+            burstRate = 0.25f,
+            burstPartCount = 1,
+            partMaxAge = 5f,
+        ).copy(dataFlags = ParticleParams.FLAG_INTERP_COLOR)
+        scene.putForTest(testPrim(localId = 301L, position = origin, particles = windParams))
+        scene.putForTest(testPrim(localId = 302L, position = origin, particles = calmParams))
+
+        val weatherWind = SharedParticleStepCoordinator.resolveParticleWind(
+            WeatherFrame.CLEAR.copy(windDriftX = 6f, windDriftY = -4f),
+        )
+        val coordinator = newCoordinator()
+        // Step 1 spawns particles at origin; step 2 integrates velocity with active weather wind.
+        val first = coordinator.step(
+            dt = 0.25f,
+            scene = scene,
+            camX = 0f,
+            camY = 0f,
+            camZ = 0f,
+            drawDistanceMeters = 128f,
+            filter = RenderDebugFilter(),
+            isMouselook = false,
+            maxParticles = 100,
+            particleStepDivisor = 1,
+            frustumCuller = null,
+            wind = weatherWind,
+        )
+        assertEquals(2, first.totalSprites)
+
+        val second = coordinator.step(
+            dt = 0.5f,
+            scene = scene,
+            camX = 0f,
+            camY = 0f,
+            camZ = 0f,
+            drawDistanceMeters = 128f,
+            filter = RenderDebugFilter(),
+            isMouselook = false,
+            maxParticles = 100,
+            particleStepDivisor = 1,
+            frustumCuller = null,
+            wind = weatherWind,
+        )
+
+        val windSprites = second.batches.find(defaultTex, ParticleParams.DEFAULT_BLEND_MODE)!!
+        val calmSprites = second.batches.find(secondTex, ParticleParams.DEFAULT_BLEND_MODE)!!
+        // Step 1 (dt=0.25s, windBlend=0.25): vx=1.5, vy=-1.0 -> x=0.375, y=4.75.
+        // Step 2 (dt=0.5s, windBlend=0.5): vx=3.75, vy=-2.5 -> x=2.25, y=3.5.
+        assertEquals(2.25f, windSprites.x(0), 1e-4f)
+        assertEquals(3.5f, windSprites.y(0), 1e-4f)
+        assertEquals(0f, windSprites.z(0), 1e-4f)
+
+        // Non-wind particle remains at the emitter origin.
+        assertEquals(origin.x, calmSprites.x(0), 1e-4f)
+        assertEquals(origin.y, calmSprites.y(0), 1e-4f)
+        assertEquals(origin.z, calmSprites.z(0), 1e-4f)
+    }
+
+    @Test
+    fun `resolves attached Animesh emitter world transform with isAnimesh true even when not yet in drawn`() {
+        val scene = SceneStore()
+        val avatarPos = Vec3(10f, 20f, 5f)
+        val avatar = testAvatar(localId = 400L, position = avatarPos)
+        val animeshRoot = SimObject(
+            localId = 401L,
+            fullId = UUID(0L, 401L),
+            pcode = PCode.PRIM,
+            parentId = avatar.localId,
+            attachmentPoint = 9, // Right Shoulder
+            position = Vec3(0.4f, 0.2f, 0.1f),
+            rotation = Quat.IDENTITY,
+            scale = Vec3(1f, 1f, 1f),
+            isAnimesh = true,
+        )
+        val animeshChildEmitter = SimObject(
+            localId = 402L,
+            fullId = UUID(0L, 402L),
+            pcode = PCode.PRIM,
+            parentId = animeshRoot.localId,
+            attachmentPoint = 0,
+            position = Vec3(2.0f, -1.0f, 0.5f),
+            rotation = Quat.IDENTITY,
+            scale = Vec3(1f, 1f, 1f),
+            particles = testParams(textureId = defaultTex, burstRate = 0.25f, burstPartCount = 1),
+            isAnimesh = false,
+        )
+        scene.putForTest(avatar)
+        scene.putForTest(animeshRoot)
+        scene.putForTest(animeshChildEmitter)
+
+        val poseCoordinator = SharedAvatarPoseCoordinator()
+        val expectedAnimeshTransform = poseCoordinator.attachmentWorldTransform(
+            avatar = avatar,
+            avatarWorldPos = avatarPos,
+            avatarWorldRot = Quat.IDENTITY,
+            attachRoot = animeshRoot,
+            member = animeshChildEmitter,
+            scene = scene,
+            isRigged = false,
+            isAnimesh = true,
+        )!!
+        val nonAnimeshTransform = poseCoordinator.attachmentWorldTransform(
+            avatar = avatar,
+            avatarWorldPos = avatarPos,
+            avatarWorldRot = Quat.IDENTITY,
+            attachRoot = animeshRoot,
+            member = animeshChildEmitter,
+            scene = scene,
+            isRigged = false,
+            isAnimesh = false,
+        )!!
+        // Verify that isAnimesh = true produces a distinct world position from isAnimesh = false.
+        assertTrue(
+            "Expected Animesh attachment root transform to differ from non-Animesh child offset",
+            expectedAnimeshTransform.first != nonAnimeshTransform.first,
+        )
+
+        val coordinator = newCoordinator()
+        val result = coordinator.step(
+            dt = 0.25f,
+            scene = scene,
+            camX = avatarPos.x,
+            camY = avatarPos.y - 5f,
+            camZ = avatarPos.z,
+            drawDistanceMeters = 128f,
+            filter = RenderDebugFilter(),
+            isMouselook = false,
+            maxParticles = 100,
+            particleStepDivisor = 1,
+            frustumCuller = null,
+            attachmentWorldTransform = { ownerAvatar, avPos, avRot, attachRoot, o ->
+                poseCoordinator.attachmentWorldTransform(
+                    ownerAvatar,
+                    avPos,
+                    avRot,
+                    attachRoot,
+                    o,
+                    scene,
+                    isRigged = false,
+                    isAnimesh = scene.animeshRoot(o) != null,
+                )?.let { it.first to it.second }
+            },
+        )
+
+        assertEquals(1, result.totalSprites)
+        val sprites = result.batches.find(defaultTex, ParticleParams.DEFAULT_BLEND_MODE)!!
+        assertEquals(expectedAnimeshTransform.first.x, sprites.x(0), 1e-4f)
+        assertEquals(expectedAnimeshTransform.first.y, sprites.y(0), 1e-4f)
+        assertEquals(expectedAnimeshTransform.first.z, sprites.z(0), 1e-4f)
     }
 }

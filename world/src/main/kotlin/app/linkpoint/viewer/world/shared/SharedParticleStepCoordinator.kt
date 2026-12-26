@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world.shared
 
 import app.linkpoint.core.diagnostics.RenderDebugFilter
+import app.linkpoint.core.env.WeatherFrame
 import app.linkpoint.core.model.MuteEntry
 import app.linkpoint.core.model.MuteFlags
 import app.linkpoint.core.model.MuteListCodec
@@ -369,6 +370,21 @@ class SharedParticleStepCoordinator(
                 }
             }
             return ids ?: emptySet()
+        }
+
+        /**
+         * Resolve the world-space particle wind velocity vector from an evaluated [WeatherFrame].
+         *
+         * Returns [Vec3.ZERO] when the frame is null, has zero wind drift, or contains non-finite
+         * components so clear-weather frames allocate nothing.
+         */
+        fun resolveParticleWind(weatherFrame: WeatherFrame?): Vec3 {
+            if (weatherFrame == null) return Vec3.ZERO
+            val dx = weatherFrame.windDriftX
+            val dy = weatherFrame.windDriftY
+            if (!dx.isFinite() || !dy.isFinite()) return Vec3.ZERO
+            if (dx == 0f && dy == 0f) return Vec3.ZERO
+            return Vec3(dx, dy, 0f)
         }
     }
 }

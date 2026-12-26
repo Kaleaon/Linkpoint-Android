@@ -1188,6 +1188,27 @@ object LayoutPacks {
             labelRes = R.string.settings_theme_combo_mojave_amber_label,
         ),
         FeaturedDesignCombo(
+            id = "pipboy_vault_blue",
+            label = "Vault Blue",
+            layoutKey = PIP_BOY.key,
+            paletteKey = "pipboy_blue",
+            labelRes = R.string.settings_theme_combo_pipboy_vault_blue_label,
+        ),
+        FeaturedDesignCombo(
+            id = "pipboy_monochrome",
+            label = "Monochrome",
+            layoutKey = PIP_BOY.key,
+            paletteKey = "pipboy_white",
+            labelRes = R.string.settings_theme_combo_pipboy_monochrome_label,
+        ),
+        FeaturedDesignCombo(
+            id = "pipboy_field_manual",
+            label = "Field Manual",
+            layoutKey = PIP_BOY.key,
+            paletteKey = "pipboy_manual",
+            labelRes = R.string.settings_theme_combo_pipboy_field_manual_label,
+        ),
+        FeaturedDesignCombo(
             id = "metro_zune_hd",
             label = "Zune Metro",
             layoutKey = METRO.key,

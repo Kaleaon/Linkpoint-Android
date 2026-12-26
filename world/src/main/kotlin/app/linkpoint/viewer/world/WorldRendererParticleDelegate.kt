@@ -61,12 +61,14 @@ internal class WorldRendererParticleDelegate(
                         o,
                         session.scene,
                         isRigged = drawn[o.localId]?.isRiggedAttachment == true,
+                        isAnimesh = drawn[o.localId]?.isAnimesh == true || session.scene.animeshRoot(o) != null,
                     )?.let { it.first to it.second }
                 },
                 outBatches = particleStepBatches,
                 griefGuard = griefGuard,
                 mouselookSelfVisibility = mouselookSelfVisibilitySnapshot,
                 isHeadRiggedMesh = meshes::peekIsHeadRigged,
+                wind = SharedParticleStepCoordinator.resolveParticleWind(latestWeatherFrame),
                 mutedParticleIds = resolveMutedParticleIds(session.muteList.value),
             ).batches
             val l = particleLeftScratch
