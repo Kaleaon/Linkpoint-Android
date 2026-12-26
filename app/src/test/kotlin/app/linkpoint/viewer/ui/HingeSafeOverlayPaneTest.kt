@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.window.layout.FoldingFeature
+import app.linkpoint.viewer.ui.components.resolveTabletopSnackbarPlacement
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -392,5 +393,91 @@ class HingeSafeOverlayPaneTest {
                 windowHeightPx = 2200f,
             ),
         )
+    }
+
+    @Test
+    fun resolveTabletopSnackbarPlacementHandlesLowerPaneFitAndUpperPaneImeLift() {
+        val horizontalHinge = HingeBoundsPx(left = 0, top = 440, right = 720, bottom = 460)
+        val tabletop = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = horizontalHinge,
+            isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.FULL,
+        )
+        val lowerPane = resolveHingeSafeOverlayPane(
+            posture = tabletop,
+            containerWidthPx = 720f,
+            containerHeightPx = 900f,
+            verticalAnchor = HingeSafeOverlayVerticalAnchor.BOTTOM,
+            density = 1f,
+            minPaneSizePx = 120f,
+        )
+        val upperPane = resolveHingeSafeOverlayPane(
+            posture = tabletop,
+            containerWidthPx = 720f,
+            containerHeightPx = 900f,
+            verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
+            density = 1f,
+            minPaneSizePx = 120f,
+        )
+
+        // IME closed: snackbar fits cleanly in lower pane
+        val imeClosed = resolveTabletopSnackbarPlacement(
+            lowerPane = lowerPane,
+            upperPane = upperPane,
+            hostBottomInWindowPx = 900f,
+            windowHeightPx = 900f,
+            rawBottomInsetPx = 0,
+            snackbarHeightPx = 80,
+        )
+        assertFalse(imeClosed.useUpperPane)
+        assertEquals(0, imeClosed.bottomPaddingPx)
+        assertEquals(0, imeClosed.consumedBottomInsetPx)
+
+        // IME 400px would push 80px snackbar top to 420px (crossing hinge [440, 460]): lifts to upper pane
+        val imeOpen = resolveTabletopSnackbarPlacement(
+            lowerPane = lowerPane,
+            upperPane = upperPane,
+            hostBottomInWindowPx = 900f,
+            windowHeightPx = 900f,
+            rawBottomInsetPx = 400,
+            snackbarHeightPx = 80,
+        )
+        assertTrue(imeOpen.useUpperPane)
+        assertEquals(460, imeOpen.consumedBottomInsetPx)
+        assertEquals(460, imeOpen.bottomPaddingPx)
+
+        // Tall IME 500px extends above hinge: lifts above both hinge and IME
+        val tallIme = resolveTabletopSnackbarPlacement(
+            lowerPane = lowerPane,
+            upperPane = upperPane,
+            hostBottomInWindowPx = 900f,
+            windowHeightPx = 900f,
+            rawBottomInsetPx = 500,
+            snackbarHeightPx = 80,
+        )
+        assertTrue(tallIme.useUpperPane)
+        assertEquals(460, tallIme.consumedBottomInsetPx)
+        assertEquals(500, tallIme.bottomPaddingPx)
+
+        // FLAT posture preserves raw bottom inset verbatim
+        val flatPane = resolveHingeSafeOverlayPane(
+            posture = WindowPostureState.FLAT,
+            containerWidthPx = 720f,
+            containerHeightPx = 900f,
+            verticalAnchor = HingeSafeOverlayVerticalAnchor.BOTTOM,
+            density = 1f,
+        )
+        val flatPlacement = resolveTabletopSnackbarPlacement(
+            lowerPane = flatPane,
+            upperPane = flatPane,
+            hostBottomInWindowPx = 900f,
+            windowHeightPx = 900f,
+            rawBottomInsetPx = 300,
+            snackbarHeightPx = 80,
+        )
+        assertFalse(flatPlacement.useUpperPane)
+        assertEquals(300, flatPlacement.bottomPaddingPx)
+        assertEquals(0, flatPlacement.consumedBottomInsetPx)
     }
 }

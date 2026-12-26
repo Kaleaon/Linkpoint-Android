@@ -1988,8 +1988,8 @@ internal fun BoxScope.Hud2dClusterSlotBox(
         Box(
             modifier = Modifier
                 .align(defaultAlignment)
-                .then(defaultModeModifier)
-                .then(modifier)
+                .widthIn(max = viewportWidthDp)
+                .then(defaultModeModifier).then(modifier)
                 .onSizeChanged { size ->
                     latestOnContentSizeMeasured?.invoke(
                         with(density) { size.width.toDp().value },

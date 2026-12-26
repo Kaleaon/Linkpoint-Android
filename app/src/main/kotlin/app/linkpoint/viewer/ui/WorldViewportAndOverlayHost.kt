@@ -1265,13 +1265,34 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                         metrics = metrics,
                         clusterId = Hud2dClusterId.HOP_ITINERARY,
                         defaultAlignment = Alignment.TopCenter,
-                        defaultModeModifier = Modifier.padding(
-                            top = hopItineraryTopPadding,
-                            start = hopItineraryStartPadding,
-                            end = hopItineraryEndPadding,
-                        ),
-                    ) {
+                        hingeSafeVerticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
+                        hingePaneTestTag = "world_hop_itinerary_hinge_pane",
+                        defaultModeModifierProvider = { overlayMetrics ->
+                            val isBookConstrained = overlayMetrics?.isConstrained == true &&
+                                overlayMetrics.postureKind == DevicePostureKind.BOOK
+                            val endPadding = if (isBookConstrained) {
+                                hopItineraryStartPadding
+                            } else {
+                                hopItineraryEndPadding
+                            }
+                            Modifier.padding(
+                                top = hopItineraryTopPadding,
+                                start = hopItineraryStartPadding,
+                                end = endPadding,
+                            )
+                        },
+                    ) { overlayMetrics ->
                         if (showHopItineraryContent) {
+                            val isBookConstrained = overlayMetrics?.isConstrained == true &&
+                                overlayMetrics.postureKind == DevicePostureKind.BOOK
+                            val effectiveMaxWidth = if (isBookConstrained) {
+                                minOf(
+                                    minimapClearance.topBannerLayout.maxWidthDp,
+                                    (overlayMetrics.paneWidthDp - hopItineraryStartPadding * 2).coerceAtLeast(0.dp),
+                                )
+                            } else {
+                                minimapClearance.topBannerLayout.maxWidthDp
+                            }
                             HopItineraryHudPill(
                                 itinerary = activeHopItinerary,
                                 paused = hopItineraryState.activePaused,
@@ -1297,7 +1318,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                                     performHaptic(HapticEffect.CHIP_TAP)
                                     host.hopItineraryController.exitActiveItinerary()
                                 },
-                                maxWidth = minimapClearance.topBannerLayout.maxWidthDp,
+                                maxWidth = effectiveMaxWidth,
                                 scale = hudOverlayLayout.hopItineraryScale,
                             )
                         } else {
@@ -1312,12 +1333,23 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                         metrics = metrics,
                         clusterId = Hud2dClusterId.MACRO_STRIP,
                         defaultAlignment = Alignment.BottomCenter,
-                        defaultModeModifier = Modifier.padding(
-                            start = HUD_BOTTOM_CLUSTER_EDGE_PADDING + extraHudPadH,
-                            end = maxOf(HUD_BOTTOM_CLUSTER_EDGE_PADDING + extraHudPadH, trailingDrawerClearance),
-                            bottom = bottomCenterBandBottomPadding,
-                        ),
-                    ) {
+                        hingeSafeVerticalAnchor = HingeSafeOverlayVerticalAnchor.BOTTOM,
+                        hingePaneTestTag = "world_macro_strip_hinge_pane",
+                        defaultModeModifierProvider = { overlayMetrics ->
+                            val isBookConstrained = overlayMetrics?.isConstrained == true &&
+                                overlayMetrics.postureKind == DevicePostureKind.BOOK
+                            val endPadding = if (isBookConstrained) {
+                                HUD_BOTTOM_CLUSTER_EDGE_PADDING + extraHudPadH
+                            } else {
+                                maxOf(HUD_BOTTOM_CLUSTER_EDGE_PADDING + extraHudPadH, trailingDrawerClearance)
+                            }
+                            Modifier.padding(
+                                start = HUD_BOTTOM_CLUSTER_EDGE_PADDING + extraHudPadH,
+                                end = endPadding,
+                                bottom = bottomCenterBandBottomPadding,
+                            )
+                        },
+                    ) { _ ->
                         if (showMacroStripContent) {
                             HudMacroStripOverlay(
                                 macros = hudTapMacros,
