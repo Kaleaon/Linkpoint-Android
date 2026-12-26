@@ -643,4 +643,30 @@ class OutboundChatQueueTest {
         assertEquals(QueuedChatStatus.FAILED, queue.pendingMessages.value.single().status)
         assertEquals(endedMsg.clientId, queue.pendingMessages.value.single().clientId)
     }
+
+    @Test
+    fun drainAllIfPreservesQueueWhenPredicateIsFalseAndDrainsInFifoOrderWhenTrue() {
+        val queue = OutboundChatQueue(clock = { 9_000L })
+        val accountId = UUID.randomUUID()
+        val first = queue.enqueue(
+            target = OutboundChatTarget.ConferenceChat(UUID.randomUUID(), "Sync"),
+            text = "First",
+            gridKey = "agni",
+            accountId = accountId,
+        )!!
+        val second = queue.enqueue(
+            target = OutboundChatTarget.LocalChat(regionName = "Ahern"),
+            text = "Second",
+            gridKey = "agni",
+            accountId = accountId,
+        )!!
+
+        val skipped = queue.drainAllIf { false }
+        assertTrue(skipped.isEmpty())
+        assertEquals(listOf(first.clientId, second.clientId), queue.pendingMessages.value.map { it.clientId })
+
+        val drained = queue.drainAllIf { true }
+        assertEquals(listOf(first.clientId, second.clientId), drained.map { it.clientId })
+        assertTrue(queue.pendingMessages.value.isEmpty())
+    }
 }

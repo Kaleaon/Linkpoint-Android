@@ -88,6 +88,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
@@ -564,6 +565,7 @@ internal object BulkUploadRunner {
 
     private fun isAuthorizedBulkRequote(approved: AssetUploadQuote, fresh: AssetUploadQuote): Boolean =
         fresh.uploadPrice in 0..approved.uploadPrice &&
+            fresh.uploadScopeId == approved.uploadScopeId &&
             fresh.assetType == approved.assetType &&
             fresh.inventoryType == approved.inventoryType &&
             fresh.assetTypeCode == approved.assetTypeCode &&
@@ -718,20 +720,32 @@ internal object BulkUploadRunner {
                                     throw err
                                 }
                             }
-                            mutex.withLock {
-                                succeededByIndex[index] = item.id
-                                succeededCount++
-                                completedCount++
-                                val _ = touchedFolders.add(result.folderId)
-                                onItemUpdated(item.id, BulkUploadItemStatus.UPLOADED, activeQuote, result.assetId, null)
-                                onItemUploaded(item, result)
-                                onProgress(completedCount, total, item.assetName, succeededCount, failedCount)
+                            // Server success is already billable: publish the receipt/status even
+                            // if the parent is cancelled while waiting for the bookkeeping mutex.
+                            withContext(NonCancellable) {
+                                mutex.withLock {
+                                    succeededByIndex[index] = item.id
+                                    succeededCount++
+                                    completedCount++
+                                    val _ = touchedFolders.add(result.folderId)
+                                    onItemUpdated(item.id, BulkUploadItemStatus.UPLOADED, activeQuote, result.assetId, null)
+                                    try {
+                                        onItemUploaded(item, result)
+                                    } catch (_: Exception) {
+                                        // A failed local receipt/cleanup is not a failed upload.
+                                        // Never make a committed, charged item eligible for retry.
+                                    }
+                                    onProgress(completedCount, total, item.assetName, succeededCount, failedCount)
+                                }
                             }
                         } catch (ce: CancellationException) {
                             throw ce
                         } catch (err: Exception) {
                             val message = err.message?.takeIf { it.isNotBlank() } ?: defaultFailureMessage
                             mutex.withLock {
+                                // A post-commit UI/progress callback may fail after success was
+                                // recorded. Do not overwrite the authoritative result.
+                                if (succeededByIndex[index] != null) return@withLock
                                 failedByIndex[index] = item.id to message
                                 failedCount++
                                 completedCount++
@@ -2045,6 +2059,11 @@ internal class BulkUploadController(
         val maxConcurrency = bulkUploadConcurrencyForTier(host.deviceTierState.value)
 
         fun executeConfirmed(itemQuotes: Map<Int, AssetUploadQuote>) {
+            // Real server quotes always carry a scope ID. Unbound synthetic quotes are only
+            // supported by injected test upload collaborators; the live session rejects them.
+            fun batchScopeIsCurrent(): Boolean = itemQuotes.values.all { quote ->
+                quote.uploadScopeId == null || host.session.isAssetUploadQuoteCurrent(quote)
+            }
             onClearUploadError()
             onStartUploading()
             val itemsToRun = queue.filter { it.id in targetIds && it.isUploadableNow }
@@ -2117,18 +2136,20 @@ internal class BulkUploadController(
                                     entry
                                 }
                             }
-                            onReceiptAdded(
-                                UploadedAssetReceipt(
-                                    kind = uploadedItem.kind ?: UploadAssetKind.IMAGE,
-                                    name = uploadedItem.assetName,
-                                    assetId = result.assetId,
-                                    convertedFromCollada = false,
-                                ),
-                            )
+                            if (batchScopeIsCurrent()) {
+                                onReceiptAdded(
+                                    UploadedAssetReceipt(
+                                        kind = uploadedItem.kind ?: UploadAssetKind.IMAGE,
+                                        name = uploadedItem.assetName,
+                                        assetId = result.assetId,
+                                        convertedFromCollada = false,
+                                    ),
+                                )
+                            }
                         },
                     )
                     val foldersToSync = runResult.touchedFolderIds.filter { it != Messages.NULL_UUID }
-                    if (foldersToSync.isNotEmpty()) {
+                    if (foldersToSync.isNotEmpty() && batchScopeIsCurrent()) {
                         try {
                             syncFolders(foldersToSync)
                         } catch (ce: CancellationException) {
@@ -2164,7 +2185,7 @@ internal class BulkUploadController(
                     if (noPendingUploadWork && queue.none { !it.spooledPayloadPath.isNullOrBlank() }) {
                         deleteActiveSpoolDir()
                     }
-                    refreshBalance()
+                    if (batchScopeIsCurrent()) refreshBalance()
                 } catch (ce: CancellationException) {
                     throw ce
                 } catch (err: Exception) {

@@ -3,12 +3,8 @@ package app.linkpoint.viewer.ui
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageCapture
-import androidx.camera.core.ImageCaptureException
-import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
-import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -100,99 +96,56 @@ private fun defaultEepCameraSessionBinder(
 ): () -> Unit {
     val ctx = previewView.context
     val mainExecutor = ctx.mainExecutor
-    var effectDisposed = false
-    var resolvedProvider: ProcessCameraProvider? = null
-    val providerFuture = ProcessCameraProvider.getInstance(ctx)
-    providerFuture.addListener(
-        {
-            runCatching {
-                val provider = providerFuture.get()
-                if (effectDisposed || dialogDisposed.get()) {
-                    provider.unbindAll()
-                    return@runCatching
-                }
-                resolvedProvider = provider
-                val preview = Preview.Builder().build().apply {
-                    surfaceProvider = previewView.surfaceProvider
-                }
-                val capture = ImageCapture.Builder()
-                    .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
-                    .setResolutionSelector(
-                        buildCameraCaptureResolutionSelector(EepPhotoLightingMatcher.MAX_ANALYSIS_EDGE_PX),
-                    )
-                    .build()
-                provider.unbindAll()
-                val preferred = if (useFrontCamera) {
-                    CameraSelector.DEFAULT_FRONT_CAMERA
-                } else {
-                    CameraSelector.DEFAULT_BACK_CAMERA
-                }
-                val fallback = if (useFrontCamera) {
-                    CameraSelector.DEFAULT_BACK_CAMERA
-                } else {
-                    CameraSelector.DEFAULT_FRONT_CAMERA
-                }
-                val selector = when {
-                    provider.hasCamera(preferred) -> preferred
-                    provider.hasCamera(fallback) -> fallback
-                    else -> error(ctx.getString(R.string.upload_camera_unavailable))
-                }
-                val _ = provider.bindToLifecycle(lifecycleOwner, selector, preview, capture)
-                onBound(
-                    object : EepCameraCaptureHandle {
-                        override fun captureLighting(
-                            baseDraft: EepDraftState,
-                            onSuccess: (EepDraftState) -> Unit,
-                            onError: (Throwable) -> Unit,
-                        ) {
-                            if (dialogDisposed.get() || captureExecutor.isShutdown) return
-                            capture.takePicture(
-                                captureExecutor,
-                                object : ImageCapture.OnImageCapturedCallback() {
-                                    override fun onCaptureSuccess(image: ImageProxy) {
-                                        if (dialogDisposed.get()) {
-                                            image.close()
-                                            return
-                                        }
-                                        val result = runCatching {
-                                            val rotation = image.imageInfo.rotationDegrees
-                                            val buffer = image.planes[0].buffer
-                                            val bytes = ByteArray(buffer.remaining())
-                                            val _ = buffer.get(bytes)
-                                            EepPhotoLightingMatcher.matchFromJpegBytes(
-                                                bytes = bytes,
-                                                rotationDegrees = rotation,
-                                                baseDraft = baseDraft,
-                                            ) ?: error(ctx.getString(R.string.world_eep_match_error_unreadable))
-                                        }
-                                        image.close()
-                                        mainExecutor.execute {
-                                            result.onSuccess(onSuccess).onFailure(onError)
-                                        }
-                                    }
-
-                                    override fun onError(exception: ImageCaptureException) {
-                                        mainExecutor.execute {
-                                            onError(exception)
-                                        }
-                                    }
-                                },
-                            )
-                        }
-                    },
-                )
-            }.onFailure { err ->
-                if (!effectDisposed && !dialogDisposed.get()) {
-                    onError(err)
-                }
+    return bindCameraXSession(
+        context = ctx,
+        lifecycleOwner = lifecycleOwner,
+        useFrontCamera = useFrontCamera,
+        unbindPolicy = CameraXUnbindPolicy.UNBIND_ALL,
+        fallbackPolicy = CameraXLensFallbackPolicy.STRICT,
+        externalDisposed = dialogDisposed::get,
+        mainExecutor = mainExecutor,
+        buildUseCases = { _ ->
+            val preview = Preview.Builder().build().apply {
+                surfaceProvider = previewView.surfaceProvider
             }
+            val capture = ImageCapture.Builder()
+                .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
+                .setResolutionSelector(
+                    buildCameraCaptureResolutionSelector(EepPhotoLightingMatcher.MAX_ANALYSIS_EDGE_PX),
+                )
+                .build()
+            listOf(preview, capture)
         },
-        mainExecutor,
+        onBound = { session ->
+            val capture = session.useCases.filterIsInstance<ImageCapture>().first()
+            onBound(
+                object : EepCameraCaptureHandle {
+                    override fun captureLighting(
+                        baseDraft: EepDraftState,
+                        onSuccess: (EepDraftState) -> Unit,
+                        onError: (Throwable) -> Unit,
+                    ) {
+                        captureJpegBytes(
+                            imageCapture = capture,
+                            captureExecutor = captureExecutor,
+                            mainExecutor = mainExecutor,
+                            isDisposed = dialogDisposed::get,
+                            decode = { bytes, rotation ->
+                                EepPhotoLightingMatcher.matchFromJpegBytes(
+                                    bytes = bytes,
+                                    rotationDegrees = rotation,
+                                    baseDraft = baseDraft,
+                                ) ?: error(ctx.getString(R.string.world_eep_match_error_unreadable))
+                            },
+                            onSuccess = onSuccess,
+                            onError = onError,
+                        )
+                    }
+                },
+            )
+        },
+        onError = onError,
     )
-    return {
-        effectDisposed = true
-        val _ = runCatching { resolvedProvider?.unbindAll() }
-    }
 }
 
 /**

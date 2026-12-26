@@ -34,6 +34,9 @@ fun interface VisualLensOcrEngine {
     suspend fun recognizeText(bitmap: Bitmap): String
 }
 
+/** The optional OCR module cannot be used yet; this is not a successful empty scan. */
+internal class VisualLensOcrUnavailableException(cause: Throwable? = null) : IllegalStateException("On-device OCR is unavailable", cause)
+
 /** On-device QR decoding abstraction for [VisualLensScanner]. */
 fun interface VisualLensQrEngine {
     suspend fun decodeQr(bitmap: Bitmap): String?
@@ -43,9 +46,9 @@ fun interface VisualLensQrEngine {
  * Default on-device Latin OCR engine backed by unbundled Google Play Services ML Kit
  * (`com.google.android.gms:play-services-mlkit-text-recognition`).
  *
- * Runs strictly on-device without transmitting image pixels over the network, and degrades
- * cleanly to an empty result on non-GMS devices or when the optional OCR module is not yet
- * available via `ModuleInstallClient`.
+ * Runs strictly on-device without transmitting image pixels over the network. Reports an
+ * unavailable engine on non-GMS devices or while the optional OCR module is not ready, so
+ * the scanner can still present independent QR results without implying OCR succeeded.
  */
 class MlKitVisualLensOcrEngine internal constructor(
     private val context: Context?,
@@ -92,25 +95,25 @@ class MlKitVisualLensOcrEngine internal constructor(
         }
         val appContext = context
         if (appContext != null && !gmsAvailabilityChecker.isPlayServicesAvailable(appContext)) {
-            return@withContext ""
-        }
-        val client = getOrCreateRecognizer()
-        if (appContext != null && !moduleAvailabilityChecker(appContext, client)) {
-            return@withContext ""
+            throw VisualLensOcrUnavailableException()
         }
         try {
+            val client = getOrCreateRecognizer()
+            if (appContext != null && !moduleAvailabilityChecker(appContext, client)) {
+                throw VisualLensOcrUnavailableException()
+            }
             val result = processBitmap(client, bitmap)
             result.text.trim()
         } catch (e: CancellationException) {
             throw e
         } catch (e: MlKitException) {
             if (e.errorCode == MlKitException.UNAVAILABLE) {
-                ""
+                throw VisualLensOcrUnavailableException(e)
             } else {
                 throw e
             }
-        } catch (_: ApiException) {
-            ""
+        } catch (e: ApiException) {
+            throw VisualLensOcrUnavailableException(e)
         }
     }
 
@@ -255,16 +258,19 @@ class VisualLensScanner(
                     val qrOutcome = qrDeferred.await()
                     val failedEngines = buildSet {
                         if (ocrOutcome.isFailure) {
-                            val _ = add(VisualLensEngineFailure.OCR)
+                            val _ = add(
+                                if (ocrOutcome.exceptionOrNull() is VisualLensOcrUnavailableException) {
+                                    VisualLensEngineFailure.OCR_UNAVAILABLE
+                                } else {
+                                    VisualLensEngineFailure.OCR
+                                },
+                            )
                         }
                         if (qrOutcome.isFailure) {
                             val _ = add(VisualLensEngineFailure.QR)
                         }
                     }
-                    if (
-                        VisualLensEngineFailure.OCR in failedEngines &&
-                        VisualLensEngineFailure.QR in failedEngines
-                    ) {
+                    if (ocrOutcome.isFailure && qrOutcome.isFailure) {
                         return@coroutineScope VisualLensScanOutcome.Failure(
                             sourceKind = sourceKind,
                             fallbackReason = fallbackReason,
