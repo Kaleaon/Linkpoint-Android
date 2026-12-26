@@ -7,9 +7,7 @@ import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.VisualParams
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -23,9 +21,8 @@ class AppearancePreviewResolutionTest {
     }
 
     @Test
-    fun sizeUsesPreviewThenValidSceneScaleThenDefault() {
-        val scope = CoroutineScope(SupervisorJob())
-        val session = ViewerSession(http, scope)
+    fun sizeUsesPreviewThenValidSceneScaleThenDefault() = runTest {
+        val session = createTestViewerSession(http, backgroundScope)
         try {
             val avatar = UUID.randomUUID()
             session.agentIdBacking = avatar
@@ -38,14 +35,13 @@ class AppearancePreviewResolutionTest {
             session.scene.putForTest(SimObject(localId = 1L, fullId = avatar, pcode = PCode.AVATAR, scale = Vec3(0f, Float.NaN, 1f)))
             assertEquals(VisualParams.DEFAULT_AVATAR_SIZE, session.selfAvatarBoundingSize())
         } finally {
-            scope.cancel()
+            session.agentIdBacking = null
         }
     }
 
     @Test
-    fun incomingPreviewPreservesOnlyDirtyWireIndicesAndLegacyGuard() {
-        val scope = CoroutineScope(SupervisorJob())
-        val session = ViewerSession(http, scope)
+    fun incomingPreviewPreservesOnlyDirtyWireIndicesAndLegacyGuard() = runTest {
+        val session = createTestViewerSession(http, backgroundScope)
         try {
             val avatar = UUID.randomUUID()
             session.agentIdBacking = avatar
@@ -64,7 +60,7 @@ class AppearancePreviewResolutionTest {
             session.setAppearanceEditingDirty(false)
             assertArrayEquals(incoming, session.resolveSelfPreviewVisualParams(avatar, incoming))
         } finally {
-            scope.cancel()
+            session.agentIdBacking = null
         }
     }
 }
