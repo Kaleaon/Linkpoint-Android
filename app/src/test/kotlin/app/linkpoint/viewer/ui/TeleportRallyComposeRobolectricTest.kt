@@ -182,6 +182,7 @@ class TeleportRallyComposeRobolectricTest {
             .performScrollToNode(hasTestTag("teleport_rally_group_offline_slurl_sent"))
         val _ = composeRule.onNodeWithTag("teleport_rally_group_offline_slurl_sent").assertIsDisplayed()
 
+        val _ = members.performScrollToNode(hasTestTag("teleport_rally_sheet_resend_btn"))
         val _ = composeRule.onNodeWithTag("teleport_rally_sheet_resend_btn").performClick()
         val _ = composeRule.onNodeWithTag("teleport_rally_sheet_conference_btn").performClick()
         val _ = composeRule.onNodeWithTag("teleport_rally_sheet_dismiss_btn").performClick()
