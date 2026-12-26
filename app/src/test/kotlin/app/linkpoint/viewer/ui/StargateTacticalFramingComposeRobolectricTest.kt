@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -78,6 +79,7 @@ import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.ParcelAudioBarContent
 import app.linkpoint.viewer.ui.components.SurfaceCornerRadii
+import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDockedSheetSurface
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -96,6 +98,7 @@ import app.linkpoint.viewer.ui.components.sheetTopShapeFor
 import app.linkpoint.viewer.ui.components.stargateChromeSurfaceFrame
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.stargateTacticalFrame
+import app.linkpoint.viewer.ui.components.themedChromeSurfaceDecoration
 import app.linkpoint.viewer.world.ExternalPresentationState
 import app.linkpoint.viewer.world.WorldStats
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -1884,5 +1887,308 @@ class StargateTacticalFramingComposeRobolectricTest {
                 ColorContrast.contrastRatio(expectedDualZone.chevronColor, brightTopSurface) >= ColorContrast.WCAG_AA_CHROME,
             )
         }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun themedChromeSurfaceDecorationForwardsFrameContainerAndTopSurfaceColors() {
+        val palette = Palettes.byKey("stargate_atlantis")
+        val cs = buildLinkpointColorScheme(palette, LayoutPacks.STARGATE)
+        val darkContainer = Color(0xFF0A1018)
+        val brightTopSurface = Color(0xFFF4F7FB)
+        val accentColor = Color(0xFF60A5FA)
+
+        val expectedDualZone = resolveStargateTacticalFrameColors(
+            accentColor = accentColor,
+            containerColor = darkContainer,
+            colorScheme = cs,
+            topSurfaceColor = brightTopSurface,
+        )
+        val bottomOnly = stargateTacticalColors(
+            colorScheme = cs,
+            accentColor = accentColor,
+            surfaceBackground = darkContainer,
+        )
+        assertNotEquals(
+            "Test fixture requires topSurfaceColor to resolve a distinct top border color from darkContainer",
+            bottomOnly.border,
+            expectedDualZone.topBorderColor,
+        )
+        assertNotEquals(
+            "Test fixture requires topSurfaceColor to resolve a distinct chevron color from darkContainer",
+            bottomOnly.chevronActive,
+            expectedDualZone.chevronColor,
+        )
+
+        var rootView: View? = null
+        var density: Density? = null
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            density = LocalDensity.current
+            Box(modifier = Modifier.fillMaxSize()) {
+                Box(
+                    modifier = Modifier
+                        .size(width = 180.dp, height = 80.dp)
+                        .background(darkContainer)
+                        .themedChromeSurfaceDecoration(
+                            pack = LayoutPacks.STARGATE,
+                            accentColor = accentColor,
+                            colorScheme = cs,
+                            topSurfaceColor = brightTopSurface,
+                            frameContainerColor = darkContainer,
+                        )
+                        .testTag("stargate_chrome_decoration_dual_zone"),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val view = requireNotNull(rootView)
+        val currentDensity = requireNotNull(density)
+        val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        view.draw(Canvas(bitmap))
+
+        val bounds = composeRule.onNodeWithTag("stargate_chrome_decoration_dual_zone").fetchSemanticsNode().boundsInRoot
+        val swPx = with(currentDensity) { 1.5.dp.toPx() }.coerceAtLeast(1f)
+        val halfPx = swPx / 2f
+        val chamferPx = with(currentDensity) { 8.dp.toPx() }
+        val armPx = (chamferPx * 1.4f).coerceAtMost(minOf(bounds.width, bounds.height) * 0.35f)
+        val bracketX = (bounds.left + halfPx + chamferPx + armPx * 0.5f).roundToInt()
+        val topBracketY = (bounds.top + halfPx).toInt()
+        val bottomBracketY = (bounds.bottom - halfPx).toInt()
+        val chevronX = ((bounds.left + bounds.right) * 0.5f).roundToInt()
+        val chevronY = (bounds.top + swPx + with(currentDensity) { 1.25.dp.toPx() }).roundToInt()
+
+        val sampledTopBracket = Color(bitmap.getPixel(bracketX, topBracketY))
+        val sampledChevron = Color(bitmap.getPixel(chevronX, chevronY))
+        val sampledBottomBracket = Color(bitmap.getPixel(bracketX, bottomBracketY))
+
+        assertEquals(
+            "Top bracket must use topSurfaceColor-resolved topBorderColor",
+            expectedDualZone.topBorderColor.toArgb(),
+            sampledTopBracket.toArgb(),
+        )
+        assertEquals(
+            "Center chevron must use topSurfaceColor-resolved chevronColor",
+            expectedDualZone.chevronColor.toArgb(),
+            sampledChevron.toArgb(),
+        )
+        assertEquals(
+            "Bottom bracket must use frameContainerColor-resolved bottomBorderColor",
+            expectedDualZone.bottomBorderColor.toArgb(),
+            sampledBottomBracket.toArgb(),
+        )
+        assertTrue(
+            "Sampled top bracket must meet WCAG AA (>= 3.0:1) against brightTopSurface",
+            ColorContrast.contrastRatio(sampledTopBracket, brightTopSurface) >= ColorContrast.WCAG_AA_CHROME,
+        )
+        assertTrue(
+            "Sampled chevron must meet WCAG AA (>= 3.0:1) against brightTopSurface",
+            ColorContrast.contrastRatio(sampledChevron, brightTopSurface) >= ColorContrast.WCAG_AA_CHROME,
+        )
+        assertTrue(
+            "Sampled bottom bracket must meet WCAG AA (>= 3.0:1) against darkContainer",
+            ColorContrast.contrastRatio(sampledBottomBracket, darkContainer) >= ColorContrast.WCAG_AA_CHROME,
+        )
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun themedToolPanelForwardsSurfaceAndTintedHeaderColorsToStargateFrame() {
+        var rootView: View? = null
+        var density: Density? = null
+        var expectedColors: app.linkpoint.viewer.ui.components.StargateTacticalFrameColors? = null
+        var compositedHeaderBg: Color? = null
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("stargate_atlantis"),
+                layout = LayoutPacks.STARGATE,
+            ) {
+                rootView = LocalView.current
+                density = LocalDensity.current
+                val cs = MaterialTheme.colorScheme
+                val resolvedLook = LocalLinkpointLook.current
+                val accentColor = cs.primary
+                val style = panelChromeStyle(
+                    pack = LayoutPacks.STARGATE,
+                    accentColor = accentColor,
+                    colorScheme = cs,
+                    typography = MaterialTheme.typography,
+                    resolvedLook = resolvedLook,
+                )
+                val headerTopSurface = style.headerBackground.takeIf { it != Color.Unspecified && it != Color.Transparent }
+                expectedColors = resolveStargateTacticalFrameColors(
+                    accentColor = accentColor,
+                    containerColor = resolvedLook.panelSurface,
+                    colorScheme = cs,
+                    topSurfaceColor = headerTopSurface,
+                )
+                compositedHeaderBg = if (headerTopSurface != null) {
+                    ColorContrast.compositeOver(
+                        foreground = headerTopSurface,
+                        background = resolvedLook.panelSurface.copy(alpha = 1f),
+                    )
+                } else {
+                    resolvedLook.panelSurface.copy(alpha = 1f)
+                }
+
+                Box(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+                    ThemedToolPanel(
+                        title = "Gate Telemetry",
+                        accentColor = accentColor,
+                        modifier = Modifier
+                            .size(width = 260.dp, height = 160.dp)
+                            .testTag("stargate_themed_tool_panel"),
+                    ) {
+                        Text("Chevron lock nominal")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val view = requireNotNull(rootView)
+        val currentDensity = requireNotNull(density)
+        val expected = requireNotNull(expectedColors)
+        val headerBg = requireNotNull(compositedHeaderBg)
+        val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        view.draw(Canvas(bitmap))
+
+        val bounds = composeRule.onNodeWithTag("stargate_themed_tool_panel").fetchSemanticsNode().boundsInRoot
+        val swPx = with(currentDensity) { 1.5.dp.toPx() }.coerceAtLeast(1f)
+        val halfPx = swPx / 2f
+        val chamferPx = with(currentDensity) { 8.dp.toPx() }
+        val armPx = (chamferPx * 1.4f).coerceAtMost(minOf(bounds.width, bounds.height) * 0.35f)
+        val bracketX = (bounds.left + halfPx + chamferPx + armPx * 0.5f).roundToInt()
+        val topBracketY = (bounds.top + halfPx).toInt()
+        val chevronX = ((bounds.left + bounds.right) * 0.5f).roundToInt()
+        val chevronY = (bounds.top + swPx + with(currentDensity) { 1.25.dp.toPx() }).roundToInt()
+
+        val sampledTopBracket = Color(bitmap.getPixel(bracketX, topBracketY))
+        val sampledChevron = Color(bitmap.getPixel(chevronX, chevronY))
+
+        assertEquals(
+            "ThemedToolPanel top bracket must match topSurfaceColor-resolved topBorderColor",
+            expected.topBorderColor.toArgb(),
+            sampledTopBracket.toArgb(),
+        )
+        assertEquals(
+            "ThemedToolPanel chevron must match topSurfaceColor-resolved chevronColor",
+            expected.chevronColor.toArgb(),
+            sampledChevron.toArgb(),
+        )
+        assertTrue(
+            "ThemedToolPanel top bracket must meet WCAG AA (>= 3.0:1) against composited header",
+            ColorContrast.contrastRatio(sampledTopBracket, headerBg) >= ColorContrast.WCAG_AA_CHROME,
+        )
+        assertTrue(
+            "ThemedToolPanel chevron must meet WCAG AA (>= 3.0:1) against composited header",
+            ColorContrast.contrastRatio(sampledChevron, headerBg) >= ColorContrast.WCAG_AA_CHROME,
+        )
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun themedDialogForwardsSurfaceAndTintedHeaderColorsToStargateFrame() {
+        var dialogView: View? = null
+        var density: Density? = null
+        var expectedColors: app.linkpoint.viewer.ui.components.StargateTacticalFrameColors? = null
+        var compositedHeaderBg: Color? = null
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("stargate_atlantis"),
+                layout = LayoutPacks.STARGATE,
+            ) {
+                density = LocalDensity.current
+                val cs = MaterialTheme.colorScheme
+                val resolvedLook = LocalLinkpointLook.current
+                val accentColor = cs.primary
+                val tokens = modalChromeTokens(
+                    pack = LayoutPacks.STARGATE,
+                    accentColor = accentColor,
+                    colorScheme = cs,
+                    typography = MaterialTheme.typography,
+                    resolvedLook = resolvedLook,
+                )
+                val headerTopSurface = tokens.panelStyle.headerBackground.takeIf {
+                    it != Color.Unspecified && it != Color.Transparent
+                }
+                expectedColors = resolveStargateTacticalFrameColors(
+                    accentColor = accentColor,
+                    containerColor = tokens.opaqueSurfaceRef,
+                    colorScheme = cs,
+                    topSurfaceColor = headerTopSurface,
+                )
+                compositedHeaderBg = if (headerTopSurface != null) {
+                    ColorContrast.compositeOver(
+                        foreground = headerTopSurface,
+                        background = tokens.opaqueSurfaceRef.copy(alpha = 1f),
+                    )
+                } else {
+                    tokens.opaqueSurfaceRef.copy(alpha = 1f)
+                }
+
+                ThemedDialog(
+                    onDismissRequest = {},
+                    accentColor = accentColor,
+                    modifier = Modifier.testTag("stargate_themed_dialog"),
+                    headerContent = { style, _, _ ->
+                        Box(
+                            modifier = Modifier
+                                .size(width = 280.dp, height = 44.dp)
+                                .background(style.headerBackground),
+                        ) {
+                            Text("Dial Sequence")
+                        }
+                    },
+                ) {
+                    dialogView = LocalView.current
+                    Text("Confirm wormhole lock")
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val view = requireNotNull(dialogView)
+        val currentDensity = requireNotNull(density)
+        val expected = requireNotNull(expectedColors)
+        val headerBg = requireNotNull(compositedHeaderBg)
+        val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        view.draw(Canvas(bitmap))
+
+        val bounds = composeRule.onNodeWithTag("stargate_themed_dialog").fetchSemanticsNode().boundsInRoot
+        val swPx = with(currentDensity) { 1.5.dp.toPx() }.coerceAtLeast(1f)
+        val halfPx = swPx / 2f
+        val chamferPx = with(currentDensity) { 8.dp.toPx() }
+        val armPx = (chamferPx * 1.4f).coerceAtMost(minOf(bounds.width, bounds.height) * 0.35f)
+        val bracketX = (bounds.left + halfPx + chamferPx + armPx * 0.5f).roundToInt()
+        val topBracketY = (bounds.top + halfPx).toInt()
+        val chevronX = ((bounds.left + bounds.right) * 0.5f).roundToInt()
+        val chevronY = (bounds.top + swPx + with(currentDensity) { 1.25.dp.toPx() }).roundToInt()
+
+        val sampledTopBracket = Color(bitmap.getPixel(bracketX, topBracketY))
+        val sampledChevron = Color(bitmap.getPixel(chevronX, chevronY))
+
+        assertEquals(
+            "ThemedDialog top bracket must match topSurfaceColor-resolved topBorderColor",
+            expected.topBorderColor.toArgb(),
+            sampledTopBracket.toArgb(),
+        )
+        assertEquals(
+            "ThemedDialog chevron must match topSurfaceColor-resolved chevronColor",
+            expected.chevronColor.toArgb(),
+            sampledChevron.toArgb(),
+        )
+        assertTrue(
+            "ThemedDialog top bracket must meet WCAG AA (>= 3.0:1) against composited header",
+            ColorContrast.contrastRatio(sampledTopBracket, headerBg) >= ColorContrast.WCAG_AA_CHROME,
+        )
+        assertTrue(
+            "ThemedDialog chevron must meet WCAG AA (>= 3.0:1) against composited header",
+            ColorContrast.contrastRatio(sampledChevron, headerBg) >= ColorContrast.WCAG_AA_CHROME,
+        )
     }
 }
