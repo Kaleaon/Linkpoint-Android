@@ -1055,10 +1055,13 @@ class ShellErgonomicsAndA11yContractTest {
         //     unreachable chromeBorder fallbacks, while DecoratedChromeSurface suppresses shader rim when border != null.
         val decoratedChromeBody = sliceFunction(primitivesSrc, "private fun DecoratedChromeSurface(")
         assertTrue(
-            "DecoratedChromeSurface must forward cornerRadius, clamp RectangleShape to 0.dp, and suppress shader rim when border != null or rectangular",
+            "DecoratedChromeSurface must forward cornerRadius, clamp RectangleShape to 0.dp, suppress shader rim when border != null or rectangular, and opt out of ThemedSurface default borders and surface treatment",
             "val resolvedCornerRadius = if (isRectangularEdgeChrome) 0.dp else cornerRadius" in decoratedChromeBody &&
                 "cornerRadius = resolvedCornerRadius" in decoratedChromeBody &&
-                "drawRim = border == null && !isRectangularEdgeChrome" in decoratedChromeBody,
+                "drawRim = border == null && !isRectangularEdgeChrome" in decoratedChromeBody &&
+                "useDefaultBorder = false" in decoratedChromeBody &&
+                "applySurfaceTreatment = false" in decoratedChromeBody &&
+                "allowSurfaceTreatment = false" in decoratedChromeBody,
         )
         val audioBarAeroGlossCall =
             Regex("""Modifier\.frutigerAeroGloss\s*\([^)]*\)""").find(audioBarSrc)?.value.orEmpty()

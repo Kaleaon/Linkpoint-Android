@@ -15,6 +15,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
@@ -91,6 +93,13 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
     topBannerBoundsDp: HudRect? = null,
 ) {
     val performHaptic = rememberHapticPerformer()
+    val density = LocalDensity.current
+    val containerWidthDp = with(density) { LocalWindowInfo.current.containerSize.width.toDp() }
+    val bannerStartPadding = if (density.fontScale >= 1.5f || containerWidthDp < 340.dp) {
+        64.dp
+    } else {
+        12.dp
+    }
     val slotAlignment = if (anchorAboveThumbDock) Alignment.BottomCenter else Alignment.TopCenter
     val verticalAnchor = if (anchorAboveThumbDock) {
         HingeSafeOverlayVerticalAnchor.BOTTOM
@@ -111,7 +120,7 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
         ) {
             12.dp
         } else {
-            topBannerStartPadding
+            maxOf(topBannerStartPadding, bannerStartPadding)
         }
         val effectiveEndPadding = if (
             !anchorAboveThumbDock &&
@@ -300,39 +309,6 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
                             host = host,
                             maxWidth = effectiveMaxWidth,
                         )
-                    }
-
-                    TopCenterBannerKind.HOP_ITINERARY -> {
-                        val hopState by host.hopItineraryController.state.collectAsStateWithLifecycle()
-                        hopState.activeItinerary?.let { activeTour ->
-                            HopItineraryHudPill(
-                                itinerary = activeTour,
-                                paused = hopState.activePaused,
-                                collapsed = hopState.hudCollapsed,
-                                onToggleCollapsed = host.hopItineraryController::toggleHudCollapsed,
-                                onNextStop = {
-                                    performHaptic(HapticEffect.CHIP_TAP)
-                                    val _ = host.hopItineraryController.teleportToNextStop()
-                                },
-                                onSkipStop = {
-                                    performHaptic(HapticEffect.CHIP_TAP)
-                                    val _ = host.hopItineraryController.skipCurrentStop()
-                                },
-                                onTogglePause = {
-                                    performHaptic(HapticEffect.CHIP_TAP)
-                                    if (hopState.activePaused) {
-                                        host.hopItineraryController.resumeActiveItinerary()
-                                    } else {
-                                        host.hopItineraryController.pauseActiveItinerary()
-                                    }
-                                },
-                                onExit = {
-                                    performHaptic(HapticEffect.CHIP_TAP)
-                                    host.hopItineraryController.exitActiveItinerary()
-                                },
-                                maxWidth = effectiveMaxWidth,
-                            )
-                        }
                     }
 
                     TopCenterBannerKind.CAMERA_RESET -> {

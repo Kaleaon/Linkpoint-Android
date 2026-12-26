@@ -33,7 +33,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
@@ -617,12 +616,6 @@ fun ParcelAdminScreen(host: ViewerHost) {
             isConnected = isConnected,
             hasLandResourcesCap = hasLandResourcesCap,
         )
-
-        DisposableEffect(host.worldInput) {
-            onDispose {
-                host.worldInput.textInputFocused = false
-            }
-        }
 
         LaunchedEffect(activeTab, p?.localId) {
             if (p != null && p.localId >= 0) {

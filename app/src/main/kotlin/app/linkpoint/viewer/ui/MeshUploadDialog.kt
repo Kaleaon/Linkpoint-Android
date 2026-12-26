@@ -48,7 +48,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -618,7 +617,6 @@ fun AssetUploadScreen(
     DisposableEffect(bulkController) {
         onDispose {
             bulkController.dispose()
-            host.worldInput.textInputFocused = false
         }
     }
 
@@ -2269,7 +2267,6 @@ private fun UploadStudioFolderAndMetadataFields(
         singleLine = true,
         modifier = Modifier
             .fillMaxWidth()
-            .onFocusChanged { host.worldInput.textInputFocused = it.isFocused }
             .testTag("upload_name_input"),
     )
     ThemedTextField(
@@ -2282,7 +2279,6 @@ private fun UploadStudioFolderAndMetadataFields(
         singleLine = true,
         modifier = Modifier
             .fillMaxWidth()
-            .onFocusChanged { host.worldInput.textInputFocused = it.isFocused }
             .testTag("upload_desc_input"),
     )
 }

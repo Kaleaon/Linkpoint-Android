@@ -237,6 +237,7 @@ internal fun CalendarScreen(
                 val selectedTabIndex = if (activeTabId == "watchdog") 1 else 0
                 ThemedTabRow(
                     selectedTabIndex = selectedTabIndex,
+                    scrollable = true,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("calendar_tab_row"),
