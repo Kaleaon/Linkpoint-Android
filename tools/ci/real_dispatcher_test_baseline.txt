@@ -191,7 +191,7 @@ core/src/test/kotlin/app/linkpoint/core/RegionEstateAdminTest.kt 1
 core/src/test/kotlin/app/linkpoint/core/RegionHandoffCoordinatorTest.kt 6
 core/src/test/kotlin/app/linkpoint/core/RegionRestartSessionTest.kt 1
 core/src/test/kotlin/app/linkpoint/core/RegionSearchAndFavoritesTest.kt 7
-core/src/test/kotlin/app/linkpoint/core/RegionSwitchTest.kt 44
+core/src/test/kotlin/app/linkpoint/core/RegionSwitchTest.kt 43
 core/src/test/kotlin/app/linkpoint/core/RemoveOutfitFolderTest.kt 6
 core/src/test/kotlin/app/linkpoint/core/RezAndDeRezTest.kt 11
 core/src/test/kotlin/app/linkpoint/core/RiggedMeshTest.kt 1
