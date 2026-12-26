@@ -1,10 +1,10 @@
 package app.linkpoint.core.scene
 
 import app.linkpoint.core.DeviceTier
-import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.applyLocalMeshOverride
 import app.linkpoint.core.clearLocalMeshOverride
 import app.linkpoint.core.clearLocalMeshes
+import app.linkpoint.core.createTestViewerSession
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Messages
@@ -14,6 +14,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -364,9 +365,117 @@ class LocalMeshPipelineTest {
     }
 
     @Test
-    fun viewerSessionApplyReloadClearAndPlaceholderStayClientOnly() {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-        val session = ViewerSession(http = fakeHttp(), scope = scope)
+    fun selectedHighLodUsesNewFormatAndRetiresPreviousSourceIdentity() = runTest {
+        val session = createTestViewerSession(http = fakeHttp(), scope = backgroundScope)
+        val oldBytes = minimalRiggedGltf()
+        val oldParsed = MeshUploadEncoder.parseModel(oldBytes, "old.gltf")
+        val encoded = MeshUploadEncoder.encodeMultiLodPackage(oldParsed)
+        val (entry, _) = session.localMeshes.register(
+            displayName = "preview",
+            sourceFileName = "old.gltf",
+            sourceBytes = oldBytes,
+            decodedLods = MeshUploadEncoder.decodeAllLods(encoded.llMeshBytes),
+            lodTriangleCounts = mapOf(MeshLodTier.HIGH to encoded.highTriangles),
+            sourceUri = "content://mesh/old",
+            lastModifiedMs = 123L,
+        )
+        val placeholder = requireNotNull(session.rezLocalMeshPlaceholder(entry.id))
+        val dae = minimalRiggedCollada()
+        val parsed = MeshUploadEncoder.parseModel(dae, "replacement.dae")
+        val replacement = requireNotNull(
+            session.reloadLocalMesh(
+                localMeshId = entry.id,
+                sourceBytes = dae,
+                customLodModels = mapOf(MeshLodTier.HIGH to ("replacement.dae" to parsed)),
+            ),
+        ).first
+        assertEquals(entry.id, replacement.id)
+        assertEquals("replacement.dae", replacement.sourceFileName)
+        assertNull(replacement.sourceUri)
+        assertNull(replacement.lastModifiedMs)
+        assertTrue(dae.contentEquals(replacement.sourceBytes))
+        assertEquals("replacement.dae", replacement.lodCustomFileNames[MeshLodTier.HIGH])
+        assertEquals(entry.id, session.scene.get(placeholder)?.sculpt?.assetId)
+    }
+
+    @Test
+    fun explicitSourceReloadKeepsLatestIdentityAndRejectsOldWatcher() = runTest {
+        val session = createTestViewerSession(http = fakeHttp(), scope = backgroundScope)
+        val oldBytes = minimalRiggedGltf()
+        val oldParsed = MeshUploadEncoder.parseModel(oldBytes, "old.gltf")
+        val encoded = MeshUploadEncoder.encodeMultiLodPackage(oldParsed)
+        val (entry, _) = session.localMeshes.register(
+            displayName = "preview",
+            sourceFileName = "old.gltf",
+            sourceBytes = oldBytes,
+            decodedLods = MeshUploadEncoder.decodeAllLods(encoded.llMeshBytes),
+            lodTriangleCounts = mapOf(MeshLodTier.HIGH to encoded.highTriangles),
+            sourceUri = "content://mesh/old",
+            lastModifiedMs = 123L,
+        )
+        val placeholder = requireNotNull(session.rezLocalMeshPlaceholder(entry.id))
+        val dae = minimalRiggedCollada()
+        val parsed = MeshUploadEncoder.parseModel(dae, "replacement.dae")
+        val replacement = requireNotNull(
+            session.reloadLocalMesh(
+                localMeshId = entry.id,
+                sourceBytes = dae,
+                customLodModels = mapOf(MeshLodTier.HIGH to ("replacement.dae" to parsed)),
+                sourceFileName = "replacement.dae",
+                sourceUri = "content://mesh/replacement",
+            ),
+        ).first
+        assertEquals(entry.id, replacement.id)
+        assertEquals("replacement.dae", replacement.sourceFileName)
+        assertEquals("content://mesh/replacement", replacement.sourceUri)
+        assertNull(replacement.lastModifiedMs)
+        assertTrue(dae.contentEquals(replacement.sourceBytes))
+        assertEquals("replacement.dae", replacement.lodCustomFileNames[MeshLodTier.HIGH])
+        assertEquals(entry.id, session.scene.get(placeholder)?.sculpt?.assetId)
+
+        assertNull(
+            session.reloadLocalMesh(
+                localMeshId = entry.id,
+                sourceBytes = oldBytes,
+                sourceFileName = "old.gltf",
+                sourceUri = "content://mesh/old",
+                expectedContentVersion = entry.contentVersion,
+            ),
+        )
+        assertEquals(replacement.contentVersion, session.localMeshes.get(entry.id)?.contentVersion)
+        val refreshedBytes = dae.decodeToString()
+            .replace("0 0 0  1 0 0  0 1 0  0 0 1", "0 0 0  3 0 0  0 1 0  0 0 1")
+            .encodeToByteArray()
+        val refreshed = requireNotNull(
+            session.reloadLocalMesh(
+                localMeshId = entry.id,
+                sourceBytes = refreshedBytes,
+                sourceFileName = "new.dae",
+                sourceUri = null,
+            ),
+        ).first
+        assertEquals("new.dae", refreshed.sourceFileName)
+        assertNull(refreshed.sourceUri)
+        assertEquals("new.dae", refreshed.lodCustomFileNames[MeshLodTier.HIGH])
+        assertEquals("new.dae", refreshed.uploadOptions.highLod.customFileName)
+        assertEquals(3f, refreshed.boundsSize[0], 0.0001f)
+        assertEquals(entry.id, session.scene.get(placeholder)?.sculpt?.assetId)
+
+        assertThrows(IllegalArgumentException::class.java) {
+            session.reloadLocalMesh(
+                localMeshId = entry.id,
+                sourceBytes = byteArrayOf(1, 2),
+                sourceFileName = "broken.glb",
+                sourceUri = "content://mesh/broken",
+            )
+        }
+        assertEquals(refreshed.contentVersion, session.localMeshes.get(entry.id)?.contentVersion)
+        assertEquals("new.dae", session.localMeshes.get(entry.id)?.sourceFileName)
+    }
+
+    @Test
+    fun viewerSessionApplyReloadClearAndPlaceholderStayClientOnly() = runTest {
+        val session = createTestViewerSession(http = fakeHttp(), scope = backgroundScope)
         val originalSculpt = SculptInfo(UUID.randomUUID(), LocalMeshRegistry.SCULPT_TYPE_MESH)
         val prim = SimObject(
             localId = 42L,
