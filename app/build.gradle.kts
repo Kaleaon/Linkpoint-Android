@@ -33,6 +33,8 @@ import app.linkpoint.buildlogic.resolveConfiguredRoborazziOnly
 import app.linkpoint.buildlogic.resolveConfiguredTestForkEvery
 import app.linkpoint.buildlogic.resolveConfiguredTestShard
 import app.linkpoint.buildlogic.resolveConfiguredUnitTestTimeoutMinutes
+import com.google.firebase.appdistribution.gradle.firebaseAppDistribution
+import com.google.firebase.crashlytics.buildtools.gradle.CrashlyticsExtension
 import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import org.gradle.api.tasks.testing.logging.TestLogEvent
 import java.io.File
@@ -50,6 +52,9 @@ plugins {
     // compiler plugin below is still applied explicitly.
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.google.services)
+    alias(libs.plugins.firebase.crashlytics)
+    alias(libs.plugins.firebase.appdistribution)
 }
 
 apply(from = rootProject.file("gradle/signing.gradle.kts"))
@@ -404,6 +409,10 @@ android {
                 }
             }
             signingConfig = signingConfigs.getByName("debug")
+            configure<CrashlyticsExtension> {
+                mappingFileUploadEnabled = false
+                nativeSymbolUploadEnabled = false
+            }
         }
         release {
             // BUG_REPORT_KEY is stamped post-compile into merged manifest
@@ -427,10 +436,28 @@ android {
             if (hasReleaseSigning) {
                 signingConfig = signingConfigs.getByName("release")
             }
+            // Crashlytics is disabled by default in AndroidManifest.xml pending opt-in.
+            // Mapping/native symbol uploads stay off until CI has Firebase
+            // credentials: release is unminified (no mapping file), and an
+            // unauthenticated symbol upload would fail the release build.
+            configure<CrashlyticsExtension> {
+                mappingFileUploadEnabled = false
+                nativeSymbolUploadEnabled = false
+            }
+            // App Distribution readiness only: no testers/groups configured
+            // here; uploading is a manual/CI-credential step (docs/FIREBASE.md).
+            firebaseAppDistribution {
+                artifactType = "APK"
+            }
         }
         if (!isImportBuild) {
             create("benchmark") {
                 initWith(getByName("release"))
+                // Do not assume AGP initWith copies extensions registered by other plugins.
+                configure<CrashlyticsExtension> {
+                    mappingFileUploadEnabled = false
+                    nativeSymbolUploadEnabled = false
+                }
                 signingConfig = signingConfigs.getByName("debug")
                 matchingFallbacks += listOf("release")
                 isDebuggable = false
@@ -812,6 +839,12 @@ dependencies {
     implementation(libs.androidx.biometric)
     implementation(libs.androidx.credentials)
     implementation(libs.androidx.credentials.play.services.auth)
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.auth)
+    implementation(libs.firebase.firestore)
+    implementation(libs.firebase.crashlytics)
+    implementation(libs.firebase.crashlytics.ndk)
+    implementation(libs.googleid)
     implementation(libs.androidx.fragment)
     implementation(libs.androidx.glance.appwidget)
     implementation(libs.androidx.lifecycle.runtime.compose)
