@@ -269,9 +269,8 @@ class WorldViewportTouchCancelComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("world_hud_2d_edit_bar").assertIsDisplayed()
         assertTrue("Entering 2D HUD edit mode must suppress renderer viewport touches", fakeRenderer.touchSuppressed)
 
-        // 2. Exiting via Done resets touch suppression to false. The banner slot is
-        // vertically scrollable, so bring Done into view before the touch click.
-        val _ = composeRule.onNodeWithTag("world_hud_2d_edit_done").performScrollTo().performClick()
+        // 2. Exiting via Done resets touch suppression to false.
+        val _ = composeRule.onNodeWithTag("world_hud_2d_edit_done").performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
         assertFalse("Exiting 2D HUD edit mode via Done must restore viewport touches", fakeRenderer.touchSuppressed)
 

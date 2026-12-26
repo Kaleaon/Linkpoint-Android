@@ -134,9 +134,9 @@ class WornAttachmentActionSheetRobolectricTest {
         val attached = attachedField.get(reconciler) as MutableSet<UUID>
         attached.clear()
         attached.addAll(ids)
-        val syncMethod = reconciler.javaClass.getDeclaredMethod("syncWornAttachmentIds")
-        syncMethod.isAccessible = true
-        val _ = syncMethod.invoke(reconciler)
+        val idsField = reconciler.javaClass.getDeclaredField("_wornAttachmentIds")
+        idsField.isAccessible = true
+        (idsField.get(reconciler) as MutableStateFlow<Set<UUID>>).value = ids
     }
 
     @Test

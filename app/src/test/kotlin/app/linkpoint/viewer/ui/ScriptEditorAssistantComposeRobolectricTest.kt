@@ -35,6 +35,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
+import org.robolectric.annotation.Config
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
@@ -141,6 +142,7 @@ class ScriptEditorAssistantComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w412dp-h915dp-port")
     fun lintBadgeExpandsDiagnosticsAndPreSaveGatesUpload() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         setSessionConnectionState(app, ConnectionState.CONNECTED)

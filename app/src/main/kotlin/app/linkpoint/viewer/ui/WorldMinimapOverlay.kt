@@ -950,6 +950,7 @@ fun WorldMinimapOverlay(
                         selfPosState = selfPosState,
                         rlvaCanShowLocation = rlvaCanShowLocation,
                         headerFocusRequester = headerFocusRequester,
+                        compactVerticalPadding = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Row(
@@ -1915,6 +1916,7 @@ private fun MinimapCoordinateHeader(
     rlvaCanShowLocation: Boolean,
     headerFocusRequester: FocusRequester,
     modifier: Modifier = Modifier,
+    compactVerticalPadding: Boolean = false,
 ) {
     LocalMinimapPerfProbe.current?.let { it.headerCompositions++ }
     val miniMapLabel = stringResource(R.string.world_tools_minimap)
@@ -1928,6 +1930,14 @@ private fun MinimapCoordinateHeader(
             }
         }
     }
+    val headerPadding = if (compactVerticalPadding) {
+        PaddingValues(
+            horizontal = AccessibleControlsDefaults.FOCUSABLE_HEADER_HORIZONTAL_PADDING,
+            vertical = 0.dp,
+        )
+    } else {
+        AccessibleControlsDefaults.FOCUSABLE_HEADER_CONTENT_PADDING
+    }
     Text(
         text = headerText,
         style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
@@ -1936,13 +1946,7 @@ private fun MinimapCoordinateHeader(
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         modifier = modifier
-            .linkpointFocusableHeader(
-                focusRequester = headerFocusRequester,
-                contentPadding = PaddingValues(
-                    horizontal = app.linkpoint.viewer.ui.components.AccessibleControlsDefaults.FOCUSABLE_HEADER_HORIZONTAL_PADDING,
-                    vertical = 0.dp,
-                ),
-            )
+            .linkpointFocusableHeader(headerFocusRequester, contentPadding = headerPadding)
             .testTag("minimap_coords_label"),
     )
 }

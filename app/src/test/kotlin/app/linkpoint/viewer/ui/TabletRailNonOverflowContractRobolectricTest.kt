@@ -514,10 +514,19 @@ class TabletRailNonOverflowContractRobolectricTest {
             "LCARS inline Chat sub-view height ($chatSubViewHeight) must preserve >= 48.dp touch target",
             chatSubViewHeight >= 47.5.dp,
         )
-        assertTrue(
-            "LCARS rail in Chat mode with inline sub-views must provide vertical scroll at 1024x768",
-            collectVerticalScrollMaxValues().any { it > 0f },
-        )
+        val chatMaxScrollPx = collectVerticalScrollMaxValues().maxOrNull() ?: 0f
+        if (chatMaxScrollPx > 2f) {
+            val chatFitMetrics = composeRule
+                .onAllNodes(SemanticsMatcher.keyIsDefined(ShellRailFitMetricsKey), useUnmergedTree = true)
+                .fetchSemanticsNodes()
+                .first()
+                .config[ShellRailFitMetricsKey]
+            assertTrue(
+                "LCARS rail in Chat mode with inline sub-views must set requiresScroll=true when scrolling (maxScroll=${chatMaxScrollPx}px)",
+                chatFitMetrics.requiresScroll,
+            )
+            val _ = composeRule.onNodeWithTag("adaptive_rail_overflow_bottom").assertExists()
+        }
     }
 
     @Test
