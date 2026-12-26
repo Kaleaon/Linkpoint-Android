@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.image.J2kEncoder
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdList
 import app.linkpoint.core.llsd.asLlsdMap
@@ -23,6 +24,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -32,6 +34,14 @@ import java.util.UUID
 import kotlin.io.encoding.Base64
 
 class AssetUploadMeshFaceBindingTest {
+
+    // Quote tests provide already encoded textures; the production resource builder requires real J2C.
+    private fun j2cTexture(seed: Byte): ByteArray = J2kEncoder.encode(
+        width = 4,
+        height = 4,
+        components = 3,
+        pixels = ByteArray(4 * 4 * 3) { seed },
+    ).bytes
 
     private fun buildEmbeddedGltfWithTwoMaterials(): ByteArray {
         val binBuf = ByteBuffer.allocate(36 + 6 + 2).order(ByteOrder.LITTLE_ENDIAN)
@@ -51,6 +61,9 @@ class AssetUploadMeshFaceBindingTest {
         val binBytes = binBuf.array()
         val dataUri = "data:application/octet-stream;base64,${Base64.Default.encode(binBytes)}"
 
+        val firstTexture = Base64.Default.encode(j2cTexture(1))
+        val secondTexture = Base64.Default.encode(j2cTexture(2))
+
         return """{
           "asset": {"version": "2.0"},
           "buffers": [{"uri": "$dataUri", "byteLength": ${binBytes.size}}],
@@ -63,8 +76,8 @@ class AssetUploadMeshFaceBindingTest {
             {"bufferView": 1, "componentType": 5123, "count": 3, "type": "SCALAR"}
           ],
           "images": [
-            {"uri": "data:image/png;base64,AQID"},
-            {"uri": "data:image/png;base64,BAUG"}
+            {"uri": "data:image/j2c;base64,$firstTexture"},
+            {"uri": "data:image/j2c;base64,$secondTexture"}
           ],
           "textures": [
             {"source": 1}
@@ -226,7 +239,11 @@ class AssetUploadMeshFaceBindingTest {
             assertEquals(11, quote.uploadPrice)
             val resources = capturedStep1Body?.get("asset_resources").asLlsdMap()
             assertTrue("Expected asset_resources map in step-1 quote request", resources != null)
-            val faceList = resources!!["instance_list"].asLlsdList()!!.first().asLlsdMap()!!["face_list"].asLlsdList()!!
+            val textures = resources!!["texture_list"].asLlsdList()!!
+            assertEquals(2, textures.size)
+            assertArrayEquals(j2cTexture(1), textures[0] as ByteArray)
+            assertArrayEquals(j2cTexture(2), textures[1] as ByteArray)
+            val faceList = resources["instance_list"].asLlsdList()!!.first().asLlsdMap()!!["face_list"].asLlsdList()!!
             assertEquals(2, faceList.size)
 
             val face0 = faceList[0].asLlsdMap()!!
