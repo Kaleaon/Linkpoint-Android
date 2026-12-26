@@ -785,7 +785,7 @@
     <string name="offline_outbox_banner_title">Исходящие готовы</string>
     <string name="offline_outbox_build_dialog_edit_title">Изменить отложенную постройку</string>
     <string name="offline_outbox_build_fee_cap_label">Одобренный лимит платы за загрузку (L$)</string>
-    <string name="offline_outbox_build_overwrite_conflicts_label">Перезаписывать удалённые правки при конфликте</string>
+    <string name="offline_outbox_build_quoted_fee_hint">Последняя расчётная стоимость загрузки: L$%1$d</string>
     <string name="offline_outbox_build_upload_assets_label">Загружать встроенные текстуры и PBR-материалы</string>
     <string name="offline_outbox_compose_notecard">Новый черновик заметки</string>
     <string name="offline_outbox_discard_confirm_body">Этот элемент очереди будет безвозвратно удалён из исходящих.</string>
@@ -839,8 +839,10 @@
     <string name="offline_outbox_status_syncing">Синхронизация…</string>
     <string name="offline_outbox_sync_error_build_conflict">Удалённые правки в мире конфликтуют с этой постройкой.</string>
     <string name="offline_outbox_sync_error_build_fee_approval_required">Плата за загрузку превышает одобренный лимит L$. Измените запись для подтверждения.</string>
+    <string name="offline_outbox_sync_error_build_fee_approval_required_quoted">Стоимость загрузки (L$%1$d) превышает одобренный лимит L$. Отредактируйте элемент очереди для подтверждения.</string>
     <string name="offline_outbox_sync_error_build_file_unavailable">Не удалось прочитать отложенный файл .pfs.</string>
     <string name="offline_outbox_sync_error_build_interrupted">Синхронизация прервана. Повторите для продолжения без дублирования примов.</string>
+    <string name="offline_outbox_sync_error_build_parcel_mismatch">Вы находитесь не на целевом участке для этой постройки в очереди.</string>
     <string name="offline_outbox_sync_error_build_preflight_blocked">Права участка, лимит примов или RLVa заблокировали постройку.</string>
     <string name="offline_outbox_sync_error_build_region_mismatch">Вы находитесь не в целевом регионе для этой постройки.</string>
     <string name="offline_outbox_sync_error_generic">Ошибка синхронизации. Повторите попытку, когда соединение стабилизируется.</string>

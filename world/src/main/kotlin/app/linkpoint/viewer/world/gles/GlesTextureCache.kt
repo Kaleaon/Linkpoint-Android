@@ -881,6 +881,12 @@ class GlesTextureCache(
     internal val localUploadPoolPooledBytes: Long
         get() = if (sharedPool == null) uploadPool.pooledBytes else 0L
 
+    internal val readyEventQueueSizeForTest: Int
+        get() = coordinator.readyEventQueueSizeForTest
+
+    internal val failedEventQueueSizeForTest: Int
+        get() = coordinator.failedEventQueueSizeForTest
+
     fun trimMemory(
         tier: MemoryTrimTier,
         protectActiveFrame: Boolean = true,
@@ -2109,6 +2115,27 @@ class GlesTextureCache(
         deleteGlTexture(transparentTextureId)
         transparentTextureId = 0
         destroyPbos()
+        topDownGlIds.clear()
+        srgbGlIds.clear()
+        anisotropicEligibleGlIds.clear()
+        widthByGlId.clear()
+        if (sharedPool == null) uploadPool.clear()
+    }
+
+    /**
+     * Detaches the [TextureFetcher] completion listener and resets CPU-side cache, callback, and
+     * PBO tracking state after an EGL context loss without issuing OpenGL calls.
+     */
+    fun resetAfterContextLoss() {
+        collectActiveTextureIds = null
+        onBeforeDestroyTexture = null
+        onAssetTextureUploaded = null
+        coordinator.resetAfterContextLoss()
+        whiteTextureId = 0
+        transparentTextureId = 0
+        pboIds.fill(0)
+        pboCapacities.fill(0)
+        pboRingCursor = 0
         topDownGlIds.clear()
         srgbGlIds.clear()
         anisotropicEligibleGlIds.clear()

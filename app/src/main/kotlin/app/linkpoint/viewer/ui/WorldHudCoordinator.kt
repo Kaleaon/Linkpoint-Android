@@ -988,6 +988,31 @@ internal fun computeMinimapBudget(
 }
 
 /**
+ * Returns true when the top-start essentials bar must stay on a single horizontal scroll row
+ * rather than wrapping into multiple rows.
+ *
+ * All non-tablet viewports (portrait and landscape phones), compact phones, scaled bars
+ * (`topEssentialsScale > 1.0f`), narrow/short viewports, and enlarged font scales stay single-row
+ * so the 3D viewport center is never squeezed by multi-row chip wrapping. Wide tablet viewports
+ * (`isTabletViewport`) at default/compact scale remain eligible for `ThemedFlowActionRow`.
+ */
+internal fun shouldUseSingleRowTopEssentials(
+    viewportWidthDp: Dp,
+    viewportHeightDp: Dp,
+    isTabletViewport: Boolean,
+    isCompactPhone: Boolean = viewportWidthDp < HUD_COMPACT_PHONE_MAX_WIDTH,
+    topEssentialsScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
+    effectiveFontScale: Float = 1f,
+    densityProfile: DensityProfile = DensityProfile.STANDARD,
+): Boolean = !isTabletViewport ||
+    isCompactPhone ||
+    topEssentialsScale > HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE ||
+    viewportWidthDp <= 360.dp ||
+    viewportHeightDp < 520.dp ||
+    effectiveFontScale >= 1.2f ||
+    (!isTabletViewport && densityProfile == DensityProfile.COMFORTABLE)
+
+/**
  * Models the exact width and height (in dp) of the top-start essentials bar
  * (`Voice`, `Quick`, `Tools` by default on phones) given the available horizontal width.
  */
@@ -999,6 +1024,7 @@ internal fun computeTopStartBarSizeDp(
     isTabletViewport: Boolean = false,
     densityProfile: DensityProfile = DensityProfile.STANDARD,
     fontScale: Float = 1f,
+    singleRow: Boolean = !isTabletViewport,
 ): Pair<Float, Float> {
     val resolvedChipWidths = chipWidthsDp ?: estimateDefaultTopStartChipWidthsDp(
         isTabletViewport = isTabletViewport,
@@ -1006,6 +1032,10 @@ internal fun computeTopStartBarSizeDp(
         fontScale = fontScale,
     )
     if (resolvedChipWidths.isEmpty() || availableWidthDp <= 0f) return 0f to 0f
+    if (singleRow) {
+        val totalWidth = resolvedChipWidths.sum() + (resolvedChipWidths.size - 1).coerceAtLeast(0) * spacingDp
+        return totalWidth.coerceAtMost(availableWidthDp) to chipHeightDp
+    }
     var rowCount = 1
     var currentRowWidth = 0f
     var maxRowWidth = 0f
@@ -2687,15 +2717,37 @@ object WorldHudSlotLayout {
             viewportWidthDp = viewportWidthDp.dp,
             viewportHeightDp = viewportHeightDp.dp,
         )
+        val topEssentialsChipMinHeight = computeScaledTouchTargetDp(
+            scale = normalizedLayout.topEssentialsScale,
+        ).value
+        val topEssentialsSpacing = computeScaledHudSpacingDp(
+            baseSpacing = 6.dp,
+            scale = normalizedLayout.topEssentialsScale,
+        ).value
+        val singleRowTopEssentials = shouldUseSingleRowTopEssentials(
+            viewportWidthDp = viewportWidthDp.dp,
+            viewportHeightDp = viewportHeightDp.dp,
+            isTabletViewport = isTabletViewport,
+            isCompactPhone = isCompactPhone,
+            topEssentialsScale = normalizedLayout.topEssentialsScale,
+            effectiveFontScale = fontScale,
+            densityProfile = densityProfile,
+        )
         val (computedTopStartWidth, computedTopStartHeight) = computeTopStartBarSizeDp(
             availableWidthDp = topStartAvailableWidth,
+            chipHeightDp = topEssentialsChipMinHeight,
+            spacingDp = topEssentialsSpacing,
             isTabletViewport = isTabletViewport,
             densityProfile = densityProfile,
             fontScale = fontScale,
+            singleRow = singleRowTopEssentials,
         )
-        val resolvedTopStartHeight = topStartContentHeightDp ?: computedTopStartHeight
-        val scaledTopContentHeight = (resolvedTopStartHeight * normalizedLayout.topEssentialsScale)
-            .coerceAtLeast(HUD_MIN_TOUCH_TARGET.value)
+        val scaledTopContentHeight = if (topStartContentHeightDp != null) {
+            (topStartContentHeightDp * normalizedLayout.topEssentialsScale)
+                .coerceAtLeast(HUD_MIN_TOUCH_TARGET.value)
+        } else {
+            computedTopStartHeight.coerceAtLeast(HUD_MIN_TOUCH_TARGET.value)
+        }
         val topStartBounds = if (zenMode) {
             null
         } else {

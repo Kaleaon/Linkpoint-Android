@@ -4696,14 +4696,17 @@ internal data class FrostedSurfaceTreatmentSpec(
     val onSurface: Color,
     val onSurfaceVariant: Color,
     val primary: Color,
+    val secondary: Color,
+    val tertiary: Color,
+    val error: Color,
 )
 
 /**
  * Pure, JVM-testable resolver for frosted [Modifier.themedSurfaceTreatment] containers.
  * Derives polarity from [resolvedContainer] via [ColorContrast.isLightSurface], applies palette
  * overlays before [ColorContrast.resolveLiquidGlassTint], and calibrates rim, primary content,
- * `onSurface`, `onSurfaceVariant`, and `primary` colors against the full frosted composite
- * envelope.
+ * `onSurface`, `onSurfaceVariant`, `primary`, `secondary`, `tertiary`, and `error` colors against
+ * the full frosted composite envelope.
  */
 internal fun resolveFrostedSurfaceTreatment(
     resolvedContainer: Color,
@@ -4770,6 +4773,21 @@ internal fun resolveFrostedSurfaceTreatment(
         ),
         primary = ColorContrast.ensureMinContrastAgainstAll(
             fg = colorScheme.primary,
+            backgrounds = envelope,
+            minRatio = ColorContrast.WCAG_AA_TEXT,
+        ),
+        secondary = ColorContrast.ensureMinContrastAgainstAll(
+            fg = colorScheme.secondary,
+            backgrounds = envelope,
+            minRatio = ColorContrast.WCAG_AA_TEXT,
+        ),
+        tertiary = ColorContrast.ensureMinContrastAgainstAll(
+            fg = colorScheme.tertiary,
+            backgrounds = envelope,
+            minRatio = ColorContrast.WCAG_AA_TEXT,
+        ),
+        error = ColorContrast.ensureMinContrastAgainstAll(
+            fg = colorScheme.error,
             backgrounds = envelope,
             minRatio = ColorContrast.WCAG_AA_TEXT,
         ),
