@@ -68,7 +68,6 @@ import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
-import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.model.TeleportHistoryState
@@ -519,7 +518,6 @@ internal fun MapScreen(
     val resolvedLandmarks by host.session.resolvedLandmarks.collectAsStateWithLifecycle()
     val favoriteLandmarks by host.session.favoriteLandmarks.collectAsStateWithLifecycle()
     val allLandmarks by host.session.allLandmarks.collectAsStateWithLifecycle()
-    val inventoryState by host.session.inventory.collectAsStateWithLifecycle()
     val activeBeacon by host.activeBeacon.collectAsStateWithLifecycle()
     val trackedFriend by host.session.trackedFriendLocation.collectAsStateWithLifecycle()
     val teleportState by host.session.teleportSession.collectAsStateWithLifecycle()
@@ -638,7 +636,6 @@ internal fun MapScreen(
             resolvedLandmarks,
             favoriteLandmarks,
             allLandmarks,
-            inventoryState,
             activeLocaleTags,
             defaultLocale,
         ) {
@@ -646,7 +643,7 @@ internal fun MapScreen(
                 resolved = resolvedLandmarks,
                 favorites = favoriteLandmarks,
                 allLandmarks = allLandmarks,
-                inv = inventoryState,
+                inv = host.session.inventory.value,
                 locale = defaultLocale,
             )
         }
@@ -989,7 +986,6 @@ internal fun MapScreen(
                     mapBlocks = mapBlocks,
                     mapBlocksFetchedAtMs = mapBlocksFetchedAtMs,
                     mapItems = mapItems,
-                    inventoryState = inventoryState,
                     activeBeacon = activeBeacon,
                     trackedFriend = trackedFriend,
                     scope = scope,
@@ -1463,7 +1459,6 @@ private fun MapInspectorSheet(
     mapBlocks: Map<Pair<Int, Int>, MapBlockInfo>,
     mapBlocksFetchedAtMs: Long,
     mapItems: Map<Long, Map<Int, List<MapItemInfo>>>,
-    inventoryState: InventoryState,
     activeBeacon: WorldBeacon?,
     trackedFriend: TrackedFriendLocation?,
     scope: CoroutineScope,
@@ -1644,7 +1639,6 @@ private fun MapInspectorSheet(
                             mapBlocks = mapBlocks,
                             mapBlocksFetchedAtMs = mapBlocksFetchedAtMs,
                             mapItems = mapItems,
-                            inventoryState = inventoryState,
                             activeBeacon = activeBeacon,
                             scope = scope,
                             snack = snack,
