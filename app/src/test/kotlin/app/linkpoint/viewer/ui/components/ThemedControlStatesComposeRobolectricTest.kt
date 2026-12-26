@@ -50,6 +50,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -70,6 +71,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.inventory.LinkMatch
@@ -1032,6 +1035,145 @@ class ThemedControlStatesComposeRobolectricTest {
         assertEquals(1, assistClicks)
         assertEquals(0, decorativeClicks)
         assertEquals(0, disabledClicks)
+    }
+
+    @Test
+    fun swissGridThemedHudChipRoutesNonRecessedTabsToHairlineAndPreservesRecessedAndButtons() {
+        var selectedTab by mutableStateOf("sign_in")
+        var recessedClicks = 0
+        var buttonClicks = 0
+        val capturedSounds = mutableListOf<UiInteractionSound>()
+        var capturedLook by mutableStateOf<ResolvedLook?>(null)
+        var capturedScheme by mutableStateOf<androidx.compose.material3.ColorScheme?>(null)
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalUiAudioFeedback provides { sound -> capturedSounds.add(sound) },
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first { it.light },
+                    layout = LayoutPacks.SWISS,
+                ) {
+                    capturedLook = LocalLinkpointLook.current
+                    capturedScheme = MaterialTheme.colorScheme
+                    Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+                        ThemedHudChip(
+                            label = "Sign In",
+                            icon = Icons.Filled.Search,
+                            selected = selectedTab == "sign_in",
+                            role = Role.Tab,
+                            contentDescription = "Sign In Tab",
+                            stateDescription = if (selectedTab == "sign_in") "Active" else "Inactive",
+                            onClick = { selectedTab = "sign_in" },
+                            trailingContent = {
+                                Text("3", modifier = Modifier.testTag("swiss_hud_tab_badge"))
+                            },
+                            modifier = Modifier.testTag("swiss_hud_tab_signin"),
+                        )
+                        ThemedHudChip(
+                            label = "Splash",
+                            selected = selectedTab == "splash",
+                            role = Role.Tab,
+                            onClick = { selectedTab = "splash" },
+                            modifier = Modifier.testTag("swiss_hud_tab_splash"),
+                        )
+                        ThemedHudChip(
+                            label = "HUD Overlay",
+                            selected = false,
+                            role = Role.Tab,
+                            recessed = true,
+                            onClick = { recessedClicks++ },
+                            modifier = Modifier.testTag("swiss_hud_recessed_tab"),
+                        )
+                        ThemedHudChip(
+                            label = "Action",
+                            role = Role.Button,
+                            onClick = { buttonClicks++ },
+                            modifier = Modifier.testTag("swiss_hud_button"),
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val look = requireNotNull(capturedLook)
+        val cs = requireNotNull(capturedScheme)
+        assertFalse("Swiss Grid must have chipsEnabled == false", look.chipsEnabled)
+
+        val selectedTokens = resolveHairlineChipTabTokens(
+            selected = true,
+            enabled = true,
+            look = look,
+            colorScheme = cs,
+        )
+        assertEquals(Color.Transparent, selectedTokens.containerColor)
+        assertEquals(RectangleShape, selectedTokens.shape)
+        assertEquals(look.chipActiveContainer, selectedTokens.underlineColor)
+
+        // Non-recessed Role.Tab renders hairline tab with badge, semantics, bold selected text, and >= 48dp target.
+        val signInNode = composeRule.onNodeWithTag("swiss_hud_tab_signin")
+            .assertIsDisplayed()
+            .assertIsSelected()
+            .assertHeightIsAtLeast(48.dp)
+            .assertWidthIsAtLeast(48.dp)
+            .fetchSemanticsNode()
+        assertEquals(Role.Tab, signInNode.config.getOrNull(SemanticsProperties.Role))
+        assertEquals(listOf("Sign In Tab"), signInNode.config.getOrNull(SemanticsProperties.ContentDescription))
+        assertEquals("Active", signInNode.config.getOrNull(SemanticsProperties.StateDescription))
+        val _ = composeRule.onNodeWithTag("swiss_hud_tab_badge", useUnmergedTree = true).assertIsDisplayed()
+
+        val selectedTextLayouts = mutableListOf<TextLayoutResult>()
+        val selectedTextAction = composeRule.onNodeWithText("Sign In", useUnmergedTree = true)
+            .fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult]
+        assertTrue(selectedTextAction.action?.invoke(selectedTextLayouts) == true)
+        assertEquals(FontWeight.Bold, selectedTextLayouts.first().layoutInput.style.fontWeight)
+
+        val unselectedTextLayouts = mutableListOf<TextLayoutResult>()
+        val unselectedTextAction = composeRule.onNodeWithText("Splash", useUnmergedTree = true)
+            .fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult]
+        assertTrue(unselectedTextAction.action?.invoke(unselectedTextLayouts) == true)
+        assertEquals(FontWeight.Medium, unselectedTextLayouts.first().layoutInput.style.fontWeight)
+
+        // Audio: re-tapping selected tab stays silent; switching tab emits TAB_SWITCH.
+        capturedSounds.clear()
+        val _ = composeRule.onNodeWithTag("swiss_hud_tab_signin").performClick()
+        composeRule.waitForIdle()
+        assertEquals(emptyList<UiInteractionSound>(), capturedSounds)
+
+        val _ = composeRule.onNodeWithTag("swiss_hud_tab_splash").performClick()
+        composeRule.waitForIdle()
+        assertEquals("splash", selectedTab)
+        assertEquals(listOf(UiInteractionSound.TAB_SWITCH), capturedSounds)
+
+        // Recessed Role.Tab and Role.Button keep boxed chip styling (SemiBold inactive text, non-transparent containers).
+        val recessedLayouts = mutableListOf<TextLayoutResult>()
+        val recessedAction = composeRule.onNodeWithText("HUD Overlay", useUnmergedTree = true)
+            .fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult]
+        assertTrue(recessedAction.action?.invoke(recessedLayouts) == true)
+        assertEquals(FontWeight.SemiBold, recessedLayouts.first().layoutInput.style.fontWeight)
+        val _ = composeRule.onNodeWithTag("swiss_hud_recessed_tab")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        assertEquals(1, recessedClicks)
+
+        val buttonNode = composeRule.onNodeWithTag("swiss_hud_button")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .fetchSemanticsNode()
+        assertEquals(Role.Button, buttonNode.config.getOrNull(SemanticsProperties.Role))
+        val buttonBg = hudChipBackgroundColor(
+            pack = LayoutPacks.SWISS,
+            isActive = false,
+            enabled = true,
+            activeBaseBg = cs.primary,
+            resolvedLook = look,
+            colorScheme = cs,
+        )
+        assertTrue("Non-tab button chip must retain non-transparent container fill", buttonBg != Color.Transparent)
+        val _ = composeRule.onNodeWithTag("swiss_hud_button").performClick()
+        assertEquals(1, buttonClicks)
     }
 
     @Test

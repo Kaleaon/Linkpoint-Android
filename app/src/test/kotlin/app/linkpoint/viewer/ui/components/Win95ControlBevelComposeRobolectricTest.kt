@@ -2301,4 +2301,206 @@ class Win95ControlBevelComposeRobolectricTest {
             .assertIsDisplayed()
             .assertIsNotEnabled()
     }
+
+    @Test
+    fun themedFilledTonalIconButtonRendersSunkenBevelWhenActiveOrPressedAcrossWin95AndWinamp() {
+        var activePackKey by mutableStateOf("win95")
+        var tonalActive by mutableStateOf(false)
+        var pressOnlyClicks by mutableStateOf(0)
+
+        composeRule.setContent {
+            val paletteKey = if (activePackKey == "winamp") "winamp_classic" else "win95_classic"
+            LinkpointTheme(
+                palette = Palettes.byKey(paletteKey),
+                layout = LayoutPacks.byKey(activePackKey),
+            ) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    ThemedFilledTonalIconButton(
+                        onClick = { tonalActive = !tonalActive },
+                        active = tonalActive,
+                        playInteractionSound = false,
+                        modifier = Modifier.testTag("retro_tonal_stateful_host"),
+                    ) {
+                        Text("A", modifier = Modifier.testTag("retro_tonal_stateful_child"))
+                    }
+                    ThemedFilledTonalIconButton(
+                        onClick = { pressOnlyClicks += 1 },
+                        active = false,
+                        playInteractionSound = false,
+                        modifier = Modifier.testTag("retro_tonal_press_host"),
+                    ) {
+                        Text("P", modifier = Modifier.testTag("retro_tonal_press_child"))
+                    }
+                    ThemedFilledTonalIconButton(
+                        onClick = {},
+                        enabled = false,
+                        active = false,
+                        playInteractionSound = false,
+                        modifier = Modifier.testTag("retro_tonal_disabled_host"),
+                    ) {
+                        Text("D", modifier = Modifier.testTag("retro_tonal_disabled_child"))
+                    }
+                }
+            }
+        }
+
+        for (packKey in listOf("win95", "winamp")) {
+            activePackKey = packKey
+            tonalActive = false
+            composeRule.waitForIdle()
+            val expectedDoubleBevel = packKey == "win95"
+
+            fun bevelFor(hostTag: String, childTag: String): Bevel3DFrameElement {
+                val hostNode = composeRule.onNodeWithTag(hostTag, useUnmergedTree = true).fetchSemanticsNode()
+                val childNode = composeRule.onNodeWithTag(childTag, useUnmergedTree = true).fetchSemanticsNode()
+                val bevels = collectBevelElementsOnChain(
+                    innerNode = childNode,
+                    stopAt = hostNode.layoutInfo,
+                )
+                assertEquals("$packKey $hostTag must apply exactly one Bevel3DFrameElement", 1, bevels.size)
+                return bevels.single()
+            }
+
+            // Inactive enabled button renders raised.
+            val idleBevel = bevelFor("retro_tonal_stateful_host", "retro_tonal_stateful_child")
+            assertFalse("$packKey inactive ThemedFilledTonalIconButton must be raised", idleBevel.sunken)
+            assertEquals("$packKey ThemedFilledTonalIconButton doubleBevel", expectedDoubleBevel, idleBevel.doubleBevel)
+
+            // Toggling active = true via click flips bevel to sunken.
+            val _ = composeRule.onNodeWithTag("retro_tonal_stateful_host").performClick()
+            composeRule.waitForIdle()
+            assertTrue("$packKey click must toggle active state", tonalActive)
+            val activeBevel = bevelFor("retro_tonal_stateful_host", "retro_tonal_stateful_child")
+            assertTrue("$packKey active ThemedFilledTonalIconButton must be sunken", activeBevel.sunken)
+            assertEquals("$packKey active ThemedFilledTonalIconButton doubleBevel", expectedDoubleBevel, activeBevel.doubleBevel)
+
+            // Inactive button pressed via touch renders sunken while pressed, then returns to raised.
+            val pressNode = composeRule.onNodeWithTag("retro_tonal_press_host")
+            val pressIdleBevel = bevelFor("retro_tonal_press_host", "retro_tonal_press_child")
+            assertFalse("$packKey inactive press button must start raised", pressIdleBevel.sunken)
+            val beforePressClicks = pressOnlyClicks
+            val _ = pressNode.performTouchInput { down(center) }
+            composeRule.waitForIdle()
+            val pressedBevel = bevelFor("retro_tonal_press_host", "retro_tonal_press_child")
+            assertTrue("$packKey pressed inactive ThemedFilledTonalIconButton must be sunken", pressedBevel.sunken)
+            val _ = pressNode.performTouchInput { up() }
+            composeRule.waitForIdle()
+            assertEquals("$packKey press and release must invoke onClick", beforePressClicks + 1, pressOnlyClicks)
+            val releasedBevel = bevelFor("retro_tonal_press_host", "retro_tonal_press_child")
+            assertFalse("$packKey released inactive ThemedFilledTonalIconButton must return to raised", releasedBevel.sunken)
+
+            // Disabled inactive button remains raised and disabled.
+            val _ = composeRule.onNodeWithTag("retro_tonal_disabled_host").assertIsNotEnabled()
+            val disabledBevel = bevelFor("retro_tonal_disabled_host", "retro_tonal_disabled_child")
+            assertFalse("$packKey disabled inactive ThemedFilledTonalIconButton must remain raised", disabledBevel.sunken)
+        }
+    }
+
+    @Test
+    fun themedHudIconButtonRendersSunkenBevelWhenActiveAcrossWin95AndWinamp() {
+        var activePackKey by mutableStateOf("win95")
+        var hudActive by mutableStateOf(false)
+        var recessedActive by mutableStateOf(false)
+        var disabledClicks by mutableStateOf(0)
+
+        composeRule.setContent {
+            val paletteKey = if (activePackKey == "winamp") "winamp_classic" else "win95_classic"
+            LinkpointTheme(
+                palette = Palettes.byKey(paletteKey),
+                layout = LayoutPacks.byKey(activePackKey),
+            ) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    ThemedHudIconButton(
+                        onClick = { hudActive = !hudActive },
+                        active = hudActive,
+                        playInteractionSound = false,
+                        modifier = Modifier.testTag("retro_hud_stateful_host"),
+                    ) {
+                        Text("H", modifier = Modifier.testTag("retro_hud_stateful_child"))
+                    }
+                    ThemedHudIconButton(
+                        onClick = { recessedActive = !recessedActive },
+                        active = recessedActive,
+                        recessed = true,
+                        playInteractionSound = false,
+                        modifier = Modifier.testTag("retro_hud_recessed_host"),
+                    ) {
+                        Text("R", modifier = Modifier.testTag("retro_hud_recessed_child"))
+                    }
+                    ThemedHudIconButton(
+                        onClick = { disabledClicks += 1 },
+                        enabled = false,
+                        active = false,
+                        playInteractionSound = false,
+                        modifier = Modifier.testTag("retro_hud_disabled_host"),
+                    ) {
+                        Text("X", modifier = Modifier.testTag("retro_hud_disabled_child"))
+                    }
+                }
+            }
+        }
+
+        for (packKey in listOf("win95", "winamp")) {
+            activePackKey = packKey
+            hudActive = false
+            recessedActive = false
+            composeRule.waitForIdle()
+            val expectedDoubleBevel = packKey == "win95"
+
+            fun bevelAndBorderCountFor(hostTag: String, childTag: String): Pair<Bevel3DFrameElement, Int> {
+                val hostNode = composeRule.onNodeWithTag(hostTag, useUnmergedTree = true).fetchSemanticsNode()
+                val childNode = composeRule.onNodeWithTag(childTag, useUnmergedTree = true).fetchSemanticsNode()
+                val bevels = collectBevelElementsOnChain(
+                    innerNode = childNode,
+                    stopAt = hostNode.layoutInfo,
+                )
+                assertEquals("$packKey $hostTag must apply exactly one Bevel3DFrameElement", 1, bevels.size)
+                val borderCount = countBorderModifiersOnChain(
+                    startLayoutInfo = childNode.layoutInfo,
+                    stopAt = hostNode.layoutInfo,
+                )
+                return bevels.single() to borderCount
+            }
+
+            // Standard HUD button: inactive is raised, active is sunken, flat border suppressed.
+            val (idleBevel, idleBorders) = bevelAndBorderCountFor("retro_hud_stateful_host", "retro_hud_stateful_child")
+            assertFalse("$packKey inactive ThemedHudIconButton must be raised", idleBevel.sunken)
+            assertEquals("$packKey ThemedHudIconButton doubleBevel", expectedDoubleBevel, idleBevel.doubleBevel)
+            assertEquals("$packKey ThemedHudIconButton must suppress flat BorderModifier", 0, idleBorders)
+
+            val _ = composeRule.onNodeWithTag("retro_hud_stateful_host").performClick()
+            composeRule.waitForIdle()
+            assertTrue("$packKey HUD button click must toggle active state", hudActive)
+            val (activeBevel, activeBorders) = bevelAndBorderCountFor("retro_hud_stateful_host", "retro_hud_stateful_child")
+            assertTrue("$packKey active ThemedHudIconButton must be sunken", activeBevel.sunken)
+            assertEquals("$packKey active ThemedHudIconButton doubleBevel", expectedDoubleBevel, activeBevel.doubleBevel)
+            assertEquals("$packKey active ThemedHudIconButton must suppress flat BorderModifier", 0, activeBorders)
+
+            // Recessed HUD button: keeps expected bevel rendering across inactive and active states.
+            val (recessedIdleBevel, recessedIdleBorders) = bevelAndBorderCountFor(
+                "retro_hud_recessed_host",
+                "retro_hud_recessed_child",
+            )
+            assertFalse("$packKey inactive recessed ThemedHudIconButton must be raised", recessedIdleBevel.sunken)
+            assertEquals("$packKey recessed ThemedHudIconButton must suppress flat BorderModifier", 0, recessedIdleBorders)
+
+            val _ = composeRule.onNodeWithTag("retro_hud_recessed_host").performClick()
+            composeRule.waitForIdle()
+            assertTrue("$packKey recessed HUD button click must toggle active state", recessedActive)
+            val (recessedActiveBevel, _) = bevelAndBorderCountFor(
+                "retro_hud_recessed_host",
+                "retro_hud_recessed_child",
+            )
+            assertTrue("$packKey active recessed ThemedHudIconButton must be sunken", recessedActiveBevel.sunken)
+
+            // Disabled HUD button: remains raised and ignores clicks.
+            val disabledNode = composeRule.onNodeWithTag("retro_hud_disabled_host")
+            val _ = disabledNode.assertIsNotEnabled()
+            val (disabledBevel, _) = bevelAndBorderCountFor("retro_hud_disabled_host", "retro_hud_disabled_child")
+            assertFalse("$packKey disabled inactive ThemedHudIconButton must remain raised", disabledBevel.sunken)
+            val _ = disabledNode.performClick()
+            composeRule.waitForIdle()
+            assertEquals("$packKey disabled ThemedHudIconButton must not invoke onClick", 0, disabledClicks)
+        }
+    }
 }

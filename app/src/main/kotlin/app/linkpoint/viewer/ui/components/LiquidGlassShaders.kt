@@ -1035,15 +1035,17 @@ internal fun resolveFrutigerAeroGlossBase(
 
 /**
  * Resolves the single 1dp outer rim color for [drawFrutigerAeroGloss], clamped to meet
- * WCAG 2.2 AA non-text UI contrast (`>= 3.0:1`) against the opaque surface [base].
+ * at least [minRatio] contrast (defaulting to WCAG 2.2 AA non-text UI contrast `>= 3.0:1`)
+ * against the opaque surface [base].
  */
 internal fun resolveFrutigerAeroOuterRimColor(
     base: Color,
     accent: Color,
+    minRatio: Double = ColorContrast.WCAG_AA_CHROME,
 ): Color = ColorContrast.ensureMinContrast(
     fg = accent,
     bg = base.copy(alpha = 1f),
-    minRatio = ColorContrast.WCAG_AA_CHROME,
+    minRatio = minRatio,
 )
 
 /**
@@ -4332,6 +4334,7 @@ fun WinampEqVisualizer(
                 bandIndex = b,
                 tick = tick,
                 levels = levels,
+                animate = shouldAnimate,
             )
             val peak = WinampEqMath.updatePeakHold(
                 peaks = peaks,
@@ -4998,12 +5001,17 @@ internal object WinampEqMath {
 
     fun harmonicMultiplier(bandIndex: Int): Int = 1 + (bandIndex.coerceAtLeast(0) % 3)
 
+    private fun harmonicWave(bandIndex: Int, tick: Float): Float {
+        val safeBand = bandIndex.coerceAtLeast(0)
+        val harmonic = harmonicMultiplier(safeBand)
+        val phase = tick.toDouble() * harmonic + safeBand * 0.9
+        return abs(sin(phase)).toFloat()
+    }
+
     fun syntheticBandLevel(bandIndex: Int, tick: Float): Float {
         val safeBand = bandIndex.coerceAtLeast(0)
         val weight = baseWeights[safeBand % baseWeights.size]
-        val harmonic = harmonicMultiplier(safeBand)
-        val phase = tick.toDouble() * harmonic + safeBand * 0.9
-        val wave = abs(sin(phase)).toFloat()
+        val wave = harmonicWave(safeBand, tick)
         return ((0.22f + wave * 0.78f) * weight).coerceIn(0.16f, 1f)
     }
 
@@ -5013,15 +5021,21 @@ internal object WinampEqMath {
         bandIndex: Int,
         tick: Float,
         levels: FloatArray?,
+        animate: Boolean = false,
     ): Float {
         if (levels == null || levels.isEmpty()) {
             return syntheticBandLevel(bandIndex, tick)
         }
-        return if (bandIndex in levels.indices) {
+        val baseLevel = if (bandIndex in levels.indices) {
             sanitizeLevel(levels[bandIndex])
         } else {
             0f
         }
+        if (!animate || baseLevel <= 0f) {
+            return baseLevel
+        }
+        val wave = harmonicWave(bandIndex, tick)
+        return sanitizeLevel(baseLevel * (0.22f + wave * 0.78f))
     }
 
     fun litSegmentCount(level: Float, segments: Int = SEGMENTS): Int {

@@ -388,6 +388,7 @@ internal class ViewerSessionOutfitAppearanceHandler(
             _capabilities.value = profile.capabilities
             refreshAccountMaturityCapability(profile.capabilities)
             refreshExperienceCapabilities(profile.capabilities)
+            pathfindingHandler.syncCapabilityAvailability(profile.capabilities)
             configureRegionAppearanceSsa(profile.capabilities, inlineFeatures)
         }
     }

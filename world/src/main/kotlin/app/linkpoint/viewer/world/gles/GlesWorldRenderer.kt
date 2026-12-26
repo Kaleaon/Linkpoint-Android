@@ -169,6 +169,7 @@ import app.linkpoint.viewer.world.shared.FramePacingTelemetry
 import app.linkpoint.viewer.world.shared.FreezeFrameClock
 import app.linkpoint.viewer.world.shared.GizmoHandleId
 import app.linkpoint.viewer.world.shared.LocalLightBudgeter
+import app.linkpoint.viewer.world.shared.MainThreadMarshal
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
 import app.linkpoint.viewer.world.shared.ProjectedGizmoState
 import app.linkpoint.viewer.world.shared.ProjectedLookAtCrosshair
@@ -747,6 +748,7 @@ class GlesWorldRenderer(
         scene = session.scene,
         ownLocalIdProvider = { lastSelfAvatarLocalId },
         avatarPoseProvider = { avatarTracker.poseFor(it) },
+        heightmapProvider = { session.heightmap },
     )
     override val projectedGizmoState: StateFlow<ProjectedGizmoState> get() = gizmoController.gizmoState
 
@@ -783,6 +785,20 @@ class GlesWorldRenderer(
         set(value) {
             projectedLabels.showComplexityXRay = value
         }
+
+    override var showObjectBudgetXRay: Boolean
+        get() = projectedLabels.showObjectBudgetXRay
+        set(value) {
+            projectedLabels.showObjectBudgetXRay = value
+        }
+
+    override var objectBudgetBadges: Map<Long, app.linkpoint.viewer.world.shared.ObjectBudgetBadgeData>
+        get() = projectedLabels.objectBudgetBadges
+        set(value) {
+            projectedLabels.objectBudgetBadges = value
+        }
+
+    override fun residentBytesForTexture(id: UUID): Long? = textures?.residentBytesForTexture(id)
 
     override var showLookAtCrosshairs: Boolean
         get() = projectedLabels.showLookAtCrosshairs
@@ -1438,10 +1454,13 @@ class GlesWorldRenderer(
     override fun captureSceneDiagnostics(
         includeMeshIntegrityCheck: Boolean,
         includeAllRegionObjects: Boolean,
-    ): SceneDiagnosticsSnapshot {
+    ): SceneDiagnosticsSnapshot = MainThreadMarshal.runOnMainThreadBounded(
+        mainHandler = mainHandler,
+        operationName = "GlesWorldRenderer.captureSceneDiagnostics",
+    ) {
         val env = envPasses
         val pacingSnapshot = frameTelemetry.snapshot()
-        return GlesSceneDiagnostics.captureSnapshot(
+        GlesSceneDiagnostics.captureSnapshot(
             session = session,
             drawn = drawn,
             avatarTracker = avatarTracker,
@@ -4884,6 +4903,16 @@ class GlesWorldRenderer(
     }
 
     private val particleBatches = ParticleBatchSet()
+    private var cachedMuteEntries: List<app.linkpoint.core.model.MuteEntry>? = null
+    private var cachedMutedParticleIds: Set<UUID> = emptySet()
+
+    private fun resolveMutedParticleIds(entries: List<app.linkpoint.core.model.MuteEntry>): Set<UUID> {
+        if (entries === cachedMuteEntries) return cachedMutedParticleIds
+        val resolved = SharedParticleStepCoordinator.resolveMutedParticleIds(entries)
+        cachedMuteEntries = entries
+        cachedMutedParticleIds = resolved
+        return resolved
+    }
 
     private fun stepParticles(dt: Float) {
         val effectsBudget = resolveEffectsBudget()
@@ -4941,6 +4970,7 @@ class GlesWorldRenderer(
             },
             griefGuard = griefGuard,
             wind = SharedParticleStepCoordinator.resolveParticleWind(latestWeatherFrame),
+            mutedParticleIds = resolveMutedParticleIds(session.muteList.value),
         )
         if (particleBatches.isNotEmpty) {
             sharedPool.pumpAsyncStreams(textureFetcher)
@@ -9824,6 +9854,8 @@ class GlesWorldRenderer(
             onGizmoGrabMove = { _, x, y -> gizmoController.onGizmoGrabMove(x, y) },
             onGizmoGrabUp = { _, x, y -> gizmoController.onGizmoGrabUp(x, y) },
             onGizmoGrabCancel = gizmoController::onGizmoGrabCancel,
+            onGizmoPressureUpdate = gizmoController::updatePointerPressure,
+            canHandoffGizmoToTwoFingerCamera = { gizmoController.isTerrainSculptActive },
             onWorldGrabHold = worldTouchGrab::onWorldGrabHold,
             onWorldGrabMove = worldTouchGrab::onWorldGrabMove,
             onWorldGrabUp = worldTouchGrab::onWorldGrabUp,
