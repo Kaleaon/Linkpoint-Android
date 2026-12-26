@@ -1291,6 +1291,8 @@ private fun OutfitsWornSubView(
     val wornWearables by host.session.wornWearables.collectAsStateWithLifecycle()
     val wornAttachmentIds by host.session.wornAttachmentIds.collectAsStateWithLifecycle()
     val selfAttachmentRevision by host.session.scene.selfAttachmentRevision.collectAsStateWithLifecycle()
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
     val rendererSelfComplexity by host.selfAvatarComplexity.collectAsStateWithLifecycle()
     val maxAvatarComplexity by host.maxAvatarComplexity.collectAsStateWithLifecycle()
     val tryOnSession by host.tryOnSession.collectAsStateWithLifecycle()
@@ -1867,6 +1869,21 @@ private fun OutfitsWornSubView(
                 ownerLocalId = meObj?.localId,
             )
         }
+        val attachToBlockReason = remember(
+            activeSheetAttachment,
+            sheetPointName,
+            rlvaEnabled,
+            rlvaRestrictions,
+            wornAttachmentIds,
+            selfAttachmentRevision,
+            activeLocaleTags,
+        ) {
+            val invItem = activeSheetAttachment.inventoryItem ?: return@remember null
+            host.session.queryRlvaDetachBlockReason(
+                item = invItem,
+                rawPointName = sheetPointName,
+            )?.formatLocalized(ctx)
+        }
         WornAttachmentActionSheet(
             entry = activeSheetAttachment,
             slotLabel = sheetSlotLabel,
@@ -1874,6 +1891,7 @@ private fun OutfitsWornSubView(
             liveLocalId = liveLocalId,
             isConnected = isConnected,
             isOutfitMutationBusy = isOutfitMutationBusy,
+            attachToBlockReason = attachToBlockReason,
             onDismiss = { actionSheetAttachmentKey = null },
             onTouch = { localId ->
                 actionSheetAttachmentKey = null
@@ -1920,9 +1938,26 @@ private fun OutfitsWornSubView(
     }
 
     attachPickerItem?.let { pendingAttach ->
+        val pointBlockReason = remember(
+            pendingAttach,
+            rlvaEnabled,
+            rlvaRestrictions,
+            wornAttachmentIds,
+            selfAttachmentRevision,
+            activeLocaleTags,
+        ) {
+            { ptId: Int, add: Boolean ->
+                host.session.queryRlvaAttachInventoryItemBlockReason(
+                    item = pendingAttach,
+                    attachmentPt = ptId,
+                    add = add,
+                )?.formatLocalized(ctx)
+            }
+        }
         AttachmentPointPickerDialog(
             itemName = pendingAttach.name,
             onDismiss = { attachPickerItem = null },
+            pointBlockReason = pointBlockReason,
             onSelect = { encodedPt, ptName, add ->
                 val invNow = host.session.inventory.value
                 val isLibraryItem = invNow.isLibraryItem(invNow.resolveItem(pendingAttach))
