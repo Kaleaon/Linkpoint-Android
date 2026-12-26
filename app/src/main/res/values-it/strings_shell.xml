@@ -539,7 +539,6 @@
     </plurals>
     <string name="offline_build_edit_kind_create">Crea prim</string>
     <string name="offline_build_edit_kind_delete">Elimina prim</string>
-    <string name="offline_build_edit_kind_nudge">Spostamento fine</string>
     <string name="offline_build_edit_kind_position">Posizione</string>
     <string name="offline_build_edit_kind_prim_params">Parametri forma</string>
     <string name="offline_build_edit_kind_rotation">Rotazione</string>
@@ -819,7 +818,7 @@
     <string name="offline_outbox_status_failed">Non riuscito</string>
     <string name="offline_outbox_status_pending">In attesa</string>
     <string name="offline_outbox_status_syncing">Sincronizzazione…</string>
-    <string name="offline_outbox_sync_error_build_conflict">Le modifiche remote nel mondo sono in conflitto con questa costruzione.</string>
+    <string name="offline_outbox_sync_error_build_conflict">Le modifiche remote nel mondo sono in conflitto con questa costruzione. Modifica l\'elemento o riconcilialo manualmente.</string>
     <string name="offline_outbox_sync_error_build_fee_approval_required">Le tariffe superano il limite L$ approvato. Modifica l\'elemento per approvare.</string>
     <string name="offline_outbox_sync_error_build_fee_approval_required_quoted">Le tariffe di caricamento (L$%1$d) superano il limite L$ approvato. Modifica l\'elemento in coda per approvare.</string>
     <string name="offline_outbox_sync_error_build_file_unavailable">Impossibile leggere il file .pfs in coda.</string>
@@ -1521,6 +1520,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_shortcut_cycle_side_pane">Cambia finestre e pannelli</string>
     <string name="shell_desktop_shortcut_cycle_windows_panes_reverse">Cambia finestre e pannelli (indietro)</string>
     <string name="shell_desktop_shortcut_diagnostics_stats">Diagnostica e statistiche</string>
+    <string name="shell_desktop_shortcut_focus_menu_bar">Attiva barra dei menu</string>
     <string name="shell_desktop_shortcut_friends">Amici</string>
     <string name="shell_desktop_shortcut_group_build_mode">Modalità costruzione</string>
     <string name="shell_desktop_shortcut_group_desktop_menu">Menu desktop</string>

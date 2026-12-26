@@ -167,7 +167,7 @@
     <string name="chat_conference_start_action">Iniciar conferência</string>
     <string name="chat_conference_start_action_count">Iniciar conferência (%1$d)</string>
     <string name="chat_conference_tap_to_open">Toque para abrir a conferência</string>
-    <string name="chat_group_empty">Junte-se a um grupo ou espere a grade enviar sua lista de grupos.</string>
+    <string name="chat_group_empty">Nenhum grupo ainda. Entre em um grupo ou aguarde a grade enviar sua lista de grupos.</string>
     <plurals name="chat_group_notice_count">
         <item quantity="one">Aviso %1$d</item>
         <item quantity="many">%1$d avisos</item>
@@ -511,7 +511,7 @@
     <string name="notif_dialog_message_fallback">Menu de script aguardando resposta</string>
     <string name="notif_direct_reply_blocked_text">Resposta não enviada — bloqueada pelo Escudo de Privacidade ou RLVa.</string>
     <string name="notif_direct_reply_disconnected_action">Reconectar</string>
-    <string name="notif_direct_reply_disconnected_text">Resposta não enviada, desconectada.</string>
+    <string name="notif_direct_reply_disconnected_text">Resposta não enviada — desconectado. Toque para reconectar.</string>
     <string name="notif_direct_reply_queued_message">%1$s (%2$s)</string>
     <string name="notif_direct_reply_queued_status">Na fila · será enviada ao reconectar</string>
     <string name="notif_direct_reply_session_changed_text">Resposta não enviada — a grade ou conta ativa mudou.</string>
@@ -533,6 +533,13 @@
     <string name="notif_offer_lure_fallback">Ofereceu um teleporte</string>
     <string name="notif_offer_teleport_request">Solicitação de teleporte de %1$s: %2$s</string>
     <string name="notif_offer_teleport_request_fallback">Solicitou um teleporte</string>
+    <string name="notif_payment_paid">%1$s pagos a %2$s</string>
+    <string name="notif_payment_paid_detail">%1$s pagos a %2$s — %3$s</string>
+    <string name="notif_payment_received">%1$s recebidos de %2$s</string>
+    <string name="notif_payment_received_detail">%1$s recebidos de %2$s — %3$s</string>
+    <string name="notif_payment_system">Atualização de pagamento (%1$s)</string>
+    <string name="notif_payment_system_detail">Atualização de pagamento (%1$s) — %2$s</string>
+    <string name="notif_payment_system_fallback">Atualização de pagamento</string>
     <plurals name="notif_pending_alerts_count">
         <item quantity="one">%1$d alerta pendente</item>
         <item quantity="many">%1$d alertas pendentes</item>
@@ -1332,7 +1339,7 @@
     <string name="social_presence_and_logs_chat_im_logs">Registros de chat e MI</string>
     <string name="social_presence_and_logs_clear">Afastem-se.</string>
     <string name="social_presence_and_logs_clear_chat_logs">Limpar os registros de bate-papo?</string>
-    <string name="social_presence_and_logs_delete_all_stored_local_chat">Apagar todas as conversas locais armazenadas, IM e transcrições de grupo para %1$s?</string>
+    <string name="social_presence_and_logs_delete_all_stored_local_chat">Excluir todos os registros armazenados de bate-papo local, MI e grupos para %1$s? Esta ação não pode ser desfeita.</string>
     <string name="social_presence_and_logs_filter_by_resident_channel_or">Filtrar por residente, canal ou palavra-chave…</string>
     <string name="social_presence_and_logs_monitor">Monitorar</string>
     <string name="social_presence_and_logs_monitoring">Monitorando</string>
@@ -1804,7 +1811,7 @@
     <string name="social_social_and_rlva_grant">Conceder</string>
     <string name="social_social_and_rlva_requests">Pedidos: %1$s</string>
     <string name="social_social_and_rlva_restrainedlove_api_rlva_is_disabled">A API de amor restrito (RLVa) está desativada por padrão. Ative-a em Configurações → Avançada e Segurança se você usar anexos habilitados para RLVa.</string>
-    <string name="social_social_and_rlva_rlva_is_active_no_objects">RLVa está ativo, não há objetos que imponham restrições ao seu espectador.</string>
+    <string name="social_social_and_rlva_rlva_is_active_no_objects">O RLVa está ativo. Nenhum objeto está impondo restrições ao seu visualizador no momento.</string>
     <string name="social_teleport_default_offer_message">Junte-se a mim</string>
     <string name="social_teleport_default_request_message">Você poderia me enviar um teletransporte?</string>
     <string name="social_teleport_dialog_friend_policy_title">Teleportes recebidos de amigos</string>
@@ -1902,7 +1909,7 @@
     <string name="social_voice_chat_bar_mode_ptt_ready">PTT pronto</string>
     <string name="social_voice_chat_bar_mode_speaking">Falando</string>
     <string name="social_voice_hardware_ptt_headset_hook">Botão do fone</string>
-    <string name="social_voice_hardware_ptt_hint">Ativo durante a voz espacial quando Pressionar para falar está ativado. O outro botão de volume mantém o volume normal do sistema.</string>
+    <string name="social_voice_hardware_ptt_hint">Ativo durante a voz espacial quando Pressionar para falar está ativado. O botão do fone funciona em segundo plano; Diminuir volume e Aumentar volume funcionam apenas em primeiro plano, e o outro botão de volume mantém o volume normal do sistema.</string>
     <string name="social_voice_hardware_ptt_off">Desativado</string>
     <string name="social_voice_hardware_ptt_title">Botão físico de PTT</string>
     <string name="social_voice_hardware_ptt_volume_down">Diminuir volume</string>
@@ -1923,8 +1930,8 @@
     <string name="social_voice_moderation_title">Moderação espacial</string>
     <string name="social_voice_moderation_unmute_all">Desamarrem tudo.</string>
     <string name="social_voice_moderation_unmute_speaker_cd">Moderador sem barulho %1$s</string>
-    <string name="social_voice_moderator_muted_self">Um moderador mutificou seu microfone, pressione \"Push-to-Talk\" para falar novamente.</string>
-    <string name="social_voice_moderator_unmuted_self">Um moderador levantou seu mudo, pressione \"Push to Talk\" quando estiver pronto para falar.</string>
+    <string name="social_voice_moderator_muted_self">Um moderador silenciou seu microfone. Pressione Push-to-Talk para falar novamente assim que o som for reativado.</string>
+    <string name="social_voice_moderator_unmuted_self">Um moderador removeu seu silenciamento. Pressione Push-to-Talk quando estiver pronto para falar.</string>
     <string name="social_voice_no_speakers_connected">Sem alto-falantes nas proximidades ainda.</string>
     <string name="social_voice_no_speakers_idle">Junte-se à voz para ver alto-falantes ao vivo e controles de volume individuais.</string>
     <string name="social_voice_noise_suppression">Supressão do ruído</string>
