@@ -3535,6 +3535,7 @@ private fun LoginResponsiveLayout(
             val primaryScrollState = rememberScrollState()
             val secondaryScrollState = rememberScrollState()
             val isBookTwoPane = splitMode == SplitCockpitMode.BOOK && supportsGridSplash
+            val isBookFormOnly = splitMode == SplitCockpitMode.BOOK && !supportsGridSplash
             val isTabletopTwoPane = splitMode == SplitCockpitMode.TABLETOP && supportsGridSplash
             val isTabletopFormOnly = splitMode == SplitCockpitMode.TABLETOP && !supportsGridSplash
             val isCompactSplashSelection = !wideLayout && !isBookTwoPane && !isTabletopTwoPane
@@ -3695,11 +3696,11 @@ private fun LoginResponsiveLayout(
             }
 
             val scaffoldSplitMode = when {
-                isBookTwoPane -> SplitCockpitMode.BOOK
+                isBookTwoPane || isBookFormOnly -> SplitCockpitMode.BOOK
                 isTabletopTwoPane || isTabletopFormOnly -> SplitCockpitMode.TABLETOP
                 else -> SplitCockpitMode.NONE
             }
-            val scaffoldShowSecondary = isBookTwoPane || isTabletopTwoPane || isTabletopFormOnly
+            val scaffoldShowSecondary = isBookTwoPane || isBookFormOnly || isTabletopTwoPane || isTabletopFormOnly
 
             FoldableTwoPaneScaffold(
                 splitMode = scaffoldSplitMode,
@@ -3714,11 +3715,13 @@ private fun LoginResponsiveLayout(
                 bookFallbackSecondaryWeight = 1.05f,
                 swapPanesInTabletop = isTabletopTwoPane,
                 fallbackToSinglePaneInTabletopWithoutHinge = isTabletopFormOnly,
+                fallbackToSinglePaneInBookWithoutHinge = isBookFormOnly,
                 verticalHingeDividerColor = cs.outlineVariant,
                 primaryContent = { paneModifier ->
                     when {
-                        isBookTwoPane -> {
-                            val leadingPaneWidthDp = LocalFoldableLeadingPaneSpanDp.current ?: (maxWidth * 0.5f)
+                        isBookTwoPane || isBookFormOnly -> {
+                            val leadingPaneWidthDp =
+                                LocalFoldableLeadingPaneSpanDp.current ?: if (isBookFormOnly) maxWidth else (maxWidth * 0.5f)
                             val bookWrapTopBar = effectiveScale >= 1.3f || leadingPaneWidthDp < 480.dp
                             Column(
                                 modifier = paneModifier

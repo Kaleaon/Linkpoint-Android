@@ -11,7 +11,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -72,6 +76,14 @@ import java.util.UUID
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
+internal data class ProjectedWorldLabelCompositionMetrics(
+    var overlayCompositions: Int = 0,
+    var hitTargetScopeCompositions: Int = 0,
+)
+
+internal val LocalProjectedWorldLabelCompositionMetrics =
+    staticCompositionLocalOf<ProjectedWorldLabelCompositionMetrics?> { null }
+
 /**
  * Non-interactive 2D Compose [Canvas] overlay that renders projected in-world object hover text
  * (`llSetText` with decoded RGBA color) and nearby avatar nameplates (with distance) above
@@ -99,6 +111,11 @@ fun ProjectedWorldLabelOverlay(
     onSelectSpatialPin: ((UUID) -> Unit)? = null,
 ) {
     if (!visible) return
+
+    val compositionMetrics = LocalProjectedWorldLabelCompositionMetrics.current
+    if (compositionMetrics != null) {
+        compositionMetrics.overlayCompositions++
+    }
 
     val labelsState = labelsFlow.collectAsStateWithLifecycle()
 
@@ -835,12 +852,34 @@ fun ProjectedWorldLabelOverlay(
 
     val hasInteractiveXRay = complexityXRayEnabled && onSelectXRayAvatar != null
     val hasInteractiveSpatialPins = showSpatialPins && onSelectSpatialPin != null
-    if (!hasInteractiveXRay && !hasInteractiveSpatialPins) {
+    val interactiveTargets by remember(
+        labelsState,
+        hasInteractiveXRay,
+        hasInteractiveSpatialPins,
+        allowAvatarNames,
+    ) {
+        derivedStateOf {
+            if (!hasInteractiveXRay && !hasInteractiveSpatialPins) {
+                emptyList()
+            } else {
+                buildInteractiveOverlayTargets(
+                    labels = labelsState.value,
+                    hasInteractiveXRay = hasInteractiveXRay,
+                    hasInteractiveSpatialPins = hasInteractiveSpatialPins,
+                    allowAvatarNames = allowAvatarNames,
+                )
+            }
+        }
+    }
+
+    if (interactiveTargets.isEmpty()) {
         canvasComposable(modifier)
     } else {
         BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+            if (compositionMetrics != null) {
+                compositionMetrics.hitTargetScopeCompositions++
+            }
             canvasComposable(Modifier)
-            val labels = labelsState.value
             val maxWidthPx = with(density) { maxWidth.toPx() }
             val maxHeightPx = with(density) { maxHeight.toPx() }
             val touchSizePx = with(density) { 48.dp.toPx() }
@@ -852,62 +891,176 @@ fun ProjectedWorldLabelOverlay(
             val minTop = safeTopPx + edgeInsetPx
             val maxTop = (maxHeightPx - safeBottomPx - edgeInsetPx - touchSizePx).coerceAtLeast(minTop)
 
-            if (hasInteractiveXRay) {
-                for (label in labels) {
-                    if (label.kind != ProjectedWorldLabelKind.AVATAR_NAMEPLATE) continue
-                    val score = label.arcScore ?: continue
-                    val compactScore = formatCompactArcScore(score)
-                    val badgeCd = when {
-                        allowAvatarNames && label.text.isNotEmpty() && label.isJellyDoll ->
-                            stringResource(R.string.world_xray_badge_arc_jellydoll_cd, label.text, compactScore)
+            for (target in interactiveTargets) {
+                key(target.stableKey) {
+                    when (target) {
+                        is InteractiveOverlayTarget.XRayAvatar -> {
+                            val badgeCd = when {
+                                target.displayName.isNotEmpty() && target.isJellyDoll ->
+                                    stringResource(
+                                        R.string.world_xray_badge_arc_jellydoll_cd,
+                                        target.displayName,
+                                        target.compactArcScore,
+                                    )
 
-                        allowAvatarNames && label.text.isNotEmpty() ->
-                            stringResource(R.string.world_xray_badge_arc_cd, label.text, compactScore)
+                                target.displayName.isNotEmpty() ->
+                                    stringResource(
+                                        R.string.world_xray_badge_arc_cd,
+                                        target.displayName,
+                                        target.compactArcScore,
+                                    )
 
-                        label.isJellyDoll ->
-                            stringResource(R.string.world_xray_badge_arc_anon_jellydoll_cd, compactScore)
+                                target.isJellyDoll ->
+                                    stringResource(
+                                        R.string.world_xray_badge_arc_anon_jellydoll_cd,
+                                        target.compactArcScore,
+                                    )
 
-                        else ->
-                            stringResource(R.string.world_xray_badge_arc_anon_cd, compactScore)
+                                else ->
+                                    stringResource(
+                                        R.string.world_xray_badge_arc_anon_cd,
+                                        target.compactArcScore,
+                                    )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .offset {
+                                        val label = findProjectedLabelForTarget(labelsState.value, target)
+                                        if (label == null) {
+                                            IntOffset(minLeft.roundToInt(), minTop.roundToInt())
+                                        } else {
+                                            val targetX = (label.screenX - halfTouchPx).coerceIn(minLeft, maxLeft)
+                                            val targetY = (label.screenY - touchSizePx).coerceIn(minTop, maxTop)
+                                            IntOffset(targetX.roundToInt(), targetY.roundToInt())
+                                        }
+                                    }
+                                    .size(48.dp)
+                                    .semantics { contentDescription = badgeCd }
+                                    .audioClickable(role = Role.Button) {
+                                        findProjectedLabelForTarget(labelsState.value, target)?.let { currentLabel ->
+                                            onSelectXRayAvatar?.invoke(currentLabel)
+                                        }
+                                    }
+                                    .testTag(target.testTag),
+                            )
+                        }
+
+                        is InteractiveOverlayTarget.SpatialPin -> {
+                            val categoryName = spatialPinCategoryLabel(target.category)
+                            val pinCd = stringResource(
+                                R.string.spatial_pin_badge_cd,
+                                target.title,
+                                categoryName,
+                                target.distanceText,
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .offset {
+                                        val label = findProjectedLabelForTarget(labelsState.value, target)
+                                        if (label == null) {
+                                            IntOffset(minLeft.roundToInt(), minTop.roundToInt())
+                                        } else {
+                                            val targetX = (label.screenX - halfTouchPx).coerceIn(minLeft, maxLeft)
+                                            val targetY = (label.screenY - stemHeightPx - touchSizePx * 0.75f)
+                                                .coerceIn(minTop, maxTop)
+                                            IntOffset(targetX.roundToInt(), targetY.roundToInt())
+                                        }
+                                    }
+                                    .size(48.dp)
+                                    .semantics { contentDescription = pinCd }
+                                    .audioClickable(role = Role.Button) {
+                                        onSelectSpatialPin?.invoke(target.pinId)
+                                    }
+                                    .testTag(target.testTag),
+                            )
+                        }
                     }
-                    val targetX = (label.screenX - halfTouchPx).coerceIn(minLeft, maxLeft)
-                    val targetY = (label.screenY - touchSizePx).coerceIn(minTop, maxTop)
-                    Box(
-                        modifier = Modifier
-                            .offset { IntOffset(targetX.roundToInt(), targetY.roundToInt()) }
-                            .size(48.dp)
-                            .semantics { contentDescription = badgeCd }
-                            .audioClickable(role = Role.Button) { onSelectXRayAvatar(label) }
-                            .testTag("world_xray_arc_badge_${label.avatarFullId ?: label.localId}"),
-                    )
-                }
-            }
-
-            if (hasInteractiveSpatialPins) {
-                for (label in labels) {
-                    if (label.kind != ProjectedWorldLabelKind.SPATIAL_PIN) continue
-                    val pinId = label.pinId ?: continue
-                    val categoryName = spatialPinCategoryLabel(label.pinCategory ?: SpatialPinCategory.GENERAL)
-                    val distText = label.secondaryText.orEmpty()
-                    val pinCd = stringResource(
-                        R.string.spatial_pin_badge_cd,
-                        label.text,
-                        categoryName,
-                        distText,
-                    )
-                    val targetX = (label.screenX - halfTouchPx).coerceIn(minLeft, maxLeft)
-                    val targetY = (label.screenY - stemHeightPx - touchSizePx * 0.75f).coerceIn(minTop, maxTop)
-                    Box(
-                        modifier = Modifier
-                            .offset { IntOffset(targetX.roundToInt(), targetY.roundToInt()) }
-                            .size(48.dp)
-                            .semantics { contentDescription = pinCd }
-                            .audioClickable(role = Role.Button) { onSelectSpatialPin(pinId) }
-                            .testTag("world_spatial_pin_badge_$pinId"),
-                    )
                 }
             }
         }
+    }
+}
+
+private sealed interface InteractiveOverlayTarget {
+    val stableKey: String
+    val testTag: String
+
+    data class XRayAvatar(
+        val avatarFullId: UUID?,
+        val localId: Long,
+        val displayName: String,
+        val compactArcScore: String,
+        val isJellyDoll: Boolean,
+    ) : InteractiveOverlayTarget {
+        override val stableKey: String = "xray:${avatarFullId ?: localId}"
+        override val testTag: String = "world_xray_arc_badge_${avatarFullId ?: localId}"
+    }
+
+    data class SpatialPin(
+        val pinId: UUID,
+        val title: String,
+        val category: SpatialPinCategory,
+        val distanceText: String,
+    ) : InteractiveOverlayTarget {
+        override val stableKey: String = "pin:$pinId"
+        override val testTag: String = "world_spatial_pin_badge_$pinId"
+    }
+}
+
+private fun buildInteractiveOverlayTargets(
+    labels: List<ProjectedWorldLabel>,
+    hasInteractiveXRay: Boolean,
+    hasInteractiveSpatialPins: Boolean,
+    allowAvatarNames: Boolean,
+): List<InteractiveOverlayTarget> {
+    if (labels.isEmpty()) return emptyList()
+    val targets = ArrayList<InteractiveOverlayTarget>()
+    if (hasInteractiveXRay) {
+        for (label in labels) {
+            if (label.kind != ProjectedWorldLabelKind.AVATAR_NAMEPLATE) continue
+            val score = label.arcScore ?: continue
+            targets.add(
+                InteractiveOverlayTarget.XRayAvatar(
+                    avatarFullId = label.avatarFullId,
+                    localId = label.localId,
+                    displayName = if (allowAvatarNames) label.text else "",
+                    compactArcScore = formatCompactArcScore(score),
+                    isJellyDoll = label.isJellyDoll,
+                ),
+            )
+        }
+    }
+    if (hasInteractiveSpatialPins) {
+        for (label in labels) {
+            if (label.kind != ProjectedWorldLabelKind.SPATIAL_PIN) continue
+            val pinId = label.pinId ?: continue
+            targets.add(
+                InteractiveOverlayTarget.SpatialPin(
+                    pinId = pinId,
+                    title = label.text,
+                    category = label.pinCategory ?: SpatialPinCategory.GENERAL,
+                    distanceText = label.secondaryText.orEmpty(),
+                ),
+            )
+        }
+    }
+    return targets
+}
+
+private fun findProjectedLabelForTarget(
+    labels: List<ProjectedWorldLabel>,
+    target: InteractiveOverlayTarget,
+): ProjectedWorldLabel? = when (target) {
+    is InteractiveOverlayTarget.XRayAvatar -> labels.firstOrNull { label ->
+        label.kind == ProjectedWorldLabelKind.AVATAR_NAMEPLATE &&
+            label.arcScore != null &&
+            label.avatarFullId == target.avatarFullId &&
+            label.localId == target.localId
+    }
+
+    is InteractiveOverlayTarget.SpatialPin -> labels.firstOrNull { label ->
+        label.kind == ProjectedWorldLabelKind.SPATIAL_PIN &&
+            label.pinId == target.pinId
     }
 }
 

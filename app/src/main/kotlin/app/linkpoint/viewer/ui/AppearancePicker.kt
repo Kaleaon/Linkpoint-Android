@@ -3179,7 +3179,6 @@ internal fun LayoutWireframePreview(
                         color = if (i == 0) accent else surface,
                         topLeft = Offset(4.5f + i * (segW + segGap), h - 6.5f),
                         size = Size(segW, 3.5f),
-                        cornerRadius = CornerRadius(2.5f, 2.5f),
                     )
                 }
             }
