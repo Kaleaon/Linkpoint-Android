@@ -27,12 +27,14 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -40,6 +42,7 @@ import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.viewer.ScreenSubViewRegistry
@@ -1904,5 +1907,159 @@ class FoldableTwoPaneScaffoldComposeRobolectricTest {
         assertEquals(390f, restoredSpacer.top.value, 1f)
         assertEquals(410f, restoredSpacer.bottom.value, 1f)
         assertEquals(0, primaryDisposals)
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun foldableTwoPaneScaffold_bookFormOnlyFallbackRendersHingeAndFallsBackWhenHingeUnusable() {
+        var posture by mutableStateOf(
+            WindowPostureState(
+                kind = DevicePostureKind.BOOK,
+                hingeBoundsPx = HingeBoundsPx(left = 500, top = 0, right = 524, bottom = 768),
+                isSeparating = true,
+            ),
+        )
+        var primaryDisposals = 0
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalWindowPosture provides posture,
+                LocalWindowLayoutClass provides classifyWindowLayout(1024f, 768f, posture),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    FoldableTwoPaneScaffold(
+                        splitMode = SplitCockpitMode.BOOK,
+                        posture = posture,
+                        containerOriginInWindow = Offset.Zero,
+                        containerWidthPx = 1024f,
+                        containerHeightPx = 768f,
+                        fallbackToSinglePaneInBookWithoutHinge = true,
+                        primaryContent = { paneModifier ->
+                            DisposableEffect(Unit) {
+                                onDispose { primaryDisposals++ }
+                            }
+                            Box(paneModifier.testTag("book_form_only_primary"))
+                        },
+                        secondaryContent = { paneModifier ->
+                            Box(paneModifier.testTag("book_form_only_secondary"))
+                        },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val initialSpacer = composeRule.onNodeWithTag("posture_hinge_spacer").getUnclippedBoundsInRoot()
+        val initialPrimary = composeRule.onNodeWithTag("book_form_only_primary").getUnclippedBoundsInRoot()
+        assertEquals(500f, initialSpacer.left.value, 1f)
+        assertEquals(524f, initialSpacer.right.value, 1f)
+        assertTrue(
+            "Expected primary pane right (${initialPrimary.right}) <= hinge left (${initialSpacer.left})",
+            initialPrimary.right <= initialSpacer.left + 1.dp,
+        )
+        val _ = composeRule.onNodeWithTag("book_form_only_secondary").assertExists()
+
+        // Unusable edge hinge (< BOOK_MIN_PANE_WIDTH_DP) falls back to single-pane without disposing primary.
+        composeRule.runOnIdle {
+            posture = WindowPostureState(
+                kind = DevicePostureKind.BOOK,
+                hingeBoundsPx = HingeBoundsPx(left = 40, top = 0, right = 52, bottom = 768),
+                isSeparating = true,
+            )
+        }
+        composeRule.waitForIdle()
+        assertTrue(composeRule.onAllNodesWithTag("posture_hinge_spacer").fetchSemanticsNodes().isEmpty())
+        assertTrue(composeRule.onAllNodesWithTag("book_form_only_secondary").fetchSemanticsNodes().isEmpty())
+        val _ = composeRule.onNodeWithTag("book_form_only_primary").assertExists()
+        assertEquals(0, primaryDisposals)
+
+        // Null hinge bounds also fall back to single-pane without disposing primary.
+        composeRule.runOnIdle {
+            posture = WindowPostureState(
+                kind = DevicePostureKind.BOOK,
+                hingeBoundsPx = null,
+                isSeparating = true,
+            )
+        }
+        composeRule.waitForIdle()
+        assertTrue(composeRule.onAllNodesWithTag("posture_hinge_spacer").fetchSemanticsNodes().isEmpty())
+        assertTrue(composeRule.onAllNodesWithTag("book_form_only_secondary").fetchSemanticsNodes().isEmpty())
+        val _ = composeRule.onNodeWithTag("book_form_only_primary").assertExists()
+        assertEquals(0, primaryDisposals)
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun loginScreen_linkpointWorldBookPostureKeepsFormInLeadingPaneAndFallsBackWithoutHinge() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        app.host.prefs.gridKey = Grid.MY_WORLD.key
+        var posture by mutableStateOf(
+            WindowPostureState(
+                kind = DevicePostureKind.BOOK,
+                hingeBoundsPx = HingeBoundsPx(left = 500, top = 0, right = 524, bottom = 768),
+                isSeparating = true,
+            ),
+        )
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalWindowPosture provides posture) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    LoginScreen(host = app.host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // BOOK posture with usable vertical hinge renders posture_hinge_spacer and keeps form inside leading pane.
+        val spacerBounds = composeRule.onNodeWithTag("posture_hinge_spacer").assertExists().getUnclippedBoundsInRoot()
+        val scrollBounds = composeRule.onNodeWithTag("login_scroll_container").assertExists().getUnclippedBoundsInRoot()
+        val inputBounds = composeRule.onNodeWithTag("world_display_name_input").assertExists().getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected login_scroll_container right (${scrollBounds.right}) <= hinge left (${spacerBounds.left})",
+            scrollBounds.right <= spacerBounds.left + 1.dp,
+        )
+        assertTrue(
+            "Expected world_display_name_input right (${inputBounds.right}) <= hinge left (${spacerBounds.left})",
+            inputBounds.right <= spacerBounds.left + 1.dp,
+        )
+
+        // Enter form text and verify input state survives BOOK -> TABLETOP -> FLAT -> BOOK fallback transitions.
+        val _ = composeRule.onNodeWithTag("world_display_name_input").performClick()
+        composeRule.onNodeWithTag("world_display_name_input").performTextInput("Explorer")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("world_display_name_input")
+            .assertIsFocused()
+            .assertTextContains("Explorer")
+
+        composeRule.runOnIdle {
+            posture = WindowPostureState(
+                kind = DevicePostureKind.TABLETOP,
+                hingeBoundsPx = HingeBoundsPx(left = 0, top = 372, right = 1024, bottom = 396),
+                isSeparating = true,
+            )
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("posture_hinge_spacer").assertExists()
+        val _ = composeRule.onNodeWithTag("world_display_name_input").assertTextContains("Explorer")
+
+        composeRule.runOnIdle {
+            posture = WindowPostureState.FLAT
+        }
+        composeRule.waitForIdle()
+        assertTrue(composeRule.onAllNodesWithTag("posture_hinge_spacer").fetchSemanticsNodes().isEmpty())
+        val _ = composeRule.onNodeWithTag("world_display_name_input").assertTextContains("Explorer")
+
+        // BOOK posture with unusable hinge bounds falls back to single-pane layout without losing form input.
+        composeRule.runOnIdle {
+            posture = WindowPostureState(
+                kind = DevicePostureKind.BOOK,
+                hingeBoundsPx = HingeBoundsPx(left = 40, top = 0, right = 52, bottom = 768),
+                isSeparating = true,
+            )
+        }
+        composeRule.waitForIdle()
+        assertTrue(composeRule.onAllNodesWithTag("posture_hinge_spacer").fetchSemanticsNodes().isEmpty())
+        val _ = composeRule.onNodeWithTag("login_scroll_container").assertExists()
+        val _ = composeRule.onNodeWithTag("world_display_name_input").assertTextContains("Explorer")
     }
 }
