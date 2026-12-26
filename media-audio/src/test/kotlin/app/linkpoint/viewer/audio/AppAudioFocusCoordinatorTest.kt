@@ -3664,4 +3664,68 @@ class AppAudioFocusCoordinatorTest {
         assertFalse(bridge.isNoisyReceiverRegistered)
         coordinator.releaseUiChimeLease(lease2!!)
     }
+
+    @Test
+    fun externalMediaFocusPausedTracksTransientLossAndIncrementsFocusRevision() {
+        val bridge = FakeFocusBridge()
+        val coordinator = AppAudioFocusCoordinator(bridge)
+
+        assertFalse(coordinator.isExternalMediaFocusPaused)
+        assertEquals(0L, coordinator.voiceOrRingtoneFocusRevision.value)
+
+        assertEquals(MediaFocusState.GAINED, coordinator.setMediaPlaybackWanted(true))
+        assertTrue(coordinator.isMediaFocusHeld)
+        assertFalse(coordinator.isExternalMediaFocusPaused)
+
+        // AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK keeps external media focus ducked (not paused)
+        // and does not bump the interruption revision.
+        bridge.dispatchMediaFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK)
+        assertEquals(MediaFocusState.DUCKED, coordinator.mediaFocusState.value)
+        assertFalse(coordinator.isExternalMediaFocusPaused)
+        assertEquals(0L, coordinator.voiceOrRingtoneFocusRevision.value)
+
+        // AUDIOFOCUS_LOSS_TRANSIENT marks external media focus paused and increments revision.
+        bridge.dispatchMediaFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        assertEquals(MediaFocusState.PAUSED, coordinator.mediaFocusState.value)
+        assertTrue(coordinator.isExternalMediaFocusPaused)
+        assertEquals(1L, coordinator.voiceOrRingtoneFocusRevision.value)
+
+        // AUDIOFOCUS_GAIN restores external media focus to GAINED.
+        bridge.dispatchMediaFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        assertEquals(MediaFocusState.GAINED, coordinator.mediaFocusState.value)
+        assertFalse(coordinator.isExternalMediaFocusPaused)
+        assertEquals(1L, coordinator.voiceOrRingtoneFocusRevision.value)
+
+        // Permanent AUDIOFOCUS_LOSS drops mediaFocusHeld and does not leave paused flag stuck.
+        bridge.dispatchMediaFocusChange(AudioManager.AUDIOFOCUS_LOSS)
+        assertFalse(coordinator.isMediaFocusHeld)
+        assertFalse(coordinator.isExternalMediaFocusPaused)
+    }
+
+    @Test
+    fun externalMediaLossStopsLeaseFreeInteractionPlaybackButDuckingDoesNot() {
+        val bridge = FakeFocusBridge()
+        val coordinator = AppAudioFocusCoordinator(bridge)
+        var stops = 0
+        coordinator.registerUiChimeStopCallback { stops++ }
+        assertEquals(MediaFocusState.GAINED, coordinator.setMediaPlaybackWanted(true))
+        assertEquals(0, coordinator.activeUiChimeLeases)
+
+        bridge.dispatchMediaFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK)
+        assertEquals(0, stops)
+        bridge.dispatchMediaFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        assertEquals(1, stops)
+        assertTrue(coordinator.isExternalMediaFocusPaused)
+        assertEquals(1L, coordinator.voiceOrRingtoneFocusRevision.value)
+
+        bridge.dispatchMediaFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        assertEquals(1, stops)
+        assertFalse(coordinator.isExternalMediaFocusPaused)
+        bridge.dispatchMediaFocusChange(AudioManager.AUDIOFOCUS_LOSS)
+        assertEquals(2, stops)
+        assertEquals(2L, coordinator.voiceOrRingtoneFocusRevision.value)
+        assertFalse(coordinator.isMediaFocusHeld)
+        assertEquals(0, coordinator.activeUiChimeLeases)
+        assertEquals(0, bridge.uiChimeAbandonCount)
+    }
 }
