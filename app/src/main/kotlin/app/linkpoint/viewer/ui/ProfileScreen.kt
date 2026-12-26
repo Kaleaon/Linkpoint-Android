@@ -458,7 +458,8 @@ internal fun ProfileScreen(
                     },
                     onSendIm = {
                         val id = activeTargetId ?: return@ProfileActionBar
-                        if (!isConnected) {
+                        // Reconnect handovers still allow a locally queued IM through the chat composer.
+                        if (host.session.state.value != ConnectionState.CONNECTED && !host.canQueueOutboundChat()) {
                             emitFeedback(context.getString(R.string.profile_im_disconnected_feedback))
                             return@ProfileActionBar
                         }
@@ -467,7 +468,7 @@ internal fun ProfileScreen(
                         if (!isOnline) {
                             emitFeedback(
                                 context.getString(
-                                    R.string.profile_im_offline_queued_feedback,
+                                    R.string.profile_im_offline_feedback,
                                     resolvedName,
                                 ),
                             )
