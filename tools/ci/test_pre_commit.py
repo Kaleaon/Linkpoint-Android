@@ -798,6 +798,7 @@ class PreCommitMatcTriggerTest(unittest.TestCase):
             "core/src/main/kotlin/Example.kt",
             "mockgrid/src/main/kotlin/Example.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt",
+            "wear-contract/src/test/kotlin/app/linkpoint/core/wear/WearDataLayerContractTest.kt",
         )
         for rel_path in non_ui_paths:
             with self.subTest(staged_path=rel_path):
