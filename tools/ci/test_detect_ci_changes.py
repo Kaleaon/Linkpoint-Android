@@ -280,7 +280,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "jvm_gradle": True,
                 "jvm_tests": True,
                 "app": True,
-                "wear": True,
+                "wear": False,
                 "filament_matc": False,
                 "app_build": True,
                 "app_instrumentation": False,
@@ -309,7 +309,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                         "jvm_gradle": True,
                         "jvm_tests": True,
                         "app": True,
-                        "wear": True,
+                        "wear": False,
                         "filament_matc": False,
                         "app_build": True,
                         "app_instrumentation": False,
@@ -420,7 +420,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
         self.assertTrue(flags["core"])
         self.assertTrue(flags["mockgrid"])
         self.assertTrue(flags["app"])
-        self.assertTrue(flags["wear"])
+        self.assertFalse(flags["wear"])
         self.assertTrue(flags["opensim"])
         self.assertFalse(flags["app_build"])
         self.assertFalse(flags["app_instrumentation"])
@@ -886,7 +886,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 self.assertTrue(flags["core"], flags)
                 self.assertTrue(flags["mockgrid"], flags)
                 self.assertTrue(flags["app"], flags)
-                self.assertTrue(flags["wear"], flags)
+                self.assertFalse(flags["wear"], flags)
                 self.assertTrue(flags["app_build"], flags)
                 self.assertTrue(flags["app_instrumentation"], flags)
                 self.assertTrue(flags["import_build"], flags)
@@ -948,6 +948,87 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 self.assertTrue(
                     package_dir.is_dir(),
                     f"APP_INSTRUMENTATION_RE lists removed or nonexistent viewer package directory: {package_dir}",
+                )
+
+    def test_build_logic_test_only_runs_core_and_spotless_without_full_ci(self) -> None:
+        flags = detector.classify_changed_files(
+            ["build-logic/src/test/kotlin/app/linkpoint/buildlogic/TestShardPartitionTest.kt"]
+        )
+        self.assertEqual(
+            flags,
+            {
+                "code": True,
+                "ci_helpers": False,
+                "spotless": True,
+                "spotless_full": False,
+                "core": True,
+                "mockgrid": False,
+                "jvm_gradle": True,
+                "jvm_tests": True,
+                "app": False,
+                "wear": False,
+                "filament_matc": False,
+                "app_build": False,
+                "app_instrumentation": False,
+                "import_build": False,
+                "benchmarks": True,
+                "opensim": False,
+            },
+        )
+
+        resource_flags = detector.classify_changed_files(
+            ["build-logic/src/test/resources/fixture.txt"]
+        )
+        self.assertEqual(
+            resource_flags,
+            {
+                "code": True,
+                "ci_helpers": False,
+                "spotless": False,
+                "spotless_full": False,
+                "core": True,
+                "mockgrid": False,
+                "jvm_gradle": True,
+                "jvm_tests": True,
+                "app": False,
+                "wear": False,
+                "filament_matc": False,
+                "app_build": False,
+                "app_instrumentation": False,
+                "import_build": False,
+                "benchmarks": True,
+                "opensim": False,
+            },
+        )
+
+    def test_build_logic_main_and_build_scripts_preserve_full_routing(self) -> None:
+        for path in (
+            "build-logic/src/main/kotlin/app/linkpoint/buildlogic/TestConfigHelpers.kt",
+            "build-logic/build.gradle.kts",
+            "build-logic/settings.gradle.kts",
+        ):
+            with self.subTest(build_logic_path=path):
+                flags = detector.classify_changed_files([path])
+                self.assertEqual(
+                    flags,
+                    {
+                        "code": True,
+                        "ci_helpers": False,
+                        "spotless": True,
+                        "spotless_full": False,
+                        "core": True,
+                        "mockgrid": True,
+                        "jvm_gradle": True,
+                        "jvm_tests": True,
+                        "app": True,
+                        "wear": True,
+                        "filament_matc": False,
+                        "app_build": True,
+                        "app_instrumentation": True,
+                        "import_build": True,
+                        "benchmarks": True,
+                        "opensim": True,
+                    },
                 )
 
     def test_shared_gradle_and_ci_files_trigger_all_modules(self) -> None:
@@ -1143,6 +1224,45 @@ class ClassifyChangedFilesTest(unittest.TestCase):
 
         doc_flags = detector.classify_changed_files(["wear/README.md"])
         self.assertEqual(doc_flags, detector.ALL_FALSE_FLAGS)
+
+    def test_wear_contract_paths_trigger_core_app_wear_and_import_build(self) -> None:
+        for path in (
+            "wear-contract/build.gradle.kts",
+            "wear-contract/src/main/kotlin/app/linkpoint/core/wear/WearDataLayerContract.kt",
+            "wear-contract/src/main/kotlin/app/linkpoint/core/tools/PresenceStatus.kt",
+        ):
+            with self.subTest(wear_contract_path=path):
+                flags = detector.classify_changed_files([path])
+                self.assertEqual(
+                    flags,
+                    {
+                        "code": True,
+                        "ci_helpers": False,
+                        "spotless": True,
+                        "spotless_full": False,
+                        "core": True,
+                        "mockgrid": True,
+                        "jvm_gradle": True,
+                        "jvm_tests": True,
+                        "app": True,
+                        "wear": True,
+                        "filament_matc": False,
+                        "app_build": True,
+                        "app_instrumentation": False,
+                        "import_build": True,
+                        "benchmarks": True,
+                        "opensim": False,
+                    },
+                )
+
+        test_flags = detector.classify_changed_files([
+            "wear-contract/src/test/kotlin/app/linkpoint/core/wear/WearDataLayerContractTest.kt",
+        ])
+        self.assertTrue(test_flags["core"], test_flags)
+        self.assertTrue(test_flags["app"], test_flags)
+        self.assertFalse(test_flags["wear"], test_flags)
+        self.assertFalse(test_flags["app_build"], test_flags)
+        self.assertFalse(test_flags["import_build"], test_flags)
 
     def test_format_job_summary_for_wear_test_and_lint(self) -> None:
         enabled_flags = detector.classify_changed_files(["wear/src/main/AndroidManifest.xml"])
@@ -3502,34 +3622,34 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
             self.assertIn(task, debug_lint_run)
 
         self.assertIn("app-lint-release", jobs, "Expected dedicated Stage 2 'app-lint-release' job in reusable-verify.yml")
-        self.assertEqual(jobs["app-lint-release"].get("needs"), ["detect-changes", "repo-guardrails", "app-checks"])
+        self.assertEqual(jobs["app-lint-release"].get("needs"), ["detect-changes", "repo-guardrails", "app-build"])
         self.assertEqual(
             jobs["app-lint-release"].get("if"),
-            "${{ !cancelled() && needs.detect-changes.result == 'success' && needs.repo-guardrails.result == 'success' && (needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true' }}",
+            "${{ !cancelled() && needs.detect-changes.result == 'success' && needs.repo-guardrails.result == 'success' && (needs.app-build.result == 'success' || needs.app-build.result == 'skipped') && github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true' }}",
         )
         release_lint_uses = [str(step.get("uses") or "") for step in jobs["app-lint-release"].get("steps", [])]
         self.assertIn("./.github/actions/setup-android-sdk", release_lint_uses)
         self.assertNotIn("./.github/actions/setup-filament-matc", release_lint_uses)
-        self.assertEqual(jobs["app-build"].get("needs"), ["detect-changes", "repo-guardrails", "app-checks"])
+        self.assertEqual(jobs["app-build"].get("needs"), ["detect-changes", "repo-guardrails", "app-compile-debug"])
         self.assertEqual(
             jobs["app-build"].get("if"),
-            "${{ !cancelled() && needs.detect-changes.result == 'success' && needs.repo-guardrails.result == 'success' && (needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && inputs.assemble_apks && needs.detect-changes.outputs.app_build == 'true' }}",
+            "${{ !cancelled() && needs.detect-changes.result == 'success' && needs.repo-guardrails.result == 'success' && (needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && inputs.assemble_apks && needs.detect-changes.outputs.app_build == 'true' }}",
         )
-        self.assertEqual(jobs["app-instrumentation"].get("needs"), ["detect-changes", "repo-guardrails", "app-checks"])
+        self.assertEqual(jobs["app-instrumentation"].get("needs"), ["detect-changes", "repo-guardrails", "app-compile-debug"])
         self.assertEqual(
             jobs["app-instrumentation"].get("if"),
-            "${{ !cancelled() && needs.detect-changes.result == 'success' && needs.repo-guardrails.result == 'success' && (needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && (needs.detect-changes.outputs.app_instrumentation == 'true' || (github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true')) }}",
+            "${{ !cancelled() && needs.detect-changes.result == 'success' && needs.repo-guardrails.result == 'success' && (needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && (needs.detect-changes.outputs.app_instrumentation == 'true' || (github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true')) }}",
         )
         self.assertIn("app-macrobenchmark", jobs, "Expected dedicated Stage 2 'app-macrobenchmark' job in reusable-verify.yml")
-        self.assertEqual(jobs["app-macrobenchmark"].get("needs"), ["detect-changes", "repo-guardrails", "app-checks"])
+        self.assertEqual(jobs["app-macrobenchmark"].get("needs"), ["detect-changes", "repo-guardrails", "app-compile-debug", "app-build"])
         self.assertEqual(
             jobs["app-macrobenchmark"].get("if"),
-            "${{ !cancelled() && needs.detect-changes.result == 'success' && needs.repo-guardrails.result == 'success' && (needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && (needs.detect-changes.outputs.app_instrumentation == 'true' || (github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true')) }}",
+            "${{ !cancelled() && needs.detect-changes.result == 'success' && needs.repo-guardrails.result == 'success' && (needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && (needs.app-build.result == 'success' || needs.app-build.result == 'skipped') && (needs.detect-changes.outputs.app_instrumentation == 'true' || (github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true')) }}",
         )
-        self.assertEqual(jobs["benchmarks"].get("needs"), ["detect-changes", "repo-guardrails", "core-and-mockgrid", "app-checks"])
+        self.assertEqual(jobs["benchmarks"].get("needs"), ["detect-changes", "repo-guardrails", "core-and-mockgrid", "app-compile-debug"])
         self.assertEqual(
             jobs["benchmarks"].get("if"),
-            "${{ !cancelled() && needs.detect-changes.result == 'success' && needs.repo-guardrails.result == 'success' && (needs.core-and-mockgrid.result == 'success' || needs.core-and-mockgrid.result == 'skipped') && (needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && needs.detect-changes.outputs.benchmarks == 'true' }}",
+            "${{ !cancelled() && needs.detect-changes.result == 'success' && needs.repo-guardrails.result == 'success' && (needs.core-and-mockgrid.result == 'success' || needs.core-and-mockgrid.result == 'skipped') && (needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && needs.detect-changes.outputs.benchmarks == 'true' }}",
         )
         self.assertIsNotNone(release_lint_step, "Expected 'Run Android Release Lint' step in app-lint-release")
         assert release_lint_step is not None
@@ -3725,10 +3845,10 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         import_build_job = jobs.get("import-build-compile")
         self.assertIsInstance(import_build_job, dict)
         assert isinstance(import_build_job, dict)
-        self.assertEqual(import_build_job.get("needs"), ["detect-changes", "repo-guardrails", "app-checks"])
+        self.assertEqual(import_build_job.get("needs"), ["detect-changes", "repo-guardrails", "app-compile-debug"])
         self.assertEqual(
             import_build_job.get("if"),
-            "${{ !cancelled() && needs.detect-changes.result == 'success' && needs.repo-guardrails.result == 'success' && (needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && needs.detect-changes.outputs.import_build == 'true' }}",
+            "${{ !cancelled() && needs.detect-changes.result == 'success' && needs.repo-guardrails.result == 'success' && (needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && needs.detect-changes.outputs.import_build == 'true' }}",
         )
         import_steps = import_build_job.get("steps", [])
         import_runs = "\n".join(str(step.get("run") or "") for step in import_steps)
