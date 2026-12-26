@@ -914,6 +914,31 @@ class WindowPostureTest {
                 splitSelection = collapsedHostSelection,
             ),
         )
+
+        // Separating TABLETOP posture also blocks non-hinge-aware internal two-pane splits,
+        // regardless of isSplitSecondaryPaneVisible or container width.
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 500, right = 1000, bottom = 520),
+            isSeparating = true,
+        )
+        val tabletopLayout = classifyWindowLayout(widthDp = 1000f, heightDp = 1020f, posture = tabletopPosture)
+        assertFalse(tabletopLayout.canUseInternalTwoPaneSplit(600.dp, collapsedHostSelection))
+        assertFalse(tabletopLayout.canUseInternalTwoPaneSplit(840.dp, collapsedHostSelection))
+        assertFalse(tabletopLayout.canUseInternalTwoPaneSplit(1000.dp, collapsedHostSelection))
+        assertFalse(tabletopLayout.canUseInternalTwoPaneSplit(600.dp, null))
+        assertFalse(tabletopLayout.canUseInternalTwoPaneSplit(1000.dp, null))
+        assertFalse(tabletopLayout.canUseInternalTwoPaneSplit(840.dp, activeHostSelection))
+        assertFalse(tabletopLayout.canUseInternalTwoPaneSplit(840.dp, persistentSidePaneOnlySelection))
+        assertEquals(
+            SplitCockpitMode.TABLETOP,
+            resolveOfflineBuildStudioSplitMode(
+                maxWidthDp = 1000f,
+                posture = tabletopPosture,
+                windowLayoutClass = tabletopLayout,
+                splitSelection = collapsedHostSelection,
+            ),
+        )
     }
 
     @Test
@@ -1995,6 +2020,31 @@ class WindowPostureTest {
         assertEquals(92.dp, wideHorizontal.secondaryOverlayInsets.calculateBottomPadding())
         assertEquals(0.dp, wideHorizontal.primaryOverlayInsets.calculateEndPadding(LayoutDirection.Ltr))
         assertEquals(0.dp, wideHorizontal.secondaryOverlayInsets.calculateStartPadding(LayoutDirection.Ltr))
+
+        // TABLETOP collapsed without trailing bar still clears primary bottom inset above hinge.
+        val tabletopCollapsedNoBar = resolveFoldableSplitOverlayInsets(
+            overlayInsets = overlay,
+            layoutDirection = LayoutDirection.Ltr,
+            splitMode = SplitCockpitMode.TABLETOP,
+            showSecondary = false,
+            hasTrailingTabletopBar = false,
+        )
+        assertEquals(0.dp, tabletopCollapsedNoBar.primaryOverlayInsets.calculateBottomPadding())
+        assertEquals(24.dp, tabletopCollapsedNoBar.primaryOverlayInsets.calculateTopPadding())
+        assertEquals(0.dp, tabletopCollapsedNoBar.trailingTabletopBarBottomPadding)
+
+        // BOOK collapsed preserves leading-pane seam (end = 0.dp) so content stays pinned to the hinge.
+        val bookCollapsed = resolveFoldableSplitOverlayInsets(
+            overlayInsets = overlay,
+            layoutDirection = LayoutDirection.Ltr,
+            splitMode = SplitCockpitMode.BOOK,
+            showSecondary = false,
+            leadingPaneBottomDockOnly = true,
+        )
+        assertEquals(16.dp, bookCollapsed.primaryOverlayInsets.calculateStartPadding(LayoutDirection.Ltr))
+        assertEquals(0.dp, bookCollapsed.primaryOverlayInsets.calculateEndPadding(LayoutDirection.Ltr))
+        assertEquals(92.dp, bookCollapsed.primaryOverlayInsets.calculateBottomPadding())
+        assertEquals(0.dp, bookCollapsed.secondaryOverlayInsets.calculateBottomPadding())
 
         // Single-pane (showSecondary = false without trailing bar): primary keeps all overlay insets.
         val singlePane = resolveFoldableSplitOverlayInsets(
