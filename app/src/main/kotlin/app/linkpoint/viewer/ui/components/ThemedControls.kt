@@ -162,7 +162,6 @@ import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.RetroControlBevelTokens
 import app.linkpoint.viewer.theme.SegStyle
 import app.linkpoint.viewer.theme.ShadowPolicy
-import app.linkpoint.viewer.theme.SurfaceCornerFrame
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
@@ -4721,7 +4720,7 @@ internal fun resolveThemedDropdownContainerStyle(look: ResolvedLook): ThemedDrop
     } else {
         0.dp
     }
-    val border = if (look.navChrome == NavChrome.STARGATE_COMMAND) {
+    val border = if (LookResolver.toolPanelChromeFor(look.navChrome).frameOwnsOuterBorder) {
         null
     } else {
         look.panelBorder
@@ -4836,45 +4835,18 @@ internal fun Modifier.themedDropdownSurfaceTreatment(
         cornerRadii = asymmetricCornerRadii,
         doubleBevel = look.retroControlBevel.doubleBevel,
     )
-    val surfaceCornerFrame = LookResolver.toolPanelChromeFor(layout).surfaceCornerFrame
-    val decorated = when {
-        style.showCrtBrackets -> treatmentModifier.pipBoyCornerBrackets(
-            color = resolvePipBoyTacticalAccentColor(
-                accentColor = cs.primary,
-                surfaceBackground = containerColor,
-            ),
-        )
-
-        surfaceCornerFrame == SurfaceCornerFrame.STARGATE_TACTICAL_FRAME -> {
-            val tactical = stargateTacticalColors(
-                colorScheme = cs,
-                accentColor = cs.primary,
-                surfaceBackground = containerColor,
-            )
-            treatmentModifier.stargateTacticalFrame(
-                borderColor = tactical.border,
-                chevronColor = tactical.chevronActive,
-                chamferSize = 8.dp,
-                cornerRadii = resolveStargateChromeCornerRadii(
-                    cornerRadii = asymmetricCornerRadii,
-                    cornerRadius = effectiveCornerRadius,
-                    bottomCornerRadius = effectiveBottomCornerRadius,
-                ),
-            )
-        }
-
-        surfaceCornerFrame == SurfaceCornerFrame.CYBERPUNK_CORNER_TICKS -> {
-            treatmentModifier.cyberpunkTacticalFrameForSurface(
-                accentColor = cs.primary,
-                containerColor = containerColor,
-                colorScheme = cs,
-                cutSize = effectiveCornerRadius,
-                cornerRadii = asymmetricCornerRadii,
-            )
-        }
-
-        else -> treatmentModifier
-    }
+    val decorated = treatmentModifier.rememberChromeSurfaceFrame(
+        pack = layout,
+        colorScheme = cs,
+        containerColor = containerColor,
+        accentColor = cs.primary,
+        chamferSize = 8.dp,
+        cornerRadius = effectiveCornerRadius,
+        bottomCornerRadius = effectiveBottomCornerRadius,
+        cornerRadii = asymmetricCornerRadii,
+        includePipBoyBrackets = style.showCrtBrackets,
+        includeCyberpunkCornerTicks = true,
+    )
     return this.then(decorated)
 }
 
