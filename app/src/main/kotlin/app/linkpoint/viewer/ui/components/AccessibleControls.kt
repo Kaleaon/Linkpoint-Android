@@ -13,8 +13,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.InteractionSource
@@ -23,7 +21,6 @@ import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -98,7 +95,6 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.platform.InspectorInfo
@@ -288,11 +284,12 @@ object AccessibleControlsDefaults {
     const val CHAT_ANNOUNCE_THROTTLE_MS: Long = 1_500L
 
     /**
-     * Compact default focus ring shape for [Modifier.linkpointFocusableHeader] so single-line
-     * modal and panel titles never inherit pill-clamped container radii (such as LCARS
-     * `tileShape` / `cornerSmall`).
+     * Optional compact 4.dp rounded focus ring shape for callers of
+     * [Modifier.linkpointFocusableHeader] that explicitly opt out of inheriting
+     * [app.linkpoint.viewer.theme.LocalFocusRingShape] / `look.tileShape`.
      */
-    val FOCUSABLE_HEADER_FOCUS_SHAPE: Shape = RoundedCornerShape(4.dp)
+    val FOCUSABLE_HEADER_FOCUS_RADIUS: Dp = 4.dp
+    val FOCUSABLE_HEADER_FOCUS_SHAPE: Shape = RoundedCornerShape(FOCUSABLE_HEADER_FOCUS_RADIUS)
 
     /**
      * Default horizontal inset padding inside [Modifier.linkpointFocusableHeader] so the inset
@@ -2024,8 +2021,8 @@ fun Modifier.linkpointDpadCapture(
  * [NonModalPanelFocusEffect] and Tab navigation always display a visible focus ring without
  * clipping title glyphs in LTR or RTL (WCAG 2.2 SC 2.4.3, SC 2.4.7).
  *
- * When [shape] is `null`, defaults to [AccessibleControlsDefaults.FOCUSABLE_HEADER_FOCUS_SHAPE]
- * instead of inheriting pill-clamped container shapes such as LCARS `tileShape`.
+ * When [shape] is `null`, delegates to [app.linkpoint.viewer.theme.LocalFocusRingShape] /
+ * `look.tileShape` (Brutalist `RectangleShape`; LCARS inherits `tileShape` unless overridden).
  */
 @Composable
 fun Modifier.linkpointFocusableHeader(
@@ -2036,7 +2033,7 @@ fun Modifier.linkpointFocusableHeader(
 ): Modifier = this
     .focusRequester(focusRequester)
     .linkpointFocusable(
-        shape = shape ?: AccessibleControlsDefaults.FOCUSABLE_HEADER_FOCUS_SHAPE,
+        shape = shape,
         enabled = enabled,
     )
     .padding(contentPadding)
@@ -2298,7 +2295,9 @@ private class SoftKeyTextInputFocusNode(
     }
 
     override fun onFocusEvent(focusState: FocusState) {
-        val nextFocused = focusState.isFocused
+        // hasFocus (not isFocused): this modifier may sit on a container whose
+        // descendant text field holds the actual focus target.
+        val nextFocused = focusState.hasFocus
         if (nextFocused == focused) return
         focused = nextFocused
         if (nextFocused) {
@@ -2352,8 +2351,10 @@ private class WorldTextInputFocusNode(
     }
 
     override fun onFocusEvent(focusState: FocusState) {
-        lastFocused = focusState.isFocused
-        handle.onFocusChanged(focusState.isFocused)
+        // hasFocus (not isFocused): this modifier may sit on a container whose
+        // descendant text field holds the actual focus target.
+        lastFocused = focusState.hasFocus
+        handle.onFocusChanged(focusState.hasFocus)
     }
 
     override fun onDetach() {
@@ -3406,13 +3407,26 @@ fun ThemedLabeledSlider(
 
     var editing by remember { mutableStateOf(false) }
     var draftText by remember { mutableStateOf("") }
-    var hadFocus by remember(editing) { mutableStateOf(false) }
+    var hadFocus by remember { mutableStateOf(false) }
     val focusRequester = remember { FocusRequester() }
+    val valueChipFocusRequester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
 
     LaunchedEffect(editing) {
         if (editing) {
             focusRequester.requestFocus()
+        } else if (hadFocus) {
+            // Removing the focused field from composition can transfer focus to
+            // another text field (e.g. the studio search field), which would keep
+            // worldInput.textInputFocused stuck true after IME Done; clearFocus
+            // alone did not reliably prevent that transfer. Return focus to the
+            // (non-text) value chip instead, which deterministically blurs any
+            // text field that grabbed focus and releases its focus lease.
+            hadFocus = false
+            val chipFocused = runCatching { valueChipFocusRequester.requestFocus() }.isSuccess
+            if (!chipFocused) {
+                focusManager.clearFocus(force = true)
+            }
         }
     }
 
@@ -3420,10 +3434,10 @@ fun ThemedLabeledSlider(
         if (!editing) return
         val config = numericInputConfig ?: return
         val parsed = AccessibleControlsDefaults.parseSliderNumericInput(draftText, config.mode)
-        // Clear focus explicitly: removing the field from composition does not
-        // reliably blur it, which left worldInput.textInputFocused stuck true.
-        focusManager.clearFocus(force = true)
+        // Close the editor before clearing focus so the resulting blur cannot
+        // re-enter commitNumericDraft through onFocusChanged.
         editing = false
+        focusManager.clearFocus(force = true)
         if (parsed != null) {
             config.onNumericCommit(parsed)
         }
@@ -3568,6 +3582,7 @@ fun ThemedLabeledSlider(
                         editing = true
                     },
                     onResetToDefault = ::resetToDefault,
+                    modifier = Modifier.focusRequester(valueChipFocusRequester),
                 )
             }
         }
@@ -3806,6 +3821,7 @@ private fun SliderNumericValueChip(
     valueChipTestTag: String?,
     onEdit: () -> Unit,
     onResetToDefault: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
     val performUiAudio = rememberUiAudioPerformer()
@@ -3834,7 +3850,7 @@ private fun SliderNumericValueChip(
         ) {
             Box(
                 contentAlignment = Alignment.Center,
-                modifier = Modifier
+                modifier = modifier
                     .defaultMinSize(
                         minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
                         minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
@@ -3892,7 +3908,7 @@ private fun SliderNumericValueChip(
             shape = MaterialTheme.shapes.medium,
             color = cs.surfaceContainerHigh,
             border = chipBorder,
-            modifier = Modifier
+            modifier = modifier
                 .defaultMinSize(
                     minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
                     minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
@@ -4365,179 +4381,5 @@ fun ThemedStatusCard(
         borderColor = if (borderStroke == null) colors.borderColor else null,
     ) {
         content(colors)
-    }
-}
-
-/**
- * Shared accessible press-and-hold action button supporting:
- * 1. Touch press-and-hold (`pointerInput` down -> up/cancel with guaranteed release).
- * 2. Keyboard and D-pad press-and-hold (`focusable`, `onKeyEvent` on Enter/NumPadEnter/Space/D-pad Center,
- *    and automatic release on focus loss or composition disposal).
- * 3. Assistive activation (`semantics(mergeDescendants = true)` with `Role.Button`, `contentDescription`,
- *    `stateDescription`, and `onClick` fallback for TalkBack and single-switch users).
- * 4. Contrast-verified visible keyboard focus indicator using [LocalLinkpointLook] and [LocalLinkpointLayout].
- */
-@Composable
-fun ThemedHoldActionButton(
-    active: Boolean,
-    onHoldStart: () -> Unit,
-    onHoldEnd: () -> Unit,
-    onAccessibleActivate: () -> Unit,
-    contentDescription: String,
-    stateDescription: String,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    shape: Shape = LocalLinkpointLook.current.chipShape,
-    containerColor: Color = if (active) {
-        LocalLinkpointLook.current.primaryButtonContainer
-    } else {
-        LocalLinkpointLook.current.tonalButtonContainer
-    },
-    contentColor: Color = if (active) {
-        LocalLinkpointLook.current.primaryButtonContent
-    } else {
-        LocalLinkpointLook.current.tonalButtonContent
-    },
-    border: BorderStroke? = null,
-    tonalElevation: Dp = 0.dp,
-    shadowElevation: Dp = 0.dp,
-    pointerInputKey: Any? = Unit,
-    clickLabel: String = contentDescription,
-    playInteractionSound: Boolean = true,
-    content: @Composable BoxScope.() -> Unit,
-) {
-    val look = LocalLinkpointLook.current
-    val performUiAudio = rememberUiAudioPerformer()
-    val interactionSource = remember { MutableInteractionSource() }
-    var keyboardHeld by remember { mutableStateOf(false) }
-    var pointerHeld by remember { mutableStateOf(false) }
-
-    val currentActive by rememberUpdatedState(active)
-    val currentEnabled by rememberUpdatedState(enabled)
-    val currentPlayInteractionSound by rememberUpdatedState(playInteractionSound)
-    val currentPerformUiAudio by rememberUpdatedState(performUiAudio)
-    val currentOnHoldStart by rememberUpdatedState(onHoldStart)
-    val currentOnHoldEnd by rememberUpdatedState(onHoldEnd)
-    val currentOnAccessibleActivate by rememberUpdatedState(onAccessibleActivate)
-
-    DisposableEffect(Unit) {
-        onDispose {
-            if (keyboardHeld || pointerHeld || currentActive) {
-                keyboardHeld = false
-                pointerHeld = false
-                currentOnHoldEnd()
-            }
-        }
-    }
-
-    val resolvedTonalElevation = resolveThemedSurfaceTonalElevation(
-        look = look,
-        styleElevation = 0.dp,
-        tonalElevation = tonalElevation,
-        useShaderBackdrop = false,
-    )
-    val resolvedShadowElevation = resolveThemedSurfaceShadowElevation(
-        look = look,
-        styleElevation = 0.dp,
-        shadowElevation = shadowElevation,
-        useShaderBackdrop = false,
-    )
-
-    CompositionLocalProvider(LocalFocusRingShape provides shape) {
-        ThemedSurface(
-            role = ThemedSurfaceRole.TILE,
-            shape = shape,
-            containerColor = containerColor,
-            contentColor = contentColor,
-            border = border,
-            useDefaultBorder = false,
-            tonalElevation = resolvedTonalElevation,
-            shadowElevation = resolvedShadowElevation,
-            modifier = modifier
-                .defaultMinSize(
-                    minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
-                    minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
-                )
-                .indication(interactionSource = interactionSource, indication = LocalIndication.current)
-                .onFocusChanged { focusState ->
-                    HoldActionAccessibility.handleFocusChanged(
-                        isFocused = focusState.isFocused,
-                        keyboardHeld = keyboardHeld,
-                        onRelease = {
-                            keyboardHeld = false
-                            currentOnHoldEnd()
-                        },
-                    )
-                }
-                .focusable(enabled = enabled, interactionSource = interactionSource)
-                .onKeyEvent { event ->
-                    if (!currentEnabled) {
-                        false
-                    } else {
-                        HoldActionAccessibility.handleHoldKeyEvent(
-                            key = event.key,
-                            type = event.type,
-                            active = keyboardHeld,
-                            onHoldStart = {
-                                keyboardHeld = true
-                                if (currentPlayInteractionSound) {
-                                    currentPerformUiAudio(UiInteractionSound.BUTTON_TAP)
-                                }
-                                currentOnHoldStart()
-                            },
-                            onHoldEnd = {
-                                keyboardHeld = false
-                                currentOnHoldEnd()
-                            },
-                        )
-                    }
-                }
-                .semantics(
-                    mergeDescendants = true,
-                    properties = HoldActionAccessibility.buildHoldActionSemantics(
-                        contentDescription = contentDescription,
-                        stateDescription = stateDescription,
-                        onAccessibleActivate = {
-                            if (currentEnabled) {
-                                if (currentPlayInteractionSound) {
-                                    currentPerformUiAudio(UiInteractionSound.BUTTON_TAP)
-                                }
-                                currentOnAccessibleActivate()
-                            }
-                        },
-                        clickLabel = clickLabel,
-                    ),
-                )
-                .pointerInput(pointerInputKey) {
-                    awaitEachGesture {
-                        val down = awaitFirstDown(requireUnconsumed = false)
-                        down.consume()
-                        if (!currentEnabled) return@awaitEachGesture
-                        pointerHeld = true
-                        if (currentPlayInteractionSound) {
-                            currentPerformUiAudio(UiInteractionSound.BUTTON_TAP)
-                        }
-                        currentOnHoldStart()
-                        try {
-                            while (true) {
-                                val event = awaitPointerEvent()
-                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                                change.consume()
-                                if (!change.pressed) {
-                                    break
-                                }
-                            }
-                        } finally {
-                            pointerHeld = false
-                            currentOnHoldEnd()
-                        }
-                    }
-                },
-        ) {
-            Box(
-                contentAlignment = Alignment.Center,
-                content = content,
-            )
-        }
     }
 }

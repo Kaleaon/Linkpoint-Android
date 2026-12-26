@@ -561,11 +561,12 @@ class ChatLogStoreConcurrencyAndAccountingTest {
                 )
             }
 
-            // Wait for the coalesced background worker to finish reclaiming inactive segments.
-            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
-            while (System.nanoTime() < deadline && store.totalBytesOnDisk(inactiveAccount) >= inactiveInitialBytes) {
-                Thread.sleep(10L)
-            }
+            // Wait for the coalesced background worker to finish reclaiming segments and go idle
+            // before comparing on-disk bytes against in-memory accounting.
+            assertTrue(
+                "Background global cap enforcement should finish promptly",
+                store.awaitGlobalPruneIdleForTesting(timeoutMs = 5_000L),
+            )
 
             assertTrue(
                 "Background global cap enforcement should prune older inactive segments",
