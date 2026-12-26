@@ -4,15 +4,27 @@ import android.app.NotificationManager
 import android.content.SharedPreferences
 import android.media.AudioManager
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
+import java.nio.file.Files
 import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.abs
 
 class UiSoundPolicyTest {
@@ -365,6 +377,314 @@ class UiSoundPolicyTest {
                 cooldownBucket = UiSoundCooldownBucket.MCP_APPROVAL,
             ),
         )
+    }
+
+    @Test
+    fun transientMediaFocusLossSuppressesUiAudioPolicyAndPreservesDucking() {
+        val focusBridge = ControllableFocusBridge()
+        val focusCoordinator = AppAudioFocusCoordinator(focusBridge)
+        val policyBridge = ControllablePolicyBridge()
+        val uiPolicyCoordinator = UiAudioPolicyCoordinator(
+            policyGate = SystemAudioPolicyGate(policyBridge),
+            audioFocusCoordinator = focusCoordinator,
+            isAppInForeground = { true },
+            isVoiceActive = { false },
+        )
+
+        assertEquals(MediaFocusState.GAINED, focusCoordinator.setMediaPlaybackWanted(true))
+        assertTrue(uiPolicyCoordinator.canPlay(UiSoundEffect.IM_RECEIVED, 0.7f))
+        assertTrue(uiPolicyCoordinator.canPlayInteraction(0.7f))
+
+        // AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK preserves UI audio playback.
+        focusBridge.dispatchMediaFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK)
+        assertTrue(uiPolicyCoordinator.canPlay(UiSoundEffect.IM_RECEIVED, 0.7f))
+        assertTrue(uiPolicyCoordinator.canPlayInteraction(0.7f))
+
+        // AUDIOFOCUS_LOSS_TRANSIENT blocks both viewer alerts and UI interaction cues.
+        focusBridge.dispatchMediaFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        assertFalse(uiPolicyCoordinator.canPlay(UiSoundEffect.IM_RECEIVED, 0.7f))
+        assertFalse(uiPolicyCoordinator.canPlayInteraction(0.7f))
+        assertFalse(uiPolicyCoordinator.canPlayInteraction(0.7f, userInitiated = true))
+        policyBridge.setWarm(false)
+        assertFalse(uiPolicyCoordinator.canDeferWhilePolicyCold(0.7f))
+        policyBridge.setWarm(true)
+
+        // AUDIOFOCUS_GAIN restores UI audio playback.
+        focusBridge.dispatchMediaFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        assertTrue(uiPolicyCoordinator.canPlay(UiSoundEffect.IM_RECEIVED, 0.7f))
+        assertTrue(uiPolicyCoordinator.canPlayInteraction(0.7f))
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun transientMediaFocusLossSuppressesImmediateAndQueuedInteractionCues() = withTempDir { dir ->
+        runTest {
+            val focusBridge = ControllableFocusBridge()
+            val focusCoordinator = AppAudioFocusCoordinator(focusBridge)
+            val policyBridge = ControllablePolicyBridge()
+            val uiPolicyCoordinator = UiAudioPolicyCoordinator(
+                policyGate = SystemAudioPolicyGate(policyBridge),
+                audioFocusCoordinator = focusCoordinator,
+                isAppInForeground = { true },
+                isVoiceActive = { false },
+            )
+            val pool = RecordingUiSoundPoolHandle()
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            var nowMs = 10_000L
+            val sounds = LocalUiSounds(
+                scope = this,
+                settings = MutableStateFlow(
+                    AudioSettings(
+                        uiSoundsOn = true,
+                        uiSoundsVolume = 0.7f,
+                        uiInteractionSoundsOn = true,
+                    ),
+                ),
+                cacheDir = dir,
+                policyCoordinator = uiPolicyCoordinator,
+                poolFactory = { pool },
+                clockMs = { nowMs },
+                ioDispatcher = dispatcher,
+            )
+
+            assertEquals(MediaFocusState.GAINED, focusCoordinator.setMediaPlaybackWanted(true))
+
+            // Warm and load the interaction sample while focus is gained.
+            sounds.playInteraction(UiInteractionSound.BUTTON_TAP, NavChrome.BOTTOM_DOCK)
+            advanceUntilIdle()
+            assertEquals(1, pool.playedStreamIds.size)
+            assertEquals(0, focusCoordinator.activeUiChimeLeases)
+            val playingStream = pool.playedStreamIds.single()
+
+            // Direct playInteraction() during AUDIOFOCUS_LOSS_TRANSIENT is suppressed immediately.
+            nowMs += 1_000L
+            focusBridge.dispatchMediaFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+            sounds.playInteraction(UiInteractionSound.BUTTON_TAP, NavChrome.BOTTOM_DOCK)
+            advanceUntilIdle()
+            assertEquals(1, pool.playedStreamIds.size)
+            assertTrue("An already playing lease-free cue must stop on pause", playingStream in pool.stoppedStreamIds)
+
+            // Queue-time race: cue is dispatched while focus is gained, but AUDIOFOCUS_LOSS_TRANSIENT
+            // arrives before audioWorkQueue executes SoundPool.play().
+            focusBridge.dispatchMediaFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+            nowMs += 1_000L
+            sounds.playInteraction(UiInteractionSound.BUTTON_TAP, NavChrome.BOTTOM_DOCK)
+            focusBridge.dispatchMediaFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+            // Recovery before the queued cue reaches SoundPool must not replay that old tap.
+            focusBridge.dispatchMediaFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+            advanceUntilIdle()
+            assertEquals(1, pool.playedStreamIds.size)
+
+            // After AUDIOFOCUS_GAIN, subsequent interaction cues play normally.
+            nowMs += 1_000L
+            sounds.playInteraction(UiInteractionSound.BUTTON_TAP, NavChrome.BOTTOM_DOCK)
+            advanceUntilIdle()
+            assertEquals(2, pool.playedStreamIds.size)
+
+            sounds.release()
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun transientMediaFocusLossCancelsDeferredColdStartReplay() = withTempDir { dir ->
+        runTest {
+            val focusBridge = ControllableFocusBridge()
+            val focusCoordinator = AppAudioFocusCoordinator(focusBridge)
+            val policyBridge = ControllablePolicyBridge(initialWarm = false)
+            val uiPolicyCoordinator = UiAudioPolicyCoordinator(
+                policyGate = SystemAudioPolicyGate(policyBridge),
+                audioFocusCoordinator = focusCoordinator,
+                isAppInForeground = { true },
+                isVoiceActive = { false },
+            )
+            val pool = RecordingUiSoundPoolHandle()
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val sounds = LocalUiSounds(
+                scope = this,
+                settings = MutableStateFlow(AudioSettings(uiSoundsOn = true, uiSoundsVolume = 0.7f)),
+                cacheDir = dir,
+                policyCoordinator = uiPolicyCoordinator,
+                poolFactory = { pool },
+                clockMs = { testScheduler.currentTime },
+                ioDispatcher = dispatcher,
+            )
+
+            assertEquals(MediaFocusState.GAINED, focusCoordinator.setMediaPlaybackWanted(true))
+
+            // Policy cache is cold -> cue is deferred awaiting cache warmup.
+            assertTrue(sounds.play(UiSoundEffect.IM_RECEIVED))
+            runCurrent()
+
+            // AUDIOFOCUS_LOSS_TRANSIENT arrives before warmup -> bumps focus revision and cancels replay.
+            focusBridge.dispatchMediaFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+            runCurrent()
+
+            // While paused and cold, new cues cannot defer either.
+            assertFalse(sounds.play(UiSoundEffect.ALERT))
+
+            // Warming policy cache and restoring focus must not replay the canceled cue.
+            policyBridge.setWarm(true)
+            focusBridge.dispatchMediaFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+            advanceUntilIdle()
+            assertEquals(0, pool.playedStreamIds.size)
+
+            sounds.release()
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun transientMediaFocusLossPreservesUiSoundPolicyCooldownForFollowUpAlert() = withTempDir { dir ->
+        runTest {
+            val focusBridge = ControllableFocusBridge()
+            val focusCoordinator = AppAudioFocusCoordinator(focusBridge)
+            val policyBridge = ControllablePolicyBridge()
+            val uiPolicyCoordinator = UiAudioPolicyCoordinator(
+                policyGate = SystemAudioPolicyGate(policyBridge),
+                audioFocusCoordinator = focusCoordinator,
+                isAppInForeground = { true },
+                isVoiceActive = { false },
+            )
+            val pool = RecordingUiSoundPoolHandle()
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            var nowMs = 10_000L
+            val settings = AudioSettings(uiSoundsOn = true, uiSoundsVolume = 0.7f)
+            val policy = UiSoundPolicy(clockMs = { nowMs })
+            val sounds = LocalUiSounds(
+                scope = this,
+                settings = MutableStateFlow(settings),
+                cacheDir = dir,
+                policyCoordinator = uiPolicyCoordinator,
+                poolFactory = { pool },
+                clockMs = { nowMs },
+                ioDispatcher = dispatcher,
+            )
+
+            assertEquals(MediaFocusState.GAINED, focusCoordinator.setMediaPlaybackWanted(true))
+            focusBridge.dispatchMediaFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+
+            // Mirrors ViewerHost.dispatchUiSound(): play() returns false synchronously so
+            // recordPlayed() is not invoked during AUDIOFOCUS_LOSS_TRANSIENT.
+            val bucket = UiSoundCooldownBucket.defaultFor(UiSoundEffect.IM_RECEIVED)
+            assertTrue(policy.canPlay(UiSoundEffect.IM_RECEIVED, settings, cooldownBucket = bucket))
+            val playedDuringInterruption = sounds.play(UiSoundEffect.IM_RECEIVED, cooldownBucket = bucket)
+            assertFalse(playedDuringInterruption)
+            if (playedDuringInterruption) {
+                policy.recordPlayed(bucket)
+            }
+            advanceUntilIdle()
+            assertEquals(0, pool.playedStreamIds.size)
+
+            // Immediately after AUDIOFOCUS_GAIN (without advancing clock), cooldown is unconsumed
+            // and the follow-up alert plays normally.
+            focusBridge.dispatchMediaFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+            assertTrue(policy.canPlay(UiSoundEffect.IM_RECEIVED, settings, cooldownBucket = bucket))
+            val playedAfterGain = sounds.play(UiSoundEffect.IM_RECEIVED, cooldownBucket = bucket)
+            assertTrue(playedAfterGain)
+            if (playedAfterGain) {
+                policy.recordPlayed(bucket)
+            }
+            advanceUntilIdle()
+            assertEquals(1, pool.playedStreamIds.size)
+            assertFalse(policy.canPlay(UiSoundEffect.IM_RECEIVED, settings, cooldownBucket = bucket))
+
+            sounds.release()
+        }
+    }
+
+    private fun withTempDir(block: (File) -> Unit) {
+        val dir = Files.createTempDirectory("ui_sound_policy_test").toFile()
+        try {
+            block(dir)
+        } finally {
+            val _ = dir.deleteRecursively()
+        }
+    }
+
+    private class ControllablePolicyBridge(
+        initialWarm: Boolean = true,
+    ) : SystemAudioPolicyGate.PolicyBridge {
+        private val _policyState = MutableStateFlow(
+            SystemAudioPolicyGate.PolicyState(isCacheWarm = initialWarm, revision = 0L),
+        )
+        override val policyState: StateFlow<SystemAudioPolicyGate.PolicyState> = _policyState
+
+        fun setWarm(warm: Boolean) {
+            _policyState.value = SystemAudioPolicyGate.PolicyState(
+                isCacheWarm = warm,
+                revision = _policyState.value.revision + 1L,
+            )
+        }
+
+        override fun getAudioMode(): Int = if (_policyState.value.isCacheWarm) {
+            AudioManager.MODE_NORMAL
+        } else {
+            AudioManager.MODE_IN_CALL
+        }
+
+        override fun getRingerMode(): Int = AudioManager.RINGER_MODE_NORMAL
+        override fun getCurrentInterruptionFilter(): Int = NotificationManager.INTERRUPTION_FILTER_ALL
+        override fun isSoundEffectsEnabled(): Boolean = true
+    }
+
+    private class ControllableFocusBridge : AppAudioFocusCoordinator.FocusBridge {
+        private var mediaFocusListener: ((Int) -> Unit)? = null
+
+        override fun requestVoiceFocus(
+            token: Long,
+            onFocusChange: (Int) -> Unit,
+        ): Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+
+        override fun abandonVoiceFocus(token: Long) = Unit
+
+        override fun requestMediaFocus(
+            token: Long,
+            onFocusChange: (Int) -> Unit,
+        ): Int {
+            mediaFocusListener = onFocusChange
+            return AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        }
+
+        override fun abandonMediaFocus(token: Long) {
+            mediaFocusListener = null
+        }
+
+        fun dispatchMediaFocusChange(focusChange: Int) {
+            mediaFocusListener?.invoke(focusChange)
+        }
+    }
+
+    private class RecordingUiSoundPoolHandle : UiSoundPoolHandle {
+        private var listener: ((sampleId: Int, status: Int) -> Unit)? = null
+        private val nextSampleId = AtomicInteger(1)
+        private val nextStreamId = AtomicInteger(100)
+        val playedStreamIds = CopyOnWriteArrayList<Int>()
+        val stoppedStreamIds = CopyOnWriteArrayList<Int>()
+
+        override fun setOnLoadCompleteListener(listener: (sampleId: Int, status: Int) -> Unit) {
+            this.listener = listener
+        }
+
+        override fun load(path: String): Int {
+            val id = nextSampleId.getAndIncrement()
+            listener?.invoke(id, 0)
+            return id
+        }
+
+        override fun unload(sampleId: Int): Boolean = true
+
+        override fun play(sampleId: Int, leftVolume: Float, rightVolume: Float): Int {
+            val streamId = nextStreamId.getAndIncrement()
+            val _ = playedStreamIds.add(streamId)
+            return streamId
+        }
+
+        override fun stop(streamId: Int) {
+            val _ = stoppedStreamIds.add(streamId)
+        }
+
+        override fun release() = Unit
     }
 
     private class InMemorySharedPreferences : SharedPreferences {

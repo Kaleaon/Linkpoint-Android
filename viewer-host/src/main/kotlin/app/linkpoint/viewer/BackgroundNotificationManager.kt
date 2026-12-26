@@ -839,6 +839,12 @@ class AndroidBackgroundNotificationPoster(
             rawSenderName.ifBlank(defaultSelfLabel)
         }
 
+        fun redactDeepLink(deepLink: NotificationDeepLink): NotificationDeepLink = if (isActive) {
+            deepLink.copy(displayName = null)
+        } else {
+            deepLink
+        }
+
         fun applyVisibility(builder: NotificationCompat.Builder) {
             visibility?.let { val _ = builder.setVisibility(it) }
         }
@@ -869,7 +875,10 @@ class AndroidBackgroundNotificationPoster(
         val nm = localized.getSystemService(NotificationManager::class.java) ?: return
         val privacy = resolveDirectReplyPrivacyState(localized)
 
-        val pendingIntent = buildContentIntent(request.notificationId, request.target.toDeepLink())
+        val pendingIntent = buildContentIntent(
+            request.notificationId,
+            privacy.redactDeepLink(request.target.toDeepLink()),
+        )
         val selfPerson = Person.Builder()
             .setName(privacy.resolveSelfName(senderName) { resolveSelfReplyLabel(localized) })
             .build()
@@ -910,6 +919,7 @@ class AndroidBackgroundNotificationPoster(
             .setWhen(timestampMs)
             .setShowWhen(true)
             .setOnlyAlertOnce(true)
+            .setSilent(true)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setGroup(request.groupKey)
             .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
@@ -972,7 +982,7 @@ class AndroidBackgroundNotificationPoster(
 
         val pendingIntent = buildContentIntent(
             request.notificationId,
-            effectiveSnapshot?.deepLink ?: request.target.toDeepLink(),
+            privacy.redactDeepLink(effectiveSnapshot?.deepLink ?: request.target.toDeepLink()),
         )
         val selfPerson = Person.Builder()
             .setName(privacy.resolveSelfName(senderName) { resolveSelfReplyLabel(localized) })
@@ -1044,6 +1054,7 @@ class AndroidBackgroundNotificationPoster(
             .setWhen(timestampMs)
             .setShowWhen(true)
             .setOnlyAlertOnce(true)
+            .setSilent(true)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setGroup(request.groupKey)
             .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
@@ -1096,7 +1107,7 @@ class AndroidBackgroundNotificationPoster(
 
         val reconnectIntent = buildContentIntent(
             requestCode = reconnectRequestCodeFor(request.notificationId),
-            deepLink = request.target.toDeepLink(reconnect = true),
+            deepLink = privacy.redactDeepLink(request.target.toDeepLink(reconnect = true)),
         )
         val failureText = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_DIRECT_REPLY_DISCONNECTED_TEXT))
         val reconnectLabel = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_DIRECT_REPLY_DISCONNECTED_ACTION))
@@ -1110,6 +1121,7 @@ class AndroidBackgroundNotificationPoster(
             .setWhen(System.currentTimeMillis())
             .setShowWhen(true)
             .setOnlyAlertOnce(true)
+            .setSilent(true)
             .setCategory(NotificationCompat.CATEGORY_ERROR)
             .setGroup(request.groupKey)
             .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
@@ -1143,6 +1155,7 @@ class AndroidBackgroundNotificationPoster(
             .setWhen(System.currentTimeMillis())
             .setShowWhen(true)
             .setOnlyAlertOnce(true)
+            .setSilent(true)
             .setCategory(NotificationCompat.CATEGORY_ERROR)
             .setGroup(request.groupKey)
             .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
@@ -1171,6 +1184,7 @@ class AndroidBackgroundNotificationPoster(
             .setWhen(System.currentTimeMillis())
             .setShowWhen(true)
             .setOnlyAlertOnce(true)
+            .setSilent(true)
             .setCategory(NotificationCompat.CATEGORY_ERROR)
             .setGroup(request.groupKey)
             .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
@@ -1866,7 +1880,7 @@ class BackgroundNotificationManager constructor(
             val snapshots = store.activeConversations()
             if (snapshots.isEmpty()) return@enqueue
             for (snapshot in snapshots) {
-                poster.postConversation(snapshot, onlyAlertOnce = true)
+                poster.postConversation(snapshot, onlyAlertOnce = true, silent = true)
             }
             syncSummary()
         }
@@ -2788,6 +2802,54 @@ class BackgroundNotificationManager constructor(
         syncSummary()
     }
 
+    fun onCompanionDisconnectAlert(
+        accountScope: String,
+        companionResidentName: String,
+        reason: CompanionDisconnectReason,
+        detail: String? = null,
+    ) {
+        if (appInForeground.value) return
+        val strings = stringsProvider()
+        val privacyShieldActive = isPrivacyShieldActive()
+        val title = if (privacyShieldActive) {
+            strings.redactedNotificationTitle
+        } else {
+            prefixCompanionTitle(companionResidentName, strings.worldAlertsTitle)
+        }
+        val line = if (privacyShieldActive) {
+            strings.redactedNotificationBody
+        } else {
+            val baseMessage = when (reason) {
+                CompanionDisconnectReason.RETRY_EXHAUSTED -> strings.companionReconnectExhausted
+                CompanionDisconnectReason.MFA_REQUIRED -> strings.companionReconnectMfaRequired
+                CompanionDisconnectReason.AUTH_REFUSED -> strings.companionReconnectAuthRefused
+                CompanionDisconnectReason.KICKED -> strings.companionDisconnectedKicked
+            }
+            val cleanDetail = detail?.trim()?.takeIf { it.isNotEmpty() }
+            if (cleanDetail != null && reason == CompanionDisconnectReason.AUTH_REFUSED) {
+                "$baseMessage — $cleanDetail"
+            } else {
+                baseMessage
+            }
+        }
+        val timestampMs = clock()
+        val alertKey = "companion:$accountScope:status:${reason.name}:$timestampMs"
+        val snapshot = store.appendMessage(
+            conversationKey = companionStatusKey(accountScope),
+            baseChannel = BackgroundNotificationChannel.WORLD_ALERTS,
+            title = title,
+            lineText = line,
+            timestampMs = timestampMs,
+            deepLink = NotificationDeepLink(
+                destination = NotificationDestination.ALT_MONITOR,
+                displayName = companionResidentName,
+            ),
+            entryKey = alertKey,
+        ) ?: return
+        postIncomingConversation(snapshot = snapshot.copy(allowReply = false), bypassCooldown = true)
+        syncSummary()
+    }
+
     fun clearCompanionNotifications(accountScope: String) {
         val prefix = companionPrefix(accountScope)
         val idsToCancel = store.clearConversationsWithPrefix(prefix)
@@ -3252,6 +3314,7 @@ class BackgroundNotificationManager constructor(
         fun companionGroupNoticeKey(accountScope: String, groupId: UUID): String = "companion:$accountScope:group:$groupId"
         fun companionInventoryOfferKey(accountScope: String): String = "companion:$accountScope:inventory_offers"
         fun companionPaymentKey(accountScope: String): String = "companion:$accountScope:payments"
+        fun companionStatusKey(accountScope: String): String = "companion:$accountScope:status"
 
         fun prefixCompanionTitle(companionResidentName: String, title: String): String {
             val cleanResident = companionResidentName.trim()
