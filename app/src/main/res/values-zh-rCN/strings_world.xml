@@ -4311,6 +4311,17 @@
     <string name="world_sound_bookmark_stream">收藏音频流</string>
     <string name="world_sound_bookmarks_empty">暂无收藏的音频流。保存当前地块音频流或自定义链接即可随时播放。</string>
     <string name="world_sound_bookmarks_title">收藏的音频流</string>
+    <string name="world_sound_cast_casting_to">正在投屏到 %1$s</string>
+    <string name="world_sound_cast_connected_cd">投屏已连接</string>
+    <string name="world_sound_cast_default_device">投屏设备</string>
+    <string name="world_sound_cast_disconnect">断开连接</string>
+    <string name="world_sound_cast_open_routes_cd">投屏到设备</string>
+    <string name="world_sound_cast_pause_cd">暂停远程播放</string>
+    <string name="world_sound_cast_play_cd">继续远程播放</string>
+    <string name="world_sound_cast_stop_cd">停止远程播放</string>
+    <string name="world_sound_cast_video_button">投屏视频</string>
+    <string name="world_sound_cast_voice_stays_on_phone">语音保留在手机上</string>
+    <string name="world_sound_cast_volume_label">投屏音量</string>
     <string name="world_sound_clear_sounds">清除声音</string>
     <string name="world_sound_clear_streams">清除流</string>
     <string name="world_sound_close_player">关闭玩家</string>

@@ -4637,6 +4637,17 @@
     <string name="world_sound_bookmark_stream">Guardar transmisión</string>
     <string name="world_sound_bookmarks_empty">Aún no hay transmisiones guardadas. Guarda la transmisión de la parcela o una URL personalizada para reproducirla cuando quieras.</string>
     <string name="world_sound_bookmarks_title">Transmisiones guardadas</string>
+    <string name="world_sound_cast_casting_to">Enviando a %1$s</string>
+    <string name="world_sound_cast_connected_cd">Transmisión conectada</string>
+    <string name="world_sound_cast_default_device">Dispositivo de transmisión</string>
+    <string name="world_sound_cast_disconnect">Desconectar</string>
+    <string name="world_sound_cast_open_routes_cd">Enviar a un dispositivo</string>
+    <string name="world_sound_cast_pause_cd">Pausar reproducción remota</string>
+    <string name="world_sound_cast_play_cd">Reanudar reproducción remota</string>
+    <string name="world_sound_cast_stop_cd">Detener reproducción remota</string>
+    <string name="world_sound_cast_video_button">Enviar vídeo</string>
+    <string name="world_sound_cast_voice_stays_on_phone">La voz permanece en el teléfono</string>
+    <string name="world_sound_cast_volume_label">Volumen de transmisión</string>
     <string name="world_sound_clear_sounds">Sonidos claros</string>
     <string name="world_sound_clear_streams">Corrientes claras</string>
     <string name="world_sound_close_player">Cerrar Jugador</string>

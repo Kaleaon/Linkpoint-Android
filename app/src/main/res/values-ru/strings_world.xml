@@ -4800,6 +4800,17 @@
     <string name="world_sound_bookmark_stream">Сохранить поток</string>
     <string name="world_sound_bookmarks_empty">Сохранённых потоков пока нет. Сохраните поток участка или собственный URL для быстрого воспроизведения.</string>
     <string name="world_sound_bookmarks_title">Сохранённые потоки</string>
+    <string name="world_sound_cast_casting_to">Трансляция на %1$s</string>
+    <string name="world_sound_cast_connected_cd">Трансляция подключена</string>
+    <string name="world_sound_cast_default_device">Устройство трансляции</string>
+    <string name="world_sound_cast_disconnect">Отключиться</string>
+    <string name="world_sound_cast_open_routes_cd">Транслировать на устройство</string>
+    <string name="world_sound_cast_pause_cd">Приостановить удалённое воспроизведение</string>
+    <string name="world_sound_cast_play_cd">Возобновить удалённое воспроизведение</string>
+    <string name="world_sound_cast_stop_cd">Остановить удалённое воспроизведение</string>
+    <string name="world_sound_cast_video_button">Транслировать видео</string>
+    <string name="world_sound_cast_voice_stays_on_phone">Голос остаётся на телефоне</string>
+    <string name="world_sound_cast_volume_label">Громкость трансляции</string>
     <string name="world_sound_clear_sounds">Очистить звуки</string>
     <string name="world_sound_clear_streams">Очистить потоки</string>
     <string name="world_sound_close_player">Закрыть плеер</string>

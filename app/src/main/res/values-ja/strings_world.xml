@@ -4311,6 +4311,17 @@
     <string name="world_sound_bookmark_stream">ストリームを保存</string>
     <string name="world_sound_bookmarks_empty">保存されたストリームはまだありません。区画ストリームやカスタムURLを保存していつでも再生できます。</string>
     <string name="world_sound_bookmarks_title">保存済みストリーム</string>
+    <string name="world_sound_cast_casting_to">%1$s にキャスト中</string>
+    <string name="world_sound_cast_connected_cd">キャスト接続済み</string>
+    <string name="world_sound_cast_default_device">キャストデバイス</string>
+    <string name="world_sound_cast_disconnect">切断</string>
+    <string name="world_sound_cast_open_routes_cd">デバイスにキャスト</string>
+    <string name="world_sound_cast_pause_cd">リモート再生を一時停止</string>
+    <string name="world_sound_cast_play_cd">リモート再生を再開</string>
+    <string name="world_sound_cast_stop_cd">リモート再生を停止</string>
+    <string name="world_sound_cast_video_button">動画をキャスト</string>
+    <string name="world_sound_cast_voice_stays_on_phone">音声通話はスマートフォンに残ります</string>
+    <string name="world_sound_cast_volume_label">キャスト音量</string>
     <string name="world_sound_clear_sounds">クリアなサウンド</string>
     <string name="world_sound_clear_streams">クリアストリーム</string>
     <string name="world_sound_close_player">プレイヤーを閉じる</string>

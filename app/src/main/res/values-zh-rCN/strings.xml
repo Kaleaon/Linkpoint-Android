@@ -316,6 +316,7 @@
     <string name="core_notice_inv_rename_folder_failed">无法重命名库存文件夹。</string>
     <string name="core_notice_inv_rename_item_failed">无法重命名库存项目。</string>
     <string name="core_notice_inv_unpin_favorite_failed">无法取消置顶收藏地标。</string>
+    <string name="core_notice_inv_update_item_permissions_failed">无法将默认共享权限应用到新的库存项目。</string>
     <string name="core_notice_inventory_root_unavailable">库存根文件夹尚不可用。</string>
     <string name="core_notice_item_already_rezzing">%1$s 正在生成中。</string>
     <string name="core_notice_item_cannot_be_rezzed">%1$s 无法在世界中生成。</string>

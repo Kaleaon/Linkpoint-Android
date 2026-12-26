@@ -4474,6 +4474,17 @@
     <string name="world_sound_bookmark_stream">Stream merken</string>
     <string name="world_sound_bookmarks_empty">Noch keine gespeicherten Streams. Speichere den aktiven Parzellen-Stream oder eine benutzerdefinierte URL für später.</string>
     <string name="world_sound_bookmarks_title">Gespeicherte Streams</string>
+    <string name="world_sound_cast_casting_to">Übertragung an %1$s</string>
+    <string name="world_sound_cast_connected_cd">Übertragung verbunden</string>
+    <string name="world_sound_cast_default_device">Übertragungsgerät</string>
+    <string name="world_sound_cast_disconnect">Trennen</string>
+    <string name="world_sound_cast_open_routes_cd">An Gerät übertragen</string>
+    <string name="world_sound_cast_pause_cd">Remote-Wiedergabe pausieren</string>
+    <string name="world_sound_cast_play_cd">Remote-Wiedergabe fortsetzen</string>
+    <string name="world_sound_cast_stop_cd">Remote-Wiedergabe stoppen</string>
+    <string name="world_sound_cast_video_button">Video übertragen</string>
+    <string name="world_sound_cast_voice_stays_on_phone">Sprachchat bleibt auf dem Telefon</string>
+    <string name="world_sound_cast_volume_label">Übertragungslautstärke</string>
     <string name="world_sound_clear_sounds">Klare Klänge</string>
     <string name="world_sound_clear_streams">Klare Ströme</string>
     <string name="world_sound_close_player">Enger Spieler</string>

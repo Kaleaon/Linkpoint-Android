@@ -4637,6 +4637,17 @@
     <string name="world_sound_bookmark_stream">Salva flusso</string>
     <string name="world_sound_bookmarks_empty">Nessun flusso salvato. Salva il flusso attivo della parcella o un URL personalizzato per riascoltarlo quando vuoi.</string>
     <string name="world_sound_bookmarks_title">Flussi salvati</string>
+    <string name="world_sound_cast_casting_to">Trasmissione su %1$s</string>
+    <string name="world_sound_cast_connected_cd">Trasmissione connessa</string>
+    <string name="world_sound_cast_default_device">Dispositivo di trasmissione</string>
+    <string name="world_sound_cast_disconnect">Disconnetti</string>
+    <string name="world_sound_cast_open_routes_cd">Trasmetti su dispositivo</string>
+    <string name="world_sound_cast_pause_cd">Metti in pausa la riproduzione remota</string>
+    <string name="world_sound_cast_play_cd">Riprendi la riproduzione remota</string>
+    <string name="world_sound_cast_stop_cd">Interrompi la riproduzione remota</string>
+    <string name="world_sound_cast_video_button">Trasmetti video</string>
+    <string name="world_sound_cast_voice_stays_on_phone">La voce rimane sul telefono</string>
+    <string name="world_sound_cast_volume_label">Volume trasmissione</string>
     <string name="world_sound_clear_sounds">Cancella suoni</string>
     <string name="world_sound_clear_streams">Cancella stream</string>
     <string name="world_sound_close_player">Chiudi lettore</string>

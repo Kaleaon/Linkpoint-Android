@@ -4311,6 +4311,17 @@
     <string name="world_sound_bookmark_stream">스트림 북마크</string>
     <string name="world_sound_bookmarks_empty">저장된 스트림이 없습니다. 현재 구획 스트림이나 사용자 지정 URL을 저장해 언제든 다시 재생하세요.</string>
     <string name="world_sound_bookmarks_title">북마크된 스트림</string>
+    <string name="world_sound_cast_casting_to">%1$s에 전송 중</string>
+    <string name="world_sound_cast_connected_cd">전송 연결됨</string>
+    <string name="world_sound_cast_default_device">전송 기기</string>
+    <string name="world_sound_cast_disconnect">연결 해제</string>
+    <string name="world_sound_cast_open_routes_cd">기기로 전송</string>
+    <string name="world_sound_cast_pause_cd">원격 재생 일시정지</string>
+    <string name="world_sound_cast_play_cd">원격 재생 재개</string>
+    <string name="world_sound_cast_stop_cd">원격 재생 중지</string>
+    <string name="world_sound_cast_video_button">동영상 전송</string>
+    <string name="world_sound_cast_voice_stays_on_phone">음성은 휴대전화에 유지됩니다</string>
+    <string name="world_sound_cast_volume_label">전송 음량</string>
     <string name="world_sound_clear_sounds">맑음</string>
     <string name="world_sound_clear_streams">명확한 Streams</string>
     <string name="world_sound_close_player">닫기 Player</string>

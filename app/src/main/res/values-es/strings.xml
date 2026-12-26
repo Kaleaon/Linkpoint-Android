@@ -332,6 +332,7 @@
     <string name="core_notice_inv_rename_folder_failed">No se pudo renombrar la carpeta del inventario.</string>
     <string name="core_notice_inv_rename_item_failed">No se pudo renombrar el elemento del inventario.</string>
     <string name="core_notice_inv_unpin_favorite_failed">No se pudo desfijar el hito favorito.</string>
+    <string name="core_notice_inv_update_item_permissions_failed">No se pudieron aplicar los permisos de uso compartido predeterminados al nuevo elemento del inventario.</string>
     <string name="core_notice_inventory_root_unavailable">La carpeta raíz del inventario aún no está disponible.</string>
     <string name="core_notice_item_already_rezzing">%1$s ya se está materializando.</string>
     <string name="core_notice_item_cannot_be_rezzed">%1$s no se puede materializar en el mundo.</string>

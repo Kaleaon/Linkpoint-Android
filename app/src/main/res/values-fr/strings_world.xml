@@ -4637,6 +4637,17 @@
     <string name="world_sound_bookmark_stream">Enregistrer le flux</string>
     <string name="world_sound_bookmarks_empty">Aucun flux enregistré. Enregistrez le flux de la parcelle ou une URL personnalisée pour le réécouter à tout moment.</string>
     <string name="world_sound_bookmarks_title">Flux enregistrés</string>
+    <string name="world_sound_cast_casting_to">Diffusion vers %1$s</string>
+    <string name="world_sound_cast_connected_cd">Diffusion connectée</string>
+    <string name="world_sound_cast_default_device">Appareil de diffusion</string>
+    <string name="world_sound_cast_disconnect">Déconnecter</string>
+    <string name="world_sound_cast_open_routes_cd">Diffuser vers un appareil</string>
+    <string name="world_sound_cast_pause_cd">Mettre la lecture à distance en pause</string>
+    <string name="world_sound_cast_play_cd">Reprendre la lecture à distance</string>
+    <string name="world_sound_cast_stop_cd">Arrêter la lecture à distance</string>
+    <string name="world_sound_cast_video_button">Diffuser la vidéo</string>
+    <string name="world_sound_cast_voice_stays_on_phone">La voix reste sur le téléphone</string>
+    <string name="world_sound_cast_volume_label">Volume de diffusion</string>
     <string name="world_sound_clear_sounds">Effacer les sons</string>
     <string name="world_sound_clear_streams">Effacer les flux</string>
     <string name="world_sound_close_player">Fermer le lecteur</string>

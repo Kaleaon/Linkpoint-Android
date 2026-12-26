@@ -5126,6 +5126,17 @@
     <string name="world_sound_bookmark_stream">حفظ البث</string>
     <string name="world_sound_bookmarks_empty">لا توجد بثوث محفوظة بعد. احفظ بث الأرض الحالي أو رابطاً مخصصاً لتشغيله في أي وقت.</string>
     <string name="world_sound_bookmarks_title">البثوث المحفوظة</string>
+    <string name="world_sound_cast_casting_to">جارٍ البث إلى %1$s</string>
+    <string name="world_sound_cast_connected_cd">تم الاتصال بالبث</string>
+    <string name="world_sound_cast_default_device">جهاز البث</string>
+    <string name="world_sound_cast_disconnect">قطع الاتصال</string>
+    <string name="world_sound_cast_open_routes_cd">البث إلى جهاز</string>
+    <string name="world_sound_cast_pause_cd">إيقاف التشغيل عن بُعد مؤقتاً</string>
+    <string name="world_sound_cast_play_cd">استئناف التشغيل عن بُعد</string>
+    <string name="world_sound_cast_stop_cd">إيقاف التشغيل عن بُعد</string>
+    <string name="world_sound_cast_video_button">بث الفيديو</string>
+    <string name="world_sound_cast_voice_stays_on_phone">يبقى الصوت على الهاتف</string>
+    <string name="world_sound_cast_volume_label">مستوى صوت البث</string>
     <string name="world_sound_clear_sounds">يبدو واضحا</string>
     <string name="world_sound_clear_streams">مراحل واضحة</string>
     <string name="world_sound_close_player">اغلق اللاعب</string>
