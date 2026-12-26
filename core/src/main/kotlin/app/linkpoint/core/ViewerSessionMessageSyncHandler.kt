@@ -38,6 +38,8 @@ import app.linkpoint.core.tools.GestureEngine
 import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.core.tools.PresenceTransitionReason
 import app.linkpoint.core.tools.ResolvedLandmark
+import app.linkpoint.core.tools.RlvaChatFilter
+import app.linkpoint.core.tools.RlvaIncomingChatDecision
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.selects.select
@@ -88,7 +90,7 @@ internal class ViewerSessionMessageSyncHandler(
                         } else {
                             val exemptLinden = MuteListCodec.isLinden(m.fromName)
                             val senderMuted = !exemptLinden && isMuted(m.sourceId, m.fromName, MuteFlags.TEXT_CHAT)
-                            if (!senderMuted && rlva.canReceiveChat()) {
+                            if (!senderMuted && rlva.canReceiveChat(m.sourceId)) {
                                 noteLocalTypingPeer(m.sourceId, m.fromName, typing = true)
                             }
                         }
@@ -147,25 +149,13 @@ internal class ViewerSessionMessageSyncHandler(
                             _rlvaRestrictions.value = rlva.activeRestrictions()
                             _rlvaVisionSphere.value = rlva.visionSphereState()
                             _rlvaAuditLog.value = rlva.auditLog()
-                            if (!rlva.canReceiveChat()) {
-                                clearLocalTypingPeers()
-                            }
-                            if (runStateCleared || !effectiveRunAllowed) {
-                                syncSimulatorAlwaysRun()
-                            }
-                            if (needsAgentUpdate && _state.value == ConnectionState.CONNECTED) {
-                                sendAgentUpdate()
-                            }
+                            if (!rlva.canReceiveChat()) clearLocalTypingPeers()
+                            if (runStateCleared || !effectiveRunAllowed) syncSimulatorAlwaysRun()
+                            if (needsAgentUpdate && _state.value == ConnectionState.CONNECTED) sendAgentUpdate()
                             dispatchRlvaEffects(effects)
                             return
                         }
-                        recordRlvaRejectedOwnerCommand(
-                            objectId = m.sourceId,
-                            objectName = m.fromName,
-                            ownerId = m.ownerId,
-                            rawMessage = m.message,
-                            timestampMs = nowMs,
-                        )
+                        recordRlvaRejectedOwnerCommand(m.sourceId, m.fromName, m.ownerId, m.message, nowMs)
                     }
                     // Lovense OwnerSay interception (opt-in, disabled by default): a recognized
                     // command from a trusted/approved object is handled by the bridge and kept
@@ -222,10 +212,8 @@ internal class ViewerSessionMessageSyncHandler(
                         }
                         return
                     }
-                    if (m.sourceType != 2 && m.sourceType != 0 && !rlva.canReceiveChat()) return
-                    if (m.sourceType == 1) {
-                        noteLocalTypingPeer(m.sourceId, m.fromName, typing = false)
-                    }
+                    if (RlvaChatFilter.evaluateIncoming(rlva, m.sourceType, m.sourceId, m.message) == RlvaIncomingChatDecision.DROP) return
+                    if (m.sourceType == 1) noteLocalTypingPeer(m.sourceId, m.fromName, typing = false)
                     val _ = appendLiveChat { chatEntryId ->
                         val chatTimestampMs = clock()
                         if (m.sourceType != 0 &&
@@ -3140,37 +3128,36 @@ internal class ViewerSessionMessageSyncHandler(
             val t = text.trim()
             if (t.isEmpty()) return
             recordUserActivity()
-            if (channel == 0 && !rlva.canSendChat(0)) {
-                _notices.tryEmit(ViewerNotice.Error("Public chat is restricted by RLVa", typedReason = SessionNoticeReason.RlvaPublicChatRestricted))
-                return
-            }
             val outboundOptions = chatOutboundOptionsBacking
             val transformed = ChatOutboundPipeline.transformText(t, channel = channel, options = outboundOptions)
+            val dispatch = { msg: String, type: Int, ch: Int ->
+                RlvaChatFilter.dispatchOutgoing(
+                    rlva,
+                    msg,
+                    type,
+                    ch,
+                    onSend = { body, effType, effCh ->
+                        for (chunk in ChatOutboundPipeline.splitForTransmission(body, outboundOptions, effCh)) {
+                            circuit!!.send(Messages.chatFromViewer(agentId, sessionId, chunk, effType, effCh))
+                        }
+                    },
+                    onBlock = { reason, typedReason ->
+                        val _ = _notices.tryEmit(ViewerNotice.Error(reason, typedReason = typedReason))
+                    },
+                )
+            }
             if (channel == 0) {
                 setLocalChatTyping(false)
-                val matched = if (gesturesEnabled()) {
-                    GestureEngine.matchChatTriggers(transformed, _activeGestures.value)
-                } else {
-                    null
-                }
+                val matched = if (gesturesEnabled() && rlva.canSendGesture()) GestureEngine.matchChatTriggers(transformed, _activeGestures.value) else null
                 if (matched != null) {
-                    for (gesture in matched.gestures) {
-                        scope.launch { executeGestureSteps(gesture) }
-                    }
+                    matched.gestures.forEach { gesture -> scope.launch { executeGestureSteps(gesture) } }
                     if (matched.revisedText.isNotBlank()) {
-                        val parsed = LocalChatCommandParser.parse(matched.revisedText, defaultChatType = chatType)
-                        if (parsed != null && rlva.canSendChat(parsed.channel)) {
-                            for (chunk in ChatOutboundPipeline.splitForTransmission(parsed.message, outboundOptions, parsed.channel)) {
-                                circuit!!.send(Messages.chatFromViewer(agentId, sessionId, chunk, parsed.chatType, parsed.channel))
-                            }
-                        }
+                        LocalChatCommandParser.parse(matched.revisedText, defaultChatType = chatType)?.let { p -> dispatch(p.message, p.chatType, p.channel) }
                     }
                     return
                 }
             }
-            for (chunk in ChatOutboundPipeline.splitForTransmission(transformed, outboundOptions, channel)) {
-                circuit!!.send(Messages.chatFromViewer(agentId, sessionId, chunk, chatType, channel))
-            }
+            dispatch(transformed, chatType, channel)
         }
     }
 
@@ -4414,8 +4401,7 @@ internal class ViewerSessionMessageSyncHandler(
     }
 
     /** Allocate the live ID and append the entry under the same budget lock. */
-    fun appendLiveChat(trackUnread: Boolean = true, create: (Long) -> ChatEntry): Long =
-        appendChatEntry(trackUnread) { create(session.nextId()) }.id
+    fun appendLiveChat(trackUnread: Boolean = true, create: (Long) -> ChatEntry): Long = appendChatEntry(trackUnread) { create(session.nextId()) }.id
 
     private fun appendChatEntry(trackUnread: Boolean, create: () -> ChatEntry): ChatEntry = with(session) {
         val e = synchronized(chatBudgetLock) {
