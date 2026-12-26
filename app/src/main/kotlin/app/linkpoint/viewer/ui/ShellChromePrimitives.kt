@@ -1625,6 +1625,7 @@ internal data class ShellChromeState(
     val selectedDestination: NavDestination,
     val onSelectDestination: (NavDestination) -> Unit,
     val dockedDestination: NavDestination? = null,
+    val navLayout: NavigationLayoutProjection = NavigationLayoutProjection.DEFAULT,
     val layout: LayoutPack = LayoutPacks.DEFAULT,
     val look: ResolvedLook = LookResolver.default(),
     val packGeometry: LpPackGeometry = LpLayoutModel.geometryFor(layout.key),
@@ -3791,7 +3792,7 @@ internal fun metroOverflowMenuActions(
     state: ShellChromeState,
     includeHeaderActions: Boolean,
 ): List<OverflowMenuAction> {
-    val secondaryDestinations = NavDestination.ALL_ITEMS.filterNot { it in NavDestination.COMPACT_PIVOT_ITEMS }
+    val secondaryDestinations = state.navLayout.overflowItems
     val balanceLabel = "${state.balance} · ${stringResource(R.string.shell_root_refresh_balance)}"
     val profileLabel = stringResource(R.string.shell_root_my_profile)
     val appearanceLabel = stringResource(R.string.shell_root_theme_and_layout)

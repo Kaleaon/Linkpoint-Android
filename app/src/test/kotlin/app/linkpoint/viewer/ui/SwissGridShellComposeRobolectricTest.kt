@@ -585,6 +585,65 @@ class SwissGridShellComposeRobolectricTest {
         assertChatBadgeAboveLabel(multiDigitBadgeBounds, updatedChatLabelBounds, "Compressed rail 99+ at 1.5x font scale")
     }
 
+    @Test
+    fun customNavLayoutProjectionControlsCompactBarItemsAndSelection() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val customProjection = NavigationLayoutProjection(
+            compactItems = listOf(
+                NavDestination.WORLD,
+                NavDestination.RADAR,
+                NavDestination.OUTFITS,
+                NavDestination.MORE,
+            ),
+            wideItems = listOf(
+                NavDestination.WORLD,
+                NavDestination.RADAR,
+                NavDestination.OUTFITS,
+                NavDestination.MORE,
+            ),
+        )
+        var selected by mutableStateOf(NavDestination.OUTFITS)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("metro_magenta"),
+                layout = LayoutPacks.SWISS,
+            ) {
+                val state = ShellChromeState(
+                    title = "Test Region",
+                    subtitle = "128, 128, 25",
+                    balance = "L$ 0",
+                    isWide = false,
+                    snack = SnackbarHostState(),
+                    host = app.host,
+                    onOpenBalance = {},
+                    onOpenMyProfile = {},
+                    onOpenAppearance = {},
+                    onLogout = {},
+                    selectedDestination = selected,
+                    onSelectDestination = { selected = it },
+                    layout = LocalLinkpointLayout.current,
+                    look = LocalLinkpointLook.current,
+                    packGeometry = LpLayoutModel.geometryFor("swiss"),
+                    navLayout = customProjection,
+                )
+                Box(Modifier.size(width = 400.dp, height = 700.dp)) {
+                    SwissGridShell(state = state) {
+                        Box(Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("nav_tab_${NavDestination.RADAR.testTagKey}").assertIsDisplayed()
+        composeRule.onNodeWithTag("nav_tab_${NavDestination.OUTFITS.testTagKey}").assertIsDisplayed().assertIsSelected()
+        composeRule.onNodeWithTag("nav_tab_${NavDestination.FRIENDS.testTagKey}").assertDoesNotExist()
+
+        composeRule.runOnIdle { selected = NavDestination.FRIENDS }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("nav_tab_${NavDestination.MORE.testTagKey}").assertIsSelected()
+    }
+
     private fun assertChatBadgeAboveLabel(
         badgeBounds: DpRect,
         labelBounds: DpRect,
