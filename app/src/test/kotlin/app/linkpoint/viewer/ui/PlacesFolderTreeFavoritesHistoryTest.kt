@@ -15,10 +15,12 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
@@ -218,9 +220,13 @@ class PlacesFolderTreeFavoritesHistoryTest {
         val _ = clubsRow.performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
         val _ = clubsRow.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Expanded"))
+        val _ = composeRule.onNodeWithTag("places_landmarks_list")
+            .performScrollToNode(hasTestTag("places_landmark_row_${clubLm.id}"))
         val _ = composeRule.onNodeWithTag("places_landmark_row_${clubLm.id}").assertIsDisplayed()
 
         // Entering search text switches to flat filtered mode with folder path subtitle
+        val _ = composeRule.onNodeWithTag("places_landmarks_list")
+            .performScrollToNode(hasTestTag("places_landmarks_filter"))
         composeRule.onNodeWithTag("places_landmarks_filter").performTextInput("Neon")
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("places_landmark_folder_$clubsFolderId").assertDoesNotExist()
