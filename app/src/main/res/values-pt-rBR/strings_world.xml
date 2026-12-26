@@ -1904,6 +1904,7 @@
     <string name="world_build_studio_copy_face">Copiar face</string>
     <string name="world_build_studio_copy_position_cd">Copiar posição</string>
     <string name="world_build_studio_copy_rotation_cd">Copiar rotação</string>
+    <string name="world_build_studio_copy_shape">Copiar forma</string>
     <string name="world_build_studio_copy_size_cd">Copiar tamanho</string>
     <string name="world_build_studio_copy_to_inventory_failed">Não foi possível copiar %1$s para o inventário.</string>
     <string name="world_build_studio_copying_and_moving_items">Copiando %1$s e movendo %2$s para o inventário…</string>
@@ -2194,6 +2195,7 @@
     <string name="world_build_studio_paste_face">Colar face</string>
     <string name="world_build_studio_paste_position_cd">Colar posição</string>
     <string name="world_build_studio_paste_rotation_cd">Colar rotação</string>
+    <string name="world_build_studio_paste_shape">Colar forma</string>
     <string name="world_build_studio_paste_size_cd">Colar tamanho</string>
     <string name="world_build_studio_path_cut_begin">Início do corte de caminho</string>
     <string name="world_build_studio_path_cut_end">Fim do corte de caminho</string>
@@ -2408,7 +2410,11 @@
         <item quantity="other">%1$d prims selecionados · Raiz #%2$d</item>
     </plurals>
     <string name="world_build_studio_set_sale">Venda fixa</string>
+    <string name="world_build_studio_shape_copied_status">Parâmetros de forma copiados</string>
+    <string name="world_build_studio_shape_copy_invalid_sculpt">Informe um UUID válido de mapa de escultura antes de copiar a forma esculpida</string>
+    <string name="world_build_studio_shape_copy_mesh_unsupported">Não é possível copiar parâmetros de forma de objetos de malha enviados</string>
     <string name="world_build_studio_shape_mesh_read_only">Os objetos de malha enviados têm geometria somente para leitura e não podem ser modificados aqui.</string>
+    <string name="world_build_studio_shape_pasted_status">Parâmetros de forma colados</string>
     <string name="world_build_studio_shininess">Brilho especular</string>
     <string name="world_build_studio_shininess_high">Alto</string>
     <string name="world_build_studio_shininess_low">Baixo</string>

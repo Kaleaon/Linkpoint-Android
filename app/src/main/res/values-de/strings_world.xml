@@ -1821,6 +1821,7 @@
     <string name="world_build_studio_copy_face">Fläche kopieren</string>
     <string name="world_build_studio_copy_position_cd">Position kopieren</string>
     <string name="world_build_studio_copy_rotation_cd">Rotation kopieren</string>
+    <string name="world_build_studio_copy_shape">Form kopieren</string>
     <string name="world_build_studio_copy_size_cd">Größe kopieren</string>
     <string name="world_build_studio_copy_to_inventory_failed">%1$s konnte nicht ins Inventar kopiert werden.</string>
     <string name="world_build_studio_copying_and_moving_items">%1$s werden kopiert und %2$s ins Inventar verschoben…</string>
@@ -2106,6 +2107,7 @@
     <string name="world_build_studio_paste_face">Fläche einfügen</string>
     <string name="world_build_studio_paste_position_cd">Position einfügen</string>
     <string name="world_build_studio_paste_rotation_cd">Rotation einfügen</string>
+    <string name="world_build_studio_paste_shape">Form einfügen</string>
     <string name="world_build_studio_paste_size_cd">Größe einfügen</string>
     <string name="world_build_studio_path_cut_begin">Pfadschnitt Beginn</string>
     <string name="world_build_studio_path_cut_end">Pfadschnitt Ende</string>
@@ -2311,7 +2313,11 @@
         <item quantity="other">%1$d Prims ausgewählt · Wurzel #%2$d</item>
     </plurals>
     <string name="world_build_studio_set_sale">Verkauf festlegen</string>
+    <string name="world_build_studio_shape_copied_status">Formparameter kopiert</string>
+    <string name="world_build_studio_shape_copy_invalid_sculpt">Gültige Sculpt-Map-UUID eingeben, bevor die Skulpturform kopiert wird</string>
+    <string name="world_build_studio_shape_copy_mesh_unsupported">Formparameter können nicht von hochgeladenen Mesh-Objekten kopiert werden</string>
     <string name="world_build_studio_shape_mesh_read_only">Hochgeladene Mesh-Objekte haben eine schreibgeschützte Formgeometrie und können hier nicht geändert werden.</string>
+    <string name="world_build_studio_shape_pasted_status">Formparameter eingefügt</string>
     <string name="world_build_studio_shininess">Glanz</string>
     <string name="world_build_studio_shininess_high">Hoch</string>
     <string name="world_build_studio_shininess_low">Niedrig</string>
