@@ -1297,6 +1297,7 @@ class LocalUiSounds constructor(
     private fun resetSoundPoolAndMemoryCaches(onlyWhenIdle: Boolean): Boolean {
         val activePool: UiSoundPoolHandle?
         val streamsToStop: List<Int>
+        val focusReleasesToCancel: List<FocusReleaseEntry>
         synchronized(lock) {
             if (released) return false
             cueCache.clear()
@@ -1311,10 +1312,13 @@ class LocalUiSounds constructor(
                 if (busy) return false
             }
             backgroundGeneration++
+            invalidateInFlightTokensLocked(nonBypassOnly = false)
             activePool = pool
             pool = null
             streamsToStop = activeStreams.map { it.streamId }
             activeStreams.clear()
+            focusReleasesToCancel = focusReleaseJobs.toList()
+            focusReleaseJobs.clear()
             sampleIds.clear()
             sampleToEffect.clear()
             interactionSampleIds.clear()
@@ -1328,11 +1332,21 @@ class LocalUiSounds constructor(
             pendingInteractions.clear()
             activeInteractionProfile = null
         }
-        if (activePool != null) {
-            for (streamId in streamsToStop) {
-                val _ = runCatching { activePool.stop(streamId) }
+        for (entry in focusReleasesToCancel) {
+            entry.job.cancel()
+        }
+        if (activePool != null || focusReleasesToCancel.isNotEmpty()) {
+            audioWorkQueue.enqueue(allowAfterScopeCancel = true) {
+                if (activePool != null) {
+                    for (streamId in streamsToStop) {
+                        val _ = runCatching { activePool.stop(streamId) }
+                    }
+                    val _ = runCatching { activePool.release() }
+                }
+                for (entry in focusReleasesToCancel) {
+                    policyCoordinator?.releaseFocusLease(entry.lease)
+                }
             }
-            val _ = runCatching { activePool.release() }
         }
         return true
     }

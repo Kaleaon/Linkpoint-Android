@@ -2593,10 +2593,17 @@ class LocalUiSoundsTest {
             assertTrue(sounds.interactionCueCacheSize() > 0)
 
             // Advance clock past stream end so pool is idle, then run normal trimMemory:
-            // releases idle pool and clears cueCache, preserves WAV files on disk.
+            // clears cueCache immediately and serializes idle pool release onto audioWorkQueue,
+            // preserving WAV files on disk.
             nowMs += 5_000L
             sounds.trimMemory(aggressive = false)
             assertEquals(0, sounds.interactionCueCacheSize())
+            assertEquals(
+                "trimMemory() must not call SoundPool.release() synchronously on caller thread",
+                0,
+                createdPools[0].releaseCount.get(),
+            )
+            testScope.runCurrent()
             assertEquals(1, createdPools[0].releaseCount.get())
             assertTrue("Normal trim must keep cached WAVs on disk", sounds.cachedWavBytesUsed() > 0L)
 
@@ -2613,12 +2620,19 @@ class LocalUiSoundsTest {
             assertEquals(1, createdPools[1].playCalls.size)
             assertTrue("Re-synthesized WAV must be recreated", sounds.cachedWavBytesUsed() > 0L)
 
-            // Contributor reclamation clears WAVs and resets SoundPool, and next play still succeeds.
+            // Contributor reclamation clears WAVs and schedules SoundPool reset on audioWorkQueue,
+            // and next play still succeeds.
             val bytesBeforeReclaim = sounds.cachedWavBytesUsed()
             val purged = sounds.reclaimCachedWavs(bytesBeforeReclaim)
             assertEquals(1, purged.filesRemoved)
             assertEquals(bytesBeforeReclaim, purged.bytesFreed)
             assertEquals(0L, sounds.cachedWavBytesUsed())
+            assertEquals(
+                "reclaimCachedWavs() must not call SoundPool.release() synchronously on caller thread",
+                0,
+                createdPools[1].releaseCount.get(),
+            )
+            testScope.runCurrent()
             assertEquals(1, createdPools[1].releaseCount.get())
 
             nowMs += 5_000L
@@ -2632,6 +2646,108 @@ class LocalUiSoundsTest {
         } finally {
             val _ = tempDir.deleteRecursively()
         }
+    }
+
+    @Test
+    fun `reclaimCachedWavs during active playback serializes pool stop and release without disrupting custom tone`() = withTempDir { dir ->
+        val dispatcher = StandardTestDispatcher()
+        val testScope = TestScope(dispatcher)
+        val settings = MutableStateFlow(
+            AudioSettings(
+                masterVolume = 1.0f,
+                uiSoundsVolume = 0.8f,
+                uiInteractionSoundsOn = true,
+            ),
+        )
+        val createdPools = mutableListOf<FakeUiSoundPoolHandle>()
+        val createdPlayers = mutableListOf<FakeUiCustomTonePlayer>()
+        val clock = FakeClock(nowMs = 150_000L)
+        val bridge = FakeSystemAudioBridge()
+        val policyCoordinator = UiAudioPolicyCoordinator(
+            policyGate = SystemAudioPolicyGate(bridge),
+            audioFocusCoordinator = AppAudioFocusCoordinator(bridge),
+            isAppInForeground = { true },
+            isVoiceActive = { false },
+        )
+        val sounds = LocalUiSounds(
+            scope = testScope,
+            settings = settings,
+            cacheDir = dir,
+            policyCoordinator = policyCoordinator,
+            poolFactory = { FakeUiSoundPoolHandle(autoCompleteOnLoad = true).also { createdPools += it } },
+            clockMs = { clock.nowMs },
+            ioDispatcher = dispatcher,
+            synthesizer = LocalUiSounds::synthesize,
+            notificationToneProvider = { channel ->
+                if (channel == BackgroundNotificationChannel.VIP_FRIEND_IM) "content://tones/vip-im" else null
+            },
+            customTonePlayerFactory = { FakeUiCustomTonePlayer().also { createdPlayers += it } },
+        )
+
+        // Start a custom MediaPlayer tone so it holds its own focus lease.
+        assertTrue(sounds.play(UiSoundEffect.IM_RECEIVED, channel = BackgroundNotificationChannel.VIP_FRIEND_IM, bypassDnd = true))
+        testScope.runCurrent()
+        val customPlayer = createdPlayers.single()
+        assertEquals(1, customPlayer.startCount)
+        assertEquals(1, policyCoordinator.activeLeases)
+
+        // Start an active SoundPool stream (with a pending focus release job) and keep it active.
+        assertTrue(sounds.play(UiSoundEffect.TELEPORT, userInitiated = true))
+        testScope.runCurrent()
+        val firstPool = createdPools.single()
+        assertEquals(1, firstPool.playCalls.size)
+        val activeStreamId = firstPool.playCalls.single().streamId
+        assertEquals(2, policyCoordinator.activeLeases)
+        assertTrue(sounds.cachedWavBytesUsed() > 0L)
+
+        // Enqueue a second ready-sample SoundPool play (in-flight on audioWorkQueue, not yet executed)
+        // without advancing the clock past TELEPORT's 420 ms duration so activeStreamId remains active.
+        val focusRequestsBeforeQueuedPlay = bridge.focusRequestCount
+        sounds.playPreview(UiSoundEffect.TELEPORT)
+
+        // Reclaim cached WAVs while the first stream is active and the second play is queued in-flight.
+        val bytesBeforeReclaim = sounds.cachedWavBytesUsed()
+        val purged = sounds.reclaimCachedWavs(bytesBeforeReclaim)
+        assertEquals(1, purged.filesRemoved)
+        assertEquals(bytesBeforeReclaim, purged.bytesFreed)
+        assertEquals(0L, sounds.cachedWavBytesUsed())
+
+        // Neither SoundPool.stop() nor SoundPool.release() may run synchronously on the caller thread.
+        assertTrue("reclaimCachedWavs() must not call SoundPool.stop() synchronously", firstPool.stoppedStreams.isEmpty())
+        assertEquals("reclaimCachedWavs() must not call SoundPool.release() synchronously", 0, firstPool.releaseCount.get())
+
+        // Drain audioWorkQueue: queued in-flight play is invalidated, active stream is stopped,
+        // pool is released, and only the SoundPool focus lease is released.
+        testScope.runCurrent()
+        assertEquals(
+            "In-flight SoundPool play queued before reclaimCachedWavs() must be invalidated",
+            1,
+            firstPool.playCalls.size,
+        )
+        assertEquals(
+            "Invalidated in-flight play must not acquire focus",
+            focusRequestsBeforeQueuedPlay,
+            bridge.focusRequestCount,
+        )
+        assertEquals(listOf(activeStreamId), firstPool.stoppedStreams)
+        assertEquals(1, firstPool.releaseCount.get())
+
+        // Custom MediaPlayer tone must remain undisturbed with its focus lease intact.
+        assertEquals(0, customPlayer.stopCount)
+        assertEquals(0, customPlayer.releaseCount)
+        assertTrue(policyCoordinator.isFocusHeld)
+        assertEquals(1, policyCoordinator.activeLeases)
+        assertEquals(0, bridge.focusAbandonCount)
+
+        // Subsequent SoundPool playback cleanly recreates a new pool and plays.
+        clock.advance(500L)
+        assertTrue(sounds.play(UiSoundEffect.TELEPORT, userInitiated = true))
+        testScope.runCurrent()
+        assertEquals(2, createdPools.size)
+        assertEquals(1, createdPools[1].playCalls.size)
+
+        sounds.release()
+        testScope.advanceUntilIdle()
     }
 
     @Test
