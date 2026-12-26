@@ -1252,37 +1252,38 @@ internal fun resolveFilamentGpuDurationSource(
 /**
  * Resolves the measured GPU duration sample for a completed Filament frame without allocating.
  *
- * When [useNativeCompletionCallback] is `true`, returns the latest drained swapchain completion
- * wall-clock sample plus any [secondarySwapPhaseNanos] from a secondary external-display mirror
- * pass (falling back to [secondarySwapPhaseNanos] alone if positive, or
- * [SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS] if no callback completed yet).
- * When `false` (software OpenGL ES), falls back to [swapPhaseNanos] (which already includes
- * [secondarySwapPhaseNanos] when a mirror pass ran) so GPU telemetry remains populated with a
- * labeled swap-phase wall fallback instead of permanently reporting unmeasured GPU time.
+ * Native mode returns only the latest drained swapchain completion sample (or
+ * [SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS] before a callback).
+ * Secondary endFrame submission wall time cannot be added to, or impersonate, a completion.
+ * Software GLES fallback uses [swapPhaseNanos], the total labeled submission wall time.
  */
 internal fun resolveFilamentMeasuredGpuDurationNanos(
     useNativeCompletionCallback: Boolean,
     drainedGpuCount: Int,
     drainedGpuDurationsScratch: LongArray,
     swapPhaseNanos: Long,
-    secondarySwapPhaseNanos: Long = 0L,
-): Long {
-    val secondaryNs = secondarySwapPhaseNanos.coerceAtLeast(0L)
-    return if (useNativeCompletionCallback) {
-        if (drainedGpuCount > 0) {
-            drainedGpuDurationsScratch[drainedGpuCount - 1] + secondaryNs
-        } else if (secondaryNs > 0L) {
-            secondaryNs
-        } else {
-            SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
-        }
-    } else if (swapPhaseNanos > 0L) {
-        swapPhaseNanos
-    } else if (secondaryNs > 0L) {
-        secondaryNs
+): Long = if (useNativeCompletionCallback) {
+    if (drainedGpuCount > 0) {
+        drainedGpuDurationsScratch[drainedGpuCount - 1]
     } else {
         SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
     }
+} else if (swapPhaseNanos > 0L) {
+    swapPhaseNanos
+} else {
+    SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
+}
+
+/** Reuse a recent native completion for pacing only, without creating a new telemetry sample. */
+internal inline fun resolveFilamentPacingGpuDurationNanos(
+    useNativeCompletionCallback: Boolean,
+    drainedGpuCount: Int,
+    freshGpuDurationNanos: Long,
+    latestNativeGpuDurationNanos: () -> Long,
+): Long = if (useNativeCompletionCallback && drainedGpuCount == 0) {
+    latestNativeGpuDurationNanos()
+} else {
+    freshGpuDurationNanos
 }
 
 /**
