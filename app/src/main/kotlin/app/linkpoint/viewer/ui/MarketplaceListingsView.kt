@@ -630,12 +630,13 @@ private fun MarketplaceListingCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                     val stockCount = row.effectiveStockCount
+                    val listingId = row.listingId
                     val subtitle = when {
-                        row.listingId != null && stockCount != null ->
-                            stringResource(R.string.inventory_marketplace_id_stock_subtitle, row.listingId, stockCount)
+                        listingId != null && stockCount != null ->
+                            stringResource(R.string.inventory_marketplace_id_stock_subtitle, listingId, stockCount)
 
-                        row.listingId != null ->
-                            stringResource(R.string.inventory_marketplace_id_unlimited_subtitle, row.listingId)
+                        listingId != null ->
+                            stringResource(R.string.inventory_marketplace_id_unlimited_subtitle, listingId)
 
                         else ->
                             pluralStringResource(
