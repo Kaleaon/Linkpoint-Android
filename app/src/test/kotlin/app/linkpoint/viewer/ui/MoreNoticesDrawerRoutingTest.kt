@@ -318,7 +318,7 @@ class MoreNoticesDrawerRoutingTest {
             referenceId = NotificationRecord.FRIEND_PRESENCE_ONLINE,
             timestampMs = 3L,
         )
-        val successSystemAlert = NotificationRecord(
+        val unverifiedSystemAlert = NotificationRecord(
             id = "a4",
             category = NotificationCategory.ALERTS,
             kind = NotificationKind.SIMULATOR_ALERT,
@@ -352,19 +352,21 @@ class MoreNoticesDrawerRoutingTest {
         assertEquals(NotificationAlertSeverity.CRITICAL, resolveNotificationAlertSeverity(criticalAlert))
         assertEquals(NotificationAlertSeverity.WARNING, resolveNotificationAlertSeverity(warningAlert))
         assertEquals(NotificationAlertSeverity.SUCCESS, resolveNotificationAlertSeverity(successFriendAlert))
-        assertEquals(NotificationAlertSeverity.SUCCESS, resolveNotificationAlertSeverity(successSystemAlert))
+        assertEquals(NotificationAlertSeverity.WARNING, resolveNotificationAlertSeverity(unverifiedSystemAlert))
+        assertEquals(NotificationAlertSeverity.WARNING, resolveNotificationAlertSeverity(unverifiedSystemAlert.copy(body = "Not saved; operation is not ready.")))
+        assertEquals(NotificationAlertSeverity.INFO, resolveNotificationAlertSeverity(successFriendAlert.copy(referenceId = null)))
         assertEquals(NotificationAlertSeverity.INFO, resolveNotificationAlertSeverity(offlineFriendAlert))
         assertEquals(null, resolveNotificationAlertSeverity(linkNotice))
         assertEquals(null, resolveNotificationAlertSeverity(actionableNotice))
 
-        val all = listOf(criticalAlert, warningAlert, successFriendAlert, successSystemAlert, offlineFriendAlert, linkNotice, actionableNotice)
+        val all = listOf(criticalAlert, warningAlert, successFriendAlert, unverifiedSystemAlert, offlineFriendAlert, linkNotice, actionableNotice)
         assertEquals(listOf("l1", "g1"), filterNoticesForSubView(all, "im").map { it.id })
         assertEquals(listOf("l1", "g1"), filterNoticesForSubView(all, null).map { it.id })
         assertEquals(listOf("a1", "a2", "a3", "a4", "a5"), filterNoticesForSubView(all, "system").map { it.id })
     }
 
     @Test
-    fun attachedGroupNoticeShowsUnconditionalDismissOpenGroupChatAndLandmarkTeleportNow() {
+    fun attachedGroupNoticeShowsDismissOpenGroupChatButNeverTeleportsByName() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
         host.openNotificationDrawer()
@@ -387,6 +389,24 @@ class MoreNoticesDrawerRoutingTest {
                     invType = 3,
                     description = "Event landmark",
                     assetId = landmarkAssetId,
+                ),
+                InventoryItem(
+                    id = UUID.randomUUID(),
+                    parentId = UUID.randomUUID(),
+                    name = "Bay City Plaza",
+                    assetType = 3,
+                    invType = 3,
+                    description = "Different destination with identical name",
+                    assetId = UUID.randomUUID(),
+                ),
+                InventoryItem(
+                    id = UUID.randomUUID(),
+                    parentId = UUID.randomUUID(),
+                    name = "Unrelated landmark",
+                    assetType = 3,
+                    invType = 3,
+                    description = "Different destination",
+                    assetId = UUID.randomUUID(),
                 ),
             ),
         )
@@ -439,9 +459,21 @@ class MoreNoticesDrawerRoutingTest {
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("notif_group_notice_save_group-lm-1").assertIsDisplayed().assertIsEnabled()
-        val _ = composeRule.onNodeWithTag("notif_group_notice_teleport_group-lm-1").assertIsDisplayed().assertIsEnabled()
+        composeRule.onNodeWithTag("notif_group_notice_teleport_group-lm-1").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("notif_group_notice_open_chat_group-lm-1").assertIsDisplayed().assertIsEnabled()
         val _ = composeRule.onNodeWithTag("notif_group_notice_dismiss_group-lm-1").assertIsDisplayed().assertIsEnabled()
+
+        val originalShield = host.privacyShieldState.value.manualEnabled
+        try {
+            composeRule.runOnUiThread { host.setPrivacyShieldManualEnabled(true) }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("notif_group_notice_open_chat_group-lm-1").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("notif_group_notice_save_group-lm-1").assertIsEnabled()
+            val _ = composeRule.onNodeWithTag("notif_group_notice_dismiss_group-lm-1").assertIsEnabled()
+        } finally {
+            composeRule.runOnUiThread { host.setPrivacyShieldManualEnabled(originalShield) }
+            composeRule.waitForIdle()
+        }
 
         val _ = composeRule.onNodeWithTag("notif_group_notice_open_chat_group-lm-1").performClick()
         composeRule.waitForIdle()
@@ -450,14 +482,14 @@ class MoreNoticesDrawerRoutingTest {
         assertFalse("Open Group Chat must close the notification drawer", host.notificationDrawerOpen.value)
         assertEquals("CHAT", host.pendingTabNavigation.value?.second)
 
-        // Disconnected state keeps Save Attachment and Teleport Now disabled while Dismiss stays enabled.
+        // Disconnected state keeps Save Attachment disabled; uncorrelated Teleport is absent.
         composeRule.runOnUiThread {
             setSessionFlow(host.session, "_state", ConnectionState.DISCONNECTED)
         }
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("notif_group_notice_save_group-lm-1").assertIsNotEnabled()
-        val _ = composeRule.onNodeWithTag("notif_group_notice_teleport_group-lm-1").assertIsNotEnabled()
+        composeRule.onNodeWithTag("notif_group_notice_teleport_group-lm-1").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("notif_group_notice_dismiss_group-lm-1").assertIsEnabled()
     }
 
@@ -608,5 +640,48 @@ class MoreNoticesDrawerRoutingTest {
             .assertIsDisplayed()
         val _ = composeRule.onNodeWithText("Neon Jacket Box (Object)", useUnmergedTree = true)
             .assertIsDisplayed()
+
+        val preview = composeRule.onNodeWithTag("notif_offer_inventory_preview_offer-inv-1", useUnmergedTree = true)
+        val relayId = UUID.randomUUID()
+        val originalShield = host.privacyShieldState.value.manualEnabled
+        val originalRlva = host.rlvaEnabled.value
+        try {
+            composeRule.runOnUiThread { host.setPrivacyShieldManualEnabled(true) }
+            composeRule.waitForIdle()
+            preview.assertDoesNotExist()
+            composeRule.onNodeWithText("Neon Jacket Box (Object)", useUnmergedTree = true).assertDoesNotExist()
+
+            composeRule.runOnUiThread {
+                host.setPrivacyShieldManualEnabled(false)
+                host.setRlvaEnabled(true)
+            }
+            for (restriction in listOf("showinv", "shownames", "showloc")) {
+                composeRule.runOnUiThread {
+                    val _ = host.session.rlva.processCommand(relayId, "Relay", "@$restriction=n")
+                }
+                composeRule.waitForIdle()
+                preview.assertDoesNotExist()
+
+                composeRule.runOnUiThread {
+                    val _ = host.session.rlva.processCommand(relayId, "Relay", "@$restriction=y")
+                }
+                composeRule.waitForIdle()
+                val _ = preview.assertIsDisplayed()
+            }
+
+            // A persisted subtype without a current live offer is not an item preview or accept action.
+            composeRule.runOnUiThread {
+                setSessionFlow(host.session, "_offers", listOf(lure))
+            }
+            composeRule.waitForIdle()
+            preview.assertDoesNotExist()
+            composeRule.onNodeWithTag("notif_offer_accept_offer-inv-1").assertDoesNotExist()
+        } finally {
+            composeRule.runOnUiThread {
+                val _ = host.session.rlva.processCommand(relayId, "Relay", "@clear")
+                host.setRlvaEnabled(originalRlva)
+                host.setPrivacyShieldManualEnabled(originalShield)
+            }
+        }
     }
 }
