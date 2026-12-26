@@ -1147,10 +1147,15 @@ internal fun SlurlWebView(
                             }
 
                             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
-                                val target = request?.url?.toString() ?: return false
+                                val navigation = request ?: return false
+                                val target = navigation.url.toString()
                                 val parsed = SlurlParser.parseUrl(target)
                                 if (parsed != null) {
-                                    latestCallback(parsed)
+                                    // Consume every SLURL, but never let an iframe, scripted
+                                    // redirect, or background navigation launch native prompts.
+                                    if (navigation.isForMainFrame && navigation.hasGesture()) {
+                                        latestCallback(parsed)
+                                    }
                                     return true
                                 }
                                 if (shouldBlockSplashNavigation(target)) {
