@@ -349,7 +349,7 @@ internal fun EstatePathfindingTabContent(
                             .padding(LocalLinkpointDensity.current.menuItemHorizontalPadding),
                     ) {
                         Column(
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                            verticalArrangement = Arrangement.spacedBy(density.microSpacing),
                             modifier = Modifier.weight(1f),
                         ) {
                             Text(
@@ -370,7 +370,7 @@ internal fun EstatePathfindingTabContent(
                                 modifier = Modifier.testTag("pathfinding_terrain_walkability_values"),
                             )
                         }
-                        Spacer(Modifier.width(8.dp))
+                        Spacer(Modifier.width(density.itemSpacing))
                         ThemedButton(
                             onClick = { showTerrainWalkabilityDialog = true },
                             enabled = canModifyNavMesh,
@@ -560,10 +560,11 @@ private fun PathfindingNavMeshStatusBanner(
     onRebake: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointDensity.current
     val isDirty = state.isDirty
     val borderColor = when {
-        isDirty -> cs.tertiary.copy(alpha = 0.6f)
-        state == NavMeshStatusState.BUILDING || rebaking -> cs.primary.copy(alpha = 0.6f)
+        isDirty -> cs.tertiary
+        state == NavMeshStatusState.BUILDING || rebaking -> cs.primary
         else -> cs.outlineVariant
     }
     val titleColor = when {
@@ -600,12 +601,12 @@ private fun PathfindingNavMeshStatusBanner(
                 .padding(LocalLinkpointDensity.current.menuItemHorizontalPadding),
         ) {
             Column(
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                verticalArrangement = Arrangement.spacedBy(density.microSpacing),
                 modifier = Modifier.weight(1f),
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
                 ) {
                     if (isDirty) {
                         Icon(
@@ -630,7 +631,7 @@ private fun PathfindingNavMeshStatusBanner(
                     color = cs.onSurfaceVariant,
                 )
             }
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(density.itemSpacing))
             ThemedButton(
                 onClick = onRebake,
                 enabled = canRebake,
@@ -676,7 +677,7 @@ private fun PathfindingLinksetCard(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalArrangement = Arrangement.spacedBy(density.microSpacing),
                     modifier = Modifier.weight(1f),
                 ) {
                     Text(
@@ -698,7 +699,7 @@ private fun PathfindingLinksetCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(density.itemSpacing))
                 ThemedButton(
                     onClick = onEditClick,
                     enabled = canEdit,
@@ -708,7 +709,7 @@ private fun PathfindingLinksetCard(
                         .testTag("pathfinding_linkset_edit_${linkset.objectId}"),
                 ) {
                     Text(typeLabel)
-                    Spacer(Modifier.width(4.dp))
+                    Spacer(Modifier.width(density.microSpacing))
                     Icon(
                         imageVector = LinkpointIcons.Nav.ChevronDown,
                         contentDescription = null,
@@ -784,7 +785,7 @@ private fun PathfindingCharacterCard(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(density.itemSpacing))
                 Text(
                     text = stringResource(R.string.settings_estate_pathfinding_character_cpu, cpuFormatted),
                     style = MaterialTheme.typography.labelMedium,
@@ -909,8 +910,8 @@ private fun PathfindingLinksetEditDialog(
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing)) {
             FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(density.itemSpacing),
+                verticalArrangement = Arrangement.spacedBy(density.itemSpacing),
             ) {
                 for (useType in PathfindingLinksetUseType.EDITABLE_ENTRIES) {
                     val isSelected = selectedType == useType

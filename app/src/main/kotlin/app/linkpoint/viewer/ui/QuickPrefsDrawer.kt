@@ -993,7 +993,9 @@ private val PhysicsLegendNoneColor = Color(0xFFBDA2FF) // guardrail-allow-hardco
  */
 @Composable
 internal fun PhysicsShapesLegendRow(modifier: Modifier = Modifier) {
-    val swatchShape = LocalLinkpointLook.current.swatchShape
+    val look = LocalLinkpointLook.current
+    val swatchShape = look.swatchShape
+    val density = look.densityTokens
     val entries = listOf(
         Triple(PhysicsLegendPrimColor, R.string.world_physics_legend_prim, "prim"),
         Triple(PhysicsLegendConvexHullColor, R.string.world_physics_legend_convex_hull, "convex_hull"),
@@ -1003,13 +1005,13 @@ internal fun PhysicsShapesLegendRow(modifier: Modifier = Modifier) {
         modifier = modifier
             .fillMaxWidth()
             .padding(vertical = 2.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(density.cardPadding),
+        verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
     ) {
         for ((swatchColor, labelRes, tagSuffix) in entries) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
                 modifier = Modifier.testTag("physics_legend_$tagSuffix"),
             ) {
                 Box(

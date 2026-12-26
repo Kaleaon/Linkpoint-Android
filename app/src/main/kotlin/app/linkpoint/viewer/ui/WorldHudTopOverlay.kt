@@ -545,6 +545,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                 }
             }
             val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+            val fadeMaskColor = MaterialTheme.colorScheme.scrim.copy(alpha = 1f)
             Box(
                 modifier = Modifier.testTag("world_top_essentials_bar"),
                 contentAlignment = Alignment.CenterStart,
@@ -561,7 +562,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                                     if (layoutDirection == LayoutDirection.Rtl) {
                                         drawRect(
                                             brush = Brush.horizontalGradient(
-                                                colors = listOf(Color.Transparent, Color.Black),
+                                                colors = listOf(Color.Transparent, fadeMaskColor),
                                                 startX = 0f,
                                                 endX = fadeWidthPx,
                                             ),
@@ -572,7 +573,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                                     } else {
                                         drawRect(
                                             brush = Brush.horizontalGradient(
-                                                colors = listOf(Color.Black, Color.Transparent),
+                                                colors = listOf(fadeMaskColor, Color.Transparent),
                                                 startX = size.width - fadeWidthPx,
                                                 endX = size.width,
                                             ),
