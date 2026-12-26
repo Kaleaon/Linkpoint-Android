@@ -570,6 +570,30 @@ object LocalSimPhysics {
         )
     }
 
+    /** Recompute seated world position and support height when the parent [prim] moves, rotates, or scales. */
+    fun syncSeatedPrim(
+        state: AvatarPhysicsState,
+        prim: PrimCollider,
+    ): AvatarPhysicsState {
+        if (state.seatedOnLocalId != prim.localId) return state
+        val worldPos = prim.localToWorld(state.sitLocalX, state.sitLocalY, state.sitLocalZ)
+        val sitSupportHeight = prim.verticalSurfaceAt(worldPos.x, worldPos.y)?.topZ ?: prim.maxZ
+        if (
+            worldPos.x == state.x &&
+            worldPos.y == state.y &&
+            worldPos.z == state.z &&
+            sitSupportHeight == state.supportHeight
+        ) {
+            return state
+        }
+        return state.copy(
+            x = worldPos.x,
+            y = worldPos.y,
+            z = worldPos.z,
+            supportHeight = sitSupportHeight,
+        )
+    }
+
     /** Advance avatar physics state by [dt] seconds under [input] against [colliders] and flat [terrainHeight]. */
     fun step(
         state: AvatarPhysicsState,
@@ -583,10 +607,11 @@ object LocalSimPhysics {
 
         // 1. Handle STAND_UP first so seated avatars can always stand.
         if ((flags and AgentControl.STAND_UP) != 0L && state.isSeated) {
-            val baseX = (if (state.seatedOnLocalId != 0L) state.standX else state.x).coerceIn(REGION_MIN, REGION_MAX)
-            val baseY = (if (state.seatedOnLocalId != 0L) state.standY else state.y).coerceIn(REGION_MIN, REGION_MAX)
-            val supportRefZ = if (state.seatedOnLocalId != 0L) state.standZ else state.z
-            val supportRefHalfH = if (state.seatedOnLocalId != 0L) STANDING_HALF_HEIGHT else state.halfHeight
+            val isPrimSeated = state.seatedOnLocalId != 0L
+            val baseX = state.x.coerceIn(REGION_MIN, REGION_MAX)
+            val baseY = state.y.coerceIn(REGION_MIN, REGION_MAX)
+            val supportRefZ = if (isPrimSeated) max(state.z, state.supportHeight + DEFAULT_SIT_CLEARANCE) else state.z
+            val supportRefHalfH = if (isPrimSeated) DEFAULT_SIT_CLEARANCE else state.halfHeight
             val supportHeight = computeSupportHeight(baseX, baseY, supportRefZ, supportRefHalfH, terrainHeight, colliders)
             val ceilingHeight = computeCeilingHeight(baseX, baseY, supportHeight + VERTICAL_OVERLAP_EPSILON, 0f, colliders)
             val minStandZ = supportHeight + STANDING_HALF_HEIGHT
@@ -598,7 +623,8 @@ object LocalSimPhysics {
             if (canStand) {
                 crouchingAfterStand = false
                 val ceilingZ = max(minStandZ, ceilingHeight - STANDING_HALF_HEIGHT)
-                baseZ = max(state.standZ, minStandZ).coerceAtMost(ceilingZ).coerceAtMost(MAX_ALTITUDE)
+                val targetStandZ = if (isPrimSeated) minStandZ else max(state.standZ, minStandZ)
+                baseZ = targetStandZ.coerceAtMost(ceilingZ).coerceAtMost(MAX_ALTITUDE)
                 groundedAfterStand = baseZ <= minStandZ + 0.01f
             } else if (canCrouch) {
                 crouchingAfterStand = true

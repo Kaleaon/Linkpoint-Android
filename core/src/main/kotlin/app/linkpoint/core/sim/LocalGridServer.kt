@@ -750,13 +750,15 @@ class LocalGridServer(
 
     /**
      * Replaces the local region's scene prims, unseats peers whose seated prim was removed or
-     * replaced, clears stale pending sit targets, sends `KillObject` for removed local IDs, and
-     * broadcasts updated `ObjectUpdate` packets to peers.
+     * replaced, syncs seated peers whose occupied prim moved, rotated, or scaled, clears stale
+     * pending sit targets, sends `KillObject` for removed local IDs, and broadcasts updated
+     * `ObjectUpdate` packets to peers.
      */
     fun replaceSceneObjects(prims: List<LocalScenePrim>) {
         val nextPrims = prims.toList()
         val newByLocalId = nextPrims.associateBy { it.localId }
         val newColliders = nextPrims.map { toPrimCollider(it, newByLocalId) }
+        val newCollidersByLocalId = newColliders.associateBy { it.localId }
         val previousPrims = synchronized(sceneLock) {
             val prev = sceneObjects
             sceneObjects = nextPrims
@@ -779,9 +781,9 @@ class LocalGridServer(
             .toHashSet()
 
         val peers = peerByAgent.values.toList()
-        val unseatedUpdates = ArrayList<Pair<Outgoing, Outgoing?>>()
+        val avatarUpdates = ArrayList<Pair<Outgoing, Outgoing?>>()
         for (peer in peers) {
-            val unseated = synchronized(peer) {
+            val updated = synchronized(peer) {
                 val pending = peer.pendingSitTargetId
                 if (pending != null && pending !in newFullIds) {
                     peer.pendingSitTargetId = null
@@ -803,20 +805,29 @@ class LocalGridServer(
                     val nextAnims = animationsFor(next)
                     val animsChanged = if (nextAnims != prevAnims) nextAnims else null
                     next to animsChanged
+                } else if (seatedId != 0L) {
+                    val seatCollider = newCollidersByLocalId[seatedId]
+                    val next = seatCollider?.let { LocalSimPhysics.syncSeatedPrim(prev, it) }
+                    if (next != null && next != prev) {
+                        peer.physics = next
+                        next to null
+                    } else {
+                        null
+                    }
                 } else {
                     null
                 }
             }
-            if (unseated != null) {
-                val (state, animsChanged) = unseated
-                unseatedUpdates += avatarUpdate(peer, state) to animsChanged?.let { avatarAnimation(peer.account.id, it) }
+            if (updated != null) {
+                val (state, animsChanged) = updated
+                avatarUpdates += avatarUpdate(peer, state) to animsChanged?.let { avatarAnimation(peer.account.id, it) }
             }
         }
 
         val killPackets = killObjects(removedLocalIds)
         val primUpdates = nextPrims.map(::primitiveUpdate)
         for (peer in peers) {
-            for ((avatarMsg, animMsg) in unseatedUpdates) {
+            for ((avatarMsg, animMsg) in avatarUpdates) {
                 send(peer, avatarMsg)
                 if (animMsg != null) {
                     send(peer, animMsg)
