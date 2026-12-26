@@ -114,6 +114,7 @@ jobs:
             :media-audio:benchmarkTest \
             :app:benchmarkTest \
             :app:benchmarkNativeJ2k \
+            :app:benchmarkNativeOcclusion \
             :app:benchmarkNativeTexcomp \
             :app:benchmarkNativeVorbis \
             -Plinkpoint.enableSpotless=false \
@@ -231,6 +232,11 @@ jobs:
                 case "${suite}" in
                   NativeJ2kBenchmark)
                     NATIVE_TASKS+=(:app:benchmarkNativeJ2k --rerun)
+                    rm -f "app/build/reports/benchmarks/${suite}.json"
+                    continue
+                    ;;
+                  NativeOcclusionBenchmark)
+                    NATIVE_TASKS+=(:app:benchmarkNativeOcclusion --rerun)
                     rm -f "app/build/reports/benchmarks/${suite}.json"
                     continue
                     ;;
