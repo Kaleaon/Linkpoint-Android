@@ -887,8 +887,8 @@ class FilamentRenderPolicyTest {
                 gpuOverloaded = false,
             ),
         )
-        // Underwater -> underwater.mat does not sample uRefractionMap.
-        assertFalse(
+        // Underwater on Standard/High looking level/upward -> run refraction for Snell's window.
+        assertTrue(
             FilamentRenderPolicy.shouldRunRefractionPass(
                 showWater = true,
                 isolatedObject = false,
@@ -900,6 +900,70 @@ class FilamentRenderPolicyTest {
                 shadowDetail = 2,
                 batterySaver = false,
                 gpuOverloaded = false,
+                deviceTier = DeviceTier.STANDARD,
+            ),
+        )
+        assertTrue(
+            FilamentRenderPolicy.shouldRunRefractionPass(
+                showWater = true,
+                isolatedObject = false,
+                isUnderwater = true,
+                hasWaterPrims = false,
+                cameraZ = 15f,
+                regionWaterHeight = 20f,
+                cameraForwardZ = 0.6f,
+                shadowDetail = 2,
+                batterySaver = false,
+                gpuOverloaded = false,
+                deviceTier = DeviceTier.HIGH_END,
+            ),
+        )
+        // Underwater on Constrained tier -> skip refraction and fall back to normal-perturbed zenith color.
+        assertFalse(
+            FilamentRenderPolicy.shouldRunRefractionPass(
+                showWater = true,
+                isolatedObject = false,
+                isUnderwater = true,
+                hasWaterPrims = false,
+                cameraZ = 15f,
+                regionWaterHeight = 20f,
+                cameraForwardZ = 0.4f,
+                shadowDetail = 2,
+                batterySaver = false,
+                gpuOverloaded = false,
+                deviceTier = DeviceTier.CONSTRAINED,
+            ),
+        )
+        // Underwater looking steeply downward at the seabed -> skip refraction pass.
+        assertFalse(
+            FilamentRenderPolicy.shouldRunRefractionPass(
+                showWater = true,
+                isolatedObject = false,
+                isUnderwater = true,
+                hasWaterPrims = false,
+                cameraZ = 15f,
+                regionWaterHeight = 20f,
+                cameraForwardZ = -0.7f,
+                shadowDetail = 2,
+                batterySaver = false,
+                gpuOverloaded = false,
+                deviceTier = DeviceTier.HIGH_END,
+            ),
+        )
+        // Deep underwater beyond REFRACTION_MAX_ALTITUDE_METERS -> skip refraction pass.
+        assertFalse(
+            FilamentRenderPolicy.shouldRunRefractionPass(
+                showWater = true,
+                isolatedObject = false,
+                isUnderwater = true,
+                hasWaterPrims = false,
+                cameraZ = -200f,
+                regionWaterHeight = 20f,
+                cameraForwardZ = 0.5f,
+                shadowDetail = 2,
+                batterySaver = false,
+                gpuOverloaded = false,
+                deviceTier = DeviceTier.HIGH_END,
             ),
         )
         // Low preset (shadowDetail == 0) always uses analytic water, even with custom water prims.
@@ -2784,6 +2848,90 @@ class FilamentRenderPolicyTest {
                 viewportWidth = 1080,
                 deviceTier = DeviceTier.HIGH_END,
                 conserveMode = true,
+            ),
+        )
+    }
+
+    @Test
+    fun `resolveScreenSpaceRefractionEnabled enables only unthrottled STANDARD and HIGH_END views with refractive materials and post-processing`() {
+        for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+            assertTrue(
+                "Expected screen-space refraction enabled for unthrottled $tier",
+                FilamentRenderPolicy.resolveScreenSpaceRefractionEnabled(
+                    postProcessingSupported = true,
+                    deviceTier = tier,
+                    batterySaverEnabled = false,
+                    thermalThrottling = false,
+                    conserveMode = false,
+                    hasRefractiveMaterials = true,
+                ),
+            )
+        }
+
+        assertFalse(
+            "CONSTRAINED tier must disable screen-space refraction",
+            FilamentRenderPolicy.resolveScreenSpaceRefractionEnabled(
+                postProcessingSupported = true,
+                deviceTier = DeviceTier.CONSTRAINED,
+                batterySaverEnabled = false,
+                thermalThrottling = false,
+                conserveMode = false,
+                hasRefractiveMaterials = true,
+            ),
+        )
+        assertFalse(
+            "Software GL (postProcessingSupported = false) must disable screen-space refraction",
+            FilamentRenderPolicy.resolveScreenSpaceRefractionEnabled(
+                postProcessingSupported = false,
+                deviceTier = DeviceTier.HIGH_END,
+                batterySaverEnabled = false,
+                thermalThrottling = false,
+                conserveMode = false,
+                hasRefractiveMaterials = true,
+            ),
+        )
+        assertFalse(
+            "Views without refractive materials must disable screen-space refraction",
+            FilamentRenderPolicy.resolveScreenSpaceRefractionEnabled(
+                postProcessingSupported = true,
+                deviceTier = DeviceTier.HIGH_END,
+                batterySaverEnabled = false,
+                thermalThrottling = false,
+                conserveMode = false,
+                hasRefractiveMaterials = false,
+            ),
+        )
+        assertFalse(
+            "Battery Saver must disable screen-space refraction",
+            FilamentRenderPolicy.resolveScreenSpaceRefractionEnabled(
+                postProcessingSupported = true,
+                deviceTier = DeviceTier.HIGH_END,
+                batterySaverEnabled = true,
+                thermalThrottling = false,
+                conserveMode = false,
+                hasRefractiveMaterials = true,
+            ),
+        )
+        assertFalse(
+            "Thermal throttling must disable screen-space refraction",
+            FilamentRenderPolicy.resolveScreenSpaceRefractionEnabled(
+                postProcessingSupported = true,
+                deviceTier = DeviceTier.HIGH_END,
+                batterySaverEnabled = false,
+                thermalThrottling = true,
+                conserveMode = false,
+                hasRefractiveMaterials = true,
+            ),
+        )
+        assertFalse(
+            "CONSERVE budget mode must disable screen-space refraction",
+            FilamentRenderPolicy.resolveScreenSpaceRefractionEnabled(
+                postProcessingSupported = true,
+                deviceTier = DeviceTier.HIGH_END,
+                batterySaverEnabled = false,
+                thermalThrottling = false,
+                conserveMode = true,
+                hasRefractiveMaterials = true,
             ),
         )
     }

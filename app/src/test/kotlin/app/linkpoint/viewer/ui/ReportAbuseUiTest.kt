@@ -69,7 +69,9 @@ class ReportAbuseUiTest {
         assertTrue(worldSheet.contains("host.openAbuseReport"))
         assertTrue(profileDialog.contains("profile_report_abuse_btn"))
         assertTrue(profileDialog.contains("host.openAbuseReport"))
-        assertTrue(peopleScreens.contains("friend_report_abuse_"))
+        // FriendDetailSheet tags via testTagForPersonId("friend_report_abuse", id),
+        // which renders the runtime tag friend_report_abuse_<id>.
+        assertTrue(peopleScreens.contains("testTagForPersonId(\"friend_report_abuse\""))
         assertTrue(peopleScreens.contains("radar_action_report_abuse"))
         assertTrue(moreScreens.contains("REPORT_ABUSE"))
         assertTrue(moreScreens.contains("host.openAbuseReport"))

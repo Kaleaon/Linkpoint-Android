@@ -40,7 +40,7 @@ import java.net.DatagramSocket
 import java.net.HttpURLConnection
 import java.net.InetAddress
 import java.net.SocketTimeoutException
-import java.net.URL
+import java.net.URI
 import java.util.UUID
 
 /**
@@ -877,7 +877,7 @@ class BenchmarkWorkloadServerTest {
     }
 
     private fun httpGet(url: String): Pair<Int, ByteArray> {
-        val conn = URL(url).openConnection() as HttpURLConnection
+        val conn = URI(url).toURL().openConnection() as HttpURLConnection
         return try {
             conn.requestMethod = "GET"
             conn.connectTimeout = 5_000
@@ -892,7 +892,7 @@ class BenchmarkWorkloadServerTest {
     }
 
     private fun httpPost(url: String, payload: ByteArray, contentType: String): Pair<Int, ByteArray> {
-        val conn = URL(url).openConnection() as HttpURLConnection
+        val conn = URI(url).toURL().openConnection() as HttpURLConnection
         return try {
             conn.requestMethod = "POST"
             conn.doOutput = true

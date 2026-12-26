@@ -47,6 +47,15 @@ class TerrainMaterialTest {
                 File(f.parentFile, "WorldRendererDiagnosticsDelegate.kt"),
             )
 
+            "Materials.kt" -> listOf(
+                f,
+                File(f.parentFile, "MaterialBindingLogic.kt"),
+                File(f.parentFile, "MaterialLightingAndFog.kt"),
+                File(f.parentFile, "MaterialLifecycleLogic.kt"),
+                File(f.parentFile, "MaterialsFaceInstances.kt"),
+                File(f.parentFile, "MaterialsUniformsAndRetirement.kt"),
+            )
+
             else -> listOf(f)
         }
         return files.joinToString("\n") { it.readText() }
@@ -476,6 +485,11 @@ class TerrainMaterialTest {
 
     @Test
     fun terrainAndTerrainLowDeclareIdenticalParametersIncludingTriplanarFadeParams() {
+        for (fileName in listOf("terrain.mat", "terrain_low.mat")) {
+            val source = mat(fileName)
+            assertTrue("$fileName must use ordered smoothstep edges", "smoothstep(0.0, 0.15, linearF) * (1.0 - smoothstep(0.85, 1.0, linearF))" in source)
+            assertFalse("$fileName must not use reversed smoothstep edges", "smoothstep(1.0, 0.85, linearF)" in source)
+        }
         val terrainParsed = MatFileParser.parse(mat("terrain.mat"))
         val terrainLowParsed = MatFileParser.parse(mat("terrain_low.mat"))
         assertEquals(

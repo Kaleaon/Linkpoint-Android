@@ -68,6 +68,14 @@ class GlesEngineTest {
                 File(file.parentFile, "GlesSceneDiagnostics.kt"),
                 File(file.parentFile, "GlesPresentationPacingPolicy.kt"),
                 File(file.parentFile, "GlesSpotProjector.kt"),
+                File(file.parentFile, "GlesWorldRendererLifecycle.kt"),
+                File(file.parentFile, "GlesWorldRendererSceneSync.kt"),
+                File(file.parentFile, "GlesWorldRendererGeometry.kt"),
+                File(file.parentFile, "GlesWorldRendererFramePass.kt"),
+                File(file.parentFile, "GlesWorldRendererDrawItems.kt"),
+                File(file.parentFile, "GlesWorldRendererDrawBuckets.kt"),
+                File(file.parentFile, "GlesRendererColorAndLightingHelpers.kt"),
+                File(file.parentFile, "GlesRendererSkinningAndScalingHelpers.kt"),
             )
 
             "WorldRenderer.kt" -> listOf(
@@ -1257,7 +1265,7 @@ class GlesEngineTest {
             "GlesWorldRenderer must pass bounded shaderTimeSeconds to sky, water, weather, and god rays",
             rendererSrc.contains("timeSeconds = shaderTimeSeconds") &&
                 rendererSrc.contains("post?.drawGodRays(") &&
-                "shaderTimeSeconds,\n                vpAspect," in rendererSrc,
+                "shaderTimeSeconds,\n            vpAspect," in rendererSrc,
         )
     }
 

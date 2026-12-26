@@ -238,6 +238,7 @@ internal fun Modifier.worldHudFocusAndEscape(
     canClearFocusOnEscape: () -> Boolean,
     onClearFocusOnEscape: () -> Unit,
 ): Modifier = this
+    // ui-audio-quiet: Escape key returns focus to 3D viewport without control activation
     .onKeyEvent { event ->
         if (isHudReturnToViewportKey(event) && canClearFocusOnEscape()) {
             onClearFocusOnEscape()
