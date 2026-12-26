@@ -1,14 +1,24 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.GltfMaterial
@@ -127,6 +137,76 @@ class BuildStudioMaterialSwatchComposeRobolectricTest {
             assertEquals(1, clearClicks)
             assertFalse(channels.pbrMaterial)
             assertTrue(channels.diffuse)
+        }
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    @Config(qualifiers = "w320dp-h915dp-port")
+    fun compactLargeTextSwatchActionsReflowAndChannelFocusScrollsIntoView() {
+        val swatch = testSwatch("Brass", pinned = false, pbr = true)
+        var channels by mutableStateOf(MaterialSwatchApplyChannels())
+        var pickClicks = 0
+        var saveClicks = 0
+        var clearClicks = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.M3_EXPRESSIVE) {
+                val density = LocalDensity.current
+                CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale = 2f)) {
+                    Box(Modifier.width(320.dp)) {
+                        BuildStudioMaterialSwatchTray(
+                            swatches = listOf(swatch),
+                            selectedSwatchId = swatch.id,
+                            channels = channels,
+                            canPickFace = true,
+                            applyEnabled = true,
+                            onPickFace = { pickClicks++ },
+                            onSaveCurrentFace = { saveClicks++ },
+                            onApplySwatch = {},
+                            onTogglePin = {},
+                            onRemoveSwatch = {},
+                            onClearUnpinned = { clearClicks++ },
+                            onChannelsChange = { channels = it },
+                        )
+                    }
+                }
+            }
+        }
+
+        val trayBounds = composeRule.onNodeWithTag("build_material_swatch_tray").getUnclippedBoundsInRoot()
+        val actions = listOf(
+            "build_swatch_pick_face",
+            "build_swatch_save_current",
+            "build_swatch_pin",
+            "build_swatch_delete",
+            "build_swatch_clear",
+        )
+        for (tag in actions) {
+            val node = composeRule.onNodeWithTag(tag)
+            val _ = node.assertIsDisplayed().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+            val bounds = node.getUnclippedBoundsInRoot()
+            assertTrue("$tag left bound is within tray", bounds.left >= trayBounds.left - 1.dp)
+            assertTrue("$tag right bound is within tray", bounds.right <= trayBounds.right + 1.dp)
+        }
+
+        val lastChannel = composeRule.onNodeWithTag("build_swatch_chip_uv_scale")
+        val _ = lastChannel.requestFocus()
+        composeRule.waitForIdle()
+        val _ = lastChannel.assertIsFocused().assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        val strip = composeRule.onNodeWithTag("build_swatch_channel_strip").getUnclippedBoundsInRoot()
+        val channelBounds = lastChannel.getUnclippedBoundsInRoot()
+        assertTrue("Focused channel must scroll into strip", channelBounds.right <= strip.right + 1.dp)
+        val previousUvSelection = channels.uvScale
+        val _ = lastChannel.performClick()
+        val _ = composeRule.onNodeWithTag("build_swatch_pick_face").performClick()
+        val _ = composeRule.onNodeWithTag("build_swatch_save_current").performClick()
+        val _ = composeRule.onNodeWithTag("build_swatch_clear").performClick()
+        composeRule.runOnIdle {
+            assertEquals(!previousUvSelection, channels.uvScale)
+            assertEquals(1, pickClicks)
+            assertEquals(1, saveClicks)
+            assertEquals(1, clearClicks)
         }
     }
 
