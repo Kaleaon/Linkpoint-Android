@@ -351,10 +351,14 @@
     <string name="inventory_filter_date_hours">時間</string>
     <string name="inventory_filter_date_newer_than">これより新しい</string>
     <string name="inventory_filter_date_older_than">これより古い</string>
+    <string name="inventory_filter_links_hide">リンクを非表示</string>
+    <string name="inventory_filter_links_only">リンクのみ</string>
+    <string name="inventory_filter_links_show">リンクを表示</string>
     <string name="inventory_filter_more_types_helper">追加の種類を選択するとカテゴリフィルターが解除されます。</string>
     <string name="inventory_filter_section_category">カテゴリ（単一選択）</string>
     <string name="inventory_filter_section_date">日付</string>
     <string name="inventory_filter_section_folder_sorting">フォルダーの並べ替え</string>
+    <string name="inventory_filter_section_links">リンク</string>
     <string name="inventory_filter_section_more_types">その他の種類（複数選択）</string>
     <string name="inventory_filter_section_permissions">権限（複数選択）</string>
     <string name="inventory_filter_section_scope">範囲</string>

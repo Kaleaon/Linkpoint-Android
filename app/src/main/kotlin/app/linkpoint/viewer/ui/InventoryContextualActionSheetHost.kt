@@ -118,6 +118,12 @@ internal fun InventoryContextualActionSheetHost(
                         dateFilter = baseFilterState.dateFilter.copy(daysAgo = days.coerceAtLeast(0)),
                     )
                 },
+                onSelectLinkFilter = { linkFilter ->
+                    clearActiveSelection()
+                    baseFilterState = baseFilterState.copy(
+                        linkFilter = linkFilter.takeUnless { it == InventoryLinkFilter.defaultFor(filterState.tab) },
+                    )
+                },
                 onReset = { clearSearchAndFilters() },
                 onDismiss = { showFilterSheet = false },
             )

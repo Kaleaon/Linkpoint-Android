@@ -405,10 +405,14 @@
     <string name="inventory_filter_date_hours">Часы</string>
     <string name="inventory_filter_date_newer_than">Новее чем</string>
     <string name="inventory_filter_date_older_than">Старше чем</string>
+    <string name="inventory_filter_links_hide">Скрыть ссылки</string>
+    <string name="inventory_filter_links_only">Только ссылки</string>
+    <string name="inventory_filter_links_show">Показать ссылки</string>
     <string name="inventory_filter_more_types_helper">Выбор дополнительного типа сбрасывает фильтр категории.</string>
     <string name="inventory_filter_section_category">Категория (один выбор)</string>
     <string name="inventory_filter_section_date">Дата</string>
     <string name="inventory_filter_section_folder_sorting">Сортировка папок</string>
+    <string name="inventory_filter_section_links">Ссылки</string>
     <string name="inventory_filter_section_more_types">Другие типы (множественный выбор)</string>
     <string name="inventory_filter_section_permissions">Права (множественный выбор)</string>
     <string name="inventory_filter_section_scope">Область</string>

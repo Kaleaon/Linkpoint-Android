@@ -441,10 +441,14 @@
     <string name="inventory_filter_date_hours">ساعات</string>
     <string name="inventory_filter_date_newer_than">أحدث من</string>
     <string name="inventory_filter_date_older_than">أقدم من</string>
+    <string name="inventory_filter_links_hide">إخفاء الروابط</string>
+    <string name="inventory_filter_links_only">الروابط فقط</string>
+    <string name="inventory_filter_links_show">إظهار الروابط</string>
     <string name="inventory_filter_more_types_helper">اختيار نوع إضافي يمسح مرشح الفئة.</string>
     <string name="inventory_filter_section_category">الفئة (اختيار واحد)</string>
     <string name="inventory_filter_section_date">التاريخ</string>
     <string name="inventory_filter_section_folder_sorting">فرز المجلدات</string>
+    <string name="inventory_filter_section_links">الروابط</string>
     <string name="inventory_filter_section_more_types">أنواع إضافية (اختيار متعدد)</string>
     <string name="inventory_filter_section_permissions">الأذونات (اختيار متعدد)</string>
     <string name="inventory_filter_section_scope">النطاق</string>

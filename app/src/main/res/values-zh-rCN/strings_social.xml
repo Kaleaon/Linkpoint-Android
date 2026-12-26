@@ -351,10 +351,14 @@
     <string name="inventory_filter_date_hours">小时</string>
     <string name="inventory_filter_date_newer_than">晚于</string>
     <string name="inventory_filter_date_older_than">早于</string>
+    <string name="inventory_filter_links_hide">隐藏链接</string>
+    <string name="inventory_filter_links_only">仅显示链接</string>
+    <string name="inventory_filter_links_show">显示链接</string>
     <string name="inventory_filter_more_types_helper">选择额外类型将清除分类筛选。</string>
     <string name="inventory_filter_section_category">分类（单选）</string>
     <string name="inventory_filter_section_date">日期</string>
     <string name="inventory_filter_section_folder_sorting">文件夹排序</string>
+    <string name="inventory_filter_section_links">链接</string>
     <string name="inventory_filter_section_more_types">更多类型（多选）</string>
     <string name="inventory_filter_section_permissions">权限（多选）</string>
     <string name="inventory_filter_section_scope">范围</string>
