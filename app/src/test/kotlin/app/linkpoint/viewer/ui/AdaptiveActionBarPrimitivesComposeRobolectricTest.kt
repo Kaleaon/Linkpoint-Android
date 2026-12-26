@@ -795,8 +795,10 @@ class AdaptiveActionBarPrimitivesComposeRobolectricTest {
             )
             val expectedInnerWidthPx = (widthDp - 32) * composeRule.density.density
             assertTrue(
-                "Filters heading must receive full uncrushed inner width (>= $expectedInnerWidthPx) and stay single-line at $widthLabel/${fontScale}x",
-                headingLayouts.isNotEmpty() &&
+                "Filters heading must receive full uncrushed inner width (>= $expectedInnerWidthPx) and stay single-line at $widthLabel/${fontScale}x: " +
+                    "bounds=$headingBounds, constraint=${headingLayouts.firstOrNull()?.layoutInput?.constraints?.maxWidth}, lines=${headingLayouts.firstOrNull()?.lineCount}",
+                headingBounds.width >= expectedInnerWidthPx - 1f &&
+                    headingLayouts.isNotEmpty() &&
                     headingLayouts.first().layoutInput.constraints.maxWidth >= expectedInnerWidthPx - 1f &&
                     headingLayouts.first().lineCount == 1,
             )
