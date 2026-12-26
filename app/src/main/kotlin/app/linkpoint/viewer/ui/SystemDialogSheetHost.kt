@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -95,14 +94,18 @@ import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDockedSheetSurface
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSheetDragHandle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointHeading
+import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.rememberModalTransitionAudioController
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
@@ -1747,37 +1750,29 @@ private fun ScriptDialogSheetContent(
             verticalArrangement = Arrangement.spacedBy(8.dp),
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
-            ThemedSurface(
-                shape = look.chipShape,
-                role = ThemedSurfaceRole.CARD,
-                containerColor = cs.surfaceContainerLow,
-                contentColor = cs.onSurface,
-                border = look.borderStroke(color = cs.outlineVariant.copy(alpha = 0.6f)),
-            ) {
-                Row(
-                    modifier = Modifier.padding(2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    ScriptDialogTabPill(
+            ThemedSegmentedSelector(
+                options = listOf(
+                    ThemedSegmentedOption(
+                        value = false,
                         label = stringResource(R.string.script_dialog_tab_active),
-                        selected = !showHistoryTab,
-                        onClick = {
-                            showHistoryTab = false
-                            historyMutedNotice = null
-                        },
                         testTag = "script_dialog_tab_active",
-                    )
-                    ScriptDialogTabPill(
+                    ),
+                    ThemedSegmentedOption(
+                        value = true,
                         label = stringResource(R.string.script_dialog_tab_history, dialogHistory.size),
-                        selected = showHistoryTab,
-                        onClick = {
-                            showHistoryTab = true
-                            historyMutedNotice = null
-                        },
                         testTag = "script_dialog_tab_history",
-                    )
-                }
-            }
+                    ),
+                ),
+                selectedValue = showHistoryTab,
+                onSelect = { history ->
+                    showHistoryTab = history
+                    historyMutedNotice = null
+                },
+                fillMaxWidth = false,
+                scrollable = false,
+                compact = true,
+                minTouchTargetHeight = 48.dp,
+            )
 
             if (!showHistoryTab) {
                 val activeRecordingColors = if (activeRecording != null && look.usesWireframeHudChrome) cs.opaqueContainerColors(ContainerTone.TERTIARY) else null
@@ -1790,7 +1785,7 @@ private fun ScriptDialogSheetContent(
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .clip(look.chipShape)
-                        .clickable(role = Role.Button) {
+                        .audioClickable(role = Role.Button) {
                             if (activeRecording == null) {
                                 showSaveMacroForm = false
                                 session.startScriptDialogMacroRecording(dialog)
@@ -1880,8 +1875,10 @@ private fun ScriptDialogSheetContent(
                                 .worldTextInputFocus(host.worldInput)
                                 .testTag("script_dialog_macro_name_input"),
                         )
-                        Row(
+                        ThemedFlowActionRow(
                             modifier = Modifier.fillMaxWidth(),
+                            horizontalSpacing = 8.dp,
+                            verticalSpacing = 8.dp,
                             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                         ) {
                             ThemedButton(
@@ -2076,45 +2073,6 @@ private fun ScriptDialogSheetContent(
                     Text(stringResource(R.string.shell_root_ignore))
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun ScriptDialogTabPill(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    testTag: String,
-) {
-    val cs = MaterialTheme.colorScheme
-    val look = LocalLinkpointLook.current
-    val selectedColors = if (selected && look.usesWireframeHudChrome) cs.opaqueContainerColors(ContainerTone.PRIMARY) else null
-    ThemedSurface(
-        shape = look.chipShape,
-        role = ThemedSurfaceRole.CARD,
-        containerColor = selectedColors?.container ?: if (selected) cs.primaryContainer.copy(alpha = 0.26f) else cs.surfaceContainerLow,
-        contentColor = selectedColors?.content ?: if (selected) cs.primary else cs.onSurfaceVariant,
-        useDefaultBorder = look.usesWireframeHudChrome,
-        modifier = Modifier
-            .defaultMinSize(minHeight = 48.dp)
-            .clip(look.chipShape)
-            .clickable(role = Role.Tab, onClick = onClick)
-            .testTag(testTag),
-    ) {
-        Box(
-            modifier = Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
         }
     }
 }

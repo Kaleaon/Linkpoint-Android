@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -63,6 +62,7 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedSlider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -221,6 +221,7 @@ internal fun TerrainSculptTopStatusPill(
                             fontWeight = FontWeight.SemiBold,
                             color = if (lockedHeightMeters != null) lp.warn else cs.primary,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                         Box(
                             modifier = Modifier
@@ -263,7 +264,7 @@ internal fun TerrainSculptTopStatusPill(
                             )
                             .background(undoBg)
                             .border(look.hudOverlayBorderWidth, undoBorder, look.buttonShape)
-                            .clickable(
+                            .audioClickable(
                                 interactionSource = undoInteractionSource,
                                 indication = LocalIndication.current,
                                 enabled = undoEnabled,
@@ -303,7 +304,7 @@ internal fun TerrainSculptTopStatusPill(
                                 interactionSource = closeInteractionSource,
                                 shape = look.buttonShape,
                             )
-                            .clickable(
+                            .audioClickable(
                                 interactionSource = closeInteractionSource,
                                 indication = LocalIndication.current,
                                 role = Role.Button,
@@ -646,7 +647,7 @@ internal fun TerrainSculptDockedPanel(
                         shape = look.buttonShape,
                     )
                     .linkpointBringIntoViewOnFocus()
-                    .clickable(
+                    .audioClickable(
                         interactionSource = sampleInteractionSource,
                         indication = LocalIndication.current,
                         role = Role.Button,
@@ -682,6 +683,7 @@ internal fun TerrainSculptDockedPanel(
                         fontWeight = FontWeight.Medium,
                         color = sampleContentColor,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
@@ -729,7 +731,7 @@ internal fun TerrainSculptDockedPanel(
                                 },
                             )
                             .linkpointBringIntoViewOnFocus()
-                            .clickable(
+                            .audioClickable(
                                 interactionSource = sizeInteractionSource,
                                 indication = LocalIndication.current,
                                 role = Role.Tab,
@@ -894,7 +896,7 @@ private fun TerrainSegmentButton(
                 },
             )
             .linkpointBringIntoViewOnFocus()
-            .clickable(
+            .audioClickable(
                 interactionSource = interactionSource,
                 indication = LocalIndication.current,
                 role = Role.Tab,
@@ -910,6 +912,7 @@ private fun TerrainSegmentButton(
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
             color = if (selected) look.segActiveContent else look.segInactiveContent,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }

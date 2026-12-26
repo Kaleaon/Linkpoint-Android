@@ -221,9 +221,16 @@ class ViewerHostRoleplayIsolationRobolectricTest {
         )
         host.saveRoleplayPersona(persona)
 
-        // Allow the background session.state collector to process the initial DISCONNECTED emission.
+        // Deterministically await the background session.state collector
+        // processing the initial DISCONNECTED emission (no wall-clock sleep):
+        // the processed counter only advances after the handler completes, so
+        // a regression that wipes pre-connect personas would land before it.
         awaitGridCacheIdleBlocking(host)
-        Thread.sleep(100L)
+        runBlocking {
+            withTimeout(5_000L) {
+                val _ = host.sessionStateCollectorProcessedCountForTesting.first { it > 0L }
+            }
+        }
 
         assertEquals(listOf(persona), host.roleplayPersonas.value)
     }
