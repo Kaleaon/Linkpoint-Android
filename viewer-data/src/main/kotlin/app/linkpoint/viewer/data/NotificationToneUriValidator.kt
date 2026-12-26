@@ -95,6 +95,12 @@ object NotificationToneUriValidator {
     internal fun resolveSystemDelegatedTone(
         context: Context,
         uri: Uri,
+    ): Boolean = resolveSystemDelegatedTone(context, uri, ::resolveRingtoneTitle)
+
+    internal fun resolveSystemDelegatedTone(
+        context: Context,
+        uri: Uri,
+        ringtoneTitle: (Context, Uri) -> String?,
     ): Boolean {
         if (runCatching { RingtoneManager.isDefault(uri) }.getOrDefault(false)) {
             return true
@@ -103,18 +109,16 @@ object NotificationToneUriValidator {
         if (mimeType != null && !isAudioMimeType(mimeType)) {
             return false
         }
-        val ringtone = runCatching { RingtoneManager.getRingtone(context, uri) }.getOrNull()
-        if (ringtone != null) {
-            val title = runCatching { ringtone.getTitle(context) }.getOrNull()?.trim()
-            if (!title.isNullOrEmpty()) {
-                return !isUnknownRingtoneTitle(context, title)
-            }
-        }
-        if (hasAccessibleMediaStoreRow(context, uri)) {
-            return true
-        }
-        return mimeType != null && isAudioMimeType(mimeType)
+        if (hasAccessibleMediaStoreRow(context, uri)) return true
+        val title = ringtoneTitle(context, uri)?.trim()
+        // MIME lookup may classify an audio item URI even when its row is missing.
+        // Only a real row or a positively resolved delegated title can validate it.
+        return !title.isNullOrEmpty() && !isUnknownRingtoneTitle(context, title)
     }
+
+    private fun resolveRingtoneTitle(context: Context, uri: Uri): String? = runCatching {
+        RingtoneManager.getRingtone(context, uri)?.getTitle(context)
+    }.getOrNull()
 
     private fun hasAccessibleMediaStoreRow(
         context: Context,

@@ -920,7 +920,7 @@ class ModalAndOverlaySoftKeyComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("modal_auto_guarded_input").performClick()
         composeRule.waitForIdle()
         assertTrue(worldInput.textInputFocused)
-        assertTrue(softKeyHost.isTextInputFocused)
+        assertTrue(softKeyHost.isTextInputFocused.value)
 
         // Pressing KEYCODE_SOFT_RIGHT while focused must NOT dismiss the dialog.
         val _ = composeRule.onNodeWithTag("modal_auto_guarded_input").performKeyPress(
@@ -934,7 +934,7 @@ class ModalAndOverlaySoftKeyComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("modal_other_button").requestFocus()
         composeRule.waitForIdle()
         assertFalse(worldInput.textInputFocused)
-        assertFalse(softKeyHost.isTextInputFocused)
+        assertFalse(softKeyHost.isTextInputFocused.value)
 
         val _ = composeRule.onNodeWithTag("modal_other_button").performKeyPress(
             ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT)),
@@ -1080,7 +1080,7 @@ class ModalAndOverlaySoftKeyComposeRobolectricTest {
         // Standard mode: focusing a read-only ThemedTextField must not acquire text-input focus locks.
         val _ = composeRule.onNodeWithTag("readonly_themed_field").performClick()
         composeRule.waitForIdle()
-        assertFalse(softKeyHost.isTextInputFocused)
+        assertFalse(softKeyHost.isTextInputFocused.value)
         assertFalse(worldInput.textInputFocused)
 
         // Retro-bevel mode (WIN95): focusing a read-only ThemedTextField must also leave locks false.
@@ -1088,18 +1088,18 @@ class ModalAndOverlaySoftKeyComposeRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("readonly_themed_field").performClick()
         composeRule.waitForIdle()
-        assertFalse(softKeyHost.isTextInputFocused)
+        assertFalse(softKeyHost.isTextInputFocused.value)
         assertFalse(worldInput.textInputFocused)
 
         // Dynamic transition from readOnly = false to readOnly = true must release both focus locks via onDetach.
         val _ = composeRule.onNodeWithTag("dynamic_readonly_field").performClick()
         composeRule.waitForIdle()
-        assertTrue(softKeyHost.isTextInputFocused)
+        assertTrue(softKeyHost.isTextInputFocused.value)
         assertTrue(worldInput.textInputFocused)
 
         composeRule.runOnUiThread { dynamicReadOnly = true }
         composeRule.waitForIdle()
-        assertFalse(softKeyHost.isTextInputFocused)
+        assertFalse(softKeyHost.isTextInputFocused.value)
         assertFalse(worldInput.textInputFocused)
     }
 
@@ -1158,7 +1158,7 @@ class ModalAndOverlaySoftKeyComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("readonly_picker_anchor").performClick()
         composeRule.waitForIdle()
         assertTrue(expanded)
-        assertFalse(softKeyHost.isTextInputFocused)
+        assertFalse(softKeyHost.isTextInputFocused.value)
         assertFalse(worldInput.textInputFocused)
         assertEquals("Close", softKeyHost.activeEntry.value?.right?.label)
 
@@ -1221,7 +1221,7 @@ class ModalAndOverlaySoftKeyComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("parent_editable_field").performClick()
         composeRule.waitForIdle()
-        assertTrue(softKeyHost.isTextInputFocused)
+        assertTrue(softKeyHost.isTextInputFocused.value)
         assertTrue(worldInput.textInputFocused)
 
         composeRule.runOnUiThread { dropdownExpanded = true }
@@ -1281,9 +1281,12 @@ class ModalAndOverlaySoftKeyComposeRobolectricTest {
             }
         }
 
-        // Editable text field inside popup must block soft-key dismissal via popup view's onCheckIsTextEditor().
+        // Focus the editable text field inside the popup while key-rebind capture is active — dismissal must be blocked.
         val _ = composeRule.onNodeWithTag("popup_editable_input").performClick()
         composeRule.waitForIdle()
+        assertTrue(softKeyHost.isTextInputFocused.value)
+        assertTrue(worldInput.textInputFocused)
+        worldInput.captureListener = {}
         val _ = composeRule.onNodeWithTag("popup_editable_input").performKeyPress(
             ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT)),
         )
@@ -1291,20 +1294,9 @@ class ModalAndOverlaySoftKeyComposeRobolectricTest {
         assertEquals(0, popupDismissed)
         assertTrue(popupOpen)
 
-        // Move focus away from the text field, then enable key-rebind capture — dismissal must still be blocked.
-        val _ = composeRule.onNodeWithTag("popup_action_button").requestFocus()
-        composeRule.waitForIdle()
-        worldInput.captureListener = {}
-        val _ = composeRule.onNodeWithTag("popup_action_button").performKeyPress(
-            ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT)),
-        )
-        composeRule.waitForIdle()
-        assertEquals(0, popupDismissed)
-        assertTrue(popupOpen)
-
-        // Clearing key-rebind capture allows KEYCODE_SOFT_RIGHT to dismiss the popup normally.
+        // Clearing key-rebind capture allows KEYCODE_SOFT_RIGHT to dismiss the popup from the focused text field when IME is hidden.
         worldInput.captureListener = null
-        val _ = composeRule.onNodeWithTag("popup_action_button").performKeyPress(
+        val _ = composeRule.onNodeWithTag("popup_editable_input").performKeyPress(
             ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT)),
         )
         composeRule.waitForIdle()
@@ -1530,6 +1522,115 @@ class ModalAndOverlaySoftKeyComposeRobolectricTest {
         }
         composeRule.waitForIdle()
         assertEquals(2, childBackCount)
+    }
+
+    @Test
+    fun focusedThemedTextFieldInsideThemedDialogDismissesOnSoftRightWhenImeHidden() {
+        RuntimeEnvironment.setQualifiers("w320dp-h533dp")
+        val worldInput = WorldInputController(InputConfig.DEFAULT)
+        val softKeyHost = SoftKeyHost(
+            isInterceptBlocked = { worldInput.captureListener != null },
+            isExternalTextInputFocused = { worldInput.textInputFocused },
+        )
+        var showDialog by mutableStateOf(true)
+        var dialogDismissed = 0
+        var query by mutableStateOf("")
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalWorldInputController provides worldInput) {
+                KeypadTestShell(softKeyHost = softKeyHost) {
+                    if (showDialog) {
+                        ThemedDialog(
+                            title = "Material Editor",
+                            onDismissRequest = {
+                                dialogDismissed++
+                                showDialog = false
+                            },
+                        ) {
+                            ThemedTextField(
+                                value = query,
+                                onValueChange = { query = it },
+                                singleLine = true,
+                                modifier = Modifier.testTag("dialog_focused_text_field"),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("modal_soft_key_bar").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("modal_soft_key_right").assertTextEquals("Close")
+
+        val _ = composeRule.onNodeWithTag("dialog_focused_text_field").performClick()
+        composeRule.waitForIdle()
+        assertTrue(worldInput.textInputFocused)
+        assertTrue(softKeyHost.isTextInputFocused.value)
+
+        val _ = composeRule.onNodeWithTag("dialog_focused_text_field").performKeyPress(
+            ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT)),
+        )
+        composeRule.waitForIdle()
+
+        assertEquals(1, dialogDismissed)
+        assertFalse(showDialog)
+        assertFalse(worldInput.textInputFocused)
+        assertFalse(softKeyHost.isTextInputFocused.value)
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    fun focusedThemedTextFieldInsideThemedBottomSheetDismissesOnSoftRightWhenImeHidden() {
+        RuntimeEnvironment.setQualifiers("w320dp-h533dp")
+        val worldInput = WorldInputController(InputConfig.DEFAULT)
+        val softKeyHost = SoftKeyHost(
+            isInterceptBlocked = { worldInput.captureListener != null },
+            isExternalTextInputFocused = { worldInput.textInputFocused },
+        )
+        var showSheet by mutableStateOf(true)
+        var sheetDismissed = 0
+        var command by mutableStateOf("")
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalWorldInputController provides worldInput) {
+                KeypadTestShell(softKeyHost = softKeyHost) {
+                    if (showSheet) {
+                        ThemedBottomSheet(
+                            title = "Debug Console",
+                            onDismissRequest = {
+                                sheetDismissed++
+                                showSheet = false
+                            },
+                        ) {
+                            ThemedTextField(
+                                value = command,
+                                onValueChange = { command = it },
+                                singleLine = true,
+                                modifier = Modifier.testTag("sheet_focused_text_field"),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("modal_soft_key_bar").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("modal_soft_key_right").assertTextEquals("Close")
+
+        val _ = composeRule.onNodeWithTag("sheet_focused_text_field").performClick()
+        composeRule.waitForIdle()
+        assertTrue(worldInput.textInputFocused)
+        assertTrue(softKeyHost.isTextInputFocused.value)
+
+        val _ = composeRule.onNodeWithTag("sheet_focused_text_field").performKeyPress(
+            ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT)),
+        )
+        composeRule.waitForIdle()
+
+        assertEquals(1, sheetDismissed)
+        assertFalse(showSheet)
+        assertFalse(worldInput.textInputFocused)
+        assertFalse(softKeyHost.isTextInputFocused.value)
     }
 
     @OptIn(ExperimentalMaterial3Api::class)

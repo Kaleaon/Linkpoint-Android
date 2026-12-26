@@ -382,11 +382,14 @@ internal fun Composer(
                 AdaptiveComposerInputBar(
                     contentPadding = PaddingValues(horizontal = composerHorizontalPadding, vertical = 6.dp),
                     horizontalSpacing = composerHorizontalSpacing,
-                    compactWidthThreshold = chatComposerCompactWidthThreshold(
-                        secondaryActionCount = composerSecondaryActions.size,
-                        hasLeadingControl = leadingControl != null,
-                        horizontalPadding = composerHorizontalPadding,
-                        horizontalSpacing = composerHorizontalSpacing,
+                    compactWidthThreshold = maxOf(
+                        680.dp,
+                        chatComposerCompactWidthThreshold(
+                            secondaryActionCount = composerSecondaryActions.size,
+                            hasLeadingControl = leadingControl != null,
+                            horizontalPadding = composerHorizontalPadding,
+                            horizontalSpacing = composerHorizontalSpacing,
+                        ),
                     ),
                     leadingContent = leadingControl,
                     leadingOverflowActions = leadingOverflowActions,

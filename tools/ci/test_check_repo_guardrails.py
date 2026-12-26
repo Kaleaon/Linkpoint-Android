@@ -1790,25 +1790,22 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         fixture_ci = self._create_repo_fixture(writable_dirs=(".github",))
         ci_path = fixture_ci / ".github/workflows/ci.yml"
         ci_content = ci_path.read_text(encoding="utf-8")
-        target_ci = (
-            "cancel-in-progress: ${{ github.event_name == 'pull_request' || "
-            "(github.event_name == 'push' && github.ref == 'refs/heads/main') }}"
-        )
+        target_ci = "cancel-in-progress: ${{ github.event_name == 'pull_request' }}"
         self.assertIn(target_ci, ci_content)
         ci_path.write_text(ci_content.replace(target_ci, "cancel-in-progress: true", 1), encoding="utf-8")
         res_ci = self._run_guardrails(fixture_ci)
         self.assertNotEqual(res_ci.returncode, 0)
         self.assertIn("ci.yml: concurrency.cancel-in-progress", res_ci.stderr)
 
-        fixture_ci_pr_only = self._create_repo_fixture(writable_dirs=(".github",))
-        ci_pr_only_path = fixture_ci_pr_only / ".github/workflows/ci.yml"
-        ci_pr_only_path.write_text(
-            ci_content.replace(target_ci, "cancel-in-progress: ${{ github.event_name == 'pull_request' }}", 1),
+        fixture_ci_cancel_main = self._create_repo_fixture(writable_dirs=(".github",))
+        ci_cancel_main_path = fixture_ci_cancel_main / ".github/workflows/ci.yml"
+        ci_cancel_main_path.write_text(
+            ci_content.replace(target_ci, "cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}", 1),
             encoding="utf-8",
         )
-        res_ci_pr_only = self._run_guardrails(fixture_ci_pr_only)
-        self.assertNotEqual(res_ci_pr_only.returncode, 0)
-        self.assertIn("ci.yml: concurrency.cancel-in-progress", res_ci_pr_only.stderr)
+        res_ci_cancel_main = self._run_guardrails(fixture_ci_cancel_main)
+        self.assertNotEqual(res_ci_cancel_main.returncode, 0)
+        self.assertIn("ci.yml: concurrency.cancel-in-progress", res_ci_cancel_main.stderr)
 
         fixture_prune = self._create_repo_fixture(writable_dirs=(".github",))
         prune_path = fixture_prune / ".github/workflows/prune-actions-caches.yml"

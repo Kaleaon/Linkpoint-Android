@@ -420,21 +420,26 @@ class RegionSwitchTest {
         }
     }
 
-    @Test fun teleportHomeAndLureRequireAConnection() {
-        val s =
-            ViewerSession(
-                Caps().http(),
-                CoroutineScope(Dispatchers.Default),
-                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
-            )
-        s.teleportHome()
-        val failed = s.teleportSession.value
-        assertNotNull("disconnected teleportHome must record a failed teleport session", failed)
-        assertEquals(TeleportPhase.FAILED, failed?.phase)
-        assertEquals("Not connected to Second Life", failed?.error)
-        assertThrows(
-            IllegalStateException::class.java,
-        ) { s.acceptOffer(PendingOffer.Lure(UUID.randomUUID(), "x", "y")) }
+    @Test fun teleportHomeAndLureRequireAConnection(): Unit = runBlocking {
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        try {
+            val s =
+                ViewerSession(
+                    Caps().http(),
+                    scope,
+                    endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+                )
+            s.teleportHome()
+            val failed = s.teleportSession.value
+            assertNotNull("disconnected teleportHome must record a failed teleport session", failed)
+            assertEquals(TeleportPhase.FAILED, failed?.phase)
+            assertEquals("Not connected to Second Life", failed?.error)
+            assertThrows(
+                IllegalStateException::class.java,
+            ) { s.acceptOffer(PendingOffer.Lure(UUID.randomUUID(), "x", "y")) }
+        } finally {
+            scope.cancel()
+        }
     }
 
     @Test fun disconnectedTeleportHistoryMethodsFailCleanlyWithoutThrowing() {

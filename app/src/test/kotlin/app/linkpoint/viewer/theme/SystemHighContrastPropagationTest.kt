@@ -172,6 +172,11 @@ class SystemHighContrastPropagationTest {
                     highContrast = true,
                 )
 
+                val expectedTreatment = when (defaultLook.surfaceTreatment) {
+                    SurfaceTreatment.FROSTED, SurfaceTreatment.GLOSS -> SurfaceTreatment.STANDARD
+                    else -> defaultLook.surfaceTreatment
+                }
+                assertEquals("$id rendered treatment must match high-contrast tokens", expectedTreatment, hcLook.surfaceTreatment)
                 assertEquals("$id cardSurface must be opaque", 1.0f, hcLook.cardSurface.alpha, 0.0001f)
                 assertEquals("$id panelSurface must be opaque", 1.0f, hcLook.panelSurface.alpha, 0.0001f)
                 assertEquals("$id viewportOverlaySurface must be opaque", 1.0f, hcLook.viewportOverlaySurface.alpha, 0.0001f)
@@ -492,7 +497,7 @@ class SystemHighContrastPropagationTest {
                         chrome.elbowBadge.background,
                         HIGH_CONTRAST_TEXT_FLOOR,
                     )
-                    val actionBg = if (chrome.isTitlebarChrome) chrome.windowSurface else opaqueTitleBarBg
+                    val actionBg = ColorContrast.compositeOver(chrome.actionButtonBackground, opaqueTitleBarBg)
                     assertContrast(
                         "$ctx actionButtonForeground/actionBg",
                         chrome.actionButtonForeground,
