@@ -2136,7 +2136,7 @@ class SwapChainLifecycleTest {
 
         fun externalSurfaceChanged(holder: FakeExternalHolder, width: Int, height: Int) {
             if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, externalSurfaceView?.holder)) return
-            if (width <= 0 || height <= 0) {
+            if (!coordinator.canAcceptExternalViewport(true, width, height)) {
                 externalViewportWidth = 0
                 externalViewportHeight = 0
                 val _ = readyEvents.add(Triple(false, 0, 0))
