@@ -3248,7 +3248,7 @@ fi
                     for idx, s in enumerate(steps)
                     if isinstance(s, dict) and "./gradlew" in str(s.get("run") or "")
                 ]
-                expected_gradle_steps = 2 if job_id == "app-macrobenchmark" else 1
+                expected_gradle_steps = 2 if job_id in {"app-build", "app-macrobenchmark"} else 1
                 self.assertEqual(len(gradle_steps), expected_gradle_steps)
                 if job_id == "app-macrobenchmark":
                     self.assertEqual(
@@ -4592,6 +4592,38 @@ fi
         self.assertFalse(_eval_gh_bool_expr(ci_cancel_expr, event_name="push", ref="refs/heads/main"))
         self.assertFalse(_eval_gh_bool_expr(ci_cancel_expr, event_name="merge_group", ref="refs/heads/gh-readonly-queue/main/pr-42"))
         self.assertFalse(_eval_gh_bool_expr(ci_cancel_expr, event_name="workflow_dispatch", ref="refs/heads/main"))
+
+    def test_app_build_guards_arm64_instrumentation_and_benchmark_task_graphs_dry_run(
+        self,
+    ) -> None:
+        app_build_steps = self._jobs["app-build"]["steps"]
+        dry_run_steps = [
+            step
+            for step in app_build_steps
+            if isinstance(step, dict)
+            and "--dry-run" in str(step.get("run") or "")
+            and "arm64-v8a" in str(step.get("run") or "")
+        ]
+        self.assertEqual(
+            len(dry_run_steps),
+            1,
+            "Expected app-build to include a dedicated ARM64 instrumentation/benchmark --dry-run guard step",
+        )
+        run_script = str(dry_run_steps[0]["run"])
+        for expected in (
+            "--init-script tools/ci/gradle-cache-retention.init.gradle.kts",
+            ":app:assembleDebug",
+            ":app:assembleDebugAndroidTest",
+            "-Plinkpoint.debugAbis=arm64-v8a",
+            ":app:assembleBenchmark",
+            ":macrobenchmark:assembleBenchmark",
+            "-Plinkpoint.benchmarkAbis=arm64-v8a",
+            "--dependency-verification=strict",
+            "--no-configuration-cache",
+            "--dry-run",
+        ):
+            self.assertIn(expected, run_script)
+        self.assertNotIn("-Plinkpoint.ccachePath=", run_script)
 
     def test_macrobenchmark_ratchet_and_guardrails_visibility_wiring(self) -> None:
         guardrails_steps = self._jobs["repo-guardrails"]["steps"]

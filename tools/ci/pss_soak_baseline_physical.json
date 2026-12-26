@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 1,
+  "provenance": {
+    "commitSha": "0833079a63d3841d293f26b50f506d808521392e",
+    "timestampUtc": "2026-12-26T21:30:00Z",
+    "deviceProfile": "panther-api34",
+    "gpuMode": "hardware_vulkan_gles"
+  },
+  "defaults": {
+    "softThresholdPct": 15.0,
+    "hardThresholdPct": 35.0,
+    "metricThresholds": {
+      "peakTotalPssKb": {
+        "softThresholdPct": 10.0,
+        "hardThresholdPct": 20.0
+      },
+      "peakNativeAndGraphicsPssKb": {
+        "softThresholdPct": 10.0,
+        "hardThresholdPct": 20.0
+      }
+    },
+    "minDeltaAbs": {
+      "peakTotalPssKb": 16384.0,
+      "peakNativeAndGraphicsPssKb": 16384.0,
+      "slopeKbPerCycle": 256.0,
+      "medianGrowthKb": 2048.0,
+      "uiHiddenTrimCacheResidencyDeltaBytes": 32768.0,
+      "backgroundTrimCacheResidencyDeltaBytes": 32768.0,
+      "lowMemoryTrimCacheResidencyDeltaBytes": 32768.0
+    }
+  },
+  "backends": {
+    "filament": {
+      "peakTotalPssKb": 465000.0,
+      "peakNativeAndGraphicsPssKb": 229376.0,
+      "slopeKbPerCycle": 512.0,
+      "medianGrowthKb": 4096.0,
+      "uiHiddenTrimCacheResidencyDeltaBytes": 32768.0,
+      "backgroundTrimCacheResidencyDeltaBytes": 131072.0,
+      "lowMemoryTrimCacheResidencyDeltaBytes": 131072.0
+    },
+    "gles": {
+      "peakTotalPssKb": 445000.0,
+      "peakNativeAndGraphicsPssKb": 196608.0,
+      "slopeKbPerCycle": 512.0,
+      "medianGrowthKb": 4096.0,
+      "uiHiddenTrimCacheResidencyDeltaBytes": 32768.0,
+      "backgroundTrimCacheResidencyDeltaBytes": 131072.0,
+      "lowMemoryTrimCacheResidencyDeltaBytes": 131072.0
+    }
+  }
+}

@@ -6981,6 +6981,77 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 result.stderr,
             )
 
+    def test_physical_pss_and_thermal_baselines_are_validated_unconditionally_and_enforce_strict_ratchets(
+        self,
+    ) -> None:
+        with self.subTest(case="missing physical PSS soak baseline fails"):
+            fixture = self._create_repo_fixture(writable_dirs=("tools/ci",))
+            (fixture / "tools/ci/pss_soak_baseline_physical.json").unlink()
+            result = self._run_guardrails(fixture)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("pss_soak_baseline_physical.json", result.stderr)
+
+        with self.subTest(case="missing physical thermal stability baseline fails"):
+            fixture = self._create_repo_fixture(writable_dirs=("tools/ci",))
+            (fixture / "tools/ci/thermal_stability_baseline_physical.json").unlink()
+            result = self._run_guardrails(fixture)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("thermal_stability_baseline_physical.json", result.stderr)
+
+        with self.subTest(case="PHYSICAL_PSS_SOAK_STRICT=1 requires run provenance"):
+            fixture = self._create_repo_fixture()
+            result = self._run_guardrails(
+                fixture,
+                env_overrides={"PHYSICAL_PSS_SOAK_STRICT": "1"},
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("workflow", result.stderr)
+
+        with self.subTest(case="PHYSICAL_THERMAL_STABILITY_STRICT=1 requires run provenance"):
+            fixture = self._create_repo_fixture()
+            result = self._run_guardrails(
+                fixture,
+                env_overrides={"PHYSICAL_THERMAL_STABILITY_STRICT": "1"},
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("workflow", result.stderr)
+
+    def test_physical_device_lab_build_jobs_require_no_config_cache_and_failure_log_upload(
+        self,
+    ) -> None:
+        with self.subTest(case="build-instrumentation-apks drops --no-configuration-cache"):
+            fixture = self._create_repo_fixture(writable_dirs=(".github",))
+            workflow = fixture / ".github/workflows/physical-device-lab.yml"
+            content = workflow.read_text(encoding="utf-8")
+            self.assertIn("--no-configuration-cache", content)
+            workflow.write_text(
+                content.replace("--no-configuration-cache \\\n", "", 1),
+                encoding="utf-8",
+            )
+            result = self._run_guardrails(fixture)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(
+                "physical-device-lab.yml (job build-instrumentation-apks): build job must invoke Gradle with --no-configuration-cache",
+                result.stderr,
+            )
+
+        with self.subTest(case="build-benchmark-apks drops failure Gradle log upload"):
+            fixture = self._create_repo_fixture(writable_dirs=(".github",))
+            workflow = fixture / ".github/workflows/physical-device-lab.yml"
+            content = workflow.read_text(encoding="utf-8")
+            needle = "path: build/reports/physical-lab/benchmark-build-gradle.log"
+            self.assertIn(needle, content)
+            workflow.write_text(
+                content.replace(needle, "path: build/reports/physical-lab/other.txt", 1),
+                encoding="utf-8",
+            )
+            result = self._run_guardrails(fixture)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(
+                "physical-device-lab.yml (job build-benchmark-apks): build job must upload Gradle build logs on failure()",
+                result.stderr,
+            )
+
     def test_rejects_expression_interpolation_in_workflow_and_composite_run_blocks(self) -> None:
         with self.subTest(case="workflow run block interpolation fails"):
             fixture = self._create_repo_fixture(writable_dirs=(".github",))

@@ -26,11 +26,18 @@ from typing import Any
 _CI_DIR = os.path.dirname(os.path.abspath(__file__))
 if _CI_DIR not in sys.path:
     sys.path.insert(0, _CI_DIR)
-from strict_json import HEX_COMMIT_SHA_RE as _HEX_SHA_RE, is_valid_commit_sha, load_json_strict
+from strict_json import (
+    HEX_COMMIT_SHA_RE as _HEX_SHA_RE,
+    RUN_ID_RE as _RUN_ID_RE,
+    is_valid_commit_sha,
+    is_valid_run_id,
+    load_json_strict,
+    parse_refresh_workflow_defaults,
+    validate_threshold_workflow_alignment,
+)
 
 GIT_COMMIT_SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 _SHA256_HEX_RE = re.compile(r"^[0-9a-f]{64}$")
-_RUN_ID_RE = re.compile(r"^[1-9][0-9]*$")
 
 DEFAULT_SOFT_THRESHOLD_PCT = 25.0
 DEFAULT_HARD_THRESHOLD_PCT = 100.0
@@ -166,10 +173,6 @@ def _is_ci_environment() -> bool:
         os.environ.get("CI", "").strip().lower() in ("1", "true", "yes")
         or os.environ.get("GITHUB_ACTIONS", "").strip().lower() == "true"
     )
-
-
-def is_valid_run_id(run_id: Any) -> bool:
-    return isinstance(run_id, str) and bool(_RUN_ID_RE.fullmatch(run_id.strip()))
 
 
 def is_valid_sha256_hex(value: Any) -> bool:
@@ -1979,78 +1982,6 @@ def validate_baseline_document(
     return data
 
 
-_WORKFLOW_INPUT_DEFAULT_RE = re.compile(r"^\s+default:\s*['\"]?([^'\"\s#]+)['\"]?\s*(?:#.*)?$")
-_WORKFLOW_ENV_FALLBACK_RE = re.compile(
-    r"^\s+([A-Z0-9_]+):\s*\$\{\{\s*inputs\.([a-z0-9_]+)\s*\|\|\s*['\"]([^'\"]+)['\"]\s*\}\}\s*(?:#.*)?$"
-)
-
-
-def parse_refresh_workflow_defaults(
-    workflow_path: str,
-    *,
-    job_names: tuple[str, ...] = (
-        "refresh-baseline",
-        "refresh-macrobenchmark-baseline",
-    ),
-) -> tuple[dict[str, str], dict[str, str]]:
-    """Extract workflow_dispatch input defaults and refresh job env fallbacks using stdlib only."""
-    if not os.path.isfile(workflow_path):
-        raise FileNotFoundError(f"Refresh workflow file not found: {workflow_path}")
-    with open(workflow_path, encoding="utf-8") as fh:
-        lines = fh.readlines()
-
-    input_defaults: dict[str, str] = {}
-    env_fallbacks: dict[str, str] = {}
-
-    in_workflow_dispatch = False
-    in_inputs = False
-    current_input: str | None = None
-
-    in_jobs = False
-    in_target_job = False
-
-    for raw_line in lines:
-        line = raw_line.rstrip("\r\n")
-        stripped = line.strip()
-        if not stripped or stripped.startswith("#"):
-            continue
-        indent = len(line) - len(line.lstrip(" "))
-
-        if indent == 0:
-            in_workflow_dispatch = False
-            in_inputs = False
-            current_input = None
-            in_jobs = stripped == "jobs:"
-            in_target_job = False
-            continue
-
-        if not in_jobs:
-            if indent == 2:
-                in_workflow_dispatch = stripped == "workflow_dispatch:"
-                in_inputs = False
-                current_input = None
-            elif in_workflow_dispatch and indent == 4:
-                in_inputs = stripped == "inputs:"
-                current_input = None
-            elif in_inputs and indent == 6 and stripped.endswith(":"):
-                current_input = stripped[:-1].strip()
-            elif in_inputs and current_input and indent == 8:
-                match = _WORKFLOW_INPUT_DEFAULT_RE.match(line)
-                if match:
-                    input_defaults[current_input] = match.group(1)
-        else:
-            if indent == 2 and stripped.endswith(":"):
-                job_name = stripped[:-1].strip()
-                in_target_job = job_name in job_names
-            elif in_target_job:
-                match = _WORKFLOW_ENV_FALLBACK_RE.match(line)
-                if match:
-                    env_name, _input_name, fallback_val = match.groups()
-                    env_fallbacks[env_name] = fallback_val
-
-    return input_defaults, env_fallbacks
-
-
 def validate_baseline_workflow_alignment(
     baseline_doc: dict[str, Any],
     workflow_path: str,
@@ -2058,10 +1989,6 @@ def validate_baseline_workflow_alignment(
     baseline_source: str = "<baseline>",
 ) -> None:
     """Verify baseline defaults match a baseline-refresh workflow's input defaults and env fallbacks."""
-    defaults = baseline_doc.get("defaults")
-    if not isinstance(defaults, dict):
-        raise ValueError(f"Baseline file {baseline_source!r} must contain a 'defaults' JSON object")
-
     is_opensim_baseline = "opensim" in os.path.basename(baseline_source).lower()
     if is_opensim_baseline:
         job_names: tuple[str, ...] = ("refresh-opensim-baseline",)
@@ -2091,62 +2018,15 @@ def validate_baseline_workflow_alignment(
             ("minSamples", "min_samples", "MIN_SAMPLES", int),
         )
 
-    input_defaults, env_fallbacks = parse_refresh_workflow_defaults(
+    validate_threshold_workflow_alignment(
+        baseline_doc,
         workflow_path,
-        job_names=job_names,
+        baseline_source=baseline_source,
+        job_id=job_names,
+        expected_mappings=required_mappings,
+        optional_mappings=optional_mappings,
+        job_label=job_label,
     )
-    expected_mappings = list(required_mappings)
-    for mapping in optional_mappings:
-        _, input_key, env_key, _ = mapping
-        if input_key in input_defaults or env_key in env_fallbacks:
-            expected_mappings.append(mapping)
-
-    mismatches: list[str] = []
-    for baseline_key, input_key, env_key, caster in expected_mappings:
-        if baseline_key not in defaults:
-            mismatches.append(f"{baseline_source} defaults.{baseline_key} is missing")
-            continue
-        baseline_val = caster(defaults[baseline_key])
-
-        raw_input_val = input_defaults.get(input_key)
-        if raw_input_val is None:
-            mismatches.append(f"{workflow_path} workflow_dispatch.inputs.{input_key}.default is missing")
-        else:
-            try:
-                parsed_input_val = caster(raw_input_val)
-            except ValueError:
-                mismatches.append(
-                    f"{workflow_path} workflow_dispatch.inputs.{input_key}.default={raw_input_val!r} is not a valid {caster.__name__}"
-                )
-            else:
-                if parsed_input_val != baseline_val:
-                    mismatches.append(
-                        f"defaults.{baseline_key}={baseline_val} != "
-                        f"workflow_dispatch.inputs.{input_key}.default={parsed_input_val}"
-                    )
-
-        raw_env_val = env_fallbacks.get(env_key)
-        if raw_env_val is None:
-            mismatches.append(f"{workflow_path} {job_label} env.{env_key} fallback is missing")
-        else:
-            try:
-                parsed_env_val = caster(raw_env_val)
-            except ValueError:
-                mismatches.append(
-                    f"{workflow_path} {job_label} env.{env_key} fallback={raw_env_val!r} is not a valid {caster.__name__}"
-                )
-            else:
-                if parsed_env_val != baseline_val:
-                    mismatches.append(
-                        f"defaults.{baseline_key}={baseline_val} != "
-                        f"{job_label} env.{env_key} fallback={parsed_env_val}"
-                    )
-
-    if mismatches:
-        raise ValueError(
-            f"Baseline defaults in {baseline_source!r} drifted from {workflow_path!r}: "
-            + "; ".join(mismatches)
-        )
 
 
 def load_baseline(
