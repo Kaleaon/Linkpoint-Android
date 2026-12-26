@@ -1,18 +1,11 @@
 name: Branch Hygiene
 
-# Scheduled (every 4 hours) and manual remote branch reconciliation using tools/ci/prune_merged_branches.py:
-# - Reconciles git-merged, squash-merged, closed-unmerged, post-merge no-op, orphan
-#   `follow-up/pr-*`, expired conflicting post-merge, expired clean post-merge (after
-#   grace window or recorded follow-up draft PR recovery), and expired closed-PR
-#   SHA-mismatch remote branches across all non-protected prefixes (`--prefix ""`),
-#   requiring an idempotent recovery comment with the 40-character SHA, compare link,
-#   and cherry-pick command before expiring orphaned branches.
-# - Prunes stale unmerged PR-less remote branches across all non-protected prefixes at
-#   least `min_commits_behind` commits behind `origin/main` (default: 250) or older than
-#   7 days for PR-less `stitch/*` branches, using fail-closed GitHub PR-state verification.
-# - Always protects `main`, `master`, `HEAD`, `stitch/pr-assets`, `import-build`,
-#   `tests-only`, and all open pull request branches, and writes candidate counts,
-#   full 40-character SHAs, and recovery commands to `GITHUB_STEP_SUMMARY`.
+# Scheduled and manual branch reconciliation:
+# - Delete only current Git ancestry or verified merge-tree no-op branches.
+# - Report unique/unproven closed, PR-less, orphan follow-up and post-merge
+#   branches irrespective of age, drift, recovery comments or archive settings.
+# - Protect open PR heads and bases; re-check base/head identity before any
+#   proven no-op/merged deletion. Preserve every other branch for review.
 
 on:
   schedule:
@@ -24,7 +17,7 @@ on:
         type: boolean
         default: true
       prune_stale:
-        description: 'Also prune stale unmerged PR-less branches behind origin/main'
+        description: 'Also report stale unmerged PR-less branches (preserve refs)'
         type: boolean
         default: true
       min_commits_behind:
@@ -36,7 +29,7 @@ on:
         type: number
         default: 2
       closed_sha_mismatch_max_age_days:
-        description: 'Maximum age in days for closed-PR SHA-mismatch branches before expiry'
+        description: 'Legacy age input for closed-PR reporting; unique unmerged branches are preserved'
         type: number
         default: 14
       archive_ref_prefix:
@@ -56,6 +49,10 @@ jobs:
     name: Prune Merged & Stale Remote Branches
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    if: >-
+      github.event_name == 'schedule' ||
+      (github.event_name == 'workflow_dispatch' &&
+       github.ref == format('refs/heads/{0}', github.event.repository.default_branch))
     permissions:
       contents: write
       pull-requests: write
@@ -63,7 +60,9 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.repository.default_branch }}
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Check GitHub App credentials
         id: app-creds
@@ -74,6 +73,9 @@ jobs:
           set -euo pipefail
           if [ -n "${PR_AUDIT_APP_ID:-}" ] && [ -n "${PR_AUDIT_APP_PRIVATE_KEY:-}" ]; then
             echo "configured=true" >> "${GITHUB_OUTPUT}"
+          elif [ -n "${PR_AUDIT_APP_ID:-}" ] || [ -n "${PR_AUDIT_APP_PRIVATE_KEY:-}" ]; then
+            echo "::error::Incomplete GitHub App configuration; refusing credential fallback."
+            exit 1
           else
             echo "configured=false" >> "${GITHUB_OUTPUT}"
           fi
@@ -81,7 +83,6 @@ jobs:
       - name: Mint GitHub App branch-hygiene token
         id: app-token
         if: steps.app-creds.outputs.configured == 'true'
-        continue-on-error: true
         uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           app-id: ${{ vars.PR_AUDIT_APP_ID || secrets.PR_AUDIT_APP_ID }}
@@ -94,7 +95,9 @@ jobs:
       - name: Prune merged and stale remote branches
         env:
           GH_TOKEN: ${{ github.token }}
-          PR_CREATE_TOKEN: ${{ steps.app-token.outputs.token || secrets.PR_AUTOMATION_TOKEN }}
+          APP_CONFIGURED: ${{ steps.app-creds.outputs.configured }}
+          APP_PR_CREATE_TOKEN: ${{ steps.app-token.outputs.token }}
+          SECRET_PR_AUTOMATION_TOKEN: ${{ secrets.PR_AUTOMATION_TOKEN }}
           EVENT_NAME: ${{ github.event_name }}
           INPUT_DRY_RUN: ${{ inputs.dry_run }}
           INPUT_PRUNE_STALE: ${{ inputs.prune_stale }}
@@ -105,6 +108,52 @@ jobs:
           MAX_POST_MERGE_RECOVERIES: '25'
         run: |
           set -euo pipefail
+
+          # A configured App must mint successfully. Never silently switch to a PAT.
+          PR_CREATE_TOKEN=""
+          if [ "${APP_CONFIGURED:-false}" = "true" ]; then
+            if [ -z "${APP_PR_CREATE_TOKEN:-}" ]; then
+              echo "::error::Configured GitHub App did not mint a recovery token; refusing branch reconciliation."
+              exit 1
+            fi
+            PR_CREATE_TOKEN="${APP_PR_CREATE_TOKEN}"
+          else
+            PR_CREATE_TOKEN="${SECRET_PR_AUTOMATION_TOKEN:-}"
+          fi
+          export PR_CREATE_TOKEN
+          unset APP_PR_CREATE_TOKEN SECRET_PR_AUTOMATION_TOKEN
+
+          # Ordinary git transport uses the existing job token only for this step.
+          # The askpass file contains code, never a credential, and is removed on exit.
+          # Refuse a substituted origin before allowing git to ask for authentication.
+          ORIGIN_URL="$(git remote get-url origin)"
+          if [ "${ORIGIN_URL}" != "https://github.com/${GITHUB_REPOSITORY}" ] &&
+             [ "${ORIGIN_URL}" != "https://github.com/${GITHUB_REPOSITORY}.git" ]; then
+            echo "::error::Unexpected origin; refusing branch hygiene authentication."
+            exit 1
+          fi
+          ASKPASS_FILE="$(mktemp "${RUNNER_TEMP}/branch-hygiene-askpass.XXXXXX")"
+          trap 'rm -f "${ASKPASS_FILE}"' EXIT
+          cat > "${ASKPASS_FILE}" <<'ASKPASS'
+          #!/bin/sh
+          case "$1" in
+            *Username*) printf '%s\n' x-access-token ;;
+            *Password*) printf '%s\n' "${GH_TOKEN}" ;;
+            *) exit 1 ;;
+          esac
+          ASKPASS
+          chmod 700 "${ASKPASS_FILE}"
+          export GIT_ASKPASS="${ASKPASS_FILE}" GIT_TERMINAL_PROMPT=0
+          export GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=http.followRedirects GIT_CONFIG_VALUE_0=false
+          export GIT_CONFIG_KEY_1=credential.helper GIT_CONFIG_VALUE_1=''
+
+          # A failed preflight may not pass the dedicated token to recovery.
+          if [ -n "${PR_CREATE_TOKEN:-}" ] &&
+             ! BRANCH_UPDATE_TOKEN="${PR_CREATE_TOKEN}" python3 tools/ci/audit_open_prs.py \
+               --repo "${GITHUB_REPOSITORY}" --verify-refresh-token; then
+            echo "::error::Configured recovery credential could not be verified; refusing branch reconciliation."
+            exit 1
+          fi
 
           DRY_RUN="false"
           if [ "${EVENT_NAME}" = "workflow_dispatch" ]; then
@@ -317,7 +366,7 @@ jobs:
                   f"`closed_sha_mismatch_max_age_days={closed_sha_mismatch_max_age}`, "
                   f"`archive_ref_prefix=`{archive_summary}"
               ),
-              f"- **Prune stale PR-less branches:** `{str(prune_stale).lower()}` (`min_commits_behind={min_behind}`, `max_age_days=7` for `stitch/*`, `14` for conflicting/clean post-merge and closed-PR SHA-mismatch)",
+              f"- **Report stale PR-less branches (no deletion):** `{str(prune_stale).lower()}` (`min_commits_behind={min_behind}`, `max_age_days=7` for `stitch/*`, `14` for conflicting/clean post-merge; closed-unmerged unique branches preserved)",
               f"- **Merged / closed-PR reconciliation result:** {merged_summary}",
               f"- **Post-merge clean diff recovery result:** {recovery_summary}",
               f"- **Stale PR-less reconciliation result:** {stale_summary}",
