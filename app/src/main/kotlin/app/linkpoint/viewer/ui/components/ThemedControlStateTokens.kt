@@ -33,6 +33,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -41,6 +43,7 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.RetroControlBevelTokens
 import app.linkpoint.viewer.theme.SegStyle
+import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.hudDisabledOverlaySurface
 import app.linkpoint.viewer.theme.resolveFrostedInsetContainerColor
@@ -152,14 +155,35 @@ data class ThemedControlStateTokens(
             colorScheme: ColorScheme,
             trackFill: Color? = null,
             highContrast: Boolean = false,
+            frostedBackdrop: Boolean = false,
+            isLight: Boolean = look.isLight,
+            specularHighlight: Color = look.specularHighlight,
         ): ThemedControlStateTokens {
-            val textFloor = if (highContrast) HIGH_CONTRAST_TEXT_FLOOR else ColorContrast.WCAG_AA_TEXT
-            val chromeFloor = if (highContrast) HIGH_CONTRAST_CHROME_FLOOR else ColorContrast.WCAG_AA_CHROME
-            val disabledBorderFloor = if (highContrast) HIGH_CONTRAST_CHROME_FLOOR else DISABLED_BORDER_MIN_CONTRAST
-            val disabledContentFloor = if (highContrast) HIGH_CONTRAST_CHROME_FLOOR else ColorContrast.WCAG_AA_CHROME
+            val textFloor = ColorContrast.textFloor(highContrast)
+            val chromeFloor = ColorContrast.chromeFloor(highContrast)
+            val disabledBorderFloor = if (highContrast) ColorContrast.WCAG_HIGH_CONTRAST_CHROME else DISABLED_BORDER_MIN_CONTRAST
+            val disabledContentFloor = ColorContrast.chromeFloor(highContrast)
             val resolvedDisabledAlpha = if (highContrast) HIGH_CONTRAST_DISABLED_ALPHA else DISABLED_ALPHA
             val surfaceOpaque = colorScheme.surface.copy(alpha = 1f)
             val cardSurfaceOpaque = opaqueOverSurface(look.cardSurface, surfaceOpaque)
+            val frostedBackdropEnvelope = if (frostedBackdrop) {
+                val overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified
+                val overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f
+                val overlayBlendMode = if (look.paletteOverlayEnabled) look.paletteOverlayBlendMode else null
+                ColorContrast.frostedControlCompositeEnvelope(
+                    baseSurface = look.cardContrastSurface,
+                    alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+                    highlight = specularHighlight,
+                    isLight = isLight,
+                    refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+                    overlayColor = overlayColor,
+                    overlayOpacity = overlayOpacity,
+                    overlayBlendMode = overlayBlendMode,
+                )
+            } else {
+                emptyList()
+            }
+            val cardAndSurfaceBackgrounds = listOf(cardSurfaceOpaque, surfaceOpaque) + frostedBackdropEnvelope
 
             // Text field error tokens: keep the themed inputContainer fill and ensure contrast.
             val errorContainerColor = if (look.inputContainer.alpha < 1f) {
@@ -187,10 +211,9 @@ data class ThemedControlStateTokens(
                 bg = errorContainerColor,
                 minRatio = textFloor,
             )
-            val errorSupportingTextColor = ColorContrast.ensureMinContrastAgainstBoth(
+            val errorSupportingTextColor = ColorContrast.ensureMinContrastAgainstAll(
                 fg = colorScheme.error,
-                bg1 = cardSurfaceOpaque,
-                bg2 = surfaceOpaque,
+                backgrounds = cardAndSurfaceBackgrounds,
                 minRatio = textFloor,
             )
 
@@ -215,10 +238,9 @@ data class ThemedControlStateTokens(
                 bg = disabledContainerColor,
                 minRatio = disabledContentFloor,
             )
-            val disabledSupportingTextColor = ColorContrast.ensureMinContrastAgainstBoth(
+            val disabledSupportingTextColor = ColorContrast.ensureMinContrastAgainstAll(
                 fg = ColorContrast.blend(colorScheme.onSurfaceVariant, surfaceOpaque, 0.30f),
-                bg1 = cardSurfaceOpaque,
-                bg2 = surfaceOpaque,
+                backgrounds = cardAndSurfaceBackgrounds,
                 minRatio = disabledContentFloor,
             )
 
@@ -292,11 +314,19 @@ data class ThemedControlStateTokens(
                 alternate = null,
                 minRatio = textFloor,
             )
-            val dropdownDisabledContentColor = ColorContrast.ensureMinContrast(
-                fg = ColorContrast.blend(dropdownUnselectedContentColor, dropdownBaseSurface, 0.35f),
-                bg = dropdownBaseSurface,
-                minRatio = disabledContentFloor,
-            )
+            val dropdownDisabledContentColor = if (frostedBackdropEnvelope.isEmpty()) {
+                ColorContrast.ensureMinContrast(
+                    fg = ColorContrast.blend(dropdownUnselectedContentColor, dropdownBaseSurface, 0.35f),
+                    bg = dropdownBaseSurface,
+                    minRatio = disabledContentFloor,
+                )
+            } else {
+                ColorContrast.ensureMinContrastAgainstAll(
+                    fg = ColorContrast.blend(dropdownUnselectedContentColor, dropdownBaseSurface, 0.35f),
+                    backgrounds = listOf(dropdownBaseSurface) + frostedBackdropEnvelope,
+                    minRatio = disabledContentFloor,
+                )
+            }
             val dropdownSelectedDisabledContentColor = ColorContrast.ensureMinContrast(
                 fg = ColorContrast.blend(dropdownSelectedContentColor, dropdownSelectedContainerColor, 0.35f),
                 bg = dropdownSelectedContainerColor,
@@ -337,24 +367,21 @@ data class ThemedControlStateTokens(
             )
 
             val buttonOutlinedDisabledContainerColor = Color.Transparent
-            val buttonOutlinedDisabledContentColor = ColorContrast.ensureMinContrastAgainstBoth(
+            val buttonOutlinedDisabledContentColor = ColorContrast.ensureMinContrastAgainstAll(
                 fg = ColorContrast.blend(look.outlinedButtonContent, surfaceOpaque, 0.32f),
-                bg1 = cardSurfaceOpaque,
-                bg2 = surfaceOpaque,
+                backgrounds = cardAndSurfaceBackgrounds,
                 minRatio = disabledContentFloor,
             )
-            val buttonOutlinedDisabledBorderColor = ColorContrast.ensureMinContrastAgainstBoth(
+            val buttonOutlinedDisabledBorderColor = ColorContrast.ensureMinContrastAgainstAll(
                 fg = ColorContrast.blend(look.outlinedButtonBorder, surfaceOpaque, 0.35f),
-                bg1 = cardSurfaceOpaque,
-                bg2 = surfaceOpaque,
+                backgrounds = cardAndSurfaceBackgrounds,
                 minRatio = disabledBorderFloor,
             )
 
             val buttonTextDisabledContainerColor = Color.Transparent
-            val buttonTextDisabledContentColor = ColorContrast.ensureMinContrastAgainstBoth(
+            val buttonTextDisabledContentColor = ColorContrast.ensureMinContrastAgainstAll(
                 fg = ColorContrast.blend(look.textButtonContent, surfaceOpaque, 0.32f),
-                bg1 = cardSurfaceOpaque,
-                bg2 = surfaceOpaque,
+                backgrounds = cardAndSurfaceBackgrounds,
                 minRatio = disabledContentFloor,
             )
 
@@ -369,7 +396,7 @@ data class ThemedControlStateTokens(
                     surfaceOpaque,
                     surfaceContainerOpaque,
                     surfaceContainerHighOpaque,
-                ),
+                ) + frostedBackdropEnvelope,
                 minRatio = disabledContentFloor,
             )
             val filledTonalIconButtonBaseContainer = opaqueOverSurface(
@@ -468,12 +495,12 @@ data class ThemedControlStateTokens(
             // Destructive disabled tokens for outlined/text buttons and menu items.
             val destructiveDisabledContentColor = ColorContrast.ensureMinContrastAgainstAll(
                 fg = ColorContrast.blend(colorScheme.error, surfaceOpaque, 0.35f),
-                backgrounds = listOf(cardSurfaceOpaque, surfaceOpaque, dropdownBaseSurface),
+                backgrounds = listOf(cardSurfaceOpaque, surfaceOpaque, dropdownBaseSurface) + frostedBackdropEnvelope,
                 minRatio = disabledContentFloor,
             )
             val destructiveDisabledBorderColor = ColorContrast.ensureMinContrastAgainstAll(
                 fg = ColorContrast.blend(colorScheme.error, surfaceOpaque, 0.40f),
-                backgrounds = listOf(cardSurfaceOpaque, surfaceOpaque),
+                backgrounds = cardAndSurfaceBackgrounds,
                 minRatio = disabledBorderFloor,
             )
 
@@ -485,14 +512,15 @@ data class ThemedControlStateTokens(
                 surfaceContainerOpaque,
                 surfaceContainerHighOpaque,
             )
+            val listRowDisabledCalibratedBackgrounds = listRowDisabledBackgrounds + frostedBackdropEnvelope
             val listRowDisabledTitleColor = ColorContrast.ensureMinContrastAgainstAll(
                 fg = ColorContrast.blend(colorScheme.onSurface, surfaceOpaque, 0.32f),
-                backgrounds = listRowDisabledBackgrounds,
+                backgrounds = listRowDisabledCalibratedBackgrounds,
                 minRatio = disabledContentFloor,
             )
             val listRowDisabledIconColor = ColorContrast.ensureMinContrastAgainstAll(
                 fg = ColorContrast.blend(colorScheme.onSurfaceVariant, surfaceOpaque, 0.32f),
-                backgrounds = listRowDisabledBackgrounds,
+                backgrounds = listRowDisabledCalibratedBackgrounds,
                 minRatio = disabledContentFloor,
             )
 
@@ -621,7 +649,11 @@ data class ThemedControlStateTokens(
                 hoveredBorderColor = hoveredBorderColor,
                 pressedBorderColor = pressedBorderColor,
                 draggedBorderColor = draggedBorderColor,
-                dragElevationDelta = DRAG_ELEVATION_DELTA,
+                dragElevationDelta = if (look.overlayShadowPolicy == ShadowPolicy.NONE) {
+                    0.dp
+                } else {
+                    DRAG_ELEVATION_DELTA
+                },
                 disabledAlpha = resolvedDisabledAlpha,
                 highContrast = highContrast,
             )
@@ -631,20 +663,36 @@ data class ThemedControlStateTokens(
 
 /**
  * Remembers [ThemedControlStateTokens] derived from the active [LocalLinkpointLook],
- * [MaterialTheme.colorScheme], [LocalLinkpoint] track fill, and [LocalHighContrastEnabled].
+ * [MaterialTheme.colorScheme], [LocalLinkpoint], [LocalHighContrastEnabled],
+ * [LocalGlassEffectsEnabled], and [LocalFrostedBackdropHost].
  */
 @Composable
 fun rememberThemedControlStateTokens(): ThemedControlStateTokens {
     val look = LocalLinkpointLook.current
     val colorScheme = MaterialTheme.colorScheme
-    val trackFill = LocalLinkpoint.current.trackFill
+    val lp = LocalLinkpoint.current
     val highContrast = LocalHighContrastEnabled.current
-    return remember(look, colorScheme, trackFill, highContrast) {
+    val glassEnabled = LocalGlassEffectsEnabled.current
+    val inFrostedHost = LocalFrostedBackdropHost.current
+    val frostedBackdrop = glassEnabled &&
+        (inFrostedHost || look.surfaceTreatment == SurfaceTreatment.FROSTED)
+    return remember(
+        look,
+        colorScheme,
+        lp.trackFill,
+        highContrast,
+        frostedBackdrop,
+        lp.isLight,
+        lp.specularHighlight,
+    ) {
         ThemedControlStateTokens.resolve(
             look = look,
             colorScheme = colorScheme,
-            trackFill = trackFill,
+            trackFill = lp.trackFill,
             highContrast = highContrast,
+            frostedBackdrop = frostedBackdrop,
+            isLight = lp.isLight,
+            specularHighlight = lp.specularHighlight,
         )
     }
 }

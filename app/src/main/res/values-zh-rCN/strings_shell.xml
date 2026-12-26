@@ -492,6 +492,12 @@
     <plurals name="offline_build_collada_warnings_suffix">
         <item quantity="other"> · %1$d 条警告</item>
     </plurals>
+    <plurals name="offline_build_delete_blocked_locked">
+        <item quantity="other">无法删除 %1$d 个已锁定的图元。请先在权限标签页中解锁。</item>
+    </plurals>
+    <plurals name="offline_build_delete_partial_locked">
+        <item quantity="other">已删除 %1$d 个图元 · 已保护 %2$d 个锁定项</item>
+    </plurals>
     <plurals name="offline_build_delete_snackbar_message">
         <item quantity="other">已删除 %1$d 个图元</item>
     </plurals>
@@ -704,7 +710,7 @@
     <string name="offline_outbox_banner_title">发件箱已就绪</string>
     <string name="offline_outbox_build_dialog_edit_title">编辑待同步工作室建筑</string>
     <string name="offline_outbox_build_fee_cap_label">已批准的上传费用上限 (L$)</string>
-    <string name="offline_outbox_build_overwrite_conflicts_label">发生冲突时覆盖远程世界内修改</string>
+    <string name="offline_outbox_build_quoted_fee_hint">上次估算上传费用：L$%1$d</string>
     <string name="offline_outbox_build_upload_assets_label">上传内嵌纹理和 PBR 材质</string>
     <string name="offline_outbox_compose_notecard">新建记事卡草稿</string>
     <string name="offline_outbox_discard_confirm_body">此排队项目将从离线发件箱中永久移除。</string>
@@ -755,8 +761,10 @@
     <string name="offline_outbox_status_syncing">正在同步…</string>
     <string name="offline_outbox_sync_error_build_conflict">远程世界内修改与此建筑冲突。</string>
     <string name="offline_outbox_sync_error_build_fee_approval_required">上传费用超过已批准的 L$ 上限。请编辑条目以批准。</string>
+    <string name="offline_outbox_sync_error_build_fee_approval_required_quoted">上传费用（L$%1$d）超出你批准的 L$ 上限。请编辑队列项以批准。</string>
     <string name="offline_outbox_sync_error_build_file_unavailable">无法读取队列中的 .pfs 建筑文件。</string>
     <string name="offline_outbox_sync_error_build_interrupted">建筑同步已中断。重试可继续而不会重复创建图元。</string>
+    <string name="offline_outbox_sync_error_build_parcel_mismatch">你当前不在该排队建筑的目标地块上。</string>
     <string name="offline_outbox_sync_error_build_preflight_blocked">地块权限、土地影响或 RLVa 阻止了此建筑。</string>
     <string name="offline_outbox_sync_error_build_region_mismatch">您当前不在该待同步建筑的目标区域。</string>
     <string name="offline_outbox_sync_error_generic">同步失败。请在网络稳定后重试。</string>
