@@ -61,7 +61,7 @@ data class CrowdDietCandidate(
         get() = crowdDietBytesToKb(scriptMemoryBytes)
 
     val isEligibleForAutoShed: Boolean
-        get() = !isHud && !isRlvaLocked && (itemId != null || localId != null)
+        get() = !isHud && !isRlvaLocked && itemId != null && itemId != Messages.NULL_UUID && pointId > 0
 }
 
 /** Deterministic preview plan produced by [CrowdDietPlanner.buildPlan]. */
@@ -77,6 +77,7 @@ data class CrowdDietPlan(
     val lockedCandidates: List<CrowdDietCandidate>,
     val allRankedCandidates: List<CrowdDietCandidate>,
     val exceedsCrowdThreshold: Boolean,
+    val exceedsSelectedTarget: Boolean = exceedsCrowdThreshold,
 ) {
     val currentScriptMemoryKb: Long
         get() = crowdDietBytesToKb(currentScriptMemoryBytes)
@@ -327,6 +328,11 @@ object CrowdDietPlanner {
             lockedCandidates = locked,
             allRankedCandidates = ranked,
             exceedsCrowdThreshold = exceedsCrowdThresholds(complexityReport, scriptReport),
+            exceedsSelectedTarget = if (preset == CrowdDietPreset.TRIM_HEAVY_SCRIPTS && scriptReport != null) {
+                currentScriptBytes > (preset.targetScriptMemoryBytes ?: DEFAULT_TRIM_SCRIPTS_TARGET_BYTES)
+            } else {
+                (currentArc ?: 0) > preset.targetArc
+            },
         )
     }
 
@@ -419,10 +425,12 @@ class CrowdDietController(
                     pointId = cand.pointId.takeIf { it > 0 },
                 )
             }
-            val notice = if (lockedSlots.isNotEmpty() && plan.exceedsCrowdThreshold) {
-                formatBlockedNotice(lockedSlots, isRestore = false)
-            } else {
-                UiText.StringResource(
+            val notice = when {
+                lockedSlots.isNotEmpty() && plan.exceedsSelectedTarget -> formatBlockedNotice(lockedSlots, isRestore = false)
+
+                plan.exceedsSelectedTarget -> noReversibleAttachmentsNotice()
+
+                else -> UiText.StringResource(
                     ViewerHostBridge.stringRes(ViewerHostStringKey.CROWD_DIET_NOTICE_ALREADY_LIGHT),
                 )
             }
@@ -430,7 +438,7 @@ class CrowdDietController(
                 preset = preset,
                 blockedSlots = lockedSlots,
                 lastNotice = notice,
-                lastNoticeIsError = lockedSlots.isNotEmpty() && plan.exceedsCrowdThreshold,
+                lastNoticeIsError = plan.exceedsSelectedTarget,
             )
             return@withLock CrowdDietStartResult(
                 started = false,
@@ -438,7 +446,30 @@ class CrowdDietController(
             )
         }
 
-        val baseline = current.baseline ?: gateway.captureSnapshot(effectiveComplexity)
+        // Capture a fresh self-outfit snapshot for every batch. A repeated start can include
+        // attachments worn after the original baseline; never detach an item that cannot be
+        // identified in the fresh snapshot with a known non-HUD restore point.
+        val freshSnapshot = gateway.captureSnapshot(effectiveComplexity)
+        val reversibleCandidates = plan.candidatesToShed.filter { candidate ->
+            val record = freshSnapshot.attachmentsByItemId[candidate.itemId]
+            candidate.itemId !in current.shedItemIds &&
+                record != null && record.itemId == candidate.itemId && record.pointId == candidate.pointId &&
+                record.pointId > 0 && !AttachmentPoints.isHud(record.pointId)
+        }
+        if (reversibleCandidates.isEmpty()) {
+            _state.value = current.copy(
+                preset = preset,
+                lastNotice = noReversibleAttachmentsNotice(),
+                lastNoticeIsError = true,
+            )
+            return@withLock CrowdDietStartResult(started = false)
+        }
+        val baseline = current.baseline?.let { previous ->
+            previous.copy(
+                attachmentsByItemId = previous.attachmentsByItemId +
+                    freshSnapshot.attachmentsByItemId.filterKeys { it !in current.shedItemIds },
+            )
+        } ?: freshSnapshot
         _state.value = current.copy(
             preset = preset,
             isBusy = true,
@@ -446,7 +477,7 @@ class CrowdDietController(
             lastNoticeIsError = false,
         )
 
-        val targets = plan.candidatesToShed.map { cand ->
+        val targets = reversibleCandidates.map { cand ->
             CrowdDietDetachTarget(
                 itemId = cand.itemId,
                 localId = cand.localId,
@@ -471,9 +502,8 @@ class CrowdDietController(
         }
         val allBlocked = (batchResult.blockedSlots + preLockedSlots).distinctBy { it.pointId ?: it.slotLabel }
 
-        val newlyShed = plan.candidatesToShed.filter { cand ->
-            (cand.itemId != null && cand.itemId in batchResult.detachedItemIds) ||
-                (cand.localId != null && cand.localId in batchResult.detachedLocalIds)
+        val newlyShed = reversibleCandidates.filter { cand ->
+            cand.itemId != null && cand.itemId in batchResult.detachedItemIds
         }.map { cand ->
             CrowdDietShedItem(
                 itemId = cand.itemId,
@@ -493,9 +523,7 @@ class CrowdDietController(
 
                 allBlocked.isNotEmpty() -> formatBlockedNotice(allBlocked, isRestore = false)
 
-                else -> UiText.StringResource(
-                    ViewerHostBridge.stringRes(ViewerHostStringKey.CROWD_DIET_NOTICE_ALREADY_LIGHT),
-                )
+                else -> noReversibleAttachmentsNotice()
             }
             _state.value = current.copy(
                 preset = preset,
@@ -513,7 +541,6 @@ class CrowdDietController(
 
         val mergedShedItems = (current.shedItems + newlyShed).distinctBy { it.itemId ?: it.localId ?: it.name }
         val mergedShedItemIds = LinkedHashSet<UUID>(current.shedItemIds).apply {
-            addAll(batchResult.detachedItemIds)
             for (item in mergedShedItems) {
                 item.itemId?.let(::add)
             }
@@ -649,6 +676,8 @@ class CrowdDietController(
             _state.value = current.copy(lastNotice = null, lastNoticeIsError = false)
         }
     }
+
+    private fun noReversibleAttachmentsNotice(): UiText = UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.CROWD_DIET_NOTICE_NO_REVERSIBLE_ITEMS))
 
     private fun formatFailureNotice(
         reason: TryOnRevertFailureReason?,

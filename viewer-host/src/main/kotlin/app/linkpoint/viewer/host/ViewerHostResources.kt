@@ -795,6 +795,7 @@ enum class ViewerHostStringKey(
     TRY_ON_NOTICE_SLOT_LIST_PAIR("%1\$s, %2\$s"),
     TRY_ON_NOTICE_UNRESOLVED_REVERT("Could not restore missing baseline items: %1\$s"),
     CROWD_DIET_NOTICE_ALREADY_LIGHT("Already within the selected Crowd Diet target."),
+    CROWD_DIET_NOTICE_NO_REVERSIBLE_ITEMS("No more attachments can be safely shed and restored. Keep the remaining items attached."),
     CROWD_DIET_NOTICE_NOT_CONNECTED("Connect to Second Life before using Crowd Diet."),
     CROWD_DIET_NOTICE_RESTORED("Outfit restored from Crowd Diet."),
     CROWD_DIET_NOTICE_RLVA_BLOCKED_RESTORE("RLVa blocked restoring: %1\$s"),
