@@ -28,7 +28,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -49,6 +48,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LoginHeaderStyle
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
@@ -375,7 +375,7 @@ internal fun LoginBrandLockup(
     val layout = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
     val cs = MaterialTheme.colorScheme
-    val stackBrandHeader = LocalDensity.current.fontScale >= 1.5f
+    val stackBrandHeader = currentEffectiveFontScale() >= 1.5f
     val brandTextBlock: @Composable (Modifier) -> Unit = { blockModifier ->
         Column(blockModifier) {
             val context = LocalContext.current

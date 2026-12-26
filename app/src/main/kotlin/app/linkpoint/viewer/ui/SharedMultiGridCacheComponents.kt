@@ -15,7 +15,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -25,6 +24,7 @@ import app.linkpoint.core.cache.GridCacheSummary
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -70,7 +70,7 @@ internal fun SharedCachePurgeActionRow(
         color = if (enabled) cs.error else stateTokens.buttonOutlinedDisabledBorderColor,
         width = look.controlBorderWidth,
     )
-    val stackVertically = LocalDensity.current.fontScale >= 1.5f
+    val stackVertically = currentEffectiveFontScale() >= 1.5f
     val clearCurrentButton: @Composable (Modifier) -> Unit = { buttonModifier ->
         ThemedButton(
             onClick = onClearCurrentGrid,

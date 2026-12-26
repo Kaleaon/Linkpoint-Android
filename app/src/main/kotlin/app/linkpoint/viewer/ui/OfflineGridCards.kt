@@ -45,7 +45,6 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.pluralStringResource
@@ -79,6 +78,7 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.SafeListItem
@@ -378,7 +378,7 @@ internal fun OfflineGridServerHeroCard(
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
             val stackActionsVertically = shouldStackOfflineGridHeroActions(
                 maxWidth = maxWidth,
-                fontScale = LocalDensity.current.fontScale,
+                fontScale = currentEffectiveFontScale(),
             )
             val renderToggleButton: @Composable (Modifier) -> Unit = { buttonModifier ->
                 ThemedButton(

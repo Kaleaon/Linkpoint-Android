@@ -34,7 +34,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -58,6 +57,7 @@ import app.linkpoint.viewer.data.SafDocumentReader
 import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.LocalModalTransitionAudioActive
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
@@ -302,7 +302,7 @@ internal fun AutoReplaceSettingsScreen(
 
             // 2. Import List / Export List Action Row
             item(key = "import_export_row") {
-                val stackActions = LocalDensity.current.fontScale >= 1.5f
+                val stackActions = currentEffectiveFontScale() >= 1.5f
                 val rowPadding = if (look.cardStackSpacing == 0.dp) {
                     Modifier.padding(vertical = look.listSpacing)
                 } else {
@@ -415,7 +415,7 @@ internal fun AutoReplaceSettingsScreen(
 
             // 3. Replacement Lists Section Header
             item(key = "lists_section_header") {
-                val stackHeader = LocalDensity.current.fontScale >= 1.5f
+                val stackHeader = currentEffectiveFontScale() >= 1.5f
                 val headerPadding = if (look.cardStackSpacing == 0.dp) {
                     Modifier.padding(bottom = look.listSpacing)
                 } else {
