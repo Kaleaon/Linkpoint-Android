@@ -1225,6 +1225,8 @@
     <string name="shell_bug_report_circuit">الدائرة: %1$s</string>
     <string name="shell_bug_report_clear">خالي</string>
     <string name="shell_bug_report_clear_all">خالي</string>
+    <string name="shell_bug_report_clear_staging_failed">تعذر مسح التقارير بأمان. تم الاحتفاظ بملفات التشخيص القابلة للاسترداد.</string>
+    <string name="shell_bug_report_restore_staging_failed">تعذر على التراجع استعادة جميع الملفات. تم الاحتفاظ بملفات التشخيص الحالية والمرحلية.</string>
     <string name="shell_bug_report_clear_mobile_filamat_shader_cache">مسح ذاكرة التخزين المؤقت لـ .filamat على الهاتف</string>
     <string name="shell_bug_report_clear_snapshot_cd">مسح صورة اللقطة المحددة</string>
     <plurals name="shell_bug_report_cleared_filamat_cache">

@@ -1040,6 +1040,8 @@
     <string name="shell_bug_report_circuit">电路: %1$s</string>
     <string name="shell_bug_report_clear">清除</string>
     <string name="shell_bug_report_clear_all">全部清除</string>
+    <string name="shell_bug_report_clear_staging_failed">无法安全地清除报告。已保留可恢复的诊断文件。</string>
+    <string name="shell_bug_report_restore_staging_failed">无法撤销并恢复所有文件。已保留现有及暂存的诊断文件。</string>
     <string name="shell_bug_report_clear_mobile_filamat_shader_cache">清除移动 .filamat 阴影缓存</string>
     <string name="shell_bug_report_clear_snapshot_cd">清除所选快照图片</string>
     <plurals name="shell_bug_report_cleared_filamat_cache">

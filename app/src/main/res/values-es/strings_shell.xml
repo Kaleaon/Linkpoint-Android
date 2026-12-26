@@ -1114,6 +1114,8 @@
     <string name="shell_bug_report_circuit">Circuito: %1$s</string>
     <string name="shell_bug_report_clear">Despejado</string>
     <string name="shell_bug_report_clear_all">Despejado todo</string>
+    <string name="shell_bug_report_clear_staging_failed">No se pudieron borrar los informes de forma segura. Se conservaron los archivos de diagnóstico recuperables.</string>
+    <string name="shell_bug_report_restore_staging_failed">No se pudieron restaurar todos los archivos. Se conservaron los archivos de diagnóstico existentes y preparados.</string>
     <string name="shell_bug_report_clear_mobile_filamat_shader_cache">Caché de afeitado móvil claro .filamat</string>
     <string name="shell_bug_report_clear_snapshot_cd">Quitar imagen de captura seleccionada</string>
     <plurals name="shell_bug_report_cleared_filamat_cache">

@@ -1040,6 +1040,8 @@
     <string name="shell_bug_report_circuit">回路: %1$s</string>
     <string name="shell_bug_report_clear">クリア</string>
     <string name="shell_bug_report_clear_all">全てクリア</string>
+    <string name="shell_bug_report_clear_staging_failed">レポートを安全に消去できませんでした。復元可能な診断ファイルは保持されています。</string>
+    <string name="shell_bug_report_restore_staging_failed">すべてのファイルを元に戻せませんでした。既存の診断ファイルと退避したファイルは保持されています。</string>
     <string name="shell_bug_report_clear_mobile_filamat_shader_cache">明確な移動式 .filamat のシェーダーのキャッシュ</string>
     <string name="shell_bug_report_clear_snapshot_cd">選択したスナップショット画像をクリア</string>
     <plurals name="shell_bug_report_cleared_filamat_cache">

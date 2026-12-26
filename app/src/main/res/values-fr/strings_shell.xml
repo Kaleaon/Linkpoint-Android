@@ -1114,6 +1114,8 @@
     <string name="shell_bug_report_circuit">Circuit : %1$s</string>
     <string name="shell_bug_report_clear">Effacer</string>
     <string name="shell_bug_report_clear_all">Tout effacer</string>
+    <string name="shell_bug_report_clear_staging_failed">Impossible de supprimer les rapports en toute sécurité. Les fichiers de diagnostic récupérables ont été conservés.</string>
+    <string name="shell_bug_report_restore_staging_failed">Impossible de restaurer tous les fichiers. Les fichiers de diagnostic existants et mis en attente ont été conservés.</string>
     <string name="shell_bug_report_clear_mobile_filamat_shader_cache">Effacer Mobile .filamat Shader Cache</string>
     <string name="shell_bug_report_clear_snapshot_cd">Effacer l’image de capture sélectionnée</string>
     <plurals name="shell_bug_report_cleared_filamat_cache">

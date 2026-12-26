@@ -1151,6 +1151,8 @@
     <string name="shell_bug_report_circuit">Соединение: %1$s</string>
     <string name="shell_bug_report_clear">Очистить</string>
     <string name="shell_bug_report_clear_all">Очистить все</string>
+    <string name="shell_bug_report_clear_staging_failed">Не удалось безопасно очистить отчёты. Диагностические файлы, доступные для восстановления, сохранены.</string>
+    <string name="shell_bug_report_restore_staging_failed">Не удалось восстановить все файлы. Существующие и временно сохранённые диагностические файлы сохранены.</string>
     <string name="shell_bug_report_clear_mobile_filamat_shader_cache">Очистить кэш мобильных шейдеров .filamat</string>
     <string name="shell_bug_report_clear_snapshot_cd">Удалить выбранный снимок</string>
     <plurals name="shell_bug_report_cleared_filamat_cache">

@@ -1077,6 +1077,8 @@
     <string name="shell_bug_report_circuit">Schaltung: %1$s</string>
     <string name="shell_bug_report_clear">klar</string>
     <string name="shell_bug_report_clear_all">Alles klar</string>
+    <string name="shell_bug_report_clear_staging_failed">Berichte konnten nicht sicher gelöscht werden. Wiederherstellbare Diagnosedateien wurden beibehalten.</string>
+    <string name="shell_bug_report_restore_staging_failed">Rückgängig konnte nicht alle Dateien wiederherstellen. Vorhandene und zwischengespeicherte Diagnosedateien wurden beibehalten.</string>
     <string name="shell_bug_report_clear_mobile_filamat_shader_cache">Mobilen .filamat-Shader-Cache leeren</string>
     <string name="shell_bug_report_clear_snapshot_cd">Ausgewählten Schnappschuss entfernen</string>
     <plurals name="shell_bug_report_cleared_filamat_cache">
