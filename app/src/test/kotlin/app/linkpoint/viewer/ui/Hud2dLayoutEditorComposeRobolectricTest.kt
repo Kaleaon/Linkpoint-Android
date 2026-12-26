@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -24,6 +25,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -46,6 +48,7 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
@@ -1824,6 +1827,63 @@ class Hud2dLayoutEditorComposeRobolectricTest {
             contentPostExitBounds.top.value,
             0.5f,
         )
+    }
+
+    @Test
+    fun rtlGridUsesPhysicalResolvedBoundsAndHandleExpandsInward() {
+        val viewportWidthDp = 390.dp
+        val viewportHeightDp = 844.dp
+        val safe = WorldHudSlotLayout.compute2dSafeArea(viewportWidthDp.value, viewportHeightDp.value)
+        var position by mutableStateOf(Hud2dClusterPosition(1f, 0.5f))
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    Box(Modifier.size(width = viewportWidthDp, height = viewportHeightDp).testTag("rtl_grid_root")) {
+                        Hud2dClusterSlotBox(
+                            clusterId = Hud2dClusterId.ACTION_CLUSTER,
+                            editMode = true,
+                            viewportWidthDp = viewportWidthDp,
+                            viewportHeightDp = viewportHeightDp,
+                            layoutSettings = HudOverlayLayoutSettings.DEFAULT.withClusterPosition(
+                                Hud2dClusterId.ACTION_CLUSTER,
+                                position,
+                            ),
+                            thumbstickPlacement = ThumbstickPlacement.LEFT,
+                            protectedTopEndBounds = null,
+                            defaultAlignment = Alignment.BottomEnd,
+                            onCommitPosition = { _, _ -> },
+                            onResetClusterPosition = {},
+                            onDragGuideChange = {},
+                        ) {
+                            Box(Modifier.size(width = 64.dp, height = 56.dp).testTag("rtl_cluster_content"))
+                        }
+                    }
+                }
+            }
+        }
+
+        fun assertPhysicalPlacement(x: Float) {
+            val rootBounds = composeRule.onNodeWithTag("rtl_grid_root").getUnclippedBoundsInRoot()
+            val content = composeRule.onNodeWithTag("rtl_cluster_content").getUnclippedBoundsInRoot()
+            val expected = WorldHudSlotLayout.resolveClusterBounds(
+                position = Hud2dClusterPosition(x, 0.5f),
+                clusterWidthDp = 64f,
+                clusterHeightDp = 56f,
+                safeArea = safe,
+            )
+            assertEquals(expected.left, (content.left - rootBounds.left).value, 1f)
+            assertEquals(expected.right, (content.right - rootBounds.left).value, 1f)
+            val handle = composeRule.onNodeWithTag("world_hud_2d_drag_handle_${Hud2dClusterId.ACTION_CLUSTER.key}")
+                .getUnclippedBoundsInRoot()
+            assertTrue((handle.left - rootBounds.left).value >= safe.left - 1f)
+            assertTrue((handle.right - rootBounds.left).value <= safe.right + 1f)
+        }
+        composeRule.waitForIdle()
+        assertPhysicalPlacement(1f)
+        composeRule.runOnUiThread { position = Hud2dClusterPosition(0f, 0.5f) }
+        composeRule.waitForIdle()
+        assertPhysicalPlacement(0f)
     }
 
     @Test
