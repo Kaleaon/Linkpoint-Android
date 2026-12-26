@@ -1293,10 +1293,6 @@ fun NotecardEditorDialog(
         }
     }
 
-    DisposableEffect(host.worldInput) {
-        onDispose { host.worldInput.textInputFocused = false }
-    }
-
     ThemedDialog(
         title = if (isCreate) {
             defaultNewTitle
@@ -1919,10 +1915,11 @@ fun InventoryUnpackStatusBanner(
         }
     }
 
-    if (showTriageSheet && doneState?.destFolderId != null) {
+    val destFolderId = doneState?.destFolderId
+    if (showTriageSheet && destFolderId != null) {
         PostUnpackTriageSheet(
             host = host,
-            folderId = doneState.destFolderId,
+            folderId = destFolderId,
             sourceBoxItemId = doneState.sourceBoxItemId,
             skippedItemCount = doneState.skippedItemCount,
             onDismiss = { showTriageSheet = false },

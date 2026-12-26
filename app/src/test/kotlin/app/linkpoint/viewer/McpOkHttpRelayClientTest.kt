@@ -389,9 +389,10 @@ class McpOkHttpRelayClientTest {
             assertTrue(
                 "HTTP 302 failure must carry a typed reconnecting status",
                 states.any {
-                    it.status is McpRelayStatus.ReconnectingRetry &&
-                        it.status.detail == "HTTP 302" &&
-                        it.statusText == it.status.englishText()
+                    val status = it.status
+                    status is McpRelayStatus.ReconnectingRetry &&
+                        status.detail == "HTTP 302" &&
+                        it.statusText == status.englishText()
                 },
             )
         } finally {
