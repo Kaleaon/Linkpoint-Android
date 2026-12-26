@@ -60,6 +60,7 @@ import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.isExplicitSlimExport
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.locale.AppLanguages
+import app.linkpoint.viewer.resolveLocaleCatalogFile
 import app.linkpoint.viewer.theme.CanonicalLayoutPacks
 import app.linkpoint.viewer.theme.CanonicalPalettes
 import app.linkpoint.viewer.theme.CornerProfile
@@ -145,13 +146,6 @@ class UiLocalizationCoverageTest {
     }
 
     private fun readUtf8(file: File): String = Files.readString(file.toPath())
-
-    private fun resolveLocaleCatalogFile(resDir: File, localeDirName: String, catalogFileName: String): File {
-        val candidate = File(File(resDir, localeDirName), catalogFileName)
-        if (candidate.isFile || !isExplicitSlimExport(resDir)) return candidate
-        val merged = File(File(resDir, localeDirName), "strings.xml")
-        return if (merged.isFile) merged else candidate
-    }
 
     private val exemptExactTokens = setOf(
         "L$", "L$%s", "FPS", "HUD", "GLES", "PBR", "UUID", "SLURL", "MCP", "AO", "RLVa",
