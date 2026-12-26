@@ -1688,6 +1688,7 @@
     <string name="shell_desktop_shortcut_cycle_side_pane">التنقل بين النوافذ والأجزاء</string>
     <string name="shell_desktop_shortcut_cycle_windows_panes_reverse">التنقل بين النوافذ والأجزاء (عكسي)</string>
     <string name="shell_desktop_shortcut_diagnostics_stats">التشخيص والإحصائيات</string>
+    <string name="shell_desktop_shortcut_focus_menu_bar">التركيز على شريط القوائم</string>
     <string name="shell_desktop_shortcut_friends">الأصدقاء</string>
     <string name="shell_desktop_shortcut_group_build_mode">وضع البناء</string>
     <string name="shell_desktop_shortcut_group_desktop_menu">قائمة سطح المكتب</string>
