@@ -38,6 +38,8 @@ internal fun BoxScope.WorldMinimapHud(
     widthOverride: Dp? = null,
     canvasSizeOverride: Dp? = null,
     collapsedToPill: Boolean = false,
+    maxHeightDp: Dp = Dp.Unspecified,
+    showHintLine: Boolean = true,
     minimapRestoreFocusRequester: FocusRequester? = null,
     onOpenAboutLand: () -> Unit = {},
     onOpenWorldMap: () -> Unit = {},
@@ -210,6 +212,8 @@ internal fun BoxScope.WorldMinimapHud(
         widthOverride = widthOverride,
         canvasSizeOverride = canvasSizeOverride,
         collapsedToPill = collapsedToPill,
+        maxHeightDp = maxHeightDp,
+        showHintLine = showHintLine,
         restoreFocusRequester = minimapRestoreFocusRequester,
         modifier = if (useExternalPlacement) {
             Modifier

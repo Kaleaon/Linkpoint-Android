@@ -21,12 +21,17 @@ import app.linkpoint.viewer.data.StreamingCacheController
 import app.linkpoint.viewer.data.TrackJournalEntry
 import app.linkpoint.viewer.data.TrackJournalStore
 import app.linkpoint.viewer.media.ActiveExoPlayerRegistry
+import app.linkpoint.viewer.media.CastMediaSource
+import app.linkpoint.viewer.media.CastRouteState
+import app.linkpoint.viewer.media.CastSessionCoordinator
 import app.linkpoint.viewer.media.MediaPlayerFactory
+import app.linkpoint.viewer.media.PreCastValidationResult
 import app.linkpoint.viewer.mediaaudio.MediaAudioHostBridge
 import app.linkpoint.viewer.mediaaudio.MediaAudioStringKey
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -217,6 +222,7 @@ class ParcelAudioPlayer(
     private val headsetPttStandbyActive: StateFlow<Boolean> = MutableStateFlow(false),
     private val onMediaButtonEvent: (android.content.Intent) -> Boolean = { false },
     private val mediaDomainFilter: MediaDomainFilterStore? = null,
+    private val castCoordinator: CastSessionCoordinator? = null,
 ) {
     private val appContext = context.applicationContext
     private val resolvedMediaPlayerFactory: MediaPlayerFactory = mediaPlayerFactory ?: MediaPlayerFactory(
@@ -338,8 +344,22 @@ class ParcelAudioPlayer(
 
     @Volatile private var awaitingPostReconnectParcel = false
     private var suspendedForCacheReset = false
+    private var lastCastDispatchedUrl: String? = null
+    private var lastCastDispatchedSource: CastMediaSource = CastMediaSource.NONE
+    private var castDispatchJob: Job? = null
+    private val onCastDisconnected: () -> Unit = {
+        // On Cast disconnect, keep local playback paused until the user explicitly chooses to play on the phone.
+        if (lastMusicConfigured || lastMediaConfigured) {
+            userPaused.value = true
+        }
+        lastCastDispatchedUrl = null
+        lastCastDispatchedSource = CastMediaSource.NONE
+        castDispatchJob?.cancel()
+        castDispatchJob = null
+    }
 
     init {
+        castCoordinator?.addOnDisconnectListener(onCastDisconnected)
         scope.launch(libraryIoDispatcher) {
             hydrateLibrary()
         }
@@ -402,7 +422,10 @@ class ParcelAudioPlayer(
             }
             val domainFilterFlow: StateFlow<MediaFilterSnapshot> =
                 mediaDomainFilter?.state ?: MutableStateFlow(MediaFilterSnapshot.EMPTY)
-            combine(baseInputs, controlInputs, session.region, meteredInputs, domainFilterFlow) { inp, ctrl, region, policy, _ ->
+            val castRouteFlow: StateFlow<CastRouteState> =
+                castCoordinator?.routeState ?: MutableStateFlow(CastRouteState())
+            val filterAndCastInputs = combine(domainFilterFlow, castRouteFlow) { _, cast -> cast }
+            combine(baseInputs, controlInputs, session.region, meteredInputs, filterAndCastInputs) { inp, ctrl, region, policy, cast ->
                 ApplySnapshot(
                     inputs = inp,
                     override = ctrl.override,
@@ -416,6 +439,7 @@ class ParcelAudioPlayer(
                     hideLocation = policy.hideLocation,
                     sourcePreference = policy.sourcePreference,
                     reconnectContinuityActive = policy.reconnectContinuityActive,
+                    castState = cast,
                 )
             }.collect { snap ->
                 apply(
@@ -431,6 +455,7 @@ class ParcelAudioPlayer(
                     locationHidden = snap.hideLocation,
                     preferredSource = snap.sourcePreference,
                     reconnectContinuityActive = snap.reconnectContinuityActive,
+                    castState = snap.castState,
                 )
             }
         }
@@ -465,6 +490,7 @@ class ParcelAudioPlayer(
         val hideLocation: Boolean,
         val sourcePreference: ParcelAudioSourcePreference,
         val reconnectContinuityActive: Boolean,
+        val castState: CastRouteState = CastRouteState(),
     )
 
     private class Inputs(
@@ -520,7 +546,11 @@ class ParcelAudioPlayer(
             return
         }
         userPaused.value = false
-        val _ = audioFocusCoordinator?.requestMediaFocusRecovery()
+        if (castCoordinator?.routeState?.value?.isConnected == true) {
+            castCoordinator.playRemote()
+        } else {
+            val _ = audioFocusCoordinator?.requestMediaFocusRecovery()
+        }
     }
 
     /** Start or resume the current parcel's music stream from Android Auto / Media3 browse selection. */
@@ -964,6 +994,9 @@ class ParcelAudioPlayer(
     fun pauseFromMediaControls() {
         if (lastMusicConfigured || lastMediaConfigured) {
             userPaused.value = true
+            if (castCoordinator?.routeState?.value?.isConnected == true) {
+                castCoordinator.pauseRemote()
+            }
         }
     }
 
@@ -981,6 +1014,13 @@ class ParcelAudioPlayer(
         lastMediaConfigured = false
         awaitingPostReconnectParcel = false
         suspendedForCacheReset = false
+        lastCastDispatchedUrl = null
+        lastCastDispatchedSource = CastMediaSource.NONE
+        castDispatchJob?.cancel()
+        castDispatchJob = null
+        if (castCoordinator?.routeState?.value?.isConnected == true) {
+            castCoordinator.stopRemote()
+        }
         _state.value = _state.value.copy(mediaContinuityActive = false)
         mediaSessionController.release()
         music.release()
@@ -1112,6 +1152,7 @@ class ParcelAudioPlayer(
         locationHidden: Boolean,
         preferredSource: ParcelAudioSourcePreference,
         reconnectContinuityActive: Boolean,
+        castState: CastRouteState = CastRouteState(),
     ) {
         if (suspendedForCacheReset) return
         val meteredBlocked = ParcelAudioPlaybackControlLogic.isMeteredGateBlocking(
@@ -1246,34 +1287,135 @@ class ParcelAudioPlayer(
 
         val musicWanted = musicConfigured && !effectivePaused
         val mediaWanted = mediaConfigured && !effectivePaused
+        val castConnected = castCoordinator != null && castState.isConnected
+        val castOwnsVideo = castConnected && (
+            castState.activeSource == CastMediaSource.PARCEL_VIDEO ||
+                castState.activeSource == CastMediaSource.SHARED_MEDIA_VIDEO
+            )
 
-        val focusState = audioFocusCoordinator?.setMediaPlaybackWanted(musicWanted || mediaWanted)
-            ?: observedFocusState
-        val allowAudioOutput = focusState != MediaFocusState.PAUSED
-        val volumeScale = if (focusState == MediaFocusState.DUCKED) {
-            AppAudioFocusCoordinator.DUCK_VOLUME_MULTIPLIER
+        if (castConnected) {
+            // Hand off parcel audio to CastPlayer and silence local ExoPlayer instances so audio
+            // plays remotely while voice and UI chimes stay on the phone.
+            music.suspendForRemoteCast()
+            media.suspendForRemoteCast()
+            val _ = audioFocusCoordinator?.setMediaPlaybackWanted(false)
+
+            if (!castOwnsVideo) {
+                val desiredCastTarget: Pair<String, CastMediaSource>? = when {
+                    musicWanted && effectiveMusicUrl != null -> effectiveMusicUrl to CastMediaSource.PARCEL_MUSIC
+                    mediaWanted && audio != null -> audio.url to CastMediaSource.PARCEL_MEDIA_AUDIO
+                    else -> null
+                }
+                if (desiredCastTarget == null) {
+                    if (effectivePaused && lastCastDispatchedUrl != null) {
+                        castCoordinator.pauseRemote()
+                    } else if (lastCastDispatchedUrl != null) {
+                        castDispatchJob?.cancel()
+                        castDispatchJob = null
+                        lastCastDispatchedUrl = null
+                        lastCastDispatchedSource = CastMediaSource.NONE
+                        castCoordinator.stopRemote()
+                    }
+                } else {
+                    val (targetUrl, targetSource) = desiredCastTarget
+                    val shouldDispatch = targetUrl != lastCastDispatchedUrl ||
+                        targetSource != lastCastDispatchedSource ||
+                        castState.activeMediaUrl == null
+                    if (shouldDispatch) {
+                        lastCastDispatchedUrl = targetUrl
+                        lastCastDispatchedSource = targetSource
+                        val filterEvaluator: ((String) -> MediaDomainEvaluation)? = mediaDomainFilter?.let { filter ->
+                            { candidateUrl ->
+                                if ((targetSource == CastMediaSource.PARCEL_MUSIC && usingCustomUrl) || !i.cfg.mediaFilterEnabled) {
+                                    MediaDomainPolicy.evaluate(candidateUrl, filterEnabled = false, emptySet(), emptySet())
+                                } else {
+                                    filter.evaluateUrl(candidateUrl, filterEnabled = true)
+                                }
+                            }
+                        }
+                        val title = when (targetSource) {
+                            CastMediaSource.PARCEL_MUSIC ->
+                                _state.value.musicMeta.nowPlaying
+                                    ?: _state.value.musicMeta.station
+                                    ?: i.parcelName
+                                    ?: resolveFallbackTitle()
+
+                            else ->
+                                _state.value.mediaMeta.nowPlaying
+                                    ?: i.media?.description?.takeIf { it.isNotBlank() }
+                                    ?: i.parcelName
+                                    ?: resolveFallbackTitle()
+                        }
+                        val subtitle = ParcelAudioMediaMetadataMapper.formatLocationSubtitle(
+                            parcelName = if (locationHidden) null else i.parcelName,
+                            regionName = if (locationHidden) null else regionName,
+                        )
+                        castDispatchJob?.cancel()
+                        castDispatchJob = scope.launch(mainDispatcher) {
+                            val result = castCoordinator.castMedia(
+                                rawUrl = targetUrl,
+                                source = targetSource,
+                                title = title,
+                                subtitle = subtitle,
+                                isVideo = false,
+                                domainFilterEvaluator = filterEvaluator,
+                            )
+                            if (result is PreCastValidationResult.Rejected) {
+                                castCoordinator.stopRemote()
+                                if (targetSource == CastMediaSource.PARCEL_MUSIC) {
+                                    _state.update { it.copy(music = StreamStatus.ERROR, musicMessage = result.detail ?: result.reason.name) }
+                                } else {
+                                    _state.update { it.copy(mediaStatus = StreamStatus.ERROR, mediaMessage = result.detail ?: result.reason.name) }
+                                }
+                            } else {
+                                if (targetSource == CastMediaSource.PARCEL_MUSIC) {
+                                    _state.update { it.copy(music = StreamStatus.PLAYING, musicMessage = null) }
+                                } else {
+                                    _state.update { it.copy(mediaStatus = StreamStatus.PLAYING, mediaMessage = null) }
+                                }
+                            }
+                            syncMediaSession()
+                        }
+                    } else if (!castState.isRemotePlaying) {
+                        castCoordinator.playRemote()
+                    }
+                }
+            }
         } else {
-            1f
-        }
+            if (lastCastDispatchedUrl != null || castDispatchJob != null) {
+                castDispatchJob?.cancel()
+                castDispatchJob = null
+                lastCastDispatchedUrl = null
+                lastCastDispatchedSource = CastMediaSource.NONE
+            }
+            val focusState = audioFocusCoordinator?.setMediaPlaybackWanted(musicWanted || mediaWanted)
+                ?: observedFocusState
+            val allowAudioOutput = focusState != MediaFocusState.PAUSED
+            val volumeScale = if (focusState == MediaFocusState.DUCKED) {
+                AppAudioFocusCoordinator.DUCK_VOLUME_MULTIPLIER
+            } else {
+                1f
+            }
 
-        music.update(
-            url = if (musicConfigured) effectiveMusicUrl else null,
-            play = musicWanted && allowAudioOutput,
-            loop = true,
-            volume = i.cfg.effectiveMusicVolume * volumeScale,
-        )
+            music.update(
+                url = if (musicConfigured) effectiveMusicUrl else null,
+                play = musicWanted && allowAudioOutput,
+                loop = true,
+                volume = i.cfg.effectiveMusicVolume * volumeScale,
+            )
 
-        media.update(
-            url = if (mediaConfigured) audio?.url else null,
-            play = mediaWanted && allowAudioOutput,
-            loop = i.playback.loop || (audio?.loop == true),
-            volume = i.cfg.effectiveMediaVolume * volumeScale,
-        )
-        if (!mediaConfigured) {
-            lastSeek = Float.NaN
-        } else if (audio != null && i.playback.timeSeconds != lastSeek) {
-            if (i.playback.timeSeconds > 0f) media.seekTo((i.playback.timeSeconds * 1000).toInt())
-            lastSeek = i.playback.timeSeconds
+            media.update(
+                url = if (mediaConfigured) audio?.url else null,
+                play = mediaWanted && allowAudioOutput,
+                loop = i.playback.loop || (audio?.loop == true),
+                volume = i.cfg.effectiveMediaVolume * volumeScale,
+            )
+            if (!mediaConfigured) {
+                lastSeek = Float.NaN
+            } else if (audio != null && i.playback.timeSeconds != lastSeek) {
+                if (i.playback.timeSeconds > 0f) media.seekTo((i.playback.timeSeconds * 1000).toInt())
+                lastSeek = i.playback.timeSeconds
+            }
         }
         val mediaContinuityActive = ParcelAudioPlaybackControlLogic.shouldRetainMediaContinuity(
             musicConfigured = musicConfigured,
@@ -1376,10 +1518,14 @@ class ParcelAudioPlayer(
             return
         }
         val st = _state.value
-        val useMusic = lastMusicConfigured && music.activePlayer != null
-        val activePlayer = if (useMusic) music.activePlayer else media.activePlayer
+        val castState = castCoordinator?.routeState?.value
+        val castPlayer = if (castState?.isConnected == true) castCoordinator.activeCastPlayer else null
+        val useMusic = lastMusicConfigured && (castPlayer != null || music.activePlayer != null)
+        val activePlayer = castPlayer ?: if (useMusic) music.activePlayer else media.activePlayer
         val activeMeta = if (useMusic) st.musicMeta else st.mediaMeta
-        val isPlaying = if (useMusic) {
+        val isPlaying = if (castPlayer != null && castState != null) {
+            castState.isRemotePlaying
+        } else if (useMusic) {
             st.music == StreamStatus.PLAYING || st.music == StreamStatus.PREPARING
         } else {
             st.mediaStatus == StreamStatus.PLAYING || st.mediaStatus == StreamStatus.PREPARING
@@ -1420,6 +1566,11 @@ class ParcelAudioPlayer(
     }
 
     fun release() {
+        castCoordinator?.removeOnDisconnectListener(onCastDisconnected)
+        castDispatchJob?.cancel()
+        castDispatchJob = null
+        lastCastDispatchedUrl = null
+        lastCastDispatchedSource = CastMediaSource.NONE
         onMusicPlaybackInactive()
         lastMusicConfigured = false
         lastMediaConfigured = false

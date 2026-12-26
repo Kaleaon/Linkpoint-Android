@@ -1673,6 +1673,143 @@ private fun InventoryBulkActionDialogsHost(
             }
         }
 
+        // Ungroup Folder Confirmation Dialog
+        confirmUngroupFolder?.let { ungroupFolder ->
+            val parentName = ungroupFolder.parentId
+                ?.let { inv.folders[it]?.name?.takeIf { n -> n.isNotBlank() } }
+                ?: stringResource(R.string.social_info_inventory_fallback)
+            val ungroupVerb = stringResource(R.string.inventory_ungroup_folder_verb)
+            val ungroupPast = stringResource(R.string.inventory_ungroup_folder_past)
+            InventoryUngroupFolderDialog(
+                folderName = ungroupFolder.name,
+                parentName = parentName,
+                onDismiss = { confirmUngroupFolder = null },
+                onConfirm = {
+                    confirmUngroupFolder = null
+                    uiScope.launch {
+                        if (ungroupFolder.id !in host.session.inventory.value.loaded) {
+                            mutationBusy = true
+                            error = null
+                            try {
+                                host.session.fetchInventoryFolder(ungroupFolder.id)
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                error = e.toUserFacingError(
+                                    ctx,
+                                    fallbackMessage = ctx.getString(R.string.social_inventory_complete_failed, ungroupVerb),
+                                )
+                                return@launch
+                            } finally {
+                                mutationBusy = false
+                            }
+                        }
+                        val refreshed = host.session.inventory.value
+                        val directChildCount = refreshed.folders.values.count { it.parentId == ungroupFolder.id } +
+                            refreshed.items[ungroupFolder.id].orEmpty().size
+                        if (directChildCount == 0) {
+                            outfitNotice = ctx.getString(
+                                R.string.inventory_ungroup_folder_empty_notice,
+                                LocaleFormatters.isolateBidi(ungroupFolder.name),
+                            )
+                            return@launch
+                        }
+                        var recordedUndo: InventoryUndoCommand? = null
+                        runReversibleBulkOperation(
+                            ungroupVerb,
+                            ungroupPast,
+                            directChildCount,
+                            false,
+                            { recordedUndo },
+                        ) { onProgress ->
+                            when (
+                                val outcome = InventoryActionLogic.executeUngroupFolder(
+                                    folder = ungroupFolder,
+                                    currentState = { host.session.inventory.value },
+                                    fetchFolder = { id -> host.session.fetchInventoryFolder(id) },
+                                    moveTargetsBulk = { fIds, iIds, destId, progress ->
+                                        host.session.moveInventoryTargetsBulkAsync(
+                                            folderIds = fIds,
+                                            itemIds = iIds,
+                                            destinationFolderId = destId,
+                                            onProgress = progress,
+                                        )
+                                    },
+                                    trashFolder = { id -> host.session.trashInventoryFolderAsync(id) },
+                                    onProgress = onProgress,
+                                )
+                            ) {
+                                InventoryActionLogic.UngroupFolderOutcome.Empty -> {
+                                    outfitNotice = ctx.getString(
+                                        R.string.inventory_ungroup_folder_empty_notice,
+                                        LocaleFormatters.isolateBidi(ungroupFolder.name),
+                                    )
+                                    BulkInventoryResult(succeeded = 0, failed = 0)
+                                }
+
+                                is InventoryActionLogic.UngroupFolderOutcome.Completed -> {
+                                    recordedUndo = outcome.undoCommand
+                                    outcome.moveResult
+                                }
+                            }
+                        }
+                    }
+                },
+            )
+        }
+
+        // New Folder from Selection Dialog
+        if (showBulkCreateFolderDialog && selectedTargets.isNotEmpty() && bulkCaps.canCreateFolderFromSelection) {
+            val sharedParentId = remember(inv, selectedTargets) {
+                InventoryActionLogic.commonParentFolderIdForSelection(inv, selectedTargets)
+            }
+            if (sharedParentId != null) {
+                val parentName = inv.folders[sharedParentId]?.name?.takeIf { it.isNotBlank() }
+                    ?: stringResource(R.string.social_info_inventory_fallback)
+                val count = selectedTargets.size
+                InventoryCreateFolderFromSelectionDialog(
+                    parentName = parentName,
+                    selectedCount = count,
+                    folderName = bulkCreateFolderName,
+                    onFolderNameChange = { bulkCreateFolderName = it },
+                    onDismiss = { showBulkCreateFolderDialog = false },
+                    onConfirm = {
+                        val nameToCreate = bulkCreateFolderName.trim()
+                        val targetsSnapshot = selectedTargets
+                        showBulkCreateFolderDialog = false
+                        var recordedUndo: InventoryUndoCommand? = null
+                        runReversibleBulkOperation(
+                            bulkVerbMoving,
+                            bulkPastMoved,
+                            count,
+                            true,
+                            { recordedUndo },
+                        ) { onProgress ->
+                            val result = InventoryActionLogic.executeCreateFolderFromSelection(
+                                parentId = sharedParentId,
+                                folderName = nameToCreate,
+                                targets = targetsSnapshot,
+                                createFolder = { pId, name -> host.session.createInventoryFolderAsync(pId, name) },
+                                moveTargetsBulk = { fIds, iIds, destId, progress ->
+                                    host.session.moveInventoryTargetsBulkAsync(
+                                        folderIds = fIds,
+                                        itemIds = iIds,
+                                        destinationFolderId = destId,
+                                        onProgress = progress,
+                                    )
+                                },
+                                trashFolder = { id -> host.session.trashInventoryFolderAsync(id) },
+                                onProgress = onProgress,
+                            )
+                            recordedUndo = result.undoCommand
+                            result.moveResult
+                        }
+                    },
+                    textFieldModifier = Modifier.worldTextInputFocus(host.worldInput),
+                )
+            }
+        }
+
         // Bulk Move Destination Picker Dialog
         if (showBulkMovePicker && selectedTargets.isNotEmpty() && bulkCaps.canMove) {
             val count = selectedTargets.size
@@ -2113,4 +2250,106 @@ private fun InventoryCreateMenuHost(
         onNewGesture = onNewGesture,
         onCreateSettings = onCreateSettings,
     )
+}
+
+@Composable
+internal fun InventoryCreateFolderFromSelectionDialog(
+    parentName: String,
+    selectedCount: Int,
+    folderName: String,
+    onFolderNameChange: (String) -> Unit,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+    modifier: Modifier = Modifier,
+    textFieldModifier: Modifier = Modifier,
+) {
+    ThemedDialog(
+        title = stringResource(R.string.inventory_bulk_new_folder_title),
+        onDismissRequest = onDismiss,
+        modifier = modifier.testTag("inventory_bulk_new_folder_dialog"),
+        confirmButton = {
+            ThemedButton(
+                onClick = onConfirm,
+                enabled = folderName.isNotBlank(),
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("inventory_bulk_new_folder_confirm"),
+            ) { Text(stringResource(R.string.social_info_create)) }
+        },
+        dismissButton = {
+            ThemedButton(
+                onClick = onDismiss,
+                variant = ThemedButtonVariant.TEXT,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("inventory_bulk_new_folder_cancel"),
+            ) { Text(stringResource(R.string.action_cancel)) }
+        },
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
+            Text(
+                text = pluralStringResource(
+                    R.plurals.inventory_bulk_new_folder_subtitle,
+                    selectedCount,
+                    LocaleFormatters.isolateBidi(parentName),
+                    selectedCount,
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.testTag("inventory_bulk_new_folder_subtitle"),
+            )
+            ThemedTextField(
+                value = folderName,
+                onValueChange = onFolderNameChange,
+                label = { Text(stringResource(R.string.social_info_folder_name)) },
+                singleLine = true,
+                modifier = textFieldModifier
+                    .fillMaxWidth()
+                    .testTag("inventory_bulk_new_folder_name_input"),
+            )
+        }
+    }
+}
+
+@Composable
+internal fun InventoryUngroupFolderDialog(
+    folderName: String,
+    parentName: String,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    ThemedDialog(
+        title = stringResource(R.string.inventory_ungroup_folder),
+        onDismissRequest = onDismiss,
+        modifier = modifier.testTag("inventory_ungroup_folder_dialog"),
+        confirmButton = {
+            ThemedButton(
+                onClick = onConfirm,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("inventory_ungroup_folder_confirm"),
+            ) { Text(stringResource(R.string.inventory_ungroup_folder_confirm)) }
+        },
+        dismissButton = {
+            ThemedButton(
+                onClick = onDismiss,
+                variant = ThemedButtonVariant.TEXT,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("inventory_ungroup_folder_cancel"),
+            ) { Text(stringResource(R.string.action_cancel)) }
+        },
+    ) {
+        Text(
+            text = stringResource(
+                R.string.inventory_ungroup_folder_body,
+                LocaleFormatters.isolateBidi(folderName),
+                LocaleFormatters.isolateBidi(parentName),
+            ),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.testTag("inventory_ungroup_folder_body"),
+        )
+    }
 }
