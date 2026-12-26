@@ -771,6 +771,7 @@ dependencies {
     implementation(project(":world"))
     implementation(project(":viewer-data"))
     implementation(project(":media-audio"))
+    implementation(project(":viewer-host"))
     add("appFunctionsGeneratorClasspath", project(path = ":core", configuration = "mcpSchemaRuntimeElements"))
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
@@ -781,7 +782,6 @@ dependencies {
     implementation(libs.androidx.tracing)
     implementation(libs.androidx.appsearch)
     implementation(libs.androidx.appsearch.platform.storage)
-    implementation(libs.androidx.appsearch.local.storage)
     annotationProcessor(libs.androidx.appsearch.compiler)
     implementation(libs.androidx.biometric)
     implementation(libs.androidx.credentials)
@@ -797,7 +797,6 @@ dependencies {
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.ui)
     implementation(libs.media3.session)
-    implementation(libs.coil.compose)
     implementation(libs.okhttp)
     implementation(libs.mlkit.language.id)
     implementation(libs.mlkit.translate)
@@ -815,6 +814,7 @@ dependencies {
     implementation(libs.play.services.wearable)
     if (hasAnyUnitTestSources) {
         testImplementation(libs.junit)
+        testImplementation(libs.coil)
         testImplementation(libs.kotlinx.coroutines.test)
         if (hasCoreTestFixtures) {
             testImplementation(testFixtures(project(":core")))
