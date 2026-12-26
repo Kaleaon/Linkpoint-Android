@@ -1407,7 +1407,8 @@ object PrimToColladaExporter {
             onPrimMeshResolved?.invoke(nodeIdx, rawMesh)
             val normalizedFaces = extractNormalizedFaces(rawMesh)
             val planarFaces = PlanarUvProjector.applyIfNeeded(normalizedFaces, node.scale, node.textures)
-            val transformedFaces = applyFaceAppearanceUvTransforms(planarFaces, node.textures)
+            val legacyTransformedFaces = applyFaceAppearanceUvTransforms(planarFaces, node.textures)
+            val transformedFaces = applyPbrBaseColorUvTransforms(legacyTransformedFaces, node.pbrFaces)
             val faceGroups = partitionFacesForPolicy(transformedFaces, options.faceLimitPolicy)
             check(faceGroups.size == nodeParts.size) {
                 "Geometry part count mismatch for node $nodeIdx: expected ${nodeParts.size}, got ${faceGroups.size}"
@@ -1977,6 +1978,46 @@ object PrimToColladaExporter {
             )
         }
         return if (anyChanged) out else faces
+    }
+
+    /**
+     * Bake the base-color KHR transform after the texture-entry transform, matching
+     * materials/include/pbr_lit_helpers.glsl::khrUv. COLLADA has one diffuse UV source.
+     */
+    private fun applyPbrBaseColorUvTransforms(
+        faces: List<MeshFace>,
+        pbrFaces: Map<Int, ResolvedPbr>,
+    ): List<MeshFace> {
+        if (pbrFaces.isEmpty()) return faces
+        return faces.map { face ->
+            val pbr = pbrFaces[face.faceIndex] ?: return@map face
+            if (TextureSlot.BASE_COLOR !in pbr.textures) return@map face
+            val transform = pbr.transforms[TextureSlot.BASE_COLOR] ?: return@map face
+            if (transform == TextureTransform()) return@map face
+            val scaleU = transform.scaleU.takeIf { it.isFinite() } ?: 1f
+            val scaleV = transform.scaleV.takeIf { it.isFinite() } ?: 1f
+            val offsetU = transform.offsetU.takeIf { it.isFinite() } ?: 0f
+            val offsetV = transform.offsetV.takeIf { it.isFinite() } ?: 0f
+            val rotation = transform.rotation.takeIf { it.isFinite() } ?: 0f
+            val cs = kotlin.math.cos(rotation)
+            val sn = kotlin.math.sin(rotation)
+            val uvs = FloatArray(face.vertexCount * 2)
+            for (v in 0 until face.vertexCount) {
+                val u = face.uvs[v * 2] * scaleU
+                val w = face.uvs[v * 2 + 1] * scaleV
+                uvs[v * 2] = sanitizeFloat(u * cs + w * sn + offsetU)
+                uvs[v * 2 + 1] = sanitizeFloat(-u * sn + w * cs + offsetV)
+            }
+            MeshFace(
+                faceIndex = face.faceIndex,
+                positions = face.positions,
+                normals = face.normals,
+                uvs = uvs,
+                indices = face.indices,
+                skinJoints = face.skinJoints,
+                skinWeights = face.skinWeights,
+            )
+        }
     }
 
     private fun sanitizeOrComputeNormals(

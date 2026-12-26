@@ -1195,6 +1195,65 @@ class PrimToColladaExporterTest {
     }
 
     @Test
+    fun pbrBaseColorTransformIsBakedAfterTextureEntryTransformOnlyOnMatchingFace() {
+        val mesh = PrimVolume.build(PrimParams(), detail = 24)
+        val id = UUID.randomUUID()
+        val textures = TextureEntry(
+            default = FaceAppearance(
+                textureId = id,
+                color = floatArrayOf(1f, 1f, 1f, 1f),
+                repeatU = 2f,
+                repeatV = 3f,
+                offsetU = 0.25f,
+                offsetV = -0.1f,
+                rotation = 0f,
+                glow = 0f,
+            ),
+            faces = emptyMap(),
+        )
+        val pbr = ResolvedPbr.resolve(
+            GltfMaterial(
+                textures = mapOf(TextureSlot.BASE_COLOR to id),
+                transforms = mapOf(
+                    TextureSlot.BASE_COLOR to TextureTransform(
+                        offsetU = 0.2f,
+                        offsetV = -0.3f,
+                        scaleU = 2f,
+                        scaleV = 0.5f,
+                        rotation = (kotlin.math.PI / 2).toFloat(),
+                    ),
+                ),
+            ),
+            null,
+        )
+        val node = PrimToColladaExporter.PrimExportNode.fromPrimMesh(
+            mesh = mesh,
+            name = "PbrUv",
+            textures = textures,
+            pbrFaces = mapOf(0 to pbr),
+        )
+        val legacy = PrimToColladaExporter.exportNodes(listOf(node.copy(pbrFaces = emptyMap())))
+        val actual = PrimToColladaExporter.exportNodes(listOf(node))
+        val expectedFaces = ColladaDomParser.parseGeometries(ColladaDomParser.parseDocument(legacy.daeBytes))
+        val actualFaces = ColladaDomParser.parseGeometries(ColladaDomParser.parseDocument(actual.daeBytes))
+        assertEquals(expectedFaces.size, actualFaces.size)
+        for (i in expectedFaces.indices) {
+            val expected = expectedFaces[i]
+            val parsed = actualFaces[i]
+            val expectedUvs = requireNotNull(expected.uvs)
+            val actualUvs = requireNotNull(parsed.uvs)
+            for (k in expected.indices.indices) {
+                val v0 = expected.indices[k]
+                val v1 = parsed.indices[k]
+                val u = expectedUvs[v0 * 2]
+                val v = expectedUvs[v0 * 2 + 1]
+                assertEquals(if (i == 0) v * 0.5f + 0.2f else u, actualUvs[v1 * 2], 1e-4f)
+                assertEquals(if (i == 0) -u * 2f - 0.3f else v, actualUvs[v1 * 2 + 1], 1e-4f)
+            }
+        }
+    }
+
+    @Test
     fun pbrFacesMapDiffuseBaseColorTextureEmissiveAndEmitLossyPbrWarnings() {
         val baseColorTexId = UUID.fromString("aaaaaaaa-1111-2222-3333-444444444444")
         val normalTexId = UUID.fromString("bbbbbbbb-1111-2222-3333-444444444444")
