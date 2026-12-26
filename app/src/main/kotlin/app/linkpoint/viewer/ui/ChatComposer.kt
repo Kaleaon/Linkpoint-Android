@@ -359,7 +359,7 @@ internal fun Composer(
                 }
                 AdaptiveComposerInputBar(
                     contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 6.dp),
-                    horizontalSpacing = 6.dp,
+                    horizontalSpacing = 6.dp, compactWidthThreshold = 680.dp,
                     leadingContent = leadingControl,
                     leadingOverflowActions = leadingOverflowActions,
                     secondaryActions = composerSecondaryActions,
