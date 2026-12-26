@@ -50,18 +50,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isAltPressed
@@ -155,7 +148,6 @@ private val DESKTOP_TASKBAR_PILLS_WIDE_BREAKPOINT = 1200.dp
 private val DESKTOP_TASKBAR_CAM_HUD_RESERVE = 120.dp
 private val DESKTOP_TASKBAR_HORIZONTAL_OVERHEAD = 48.dp
 private val DESKTOP_TASKBAR_WIDE_BREAKPOINT = 1024.dp
-private val DESKTOP_DOCK_OVERFLOW_EDGE_FADE_WIDTH = 16.dp
 private val DESKTOP_MENU_STARGATE_READOUT_BREAKPOINT = 960.dp
 private val DESKTOP_MENU_STARGATE_MEDIUM_BREAKPOINT = 700.dp
 private val DESKTOP_MENU_STARGATE_STRIP_WIDE_WIDTH = 96.dp
@@ -256,50 +248,6 @@ internal fun resolveDesktopTaskbarWidthCaps(
         chatMaxWidth = chatMaxWidth,
         dockMaxWidth = dockMaxWidth,
     )
-}
-
-private fun Modifier.desktopDockEdgeFadeMask(
-    showStart: Boolean,
-    showEnd: Boolean,
-    fadeWidth: Dp = DESKTOP_DOCK_OVERFLOW_EDGE_FADE_WIDTH,
-): Modifier {
-    if (!showStart && !showEnd) return this
-    return this
-        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-        .drawWithContent {
-            drawContent()
-            val fadeWidthPx = fadeWidth.toPx().coerceAtMost(size.width * 0.45f)
-            if (fadeWidthPx > 0f) {
-                val isRtl = layoutDirection == LayoutDirection.Rtl
-                val fadeLeft = if (isRtl) showEnd else showStart
-                val fadeRight = if (isRtl) showStart else showEnd
-                if (fadeLeft) {
-                    drawRect(
-                        brush = Brush.horizontalGradient(
-                            colors = listOf(Color.Transparent, ColorContrast.BLACK),
-                            startX = 0f,
-                            endX = fadeWidthPx,
-                        ),
-                        topLeft = Offset.Zero,
-                        size = Size(fadeWidthPx, size.height),
-                        blendMode = BlendMode.DstIn,
-                    )
-                }
-                if (fadeRight) {
-                    val rightStartX = (size.width - fadeWidthPx).coerceAtLeast(0f)
-                    drawRect(
-                        brush = Brush.horizontalGradient(
-                            colors = listOf(ColorContrast.BLACK, Color.Transparent),
-                            startX = rightStartX,
-                            endX = size.width,
-                        ),
-                        topLeft = Offset(rightStartX, 0f),
-                        size = Size(size.width - rightStartX, size.height),
-                        blendMode = BlendMode.DstIn,
-                    )
-                }
-            }
-        }
 }
 
 private val DESKTOP_FROSTED_CAPSULE_RADIUS: Dp = 999.dp
@@ -1570,6 +1518,8 @@ internal fun DesktopTaskbar(
                             derivedStateOf { dockScrollState.canScrollForward }
                         }
                         val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+                        val useFlatWireframeOverflowChrome = look.usesFlatWireframeOverflowChrome()
+                        val dockOverflowRuleWidth = resolveShellRuleWidth(look.controlBorderWidth)
                         val dockOverflowChevronTint = resolveAdaptiveNavOverflowChevronTint(
                             colorScheme = cs,
                             look = look,
@@ -1578,7 +1528,15 @@ internal fun DesktopTaskbar(
                             glassEnabled = glassEnabled,
                         )
                         Box(
-                            modifier = Modifier.widthIn(max = widthCaps.dockMaxWidth),
+                            modifier = Modifier
+                                .widthIn(max = widthCaps.dockMaxWidth)
+                                .desktopDockFlatOverflowEdgeDividers(
+                                    showStart = canScrollDockBackward,
+                                    showEnd = canScrollDockForward,
+                                    enabled = useFlatWireframeOverflowChrome,
+                                    dividerColor = cs.outline,
+                                    dividerWidth = dockOverflowRuleWidth,
+                                ),
                             contentAlignment = Alignment.CenterStart,
                         ) {
                             Row(
@@ -1586,6 +1544,7 @@ internal fun DesktopTaskbar(
                                     .desktopDockEdgeFadeMask(
                                         showStart = canScrollDockBackward,
                                         showEnd = canScrollDockForward,
+                                        useFlatWireframeChrome = useFlatWireframeOverflowChrome,
                                     )
                                     .horizontalScroll(dockScrollState)
                                     .testTag("desktop_taskbar_dock_buttons"),
@@ -1632,6 +1591,15 @@ internal fun DesktopTaskbar(
                                     tint = dockOverflowChevronTint,
                                     modifier = Modifier
                                         .align(Alignment.CenterStart)
+                                        .then(
+                                            if (useFlatWireframeOverflowChrome) {
+                                                Modifier
+                                                    .padding(start = dockOverflowRuleWidth)
+                                                    .background(barContainerColor.copy(alpha = 1f))
+                                            } else {
+                                                Modifier
+                                            },
+                                        )
                                         .size(14.dp)
                                         .testTag("desktop_taskbar_dock_overflow_start"),
                                 )
@@ -1643,6 +1611,15 @@ internal fun DesktopTaskbar(
                                     tint = dockOverflowChevronTint,
                                     modifier = Modifier
                                         .align(Alignment.CenterEnd)
+                                        .then(
+                                            if (useFlatWireframeOverflowChrome) {
+                                                Modifier
+                                                    .padding(end = dockOverflowRuleWidth)
+                                                    .background(barContainerColor.copy(alpha = 1f))
+                                            } else {
+                                                Modifier
+                                            },
+                                        )
                                         .size(14.dp)
                                         .testTag("desktop_taskbar_dock_overflow_end"),
                                 )
