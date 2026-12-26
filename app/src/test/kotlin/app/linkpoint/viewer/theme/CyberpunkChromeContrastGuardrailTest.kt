@@ -21,6 +21,7 @@ import app.linkpoint.viewer.ui.resolveAutopilotStripBorderColor
 import app.linkpoint.viewer.ui.resolveCyberpunkFloaterTickColors
 import app.linkpoint.viewer.ui.resolveCyberpunkRadarColors
 import app.linkpoint.viewer.ui.resolveCyberpunkShellChromeColors
+import app.linkpoint.viewer.ui.resolveFloaterSurfaceBorder
 import app.linkpoint.viewer.ui.resolveHud2dSnapGridContrastColors
 import app.linkpoint.viewer.ui.resolveNearbyChatToastBorder
 import app.linkpoint.viewer.ui.resolveNearbyChatToastSurfaceAlpha
@@ -29,6 +30,8 @@ import app.linkpoint.viewer.ui.resolveWorld3dHudSafeRectGuideColors
 import app.linkpoint.viewer.ui.resolveWorldChatBarCyberpunkTickColor
 import app.linkpoint.viewer.ui.resolveWorldChatBarSurfaceConfig
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -1249,6 +1252,160 @@ class CyberpunkChromeContrastGuardrailTest {
                 failures.joinToString("\n"),
             failures.isEmpty(),
         )
+    }
+
+    @Test
+    fun cyberpunkFloaterChromeIsolatesPaletteOverridesAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val layouts = listOf(
+            "LayoutPacks.CYBERPUNK" to LayoutPacks.CYBERPUNK,
+            "CanonicalLayoutPacks.CYBERPUNK" to CanonicalLayoutPacks.CYBERPUNK,
+        )
+        val failures = mutableListOf<String>()
+
+        for ((layoutName, layout) in layouts) {
+            for (palette in Palettes.ALL) {
+                val cs = buildLinkpointColorScheme(palette, layout)
+                val extra = buildLinkpointExtraColors(palette, layout)
+                val resolved = LookResolver.resolve(
+                    layout = layout,
+                    colorScheme = cs,
+                    extra = extra,
+                    paletteEffects = palette.effects,
+                    paletteDesktopAdaptation = palette.desktopAdaptation,
+                )
+                val tag = "$layoutName x ${palette.key}"
+                assertEquals(
+                    "$tag must ignore paletteDesktopAdaptation and retain layout desktopAdaptation",
+                    layout.desktopAdaptation,
+                    resolved.desktopAdaptation,
+                )
+
+                val states = listOf(
+                    "activeExpanded" to resolved.resolveFloaterChrome(isActive = true, isShaded = false),
+                    "activeShaded" to resolved.resolveFloaterChrome(isActive = true, isShaded = true),
+                    "inactiveExpanded" to resolved.resolveFloaterChrome(isActive = false, isShaded = false),
+                    "inactiveShaded" to resolved.resolveFloaterChrome(isActive = false, isShaded = true),
+                )
+                for ((stateName, chrome) in states) {
+                    val stateTag = "$tag [$stateName]"
+                    assertEquals("$stateTag headerStyle must stay STANDARD", DesktopHeaderStyle.STANDARD, chrome.headerStyle)
+                    assertEquals("$stateTag cornerStyle must stay SHARP", DesktopCornerStyle.SHARP, chrome.cornerStyle)
+                    assertTrue("$stateTag must enable Cyberpunk corner ticks frame", chrome.isCyberpunkCornerTicksFrame)
+                    assertFalse("$stateTag must not enable geometric stepped chrome", chrome.isGeometricStepped)
+                    assertFalse("$stateTag must not enable glass chrome", chrome.isGlassChrome)
+                    assertFalse("$stateTag must not enable monospace terminal title", chrome.useMonospaceTitle)
+                    assertFalse("$stateTag must not enable sweep desk", chrome.isSweepDesk)
+                    assertFalse("$stateTag must not enable elbow bar", chrome.showElbowBar)
+                    assertEquals("$stateTag titlebar fill must stay solid", 1f, chrome.titleBarBackground.alpha, 0f)
+
+                    val border = requireNotNull(chrome.border) { "$stateTag outer border must not be null" }
+                    assertNotNull(
+                        "$stateTag resolveFloaterSurfaceBorder must preserve outer border",
+                        resolveFloaterSurfaceBorder(
+                            chrome = chrome,
+                            isGlossChrome = false,
+                            isFrostedChrome = false,
+                            isGeometricSteppedChrome = chrome.isGeometricStepped && !chrome.isCyberpunkCornerTicksFrame,
+                        ),
+                    )
+                    val borderColor = (border.brush as SolidColor).value
+                    checkContrast(
+                        failures = failures,
+                        label = "$stateTag titlebar text",
+                        fg = chrome.titleBarForeground,
+                        bg = chrome.titleBarBackground,
+                        minRatio = ColorContrast.WCAG_AA_TEXT,
+                    )
+                    checkContrast(
+                        failures = failures,
+                        label = "$stateTag outer border",
+                        fg = borderColor,
+                        bg = chrome.windowSurface,
+                        minRatio = ColorContrast.WCAG_AA_CHROME,
+                    )
+                }
+            }
+        }
+
+        assertTrue(
+            "Cyberpunk floater chrome failed WCAG 2.2 AA contrast across 64 palettes:\n" +
+                failures.joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun resolveFloaterChromeDirectlyIsolatesCyberpunkFromForeignDesktopAdaptations() {
+        val layouts = listOf(
+            "LayoutPacks.CYBERPUNK" to LayoutPacks.CYBERPUNK,
+            "CanonicalLayoutPacks.CYBERPUNK" to CanonicalLayoutPacks.CYBERPUNK,
+        )
+        val foreignAdaptations = listOf(
+            "GEOMETRIC_STEPPED" to DesktopAdaptation.DEFAULT.copy(
+                windowChrome = DesktopAdaptation.DEFAULT.windowChrome.copy(
+                    headerStyle = DesktopHeaderStyle.GEOMETRIC_STEPPED,
+                    cornerStyle = DesktopCornerStyle.ROUNDED,
+                ),
+            ),
+            "GLASS" to DesktopAdaptation.DEFAULT.copy(
+                windowChrome = DesktopAdaptation.DEFAULT.windowChrome.copy(
+                    headerStyle = DesktopHeaderStyle.GLASS,
+                    cornerStyle = DesktopCornerStyle.PILL,
+                ),
+            ),
+            "TERMINAL_BAR" to DesktopAdaptation.DEFAULT.copy(
+                windowChrome = DesktopAdaptation.DEFAULT.windowChrome.copy(
+                    headerStyle = DesktopHeaderStyle.TERMINAL_BAR,
+                    cornerStyle = DesktopCornerStyle.SHARP,
+                ),
+            ),
+            "FLAT" to DesktopAdaptation.DEFAULT.copy(
+                windowChrome = DesktopAdaptation.DEFAULT.windowChrome.copy(
+                    headerStyle = DesktopHeaderStyle.FLAT,
+                    cornerStyle = DesktopCornerStyle.ROUNDED,
+                ),
+            ),
+            "EDITORIAL" to DesktopAdaptation.DEFAULT.copy(
+                windowChrome = DesktopAdaptation.DEFAULT.windowChrome.copy(
+                    headerStyle = DesktopHeaderStyle.EDITORIAL,
+                    cornerStyle = DesktopCornerStyle.QUIET,
+                ),
+            ),
+            "RULE" to DesktopAdaptation.DEFAULT.copy(
+                windowChrome = DesktopAdaptation.DEFAULT.windowChrome.copy(
+                    headerStyle = DesktopHeaderStyle.RULE,
+                    cornerStyle = DesktopCornerStyle.ROUNDED,
+                ),
+            ),
+        )
+        val palette = Palettes.byKey("deco")
+
+        for ((layoutName, layout) in layouts) {
+            val cs = buildLinkpointColorScheme(palette, layout)
+            for ((adaptationName, adaptation) in foreignAdaptations) {
+                for (isActive in listOf(true, false)) {
+                    for (isShaded in listOf(false, true)) {
+                        val tag = "$layoutName x $adaptationName (active=$isActive, shaded=$isShaded)"
+                        val chrome = LookResolver.resolveFloaterChrome(
+                            layout = layout,
+                            colorScheme = cs,
+                            isActive = isActive,
+                            isShaded = isShaded,
+                            desktopAdaptation = adaptation,
+                        )
+                        assertEquals("$tag must force STANDARD headerStyle", DesktopHeaderStyle.STANDARD, chrome.headerStyle)
+                        assertEquals("$tag must force SHARP cornerStyle", DesktopCornerStyle.SHARP, chrome.cornerStyle)
+                        assertTrue("$tag must keep isCyberpunkCornerTicksFrame", chrome.isCyberpunkCornerTicksFrame)
+                        assertFalse("$tag must suppress isGeometricStepped", chrome.isGeometricStepped)
+                        assertFalse("$tag must suppress isGlassChrome", chrome.isGlassChrome)
+                        assertFalse("$tag must suppress useMonospaceTitle", chrome.useMonospaceTitle)
+                        assertEquals("$tag must keep solid titleBarBackground", 1f, chrome.titleBarBackground.alpha, 0f)
+                        assertNotNull("$tag must keep non-null border", chrome.border)
+                    }
+                }
+            }
+        }
     }
 
     private fun checkContrast(

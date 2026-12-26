@@ -1661,6 +1661,21 @@
         <item quantity="many">%1$d prim hanno testo fluttuante non sincronizzabile via protocollo e verrà omesso.</item>
         <item quantity="other">%1$d prim hanno testo fluttuante non sincronizzabile via protocollo e verrà omesso.</item>
     </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_missing_legacy_mat_cap">
+        <item quantity="one">%1$d prim usa materiali legacy, ma questa regione non annuncia RenderMaterials; i materiali legacy verranno omessi.</item>
+        <item quantity="many">%1$d prim usano materiali legacy, ma questa regione non annuncia RenderMaterials; i materiali legacy verranno omessi.</item>
+        <item quantity="other">%1$d prim usano materiali legacy, ma questa regione non annuncia RenderMaterials; i materiali legacy verranno omessi.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_missing_media_cap">
+        <item quantity="one">%1$d prim usa media su prim, ma questa regione non annuncia ObjectMedia; i media verranno omessi.</item>
+        <item quantity="many">%1$d prim usano media su prim, ma questa regione non annuncia ObjectMedia; i media verranno omessi.</item>
+        <item quantity="other">%1$d prim usano media su prim, ma questa regione non annuncia ObjectMedia; i media verranno omessi.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_missing_pbr_cap">
+        <item quantity="one">%1$d prim usa materiali o sostituzioni PBR, ma questa regione non annuncia ModifyMaterialParams; i materiali PBR verranno omessi.</item>
+        <item quantity="many">%1$d prim usano materiali o sostituzioni PBR, ma questa regione non annuncia ModifyMaterialParams; i materiali PBR verranno omessi.</item>
+        <item quantity="other">%1$d prim usano materiali o sostituzioni PBR, ma questa regione non annuncia ModifyMaterialParams; i materiali PBR verranno omessi.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_compat_particles">
         <item quantity="one">%1$d prim ha un sistema particellare non sincronizzabile via protocollo e verrà omesso.</item>
         <item quantity="many">%1$d prim hanno sistemi particellari non sincronizzabili via protocollo e verranno omessi.</item>
@@ -1670,6 +1685,11 @@
         <item quantity="one">%1$d prim usa geometria sculpt non sincronizzabile via protocollo e verrà omessa.</item>
         <item quantity="many">%1$d prim usano geometria sculpt non sincronizzabile via protocollo e verrà omessa.</item>
         <item quantity="other">%1$d prim usano geometria sculpt non sincronizzabile via protocollo e verrà omessa.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_staged_contents">
+        <item quantity="one">%1$d prim ha contenuti preparati (script o notecard) che non possono essere caricati direttamente durante la sincronizzazione e verranno omessi.</item>
+        <item quantity="many">%1$d prim hanno contenuti preparati (script o notecard) che non possono essere caricati direttamente durante la sincronizzazione e verranno omessi.</item>
+        <item quantity="other">%1$d prim hanno contenuti preparati (script o notecard) che non possono essere caricati direttamente durante la sincronizzazione e verranno omessi.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_texture_anim">
         <item quantity="one">%1$d prim ha animazione texture non sincronizzabile via protocollo e verrà omessa.</item>

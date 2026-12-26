@@ -1750,6 +1750,8 @@
     <string name="settings_lsl_preproc_lazy_lists_summary">list[index]-Lese- und Schreibzugriffe in reguläre LSL-Listenaufrufe umwandeln.</string>
     <string name="settings_lsl_preproc_lazy_lists_title">Lazy-Listen</string>
     <string name="settings_lsl_preproc_local_folder_not_set">Nicht festgelegt (Auflösung nur aus dem Inventar)</string>
+    <string name="settings_lsl_preproc_local_folder_permission_revoked">Der Zugriff auf diesen Ordner wurde widerrufen. Wählen Sie den Ordner erneut aus oder leeren Sie ihn.</string>
+    <string name="settings_lsl_preproc_local_folder_persist_failed">Der Zugriff auf den ausgewählten Ordner konnte nicht dauerhaft gespeichert werden. Die vorherige Ordnereinstellung wurde beibehalten.</string>
     <string name="settings_lsl_preproc_local_folder_title">Lokaler #include-Ordner</string>
     <string name="settings_lsl_preproc_optimizer_summary">Unbenutzte globale Variablen und Benutzerfunktionen vor dem Hochladen entfernen.</string>
     <string name="settings_lsl_preproc_optimizer_title">Totcode-Optimierer</string>

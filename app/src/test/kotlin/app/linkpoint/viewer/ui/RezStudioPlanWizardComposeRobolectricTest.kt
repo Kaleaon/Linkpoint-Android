@@ -37,14 +37,18 @@ import app.linkpoint.core.model.ParcelFlags
 import app.linkpoint.core.model.ParcelInfo
 import app.linkpoint.core.model.PrimPreset
 import app.linkpoint.core.model.RegionInfo
+import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.model.UploadedAssetResult
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Received
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FlexibleParams
 import app.linkpoint.core.scene.InMemoryStudioBuildSyncManifestStore
+import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.LightImageParams
 import app.linkpoint.core.scene.LightParams
+import app.linkpoint.core.scene.MaterialOverride
+import app.linkpoint.core.scene.MediaEntry
 import app.linkpoint.core.scene.ObjectPhysicsData
 import app.linkpoint.core.scene.ParticleParams
 import app.linkpoint.core.scene.PrimParams
@@ -110,6 +114,13 @@ class RezStudioPlanWizardComposeRobolectricTest {
         override val groups = MutableStateFlow<List<GroupInfo>>(emptyList())
         override val rlvaAllowsRez: Boolean = true
         override val localTextures = LocalTextureRegistry()
+        override val capabilities = MutableStateFlow(
+            mapOf(
+                StudioPlanRezSession.CAP_MODIFY_MATERIAL_PARAMS to "https://cap.invalid/ModifyMaterialParams",
+                StudioPlanRezSession.CAP_RENDER_MATERIALS to "https://cap.invalid/RenderMaterials",
+                StudioPlanRezSession.CAP_OBJECT_MEDIA to "https://cap.invalid/ObjectMedia",
+            ),
+        )
         override val scene = SceneStore()
         override val objectProperties = MutableStateFlow<Map<UUID, ObjectPropertiesInfo>>(emptyMap())
 
@@ -483,6 +494,84 @@ class RezStudioPlanWizardComposeRobolectricTest {
 
         composeRule.onNodeWithTag("rez_studio_plan_compat_warning_0").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("rez_studio_plan_compat_warning_1").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("rez_studio_plan_rez_button").assertIsEnabled()
+    }
+
+    @Test
+    fun stagedContentsAndMissingRegionCapabilitiesRenderLocalizedPreflightBanners() {
+        val session = FakeUiRezSession(
+            initialParcel = ParcelInfo(
+                localId = 1,
+                name = "Limited OpenSim Parcel",
+                description = "",
+                areaSqm = 1024,
+                ownerId = SELF_ID,
+                maxPrims = 100,
+                totalPrims = 10,
+                musicUrl = "",
+                mediaUrl = "",
+                parcelFlags = ParcelFlags.CREATE_OBJECTS,
+            ),
+        )
+        session.capabilities.value = emptyMap()
+
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "compat-staged-caps", projectName = "Staged & Caps"),
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 1L,
+                    name = "Kiosk",
+                    x = 128f,
+                    y = 128f,
+                    z = 25f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                    taskInventory = listOf(
+                        TaskInventoryItem(
+                            itemId = UUID.randomUUID(),
+                            parentId = UUID(0L, 1L),
+                            assetId = UUID.randomUUID(),
+                            name = "Setup.lsl",
+                            description = "",
+                            assetType = 10,
+                            invType = 10,
+                        ),
+                    ),
+                    faceMaterialOverrides = mapOf(0 to MaterialOverride(metallicFactor = 0.5f)),
+                    faceLegacyMaterials = mapOf(0 to LegacyMaterial(specExp = 80)),
+                    mediaEntries = listOf(MediaEntry(homeUrl = "https://example.invalid")),
+                ),
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                RezStudioPlanWizardDialog(
+                    rezSession = session,
+                    rlvaAllowsRez = true,
+                    onDismiss = {},
+                    initialProject = project,
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("rez_studio_plan_compat_warning_0")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("staged contents", substring = true, ignoreCase = true)
+        composeRule.onNodeWithTag("rez_studio_plan_compat_warning_1")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("ModifyMaterialParams", substring = true)
+        composeRule.onNodeWithTag("rez_studio_plan_compat_warning_2")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("RenderMaterials", substring = true)
+        composeRule.onNodeWithTag("rez_studio_plan_compat_warning_3")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("ObjectMedia", substring = true)
         composeRule.onNodeWithTag("rez_studio_plan_rez_button").assertIsEnabled()
     }
 
