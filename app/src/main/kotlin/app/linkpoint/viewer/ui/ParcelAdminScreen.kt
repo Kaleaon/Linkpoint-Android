@@ -52,6 +52,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
@@ -110,6 +111,7 @@ import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -693,7 +695,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
         val screenPadding = LocalLinkpointLook.current.densityTokens.screenPadding
         ResponsiveScreenContainer(
             modifier = Modifier.fillMaxSize(),
-            maxWidth = 760.dp,
+            widthPolicy = PanelContentWidthPolicy.FULL_WORKSPACE,
             contentPadding = if (hasShellOverlayBottom) {
                 PaddingValues(start = screenPadding, top = screenPadding, end = screenPadding)
             } else {
@@ -720,6 +722,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                     }
                 },
                 fillHeight = true,
+                widthPolicy = PanelContentWidthPolicy.FULL_WORKSPACE,
                 modifier = Modifier.fillMaxSize().testTag("parcel_admin_screen"),
             ) {
                 if (p == null || activeDraft == null) {
@@ -2775,7 +2778,8 @@ internal fun ParcelBoundsSelectorSection(
     val groups by host.session.groups.collectAsStateWithLifecycle()
     val estateCovenant by host.session.estateCovenant.collectAsStateWithLifecycle()
     val parcelOverlay by host.session.parcelOverlay.collectAsStateWithLifecycle()
-    val terrainTile by host.terrainTileBitmap.collectAsStateWithLifecycle()
+    val terrainTileBitmap by host.terrainTileBitmap.collectAsStateWithLifecycle()
+    val terrainTile = remember(terrainTileBitmap) { terrainTileBitmap?.asImageBitmap() }
     val canDivideOrJoin = remember(parcel, groups, estateCovenant, host.session.selfId) {
         host.session.canDivideOrJoinParcel(parcel)
     }

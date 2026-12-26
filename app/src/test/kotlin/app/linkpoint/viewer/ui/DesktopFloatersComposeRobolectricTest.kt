@@ -356,7 +356,7 @@ class DesktopFloatersComposeRobolectricTest {
 
     @Test
     fun rightDockedFloaterRegistersSystemGestureExclusionScopedToResizeHandle() {
-        for (panelId in CANONICAL_FLOATER_IDS) {
+        for (panelId in host.layoutState.value.panels.keys) {
             host.closeLayoutPanel(panelId)
         }
         // Dock inventory flush against the right edge of the 1440x900 viewport.

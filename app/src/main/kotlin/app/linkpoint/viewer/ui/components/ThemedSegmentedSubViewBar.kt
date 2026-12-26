@@ -105,6 +105,15 @@ internal fun shouldApplySegmentedSubViewBarSurfaceTreatment(
 
 internal val SEGMENTED_SUBVIEW_PANEL_SCROLL_THRESHOLD_DP: Dp = 360.dp
 
+/**
+ * Minimum touch height for a segmented tab: never below 48dp, whatever
+ * explicit height a caller asks for or density token a look supplies;
+ * a larger explicit height or density token still wins.
+ */
+internal fun segmentedTabMinTouchHeight(densityMinTouchTarget: Dp, explicitHeight: Dp?): Dp = densityMinTouchTarget
+    .coerceAtLeast(48.dp)
+    .let { floored -> explicitHeight?.let { floored.coerceAtLeast(it) } ?: floored }
+
 internal fun shouldScrollSegmentedSubViewBar(
     entryCount: Int,
     explicitScrollable: Boolean,
@@ -810,11 +819,10 @@ fun <T> ThemedSegmentedSelector(
                                     stateTokens.chipDisabledContentColor
                                 }
                             val underlineColor = if (enabled) activeContent else stateTokens.chipDisabledSelectedBorderColor
-                            val minTouchHeight = when {
-                                minTouchTargetHeight != null -> densityTokens.minTouchTarget.coerceAtLeast(minTouchTargetHeight)
-                                isPipBoy -> densityTokens.minTouchTarget.coerceAtLeast(48.dp)
-                                else -> densityTokens.minTouchTarget.coerceAtLeast(48.dp)
-                            }
+                            val minTouchHeight = segmentedTabMinTouchHeight(
+                                densityTokens.minTouchTarget,
+                                minTouchTargetHeight,
+                            )
 
                             val itemBaseModifier = when {
                                 !fillMaxWidth -> Modifier.defaultMinSize(minHeight = minTouchHeight)
@@ -1073,15 +1081,28 @@ fun ThemedSegmentedSubViewBar(
     if (entries.isEmpty()) return
     val isHostedByLcarsRail = LocalLcarsRailHostedSubViewKey.current != null
     if (hideOnLcars && isHostedByLcarsRail) return
-    val options = entries.map { entry ->
-        ThemedSegmentedOption(
-            value = entry.id,
-            label = labelProvider(entry),
-            enabled = enabledProvider(entry),
-            testTag = testTagProvider(entry),
-            badgeCount = badgeCountProvider(entry),
-            badgeTag = badgeTagProvider(entry),
-        )
+    val look = LocalLinkpointLook.current
+    val glassEnabled = LocalGlassEffectsEnabled.current
+    val inFrostedHost = LocalFrostedBackdropHost.current
+    val useFrostedGlass = look.navChrome != NavChrome.PIP_BOY &&
+        look.look.seg == SegStyle.FILL &&
+        look.surfaceTreatment == SurfaceTreatment.FROSTED &&
+        glassEnabled &&
+        !inFrostedHost
+    var options: List<ThemedSegmentedOption<String>> = emptyList()
+    CompositionLocalProvider(
+        LocalFrostedBackdropHost provides (inFrostedHost || useFrostedGlass),
+    ) {
+        options = entries.map { entry ->
+            ThemedSegmentedOption(
+                value = entry.id,
+                label = labelProvider(entry),
+                enabled = enabledProvider(entry),
+                testTag = testTagProvider(entry),
+                badgeCount = badgeCountProvider(entry),
+                badgeTag = badgeTagProvider(entry),
+            )
+        }
     }
     ThemedSegmentedSelector(
         options = options,

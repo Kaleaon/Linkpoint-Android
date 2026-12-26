@@ -59,6 +59,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.Lifecycle
@@ -75,6 +76,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
+import app.linkpoint.viewer.theme.metadataLineHeight
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedHudChip
@@ -760,14 +762,17 @@ private fun ArInspectorMetricCallouts(
                 MetricCalloutPill(
                     text = stringResource(R.string.ar_inspector_metric_callout_format, dimX),
                     modifier = Modifier.testTag("ar_spatial_inspector_dim_x"),
+                    compact = true,
                 )
                 MetricCalloutPill(
                     text = stringResource(R.string.ar_inspector_metric_callout_format, dimY),
                     modifier = Modifier.testTag("ar_spatial_inspector_dim_y"),
+                    compact = true,
                 )
                 MetricCalloutPill(
                     text = stringResource(R.string.ar_inspector_metric_callout_format, dimZ),
                     modifier = Modifier.testTag("ar_spatial_inspector_dim_z"),
+                    compact = true,
                 )
             }
         } else {
@@ -825,6 +830,7 @@ private fun ArInspectorMetricCallouts(
 private fun MetricCalloutPill(
     text: String,
     modifier: Modifier = Modifier,
+    compact: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -836,9 +842,17 @@ private fun MetricCalloutPill(
     ) {
         Text(
             text = text,
-            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontFeatureSettings = "tnum",
+                lineHeight = metadataLineHeight(MaterialTheme.typography.labelSmall.fontSize, 18.sp),
+            ),
             color = cs.primary,
-            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
+            // The center slot can be only one metadata line tall in landscape.
+            // Keep the full text metrics; reclaim padding from non-interactive callouts.
+            modifier = Modifier.padding(
+                horizontal = LocalLinkpointDensity.current.listSpacing,
+                vertical = if (compact) 2.dp else 4.dp,
+            ),
         )
     }
 }

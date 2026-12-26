@@ -1,9 +1,13 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -127,6 +131,43 @@ class GroupSearchAndSortComposeRobolectricTest {
         val zetaLeft = composeRule.onNodeWithTag("roles_group_chip_$zetaId").getUnclippedBoundsInRoot().left
         val alphaLeft = composeRule.onNodeWithTag("roles_group_chip_$alphaId").getUnclippedBoundsInRoot().left
         assertTrue("Active group chip must appear first in Roles picker", zetaLeft < alphaLeft)
+    }
+
+    @Test
+    fun groupConversationCardPreservesRealIdTagAndClickTargetWithoutNilTag() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.chatNavigationState.clearAll()
+        val groupId = UUID.fromString("40000000-0000-0000-0000-000000000001")
+        val nilId = UUID(0L, 0L)
+        setSessionFlow(
+            host.session,
+            "_groups",
+            listOf(
+                GroupInfo(groupId, "Builders", acceptNotices = true),
+                GroupInfo(nilId, "Unidentified Group", acceptNotices = true),
+            ),
+        )
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "group")
+
+        composeRule.setContent {
+            ChatScreen(host)
+        }
+        composeRule.waitForIdle()
+
+        val realCard = composeRule.onNodeWithTag("group_chat_item_$groupId")
+        val _ = realCard.assertIsDisplayed()
+        val _ = realCard.assertHeightIsAtLeast(48.dp)
+        val _ = realCard.assertHasClickAction()
+        // The nil-ID group is still rendered, but does not publish a colliding identifier.
+        val _ = composeRule.onNode(
+            hasText("Unidentified Group") and hasAnyAncestor(hasTestTag("group_conversations_list")),
+        ).assertIsDisplayed()
+        composeRule.onNodeWithTag("group_chat_item_$nilId", useUnmergedTree = true).assertDoesNotExist()
+
+        val _ = realCard.performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("group_session_view").assertIsDisplayed()
     }
 
     @Test
