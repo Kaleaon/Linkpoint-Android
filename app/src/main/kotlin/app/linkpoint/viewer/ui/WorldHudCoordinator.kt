@@ -1950,10 +1950,13 @@ internal fun hasActiveOneHandedDemotedTool(
     liveFaceActive: Boolean = false,
     hasActiveBeacon: Boolean = false,
     hasDiagnosticOverlays: Boolean = false,
+    objectBudgetXRayEnabled: Boolean = false,
 ): Boolean = activeTool == ActiveWorldTool.COMMAND_PALETTE ||
     activeTool == ActiveWorldTool.TARGET_PICKER ||
     activeTool == ActiveWorldTool.SCRIPT_DEBUG ||
+    activeTool == ActiveWorldTool.PARCEL_BUDGET ||
     complexityXRayEnabled ||
+    objectBudgetXRayEnabled ||
     scriptDebugHasEntries ||
     scriptDebugUnreadCount > 0 ||
     audioMasterMuted ||

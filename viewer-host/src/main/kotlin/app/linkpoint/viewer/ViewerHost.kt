@@ -122,6 +122,7 @@ import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.core.model.GroupNotice
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.model.LandResourcesReport
 import app.linkpoint.core.model.LoadUrlValidationResult
 import app.linkpoint.core.model.LoadUrlValidator
 import app.linkpoint.core.model.NoticeAttachmentState
@@ -196,6 +197,7 @@ import app.linkpoint.core.scene.MiniMapSpatialPin
 import app.linkpoint.core.scene.MiniMapState
 import app.linkpoint.core.scene.MocapProcessResult
 import app.linkpoint.core.scene.MultiAvatarPoseState
+import app.linkpoint.core.scene.ParcelBudgetMetric
 import app.linkpoint.core.scene.PoseAnimExportOptions
 import app.linkpoint.core.scene.PosePreset
 import app.linkpoint.core.scene.PoseRetargetOptions
@@ -4093,6 +4095,54 @@ class ViewerHost(
     fun setComplexityXRayEnabled(enabled: Boolean) {
         _complexityXRayEnabled.value = enabled
     }
+
+    private val _objectBudgetXRayEnabled = MutableStateFlow(false)
+
+    /** Live viewport 3D Parcel Budget X-Ray toggle showing color+numeric badges over parcel objects. */
+    val objectBudgetXRayEnabled: StateFlow<Boolean> = _objectBudgetXRayEnabled.asStateFlow()
+
+    fun setObjectBudgetXRayEnabled(enabled: Boolean) {
+        _objectBudgetXRayEnabled.value = enabled
+    }
+
+    private val _objectBudgetMetric = MutableStateFlow(ParcelBudgetMetric.LAND_IMPACT)
+
+    /** Active heatmap/ranking metric for Parcel Budget Inspector and 3D Budget X-Ray overlay. */
+    val objectBudgetMetric: StateFlow<ParcelBudgetMetric> = _objectBudgetMetric.asStateFlow()
+
+    fun setObjectBudgetMetric(metric: ParcelBudgetMetric) {
+        _objectBudgetMetric.value = metric
+    }
+
+    fun cycleObjectBudgetMetric() {
+        val entries = ParcelBudgetMetric.entries
+        val nextIndex = (entries.indexOf(_objectBudgetMetric.value) + 1) % entries.size
+        _objectBudgetMetric.value = entries[nextIndex]
+    }
+
+    private val _parcelLandResourcesReport = MutableStateFlow<LandResourcesReport?>(null)
+
+    /** Latest fetched LandResourcesReport shared between Parcel Budget Inspector and 3D X-Ray badges. */
+    val parcelLandResourcesReport: StateFlow<LandResourcesReport?> = _parcelLandResourcesReport.asStateFlow()
+
+    fun updateParcelLandResourcesReport(report: LandResourcesReport?) {
+        _parcelLandResourcesReport.value = report
+    }
+
+    private val _parcelBudgetFocusLocalId = MutableStateFlow<Long?>(null)
+
+    /** Optional object localId highlighted when opening Parcel Budget Inspector from a 3D X-Ray badge. */
+    val parcelBudgetFocusLocalId: StateFlow<Long?> = _parcelBudgetFocusLocalId.asStateFlow()
+
+    fun setParcelBudgetFocusLocalId(localId: Long?) {
+        _parcelBudgetFocusLocalId.value = localId
+    }
+
+    @Volatile
+    var residentTextureBytesProvider: ((UUID) -> Long?)? = null
+
+    /** Lock-free lookup of resident GPU texture bytes from the active renderer cache, if attached. */
+    fun residentBytesForTexture(id: UUID): Long? = residentTextureBytesProvider?.invoke(id)
 
     fun updateSelfAvatarComplexity(report: AvatarComplexityReport?) {
         _selfAvatarComplexity.value = report
