@@ -1461,9 +1461,10 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         }
         self.assertIn("app-unit-tests", unit_by_id)
         _, unit_step = unit_by_id["app-unit-tests"]
+        self.assertEqual(unit_step.get("env", {}).get("SHARD_INDEX"), "${{ matrix.shard_index }}")
         unit_run = str(unit_step.get("run") or "")
         self.assertIn(":app:testDebugUnitTest", unit_run)
-        self.assertIn("-Plinkpoint.testShardIndex=${{ matrix.shard_index }}", unit_run)
+        self.assertIn('"-Plinkpoint.testShardIndex=${SHARD_INDEX}"', unit_run)
         self.assertIn("-Plinkpoint.testShardCount=3", unit_run)
         self.assertIn("-Plinkpoint.excludeRoborazzi=true", unit_run)
         self.assertNotIn("-Plinkpoint.roborazziOnly=true", unit_run)
@@ -2514,12 +2515,16 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             tests_step.get("env", {}).get("INSTRUMENTATION_NON_BLOCKING"),
             "${{ inputs.instrumentation_non_blocking }}",
         )
+        self.assertEqual(
+            tests_step.get("env", {}).get("BENCHMARK_SUITE_TIER"),
+            "${{ github.event_name == 'pull_request' && 'pr' || 'full' }}",
+        )
         tests_run = str(tests_step.get("run") or "")
         self.assertIn(":macrobenchmark:checkBenchmarkAarMetadata", tests_run)
         self.assertIn(":macrobenchmark:assembleBenchmark", tests_run)
         self.assertIn(":macrobenchmark:pixel6Api34AtdBenchmarkAndroidTest", tests_run)
         self.assertIn("linkpoint.benchmark.iterations=5", tests_run)
-        self.assertIn("linkpoint.benchmark.suiteTier=${{ github.event_name == 'pull_request' && 'pr' || 'full' }}", tests_run)
+        self.assertIn('"-Pandroid.testInstrumentationRunnerArguments.linkpoint.benchmark.suiteTier=${BENCHMARK_SUITE_TIER}"', tests_run)
         self.assertIn("notClass=app.linkpoint.macrobenchmark.BaselineProfileGenerator", tests_run)
         self.assertIn("--dependency-verification=strict", tests_run)
         self.assertIn("--no-configuration-cache", tests_run)

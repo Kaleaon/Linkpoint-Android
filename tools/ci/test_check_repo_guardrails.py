@@ -2215,7 +2215,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         fixture2 = self._create_repo_fixture(writable_dirs=(".github",))
         workflow_path2 = fixture2 / ".github/workflows/sensitive-path-gate.yml"
         content2 = workflow_path2.read_text(encoding="utf-8")
-        gate_cmd = 'run: python3 tools/ci/detect_ci_changes.py --check-gate --event "${{ github.event_name }}"'
+        gate_cmd = 'run: python3 tools/ci/detect_ci_changes.py --check-gate --event "${GITHUB_EVENT_NAME}"'
         self.assertIn(gate_cmd, content2)
         workflow_path2.write_text(content2.replace(gate_cmd, 'run: echo "bypassed"', 1), encoding="utf-8")
 
@@ -6979,6 +6979,69 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             self.assertIn(
                 'AGENTS.md: must document pre-commit Roborazzi trigger path "viewer-host/"',
                 result.stderr,
+            )
+
+    def test_rejects_expression_interpolation_in_workflow_and_composite_run_blocks(self) -> None:
+        with self.subTest(case="workflow run block interpolation fails"):
+            fixture = self._create_repo_fixture(writable_dirs=(".github",))
+            workflow = fixture / ".github/workflows/sensitive-path-gate.yml"
+            content = workflow.read_text(encoding="utf-8")
+            target = 'run: python3 tools/ci/detect_ci_changes.py --check-gate --event "${GITHUB_EVENT_NAME}"'
+            self.assertIn(target, content)
+            workflow.write_text(
+                content.replace(
+                    target,
+                    'run: python3 tools/ci/detect_ci_changes.py --check-gate --event "${{ github.event_name }}"',
+                    1,
+                ),
+                encoding="utf-8",
+            )
+            result = self._run_guardrails(fixture)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(
+                '.github/workflows/sensitive-path-gate.yml (job sensitive-path-gate, "Verify sensitive pull request review approval"): run: block must not interpolate ${{ ... }} expressions directly',
+                result.stderr,
+            )
+
+        with self.subTest(case="composite action run block interpolation fails"):
+            fixture = self._create_repo_fixture(writable_dirs=(".github",))
+            action = fixture / ".github/actions/setup-filament-matc/action.yml"
+            content = action.read_text(encoding="utf-8")
+            target = 'run: echo "MATC=${MATC_DIR}/filament/bin/matc" >> "$GITHUB_ENV"'
+            self.assertIn(target, content)
+            action.write_text(
+                content.replace(
+                    target,
+                    'run: echo "MATC=${{ steps.filament-matc.outputs.dir }}/filament/bin/matc" >> "$GITHUB_ENV"',
+                    1,
+                ),
+                encoding="utf-8",
+            )
+            result = self._run_guardrails(fixture)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(
+                '.github/actions/setup-filament-matc/action.yml (composite, "Export MATC to GITHUB_ENV"): run: block must not interpolate ${{ ... }} expressions directly',
+                result.stderr,
+            )
+
+        with self.subTest(case="env, if, with, and YAML comments with expressions pass"):
+            fixture = self._create_repo_fixture(writable_dirs=(".github",))
+            workflow = fixture / ".github/workflows/sensitive-path-gate.yml"
+            content = workflow.read_text(encoding="utf-8")
+            extra_step = (
+                "\n      # Comment mentioning ${{ github.event_name }} is ignored by YAML parsing\n"
+                "      - name: Safe env expression step\n"
+                "        if: ${{ github.event_name != '' }}\n"
+                "        env:\n"
+                "          SAFE_EVENT: ${{ github.event_name }}\n"
+                '        run: echo "event=${SAFE_EVENT}"\n'
+            )
+            workflow.write_text(content + extra_step, encoding="utf-8")
+            result = self._run_guardrails(fixture)
+            self.assertEqual(
+                result.returncode,
+                0,
+                msg=f"Safe env/if/comment expressions should pass.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
             )
 
 
