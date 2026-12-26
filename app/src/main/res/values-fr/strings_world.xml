@@ -1746,6 +1746,7 @@
         <item quantity="many">%1$d textures locales référencées</item>
         <item quantity="other">%1$d textures locales référencées</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_memory_trimmed_notice">Le plan de studio chargé a été effacé pour libérer de la mémoire. Sélectionnez à nouveau le fichier .pfs pour continuer.</string>
     <string name="world_build_rez_studio_plan_parcel_label">Parcelle : %1$s</string>
     <string name="world_build_rez_studio_plan_parse_empty_file">Le fichier du plan de studio est vide.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_archive">Archive de projet studio .pfs invalide ou illisible.</string>

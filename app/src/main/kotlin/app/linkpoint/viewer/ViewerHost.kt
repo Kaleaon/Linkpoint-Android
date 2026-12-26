@@ -19482,6 +19482,7 @@ class ViewerHost(
                 session = ViewerSessionStudioPlanAdapter(session),
                 manifestStore = studioBuildSyncManifestStore,
                 accountScope = activeAccountKey(),
+                assetBatchConcurrency = prefs.deviceTierDefaults.assetBatchConcurrency,
             )
             val preflight = coordinator.evaluatePreflight(project)
             if (!preflight.canRez) {

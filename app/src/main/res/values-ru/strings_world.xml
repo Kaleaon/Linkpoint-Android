@@ -1822,6 +1822,7 @@
         <item quantity="many">Используется %1$d локальных текстур</item>
         <item quantity="other">Используется %1$d локальных текстур</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_memory_trimmed_notice">Загруженный план студии очищен для освобождения памяти. Выберите файл .pfs снова, чтобы продолжить.</string>
     <string name="world_build_rez_studio_plan_parcel_label">Участок: %1$s</string>
     <string name="world_build_rez_studio_plan_parse_empty_file">Файл плана студии пуст.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_archive">Недопустимый или нечитаемый архив проекта студии .pfs.</string>

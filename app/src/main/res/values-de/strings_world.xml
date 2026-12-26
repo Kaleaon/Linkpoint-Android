@@ -1670,6 +1670,7 @@
         <item quantity="one">%1$d lokale Textur referenziert</item>
         <item quantity="other">%1$d lokale Texturen referenziert</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_memory_trimmed_notice">Der geladene Studio-Plan wurde freigegeben, um Speicher zu sparen. Wähle die .pfs-Datei erneut aus, um fortzufahren.</string>
     <string name="world_build_rez_studio_plan_parcel_label">Parzelle: %1$s</string>
     <string name="world_build_rez_studio_plan_parse_empty_file">Die Studio-Plan-Datei ist leer.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_archive">Ungültiges oder unlesbares .pfs-Studio-Projektarchiv.</string>

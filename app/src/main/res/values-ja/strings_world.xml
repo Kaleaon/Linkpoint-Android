@@ -1594,6 +1594,7 @@
     <plurals name="world_build_rez_studio_plan_local_texture_count">
         <item quantity="other">ローカルテクスチャ %1$d 件を参照</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_memory_trimmed_notice">メモリを解放するため読み込み済みのスタジオプランをクリアしました。続行するには .pfs ファイルをもう一度選択してください。</string>
     <string name="world_build_rez_studio_plan_parcel_label">区画：%1$s</string>
     <string name="world_build_rez_studio_plan_parse_empty_file">スタジオプランファイルが空です。</string>
     <string name="world_build_rez_studio_plan_parse_invalid_archive">.pfs スタジオプロジェクトアーカイブが無効または読み取り不可です。</string>
