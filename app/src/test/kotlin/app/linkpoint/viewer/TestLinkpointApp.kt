@@ -3,6 +3,7 @@ package app.linkpoint.viewer
 import app.linkpoint.core.DeviceHardwareProfile
 import app.linkpoint.core.DeviceTierThresholds
 import app.linkpoint.viewer.data.OfflineOutboxStore
+import app.linkpoint.viewer.ui.crystal.CrystalLoaderDefaults
 import kotlinx.coroutines.Dispatchers
 import java.io.File
 import javax.crypto.KeyGenerator
@@ -18,6 +19,7 @@ import javax.crypto.SecretKey
 class TestLinkpointApp : LinkpointApp() {
     init {
         localeRefreshDispatcher = Dispatchers.Unconfined
+        CrystalLoaderDefaults.defaultBounded = true
     }
 
     override fun probeDeviceHardwareProfile(): DeviceHardwareProfile = DeviceHardwareProfile(

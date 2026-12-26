@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -74,12 +75,15 @@ import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.theme.hudOverlaySurface
+import app.linkpoint.viewer.ui.DecoratedScrollableShellRail
 import app.linkpoint.viewer.ui.M3ExpressiveShell
 import app.linkpoint.viewer.ui.MoreProfileCard
 import app.linkpoint.viewer.ui.NavDestination
 import app.linkpoint.viewer.ui.PrivacyShieldScreenshotBanner
 import app.linkpoint.viewer.ui.RegionRestartCountdownBadge
+import app.linkpoint.viewer.ui.ShellBottomBarContainer
 import app.linkpoint.viewer.ui.ShellChromeState
+import app.linkpoint.viewer.ui.ShellTopBarFrame
 import app.linkpoint.viewer.ui.resolveMoreHubChromeConfig
 import app.linkpoint.viewer.ui.resolveShellChromeElevation
 import app.linkpoint.viewer.ui.resolveWorldChatBarSurfaceConfig
@@ -2654,6 +2658,174 @@ class ThemedSurfaceOverlaysContractTest {
                 composeRule.onNodeWithTag("nested_in_surface_clickable").fetchSemanticsNode(),
             ),
         )
+    }
+
+    @Test
+    fun decoratedChromeShellContainersOmitCardBorderAndFallbackSheenWhenFrostedAndPreserveExplicitBordersWhenGlassDisabled() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val palette = Palettes.byKey("noir")
+        val frostedPacks = listOf(
+            LayoutPacks.POLISHED,
+            LayoutPacks.ORBITAL,
+            LayoutPacks.PSP_XMB,
+        )
+        val explicitBorderColor = Color(0xFFFF00FF)
+        val explicitBorder = BorderStroke(2.dp, explicitBorderColor)
+
+        val currentPack = mutableStateOf(LayoutPacks.POLISHED)
+        val glassEnabled = mutableStateOf(true)
+        val callerBorder = mutableStateOf<BorderStroke?>(null)
+        lateinit var rootView: View
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            LinkpointTheme(palette = palette, layout = currentPack.value) {
+                val cs = MaterialTheme.colorScheme
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled.value) {
+                    Column(modifier = Modifier.width(320.dp)) {
+                        Box(modifier = Modifier.testTag("chrome_top_bar_wrapper")) {
+                            ShellTopBarFrame(
+                                host = app.host,
+                                applyStatusBarsPadding = false,
+                                applySurfaceTreatment = true,
+                                containerColor = cs.surfaceContainerHigh,
+                                contentColor = cs.onSurface,
+                                shape = RectangleShape,
+                                border = callerBorder.value,
+                                containerModifier = Modifier
+                                    .height(48.dp)
+                                    .testTag("chrome_top_bar_surface"),
+                            ) {
+                                Text("Top Bar")
+                            }
+                        }
+                        Box(modifier = Modifier.testTag("chrome_bottom_bar_wrapper")) {
+                            ShellBottomBarContainer(
+                                minHeight = 56.dp,
+                                color = cs.surfaceContainerHigh,
+                                shape = RoundedCornerShape(16.dp),
+                                border = callerBorder.value,
+                                applySystemBarPadding = false,
+                                applySurfaceTreatment = true,
+                                containerModifier = Modifier.testTag("chrome_bottom_bar_surface"),
+                            ) {
+                                Text("Bottom Bar")
+                            }
+                        }
+                        Box(
+                            modifier = Modifier
+                                .height(120.dp)
+                                .testTag("chrome_rail_wrapper"),
+                        ) {
+                            DecoratedScrollableShellRail(
+                                color = cs.surfaceContainerHigh,
+                                shape = RectangleShape,
+                                border = callerBorder.value,
+                                applySystemBarPadding = false,
+                                applySurfaceTreatment = true,
+                                modifier = Modifier.testTag("chrome_rail_surface"),
+                            ) {
+                                Text("Rail")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        val surfaceTags = listOf(
+            "ShellTopBarFrame" to "chrome_top_bar_surface",
+            "ShellBottomBarContainer" to "chrome_bottom_bar_surface",
+            "DecoratedScrollableShellRail" to "chrome_rail_surface",
+        )
+
+        for (pack in frostedPacks) {
+            // 1. glassEnabled = true, border = null: no look.cardBorder, no 1dp DrawBehind sheen, single frosted shader.
+            currentPack.value = pack
+            glassEnabled.value = true
+            callerBorder.value = null
+            composeRule.waitForIdle()
+
+            for ((label, surfaceTag) in surfaceTags) {
+                val surfaceNode = composeRule.onNodeWithTag(surfaceTag, useUnmergedTree = true).fetchSemanticsNode()
+                val surfaceModifierNames = collectNodeModifierClassNames(surfaceNode.layoutInfo)
+                val innerBoxModifierNames = collectDirectChildrenModifierClassNames(surfaceNode.layoutInfo)
+                assertEquals(
+                    "${pack.key} $label (glassEnabled=true, border=null) must not attach look.cardBorder via ThemedSurface (modifiers=$surfaceModifierNames)",
+                    0,
+                    surfaceModifierNames.count { it.contains("Border") },
+                )
+                assertEquals(
+                    "${pack.key} $label (glassEnabled=true, border=null) must not attach 1dp DrawBehind sheen fallback from themedSurfaceTreatment (innerBoxModifiers=$innerBoxModifierNames)",
+                    0,
+                    innerBoxModifierNames.count { it == "DrawBehindElement" },
+                )
+                assertEquals(
+                    "${pack.key} $label (glassEnabled=true, border=null) must apply exactly 1 frosted shader decoration",
+                    1,
+                    surfaceModifierNames.count { it == "ThemedLiquidGlassElement" || it == "LiquidGlassSurfaceElement" },
+                )
+            }
+
+            // 2. glassEnabled = false, border = null: still omits look.cardBorder (no unintended 4-sided card border).
+            glassEnabled.value = false
+            callerBorder.value = null
+            composeRule.waitForIdle()
+
+            for ((label, surfaceTag) in surfaceTags) {
+                val surfaceNode = composeRule.onNodeWithTag(surfaceTag, useUnmergedTree = true).fetchSemanticsNode()
+                val surfaceModifierNames = collectNodeModifierClassNames(surfaceNode.layoutInfo)
+                assertEquals(
+                    "${pack.key} $label (glassEnabled=false, border=null) must not reintroduce look.cardBorder (modifiers=$surfaceModifierNames)",
+                    0,
+                    surfaceModifierNames.count { it.contains("Border") },
+                )
+            }
+
+            // 3. glassEnabled = false, explicit caller border: restores and paints the explicit caller border.
+            glassEnabled.value = false
+            callerBorder.value = explicitBorder
+            composeRule.waitForIdle()
+
+            for ((label, surfaceTag) in surfaceTags) {
+                val surfaceNode = composeRule.onNodeWithTag(surfaceTag, useUnmergedTree = true).fetchSemanticsNode()
+                val surfaceModifierNames = collectNodeModifierClassNames(surfaceNode.layoutInfo)
+                assertEquals(
+                    "${pack.key} $label (glassEnabled=false, explicit border) must attach caller BorderStroke (modifiers=$surfaceModifierNames)",
+                    1,
+                    surfaceModifierNames.count { it.contains("Border") },
+                )
+                val bitmap = captureNodeBitmap(rootView, surfaceTag)
+                assertColorClose(
+                    "${pack.key} $label (glassEnabled=false, explicit border) must paint explicit border along top edge",
+                    expected = explicitBorderColor,
+                    actual = bitmap.pixelColor(bitmap.width / 2, 0),
+                    tolerance = 0.08f,
+                )
+            }
+        }
+    }
+
+    private fun collectNodeModifierClassNames(layoutNode: Any): List<String> {
+        val modifierInfoMethod = layoutNode.javaClass.methods.firstOrNull {
+            it.name == "getModifierInfo" && it.parameterCount == 0
+        }
+        val modifierInfos = modifierInfoMethod?.invoke(layoutNode) as? List<*> ?: return emptyList()
+        return modifierInfos.mapNotNull { entry ->
+            if (entry == null) return@mapNotNull null
+            val modMethod = entry.javaClass.methods.firstOrNull {
+                it.name == "getModifier" && it.parameterCount == 0
+            }
+            modMethod?.invoke(entry)?.javaClass?.simpleName
+        }
+    }
+
+    private fun collectDirectChildrenModifierClassNames(layoutNode: Any): List<String> {
+        val childrenMethod = layoutNode.javaClass.methods.firstOrNull {
+            (it.name == "getChildren" || it.name.startsWith("getChildren\$")) && it.parameterCount == 0
+        }
+        val children = childrenMethod?.invoke(layoutNode) as? List<*> ?: return emptyList()
+        return children.filterNotNull().flatMap(::collectNodeModifierClassNames)
     }
 
     private fun countFrostedShaderModifiersInSubtree(root: SemanticsNode): Int {
