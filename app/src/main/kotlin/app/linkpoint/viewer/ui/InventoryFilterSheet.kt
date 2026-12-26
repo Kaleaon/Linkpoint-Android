@@ -20,6 +20,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LocalPanelHeaderFocusRequester
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -112,12 +113,26 @@ internal fun InventoryFilterSheet(
                 ),
             ) {
                 val filterHeaderFocusRequester = LocalPanelHeaderFocusRequester.current
+                // Heading inset budget is 16dp per side in total: the sheet column
+                // already applies screenPadding, so the focusable header's inner
+                // padding only gets what remains of that budget. Stacking the full
+                // 6dp header padding on top of screenPadding crushed the heading
+                // text constraint below the sheet inner width at 320/360dp.
+                val headingHorizontalPadding = (
+                    16.dp - LocalLinkpointDensity.current.screenPadding
+                    ).coerceIn(0.dp, AccessibleControlsDefaults.FOCUSABLE_HEADER_HORIZONTAL_PADDING)
                 Text(
                     text = filterSheetTitle,
                     style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.fillMaxWidth().then(
                         if (filterHeaderFocusRequester != null) {
-                            Modifier.linkpointFocusableHeader(filterHeaderFocusRequester)
+                            Modifier.linkpointFocusableHeader(
+                                filterHeaderFocusRequester,
+                                contentPadding = PaddingValues(
+                                    horizontal = headingHorizontalPadding,
+                                    vertical = AccessibleControlsDefaults.FOCUSABLE_HEADER_VERTICAL_PADDING,
+                                ),
+                            )
                         } else {
                             Modifier.linkpointHeading()
                         },

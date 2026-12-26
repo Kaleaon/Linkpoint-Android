@@ -19,8 +19,7 @@ import kotlin.math.pow
  * Filament disables view fog underwater and has no fullscreen underwater
  * fog pass, the trunk applies per-material world-space water fog across
  * `prim_blend.mat`, `prim_lit.mat`, `prim_lit_mask.mat`, `prim_lit_blend.mat`,
- * and `terrain.mat`, while deliberately excluding `prim.mat` (opaque unlit /
- * HUD geometry).
+ * `terrain.mat`, and the unlit `prim.mat` / `prim_blend.mat` inline paths.
  *
  * The materials dir is passed as `-Dlinkpoint.materials.dir=<repo>/materials`
  * by the sandbox verify script; Gradle runs resolve it relative to the module
@@ -66,6 +65,7 @@ class WaterFogMaterialTest {
         "prim_lit_blend.mat" to litBlend,
         "prim_lit_blend_2pass.mat" to litBlend2Pass,
         "terrain.mat" to terrain,
+        "prim.mat" to opaqueUnlit,
     )
 
     // The NoClip core (waterFogF.glsl:40-73) — the same six lines in all
@@ -76,7 +76,9 @@ class WaterFogMaterialTest {
         "float t3 = pow(0.98, t2 * l) - 1.0;",
         "float inscatter = abs(t2) < 1e-4 ? t1 * l * log(0.98) : t1 / t2 * t3;",
         "float L = pow(clamp(inscatter, 0.0, 1.0), 1.0 / 1.7);",
-        "float D = pow(0.98, l * kd);",
+        "vec3 beerTrans = exp(-l * kd * vec3(0.045, 0.0202, 0.014));",
+        "float D = max(beerTrans.r, max(beerTrans.g, beerTrans.b));",
+        "vec3 spectralTint = beerTrans / max(D, 1e-4);",
     )
 
     @Test fun fogParametersDeclaredInAllFoggedMaterials() {
@@ -184,10 +186,10 @@ class WaterFogMaterialTest {
         // linear scene-referred space, applying linearToSrgb only when
         // uOutputLinear <= 0.5 (post-off HUD view), then premultiplying by c.a.
         assertTrue(blend.contains("depthWrite : false"))
-        assertTrue(blend.contains("return color * D + srgbToLinear(materialParams.uWaterFogColor) * L;"))
+        assertTrue(blend.contains("finalColor = finalColor * D + srgbToLinear(materialParams.uWaterFogColor) * L;"))
         assertFalse(blend.contains("vec3(1.0 / 2.2)"))
-        assertTrue(blend.contains("vec3 fogged = waterFog(finalColor, getWorldPosition());"))
-        assertTrue(blend.contains("vec3 outColor = materialParams.uOutputLinear > 0.5 ? fogged : linearToSrgb(fogged);"))
+        assertTrue(blend.contains("vec3 fragPos = getWorldPosition();"))
+        assertTrue(blend.contains("vec3 outColor = materialParams.uOutputLinear > 0.5 ? finalColor : linearToSrgb(finalColor);"))
         assertTrue(blend.contains("material.baseColor = vec4(outColor * c.a, c.a);"))
     }
 
@@ -284,19 +286,15 @@ class WaterFogMaterialTest {
         }
     }
 
-    @Test fun opaqueMaterialsCarryNoFogTerm() {
-        // Opaque unlit / HUD geometry (`prim.mat`) deliberately carries no
-        // water fog term to avoid HUD fog regressions.
-        for ((name, src) in listOf("prim.mat" to opaqueUnlit)) {
-            assertFalse("$name: no fog colour param", src.contains("uWaterFogColor"))
-            assertFalse("$name: no fog density param", src.contains("uWaterFogDensity"))
-            assertFalse("$name: no fog KS param", src.contains("uWaterFogKS"))
-            assertFalse("$name: no fog height param", src.contains("uWaterFogHeight"))
-            assertFalse("$name: no fog term", src.contains("waterFog("))
-            assertFalse("$name: no NoClip core", src.contains("float t1 = -kd * pow(0.98, ks * e0);"))
-        }
+    @Test fun opaqueUnlitPrimCarriesInlineWaterFog() {
+        // Opaque unlit `prim.mat` carries the same inline underwater fog as
+        // `prim_blend.mat` (shared pbr_water_fog include, no waterFog() helper);
+        // HUD safety rides the renderer-supplied fog parameters.
+        assertTrue(opaqueUnlit.contains("{ type : float3, name : uWaterFogColor }"))
+        assertTrue(opaqueUnlit.contains("finalColor = finalColor * D + srgbToLinear(materialParams.uWaterFogColor) * L;"))
+        assertTrue(opaqueUnlit.contains("material.baseColor.rgb *= spectralTint;"))
+        assertFalse(opaqueUnlit.contains("waterFog("))
     }
-
     private fun worldSource(name: String): String {
         val candidates = listOf(
             File("../world/src/main/kotlin/app/linkpoint/viewer/world/$name"),

@@ -72,6 +72,7 @@ import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.CompactDockedScrollableBody
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
 import app.linkpoint.viewer.ui.components.LocalPanelHeaderFocusRequester
@@ -1087,6 +1088,7 @@ internal fun WorldScreenState.WorldDockedToolContent(
                 onDismissDockedTool = ::dismissDockedTool,
                 backPreviewProgress = worldBackPreviewState.progress,
                 reducedMotion = worldReducedMotion,
+                scrollableBody = !camControlsExpanded && activeTool == ActiveWorldTool.TERRAIN_SCULPT,
             ) {
                 Column(
                     modifier = Modifier
@@ -1410,11 +1412,7 @@ internal fun worldDockedViewportHostShapeFor(
     pack: LayoutPack,
     panelShape: Shape,
     dockedTrailingDrawerActive: Boolean,
-): Shape = if (dockedTrailingDrawerActive) {
-    panelShape
-} else {
-    sheetTopShapeFor(pack)
-}
+): Shape = if (dockedTrailingDrawerActive) panelShape else sheetTopShapeFor(pack)
 
 @Composable
 internal fun WorldDockedViewportHostFrame(
@@ -1432,6 +1430,7 @@ internal fun WorldDockedViewportHostFrame(
     modifier: Modifier = Modifier,
     backPreviewProgress: Float = 0f,
     reducedMotion: Boolean = false,
+    scrollableBody: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -1570,7 +1569,7 @@ internal fun WorldDockedViewportHostFrame(
                 }
             }
         },
-        content = content,
+        content = { CompactDockedScrollableBody(scrollable = scrollableBody, content = content) },
     )
 }
 

@@ -2525,7 +2525,11 @@
     <string name="settings_rlva_mode_owner_only_desc">Solo gli oggetti di proprietà del tuo avatar possono eseguire comandi RLVa @.</string>
     <string name="settings_rlva_mode_trusted_owners">Proprietari attendibili</string>
     <string name="settings_rlva_mode_trusted_owners_desc">Consente comandi RLVa @ dai tuoi oggetti e dagli UUID proprietari attendibili elencati sotto.</string>
-    <string name="settings_rlva_open_safety_hub">Apri Hub sicurezza RLVa (%1$d attivi)</string>
+    <plurals name="settings_rlva_open_safety_hub">
+        <item quantity="one">Apri Hub sicurezza RLVa (%1$d attivo)</item>
+        <item quantity="many">Apri Hub sicurezza RLVa (%1$d attivi)</item>
+        <item quantity="other">Apri Hub sicurezza RLVa (%1$d attivi)</item>
+    </plurals>
     <string name="settings_rlva_owner_verification_title">Verifica proprietario comandi</string>
     <string name="settings_rlva_remove_trusted_owner_cd">Rimuovi proprietario attendibile %1$s</string>
     <string name="settings_rlva_trust_policy_summary">Criterio di fiducia: %1$s</string>
