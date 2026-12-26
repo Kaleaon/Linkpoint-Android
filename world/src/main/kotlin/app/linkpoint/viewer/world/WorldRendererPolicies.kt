@@ -1481,26 +1481,36 @@ internal fun resolveFilamentGpuDurationSource(
  * Resolves the measured GPU duration sample for a completed Filament frame without allocating.
  *
  * When [useNativeCompletionCallback] is `true`, returns the latest drained swapchain completion
- * wall-clock sample (or [SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS] if no
- * callback completed yet). When `false` (software OpenGL ES), falls back to [swapPhaseNanos]
- * (when positive) so GPU telemetry remains populated with a labeled swap-phase wall fallback
- * instead of permanently reporting unmeasured GPU time.
+ * wall-clock sample plus any [secondarySwapPhaseNanos] from a secondary external-display mirror
+ * pass (falling back to [secondarySwapPhaseNanos] alone if positive, or
+ * [SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS] if no callback completed yet).
+ * When `false` (software OpenGL ES), falls back to [swapPhaseNanos] (which already includes
+ * [secondarySwapPhaseNanos] when a mirror pass ran) so GPU telemetry remains populated with a
+ * labeled swap-phase wall fallback instead of permanently reporting unmeasured GPU time.
  */
 internal fun resolveFilamentMeasuredGpuDurationNanos(
     useNativeCompletionCallback: Boolean,
     drainedGpuCount: Int,
     drainedGpuDurationsScratch: LongArray,
     swapPhaseNanos: Long,
-): Long = if (useNativeCompletionCallback) {
-    if (drainedGpuCount > 0) {
-        drainedGpuDurationsScratch[drainedGpuCount - 1]
+    secondarySwapPhaseNanos: Long = 0L,
+): Long {
+    val secondaryNs = secondarySwapPhaseNanos.coerceAtLeast(0L)
+    return if (useNativeCompletionCallback) {
+        if (drainedGpuCount > 0) {
+            drainedGpuDurationsScratch[drainedGpuCount - 1] + secondaryNs
+        } else if (secondaryNs > 0L) {
+            secondaryNs
+        } else {
+            SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
+        }
+    } else if (swapPhaseNanos > 0L) {
+        swapPhaseNanos
+    } else if (secondaryNs > 0L) {
+        secondaryNs
     } else {
         SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
     }
-} else if (swapPhaseNanos > 0L) {
-    swapPhaseNanos
-} else {
-    SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
 }
 
 /**

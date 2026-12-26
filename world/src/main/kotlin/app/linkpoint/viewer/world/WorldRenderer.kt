@@ -2564,6 +2564,7 @@ class WorldRenderer(
                 }
                 displayPowerMonitor.updateDisplay(targetDisplay)
                 surfaceFrameRateApplier.reset()
+                externalDisplayMirrorPacer.reset()
                 vsyncDirty = true
                 lastAppliedFov = -1.0
             }
@@ -2609,6 +2610,8 @@ class WorldRenderer(
 
     internal val beginFrameBackoff = FilamentBeginFrameBackoff()
 
+    internal val externalDisplayMirrorPacer = ExternalDisplayMirrorPacer()
+
     internal val skipFrameStats = FilamentSkipFrameStatsTracker()
 
     internal var pendingTrimReclaimMemorySkipFrame = false
@@ -2630,6 +2633,7 @@ class WorldRenderer(
             if (!destroyed && externalSurfaceView?.holder === holder && holder.surface.isValid) {
                 lastBackgroundWarmupNanos = 0L
                 framePacing.resetPresentedTimestamp()
+                externalDisplayMirrorPacer.reset()
                 val _ = swapChainCoordinator.onExternalSurfaceCreated {
                     if (destroyed || externalSurfaceView?.holder !== holder || !holder.surface.isValid) {
                         null
@@ -2679,6 +2683,7 @@ class WorldRenderer(
             externalViewportWidth = 0
             externalViewportHeight = 0
             val _ = swapChainCoordinator.onExternalSurfaceDestroyed()
+            externalDisplayMirrorPacer.reset()
             surfaceFrameRateApplier.reset()
             displayPowerMonitor.updateDisplay(attachedSurface?.display)
             val _ = framePacing.resetOnLifecycleTransition(resetRenderedTimestamp = false, resetLoadState = true)
