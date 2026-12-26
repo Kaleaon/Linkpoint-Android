@@ -4694,6 +4694,7 @@ fun ThemedCard(
                 },
                 modifier = modifier
                     .defaultMinSize(minHeight = 48.dp)
+                    .themedInteractiveState(interactionSource = interactionSource, shape = resolvedShape)
                     .linkpointFocusRingIndicator(interactionSource)
                     .semantics { role = Role.Button },
                 shape = resolvedShape,
@@ -6211,6 +6212,8 @@ fun RowScope.ThemedNavigationBarItem(
     suppressWhenSelected: Boolean = true,
 ) {
     val performUiAudio = rememberUiAudioPerformer()
+    val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
+    val navShape = LocalLinkpointLook.current.navIndicatorShape
     // ui-audio-primitive: ThemedNavigationBarItem wraps Material3 NavigationBarItem with nav UI audio
     NavigationBarItem(
         selected = selected,
@@ -6221,12 +6224,14 @@ fun RowScope.ThemedNavigationBarItem(
             onClick()
         },
         icon = icon,
-        modifier = modifier,
+        modifier = modifier
+            .themedInteractiveState(interactionSource = resolvedInteractionSource, enabled = enabled, shape = navShape)
+            .linkpointFocusRingIndicator(resolvedInteractionSource, shape = navShape),
         enabled = enabled,
         label = label,
         alwaysShowLabel = alwaysShowLabel,
         colors = colors,
-        interactionSource = interactionSource,
+        interactionSource = resolvedInteractionSource,
     )
 }
 
@@ -6254,6 +6259,8 @@ fun ThemedNavigationRailItem(
     suppressWhenSelected: Boolean = true,
 ) {
     val performUiAudio = rememberUiAudioPerformer()
+    val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
+    val navShape = LocalLinkpointLook.current.navIndicatorShape
     // ui-audio-primitive: ThemedNavigationRailItem wraps Material3 NavigationRailItem with nav UI audio
     NavigationRailItem(
         selected = selected,
@@ -6264,11 +6271,13 @@ fun ThemedNavigationRailItem(
             onClick()
         },
         icon = icon,
-        modifier = modifier,
+        modifier = modifier
+            .themedInteractiveState(interactionSource = resolvedInteractionSource, enabled = enabled, shape = navShape)
+            .linkpointFocusRingIndicator(resolvedInteractionSource, shape = navShape),
         enabled = enabled,
         label = label,
         alwaysShowLabel = alwaysShowLabel,
         colors = colors,
-        interactionSource = interactionSource,
+        interactionSource = resolvedInteractionSource,
     )
 }

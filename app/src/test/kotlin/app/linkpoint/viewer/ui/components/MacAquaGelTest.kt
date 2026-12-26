@@ -537,6 +537,77 @@ class MacAquaGelTest {
     }
 
     @Test
+    fun aquaGelSegmentedTabsHonorHighContrastDisabledAlphaAnd45To1FloorAcrossAll64Palettes() {
+        val aqua = LayoutPacks.MAC_AQUA
+        assertEquals(64, Palettes.ALL.size)
+
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, aqua)
+            val lp = buildLinkpointExtraColors(palette, aqua)
+            val look = LookResolver.resolve(aqua, cs, lp)
+
+            val enabledTab = resolveMacAquaSegmentedTabGel(
+                containerColor = look.segActiveContainer,
+                contentColor = look.segActiveContent,
+                primary = cs.primary,
+                scrim = cs.scrim,
+                onSurface = cs.onSurface,
+                specularHighlight = lp.specularHighlight,
+                enabled = true,
+                surface = cs.surface,
+                highContrast = true,
+            )
+            val standardDisabledTab = resolveMacAquaSegmentedTabGel(
+                containerColor = look.segActiveContainer,
+                contentColor = look.segActiveContent,
+                primary = cs.primary,
+                scrim = cs.scrim,
+                onSurface = cs.onSurface,
+                specularHighlight = lp.specularHighlight,
+                enabled = false,
+                surface = cs.surface,
+                highContrast = false,
+            )
+            val highContrastDisabledTab = resolveMacAquaSegmentedTabGel(
+                containerColor = look.segActiveContainer,
+                contentColor = look.segActiveContent,
+                primary = cs.primary,
+                scrim = cs.scrim,
+                onSurface = cs.onSurface,
+                specularHighlight = lp.specularHighlight,
+                enabled = false,
+                surface = cs.surface,
+                highContrast = true,
+            )
+
+            val expectedHcBase = ColorContrast.blend(
+                cs.surface.copy(alpha = 1f),
+                enabledTab.base.copy(alpha = 1f),
+                ThemedControlStateTokens.HIGH_CONTRAST_DISABLED_ALPHA,
+            )
+            assertEquals(
+                "High-contrast disabled tab base must blend at HIGH_CONTRAST_DISABLED_ALPHA on ${palette.key}",
+                expectedHcBase,
+                highContrastDisabledTab.base,
+            )
+            assertTrue(
+                "High-contrast disabled tab base must differ from standard 0.45f base on ${palette.key}",
+                highContrastDisabledTab.base != standardDisabledTab.base,
+            )
+
+            val hcFg = highContrastDisabledTab.contentColor!!
+            assertTrue(
+                "High-contrast disabled segmented tab contrast vs base < 4.5 on ${palette.key}",
+                ColorContrast.contrastRatio(hcFg, highContrastDisabledTab.base) >= ColorContrast.WCAG_AA_TEXT,
+            )
+            assertTrue(
+                "High-contrast disabled segmented tab contrast vs specular peak < 4.5 on ${palette.key}",
+                ColorContrast.contrastRatio(hcFg, highContrastDisabledTab.specularPeakSurface) >= ColorContrast.WCAG_AA_TEXT,
+            )
+        }
+    }
+
+    @Test
     fun resolveMacAquaButtonGelStyleCoversChipsTabsAndTonalIconButtonsAcrossAllPalettes() {
         val aqua = LayoutPacks.MAC_AQUA
         assertEquals(64, Palettes.ALL.size)
