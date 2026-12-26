@@ -577,6 +577,50 @@ class MeshUploadStudioComposeRobolectricTest {
         captureRootScreenshot("studio_reflow_root", "/tmp/mesh_upload_studio_options_200pct.png")
     }
 
+    @Test
+    fun transcodeEmbeddedTextureToJ2cConvertsPngAndJpegAndRejectsCorruptBytes() {
+        val srcBitmap = Bitmap.createBitmap(12, 10, Bitmap.Config.ARGB_8888)
+        for (y in 0 until 10) {
+            for (x in 0 until 12) {
+                srcBitmap.setPixel(x, y, android.graphics.Color.argb(255, (x * 20) and 0xFF, (y * 25) and 0xFF, 128))
+            }
+        }
+        val pngBytes = java.io.ByteArrayOutputStream().use { out ->
+            val _ = srcBitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+            out.toByteArray()
+        }
+        val jpegBytes = java.io.ByteArrayOutputStream().use { out ->
+            val _ = srcBitmap.compress(Bitmap.CompressFormat.JPEG, 90, out)
+            out.toByteArray()
+        }
+        srcBitmap.recycle()
+
+        val j2cFromPng = transcodeEmbeddedTextureToJ2c(pngBytes, index = 0)
+        assertTrue("PNG must transcode to JPEG2000 SOC header", app.linkpoint.core.scene.MeshUploadEncoder.isJpeg2000Codestream(j2cFromPng))
+        val decodedPng = app.linkpoint.core.image.J2kDecoder.decode(j2cFromPng)
+        assertTrue("Encoded width must be power of two <= 1024", decodedPng.width in 4..1024 && (decodedPng.width and (decodedPng.width - 1)) == 0)
+        assertTrue("Encoded height must be power of two <= 1024", decodedPng.height in 4..1024 && (decodedPng.height and (decodedPng.height - 1)) == 0)
+
+        val j2cFromJpeg = transcodeEmbeddedTextureToJ2c(jpegBytes, index = 1)
+        assertTrue("JPEG must transcode to JPEG2000 SOC header", app.linkpoint.core.scene.MeshUploadEncoder.isJpeg2000Codestream(j2cFromJpeg))
+        val decodedJpeg = app.linkpoint.core.image.J2kDecoder.decode(j2cFromJpeg)
+        assertTrue("Encoded width must be power of two <= 1024", decodedJpeg.width in 4..1024 && (decodedJpeg.width and (decodedJpeg.width - 1)) == 0)
+        assertTrue("Encoded height must be power of two <= 1024", decodedJpeg.height in 4..1024 && (decodedJpeg.height and (decodedJpeg.height - 1)) == 0)
+
+        // Already-valid .j2c passes through without re-encoding
+        val passthrough = transcodeEmbeddedTextureToJ2c(j2cFromPng, index = 2)
+        assertTrue("Already-valid .j2c must pass through untouched", passthrough === j2cFromPng)
+
+        // Corrupt image bytes fail cleanly with descriptive IllegalArgumentException
+        val corruptError = org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            val _ = transcodeEmbeddedTextureToJ2c(byteArrayOf(0x01, 0x02, 0x03, 0x04), index = 0)
+        }
+        assertTrue(
+            "Corrupt texture error must be descriptive: ${corruptError.message}",
+            corruptError.message.orEmpty().contains("embedded texture", ignoreCase = true),
+        )
+    }
+
     private fun hasSelectableGroupAncestor(node: SemanticsNode): Boolean {
         var current = node.parent
         while (current != null) {

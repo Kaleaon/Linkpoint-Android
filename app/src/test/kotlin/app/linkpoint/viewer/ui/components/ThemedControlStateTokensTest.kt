@@ -1036,18 +1036,12 @@ class ThemedControlStateTokensTest {
                     "surfaceContainerHigh" to surfaceContainerHighOpaque,
                 )
 
-                when (look.shadowPolicy) {
-                    ShadowPolicy.ELEVATED -> {
-                        if (tokens.dragElevationDelta <= 0.dp) {
-                            failures += "$ctx dragElevationDelta must be positive for ELEVATED (${tokens.dragElevationDelta})"
-                        }
-                    }
-
-                    ShadowPolicy.BEVEL, ShadowPolicy.NONE -> {
-                        if (tokens.dragElevationDelta != 0.dp) {
-                            failures += "$ctx dragElevationDelta must be 0.dp for ${look.shadowPolicy} (${tokens.dragElevationDelta})"
-                        }
-                    }
+                val expectedDragElevationDelta = when (look.overlayShadowPolicy) {
+                    ShadowPolicy.ELEVATED -> ThemedControlStateTokens.DRAG_ELEVATION_DELTA
+                    ShadowPolicy.BEVEL, ShadowPolicy.NONE -> 0.dp
+                }
+                if (tokens.dragElevationDelta != expectedDragElevationDelta) {
+                    failures += "$ctx dragElevationDelta must be $expectedDragElevationDelta for overlayShadowPolicy=${look.overlayShadowPolicy} (got ${tokens.dragElevationDelta})"
                 }
                 if (tokens.hoveredSurfaceOverlayColor.alpha <= 0f || tokens.hoveredSurfaceOverlayColor.alpha >= 1f) {
                     failures += "$ctx hoveredSurfaceOverlayColor alpha must be in (0, 1)"
@@ -1283,11 +1277,11 @@ class ThemedControlStateTokensTest {
             val lp = buildLinkpointExtraColors(palette, bevelPack)
             val look = LookResolver.resolve(bevelPack, cs, lp)
             val tokens = ThemedControlStateTokens.resolve(look, cs, lp.trackFill)
-            assertEquals("Expected ${bevelPack.key} to use ShadowPolicy.BEVEL", ShadowPolicy.BEVEL, look.shadowPolicy)
+            assertEquals("Expected ${bevelPack.key} to use ShadowPolicy.BEVEL", ShadowPolicy.BEVEL, look.overlayShadowPolicy)
             assertEquals("Expected ${bevelPack.key} dragElevationDelta to be 0.dp", 0.dp, tokens.dragElevationDelta)
         }
 
-        val nonePacks = LayoutPacks.ALL.filter { it.shadowPolicy == ShadowPolicy.NONE }
+        val nonePacks = LayoutPacks.ALL.filter { LookResolver.overlayShadowPolicyFor(it) == ShadowPolicy.NONE }
         assertTrue("Expected at least one ShadowPolicy.NONE layout pack", nonePacks.isNotEmpty())
         for (nonePack in nonePacks) {
             val cs = buildLinkpointColorScheme(palette, nonePack)
@@ -1301,7 +1295,113 @@ class ThemedControlStateTokensTest {
         val elevatedLp = buildLinkpointExtraColors(palette, LayoutPacks.M3_EXPRESSIVE)
         val elevatedLook = LookResolver.resolve(LayoutPacks.M3_EXPRESSIVE, elevatedCs, elevatedLp)
         val elevatedTokens = ThemedControlStateTokens.resolve(elevatedLook, elevatedCs, elevatedLp.trackFill)
-        assertEquals(ShadowPolicy.ELEVATED, elevatedLook.shadowPolicy)
+        assertEquals(ShadowPolicy.ELEVATED, elevatedLook.overlayShadowPolicy)
         assertEquals(ThemedControlStateTokens.DRAG_ELEVATION_DELTA, elevatedTokens.dragElevationDelta)
+    }
+
+    @Test
+    fun frostedControlStateTokensMeetWcagAaAcrossAll64PalettesInStandardAndHighContrastModes() {
+        assertEquals("Expected all 64 canonical palettes", 64, Palettes.ALL.size)
+        val frostedPacks = listOf(
+            LayoutPacks.LIQUID_GLASS,
+            LayoutPacks.POLISHED,
+            LayoutPacks.ORBITAL,
+            LayoutPacks.PSP_XMB,
+        )
+
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            for (pack in frostedPacks) {
+                for (highContrast in listOf(false, true)) {
+                    val cs = buildLinkpointColorScheme(palette, pack, highContrast = highContrast)
+                    val lp = buildLinkpointExtraColors(palette, pack, cs)
+                    val look = LookResolver.resolve(
+                        layout = pack,
+                        colorScheme = cs,
+                        extra = lp,
+                        paletteEffects = palette.effects,
+                        paletteDesktopAdaptation = palette.desktopAdaptation,
+                        highContrast = highContrast,
+                    )
+                    val ctx = "${palette.key}/${pack.key}/hc=$highContrast"
+
+                    // Default resolve (frostedBackdrop = false) must match explicit frostedBackdrop = false verbatim.
+                    val opaqueDefault = ThemedControlStateTokens.resolve(
+                        look = look,
+                        colorScheme = cs,
+                        trackFill = lp.trackFill,
+                        highContrast = highContrast,
+                    )
+                    val opaqueExplicit = ThemedControlStateTokens.resolve(
+                        look = look,
+                        colorScheme = cs,
+                        trackFill = lp.trackFill,
+                        highContrast = highContrast,
+                        frostedBackdrop = false,
+                        isLight = lp.isLight,
+                        specularHighlight = lp.specularHighlight,
+                    )
+                    assertEquals("$ctx frostedBackdrop=false must preserve opaque tokens", opaqueDefault, opaqueExplicit)
+
+                    val frostedTokens = ThemedControlStateTokens.resolve(
+                        look = look,
+                        colorScheme = cs,
+                        trackFill = lp.trackFill,
+                        highContrast = highContrast,
+                        frostedBackdrop = true,
+                        isLight = lp.isLight,
+                        specularHighlight = lp.specularHighlight,
+                    )
+
+                    val overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified
+                    val overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f
+                    val overlayBlendMode = if (look.paletteOverlayEnabled) look.paletteOverlayBlendMode else null
+                    val envelope = ColorContrast.frostedControlCompositeEnvelope(
+                        baseSurface = look.cardContrastSurface,
+                        alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+                        highlight = lp.specularHighlight,
+                        isLight = lp.isLight,
+                        refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+                        overlayColor = overlayColor,
+                        overlayOpacity = overlayOpacity,
+                        overlayBlendMode = overlayBlendMode,
+                    )
+
+                    val errorFloor = ColorContrast.WCAG_AA_TEXT
+                    val disabledContentFloor = if (highContrast) ColorContrast.WCAG_AA_TEXT else ColorContrast.WCAG_AA_CHROME
+                    val disabledBorderFloor = if (highContrast) ColorContrast.WCAG_AA_TEXT else 2.0
+
+                    val checkedTokens = listOf(
+                        Triple("errorSupportingTextColor", frostedTokens.errorSupportingTextColor, errorFloor),
+                        Triple("disabledSupportingTextColor", frostedTokens.disabledSupportingTextColor, disabledContentFloor),
+                        Triple("dropdownDisabledContentColor", frostedTokens.dropdownDisabledContentColor, disabledContentFloor),
+                        Triple("buttonOutlinedDisabledContentColor", frostedTokens.buttonOutlinedDisabledContentColor, disabledContentFloor),
+                        Triple("buttonOutlinedDisabledBorderColor", frostedTokens.buttonOutlinedDisabledBorderColor, disabledBorderFloor),
+                        Triple("buttonTextDisabledContentColor", frostedTokens.buttonTextDisabledContentColor, disabledContentFloor),
+                        Triple("iconButtonDisabledContentColor", frostedTokens.iconButtonDisabledContentColor, disabledContentFloor),
+                        Triple("destructiveDisabledContentColor", frostedTokens.destructiveDisabledContentColor, disabledContentFloor),
+                        Triple("destructiveDisabledBorderColor", frostedTokens.destructiveDisabledBorderColor, disabledBorderFloor),
+                        Triple("listRowDisabledTitleColor", frostedTokens.listRowDisabledTitleColor, disabledContentFloor),
+                        Triple("listRowDisabledIconColor", frostedTokens.listRowDisabledIconColor, disabledContentFloor),
+                    )
+
+                    for ((tokenName, color, minRatio) in checkedTokens) {
+                        for ((idx, bg) in envelope.withIndex()) {
+                            val ratio = ColorContrast.contrastRatio(color, bg)
+                            if (ratio < minRatio) {
+                                failures += "$ctx $tokenName vs envelope[$idx] contrast ${"%.2f".format(ratio)}:1 < $minRatio:1"
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "Frosted control state tokens failed contrast checks across 64 palettes:\n" +
+                failures.take(25).joinToString("\n"),
+            failures.isEmpty(),
+        )
     }
 }

@@ -38,6 +38,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -71,6 +72,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.cache.GridCacheKey
@@ -327,6 +329,8 @@ internal fun OfflineBuildStudioScreen(
     localAssetStore: StudioLocalAssetStore? = null,
     offlineBaseMaterialLookup: (suspend (UUID) -> GltfMaterial?)? = null,
     colladaAvailableSpaceBytesProvider: ((File) -> Long)? = null,
+    outboxStagingFreeSpaceBytesProvider: ((File) -> Long)? = null,
+    outboxTierDefaults: DeviceTierDefaults? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -1037,15 +1041,33 @@ internal fun OfflineBuildStudioScreen(
                                     controller.snapshotProject(request.projectName)
                                 } else {
                                     val snapshotPrims = state.buildLocalScenePrims()
-                                    val assets = LocalScenePrimMapper.collectReferencedLocalTextureAssets(
+                                    val pbrMaterials = LinkedHashMap<UUID, GltfMaterial>(currentFallbackPbrMaterials)
+                                    val materialLookup = resolvedOfflineBaseMaterialLookup
+                                    if (materialLookup != null) {
+                                        for (prim in snapshotPrims) {
+                                            for (matId in prim.materialIds) {
+                                                if (matId != app.linkpoint.core.llsd.Llsd.NIL_UUID && matId !in pbrMaterials) {
+                                                    materialLookup(matId)?.let { pbrMaterials[matId] = it }
+                                                }
+                                            }
+                                        }
+                                    }
+                                    val textureAssets = LocalScenePrimMapper.collectReferencedLocalTextureAssets(
                                         prims = snapshotPrims,
                                         textureStore = effectiveTextureStore,
+                                        pbrMaterials = pbrMaterials,
                                     )
+                                    val mergedAssets = LinkedHashMap<UUID, PfsBundledAsset>(
+                                        currentFallbackNonTextureAssets.size + textureAssets.size,
+                                    )
+                                    mergedAssets.putAll(currentFallbackNonTextureAssets)
+                                    mergedAssets.putAll(textureAssets)
                                     PrimforgeProject(
                                         manifest = PfsManifest(projectName = request.projectName),
                                         regionName = request.projectName,
                                         prims = snapshotPrims,
-                                        assets = assets,
+                                        pbrMaterials = pbrMaterials,
+                                        assets = mergedAssets,
                                     )
                                 }
                             }
@@ -1056,11 +1078,20 @@ internal fun OfflineBuildStudioScreen(
                                 )
                                 return@launch
                             }
+                            val resolvedOutboxTierDefaults = outboxTierDefaults
+                                ?: host?.prefs?.deviceTierDefaults
+                                ?: tierDefaults
+                            val freeSpaceProvider: (File) -> Long = outboxStagingFreeSpaceBytesProvider
+                                ?: { dir -> allocatableSpaceBytesForStaging(ctx, dir) }
                             val targetFile = withContext(Dispatchers.IO) {
                                 stageOfflineOutboxBuild(
                                     filesDir = ctx.filesDir,
                                     accountScope = scopeKey,
                                     project = project,
+                                    outboxStore = store,
+                                    maxTotalBytes = resolvedOutboxTierDefaults.offlineOutboxStagedBuildsMaxBytes,
+                                    minFreeSpaceBytes = resolvedOutboxTierDefaults.offlineOutboxBuildsMinFreeDiskBytes,
+                                    freeSpaceProvider = freeSpaceProvider,
                                 )
                             }
                             stagedFile = targetFile
@@ -1080,6 +1111,17 @@ internal fun OfflineBuildStudioScreen(
                             }
                             when (enqueueResult) {
                                 is OfflineOutboxResult.Ok -> {
+                                    if (
+                                        host != null &&
+                                        store === host.offlineOutboxStore &&
+                                        OfflineOutboxStore.sanitizeScope(host.activeAccountKey()) ==
+                                        OfflineOutboxStore.sanitizeScope(scopeKey)
+                                    ) {
+                                        val refreshed = withContext(Dispatchers.IO) {
+                                            store.loadItems(scopeKey)
+                                        }
+                                        host.pendingOutboxItems.value = refreshed
+                                    }
                                     statusBanner = BuildStudioStatus(
                                         message = ctx.getString(
                                             R.string.world_build_rez_studio_plan_queued_offline_status,
@@ -1108,6 +1150,26 @@ internal fun OfflineBuildStudioScreen(
                                 val _ = runCatching { file.delete() }
                             }
                             throw ce
+                        } catch (stagingFailure: OfflineOutboxBuildStagingException) {
+                            stagedFile?.let { file ->
+                                withContext(Dispatchers.IO) {
+                                    val _ = runCatching { file.delete() }
+                                }
+                            }
+                            val errMsg = when (stagingFailure.reason) {
+                                OfflineOutboxBuildStagingFailureReason.INSUFFICIENT_FREE_SPACE ->
+                                    resources.getString(R.string.world_build_rez_studio_plan_queue_insufficient_space)
+
+                                OfflineOutboxBuildStagingFailureReason.QUOTA_EXCEEDED ->
+                                    resources.getString(R.string.world_build_rez_studio_plan_queue_quota_exceeded)
+
+                                OfflineOutboxBuildStagingFailureReason.IO_ERROR ->
+                                    resources.getString(R.string.world_build_rez_studio_plan_queue_stage_failed)
+                            }
+                            statusBanner = BuildStudioStatus(
+                                message = errMsg,
+                                isError = true,
+                            )
                         } catch (e: Exception) {
                             stagedFile?.let { file ->
                                 withContext(Dispatchers.IO) {
@@ -2394,7 +2456,13 @@ internal fun OfflineBuildStudioScreen(
         windowContainerSize.height.toFloat()
     }
     val maxWidthDp = with(composeDensity) { effectiveWidthPx.toDp().value }
-    val maxHeightDp = with(composeDensity) { effectiveHeightPx.toDp().value }
+    val structuralHeightDp = if (windowLayoutClass != WindowLayoutClass.DEFAULT) {
+        windowLayoutClass.heightDp
+    } else if (windowContainerSize.height > 0) {
+        with(composeDensity) { windowContainerSize.height.toDp().value }
+    } else {
+        windowLayoutClass.heightDp
+    }
     val splitMode = resolveOfflineBuildStudioSplitMode(
         maxWidthDp = maxWidthDp,
         posture = posture,
@@ -2402,18 +2470,31 @@ internal fun OfflineBuildStudioScreen(
         splitSelection = splitSelection,
     )
     val useUnifiedCompactScroll = splitMode == SplitCockpitMode.NONE &&
-        (maxHeightDp < 440f || app.linkpoint.viewer.theme.currentEffectiveFontScale() >= 1.5f)
+        (structuralHeightDp < 440f || app.linkpoint.viewer.theme.currentEffectiveFontScale() >= 1.5f)
     val fillViewportHeight = splitMode != SplitCockpitMode.NONE
     val focusCoordinator = remember { BuildStudioFocusCoordinator() }
-    var lastSettledSplitMode by remember { mutableStateOf(splitMode) }
-    if (lastSettledSplitMode != splitMode) {
+    val layoutTransitionKey = splitMode to useUnifiedCompactScroll
+    var lastSettledLayoutKey by remember { mutableStateOf(layoutTransitionKey) }
+    if (lastSettledLayoutKey != layoutTransitionKey) {
         focusCoordinator.isLayoutTransitioning = true
     }
-    LaunchedEffect(splitMode) {
-        if (lastSettledSplitMode != splitMode) {
+    LaunchedEffect(splitMode, useUnifiedCompactScroll) {
+        if (lastSettledLayoutKey != layoutTransitionKey) {
             val _ = runCatching { focusCoordinator.activeFocusRequester?.requestFocus() }
-            lastSettledSplitMode = splitMode
+            lastSettledLayoutKey = layoutTransitionKey
             focusCoordinator.isLayoutTransitioning = false
+        }
+    }
+    val currentViewportPane by rememberUpdatedState(viewportPane)
+    val currentInspectorPane by rememberUpdatedState(inspectorPane)
+    val movableViewportPane = remember {
+        movableContentOf<Modifier, Boolean> { paneModifier, fillViewport ->
+            currentViewportPane(paneModifier, fillViewport)
+        }
+    }
+    val movableInspectorPane = remember {
+        movableContentOf<Modifier, Boolean> { paneModifier, ownVerticalScroll ->
+            currentInspectorPane(paneModifier, ownVerticalScroll)
         }
     }
 
@@ -2437,8 +2518,8 @@ internal fun OfflineBuildStudioScreen(
                         .testTag("offline_build_split_compact"),
                     verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                 ) {
-                    viewportPane(Modifier.fillMaxWidth(), false)
-                    inspectorPane(Modifier.fillMaxWidth(), false)
+                    movableViewportPane(Modifier.fillMaxWidth(), false)
+                    movableInspectorPane(Modifier.fillMaxWidth(), false)
                 }
             } else {
                 FoldableTwoPaneScaffold(
@@ -2459,10 +2540,10 @@ internal fun OfflineBuildStudioScreen(
                     stackVerticallyWhenCompact = true,
                     compactVerticalSpacing = density.listSpacing,
                     primaryContent = { paneModifier ->
-                        viewportPane(paneModifier, fillViewportHeight)
+                        movableViewportPane(paneModifier, fillViewportHeight)
                     },
                     secondaryContent = { paneModifier ->
-                        inspectorPane(paneModifier, true)
+                        movableInspectorPane(paneModifier, true)
                     },
                 )
             }

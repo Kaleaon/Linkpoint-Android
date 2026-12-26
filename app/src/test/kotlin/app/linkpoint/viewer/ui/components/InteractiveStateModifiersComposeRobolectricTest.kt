@@ -39,8 +39,10 @@ import app.linkpoint.viewer.layout.LpRect
 import app.linkpoint.viewer.layout.LpViewport
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
@@ -648,5 +650,133 @@ class InteractiveStateModifiersComposeRobolectricTest {
             "Expected floater visual state to change back when resize drag cancels",
             duringResize.diffPixelCount(afterResizeCancel) > 0,
         )
+    }
+
+    @Test
+    fun terminalFloaterDragKeepsZeroShadowElevationAnd1dpBorderWithVisibleDragFeedback() {
+        var rect by mutableStateOf(LpRect(xDp = 40, yDp = 40, widthDp = 320, heightDp = 240))
+        val viewport = LpViewport(widthDp = 1280, heightDp = 800)
+        lateinit var rootView: View
+        var capturedLook: ResolvedLook? = null
+        var capturedStateTokens: ThemedControlStateTokens? = null
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            LinkpointTheme(
+                palette = Palettes.byKey("midnight"),
+                layout = LayoutPacks.TERMINAL,
+            ) {
+                capturedLook = LocalLinkpointLook.current
+                capturedStateTokens = rememberThemedControlStateTokens()
+                Box(modifier = Modifier.fillMaxSize()) {
+                    FloaterWindowFrame(
+                        panelId = "terminal_drag_test",
+                        title = "Terminal Drag",
+                        rect = rect,
+                        viewport = viewport,
+                        isFocused = true,
+                        shaded = false,
+                        stackIndex = 1,
+                        canClose = true,
+                        canMinimise = true,
+                        onFocus = {},
+                        onRectChange = { rect = it },
+                        onToggleShade = {},
+                        onMinimise = {},
+                        onClose = {},
+                    ) {
+                        Text("Body")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val look = requireNotNull(capturedLook)
+        val stateTokens = requireNotNull(capturedStateTokens)
+        val chrome = look.resolveFloaterChrome(isActive = true, isShaded = false)
+        assertEquals(ShadowPolicy.NONE, look.overlayShadowPolicy)
+        assertEquals(0.dp, stateTokens.dragElevationDelta)
+        assertEquals(
+            1.dp,
+            look.emphasisBorderWidth((chrome.borderWidth + 1.dp).coerceAtLeast(2.dp)),
+        )
+
+        val floaterTag = "desktop_floater_terminal_drag_test"
+        val titlebarNode = composeRule.onNodeWithTag("floater_titlebar_terminal_drag_test")
+        val resizeNode = composeRule.onNodeWithTag("floater_resize_terminal_drag_test")
+
+        fun collectFloaterShadowElevations(): List<Float> {
+            val floaterNode = composeRule.onNodeWithTag(floaterTag, useUnmergedTree = true).fetchSemanticsNode()
+            return buildList {
+                addAll(extractModifierShadowElevations(floaterNode.layoutInfo.getModifierInfo().map { it.modifier }))
+                floaterNode.children.forEach { child ->
+                    addAll(extractModifierShadowElevations(child.layoutInfo.getModifierInfo().map { it.modifier }))
+                }
+            }
+        }
+
+        val beforeMove = captureNodeBitmap(rootView, floaterTag)
+
+        titlebarNode.performTouchInput {
+            down(center)
+            moveBy(Offset(40f, 30f))
+        }
+        composeRule.waitForIdle()
+        val moveShadows = collectFloaterShadowElevations()
+        assertTrue(
+            "Expected zero modifier shadowElevation during Terminal titlebar move, got $moveShadows",
+            moveShadows.none { it > 0f },
+        )
+        val duringMove = captureNodeBitmap(rootView, floaterTag)
+        assertTrue(
+            "Expected visible drag state feedback during Terminal titlebar move",
+            beforeMove.diffPixelCount(duringMove) > 0,
+        )
+
+        titlebarNode.performTouchInput {
+            up()
+        }
+        composeRule.waitForIdle()
+        val afterMove = captureNodeBitmap(rootView, floaterTag)
+        assertTrue(
+            "Expected Terminal floater drag feedback to reset after titlebar move ends",
+            duringMove.diffPixelCount(afterMove) > 0,
+        )
+
+        resizeNode.performTouchInput {
+            down(center)
+            moveBy(Offset(32f, 24f))
+        }
+        composeRule.waitForIdle()
+        val resizeShadows = collectFloaterShadowElevations()
+        assertTrue(
+            "Expected zero modifier shadowElevation during Terminal corner resize, got $resizeShadows",
+            resizeShadows.none { it > 0f },
+        )
+        val duringResize = captureNodeBitmap(rootView, floaterTag)
+
+        resizeNode.performTouchInput {
+            cancel()
+        }
+        composeRule.waitForIdle()
+        val afterResizeCancel = captureNodeBitmap(rootView, floaterTag)
+        assertTrue(
+            "Expected Terminal floater drag feedback to reset when corner resize cancels",
+            duringResize.diffPixelCount(afterResizeCancel) > 0,
+        )
+    }
+
+    private fun extractModifierShadowElevations(modifiers: List<Modifier>): List<Float> = modifiers.mapNotNull { modifier ->
+        generateSequence<Class<*>>(modifier.javaClass) { it.superclass }
+            .flatMap { it.declaredFields.asSequence() }
+            .firstOrNull { field ->
+                field.name == "shadowElevation" &&
+                    (field.type == Float::class.javaPrimitiveType || field.type == Float::class.javaObjectType)
+            }
+            ?.let { field ->
+                field.isAccessible = true
+                field.get(modifier) as? Float
+            }
     }
 }

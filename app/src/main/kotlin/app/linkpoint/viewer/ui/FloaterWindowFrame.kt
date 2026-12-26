@@ -255,7 +255,9 @@ internal fun resolveCyberpunkFloaterTickColors(
     titleBarBackground: Color,
     isFocused: Boolean,
     shaded: Boolean = false,
+    highContrast: Boolean = false,
 ): CyberpunkFloaterTickColors {
+    val chromeFloor = ColorContrast.chromeFloor(highContrast)
     val accent = if (isFocused) colorScheme.primary else colorScheme.outlineVariant
     val opaqueWindowSurface = windowSurface.copy(alpha = 1f)
     val opaqueTitleBarBackground = ColorContrast.compositeOver(
@@ -267,12 +269,12 @@ internal fun resolveCyberpunkFloaterTickColors(
         topColor = ColorContrast.ensureMinContrast(
             fg = accent,
             bg = opaqueTitleBarBackground,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = chromeFloor,
         ),
         bottomColor = ColorContrast.ensureMinContrast(
             fg = accent,
             bg = bottomSurface,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = chromeFloor,
         ),
     )
 }
@@ -632,7 +634,7 @@ internal fun FloaterWindowFrame(
             baseElevation = 0.dp,
             isDragging = isDraggingWindow,
             dragElevationDelta = stateTokens.dragElevationDelta,
-            shadowPolicy = look.shadowPolicy,
+            shadowPolicy = look.overlayShadowPolicy,
         )
         val isSharpBevel = LookResolver.isSharpBevel(layout) || chrome.isBevelFrame
         val isRoundedBevel = look.surfaceTreatment == SurfaceTreatment.BEVEL && !isSharpBevel
@@ -674,7 +676,7 @@ internal fun FloaterWindowFrame(
                     shape = chrome.shape,
                     enabled = true,
                     dragged = isDraggingWindow,
-                    borderWidth = (chrome.borderWidth + 1.dp).coerceAtLeast(2.dp),
+                    borderWidth = look.emphasisBorderWidth((chrome.borderWidth + 1.dp).coerceAtLeast(2.dp)),
                 )
                 .then(
                     when {
@@ -702,6 +704,7 @@ internal fun FloaterWindowFrame(
                                 titleBarBackground = titleBarBackground,
                                 isFocused = isFocused,
                                 shaded = shaded,
+                                highContrast = LocalLinkpointLook.current.highContrast,
                             )
                             Modifier
                                 .cyberpunkCornerTicks(
