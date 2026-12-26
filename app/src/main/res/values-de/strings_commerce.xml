@@ -668,6 +668,9 @@
     <string name="upload_bulk_edit_done">Fertig</string>
     <string name="upload_bulk_edit_name_label">Asset-Name</string>
     <string name="upload_bulk_empty_queue">Keine Assets in der Upload-Warteschlange</string>
+    <string name="upload_bulk_error_fee_increased">Die Upload-Gebühr hat sich nach Ablauf des Angebots geändert. Fordere ein neues Angebot an, um die neue Gebühr zu bestätigen.</string>
+    <string name="upload_bulk_error_insufficient_balance">Unzureichendes L$-Guthaben für die aktualisierte Upload-Gebühr.</string>
+    <string name="upload_bulk_error_quote_missing">Upload-Angebot fehlt. Fordere vor dem Hochladen ein Angebot an.</string>
     <string name="upload_bulk_error_spool_missing">Zwischengespeicherte Upload-Daten fehlen. Datei erneut hinzufügen.</string>
     <plurals name="upload_bulk_fee_subtext">
         <item quantity="one">%1$d Element · Guthaben %2$s</item>

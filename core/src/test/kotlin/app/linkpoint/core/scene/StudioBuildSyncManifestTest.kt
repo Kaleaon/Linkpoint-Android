@@ -1,0 +1,149 @@
+package app.linkpoint.core.scene
+
+import app.linkpoint.core.image.LocalTextureRegistry
+import app.linkpoint.core.model.ObjectPropertiesInfo
+import app.linkpoint.core.sim.LocalScenePrim
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Test
+import java.util.UUID
+
+class StudioBuildSyncManifestTest {
+
+    @Test
+    fun computeProjectPrimHashInvalidatesOnDescriptionPbrOverrideLegacyMaterialAndMediaEdits() {
+        val pos = Vec3(10f, 20f, 30f)
+        val basePrim = LocalScenePrim(
+            localId = 1L,
+            name = "Panel",
+            x = 10f,
+            y = 20f,
+            z = 30f,
+            sx = 1f,
+            sy = 1f,
+            sz = 1f,
+            inspectInfo = ObjectPropertiesInfo(
+                objectId = UUID(0L, 1L),
+                name = "Panel",
+                description = "Initial",
+            ),
+            faceMaterialOverrides = mapOf(
+                0 to MaterialOverride(metallicFactor = 0.2f, roughnessFactor = 0.8f),
+            ),
+            faceLegacyMaterials = mapOf(
+                0 to LegacyMaterial(specExp = 51, envIntensity = 10),
+            ),
+            mediaEntries = listOf(
+                MediaEntry(homeUrl = "https://example.invalid/a", autoPlay = true),
+            ),
+        )
+
+        val baseHash = computeProjectPrimHash(basePrim, pos)
+
+        val descEdited = basePrim.copy(
+            inspectInfo = basePrim.inspectInfo?.copy(description = "Changed"),
+        )
+        assertNotEquals(baseHash, computeProjectPrimHash(descEdited, pos))
+
+        val overrideEdited = basePrim.copy(
+            faceMaterialOverrides = mapOf(
+                0 to MaterialOverride(metallicFactor = 0.9f, roughnessFactor = 0.8f),
+            ),
+        )
+        assertNotEquals(baseHash, computeProjectPrimHash(overrideEdited, pos))
+
+        val legacyEdited = basePrim.copy(
+            faceLegacyMaterials = mapOf(
+                0 to LegacyMaterial(specExp = 120, envIntensity = 10),
+            ),
+        )
+        assertNotEquals(baseHash, computeProjectPrimHash(legacyEdited, pos))
+
+        val mediaEdited = basePrim.copy(
+            mediaEntries = listOf(
+                MediaEntry(homeUrl = "https://example.invalid/b", autoPlay = true),
+            ),
+        )
+        assertNotEquals(baseHash, computeProjectPrimHash(mediaEdited, pos))
+
+        // Trailing null media entries normalize identically.
+        val trailingNullMedia = basePrim.copy(
+            mediaEntries = listOf(
+                MediaEntry(homeUrl = "https://example.invalid/a", autoPlay = true),
+                null,
+                null,
+            ),
+        )
+        assertEquals(baseHash, computeProjectPrimHash(trailingNullMedia, pos))
+    }
+
+    @Test
+    fun computeProjectPrimHashResolvesPromotedTexturesInOverridesAndLegacyMaterials() {
+        val localTex = UUID.fromString("4c504c54-4c54-4000-8000-000000000042")
+        val promotedTex = UUID.fromString("aaaaaaaa-bbbb-4ccc-8ddd-000000000042")
+        val pos = Vec3(1f, 2f, 3f)
+
+        val localPrim = LocalScenePrim(
+            localId = 1L,
+            name = "Textured",
+            x = 1f,
+            y = 2f,
+            z = 3f,
+            sx = 1f,
+            sy = 1f,
+            sz = 1f,
+            faceMaterialOverrides = mapOf(0 to MaterialOverride(textures = listOf(localTex))),
+            faceLegacyMaterials = mapOf(0 to LegacyMaterial(normMap = localTex, specMap = localTex)),
+        )
+        val promotedPrim = LocalScenePrim(
+            localId = 1L,
+            name = "Textured",
+            x = 1f,
+            y = 2f,
+            z = 3f,
+            sx = 1f,
+            sy = 1f,
+            sz = 1f,
+            faceMaterialOverrides = mapOf(0 to MaterialOverride(textures = listOf(promotedTex))),
+            faceLegacyMaterials = mapOf(0 to LegacyMaterial(normMap = promotedTex, specMap = promotedTex)),
+        )
+
+        assertEquals(
+            computeProjectPrimHash(localPrim, pos, promotedTextures = mapOf(localTex to promotedTex)),
+            computeProjectPrimHash(promotedPrim, pos),
+        )
+    }
+
+    @Test
+    fun computeLiveObjectHashDetectsDescriptionOverrideLegacyMaterialAndMediaDrift() {
+        val scene = SceneStore()
+        val fullId = UUID.fromString("55555555-5555-4555-8555-555555555555")
+        val baseObj = SimObject(
+            localId = 10L,
+            fullId = fullId,
+            position = Vec3(10f, 20f, 30f),
+        )
+        val baseProps = ObjectPropertiesInfo(objectId = fullId, name = "Live", description = "v1")
+        val baseHash = computeLiveObjectHash(baseObj, scene, baseProps)
+
+        // Description drift.
+        val changedProps = baseProps.copy(description = "v2")
+        assertNotEquals(baseHash, computeLiveObjectHash(baseObj, scene, changedProps))
+
+        // Media drift.
+        val mediaObj = baseObj.copy(
+            mediaEntries = listOf(MediaEntry(homeUrl = "https://example.invalid/live")),
+        )
+        assertNotEquals(baseHash, computeLiveObjectHash(mediaObj, scene, baseProps))
+
+        // PBR override drift.
+        scene.setLocalFaceOverride(10L, 0, MaterialOverride(metallicFactor = 0.75f))
+        assertNotEquals(baseHash, computeLiveObjectHash(baseObj, scene, baseProps))
+        scene.setLocalFaceOverride(10L, 0, null)
+        assertEquals(baseHash, computeLiveObjectHash(baseObj, scene, baseProps))
+
+        // Legacy material drift.
+        scene.setLocalLegacyMaterial(10L, 0, LegacyMaterial(specExp = 150))
+        assertNotEquals(baseHash, computeLiveObjectHash(baseObj, scene, baseProps))
+    }
+}

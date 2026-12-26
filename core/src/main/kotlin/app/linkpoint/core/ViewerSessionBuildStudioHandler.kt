@@ -171,7 +171,8 @@ internal class ViewerSessionBuildStudioHandler(
         val clean = permissions.sanitized()
         val desiredNextOwner = clean.nextOwnerMask and ObjectPermissionsLogic.PERM_FULL_MOD_COPY_TRANS
         val clearNextOwner = ObjectPermissionsLogic.PERM_FULL_MOD_COPY_TRANS and desiredNextOwner.inv()
-        if (desiredNextOwner != 0L && clearNextOwner != 0L) {
+        val setsBitsBeyondTransferOnly = (desiredNextOwner and ObjectPermissionsLogic.PERM_TRANSFER.inv()) != 0L
+        if (setsBitsBeyondTransferOnly) {
             // Enable desired bits first so the simulator's Copy/Transfer invariant is satisfied before clearing.
             updateObjectPermissions(
                 localId = localId,
@@ -179,6 +180,8 @@ internal class ViewerSessionBuildStudioHandler(
                 set = true,
                 mask = desiredNextOwner,
             )
+        }
+        if (clearNextOwner != 0L) {
             updateObjectPermissions(
                 localId = localId,
                 field = ObjectPermissionsLogic.FIELD_NEXT_OWNER,
@@ -1037,6 +1040,45 @@ internal class ViewerSessionBuildStudioHandler(
                 scene.updateObjectLocal(existing.localId) { it.copy(physicsData = parsed) }
             }
             return parsed
+        }
+    }
+
+    /**
+     * Fetches physics shape types and properties for a batch of objects via the optional
+     * `GetObjectPhysicsData` capability (verbatim URL, preserving `http://` and `https://`
+     * schemes). Updates matching [SimObject]s in [scene] and returns all parsed entries.
+     */
+    suspend fun requestObjectPhysicsDataBatch(objectIds: List<UUID>): Map<UUID, ObjectPhysicsData> {
+        if (objectIds.isEmpty()) return emptyMap()
+        with(session) {
+            val capUrl = _capabilities.value["GetObjectPhysicsData"]?.takeIf { it.isNotBlank() }
+                ?: return emptyMap()
+            val uniqueIds = objectIds.distinct()
+            val payload = Llsd.toXml(mapOf("object_ids" to uniqueIds)).toByteArray(Charsets.UTF_8)
+            val resp = try {
+                http.post(
+                    url = capUrl,
+                    body = payload,
+                    contentType = "application/llsd+xml",
+                    headers = mapOf("Accept" to "application/llsd+xml"),
+                    timeoutMs = 15_000,
+                    maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
+                )
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                return emptyMap()
+            }
+            if (resp.status !in 200..299 || resp.body.isEmpty()) return emptyMap()
+            val parsedMap = runCatching {
+                ObjectPhysicsData.parseBatchFromLlsdResponse(Llsd.parseXml(resp.body), uniqueIds)
+            }.getOrDefault(emptyMap())
+            for ((objectId, parsed) in parsedMap) {
+                scene.findByFullId(objectId)?.let { existing ->
+                    scene.updateObjectLocal(existing.localId) { it.copy(physicsData = parsed) }
+                }
+            }
+            return parsedMap
         }
     }
 
