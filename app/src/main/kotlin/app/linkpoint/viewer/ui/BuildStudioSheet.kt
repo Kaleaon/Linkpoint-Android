@@ -1526,6 +1526,7 @@ fun BuildStudioSheet(
                 BuildStudioTab.TEXTURE -> if (selectedObject != null) {
                     BuildStudioTextureTab(
                         backend = backend,
+                        swatchSession = host.liveBuildStudioSwatches(),
                         selectedObject = selectedObject,
                         effectiveSelectedIds = effectiveSelectedIds,
                         isTextureTabActive = activeTab == BuildStudioTab.TEXTURE,

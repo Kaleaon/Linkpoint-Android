@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.runtime.Immutable
+import app.linkpoint.core.ChatSessionScope
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.scene.BLANK_MATERIAL_ASSET_ID
 import app.linkpoint.core.scene.FaceAppearance
@@ -139,6 +140,8 @@ internal sealed interface SwatchApplyOutcome {
         val appliedPbr: Boolean,
         val appliedLegacyMaterial: Boolean,
         val appliedTexture: Boolean,
+        val partialFailure: Boolean = false,
+        val errorMessage: String? = null,
     ) : SwatchApplyOutcome
 
     data class Blocked(
@@ -150,10 +153,12 @@ internal sealed interface SwatchApplyOutcome {
 
 /**
  * Session-scoped store for Build Studio material swatches (up to [MAX_SWATCHES] entries).
- * Shared across live simulator sessions and offline Build Studio sessions.
+ * Owned by one live account/session or one offline screen.
  */
-internal object BuildStudioMaterialSwatchSession {
-    const val MAX_SWATCHES = 12
+internal class BuildStudioMaterialSwatchSession {
+    companion object {
+        const val MAX_SWATCHES = 12
+    }
 
     private val _swatches = MutableStateFlow<List<MaterialSwatch>>(emptyList())
     val swatches: StateFlow<List<MaterialSwatch>> = _swatches.asStateFlow()
@@ -203,6 +208,21 @@ internal object BuildStudioMaterialSwatchSession {
  * sampling 3D faces, bounded LRU eviction with pin protection, selective channel merging
  * (preserving Shared Media flags), capability gating, JSON serialization, and unified backend commit.
  */
+internal class BuildStudioSwatchSessionRegistry {
+    private var scope: ChatSessionScope? = null
+    private var tray = BuildStudioMaterialSwatchSession()
+
+    @Synchronized
+    fun bind(nextScope: ChatSessionScope?): BuildStudioMaterialSwatchSession {
+        if (nextScope == null || scope != nextScope) {
+            tray.clearAll()
+            tray = BuildStudioMaterialSwatchSession()
+            scope = nextScope
+        }
+        return tray
+    }
+}
+
 internal object BuildStudioMaterialSwatchLogic {
     const val MAX_SWATCHES = BuildStudioMaterialSwatchSession.MAX_SWATCHES
 
@@ -216,6 +236,11 @@ internal object BuildStudioMaterialSwatchLogic {
      * Samples the complete material state of [obj] at [faceIndex] from `SimObject.textures`,
      * `SimObject.materialIds`, `SceneStore.localLegacyMaterialsFor`, and `SceneStore.overridesFor`.
      */
+    fun resolveCurrentSwatchPick(scene: SceneStore, picked: SimObject): SimObject? {
+        val id = picked.fullId ?: return null
+        return scene.get(picked.localId)?.takeIf { it.fullId == id }
+    }
+
     fun sampleFaceToSwatch(
         obj: SimObject,
         faceIndex: Int,
@@ -435,6 +460,10 @@ internal object BuildStudioMaterialSwatchLogic {
             SwatchCapabilityCheck.Allowed -> Unit
         }
 
+        val pbrObjectId = targetObject.fullId
+        if (channels.pbrMaterial && swatch.hasPbr && pbrObjectId == null) {
+            return SwatchApplyOutcome.Blocked(errorMessage = "Object UUID unavailable")
+        }
         val targetFaces = BuildStudioTextureLogic.resolveTargetFaces(faceIdx, faceCount)
         val currentTe = currentTextureSnapshot.toTextureEntry()
         var nextTexSnap = currentTextureSnapshot
@@ -444,6 +473,21 @@ internal object BuildStudioMaterialSwatchLogic {
         var appliedLegacy = false
         var appliedPbr = false
         var lastError: String? = null
+
+        fun failed(): SwatchApplyOutcome = if (appliedTexture || appliedLegacy || appliedPbr) {
+            SwatchApplyOutcome.Applied(
+                nextTextureSnapshot = nextTexSnap,
+                nextLegacyMaterialSnapshot = nextLegacySnap,
+                nextPbrMaterialSnapshot = nextPbrSnap,
+                appliedPbr = appliedPbr,
+                appliedLegacyMaterial = appliedLegacy,
+                appliedTexture = appliedTexture,
+                partialFailure = true,
+                errorMessage = lastError,
+            )
+        } else {
+            SwatchApplyOutcome.Blocked(errorMessage = lastError)
+        }
 
         // 1. Legacy diffuse / UV channels (ObjectImage UDP / offline scene)
         if (channels.diffuse || channels.uvScale) {
@@ -461,7 +505,7 @@ internal object BuildStudioMaterialSwatchLogic {
                     onError = { lastError = it },
                 )
                 if (!ok) {
-                    return SwatchApplyOutcome.Blocked(errorMessage = lastError)
+                    return failed()
                 }
                 nextTexSnap = BuildTextureSnapshot.from(updatedTe)
                 appliedTexture = true
@@ -478,7 +522,7 @@ internal object BuildStudioMaterialSwatchLogic {
                 onError = { lastError = it },
             )
             if (!ok) {
-                return SwatchApplyOutcome.Blocked(errorMessage = lastError)
+                return failed()
             }
             val nextFaces = currentLegacyMaterialSnapshot.faces.toMutableMap()
             for (f in targetFaces) {
@@ -494,8 +538,7 @@ internal object BuildStudioMaterialSwatchLogic {
 
         // 3. glTF PBR base material & overrides (ModifyMaterialParams POST / offline scene)
         if (channels.pbrMaterial && swatch.hasPbr) {
-            val objectId = targetObject.fullId
-                ?: return SwatchApplyOutcome.Blocked(reason = SwatchApplyBlockReason.OBJECT_UUID_UNAVAILABLE)
+            val objectId = requireNotNull(pbrObjectId)
             val nextBaseIds = currentPbrMaterialSnapshot.baseMaterialIds.toMutableMap()
             val nextOverrides = currentPbrMaterialSnapshot.overrides.toMutableMap()
 
@@ -509,17 +552,21 @@ internal object BuildStudioMaterialSwatchLogic {
                     onError = { lastError = it },
                 )
                 if (!baseOk) {
-                    return SwatchApplyOutcome.Blocked(errorMessage = lastError)
+                    return failed()
                 }
                 for (f in targetFaces) {
                     nextBaseIds[f] = baseId
-                    if (swatch.pbrOverride == null) {
+                    if (backend.isLiveSession || swatch.pbrOverride == null) {
                         val _ = nextOverrides.remove(f)
                         if (!backend.isLiveSession) {
                             backend.scene.setLocalFaceOverride(targetObject.localId, f, null)
                         }
                     }
                 }
+                nextPbrSnap = BuildPbrMaterialSnapshot(
+                    baseMaterialIds = nextBaseIds.toMap(),
+                    overrides = nextOverrides.toMap(),
+                )
                 appliedPbr = true
             }
 
@@ -533,7 +580,7 @@ internal object BuildStudioMaterialSwatchLogic {
                     onError = { lastError = it },
                 )
                 if (!overrideOk) {
-                    return SwatchApplyOutcome.Blocked(errorMessage = lastError)
+                    return failed()
                 }
                 for (f in targetFaces) {
                     nextOverrides[f] = overrideMat

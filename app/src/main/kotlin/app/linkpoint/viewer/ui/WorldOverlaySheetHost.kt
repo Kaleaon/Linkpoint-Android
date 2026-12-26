@@ -1321,6 +1321,7 @@ internal fun WorldScreenState.WorldDockedToolContent(
                                         buildMultiSelectedIds = emptyList()
                                         buildEditLinkedMode = false
                                         buildFaceDropperActive = false
+                                        buildFaceDropperSwatchSession = null
                                         buildFaceDropperPreviousDetent = null
                                     },
                                     externalBatchPositionHistory = buildBatchPositionHistory,
@@ -1334,6 +1335,7 @@ internal fun WorldScreenState.WorldDockedToolContent(
                                     onStartFaceDropper = {
                                         if (!buildFaceDropperActive) {
                                             buildFaceDropperPreviousDetent = dockedDetent
+                                            buildFaceDropperSwatchSession = host.liveBuildStudioSwatches()
                                             buildFaceDropperActive = true
                                             applyDockedDetent(DockedViewportDetent.PEEK)
                                         }
