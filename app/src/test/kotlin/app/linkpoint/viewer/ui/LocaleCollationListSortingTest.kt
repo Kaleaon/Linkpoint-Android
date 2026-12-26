@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.model.AttachmentResourcesReport
+import app.linkpoint.core.model.AttachmentScriptEntry
 import app.linkpoint.core.model.Friend
 import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.core.model.GroupInfo
@@ -13,11 +15,20 @@ import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.model.PaymentDirection
 import app.linkpoint.core.model.PaymentNotice
 import app.linkpoint.core.model.PaymentStatus
+import app.linkpoint.core.model.ScriptResourceSummary
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.scene.AreaSearchItem
+import app.linkpoint.core.scene.AttachmentComplexity
+import app.linkpoint.core.scene.AvatarComplexityReport
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.CrowdDietPlanner
+import app.linkpoint.viewer.CrowdDietPreset
 import app.linkpoint.viewer.DiscoveredLanGrid
 import app.linkpoint.viewer.LocalGridNsd
+import app.linkpoint.viewer.data.CachedNotecardIndexEntry
+import app.linkpoint.viewer.data.OfflineInventoryFolder
+import app.linkpoint.viewer.data.OfflineInventoryItem
+import app.linkpoint.viewer.data.OfflineInventorySnapshot
 import app.linkpoint.viewer.data.OfflineOutfitEntry
 import app.linkpoint.viewer.data.OutfitLookbookStore
 import org.junit.Assert.assertEquals
@@ -881,5 +892,269 @@ class LocaleCollationListSortingTest {
         )
         val tied = InventoryActionLogic.filterProtectedFolders(tieState, locale = Locale.GERMANY)
         assertEquals(listOf(idLow, idHigh), tied.map { it.folder.id })
+    }
+
+    @Test
+    fun crowdDietPlannerBuildPlanUsesLocaleCollationAcrossSevenLocales() {
+        for (case in sevenLocaleCases) {
+            val locale = Locale.forLanguageTag(case.tag)
+            val attachments = case.unsorted.mapIndexed { idx, name ->
+                val id = uuidForIndex(idx)
+                AttachmentComplexity(
+                    localId = (idx + 1).toLong(),
+                    fullId = id,
+                    attachItemId = id,
+                    attachmentPoint = 2,
+                    displayName = name,
+                    score = 30_000,
+                    triangleEstimate = 10_000,
+                    isMesh = true,
+                )
+            }
+            val complexityReport = AvatarComplexityReport(
+                avatarId = uuidForIndex(50),
+                localId = 100L,
+                score = 120_000,
+                attachmentCount = attachments.size,
+                triangleEstimate = 30_000,
+                isJellyDoll = false,
+                attachments = attachments,
+            )
+            val scriptReport = AttachmentResourcesReport(
+                summary = ScriptResourceSummary(
+                    usedMemoryBytes = 3_000_000L,
+                    availableMemoryBytes = 10_000_000L,
+                    usedUrls = 3,
+                    availableUrls = 20,
+                ),
+                attachments = case.unsorted.mapIndexed { idx, name ->
+                    AttachmentScriptEntry(
+                        objectId = uuidForIndex(idx),
+                        name = name,
+                        attachmentPoint = "Skull",
+                        memoryBytes = 1_000_000L,
+                        urls = 1,
+                    )
+                },
+            )
+
+            val arcPlan = CrowdDietPlanner.buildPlan(
+                preset = CrowdDietPreset.UNDER_80K_ARC,
+                complexityReport = complexityReport,
+                scriptReport = scriptReport,
+                locale = locale,
+            )
+            assertEquals(
+                "CrowdDiet UNDER_80K_ARC tie-break mismatch for ${case.tag}",
+                case.expectedAscending,
+                arcPlan.allRankedCandidates.map { it.name },
+            )
+
+            val scriptPlan = CrowdDietPlanner.buildPlan(
+                preset = CrowdDietPreset.TRIM_HEAVY_SCRIPTS,
+                complexityReport = complexityReport,
+                scriptReport = scriptReport,
+                locale = locale,
+            )
+            assertEquals(
+                "CrowdDiet TRIM_HEAVY_SCRIPTS tie-break mismatch for ${case.tag}",
+                case.expectedAscending,
+                scriptPlan.allRankedCandidates.map { it.name },
+            )
+        }
+
+        // Deterministic exact-name tie-breaker when names compare equal under Collator.SECONDARY
+        val tiedComplexity = AvatarComplexityReport(
+            avatarId = uuidForIndex(50),
+            localId = 100L,
+            score = 120_000,
+            attachmentCount = 2,
+            triangleEstimate = 20_000,
+            isJellyDoll = false,
+            attachments = listOf(
+                AttachmentComplexity(
+                    localId = 1L,
+                    fullId = uuidForIndex(1),
+                    attachItemId = uuidForIndex(1),
+                    attachmentPoint = 2,
+                    displayName = "alpha",
+                    score = 30_000,
+                    triangleEstimate = 10_000,
+                    isMesh = true,
+                ),
+                AttachmentComplexity(
+                    localId = 2L,
+                    fullId = uuidForIndex(2),
+                    attachItemId = uuidForIndex(2),
+                    attachmentPoint = 2,
+                    displayName = "Alpha",
+                    score = 30_000,
+                    triangleEstimate = 10_000,
+                    isMesh = true,
+                ),
+            ),
+        )
+        val tiedPlan = CrowdDietPlanner.buildPlan(
+            preset = CrowdDietPreset.UNDER_80K_ARC,
+            complexityReport = tiedComplexity,
+            scriptReport = null,
+            locale = Locale.GERMANY,
+        )
+        assertEquals(listOf("Alpha", "alpha"), tiedPlan.allRankedCandidates.map { it.name })
+    }
+
+    @Test
+    fun formatPocketDeckNearbyEntriesUsesLocaleCollationAcrossSevenLocalesWithBlankLastAndIdTieBreak() {
+        for (case in sevenLocaleCases) {
+            val locale = Locale.forLanguageTag(case.tag)
+            val blankId = uuidForIndex(98)
+            val nullId = uuidForIndex(99)
+            val avatars = listOf(
+                NearbyAvatar(id = nullId, name = null, x = 128, y = 128, z = 25, distance = 10.0),
+                NearbyAvatar(id = blankId, name = "   ", x = 128, y = 128, z = 25, distance = 10.0),
+            ) + case.unsorted.mapIndexed { idx, name ->
+                NearbyAvatar(id = uuidForIndex(idx), name = name, x = 128, y = 128, z = 25, distance = 10.0)
+            }
+
+            val entries = formatPocketDeckNearbyEntries(
+                nearby = avatars,
+                redacted = false,
+                limit = avatars.size,
+                locale = locale,
+            )
+            assertEquals(
+                "Pocket deck nearby sort mismatch for ${case.tag}",
+                case.expectedAscending,
+                entries.take(3).map { it.displayName },
+            )
+            assertEquals(
+                "Blank/null avatars must stay last in Pocket deck for ${case.tag}",
+                listOf(blankId.toString(), nullId.toString()),
+                entries.drop(3).map { it.id },
+            )
+        }
+
+        // Deterministic tie-break by id.toString() when names compare equal under Collator.SECONDARY
+        val idLow = UUID.fromString("00000000-0000-0000-0000-000000000001")
+        val idHigh = UUID.fromString("00000000-0000-0000-0000-000000000002")
+        val tied = formatPocketDeckNearbyEntries(
+            nearby = listOf(
+                NearbyAvatar(id = idHigh, name = "alice", x = 128, y = 128, z = 25, distance = 10.0),
+                NearbyAvatar(id = idLow, name = "Alice", x = 128, y = 128, z = 25, distance = 10.0),
+            ),
+            redacted = false,
+            limit = 2,
+            locale = Locale.GERMANY,
+        )
+        assertEquals(listOf(idLow.toString(), idHigh.toString()), tied.map { it.id })
+    }
+
+    @Test
+    fun offlineCompanionHubInventoryIndexAndFilterUseLocaleCollationAcrossSevenLocales() {
+        val rootId = "root"
+        for (case in sevenLocaleCases) {
+            val locale = Locale.forLanguageTag(case.tag)
+            val folders = listOf(OfflineInventoryFolder(rootId, null, "My Inventory", 8)) +
+                case.unsorted.mapIndexed { idx, name ->
+                    OfflineInventoryFolder("folder-$idx", rootId, name, -1)
+                }
+            val items = case.unsorted.mapIndexed { idx, name ->
+                OfflineInventoryItem(
+                    id = "item-$idx",
+                    parentId = rootId,
+                    name = name,
+                    assetType = OfflineInventorySearchEntry.ASSET_TYPE_NOTECARD,
+                    description = "searchtoken",
+                    assetId = "asset-$idx",
+                )
+            }
+            val cachedNotecards = case.unsorted.mapIndexed { idx, name ->
+                CachedNotecardIndexEntry(
+                    assetId = "asset-$idx",
+                    itemId = "item-$idx",
+                    title = name,
+                    folderPath = "My Inventory",
+                    lastReadAtMs = 1_000L,
+                )
+            }
+            val snapshot = OfflineInventorySnapshot(
+                savedAtMs = 5_000L,
+                rootId = rootId,
+                folders = folders,
+                items = items,
+            )
+
+            val index = OfflineCompanionHubLogic.buildInventoryIndex(
+                snapshot = snapshot,
+                cachedNotecards = cachedNotecards,
+                hasCachedAssetBytes = { true },
+                locale = locale,
+            )
+            assertEquals(
+                "OfflineInventory child folders sort mismatch for ${case.tag}",
+                case.expectedAscending,
+                index.childFoldersByParent[rootId].orEmpty().map { it.name },
+            )
+            assertEquals(
+                "OfflineInventory folder items sort mismatch for ${case.tag}",
+                case.expectedAscending,
+                index.entriesByFolder[rootId].orEmpty().map { it.item.name },
+            )
+
+            val filteredNotecards = OfflineCompanionHubLogic.filterInventory(
+                index = index,
+                query = "SEARCHTOKEN",
+                filter = OfflineInventoryAssetFilter.NOTECARDS,
+                locale = locale,
+            )
+            assertEquals(
+                "OfflineInventory NOTECARDS filter sort mismatch for ${case.tag}",
+                case.expectedAscending,
+                filteredNotecards.map { it.item.name },
+            )
+        }
+
+        // Deterministic ID tie-breakers when names compare equal under Collator.SECONDARY
+        val tiedSnapshot = OfflineInventorySnapshot(
+            savedAtMs = 5_000L,
+            rootId = rootId,
+            folders = listOf(
+                OfflineInventoryFolder(rootId, null, "My Inventory", 8),
+                OfflineInventoryFolder("folder-b", rootId, "notes", -1),
+                OfflineInventoryFolder("folder-a", rootId, "Notes", -1),
+            ),
+            items = listOf(
+                OfflineInventoryItem(
+                    id = "item-b",
+                    parentId = rootId,
+                    name = "readme",
+                    assetType = OfflineInventorySearchEntry.ASSET_TYPE_NOTECARD,
+                    assetId = "asset-b",
+                ),
+                OfflineInventoryItem(
+                    id = "item-a",
+                    parentId = rootId,
+                    name = "Readme",
+                    assetType = OfflineInventorySearchEntry.ASSET_TYPE_NOTECARD,
+                    assetId = "asset-a",
+                ),
+            ),
+        )
+        val tiedIndex = OfflineCompanionHubLogic.buildInventoryIndex(
+            snapshot = tiedSnapshot,
+            cachedNotecards = emptyList(),
+            hasCachedAssetBytes = { true },
+            locale = Locale.GERMANY,
+        )
+        assertEquals(listOf("folder-a", "folder-b"), tiedIndex.childFoldersByParent[rootId].orEmpty().map { it.id })
+        assertEquals(listOf("item-a", "item-b"), tiedIndex.entriesByFolder[rootId].orEmpty().map { it.item.id })
+
+        val tiedNotecards = OfflineCompanionHubLogic.filterInventory(
+            index = tiedIndex,
+            query = "",
+            filter = OfflineInventoryAssetFilter.NOTECARDS,
+            locale = Locale.GERMANY,
+        )
+        assertEquals(listOf("item-a", "item-b"), tiedNotecards.map { it.item.id })
     }
 }
