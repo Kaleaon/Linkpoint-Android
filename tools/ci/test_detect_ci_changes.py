@@ -753,6 +753,12 @@ class ClassifyChangedFilesTest(unittest.TestCase):
         self.assertTrue(strict_flags["benchmarks"], strict_flags)
         self.assertTrue(strict_flags["opensim"], strict_flags)
 
+        baseline_common_flags = detector.classify_changed_files(["tools/ci/baseline_common.py"])
+        self.assertTrue(baseline_common_flags["ci_helpers"], baseline_common_flags)
+        self.assertTrue(baseline_common_flags["app_instrumentation"], baseline_common_flags)
+        self.assertFalse(baseline_common_flags["benchmarks"], baseline_common_flags)
+        self.assertFalse(baseline_common_flags["opensim"], baseline_common_flags)
+
         previously_omitted_and_future_paths = (
             "core/src/main/kotlin/app/linkpoint/core/diagnostics/LagMeterEvaluator.kt",
             "core/src/main/kotlin/app/linkpoint/core/diagnostics/MeshAssetDiagnostics.kt",
