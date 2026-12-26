@@ -464,6 +464,10 @@ class EffectiveFontScaleReflowTest {
                 }
             }
             composeRule.waitForIdle()
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                host.lastCacheOverviewRefreshJob?.isCompleted == true
+            }
+            composeRule.waitForIdle()
 
             // 1.0x default: input and Apply button stay on the same row.
             val inputDefault = composeRule.onNodeWithTag("settings_cache_limit_input")

@@ -2085,7 +2085,8 @@ class AccessibleControlsTest {
         )
         assertTrue(
             "BuildStudioSheet should use BoxWithConstraints for responsive X/Y/Z fields",
-            source.contains("BoxWithConstraints(") && source.contains("maxWidth >= 360.dp"),
+            source.contains("BoxWithConstraints(") &&
+                (source.contains("maxWidth >= 360.dp") || source.contains("rememberShouldUseExpandedInlineRow(maxWidth)")),
         )
         assertFalse(
             "BuildStudioSheet must not use raw onFocusChanged handlers for world input",

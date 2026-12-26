@@ -1534,13 +1534,27 @@ internal fun rememberOsNotificationsEnabled(
 }
 
 /**
- * Ignore only lifecycle catch-up during observer registration. The panel's initial
- * produceState check already covers the current permission/OS state.
+ * Ignore lifecycle catch-up (synchronous or deferred) while already resumed; require an
+ * [Lifecycle.Event.ON_PAUSE] transition before firing on a subsequent [Lifecycle.Event.ON_RESUME].
+ * The panel's initial `produceState` check already covers the current permission/OS state.
  */
 internal fun Lifecycle.observeFutureResumes(onResume: () -> Unit): LifecycleEventObserver {
+    var readyForNextResume = !currentState.isAtLeast(Lifecycle.State.RESUMED)
     var observingLiveEvents = false
     val observer = LifecycleEventObserver { _, event ->
-        if (observingLiveEvents && event == Lifecycle.Event.ON_RESUME) onResume()
+        if (!observingLiveEvents) return@LifecycleEventObserver
+        when (event) {
+            Lifecycle.Event.ON_PAUSE -> readyForNextResume = true
+
+            Lifecycle.Event.ON_RESUME -> {
+                if (readyForNextResume) {
+                    readyForNextResume = false
+                    onResume()
+                }
+            }
+
+            else -> Unit
+        }
     }
     addObserver(observer)
     observingLiveEvents = true
