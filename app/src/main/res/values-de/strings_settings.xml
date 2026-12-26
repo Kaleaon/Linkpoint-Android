@@ -37,7 +37,10 @@
     <string name="avatar_render_settings_filter_all">Alle (%1$d)</string>
     <string name="avatar_render_settings_filter_always_render">Immer rendern (%1$d)</string>
     <string name="avatar_render_settings_filter_jellydoll">JellyDoll (%1$d)</string>
-    <string name="avatar_render_settings_footer_count">%1$d von %2$d Ausnahmen verwendet</string>
+    <plurals name="avatar_render_settings_footer_count">
+        <item quantity="one">%1$d von %2$d Ausnahme verwendet</item>
+        <item quantity="other">%1$d von %2$d Ausnahmen verwendet</item>
+    </plurals>
     <string name="avatar_render_settings_friend_label">Freund</string>
     <string name="avatar_render_settings_meta_friend_and_updated">Freund · %1$s</string>
     <string name="avatar_render_settings_open_button">Avatar-Render-Einstellungen</string>
@@ -2097,9 +2100,13 @@
     <string name="settings_outfits_appearance_xml_import_apply_button">Auf Entwurf anwenden (%1$d)</string>
     <string name="settings_outfits_appearance_xml_import_cancel">Abbrechen</string>
     <string name="settings_outfits_appearance_xml_import_category_header">%1$s (%2$d geändert)</string>
+    <plurals name="settings_outfits_appearance_xml_import_changed_count">
+        <item quantity="one">%1$d geändert</item>
+        <item quantity="other">%1$d geändert</item>
+    </plurals>
     <string name="settings_outfits_appearance_xml_import_close_cd">Importvorschau schließen</string>
     <string name="settings_outfits_appearance_xml_import_collapse_cat_cd">%1$s einklappen</string>
-    <string name="settings_outfits_appearance_xml_import_counts">%1$d geändert · %2$d unveränderte Regler</string>
+    <string name="settings_outfits_appearance_xml_import_counts">%1$s · %2$s</string>
     <string name="settings_outfits_appearance_xml_import_dismiss_error_cd">XML-Fehler verwerfen</string>
     <string name="settings_outfits_appearance_xml_import_empty_input">Die ausgewählte XML-Datei ist leer.</string>
     <string name="settings_outfits_appearance_xml_import_empty_params">Die ausgewählte XML-Datei enthält keine erkannten Formparameter.</string>
@@ -2113,6 +2120,10 @@
     <string name="settings_outfits_appearance_xml_import_sex_change_to_female">Dieses XML ändert das Avatar-Geschlecht von Männlich zu Weiblich und aktualisiert geschlechtsspezifische Regler.</string>
     <string name="settings_outfits_appearance_xml_import_sex_change_to_male">Dieses XML ändert das Avatar-Geschlecht von Weiblich zu Männlich und aktualisiert geschlechtsspezifische Regler.</string>
     <string name="settings_outfits_appearance_xml_import_too_large">Die ausgewählte XML-Datei überschreitet das Sicherheitslimit von 512 KB.</string>
+    <plurals name="settings_outfits_appearance_xml_import_unchanged_count">
+        <item quantity="one">%1$d unveränderter Regler</item>
+        <item quantity="other">%1$d unveränderte Regler</item>
+    </plurals>
     <string name="settings_outfits_appearance_xml_import_unsupported_version">Nicht unterstützte linden_genepool-XML-Version. Erwartet wird Version 1.0.</string>
     <string name="settings_outfits_default_shape_name">Meine Gestalt</string>
     <string name="settings_outfits_discard_slot_undo">Ungespeicherte Änderungen für %1$s verworfen</string>

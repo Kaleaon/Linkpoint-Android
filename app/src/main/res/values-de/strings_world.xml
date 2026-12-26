@@ -2455,6 +2455,10 @@
     <string name="world_build_studio_status_updated_sale_settings">Verkaufseinstellungen aktualisiert</string>
     <string name="world_build_studio_status_updated_texture">Textur &amp; Aussehen aktualisiert</string>
     <string name="world_build_studio_surface_reflectance">Oberflächenreflexion</string>
+    <plurals name="world_build_studio_swatch_count_format">
+        <item quantity="one">%1$d / %2$d Farbfeld</item>
+        <item quantity="other">%1$d / %2$d Farbfelder</item>
+    </plurals>
     <string name="world_build_studio_sync_with_diffuse_uv">Mit Diffus-UV synchronisieren</string>
     <string name="world_build_studio_tab_align">Ausrichten</string>
     <string name="world_build_studio_tab_contents">Inhalt</string>
@@ -3864,14 +3868,20 @@
     <string name="world_parcel_budget_refresh">Aktualisieren</string>
     <string name="world_parcel_budget_return_confirm_message">„%1$s“ in den Fundsachen-Ordner des Eigentümers zurückgeben?</string>
     <string name="world_parcel_budget_return_confirm_title">Objekt zurückgeben?</string>
-    <string name="world_parcel_budget_row_li_prims">Land-Impact %1$s · %2$d Prims</string>
+    <plurals name="world_parcel_budget_row_li_prims">
+        <item quantity="one">Land-Impact %1$s · %2$d Prim</item>
+        <item quantity="other">Land-Impact %1$s · %2$d Prims</item>
+    </plurals>
     <string name="world_parcel_budget_row_scripts">Skripte %1$s · URLs %2$s</string>
     <string name="world_parcel_budget_row_vram">VRAM %1$s (residenter GPU-Schätzwert)</string>
     <string name="world_parcel_budget_scan_progress">Objektkosten werden gescannt… %1$d/%2$d</string>
     <string name="world_parcel_budget_scan_progress_cd">Fortschritt des Parzellen-Objektkostenscans</string>
     <string name="world_parcel_budget_subtitle_vram_note">VRAM umfasst nur deduplizierte residente GPU-Texturen (residenter GPU-Schätzwert).</string>
     <string name="world_parcel_budget_summary_li">Land-Impact %1$s / %2$s</string>
-    <string name="world_parcel_budget_summary_objects">%1$d Objektverbünde</string>
+    <plurals name="world_parcel_budget_summary_objects">
+        <item quantity="one">%1$d Objektverbund</item>
+        <item quantity="other">%1$d Objektverbünde</item>
+    </plurals>
     <string name="world_parcel_budget_summary_scripts">Skripte %1$s · %2$s URLs</string>
     <string name="world_parcel_budget_summary_vram">Residenter GPU-Schätzwert %1$s</string>
     <string name="world_parcel_budget_title">Parzellenbudget-Inspektor</string>

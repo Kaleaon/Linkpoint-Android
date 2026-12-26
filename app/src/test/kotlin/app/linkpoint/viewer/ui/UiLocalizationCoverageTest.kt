@@ -2183,6 +2183,8 @@ class UiLocalizationCoverageTest {
                     manyForm == otherForm
                 ) {
                     violations += "$localeDirName/$fileName:plurals:$name [collapsed_arabic_non_singular] (\"$twoForm\")"
+                } else if (distinctForms.size <= 2) {
+                    violations += "$localeDirName/$fileName:plurals:$name [collapsed_arabic_plural_forms] (\"${distinctForms.joinToString(" | ")}\")"
                 }
             }
             if (localeDirName == "values-ru" &&
@@ -3164,6 +3166,14 @@ class UiLocalizationCoverageTest {
                     "many" to "%1\$d قيدًا نشطًا",
                     "other" to "%1\$d قيد نشط",
                 ),
+                "bad_collapsed_two_forms" to mapOf(
+                    "zero" to "%1\$d غير مقروءة",
+                    "one" to "%1\$d غير مقروءة",
+                    "two" to "%1\$d غير مقروءتين",
+                    "few" to "%1\$d غير مقروءة",
+                    "many" to "%1\$d غير مقروءة",
+                    "other" to "%1\$d غير مقروءة",
+                ),
                 "chat_ai_digest_slurls_badge" to mapOf(
                     "zero" to "%1\$d SLURL",
                     "one" to "%1\$d SLURL",
@@ -3178,16 +3188,18 @@ class UiLocalizationCoverageTest {
                 "bad_collapsed" to "%1\$d active restrictions",
                 "bad_collapsed_dual" to "Catch-up (%1\$d messages)",
                 "bad_collapsed_non_singular" to "Started %1\$d scripts in %2\$s",
+                "bad_collapsed_two_forms" to "%1\$d unread",
                 "chat_conference_invite_sent" to "Invited %1\$d participants",
                 "good_distinct" to "%1\$d active restrictions",
                 "chat_ai_digest_slurls_badge" to "%1\$d SLURLs",
             ),
             allowlist = mapOf("global" to setOf("plurals:chat_ai_digest_slurls_badge")),
         )
-        assertEquals(3, arPluralViolations.size)
+        assertEquals(4, arPluralViolations.size)
         assertTrue(arPluralViolations.any { "[collapsed_arabic_plural]" in it && "bad_collapsed" in it })
         assertTrue(arPluralViolations.any { "[collapsed_arabic_dual]" in it && "bad_collapsed_dual" in it })
         assertTrue(arPluralViolations.any { "[collapsed_arabic_non_singular]" in it && "bad_collapsed_non_singular" in it })
+        assertTrue(arPluralViolations.any { "[collapsed_arabic_plural_forms]" in it && "bad_collapsed_two_forms" in it })
 
         // 3b. Russian plural inflection guards vs valid inflected, invariant, and allowlisted plurals
         val ruPluralViolations = findSemanticQualityViolations(
@@ -5809,15 +5821,14 @@ class UiLocalizationCoverageTest {
         // while keeping standalone unit symbols like "Ease-In (s)" exempt.
         val pluralSuffixRegex = Regex("""\b[A-Za-z]+\(s\)""")
         val countableNounRegex = Regex(
-            """%\d+\$[ds]\s+(?:[A-Za-z]+\s+){0,2}(?:assets?|bytes?|faces?|groups?|layers?|notices?|prims?|seconds?|sliders?|slots?|wearables?)\b""",
+            """%\d+\$[ds]\s+(?:[A-Za-z]+\s+){0,2}(?:assets?|bytes?|faces?|groups?|layers?|linksets?|notices?|overrides?|prims?|seconds?|sliders?|slots?|steps?|swatch(?:es)?|wearables?)\b""",
             RegexOption.IGNORE_CASE,
         )
         val unsuppressedIntegerCountPluralRegex = Regex(
-            """%\d+[$]d\s+(?:[A-Za-z]+\s+){0,2}(?:assets|bytes|faces|groups|layers|notices|prims|seconds|sliders|slots|wearables)\b""",
+            """%\d+[$]d\s+(?:[A-Za-z]+\s+){0,2}(?:assets|bytes|faces|groups|layers|linksets|notices|overrides|prims|seconds|sliders|slots|steps|swatches|wearables)\b""",
             RegexOption.IGNORE_CASE,
         )
         val knownMultiCountExemptions = setOf(
-            "settings_outfits_appearance_xml_import_counts",
             "world_build_rez_studio_plan_failed_missing_asset_payload",
             "world_lsl_preproc_diag_output_size_limit_exceeded",
             "world_oxp_backup_cancelled_summary",

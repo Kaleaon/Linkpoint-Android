@@ -560,8 +560,9 @@ internal fun ScriptDialogMacroReplayBanner(
             replayState.totalSteps,
         )
 
-        is ScriptDialogMacroReplayState.Completed -> stringResource(
-            R.string.script_dialog_macro_completed,
+        is ScriptDialogMacroReplayState.Completed -> pluralStringResource(
+            R.plurals.script_dialog_macro_completed,
+            replayState.stepsExecuted,
             replayState.macroName,
             replayState.stepsExecuted,
         )

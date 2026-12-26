@@ -36,12 +36,12 @@
     <string name="alt_monitor_topbar_badge">البدائل · %1$d</string>
     <string name="alt_monitor_topbar_badge_cd">فتح مراقب الحسابات البديلة</string>
     <plurals name="alt_monitor_unread_count">
-        <item quantity="zero">%1$d غير مقروءة</item>
-        <item quantity="one">%1$d غير مقروءة</item>
-        <item quantity="two">%1$d غير مقروءتين</item>
-        <item quantity="few">%1$d غير مقروءة</item>
-        <item quantity="many">%1$d غير مقروءة</item>
-        <item quantity="other">%1$d غير مقروءة</item>
+        <item quantity="zero">%1$d رسالة غير مقروءة</item>
+        <item quantity="one">رسالة واحدة غير مقروءة (%1$d)</item>
+        <item quantity="two">رسالتان غير مقروءتين (%1$d)</item>
+        <item quantity="few">%1$d رسائل غير مقروءة</item>
+        <item quantity="many">%1$d رسالة غير مقروءة</item>
+        <item quantity="other">%1$d رسالة غير مقروءة</item>
     </plurals>
     <string name="alt_monitor_you_label">أنت</string>
     <string name="camera_permission_recovery_ar_inspector_body">إذن الكاميرا متوقف. افتح إعدادات Android للسماح بالوصول إلى الكاميرا حتى تتمكن من وضع العناصر وفحصها بالواقع المعزز.</string>

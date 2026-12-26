@@ -45,7 +45,14 @@
     <string name="avatar_render_settings_filter_all">الكل (%1$d)</string>
     <string name="avatar_render_settings_filter_always_render">العرض الدائم (%1$d)</string>
     <string name="avatar_render_settings_filter_jellydoll">جيلي دول (%1$d)</string>
-    <string name="avatar_render_settings_footer_count">تم استخدام %1$d من %2$d استثناء</string>
+    <plurals name="avatar_render_settings_footer_count">
+        <item quantity="zero">تم استخدام %1$d من %2$d استثناء</item>
+        <item quantity="one">تم استخدام استثناء واحد (%1$d من %2$d)</item>
+        <item quantity="two">تم استخدام استثناءين (%1$d من %2$d)</item>
+        <item quantity="few">تم استخدام %1$d من %2$d استثناءات</item>
+        <item quantity="many">تم استخدام %1$d من %2$d استثناءً</item>
+        <item quantity="other">تم استخدام %1$d من %2$d استثناء</item>
+    </plurals>
     <string name="avatar_render_settings_friend_label">صديق</string>
     <string name="avatar_render_settings_meta_friend_and_updated">صديق · %1$s</string>
     <string name="avatar_render_settings_open_button">إعدادات عرض الأفاتار</string>
@@ -2313,9 +2320,17 @@
     <string name="settings_outfits_appearance_xml_import_apply_button">تطبيق على المسودة (%1$d)</string>
     <string name="settings_outfits_appearance_xml_import_cancel">إلغاء</string>
     <string name="settings_outfits_appearance_xml_import_category_header">%1$s (%2$d تم تغييره)</string>
+    <plurals name="settings_outfits_appearance_xml_import_changed_count">
+        <item quantity="zero">%1$d متغيّر</item>
+        <item quantity="one">منزلق واحد متغيّر (%1$d)</item>
+        <item quantity="two">منزلقان متغيّران (%1$d)</item>
+        <item quantity="few">%1$d منزلقات متغيّرة</item>
+        <item quantity="many">%1$d منزلقًا متغيّرًا</item>
+        <item quantity="other">%1$d متغيّر</item>
+    </plurals>
     <string name="settings_outfits_appearance_xml_import_close_cd">إغلاق معاينة الاستيراد</string>
     <string name="settings_outfits_appearance_xml_import_collapse_cat_cd">طيّ %1$s</string>
-    <string name="settings_outfits_appearance_xml_import_counts">%1$d متغيّر · %2$d دون تغيير</string>
+    <string name="settings_outfits_appearance_xml_import_counts">%1$s · %2$s</string>
     <string name="settings_outfits_appearance_xml_import_dismiss_error_cd">تجاهل خطأ XML</string>
     <string name="settings_outfits_appearance_xml_import_empty_input">ملف XML المحدد فارغ.</string>
     <string name="settings_outfits_appearance_xml_import_empty_params">لا يحتوي ملف XML المحدد على معاملات شكل معروفة.</string>
@@ -2329,6 +2344,14 @@
     <string name="settings_outfits_appearance_xml_import_sex_change_to_female">يغيّر ملف XML هذا جنس الأفاتار من ذكر إلى أنثى ويحدّث المنزلقات الخاصة بالجنس.</string>
     <string name="settings_outfits_appearance_xml_import_sex_change_to_male">يغيّر ملف XML هذا جنس الأفاتار من أنثى إلى ذكر ويحدّث المنزلقات الخاصة بالجنس.</string>
     <string name="settings_outfits_appearance_xml_import_too_large">يتجاوز ملف XML المحدد حد الأمان البالغ 512 KB.</string>
+    <plurals name="settings_outfits_appearance_xml_import_unchanged_count">
+        <item quantity="zero">%1$d منزلق دون تغيير</item>
+        <item quantity="one">منزلق واحد دون تغيير (%1$d)</item>
+        <item quantity="two">منزلقان دون تغيير (%1$d)</item>
+        <item quantity="few">%1$d منزلقات دون تغيير</item>
+        <item quantity="many">%1$d منزلقًا دون تغيير</item>
+        <item quantity="other">%1$d منزلق دون تغيير</item>
+    </plurals>
     <string name="settings_outfits_appearance_xml_import_unsupported_version">إصدار linden_genepool XML غير مدعوم. الإصدار المتوقع هو 1.0.</string>
     <string name="settings_outfits_default_shape_name">شكلي</string>
     <string name="settings_outfits_discard_slot_undo">تم تجاهل تغييرات %1$s غير المحفوظة</string>

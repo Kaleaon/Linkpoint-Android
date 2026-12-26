@@ -27,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -398,7 +399,11 @@ internal fun ParcelBudgetInspectorContent(
                         modifier = Modifier.weight(1f),
                     )
                     Text(
-                        text = stringResource(R.string.world_parcel_budget_summary_objects, sortedRows.size),
+                        text = pluralStringResource(
+                            R.plurals.world_parcel_budget_summary_objects,
+                            sortedRows.size,
+                            sortedRows.size,
+                        ),
                         style = MaterialTheme.typography.labelMedium,
                         color = cs.onSurfaceVariant,
                     )
@@ -639,7 +644,12 @@ private fun ParcelBudgetObjectRowCard(
             val vramText = ParcelBudgetAggregator.formatBytesCompact(row.estimatedTextureVramBytes)
 
             Text(
-                text = stringResource(R.string.world_parcel_budget_row_li_prims, liText, row.primCount),
+                text = pluralStringResource(
+                    R.plurals.world_parcel_budget_row_li_prims,
+                    row.primCount,
+                    liText,
+                    row.primCount,
+                ),
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.onSurface,
             )
