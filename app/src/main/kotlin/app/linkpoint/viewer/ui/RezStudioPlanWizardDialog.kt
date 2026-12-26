@@ -235,15 +235,18 @@ internal fun RezStudioPlanWizardDialog(
         }
     }
 
+    val supportsLegacyMaterials = rezSession.supportsLegacyMaterials
     val preflight = remember(
         selectedProject,
         reconcilePreview,
         connectionState,
         parcel,
+        region,
         activeGroupId,
         groups,
         rlvaAllowsRez,
         targetParcelBudget,
+        supportsLegacyMaterials,
     ) {
         selectedProject?.let { project ->
             evaluateStudioProjectPreflight(
@@ -256,6 +259,7 @@ internal fun RezStudioPlanWizardDialog(
                 project = project,
                 requiredNewPrims = reconcilePreview?.primsToRezCount ?: project.prims.size,
                 targetParcelBudget = targetParcelBudget,
+                supportsLegacyMaterials = supportsLegacyMaterials,
             )
         }
     }
@@ -697,8 +701,10 @@ internal fun RezStudioPlanWizardDialog(
                     )
                 }
 
-                val referencedLocalIds = remember(selectedProject) {
-                    selectedProject?.referencedUploadableTextureIds().orEmpty()
+                val referencedLocalIds = remember(selectedProject, supportsLegacyMaterials) {
+                    selectedProject?.referencedUploadableTextureIds(
+                        includeLegacyMaterials = supportsLegacyMaterials,
+                    ).orEmpty()
                 }
                 val referencedMaterialIds = remember(selectedProject) {
                     selectedProject?.referencedUploadableMaterialIds().orEmpty()

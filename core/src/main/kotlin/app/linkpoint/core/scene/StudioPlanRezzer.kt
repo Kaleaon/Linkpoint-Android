@@ -225,8 +225,13 @@ data class StudioPlan(
     }
 }
 
-/** Distinct uploadable texture UUIDs referenced by [PrimforgeProject] prims, spotlights, and PBR materials. */
-fun PrimforgeProject.referencedUploadableTextureIds(): List<UUID> {
+/**
+ * Distinct uploadable texture UUIDs referenced by [PrimforgeProject] prims, spotlights, PBR
+ * materials, and (when [includeLegacyMaterials] is true) legacy Blinn-Phong face materials.
+ */
+fun PrimforgeProject.referencedUploadableTextureIds(
+    includeLegacyMaterials: Boolean = true,
+): List<UUID> {
     val seen = LinkedHashSet<UUID>()
     fun consider(uuid: UUID?) {
         if (uuid == null || uuid == Llsd.NIL_UUID) return
@@ -244,6 +249,12 @@ fun PrimforgeProject.referencedUploadableTextureIds(): List<UUID> {
             }
         }
         consider(prim.lightImage?.texture)
+        if (includeLegacyMaterials) {
+            for (legacyMaterial in prim.faceLegacyMaterials.values) {
+                consider(legacyMaterial.normMap)
+                consider(legacyMaterial.specMap)
+            }
+        }
     }
     for (material in pbrMaterials.values) {
         for (texId in material.textures.values) {
@@ -613,6 +624,7 @@ enum class StudioPlanCompatibilityWarningKind {
     PARTICLES,
     TEXTURE_ANIMATION,
     SCULPT_ASSET,
+    LEGACY_MATERIALS_UNSUPPORTED,
 }
 
 /** Deterministic preflight compatibility warning for one non-wire-editable `.pfs` property class. */
@@ -634,11 +646,15 @@ data class StudioPlanCompatibilitySummary(
  * that Second Life or OpenSimulator wire messages cannot apply directly without LSL scripts
  * (hover text, particle systems, texture animations) or dedicated mesh/sculpt uploads.
  */
-fun evaluateProjectCompatibility(project: PrimforgeProject): StudioPlanCompatibilitySummary {
+fun evaluateProjectCompatibility(
+    project: PrimforgeProject,
+    supportsLegacyMaterials: Boolean = true,
+): StudioPlanCompatibilitySummary {
     val hoverTextPrims = ArrayList<String>()
     val particlePrims = ArrayList<String>()
     val textureAnimPrims = ArrayList<String>()
     val sculptPrims = ArrayList<String>()
+    val legacyMaterialPrims = ArrayList<String>()
 
     for (prim in project.prims) {
         val label = prim.name.ifBlank { "Prim #${prim.localId}" }
@@ -653,6 +669,9 @@ fun evaluateProjectCompatibility(project: PrimforgeProject): StudioPlanCompatibi
         }
         if (prim.sculpt != null) {
             val _ = sculptPrims.add(label)
+        }
+        if (!supportsLegacyMaterials && prim.faceLegacyMaterials.isNotEmpty()) {
+            val _ = legacyMaterialPrims.add(label)
         }
     }
 
@@ -683,6 +702,13 @@ fun evaluateProjectCompatibility(project: PrimforgeProject): StudioPlanCompatibi
             kind = StudioPlanCompatibilityWarningKind.SCULPT_ASSET,
             affectedPrimCount = sculptPrims.size,
             affectedPrimNames = sculptPrims,
+        )
+    }
+    if (legacyMaterialPrims.isNotEmpty()) {
+        warnings += StudioPlanCompatibilityWarning(
+            kind = StudioPlanCompatibilityWarningKind.LEGACY_MATERIALS_UNSUPPORTED,
+            affectedPrimCount = legacyMaterialPrims.size,
+            affectedPrimNames = legacyMaterialPrims,
         )
     }
     return StudioPlanCompatibilitySummary(warnings = warnings)
@@ -760,9 +786,13 @@ fun evaluateStudioProjectPreflight(
     isGodlike: Boolean = false,
     targetParcelBudget: Int? = null,
     anchorAvailable: Boolean = true,
+    supportsLegacyMaterials: Boolean = true,
 ): StudioPlanPreflightResult {
     val blockers = ArrayList<StudioPlanPreflightBlocker>()
-    val compatibility = evaluateProjectCompatibility(project)
+    val compatibility = evaluateProjectCompatibility(
+        project = project,
+        supportsLegacyMaterials = supportsLegacyMaterials,
+    )
     val requiredPrims = requiredNewPrims.coerceAtLeast(0)
     val advisoryLandImpact = OfflineLandImpactEstimator.estimatePrimforgeProject(project)
     val offlineBudgetEvaluation = OfflineLandImpactEstimator.evaluateBudget(
@@ -1109,6 +1139,8 @@ interface StudioPlanRezSession : PrimRezSession {
     val groups: StateFlow<List<GroupInfo>>
     val rlvaAllowsRez: Boolean
     val localTextures: LocalTextureRegistry
+    val supportsLegacyMaterials: Boolean
+        get() = false
 
     suspend fun requestTextureUploadQuote(
         name: String,
@@ -1151,6 +1183,11 @@ interface StudioPlanRezSession : PrimRezSession {
     fun updateObjectLightImage(localId: Long, params: LightImageParams?)
     fun updateObjectFlexible(localId: Long, params: FlexibleParams?)
     fun updateObjectTextureEntry(localId: Long, textureEntry: TextureEntry)
+    suspend fun commitLegacyFaceMaterials(
+        localId: Long,
+        faceIndices: Collection<Int>,
+        material: LegacyMaterial?,
+    ): Boolean = false
     fun updateObjectPhysics(localId: Long, physics: ObjectPhysicsData)
     fun updateObjectReflectionProbe(localId: Long, params: ReflectionProbeParams?)
     fun updateObjectAnimesh(localId: Long, enabled: Boolean)
@@ -1179,6 +1216,8 @@ class ViewerSessionStudioPlanAdapter(
     override val localTextures: LocalTextureRegistry get() = session.localTextures
     override val scene: SceneStore get() = session.scene
     override val objectProperties: StateFlow<Map<UUID, ObjectPropertiesInfo>> get() = session.objectProperties
+    override val supportsLegacyMaterials: Boolean
+        get() = !session.capabilities.value["RenderMaterials"].isNullOrBlank()
 
     override suspend fun requestTextureUploadQuote(
         name: String,
@@ -1250,6 +1289,16 @@ class ViewerSessionStudioPlanAdapter(
     override fun updateObjectFlexible(localId: Long, params: FlexibleParams?) = session.updateObjectFlexible(localId, params)
 
     override fun updateObjectTextureEntry(localId: Long, textureEntry: TextureEntry) = session.updateObjectTextureEntry(localId, textureEntry)
+
+    override suspend fun commitLegacyFaceMaterials(
+        localId: Long,
+        faceIndices: Collection<Int>,
+        material: LegacyMaterial?,
+    ): Boolean = session.commitLegacyFaceMaterials(
+        localId = localId,
+        faceIndices = faceIndices,
+        material = material,
+    )
 
     override fun updateObjectPhysics(localId: Long, physics: ObjectPhysicsData) = session.updateObjectPhysics(localId, physics)
 
@@ -1348,6 +1397,7 @@ class StudioPlanRezCoordinator(
             project = project,
             requiredNewPrims = requiredNewPrims,
             anchorAvailable = resolveAnchor(anchorOverride, manifest) != null,
+            supportsLegacyMaterials = session.supportsLegacyMaterials,
         )
     }
 
@@ -1473,8 +1523,9 @@ class StudioPlanRezCoordinator(
         val alreadyPromotedTextures = manifest?.promotedTextureUuids().orEmpty()
         val alreadyPromotedMaterials = manifest?.promotedMaterialUuids().orEmpty()
 
-        val referencedTextures = project.referencedUploadableTextureIds()
-            .filterNot { it in alreadyPromotedTextures }
+        val referencedTextures = project.referencedUploadableTextureIds(
+            includeLegacyMaterials = session.supportsLegacyMaterials,
+        ).filterNot { it in alreadyPromotedTextures }
         val referencedMaterials = project.referencedUploadableMaterialIds()
             .filterNot { it in alreadyPromotedMaterials }
 
@@ -1602,6 +1653,7 @@ class StudioPlanRezCoordinator(
                 project = project,
                 requiredNewPrims = project.prims.size,
                 anchorAvailable = false,
+                supportsLegacyMaterials = session.supportsLegacyMaterials,
             ),
         )
 
@@ -1614,6 +1666,7 @@ class StudioPlanRezCoordinator(
             rlvaAllowsRez = session.rlvaAllowsRez,
             project = project,
             requiredNewPrims = initialPlan.primsToRezCount,
+            supportsLegacyMaterials = session.supportsLegacyMaterials,
         )
         if (!preflight.canRez) {
             return StudioPlanRezOutcome.Blocked(preflight)
@@ -1629,7 +1682,9 @@ class StudioPlanRezCoordinator(
         }
 
         val texturePayloadsById = if (uploadBundledAssets) {
-            project.referencedUploadableTextureIds()
+            project.referencedUploadableTextureIds(
+                includeLegacyMaterials = session.supportsLegacyMaterials,
+            )
                 .filterNot { it in initialPromotedTextures }
                 .associateWith { id -> resolveTexturePayload(id, project) }
         } else {
@@ -2497,10 +2552,44 @@ class StudioPlanRezCoordinator(
         if (prim.flexible != null || isInPlaceUpdate) {
             session.updateObjectFlexible(localId, prim.flexible)
         }
+        val liveObjBeforeTextureUpdate = if (isInPlaceUpdate) session.scene.get(localId) else null
         prim.textures?.let { rawTe ->
             val resolvedTe = applyPromotedTextures(rawTe, promotedTextureMap)
             val sanitizedTe = session.localTextures.sanitizeForSimulator(localId, resolvedTe)
             session.updateObjectTextureEntry(localId, sanitizedTe)
+        }
+        var allApplied = true
+        if (session.supportsLegacyMaterials) {
+            val facesByLegacyMaterial = LinkedHashMap<LegacyMaterial, MutableList<Int>>()
+            val desiredLegacyFaces = HashSet<Int>(prim.faceLegacyMaterials.size)
+            for ((faceIdx, rawMaterial) in prim.faceLegacyMaterials.entries.sortedBy { it.key }) {
+                if (faceIdx < 0) continue
+                val _ = desiredLegacyFaces.add(faceIdx)
+                val remapped = remapLegacyMaterialForWire(rawMaterial, promotedTextureMap)
+                facesByLegacyMaterial.getOrPut(remapped) { ArrayList() } += faceIdx
+            }
+            for ((remappedMaterial, faces) in facesByLegacyMaterial) {
+                currentCoroutineContext().ensureActive()
+                if (!session.commitLegacyFaceMaterials(localId, faces, remappedMaterial)) {
+                    allApplied = false
+                }
+            }
+            if (isInPlaceUpdate && liveObjBeforeTextureUpdate != null) {
+                val liveTe = liveObjBeforeTextureUpdate.textures
+                if (liveTe != null) {
+                    val facesToClear = collectLegacyMaterialFacesToClear(
+                        liveObj = liveObjBeforeTextureUpdate,
+                        liveTe = liveTe,
+                        desiredLegacyFaces = desiredLegacyFaces,
+                    )
+                    if (facesToClear.isNotEmpty()) {
+                        currentCoroutineContext().ensureActive()
+                        if (!session.commitLegacyFaceMaterials(localId, facesToClear, null)) {
+                            allApplied = false
+                        }
+                    }
+                }
+            }
         }
         prim.physicsData?.let { physics ->
             session.updateObjectPhysics(localId, physics)
@@ -2545,10 +2634,12 @@ class StudioPlanRezCoordinator(
                 }
             }
             if (queuedAny) {
-                return session.flushMaterialUpdates()
+                if (!session.flushMaterialUpdates()) {
+                    allApplied = false
+                }
             }
         }
-        return true
+        return allApplied
     }
 
     private fun resolveWireTransform(
@@ -2863,6 +2954,55 @@ class StudioPlanRezCoordinator(
     ): UUID {
         promotedMap[uuid]?.let { return it }
         return if (LocalTextureRegistry.isLocalTextureId(uuid)) Llsd.NIL_UUID else uuid
+    }
+
+    private fun remapLegacyMaterialForWire(
+        material: LegacyMaterial,
+        promotedMap: Map<UUID, UUID>,
+    ): LegacyMaterial {
+        val resolvedNorm = material.normMap
+            ?.let { resolveTextureUuidForWire(it, promotedMap) }
+            ?.takeUnless { it == Llsd.NIL_UUID }
+        val resolvedSpec = material.specMap
+            ?.let { resolveTextureUuidForWire(it, promotedMap) }
+            ?.takeUnless { it == Llsd.NIL_UUID }
+        return if (resolvedNorm == material.normMap && resolvedSpec == material.specMap) {
+            material
+        } else {
+            material.copy(
+                normMap = resolvedNorm,
+                specMap = resolvedSpec,
+            )
+        }
+    }
+
+    private fun collectLegacyMaterialFacesToClear(
+        liveObj: SimObject,
+        liveTe: TextureEntry,
+        desiredLegacyFaces: Set<Int>,
+    ): List<Int> {
+        val candidateFaces = if (liveTe.default.materialId != FaceAppearance.NULL_ID) {
+            val faceCount = liveObj.resolvedFaceCount()
+            val set = LinkedHashSet<Int>(faceCount + liveTe.explicitFaces.size)
+            for (faceIdx in 0 until faceCount) {
+                val _ = set.add(faceIdx)
+            }
+            for (faceIdx in liveTe.explicitFaces) {
+                if (faceIdx >= 0) {
+                    val _ = set.add(faceIdx)
+                }
+            }
+            set.sorted()
+        } else {
+            liveTe.explicitFaces.filter { it >= 0 }.sorted()
+        }
+        val toClear = ArrayList<Int>()
+        for (faceIdx in candidateFaces) {
+            if (faceIdx !in desiredLegacyFaces && liveTe.face(faceIdx).materialId != FaceAppearance.NULL_ID) {
+                toClear += faceIdx
+            }
+        }
+        return toClear
     }
 
     companion object {

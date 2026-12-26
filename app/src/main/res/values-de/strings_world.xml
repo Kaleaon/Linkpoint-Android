@@ -1592,6 +1592,10 @@
         <item quantity="one">%1$d Prim hat Schwebetext, der nicht über das Protokoll synchronisiert werden kann und ausgelassen wird.</item>
         <item quantity="other">%1$d Prims haben Schwebetext, der nicht über das Protokoll synchronisiert werden kann und ausgelassen wird.</item>
     </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_legacy_materials">
+        <item quantity="one">%1$d Prim verwendet ältere Normal-/Glanzmaterialien, die diese Region nicht unterstützt und die übersprungen werden.</item>
+        <item quantity="other">%1$d Prims verwenden ältere Normal-/Glanzmaterialien, die diese Region nicht unterstützt und die übersprungen werden.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_compat_particles">
         <item quantity="one">%1$d Prim hat ein Partikelsystem, das nicht über das Protokoll synchronisiert werden kann und ausgelassen wird.</item>
         <item quantity="other">%1$d Prims haben Partikelsysteme, die nicht über das Protokoll synchronisiert werden können und ausgelassen werden.</item>

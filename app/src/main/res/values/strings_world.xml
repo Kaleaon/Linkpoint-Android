@@ -1599,6 +1599,10 @@
         <item quantity="one">%1$d prim has hover text, which cannot be synced via wire editing and will be omitted.</item>
         <item quantity="other">%1$d prims have hover text, which cannot be synced via wire editing and will be omitted.</item>
     </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_legacy_materials">
+        <item quantity="one">%1$d prim uses legacy normal/specular materials, which this region does not support and will be skipped.</item>
+        <item quantity="other">%1$d prims use legacy normal/specular materials, which this region does not support and will be skipped.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_compat_particles">
         <item quantity="one">%1$d prim has a particle system, which cannot be synced via wire editing and will be omitted.</item>
         <item quantity="other">%1$d prims have particle systems, which cannot be synced via wire editing and will be omitted.</item>

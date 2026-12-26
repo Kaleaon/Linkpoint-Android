@@ -738,6 +738,7 @@ internal fun computeProjectPrimHash(
     appendReflectionProbe(sb, prim.reflectionProbe)
     appendTextureEntry(sb, prim.textures, promotedTextures)
     appendMaterialIds(sb, prim.materialIds, promotedMaterials)
+    appendLegacyMaterials(sb, prim.faceLegacyMaterials, promotedTextures)
     return sha256Hex(sb.toString().toByteArray(Charsets.UTF_8))
 }
 
@@ -936,5 +937,37 @@ private fun appendMaterialIds(sb: StringBuilder, materialIds: List<UUID>, promot
         }
     }
 }
+
+private fun appendLegacyMaterials(
+    sb: StringBuilder,
+    faceLegacyMaterials: Map<Int, LegacyMaterial>,
+    promotedTextures: Map<UUID, UUID>,
+) {
+    if (faceLegacyMaterials.isEmpty()) return
+    val sortedFaces = faceLegacyMaterials.keys.filter { it >= 0 }.sorted()
+    if (sortedFaces.isEmpty()) return
+    sb.append("|legacyMats=")
+    for ((i, faceIdx) in sortedFaces.withIndex()) {
+        if (i > 0) sb.append(';')
+        val mat = faceLegacyMaterials.getValue(faceIdx)
+        val norm = mat.normMap?.let { promotedTextures[it] ?: it }?.takeUnless { it == Llsd.NIL_UUID }
+        val spec = mat.specMap?.let { promotedTextures[it] ?: it }?.takeUnless { it == Llsd.NIL_UUID }
+        sb.append(faceIdx).append(':')
+            .append(mat.diffuseAlphaMode.name).append(',')
+            .append(mat.alphaMaskCutoff).append(',')
+            .append(norm ?: "none").append(',')
+            .append(formatTextureTransform(mat.normTransform)).append(',')
+            .append(spec ?: "none").append(',')
+            .append(formatTextureTransform(mat.specTransform)).append(',')
+            .append(formatFloat(mat.specColorR)).append(',')
+            .append(formatFloat(mat.specColorG)).append(',')
+            .append(formatFloat(mat.specColorB)).append(',')
+            .append(formatFloat(mat.specColorA)).append(',')
+            .append(mat.specExp).append(',')
+            .append(mat.envIntensity)
+    }
+}
+
+private fun formatTextureTransform(t: TextureTransform): String = "${formatFloat(t.offsetU)},${formatFloat(t.offsetV)},${formatFloat(t.scaleU)},${formatFloat(t.scaleV)},${formatFloat(t.rotation)}"
 
 private fun sha256Hex(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(bytes).toHexString()

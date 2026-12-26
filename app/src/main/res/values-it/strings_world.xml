@@ -1653,6 +1653,11 @@
         <item quantity="many">%1$d prim hanno testo fluttuante non sincronizzabile via protocollo e verrà omesso.</item>
         <item quantity="other">%1$d prim hanno testo fluttuante non sincronizzabile via protocollo e verrà omesso.</item>
     </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_legacy_materials">
+        <item quantity="one">%1$d prim usa materiali normali/speculari legacy non supportati da questa regione e verranno ignorati.</item>
+        <item quantity="many">%1$d prim usano materiali normali/speculari legacy non supportati da questa regione e verranno ignorati.</item>
+        <item quantity="other">%1$d prim usano materiali normali/speculari legacy non supportati da questa regione e verranno ignorati.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_compat_particles">
         <item quantity="one">%1$d prim ha un sistema particellare non sincronizzabile via protocollo e verrà omesso.</item>
         <item quantity="many">%1$d prim hanno sistemi particellari non sincronizzabili via protocollo e verranno omessi.</item>

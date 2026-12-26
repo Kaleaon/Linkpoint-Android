@@ -1944,6 +1944,13 @@ private fun StudioPlanCompatibilityWarning.toSpec(): LocalizedPluralSpec = when 
             affectedPrimCount,
             listOf(affectedPrimCount),
         )
+
+    StudioPlanCompatibilityWarningKind.LEGACY_MATERIALS_UNSUPPORTED ->
+        LocalizedPluralSpec(
+            R.plurals.world_build_rez_studio_plan_compat_legacy_materials,
+            affectedPrimCount,
+            listOf(affectedPrimCount),
+        )
 }
 
 internal fun StudioPlanCompatibilityWarning.formatLocalized(context: Context): String = toSpec().resolve(context)

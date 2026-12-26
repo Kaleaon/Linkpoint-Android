@@ -1531,6 +1531,9 @@
     <plurals name="world_build_rez_studio_plan_compat_hover_text">
         <item quantity="other">%1$d 個のプリムにホバーテキストがありますが、プロトコル経由では同期できないため省略されます。</item>
     </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_legacy_materials">
+        <item quantity="other">%1$d 個のプリムに旧形式の法線・スペキュラマテリアルがありますが、このリージョンでは非対応のため省略されます。</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_compat_particles">
         <item quantity="other">%1$d 個のプリムにパーティクルがありますが、プロトコル経由では同期できないため省略されます。</item>
     </plurals>

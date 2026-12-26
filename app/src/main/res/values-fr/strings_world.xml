@@ -1653,6 +1653,11 @@
         <item quantity="many">%1$d prims possèdent un texte flottant qui ne peut pas être synchronisé par protocole et sera ignoré.</item>
         <item quantity="other">%1$d prims possèdent un texte flottant qui ne peut pas être synchronisé par protocole et sera ignoré.</item>
     </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_legacy_materials">
+        <item quantity="one">%1$d prim utilise des matériaux normaux/spéculaires hérités que cette région ne prend pas en charge et qui seront ignorés.</item>
+        <item quantity="many">%1$d prims utilisent des matériaux normaux/spéculaires hérités que cette région ne prend pas en charge et qui seront ignorés.</item>
+        <item quantity="other">%1$d prims utilisent des matériaux normaux/spéculaires hérités que cette région ne prend pas en charge et qui seront ignorés.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_compat_particles">
         <item quantity="one">%1$d prim possède un système de particules qui ne peut pas être synchronisé par protocole et sera ignoré.</item>
         <item quantity="many">%1$d prims possèdent des systèmes de particules qui ne peuvent pas être synchronisés par protocole et seront ignorés.</item>

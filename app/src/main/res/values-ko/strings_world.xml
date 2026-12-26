@@ -1531,6 +1531,9 @@
     <plurals name="world_build_rez_studio_plan_compat_hover_text">
         <item quantity="other">프림 %1$d개에 프로토콜로 동기화할 수 없는 호버 텍스트가 있어 생략됩니다.</item>
     </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_legacy_materials">
+        <item quantity="other">프림 %1$d개에 이 리전에서 지원하지 않는 레거시 노멀/스페큘러 재질이 있어 건너뜁니다.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_compat_particles">
         <item quantity="other">프림 %1$d개에 프로토콜로 동기화할 수 없는 파티클 시스템이 있어 생략됩니다.</item>
     </plurals>

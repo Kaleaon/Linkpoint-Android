@@ -1531,6 +1531,9 @@
     <plurals name="world_build_rez_studio_plan_compat_hover_text">
         <item quantity="other">%1$d 个图元包含无法通过协议同步的悬浮文本，将被忽略。</item>
     </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_legacy_materials">
+        <item quantity="other">%1$d 个图元使用了旧版法线/高光材质，当前区域不支持，将被跳过。</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_compat_particles">
         <item quantity="other">%1$d 个图元包含无法通过协议同步的粒子系统，将被忽略。</item>
     </plurals>
