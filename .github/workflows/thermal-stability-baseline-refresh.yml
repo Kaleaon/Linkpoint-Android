@@ -111,12 +111,14 @@ jobs:
           GRADLE_RC=0
           set +e
           ./gradlew \
+            --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
             :app:pixel6Api34AtdDebugAndroidTest \
             -Pandroid.testInstrumentationRunnerArguments.class=app.linkpoint.viewer.ThermalStabilityInstrumentationTest \
             -Pandroid.testInstrumentationRunnerArguments.linkpoint.baselineCaptureMode=true \
             -Plinkpoint.debugAbis=x86_64 \
             "-Plinkpoint.ccachePath=$(command -v ccache)" \
             -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect \
+            -Plinkpoint.enableSpotless=false \
             --dependency-verification=strict \
             --build-cache \
             --no-daemon \

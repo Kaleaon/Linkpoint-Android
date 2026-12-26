@@ -505,6 +505,7 @@ internal class OfflineBuildStudioState(
             if (beforeObj == afterObj) continue
             val geometryChanged =
                 beforeObj.params != afterObj.params ||
+                    beforeObj.sculpt != afterObj.sculpt ||
                     beforeObj.textures != afterObj.textures ||
                     beforeObj.materialIds != afterObj.materialIds ||
                     beforeObj.mediaEntries != afterObj.mediaEntries ||

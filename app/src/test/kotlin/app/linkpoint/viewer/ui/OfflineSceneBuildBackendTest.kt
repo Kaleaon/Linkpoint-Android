@@ -101,24 +101,52 @@ class OfflineSceneBuildBackendTest {
         assertTrue(backend.rezPrim(PrimPreset.BOX))
         val prim = state.primarySelectedPrim()!!
         assertNull(prim.sculpt)
+        val initialGeoVersion = state.sceneGeometryVersion
+        val initialTransformVersion = state.sceneTransformVersion
 
         val sculptAssetId = UUID.randomUUID()
         val sculpt = SculptInfo(assetId = sculptAssetId, type = 2 or 0x80 or 0x40)
         assertTrue(backend.updateObjectSculpt(prim.localId, sculpt))
         assertEquals(sculpt, state.scene.get(prim.localId)!!.sculpt)
+        assertEquals(initialGeoVersion + 1, state.sceneGeometryVersion)
+        assertEquals(initialTransformVersion, state.sceneTransformVersion)
+
+        // No-op re-apply of identical SculptInfo does not bump geometry version.
+        assertFalse(backend.updateObjectSculpt(prim.localId, sculpt))
+        assertEquals(initialGeoVersion + 1, state.sceneGeometryVersion)
+        assertEquals(initialTransformVersion, state.sceneTransformVersion)
+
+        // Updating stitch type or invert/mirror flags bumps geometry version without touching transform version.
+        val updatedFlagsSculpt = SculptInfo(assetId = sculptAssetId, type = 3 or 0x40)
+        assertTrue(backend.updateObjectSculpt(prim.localId, updatedFlagsSculpt))
+        assertEquals(updatedFlagsSculpt, state.scene.get(prim.localId)!!.sculpt)
+        assertEquals(initialGeoVersion + 2, state.sceneGeometryVersion)
+        assertEquals(initialTransformVersion, state.sceneTransformVersion)
 
         assertNotNull(state.undo())
-        assertNull(state.scene.get(prim.localId)!!.sculpt)
+        assertEquals(sculpt, state.scene.get(prim.localId)!!.sculpt)
+        assertEquals(initialGeoVersion + 3, state.sceneGeometryVersion)
+        assertEquals(initialTransformVersion, state.sceneTransformVersion)
 
         assertNotNull(state.redo())
-        assertEquals(sculpt, state.scene.get(prim.localId)!!.sculpt)
+        assertEquals(updatedFlagsSculpt, state.scene.get(prim.localId)!!.sculpt)
+        assertEquals(initialGeoVersion + 4, state.sceneGeometryVersion)
+        assertEquals(initialTransformVersion, state.sceneTransformVersion)
 
-        // Clearing sculpt resets it to null.
+        // Clearing sculpt resets it to null and bumps geometry version.
         assertTrue(backend.updateObjectSculpt(prim.localId, null))
         assertNull(state.scene.get(prim.localId)!!.sculpt)
+        assertEquals(initialGeoVersion + 5, state.sceneGeometryVersion)
+        assertEquals(initialTransformVersion, state.sceneTransformVersion)
 
-        // Mesh payloads and mesh targets are rejected.
+        // Clearing sculpt again when already null is a no-op and does not bump geometry version.
+        assertFalse(backend.updateObjectSculpt(prim.localId, null))
+        assertEquals(initialGeoVersion + 5, state.sceneGeometryVersion)
+        assertEquals(initialTransformVersion, state.sceneTransformVersion)
+
+        // Mesh payloads and mesh targets are rejected without bumping geometry version.
         assertFalse(backend.updateObjectSculpt(prim.localId, SculptInfo(UUID.randomUUID(), 5)))
+        assertEquals(initialGeoVersion + 5, state.sceneGeometryVersion)
         val meshPrim = SimObject(
             localId = 9999L,
             fullId = UUID.randomUUID(),
@@ -127,6 +155,8 @@ class OfflineSceneBuildBackendTest {
         state.scene.putObject(meshPrim)
         assertFalse(backend.updateObjectShape(9999L, prim.params.copy(profileHollow = 0.5f)))
         assertFalse(backend.updateObjectSculpt(9999L, sculpt))
+        assertEquals(initialGeoVersion + 5, state.sceneGeometryVersion)
+        assertEquals(initialTransformVersion, state.sceneTransformVersion)
     }
 
     @Test

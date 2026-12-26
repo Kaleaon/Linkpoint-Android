@@ -1448,7 +1448,10 @@
     <string name="shell_dest_oar_import_failed">OAR 가져오기 실패: %1$s</string>
     <string name="shell_dest_oar_import_open_failed">선택한 OAR 아카이브를 열 수 없습니다</string>
     <plurals name="shell_dest_oar_imported">
-        <item quantity="other">%3$s에서 프림 %1$d개(아카이브 항목 %2$d개)를 가져왔습니다.</item>
+        <item quantity="other">%3$s에서 프림 %1$d개(에셋 %2$d개 로드됨)를 가져왔습니다.</item>
+    </plurals>
+    <plurals name="shell_dest_oar_imported_with_skipped">
+        <item quantity="other">%4$s에서 프림 %1$d개(에셋 %2$d개 로드됨, %3$d개 건너뜀)를 가져왔습니다.</item>
     </plurals>
     <string name="shell_dest_oar_limit_entries">아카이브가 이 기기의 항목 제한(%1$s개)을 초과했습니다.</string>
     <string name="shell_dest_oar_limit_entry_size">아카이브 항목이 이 기기의 파일 크기 제한(%1$s)을 초과했습니다.</string>

@@ -1562,9 +1562,14 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_dest_oar_import_failed">Error al importar OAR: %1$s</string>
     <string name="shell_dest_oar_import_open_failed">No se pudo abrir el archivo OAR seleccionado</string>
     <plurals name="shell_dest_oar_imported">
-        <item quantity="one">Importado %1$d prim (%2$d entradas de archivo) desde %3$s.</item>
-        <item quantity="many">Importados %1$d prims (%2$d entradas de archivo) desde %3$s.</item>
-        <item quantity="other">Importados %1$d prims (%2$d entradas de archivo) desde %3$s.</item>
+        <item quantity="one">Importado %1$d prim (%2$d recursos cargados) desde %3$s.</item>
+        <item quantity="many">Importados %1$d prims (%2$d recursos cargados) desde %3$s.</item>
+        <item quantity="other">Importados %1$d prims (%2$d recursos cargados) desde %3$s.</item>
+    </plurals>
+    <plurals name="shell_dest_oar_imported_with_skipped">
+        <item quantity="one">Importado %1$d prim (%2$d recursos cargados, %3$d omitidos) desde %4$s.</item>
+        <item quantity="many">Importados %1$d prims (%2$d recursos cargados, %3$d omitidos) desde %4$s.</item>
+        <item quantity="other">Importados %1$d prims (%2$d recursos cargados, %3$d omitidos) desde %4$s.</item>
     </plurals>
     <string name="shell_dest_oar_limit_entries">El archivo supera el límite de %1$s entradas de este dispositivo.</string>
     <string name="shell_dest_oar_limit_entry_size">Una entrada del archivo supera el límite de tamaño de archivo de %1$s de este dispositivo.</string>

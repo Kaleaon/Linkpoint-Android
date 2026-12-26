@@ -1448,7 +1448,10 @@
     <string name="shell_dest_oar_import_failed">OAR 导入失败：%1$s</string>
     <string name="shell_dest_oar_import_open_failed">无法打开所选的 OAR 存档</string>
     <plurals name="shell_dest_oar_imported">
-        <item quantity="other">已从 %3$s 导入 %1$d 个图元（%2$d 个归档条目）。</item>
+        <item quantity="other">已从 %3$s 导入 %1$d 个图元（已加载 %2$d 个资产）。</item>
+    </plurals>
+    <plurals name="shell_dest_oar_imported_with_skipped">
+        <item quantity="other">已从 %4$s 导入 %1$d 个图元（已加载 %2$d 个资产，跳过 %3$d 个）。</item>
     </plurals>
     <string name="shell_dest_oar_limit_entries">归档超出了此设备的 %1$s 个条目上限。</string>
     <string name="shell_dest_oar_limit_entry_size">归档条目超出了此设备的 %1$s 单文件大小上限。</string>

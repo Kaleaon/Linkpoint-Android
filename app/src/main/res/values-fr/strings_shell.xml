@@ -1562,9 +1562,14 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_dest_oar_import_failed">Échec de l\'importation OAR : %1$s</string>
     <string name="shell_dest_oar_import_open_failed">Impossible d\'ouvrir l\'archive OAR sélectionnée</string>
     <plurals name="shell_dest_oar_imported">
-        <item quantity="one">%1$d prim importé (%2$d entrées d\'archive) depuis %3$s.</item>
-        <item quantity="many">%1$d prims importés (%2$d entrées d\'archive) depuis %3$s.</item>
-        <item quantity="other">%1$d prims importés (%2$d entrées d\'archive) depuis %3$s.</item>
+        <item quantity="one">%1$d prim importé (%2$d ressources chargées) depuis %3$s.</item>
+        <item quantity="many">%1$d prims importés (%2$d ressources chargées) depuis %3$s.</item>
+        <item quantity="other">%1$d prims importés (%2$d ressources chargées) depuis %3$s.</item>
+    </plurals>
+    <plurals name="shell_dest_oar_imported_with_skipped">
+        <item quantity="one">%1$d prim importé (%2$d ressources chargées, %3$d ignorées) depuis %4$s.</item>
+        <item quantity="many">%1$d prims importés (%2$d ressources chargées, %3$d ignorées) depuis %4$s.</item>
+        <item quantity="other">%1$d prims importés (%2$d ressources chargées, %3$d ignorées) depuis %4$s.</item>
     </plurals>
     <string name="shell_dest_oar_limit_entries">L\'archive dépasse la limite de %1$s entrées de cet appareil.</string>
     <string name="shell_dest_oar_limit_entry_size">Une entrée de l\'archive dépasse la limite de taille de fichier de %1$s de cet appareil.</string>

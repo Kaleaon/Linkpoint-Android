@@ -686,6 +686,9 @@
     <string name="upload_bulk_edit_done">Concluído</string>
     <string name="upload_bulk_edit_name_label">Nome do ativo</string>
     <string name="upload_bulk_empty_queue">Nenhum ativo na fila de envio</string>
+    <string name="upload_bulk_error_fee_increased">A taxa de envio mudou após a cotação expirar. Solicite uma nova cotação para confirmar a nova taxa.</string>
+    <string name="upload_bulk_error_insufficient_balance">Saldo de L$ insuficiente para a taxa de envio atualizada.</string>
+    <string name="upload_bulk_error_quote_missing">A cotação de envio está ausente. Solicite uma cotação antes de enviar.</string>
     <string name="upload_bulk_error_spool_missing">Os dados em cache do envio estão ausentes. Adicione o arquivo novamente.</string>
     <plurals name="upload_bulk_fee_subtext">
         <item quantity="one">%1$d item · Saldo %2$s</item>
