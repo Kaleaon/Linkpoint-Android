@@ -162,11 +162,7 @@ class BackgroundNotificationManagerTest {
         return Triple(manager, poster, session)
     }
 
-    private fun resolveAppFile(relativePath: String): File {
-        val direct = File(relativePath)
-        if (direct.exists()) return direct
-        return File("app/$relativePath")
-    }
+    private fun resolveAppFile(relativePath: String): File = listOf(File(relativePath), File("app/$relativePath"), File("viewer-host/$relativePath"), File("../viewer-host/$relativePath")).firstOrNull { it.exists() } ?: File("app/$relativePath")
 
     @Test
     fun `channel definitions expose ten distinct channels separate from connection`() {
@@ -1254,10 +1250,12 @@ class BackgroundNotificationManagerTest {
 
     @Test
     fun `app wiring uses BackgroundNotificationManager exclusively with no legacy notification stack references`() {
-        fun resolveAppFile(relativePath: String): File {
-            val direct = File(relativePath)
-            return if (direct.exists()) direct else File("app/$relativePath")
-        }
+        fun resolveAppFile(relativePath: String): File = listOf(
+            File(relativePath),
+            File("app/$relativePath"),
+            File("../viewer-host/$relativePath"),
+            File("viewer-host/$relativePath"),
+        ).firstOrNull { it.exists() } ?: File(relativePath)
 
         val manifest = resolveAppFile("src/main/AndroidManifest.xml").readText()
         assertTrue(manifest.contains("android.permission.POST_NOTIFICATIONS"))

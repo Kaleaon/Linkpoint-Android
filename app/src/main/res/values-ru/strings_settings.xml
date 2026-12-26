@@ -778,9 +778,11 @@
     <string name="settings_cache_shared_offline_outbox_label">Очередь исходящих офлайн</string>
     <string name="settings_cache_shared_offline_studio_project_label">Проект офлайн-студии</string>
     <string name="settings_cache_shared_outfit_lookbook_label">Миниатюры каталога образов</string>
+    <string name="settings_cache_shared_performance_deck_label">Пульт выступления</string>
     <string name="settings_cache_shared_rent_leases_label">Договоры аренды</string>
     <string name="settings_cache_shared_snapshot_journal_index_label">Индекс журнала путешествий</string>
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">Миниатюры журнала путешествий</string>
+    <string name="settings_cache_shared_spatial_pins_label">Пространственные метки</string>
     <string name="settings_cache_shared_storage_subtitle">%1$s совместно для всех гридов</string>
     <string name="settings_cache_shared_storage_title">Общее хранилище приложения</string>
     <string name="settings_cache_shared_studio_build_sync_label">Манифесты синхронизации Build Studio</string>
@@ -1820,6 +1822,8 @@
     <string name="settings_lsl_preproc_lazy_lists_summary">Преобразовывать чтения и записи list[index] в стандартные вызовы списков LSL.</string>
     <string name="settings_lsl_preproc_lazy_lists_title">Ленивые списки</string>
     <string name="settings_lsl_preproc_local_folder_not_set">Не выбрана (поиск только в инвентаре)</string>
+    <string name="settings_lsl_preproc_local_folder_permission_revoked">Доступ к этой папке был отозван. Выберите папку снова или очистите её.</string>
+    <string name="settings_lsl_preproc_local_folder_persist_failed">Не удалось сохранить доступ к выбранной папке. Предыдущая настройка папки сохранена.</string>
     <string name="settings_lsl_preproc_local_folder_title">Локальная папка #include</string>
     <string name="settings_lsl_preproc_optimizer_summary">Удалять неиспользуемые глобальные переменные и пользовательские функции перед загрузкой.</string>
     <string name="settings_lsl_preproc_optimizer_title">Оптимизатор мёртвого кода</string>
@@ -2595,6 +2599,9 @@
     <string name="settings_theme_combo_metro_zune_hd_label">Zune Метро</string>
     <string name="settings_theme_combo_mojave_amber_label">Янтарь Мохаве</string>
     <string name="settings_theme_combo_pipboy_3000_label">Pip-Boy 3000</string>
+    <string name="settings_theme_combo_pipboy_field_manual_label">Полевой справочник</string>
+    <string name="settings_theme_combo_pipboy_monochrome_label">Монохром</string>
+    <string name="settings_theme_combo_pipboy_vault_blue_label">Синий убежища</string>
     <string name="settings_theme_combo_psp_xmb_wave_label">PSP XMB</string>
     <string name="settings_theme_combo_skeuomorph_cassette_label">Скевоморфизм</string>
     <string name="settings_theme_combo_stargate_atlantis_label">Атлантида</string>

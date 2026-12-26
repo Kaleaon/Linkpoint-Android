@@ -395,6 +395,25 @@ class FontScaleAdaptiveShellTest {
     }
 
     @Test
+    fun cyberpunkCompactBar_wiresOverflowScrollMeasurementAndForceScroll() {
+        val canonical = uiFile("CanonicalPackShells.kt")
+        val cyberpunkBody = sliceFunction(canonical, "internal fun CyberpunkShell(")
+
+        assertTrue(
+            "CyberpunkShell must use AdaptiveCompactNavBar for compact navigation",
+            "AdaptiveCompactNavBar(" in cyberpunkBody,
+        )
+        assertTrue(
+            "CyberpunkShell must invoke rememberCompactNavBarNeedsOverflowScroll",
+            "rememberCompactNavBarNeedsOverflowScroll(" in cyberpunkBody,
+        )
+        assertTrue(
+            "CyberpunkShell must pass forceScroll to AdaptiveCompactNavBar",
+            "forceScroll =" in cyberpunkBody,
+        )
+    }
+
+    @Test
     fun winampTitlebarAndLcarsLowerSpine_useDefaultMinSizeInsteadOfFixedHeight() {
         val classic = uiFile("ClassicAppShells.kt")
         val winamp = sliceFunction(classic, "internal fun WinampClassicShell(")
