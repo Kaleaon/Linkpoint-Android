@@ -3651,6 +3651,10 @@ class ViewerSession(
     fun resolveAttachmentPointName(itemId: UUID): String? = resolveAttachmentPointId(itemId)?.let(WornAttachmentTracker::canonicalNameForPointId)
 
     fun resolveAttachmentPointId(itemId: UUID): Int? = outfitAppearanceHandler.resolveAttachmentPointId(itemId)
+    internal fun classifyAttachmentSlot(
+        itemId: UUID,
+        targetId: UUID = itemId,
+    ): AttachmentSlotKind = outfitAppearanceHandler.classifyAttachmentSlot(itemId, targetId)
     internal fun parseCategoryVersionUuids(raw: Map<String, Int>): Map<UUID, Int> = outfitAppearanceHandler.parseCategoryVersionUuids(raw)
     internal fun applyCategoryVersions(versions: Map<UUID, Int>) = outfitAppearanceHandler.applyCategoryVersions(versions)
     internal fun hasItemFetchCapability(): Boolean = !_capabilities.value["FetchInventory2"].isNullOrBlank() ||
