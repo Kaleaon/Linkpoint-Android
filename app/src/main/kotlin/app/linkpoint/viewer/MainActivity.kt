@@ -551,6 +551,7 @@ class MainActivity :
                     softKeyHost = host.softKeyHost,
                     worldInput = host.worldInput,
                     currentFocus = currentFocus,
+                    isImeVisible = isImeVisible(),
                 )
             ) {
                 return@wrapKeyInterceptingWindowCallback true

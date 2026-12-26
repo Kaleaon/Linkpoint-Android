@@ -519,11 +519,18 @@ fun ThemedModalDialog(
         CompositionLocalProvider(LocalDpadCaptureCoordinator provides dpadCaptureCoordinator) {
             ProvideModalTransitionAudioScope(transitionAudio) {
                 val dialogView = LocalView.current
+                val imeVisible = rememberImeVisible()
                 val renderSoftKeyBar = showSoftKeyBar &&
                     LocalKeypadMode.current.isKeypadActive &&
-                    !rememberImeVisible()
+                    !imeVisible
                 val keyDispatchModifier = Modifier.onPreviewKeyEvent { keyEvent ->
-                    if (softKeyRegistry?.dispatchComposeKeyEvent(keyEvent, focusedView = dialogView) == true) {
+                    if (
+                        softKeyRegistry?.dispatchComposeKeyEvent(
+                            keyEvent,
+                            focusedView = dialogView,
+                            isImeVisible = imeVisible,
+                        ) == true
+                    ) {
                         true
                     } else if (
                         isDpadCaptureExitKey(keyEvent.key, keyEvent.type) &&
@@ -995,6 +1002,7 @@ internal fun ThemedDialog(
                     )
                     val dialogPad = pack.spacingUnit.coerceIn(12.dp, 20.dp)
                     val dialogView = LocalView.current
+                    val imeVisible = rememberImeVisible()
                     val baseModifier = modifier
                         .safeAreaChromePadding()
                         .then(if (resolvedMaxWidth != Dp.Unspecified) Modifier.widthIn(max = resolvedMaxWidth) else Modifier)
@@ -1019,7 +1027,13 @@ internal fun ThemedDialog(
                         )
                         .accessibleOverlayPane(paneTitleText)
                         .onPreviewKeyEvent { keyEvent ->
-                            if (softKeyRegistry?.dispatchComposeKeyEvent(keyEvent, focusedView = dialogView) == true) {
+                            if (
+                                softKeyRegistry?.dispatchComposeKeyEvent(
+                                    keyEvent,
+                                    focusedView = dialogView,
+                                    isImeVisible = imeVisible,
+                                ) == true
+                            ) {
                                 true
                             } else if (
                                 isDpadCaptureExitKey(keyEvent.key, keyEvent.type) &&
