@@ -15,6 +15,8 @@ import app.linkpoint.core.scene.AvatarPose
 import app.linkpoint.core.scene.AvatarRig
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.MouselookSelfVisibilitySnapshot
+import app.linkpoint.core.scene.ParcelBudgetMetric
+import app.linkpoint.core.scene.ParcelBudgetSeverity
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.SpatialPin
@@ -36,6 +38,24 @@ enum class ProjectedWorldLabelKind {
     CHAT_BUBBLE,
     VOICE_CAPTION_BUBBLE,
     SPATIAL_PIN,
+    OBJECT_BUDGET,
+}
+
+/**
+ * Budget badge input for one parcel root object projected as a
+ * [ProjectedWorldLabelKind.OBJECT_BUDGET] heatmap marker during Object Budget X-Ray mode.
+ */
+data class ObjectBudgetBadgeData(
+    val localId: Long,
+    val fullId: UUID?,
+    val objectName: String,
+    val metric: ParcelBudgetMetric,
+    val metricValueText: String,
+    val severity: ParcelBudgetSeverity,
+) {
+    /** Accessible numeric + severity label pairing color with text (e.g. "18 LI · High"). */
+    val badgeText: String
+        get() = "$metricValueText · ${severity.shortLabel}"
 }
 
 /**
@@ -75,6 +95,10 @@ data class ProjectedWorldLabel(
     val pinId: UUID? = null,
     val pinCategory: SpatialPinCategory? = null,
     val pinColorArgb: Int? = null,
+    val objectFullId: UUID? = null,
+    val budgetSeverity: ParcelBudgetSeverity? = null,
+    val budgetMetric: ParcelBudgetMetric? = null,
+    val budgetMetricLabel: String? = null,
 )
 
 /**
@@ -247,6 +271,8 @@ object WorldLabelProjector {
         spatialPins: List<SpatialPin> = emptyList(),
         maxSpatialPins: Int = MAX_VISIBLE_SPATIAL_PINS,
         spatialPinMaxDistanceMeters: Float = DEFAULT_SPATIAL_PIN_MAX_DISTANCE_METERS,
+        showObjectBudgetXRay: Boolean = false,
+        objectBudgetBadges: Map<Long, ObjectBudgetBadgeData> = emptyMap(),
     ): List<ProjectedWorldLabel> = projectLabels(
         scene = session.scene,
         selfAvatarId = session.selfId,
@@ -300,6 +326,8 @@ object WorldLabelProjector {
         spatialPins = spatialPins,
         maxSpatialPins = maxSpatialPins,
         spatialPinMaxDistanceMeters = spatialPinMaxDistanceMeters,
+        showObjectBudgetXRay = showObjectBudgetXRay,
+        objectBudgetBadges = objectBudgetBadges,
     )
 
     /**
@@ -351,6 +379,8 @@ object WorldLabelProjector {
         spatialPins: List<SpatialPin> = emptyList(),
         maxSpatialPins: Int = MAX_VISIBLE_SPATIAL_PINS,
         spatialPinMaxDistanceMeters: Float = DEFAULT_SPATIAL_PIN_MAX_DISTANCE_METERS,
+        showObjectBudgetXRay: Boolean = false,
+        objectBudgetBadges: Map<Long, ObjectBudgetBadgeData> = emptyMap(),
     ): List<ProjectedWorldLabel> {
         val includeNameplates = (showAvatarNameplates && allowAvatarNames) || showComplexityXRay
         val includeChatBubbles = showChatBubbles &&
@@ -365,11 +395,13 @@ object WorldLabelProjector {
             spatialPins.isNotEmpty() &&
             maxSpatialPins > 0 &&
             spatialPinMaxDistanceMeters > 0f
+        val includeObjectBudget = showObjectBudgetXRay && objectBudgetBadges.isNotEmpty()
         if (!showHoverText &&
             !includeNameplates &&
             !includeChatBubbles &&
             !includeVoiceCaptionBubbles &&
-            !includeSpatialPins
+            !includeSpatialPins &&
+            !includeObjectBudget
         ) {
             return emptyList()
         }
@@ -703,6 +735,73 @@ object WorldLabelProjector {
             }
         }
 
+        if (includeObjectBudget) {
+            for ((localId, badge) in objectBudgetBadges) {
+                val obj = scene.get(localId) ?: continue
+                if (obj.isAvatar) continue
+                if (obj.localId == selfLocalId) continue
+                if (AssetBlacklistStore.isObjectDerendered(obj, scene, derenderedIds, selfAvatarId)) continue
+                val attachRoot = scene.attachmentRoot(obj)
+                if (attachRoot != null) continue
+
+                val resolved = resolveObjectLabelAnchor(
+                    obj = obj,
+                    attachRoot = null,
+                    scene = scene,
+                    selfLocalId = selfLocalId,
+                    selfAvatarId = selfAvatarId,
+                    nowNanos = nowNanos,
+                    avatarPoseProvider = avatarPoseProvider,
+                    hideSelfAttachments = hideSelfAttachments,
+                    hideSelfHeadOnly = hideSelfHeadOnly,
+                    mouselookSelfVisibility = mouselookSelfVisibility,
+                    isRiggedProvider = isRiggedProvider,
+                    riggedHalfExtentsProvider = riggedHalfExtentsProvider,
+                ) ?: continue
+                val worldPos = resolved.worldPos
+                val dx = worldPos.x - pose.eye.x
+                val dy = worldPos.y - pose.eye.y
+                val dz = worldPos.z - pose.eye.z
+                val distSq = dx * dx + dy * dy + dz * dz
+                if (distSq > maxDistSq) continue
+
+                val anchor = Vec3(
+                    worldPos.x,
+                    worldPos.y,
+                    worldPos.z + resolved.halfHeight + HOVER_TEXT_Z_OFFSET,
+                )
+                val projected = projectPointWithBasis(
+                    worldPoint = anchor,
+                    eye = pose.eye,
+                    fwd = fwd,
+                    right = right,
+                    camUp = camUp,
+                    tanHalfFov = tanHalfFov,
+                    safeAspect = safeAspect,
+                    nearPlane = nearPlane,
+                    farPlane = effectiveFar,
+                    viewportOffsetX = viewportOffsetX,
+                    vpWidth = vpWidth,
+                    height = height,
+                ) ?: continue
+
+                candidates += ProjectedWorldLabel(
+                    localId = obj.localId,
+                    kind = ProjectedWorldLabelKind.OBJECT_BUDGET,
+                    text = badge.objectName,
+                    secondaryText = badge.badgeText,
+                    textColorArgb = badge.severity.badgeArgb,
+                    screenX = projected.x,
+                    screenY = projected.y,
+                    distanceMeters = sqrt(distSq),
+                    objectFullId = badge.fullId ?: obj.fullId,
+                    budgetSeverity = badge.severity,
+                    budgetMetric = badge.metric,
+                    budgetMetricLabel = badge.badgeText,
+                )
+            }
+        }
+
         val selectedVoiceLabels = if (voiceCandidates != null && voiceCandidates.isNotEmpty()) {
             voiceCandidates.sortWith(
                 compareByDescending<VoiceCaptionBubbleCandidate> { it.isLive }
@@ -846,7 +945,11 @@ object WorldLabelProjector {
                 a.isTyping != b.isTyping ||
                 a.pinId != b.pinId ||
                 a.pinCategory != b.pinCategory ||
-                a.pinColorArgb != b.pinColorArgb
+                a.pinColorArgb != b.pinColorArgb ||
+                a.objectFullId != b.objectFullId ||
+                a.budgetSeverity != b.budgetSeverity ||
+                a.budgetMetric != b.budgetMetric ||
+                a.budgetMetricLabel != b.budgetMetricLabel
             ) {
                 return true
             }

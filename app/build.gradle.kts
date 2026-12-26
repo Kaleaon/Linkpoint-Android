@@ -263,8 +263,15 @@ if (skipNativeBuild) {
         )
     val blockedTasks =
         gradle.startParameter.taskNames.filter { rawTask ->
-            val simpleTaskName = rawTask.substringAfterLast(':')
-            blockedSkipNativeTaskPattern.containsMatchIn(simpleTaskName)
+            val targetsApp =
+                !rawTask.contains(':') ||
+                    rawTask.substringBeforeLast(':').let { it == ":app" || it == "app" }
+            if (!targetsApp) {
+                false
+            } else {
+                val simpleTaskName = rawTask.substringAfterLast(':')
+                blockedSkipNativeTaskPattern.containsMatchIn(simpleTaskName)
+            }
         }
     if (blockedTasks.isNotEmpty()) {
         throw org.gradle.api.GradleException(
