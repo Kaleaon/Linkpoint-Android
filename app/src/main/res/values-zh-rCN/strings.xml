@@ -12165,6 +12165,7 @@
     <plurals name="world_build_rez_studio_plan_local_texture_count">
         <item quantity="other">引用了 %1$d 张本地纹理</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_memory_trimmed_notice">已清除已加载的工作室方案以释放内存。请重新选择 .pfs 文件以继续。</string>
     <string name="world_build_rez_studio_plan_parcel_label">地块：%1$s</string>
     <string name="world_build_rez_studio_plan_parse_empty_file">工作室方案文件为空。</string>
     <string name="world_build_rez_studio_plan_parse_invalid_archive">无效或无法读取的 .pfs 工作室项目归档。</string>
@@ -12675,6 +12676,38 @@
     <string name="world_build_studio_position_local_section">位置 (局部)</string>
     <string name="world_build_studio_position_pasted">已粘贴位置</string>
     <string name="world_build_studio_position_reference_section">位置 (参考)</string>
+    <string name="world_build_studio_preflight_collapse_cd">收起权限预检</string>
+    <string name="world_build_studio_preflight_expand_cd">展开权限预检</string>
+    <string name="world_build_studio_preflight_fix_all">修复所有可改项</string>
+    <plurals name="world_build_studio_preflight_fix_all_confirm_message">
+        <item quantity="other">将 \"%2$s\" 中 %1$d 个可修改项的下一所有者权限更新为 %3$s？</item>
+    </plurals>
+    <string name="world_build_studio_preflight_fix_all_confirm_title">修复可修改项的权限？</string>
+    <plurals name="world_build_studio_preflight_fix_all_status">
+        <item quantity="other">已更新 %2$s 中 %1$d 个项目的下一所有者权限</item>
+    </plurals>
+    <string name="world_build_studio_preflight_fix_item">修复</string>
+    <string name="world_build_studio_preflight_fix_item_status">已更新 %1$s 的下一所有者权限</string>
+    <string name="world_build_studio_preflight_item_leak_tag">复制+转让泄漏</string>
+    <string name="world_build_studio_preflight_item_mismatch_tag">与预设不符</string>
+    <string name="world_build_studio_preflight_item_read_only_tag">只读</string>
+    <plurals name="world_build_studio_preflight_leak_alert">
+        <item quantity="other">在 %1$d 个项目中检测到复制+转让泄漏。买家可能同时复制并转售。</item>
+    </plurals>
+    <string name="world_build_studio_preflight_next_owner_cd">下一所有者权限：%1$s</string>
+    <string name="world_build_studio_preflight_preset_copy_no_trans">可复制 / 不可转让</string>
+    <string name="world_build_studio_preflight_preset_full_perm">完全权限</string>
+    <string name="world_build_studio_preflight_preset_label">创作者策略预设</string>
+    <string name="world_build_studio_preflight_preset_mod_copy_no_trans">可修改 / 可复制 / 不可转让</string>
+    <string name="world_build_studio_preflight_preset_mod_no_copy_trans">可修改 / 不可复制 / 可转让</string>
+    <string name="world_build_studio_preflight_preset_no_copy_trans">不可复制 / 可转让</string>
+    <string name="world_build_studio_preflight_status_attention">需要检查</string>
+    <string name="world_build_studio_preflight_status_ready">就绪</string>
+    <string name="world_build_studio_preflight_title">权限预检审计</string>
+    <string name="world_build_studio_preflight_warning_default_name">容器图元仍使用空白或默认名称 \"Object\"。</string>
+    <string name="world_build_studio_preflight_warning_missing_landmark">内容中未找到地标。</string>
+    <string name="world_build_studio_preflight_warning_missing_notecard">内容中未找到说明记事卡。</string>
+    <string name="world_build_studio_preflight_warning_missing_script">内容中未找到解包脚本。</string>
     <string name="world_build_studio_prev_part">上一个部件</string>
     <string name="world_build_studio_price_l">价格(L$)</string>
     <string name="world_build_studio_prim_number">图元 #%1$d</string>
@@ -14109,6 +14142,8 @@
     <string name="world_one_handed_swap_to_right_cd">将拇指弧切换至右手</string>
     <string name="world_outfit_lookbook_add">添加</string>
     <string name="world_outfit_lookbook_close_cd">关闭装扮图鉴</string>
+    <string name="world_outfit_lookbook_current">当前</string>
+    <string name="world_outfit_lookbook_current_cd">当前装扮，%1$s</string>
     <string name="world_outfit_lookbook_empty_all">暂无已保存的装扮。</string>
     <string name="world_outfit_lookbook_empty_pinned">暂无置顶装扮。点击装扮卡片上的图钉图标即可置顶。</string>
     <string name="world_outfit_lookbook_filter_all">全部 (%1$d)</string>
@@ -14116,6 +14151,7 @@
     <plurals name="world_outfit_lookbook_item_count">
         <item quantity="other">%1$d 项</item>
     </plurals>
+    <string name="world_outfit_lookbook_metadata_with_summary">%1$s · %2$s</string>
     <string name="world_outfit_lookbook_pin_action">置顶装扮</string>
     <string name="world_outfit_lookbook_remove">脱下</string>
     <string name="world_outfit_lookbook_search_cd">搜索装扮</string>

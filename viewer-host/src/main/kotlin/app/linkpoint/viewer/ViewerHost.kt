@@ -428,6 +428,7 @@ import app.linkpoint.viewer.ui.OfflineColladaExportHelper
 import app.linkpoint.viewer.ui.PaymentTarget
 import app.linkpoint.viewer.ui.PlacesFavoriteReorderLogic
 import app.linkpoint.viewer.ui.PlacesTab
+import app.linkpoint.viewer.ui.ScriptEditorDraftStore
 import app.linkpoint.viewer.ui.SoftKeyHost
 import app.linkpoint.viewer.ui.UiText
 import app.linkpoint.viewer.ui.VoiceActionCoordinator
@@ -1397,7 +1398,12 @@ class ViewerHost(
                 purgePriority = 12,
                 perGridBytesProvider = { trackJournalStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
                 reclaimer = { bytesToFree ->
-                    trackJournalStoreRef?.reclaimBytes(bytesToFree) ?: PurgeResult()
+                    trackJournalStoreRef?.reclaimBytes(
+                        bytesToFree = bytesToFree,
+                        onAccountReclaimed = { reclaimedScope ->
+                            parcelAudioRef?.clearInMemoryTrackJournalIfAccountMatches(reclaimedScope)
+                        },
+                    ) ?: PurgeResult()
                 },
                 clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_GRID_CLEAR,
             ),
@@ -1845,6 +1851,20 @@ class ViewerHost(
      * aggressive trim.
      */
     val snapshotPreviewTrimEvent: StateFlow<MemoryTrimEvent> = _snapshotPreviewTrimEvent.asStateFlow()
+
+    private val _scriptEditorTrimEvent = MutableStateFlow(MemoryTrimEvent())
+
+    /**
+     * Monotonic memory trim signal emitted on [trimMemory] so open script editors can prune
+     * undo/redo history snapshots and non-active draft buffers under memory pressure.
+     */
+    val scriptEditorTrimEvent: StateFlow<MemoryTrimEvent> = _scriptEditorTrimEvent.asStateFlow()
+
+    /**
+     * Bounded session-scoped holder for large active script drafts so configuration changes
+     * preserve unsaved script text without overflowing Android's Binder saved-instance Bundle.
+     */
+    val scriptEditorDrafts = ScriptEditorDraftStore()
 
     /** Active session spool directory protected from background stale-file sweeps. */
     @Volatile
@@ -3075,6 +3095,8 @@ class ViewerHost(
     val eventReadyKitCoordinator = EventReadyKitCoordinator(
         scope = scope,
         isConnected = { session.state.value == ConnectionState.CONNECTED },
+        currentGridScope = { prefs.resolveGridScope(activeGridCacheKey.value) },
+        normalizeGridScope = prefs::resolveGridScope,
         currentRegionFlow = session.region,
         equipOutfit = { folderId, awaitWearablesSync ->
             shortcutOutfitEquipCoordinator.launchEquip(
@@ -4782,8 +4804,10 @@ class ViewerHost(
         autoReconnectActive = isAutoReconnectActive(),
     )
 
-    fun isAnySessionActiveOrReconnecting(): Boolean = isLindenSessionActiveOrReconnecting() ||
-        worldSession.value != null ||
+    fun isPrimarySessionActiveOrReconnecting(): Boolean = isLindenSessionActiveOrReconnecting() ||
+        worldSession.value != null
+
+    fun isAnySessionActiveOrReconnecting(): Boolean = isPrimarySessionActiveOrReconnecting() ||
         companionSessionManager.hasActiveCompanionSessions()
 
     private fun resolveActiveGrid(): Grid {
@@ -4826,7 +4850,7 @@ class ViewerHost(
         val _ = syncActiveGridStateInMemory(
             clearUntilRelogGroupSnoozes = clearUntilRelogGroupSnoozes,
         )
-        if (isAnySessionActiveOrReconnecting()) return
+        if (isPrimarySessionActiveOrReconnecting()) return
         trackGridCacheJob(
             scope.launch(Dispatchers.IO) {
                 switchActiveGridCacheToResolvedLocked(
@@ -4864,7 +4888,7 @@ class ViewerHost(
     fun syncActiveGridStateInMemory(
         clearUntilRelogGroupSnoozes: Boolean = false,
     ): Grid {
-        val sessionActive = isAnySessionActiveOrReconnecting()
+        val sessionActive = isPrimarySessionActiveOrReconnecting()
         val effectiveGrid = resolveActiveGrid()
         _activeGrid.value = effectiveGrid
         if (sessionActive) {
@@ -4899,7 +4923,7 @@ class ViewerHost(
     suspend fun switchActiveGridCacheForResolvedGridLocked(
         clearUntilRelogGroupSnoozes: Boolean = false,
     ): Boolean {
-        if (isAnySessionActiveOrReconnecting()) return false
+        if (isPrimarySessionActiveOrReconnecting()) return false
         val effectiveGrid = resolveActiveGrid()
         _activeGrid.value = effectiveGrid
         val previousCacheKey = caches.activeGridKey()
@@ -6964,6 +6988,7 @@ class ViewerHost(
             ),
         )
         session.setVipFriendIds(vipFriendIds.value)
+        session.animFetcher = animations
         // Delegate local chat typing animation to client AO TYPING slot when enabled and active.
         syncTypingSettingsToSession()
         session.typingAnimationOverrideProvider = {
@@ -9855,6 +9880,7 @@ class ViewerHost(
         voiceLiveCaptions.resetForDisconnect()
         mcpPolicy.resetSessionState(reason = "grid_switch", clearAuditLog = true)
         mcpApprovalNotifications.cancelForSessionReset()
+        eventReadyKitCoordinator.cancelAll()
         withStreamingCacheResetLocked(
             resetStreamingCache = true,
             audioMode = StreamingCacheResetAudioMode.FULL_RELEASE,
@@ -10651,6 +10677,7 @@ class ViewerHost(
             userInitiatedLogout = true
             lastDisconnectNotice.value = null
             chatDrafts.clearAll()
+            scriptEditorDrafts.clear()
             chatSentHistory.clearAll()
             dismissedImThreads.clearAll()
             chatNavigationState.clearAll()
@@ -11416,6 +11443,7 @@ class ViewerHost(
         return dispatchReminderAction(
             slurl = trimmedUri.ifEmpty { persistedReminder?.slurl.orEmpty() },
             reminder = persistedReminder,
+            expectedGridScopeOverride = normalizedReminderScope.ifEmpty { null },
         )
     }
 
@@ -11428,17 +11456,20 @@ class ViewerHost(
         val _ = dispatchReminderAction(
             slurl = prompt.slurl,
             reminder = persistedReminder,
+            expectedGridScopeOverride = prompt.activeGridScope,
         )
     }
 
     private fun dispatchReminderAction(
         slurl: String,
         reminder: ScheduledEventReminder?,
+        expectedGridScopeOverride: String? = null,
     ): Boolean {
         if (reminder != null && reminder.hasReadyKit) {
             val _ = eventReadyKitCoordinator.launch(
                 reminder = reminder,
                 slurlOverride = slurl.takeIf { it.isNotBlank() },
+                expectedGridScope = expectedGridScopeOverride,
             )
             return true
         }
@@ -16149,7 +16180,8 @@ class ViewerHost(
         )
     }
 
-    private fun finishCustomGridUpdate(
+    @androidx.annotation.VisibleForTesting
+    fun finishCustomGridUpdate(
         existingGrid: Grid,
         updatedGrid: Grid,
         updatedList: List<Grid>,
@@ -16173,6 +16205,7 @@ class ViewerHost(
                 context = app,
                 gridScope = oldCacheKey,
             )
+            eventReadyKitCoordinator.cancelQueuedForGridScopes(setOf(oldCacheKey))
             if (isSelectedOrActive) {
                 if (!isLindenSessionActiveOrReconnecting()) {
                     retainedGrid = null
@@ -16185,7 +16218,7 @@ class ViewerHost(
                 scope.launch(Dispatchers.IO) {
                     gridCacheMutex.withLock {
                         if ((isSelectedOrActive || oldCacheKey == caches.activeGridKey()) &&
-                            !isAnySessionActiveOrReconnecting()
+                            !isPrimarySessionActiveOrReconnecting()
                         ) {
                             val _ = switchActiveGridCacheForResolvedGridLocked()
                         }
@@ -16351,6 +16384,9 @@ class ViewerHost(
                     gridScope = removedCacheKey,
                     additionalScopes = setOf(cleanKey, GridCacheKey.fromIdentity(cleanKey)),
                 )
+                eventReadyKitCoordinator.cancelQueuedForGridScopes(
+                    setOf(removedCacheKey, cleanKey, GridCacheKey.fromIdentity(cleanKey)),
+                )
             } else {
                 val aliasScopes = buildSet {
                     if (cleanKey != removedCacheKey) add(cleanKey)
@@ -16363,6 +16399,7 @@ class ViewerHost(
                         gridScope = aliasScopes.first(),
                         additionalScopes = aliasScopes.drop(1).toSet(),
                     )
+                    eventReadyKitCoordinator.cancelQueuedForGridScopes(aliasScopes)
                 }
             }
             customGrids.value = updated
@@ -17059,6 +17096,10 @@ class ViewerHost(
         )
         _snapshotPreviewTrimEvent.value = MemoryTrimEvent(
             sequence = _snapshotPreviewTrimEvent.value.sequence + 1L,
+            tier = tier,
+        )
+        _scriptEditorTrimEvent.value = MemoryTrimEvent(
+            sequence = _scriptEditorTrimEvent.value.sequence + 1L,
             tier = tier,
         )
         _mapTileCacheTrimSignal.value += 1L
@@ -19488,6 +19529,7 @@ class ViewerHost(
                 session = ViewerSessionStudioPlanAdapter(session),
                 manifestStore = studioBuildSyncManifestStore,
                 accountScope = activeAccountKey(),
+                assetBatchConcurrency = prefs.deviceTierDefaults.assetBatchConcurrency,
             )
             val preflight = coordinator.evaluatePreflight(project)
             if (!preflight.canRez) {

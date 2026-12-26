@@ -12981,6 +12981,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
         <item quantity="many">%1$d textures locales référencées</item>
         <item quantity="other">%1$d textures locales référencées</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_memory_trimmed_notice">Le plan de studio chargé a été effacé pour libérer de la mémoire. Sélectionnez à nouveau le fichier .pfs pour continuer.</string>
     <string name="world_build_rez_studio_plan_parcel_label">Parcelle : %1$s</string>
     <string name="world_build_rez_studio_plan_parse_empty_file">Le fichier du plan de studio est vide.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_archive">Archive de projet studio .pfs invalide ou illisible.</string>
@@ -13515,6 +13516,44 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="world_build_studio_position_local_section">Position (locale)</string>
     <string name="world_build_studio_position_pasted">Position collée</string>
     <string name="world_build_studio_position_reference_section">Position (Référence)</string>
+    <string name="world_build_studio_preflight_collapse_cd">Réduire l\'audit préalable</string>
+    <string name="world_build_studio_preflight_expand_cd">Développer l\'audit préalable</string>
+    <string name="world_build_studio_preflight_fix_all">Tout corriger</string>
+    <plurals name="world_build_studio_preflight_fix_all_confirm_message">
+        <item quantity="one">Mettre à jour les permissions du propriétaire suivant sur %1$d élément éligible dans \"%2$s\" vers %3$s ?</item>
+        <item quantity="many">Mettre à jour les permissions du propriétaire suivant sur %1$d éléments éligibles dans \"%2$s\" vers %3$s ?</item>
+        <item quantity="other">Mettre à jour les permissions du propriétaire suivant sur %1$d éléments éligibles dans \"%2$s\" vers %3$s ?</item>
+    </plurals>
+    <string name="world_build_studio_preflight_fix_all_confirm_title">Corriger les permissions des éléments éligibles ?</string>
+    <plurals name="world_build_studio_preflight_fix_all_status">
+        <item quantity="one">Permissions du propriétaire suivant mises à jour sur %1$d élément dans %2$s</item>
+        <item quantity="many">Permissions du propriétaire suivant mises à jour sur %1$d éléments dans %2$s</item>
+        <item quantity="other">Permissions du propriétaire suivant mises à jour sur %1$d éléments dans %2$s</item>
+    </plurals>
+    <string name="world_build_studio_preflight_fix_item">Corriger</string>
+    <string name="world_build_studio_preflight_fix_item_status">Permissions du propriétaire suivant mises à jour pour %1$s</string>
+    <string name="world_build_studio_preflight_item_leak_tag">Fuite Copier+Transférer</string>
+    <string name="world_build_studio_preflight_item_mismatch_tag">Écart de profil</string>
+    <string name="world_build_studio_preflight_item_read_only_tag">Lecture seule</string>
+    <plurals name="world_build_studio_preflight_leak_alert">
+        <item quantity="one">Fuite Copier+Transférer détectée sur %1$d élément. Les acheteurs pourraient le copier et le revendre.</item>
+        <item quantity="many">Fuites Copier+Transférer détectées sur %1$d éléments. Les acheteurs pourraient les copier et les revendre.</item>
+        <item quantity="other">Fuites Copier+Transférer détectées sur %1$d éléments. Les acheteurs pourraient les copier et les revendre.</item>
+    </plurals>
+    <string name="world_build_studio_preflight_next_owner_cd">Permissions du propriétaire suivant : %1$s</string>
+    <string name="world_build_studio_preflight_preset_copy_no_trans">Copier / Sans transfert</string>
+    <string name="world_build_studio_preflight_preset_full_perm">Permissions complètes</string>
+    <string name="world_build_studio_preflight_preset_label">Profil de politique créateur</string>
+    <string name="world_build_studio_preflight_preset_mod_copy_no_trans">Mod / Copier / Sans transfert</string>
+    <string name="world_build_studio_preflight_preset_mod_no_copy_trans">Mod / Sans copie / Transférer</string>
+    <string name="world_build_studio_preflight_preset_no_copy_trans">Sans copie / Transférer</string>
+    <string name="world_build_studio_preflight_status_attention">À vérifier</string>
+    <string name="world_build_studio_preflight_status_ready">Prêt</string>
+    <string name="world_build_studio_preflight_title">Audit préalable des permissions</string>
+    <string name="world_build_studio_preflight_warning_default_name">Le prim conteneur utilise un nom vide ou par défaut \"Object\".</string>
+    <string name="world_build_studio_preflight_warning_missing_landmark">Aucun repère trouvé dans le contenu.</string>
+    <string name="world_build_studio_preflight_warning_missing_notecard">Aucune note d\'instructions trouvée dans le contenu.</string>
+    <string name="world_build_studio_preflight_warning_missing_script">Aucun script de déballage trouvé dans le contenu.</string>
     <string name="world_build_studio_prev_part">Partie précédente</string>
     <string name="world_build_studio_price_l">Prix (L$)</string>
     <string name="world_build_studio_prim_number">Prim #%1$d</string>
@@ -15043,6 +15082,8 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="world_one_handed_swap_to_right_cd">Basculer l\'arc du pouce vers la main droite</string>
     <string name="world_outfit_lookbook_add">Ajouter</string>
     <string name="world_outfit_lookbook_close_cd">Fermer le catalogue des tenues</string>
+    <string name="world_outfit_lookbook_current">Actuelle</string>
+    <string name="world_outfit_lookbook_current_cd">Tenue actuelle, %1$s</string>
     <string name="world_outfit_lookbook_empty_all">Aucune tenue enregistrée pour le moment.</string>
     <string name="world_outfit_lookbook_empty_pinned">Aucune tenue épinglée pour le moment. Touchez l\'épingle sur une carte pour l\'épingler.</string>
     <string name="world_outfit_lookbook_filter_all">Toutes (%1$d)</string>
@@ -15052,6 +15093,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
         <item quantity="many">%1$d objets</item>
         <item quantity="other">%1$d objets</item>
     </plurals>
+    <string name="world_outfit_lookbook_metadata_with_summary">%1$s · %2$s</string>
     <string name="world_outfit_lookbook_pin_action">Épingler la tenue</string>
     <string name="world_outfit_lookbook_remove">Retirer</string>
     <string name="world_outfit_lookbook_search_cd">Rechercher des tenues</string>

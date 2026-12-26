@@ -3473,7 +3473,10 @@ object LookResolver {
         paletteOverlayColor: Color = Color.Unspecified,
         paletteOverlayOpacity: Float = 0f,
         paletteOverlayBlendMode: String? = null,
+        highContrast: Boolean = false,
     ): ResolvedFloaterChrome {
+        val textFloor = if (highContrast) HIGH_CONTRAST_TEXT_FLOOR else ColorContrast.WCAG_AA_TEXT
+        val chromeFloor = if (highContrast) HIGH_CONTRAST_CHROME_FLOOR else ColorContrast.WCAG_AA_CHROME
         val wc = desktopAdaptation.windowChrome
         val sweep = desktopAdaptation.sweep
         val isEditorialPress = isPressEditorialLayout(layout)
@@ -3635,7 +3638,7 @@ object LookResolver {
             val safeBorderColor = ColorContrast.ensureMinContrast(
                 fg = rawBorderColor,
                 bg = windowSurface,
-                minRatio = ColorContrast.WCAG_AA_CHROME,
+                minRatio = chromeFloor,
             )
             BorderStroke(borderWidth, safeBorderColor)
         }
@@ -3681,6 +3684,8 @@ object LookResolver {
         val titleBarBackground: Color = when {
             isMacAquaChrome -> if (isActive) colorScheme.surfaceContainerHigh else colorScheme.surfaceContainer
 
+            isGlassChrome && highContrast -> if (isActive) colorScheme.primary else colorScheme.surfaceContainerHigh
+
             isGlassChrome && isActive -> ColorContrast.compositeOver(
                 foreground = colorScheme.primaryContainer.copy(alpha = 0.38f),
                 background = windowSurface,
@@ -3696,7 +3701,9 @@ object LookResolver {
 
                 DesktopHeaderStyle.EDITORIAL -> if (isActive) colorScheme.surfaceContainer else windowSurface
 
-                DesktopHeaderStyle.GLASS -> {
+                DesktopHeaderStyle.GLASS -> if (highContrast) {
+                    if (isActive) colorScheme.primary else colorScheme.surfaceContainerHigh
+                } else {
                     val tint = if (isActive) {
                         colorScheme.primaryContainer.copy(alpha = 0.72f)
                     } else {
@@ -3730,11 +3737,11 @@ object LookResolver {
                 container = opaqueTitleBarBackground,
                 preferred = preferred,
                 alternate = colorScheme.onSurface,
-                minRatio = ColorContrast.WCAG_AA_TEXT,
+                minRatio = textFloor,
             )
-            val meetsAll = ColorContrast.contrastRatio(candidate, opaqueTitleBarBackground) >= ColorContrast.WCAG_AA_TEXT &&
-                ColorContrast.contrastRatio(candidate, pinstripeBase) >= ColorContrast.WCAG_AA_TEXT &&
-                ColorContrast.contrastRatio(candidate, pinstripeStripe) >= ColorContrast.WCAG_AA_TEXT
+            val meetsAll = ColorContrast.contrastRatio(candidate, opaqueTitleBarBackground) >= textFloor &&
+                ColorContrast.contrastRatio(candidate, pinstripeBase) >= textFloor &&
+                ColorContrast.contrastRatio(candidate, pinstripeStripe) >= textFloor
             if (meetsAll) {
                 candidate
             } else {
@@ -3742,20 +3749,20 @@ object LookResolver {
                     fg = candidate,
                     bg1 = opaqueTitleBarBackground,
                     bg2 = pinstripeBase,
-                    minRatio = ColorContrast.WCAG_AA_TEXT,
+                    minRatio = textFloor,
                 )
-                if (ColorContrast.contrastRatio(safeAgainstHeaderAndPinstripe, pinstripeStripe) >= ColorContrast.WCAG_AA_TEXT) {
+                if (ColorContrast.contrastRatio(safeAgainstHeaderAndPinstripe, pinstripeStripe) >= textFloor) {
                     safeAgainstHeaderAndPinstripe
                 } else {
                     ColorContrast.ensureMinContrastAgainstBoth(
                         fg = safeAgainstHeaderAndPinstripe,
                         bg1 = opaqueTitleBarBackground,
                         bg2 = pinstripeStripe,
-                        minRatio = ColorContrast.WCAG_AA_TEXT,
+                        minRatio = textFloor,
                     )
                 }
             }
-        } else if (isGlassChrome) {
+        } else if (isGlassChrome && !highContrast) {
             val opaqueTint = titleBarBackground.copy(alpha = 1f)
             val glossHighlight = ColorContrast.specularHighlightFor(colorScheme)
             val preferred = if (isActive) colorScheme.onPrimaryContainer else colorScheme.onSurface
@@ -3764,7 +3771,7 @@ object LookResolver {
                 highlight = glossHighlight,
                 preferred = preferred,
                 alternate = colorScheme.onSurface,
-                minRatio = ColorContrast.WCAG_AA_TEXT,
+                minRatio = textFloor,
             )
             val glossedComposited = ColorContrast.aeroGlossCompositedSurface(opaqueTitleBarBackground, glossHighlight)
             if (isFrostedTreatment) {
@@ -3787,10 +3794,10 @@ object LookResolver {
                 ColorContrast.ensureMinContrastAgainstAll(
                     fg = candidate,
                     backgrounds = envelope,
-                    minRatio = ColorContrast.WCAG_AA_TEXT,
+                    minRatio = textFloor,
                 )
-            } else if (ColorContrast.contrastRatio(candidate, opaqueTint) >= ColorContrast.WCAG_AA_TEXT &&
-                ColorContrast.contrastRatio(candidate, glossedComposited) >= ColorContrast.WCAG_AA_TEXT
+            } else if (ColorContrast.contrastRatio(candidate, opaqueTint) >= textFloor &&
+                ColorContrast.contrastRatio(candidate, glossedComposited) >= textFloor
             ) {
                 candidate
             } else {
@@ -3798,13 +3805,13 @@ object LookResolver {
                     fg = candidate,
                     bg1 = glossedComposited,
                     bg2 = opaqueTint,
-                    minRatio = ColorContrast.WCAG_AA_TEXT,
+                    minRatio = textFloor,
                 )
             }
         } else {
             val preferredTitleFg = when {
                 headerStyle == DesktopHeaderStyle.RULE || headerStyle == DesktopHeaderStyle.EDITORIAL -> colorScheme.onSurface
-                headerStyle == DesktopHeaderStyle.GLASS && isActive -> colorScheme.onPrimaryContainer
+                headerStyle == DesktopHeaderStyle.GLASS && isActive && !highContrast -> colorScheme.onPrimaryContainer
                 headerStyle == DesktopHeaderStyle.FLAT && !isActive -> colorScheme.onSurfaceVariant
                 isActive -> colorScheme.onPrimary
                 isTitlebarChrome -> colorScheme.onSecondary
@@ -3814,18 +3821,18 @@ object LookResolver {
                 container = opaqueTitleBarBackground,
                 preferred = preferredTitleFg,
                 alternate = colorScheme.onSurface,
-                minRatio = ColorContrast.WCAG_AA_TEXT,
+                minRatio = textFloor,
             )
         }
         val headerAccentRuleColor: Color = ColorContrast.ensureMinContrast(
             fg = if (isActive) colorScheme.primary else colorScheme.outlineVariant,
             bg = opaqueTitleBarBackground,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = chromeFloor,
         )
         val headerSecondaryRuleColor: Color = ColorContrast.ensureMinContrast(
             fg = colorScheme.outlineVariant,
             bg = opaqueTitleBarBackground,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = chromeFloor,
         )
         val useMonospaceTitle = headerStyle == DesktopHeaderStyle.TERMINAL_BAR
 
@@ -3867,7 +3874,7 @@ object LookResolver {
             container = elbowBadgeBackground,
             preferred = elbowBadgePreferredFg,
             alternate = colorScheme.onSurface,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
+            minRatio = textFloor,
         )
         val capRadius = effectiveTitleCapRadius.coerceAtMost(24.dp)
         val showElbowBar = isSweepDesk && sweep.showElbowBar
@@ -3912,7 +3919,7 @@ object LookResolver {
                 container = windowSurface,
                 preferred = colorScheme.onSurface,
                 alternate = colorScheme.onBackground,
-                minRatio = ColorContrast.WCAG_AA_TEXT,
+                minRatio = textFloor,
             )
         } else {
             titleBarForeground
@@ -3924,9 +3931,9 @@ object LookResolver {
         } else {
             resolveActionButtonAlpha(
                 foreground = actionButtonForeground,
-                background = titleBarBackground,
+                background = if (highContrast) opaqueTitleBarBackground else titleBarBackground,
                 preferredAlpha = 0.85f,
-                minRatio = ColorContrast.WCAG_AA_TEXT,
+                minRatio = textFloor,
             )
         }
 
@@ -4049,6 +4056,7 @@ object LookResolver {
                 paletteOverlayColor = paletteOverlayColor,
                 paletteOverlayOpacity = paletteOverlayOpacity,
                 paletteOverlayBlendMode = paletteOverlayBlendMode,
+                highContrast = highContrast,
             ),
             activeShaded = resolveFloaterChrome(
                 layout = layout,
@@ -4061,6 +4069,7 @@ object LookResolver {
                 paletteOverlayColor = paletteOverlayColor,
                 paletteOverlayOpacity = paletteOverlayOpacity,
                 paletteOverlayBlendMode = paletteOverlayBlendMode,
+                highContrast = highContrast,
             ),
             inactiveExpanded = resolveFloaterChrome(
                 layout = layout,
@@ -4073,6 +4082,7 @@ object LookResolver {
                 paletteOverlayColor = paletteOverlayColor,
                 paletteOverlayOpacity = paletteOverlayOpacity,
                 paletteOverlayBlendMode = paletteOverlayBlendMode,
+                highContrast = highContrast,
             ),
             inactiveShaded = resolveFloaterChrome(
                 layout = layout,
@@ -4085,6 +4095,7 @@ object LookResolver {
                 paletteOverlayColor = paletteOverlayColor,
                 paletteOverlayOpacity = paletteOverlayOpacity,
                 paletteOverlayBlendMode = paletteOverlayBlendMode,
+                highContrast = highContrast,
             ),
         )
         val look = layout.look
