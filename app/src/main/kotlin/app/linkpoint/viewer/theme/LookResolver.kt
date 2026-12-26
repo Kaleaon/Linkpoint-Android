@@ -3664,8 +3664,8 @@ object LookResolver {
                 if (!wc.shadow.enabled) {
                     DesktopShadowSpec.NONE
                 } else {
-                    val offsetX = if (isActive) wc.shadow.offsetX.coerceAtLeast(3.dp) else wc.shadow.offsetX.coerceAtMost(2.dp).coerceAtLeast(1.dp)
-                    val offsetY = if (isActive) wc.shadow.offsetY.coerceAtLeast(3.dp) else wc.shadow.offsetY.coerceAtMost(2.dp).coerceAtLeast(1.dp)
+                    val offsetX = if (isActive) wc.shadow.offsetX.coerceIn(3.dp, 4.dp) else wc.shadow.offsetX.coerceAtMost(2.dp).coerceAtLeast(1.dp)
+                    val offsetY = if (isActive) wc.shadow.offsetY.coerceIn(3.dp, 4.dp) else wc.shadow.offsetY.coerceAtMost(2.dp).coerceAtLeast(1.dp)
                     wc.shadow.copy(
                         enabled = true,
                         offsetX = offsetX,
@@ -3675,7 +3675,7 @@ object LookResolver {
                 }
             }
 
-            isFlatOverlay || isBrutalist -> DesktopShadowSpec.NONE
+            isFlatOverlay || isBrutalist || shadowPolicy == ShadowPolicy.NONE -> DesktopShadowSpec.NONE
 
             !wc.shadow.enabled -> DesktopShadowSpec.NONE
 
@@ -3688,7 +3688,7 @@ object LookResolver {
                 color = wc.shadow.color.copy(alpha = (wc.shadow.color.alpha * 0.65f).coerceIn(0f, 1f)),
             )
         }
-        val elevation: Dp = if (isBevelFrame || isFlatOverlay || isBrutalist) {
+        val elevation: Dp = if (isBevelFrame || isFlatOverlay || isBrutalist || shadowPolicy == ShadowPolicy.NONE) {
             0.dp
         } else {
             resolveDesktopShadowElevation(
@@ -3711,6 +3711,8 @@ object LookResolver {
                 foreground = colorScheme.surfaceContainerHigh.copy(alpha = 0.45f),
                 background = windowSurface,
             ).copy(alpha = 0.78f)
+
+            isTitlebarChrome -> if (isActive) colorScheme.primary else colorScheme.secondary
 
             else -> when (headerStyle) {
                 DesktopHeaderStyle.RULE -> if (isActive) colorScheme.surfaceContainerHigh else colorScheme.surfaceContainer
@@ -3916,21 +3918,22 @@ object LookResolver {
             accentBand = sweep.accentBand,
         )
 
+        val isBevelActionButton = isTitlebarChrome || isBevelFrame
         val actionButtonStyle = when {
-            isTitlebarChrome -> FloaterActionButtonStyle.BEVEL
+            isBevelActionButton -> FloaterActionButtonStyle.BEVEL
             isSweepDesk -> FloaterActionButtonStyle.PILL
             isMacAquaChrome -> FloaterActionButtonStyle.TRAFFIC_LIGHT
             else -> FloaterActionButtonStyle.OUTLINED
         }
-        val actionButtonSize = if (isTitlebarChrome) 28.dp else 24.dp
+        val actionButtonSize = if (isBevelActionButton) 28.dp else 24.dp
         val actionButtonShape = when {
-            isTitlebarChrome || isBevelFrame || isSharpFlatOverlay || isGeometricStepped || isSwissGrid || isBrutalist -> RectangleShape
+            isBevelActionButton || isSharpFlatOverlay || isGeometricStepped || isSwissGrid || isBrutalist -> RectangleShape
             isChamferFrame -> CutCornerShape(layout.cornerSmall.coerceAtLeast(4.dp))
             effectiveControlRadius <= 0.dp -> RectangleShape
             else -> RoundedCornerShape(effectiveControlRadius)
         }
-        val actionButtonBackground = if (isTitlebarChrome) windowSurface else Color.Transparent
-        val actionButtonForeground = if (isTitlebarChrome) {
+        val actionButtonBackground = if (isBevelActionButton) windowSurface else Color.Transparent
+        val actionButtonForeground = if (isBevelActionButton) {
             ColorContrast.bestOnColor(
                 container = windowSurface,
                 preferred = colorScheme.onSurface,
@@ -3940,9 +3943,9 @@ object LookResolver {
         } else {
             titleBarForeground
         }
-        val actionButtonBorderWidth = if (isTitlebarChrome || isBorderlessTonal) 0.dp else 1.dp
-        val actionButtonUseBevel = isTitlebarChrome
-        val actionButtonAlpha = if (isTitlebarChrome) {
+        val actionButtonBorderWidth = if (isBevelActionButton || isBorderlessTonal) 0.dp else 1.dp
+        val actionButtonUseBevel = isBevelActionButton
+        val actionButtonAlpha = if (isBevelActionButton) {
             1f
         } else {
             resolveActionButtonAlpha(

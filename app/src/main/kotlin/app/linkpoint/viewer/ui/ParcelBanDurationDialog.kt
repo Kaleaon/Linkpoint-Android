@@ -47,6 +47,7 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveTwoColumnGrid
 import app.linkpoint.viewer.ui.components.LinkpointAsyncStateDefaults
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -896,24 +897,14 @@ internal fun ParcelFlagsSummaryCard(
                 fontWeight = FontWeight.SemiBold,
                 color = cs.onSurface,
             )
-            for (pair in items.chunked(2)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
-                    for (flag in pair) {
-                        ParcelFlagStatusTile(
-                            label = stringResource(flag.labelRes),
-                            enabled = flag.enabled,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag(flag.tag),
-                        )
-                    }
-                    if (pair.size == 1) {
-                        Spacer(Modifier.weight(1f))
-                    }
-                }
+            AdaptiveTwoColumnGrid(
+                items = items,
+            ) { flag, itemModifier ->
+                ParcelFlagStatusTile(
+                    label = stringResource(flag.labelRes),
+                    enabled = flag.enabled,
+                    modifier = itemModifier.testTag(flag.tag),
+                )
             }
         }
     }

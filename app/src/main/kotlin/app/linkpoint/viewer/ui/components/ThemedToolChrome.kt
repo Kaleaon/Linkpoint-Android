@@ -40,6 +40,7 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.Typography
@@ -79,6 +80,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
@@ -1621,8 +1623,9 @@ internal fun Modifier.stargateTacticalFrameForSurface(
 }
 
 /**
- * Resolved shared chrome corner-frame dispatch, Stargate tactical colors (when active), and outer
- * `Surface` border policy for persistent bars, dropdowns, and transient snackbars.
+ * Resolved shared chrome corner-frame dispatch, tactical colors (when Stargate or Cyberpunk is
+ * active), and outer `Surface` border policy for persistent bars, dropdowns, and transient
+ * snackbars.
  */
 @Immutable
 internal data class ChromeSurfaceFramingSpec(
@@ -1633,13 +1636,23 @@ internal data class ChromeSurfaceFramingSpec(
     val chamferSize: Dp,
     val strokeWidth: Dp,
     val showChevronNotches: Boolean,
-)
+    val cyberpunkTacticalColors: CyberpunkTacticalColors? = null,
+    val showTopEdgeTicks: Boolean = showChevronNotches,
+) {
+    val isTacticalFrame: Boolean
+        get() = surfaceCornerFrame == SurfaceCornerFrame.STARGATE_TACTICAL_FRAME ||
+            surfaceCornerFrame == SurfaceCornerFrame.CYBERPUNK_CORNER_TICKS
+
+    val dividerColor: Color?
+        get() = stargateTacticalColors?.divider ?: cyberpunkTacticalColors?.divider
+}
 
 /**
  * Resolves shared chrome corner framing, outer `Surface` border suppression via
  * [resolveChromeSurfaceBorder] (using [LookResolver.toolPanelChromeFor] `frameOwnsOuterBorder` so
  * both [SurfaceCornerFrame.STARGATE_TACTICAL_FRAME] and [SurfaceCornerFrame.ART_DECO_STEPPED_FRAME]
- * suppress colliding flat borders), and WCAG 2.2 AA Stargate tactical colors when active.
+ * suppress colliding flat borders while [SurfaceCornerFrame.CYBERPUNK_CORNER_TICKS] preserves its
+ * fallback border), and WCAG 2.2 AA tactical colors when Stargate or Cyberpunk is active.
  */
 internal fun resolveChromeSurfaceFramingSpec(
     pack: LayoutPack,
@@ -1650,6 +1663,8 @@ internal fun resolveChromeSurfaceFramingSpec(
     chamferSize: Dp = pack.cornerSmall.coerceAtLeast(4.dp),
     strokeWidth: Dp = 1.5.dp,
     showChevronNotches: Boolean = true,
+    showTopEdgeTicks: Boolean = showChevronNotches,
+    highContrast: Boolean = false,
 ): ChromeSurfaceFramingSpec {
     val chrome = LookResolver.toolPanelChromeFor(pack)
     val surfaceCornerFrame = chrome.surfaceCornerFrame
@@ -1667,6 +1682,16 @@ internal fun resolveChromeSurfaceFramingSpec(
     } else {
         null
     }
+    val cyberpunkTacticalColors = if (surfaceCornerFrame == SurfaceCornerFrame.CYBERPUNK_CORNER_TICKS) {
+        cyberpunkTacticalColors(
+            colorScheme = colorScheme,
+            accentColor = accentColor,
+            surfaceBackground = containerColor,
+            highContrast = highContrast,
+        )
+    } else {
+        null
+    }
     return ChromeSurfaceFramingSpec(
         surfaceCornerFrame = surfaceCornerFrame,
         frameOwnsOuterBorder = chrome.frameOwnsOuterBorder,
@@ -1675,6 +1700,8 @@ internal fun resolveChromeSurfaceFramingSpec(
         chamferSize = chamferSize,
         strokeWidth = strokeWidth,
         showChevronNotches = showChevronNotches,
+        cyberpunkTacticalColors = cyberpunkTacticalColors,
+        showTopEdgeTicks = showTopEdgeTicks,
     )
 }
 
@@ -1692,6 +1719,7 @@ internal fun Modifier.chromeSurfaceFrame(
     chamferSize: Dp = pack.cornerSmall.coerceAtLeast(4.dp),
     strokeWidth: Dp = 1.5.dp,
     showChevronNotches: Boolean = true,
+    showTopEdgeTicks: Boolean = showChevronNotches,
     topSurfaceColor: Color? = null,
     cornerRadius: Dp? = null,
     bottomCornerRadius: Dp? = null,
@@ -1753,6 +1781,7 @@ internal fun Modifier.chromeSurfaceFrame(
             containerColor = containerColor,
             colorScheme = colorScheme,
             cutSize = cornerRadius ?: cyberpunkCutSize,
+            showTopEdgeTicks = showTopEdgeTicks,
             cornerRadii = cornerRadii,
             highContrast = highContrast,
         )
@@ -1773,6 +1802,47 @@ internal fun Modifier.chromeSurfaceFrame(
 }
 
 /**
+ * Applies tactical chrome surface framing for [SurfaceCornerFrame.STARGATE_TACTICAL_FRAME] and
+ * [SurfaceCornerFrame.CYBERPUNK_CORNER_TICKS], resolving WCAG 2.2 AA contrast-safe border and
+ * accent colors against [containerColor]. Returns `this` unchanged for non-tactical layout packs.
+ */
+internal fun Modifier.themedChromeSurfaceFrame(
+    pack: LayoutPack,
+    colorScheme: ColorScheme,
+    containerColor: Color,
+    accentColor: Color = colorScheme.primary,
+    chamferSize: Dp = pack.cornerSmall.coerceAtLeast(4.dp),
+    strokeWidth: Dp = 1.5.dp,
+    showChevronNotches: Boolean = true,
+    showTopEdgeTicks: Boolean = showChevronNotches,
+    topSurfaceColor: Color? = null,
+    cyberpunkCutSize: Dp = 8.dp,
+    highContrast: Boolean = false,
+): Modifier = when (LookResolver.toolPanelChromeFor(pack).surfaceCornerFrame) {
+    SurfaceCornerFrame.STARGATE_TACTICAL_FRAME,
+    SurfaceCornerFrame.CYBERPUNK_CORNER_TICKS,
+    -> chromeSurfaceFrame(
+        pack = pack,
+        colorScheme = colorScheme,
+        containerColor = containerColor,
+        accentColor = accentColor,
+        chamferSize = chamferSize,
+        strokeWidth = strokeWidth,
+        showChevronNotches = showChevronNotches,
+        showTopEdgeTicks = showTopEdgeTicks,
+        topSurfaceColor = topSurfaceColor,
+        cyberpunkCutSize = cyberpunkCutSize,
+        includeCyberpunkCornerTicks = true,
+        highContrast = highContrast,
+    )
+
+    SurfaceCornerFrame.NONE,
+    SurfaceCornerFrame.PIP_BOY_BRACKETS,
+    SurfaceCornerFrame.ART_DECO_STEPPED_FRAME,
+    -> this
+}
+
+/**
  * Composable entry point for [chromeSurfaceFrame] that resolves [ArtDecoMetallicStyle] via
  * [rememberChromeArtDecoMetallicStyle] (honoring metallic tokens, reduced-motion, and
  * high-contrast accessibility state) when [pack] uses [SurfaceCornerFrame.ART_DECO_STEPPED_FRAME].
@@ -1786,6 +1856,7 @@ internal fun Modifier.rememberChromeSurfaceFrame(
     chamferSize: Dp = pack.cornerSmall.coerceAtLeast(4.dp),
     strokeWidth: Dp = 1.5.dp,
     showChevronNotches: Boolean = true,
+    showTopEdgeTicks: Boolean = showChevronNotches,
     topSurfaceColor: Color? = null,
     cornerRadius: Dp? = null,
     bottomCornerRadius: Dp? = null,
@@ -1809,6 +1880,7 @@ internal fun Modifier.rememberChromeSurfaceFrame(
         chamferSize = chamferSize,
         strokeWidth = strokeWidth,
         showChevronNotches = showChevronNotches,
+        showTopEdgeTicks = showTopEdgeTicks,
         topSurfaceColor = topSurfaceColor,
         cornerRadius = cornerRadius,
         bottomCornerRadius = bottomCornerRadius,
@@ -4411,6 +4483,86 @@ fun ThemedHudChip(
     val inFrostedBackdropHost = LocalFrostedBackdropHost.current
     val isStateful = selected != null || checked != null || role == Role.Tab || role == Role.RadioButton
     val isActive = checked ?: selected ?: active
+    val densityTokens = resolvedLook.densityTokens
+    val displayLabel = when {
+        resolvedLook.isCommandPromptChrome && isActive -> "> ${label.uppercase()}"
+        pack.uppercaseHeaders -> label.uppercase()
+        else -> label
+    }
+    val effectiveContentDescription = contentDescription ?: accessibilityLabel?.takeIf { it.isNotBlank() }
+    val semanticsModifier = if (effectiveContentDescription != null || stateDescription != null) {
+        Modifier.semantics(mergeDescendants = true) {
+            if (effectiveContentDescription != null) this.contentDescription = effectiveContentDescription
+            if (stateDescription != null) this.stateDescription = stateDescription
+        }
+    } else {
+        Modifier
+    }
+    val stateTokens = rememberThemedControlStateTokens()
+    if (!resolvedLook.chipsEnabled && !recessed && role == Role.Tab) {
+        val hairlineTokens = resolveHairlineChipTabTokens(
+            selected = isActive,
+            enabled = enabled,
+            look = resolvedLook,
+            colorScheme = cs,
+            stateTokens = stateTokens,
+        )
+        val interactionSource = remember { MutableInteractionSource() }
+        ThemedHairlineChipTab(
+            onClick = onClick,
+            label = {
+                Text(
+                    text = displayLabel,
+                    style = LocalTextStyle.current.copy(
+                        fontFamily = resolvedLook.hudChipLabelFontFamily,
+                        fontWeight = if (isActive || pack.navChrome == NavChrome.LCARS_SPLIT_FRAME) {
+                            FontWeight.Bold
+                        } else {
+                            FontWeight.Medium
+                        },
+                        letterSpacing = resolvedLook.hudChipLabelLetterSpacing,
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = if (!accessibilityLabel.isNullOrBlank()) Modifier.clearAndSetSemantics {} else Modifier,
+                )
+            },
+            modifier = modifier
+                .linkpointBringIntoViewOnFocus(enabled = LocalInsideHorizontalScrollStrip.current)
+                .defaultMinSize(minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
+                .themedInteractiveState(
+                    interactionSource = interactionSource,
+                    enabled = enabled,
+                    shape = hairlineTokens.shape,
+                    pointerIcon = PointerIcon.Hand,
+                    stateTokens = stateTokens,
+                    drawBorder = false,
+                ),
+            selected = isActive,
+            enabled = enabled,
+            playInteractionSound = playInteractionSound,
+            leadingIcon = icon?.let { iconVector ->
+                {
+                    Icon(
+                        imageVector = iconVector,
+                        contentDescription = null,
+                        tint = hairlineTokens.contentColor,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            },
+            interactionSource = interactionSource,
+            tokens = hairlineTokens,
+            minTouchTarget = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+            horizontalPadding = densityTokens.hudChipHorizontalPadding,
+            verticalPadding = densityTokens.menuItemVerticalPadding,
+            trailingContent = trailingContent,
+            sound = UiInteractionSound.TAB_SWITCH,
+            suppressSoundWhenSelected = true,
+            semanticsModifier = semanticsModifier,
+        )
+        return
+    }
     val showStatefulActiveCue = isStateful && isActive
     val resolvedShape: Shape = shape ?: resolvedLook.chipShape
     val recessedColors = if (recessed) cs.hudRecessedOverlayColors(resolvedLook) else null
@@ -4489,7 +4641,6 @@ fun ThemedHudChip(
             activeCueColor = activeCueColor,
         )
     }
-    val densityTokens = resolvedLook.densityTokens
     val effectiveBorderColor = if (showStatefulActiveCue && pack.navChrome != NavChrome.TOP_PIVOT) {
         activeCueColor
     } else {
@@ -4517,11 +4668,6 @@ fun ThemedHudChip(
         }
     } else {
         Modifier
-    }
-    val displayLabel = when {
-        resolvedLook.isCommandPromptChrome && isActive -> "> ${label.uppercase()}"
-        pack.uppercaseHeaders -> label.uppercase()
-        else -> label
     }
     val performHaptic = rememberHapticPerformer()
     val performUiAudio = rememberUiAudioPerformer()
@@ -4569,15 +4715,6 @@ fun ThemedHudChip(
             role = role,
         )
     }
-    val effectiveContentDescription = contentDescription ?: accessibilityLabel?.takeIf { it.isNotBlank() }
-    val semanticsModifier = if (effectiveContentDescription != null || stateDescription != null) {
-        Modifier.semantics(mergeDescendants = true) {
-            if (effectiveContentDescription != null) this.contentDescription = effectiveContentDescription
-            if (stateDescription != null) this.stateDescription = stateDescription
-        }
-    } else {
-        Modifier
-    }
     val macAquaChipGel = if (!recessed && pack.navChrome == NavChrome.MAC_AQUA && isActive) {
         resolveMacAquaHudChipGel(
             accent = accent,
@@ -4589,7 +4726,6 @@ fun ThemedHudChip(
     } else {
         null
     }
-    val stateTokens = rememberThemedControlStateTokens()
     val effectiveFg = macAquaChipGel?.contentColor
         ?: if (enabled) {
             fg

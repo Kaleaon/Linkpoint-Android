@@ -75,6 +75,15 @@ class ProjectorShadowPassTest {
                 File(f.parentFile, "WorldRendererDiagnosticsDelegate.kt"),
             )
 
+            "Materials.kt" -> listOf(
+                f,
+                File(f.parentFile, "MaterialBindingLogic.kt"),
+                File(f.parentFile, "MaterialLightingAndFog.kt"),
+                File(f.parentFile, "MaterialLifecycleLogic.kt"),
+                File(f.parentFile, "MaterialsFaceInstances.kt"),
+                File(f.parentFile, "MaterialsUniformsAndRetirement.kt"),
+            )
+
             else -> listOf(f)
         }
         return files.joinToString("\n") { it.readText() }
@@ -342,8 +351,8 @@ class ProjectorShadowPassTest {
             src.contains("ProjectorShadowBindingLogic.applyShadowParams(") && src.contains("mat.hasParameter(name)"),
         )
         val registerTerrainBody = src
-            .substringAfter("fun registerTerrainInstance(")
-            .substringBefore("fun unregisterTerrainInstance(")
+            .substringAfter("fun Materials.registerTerrainInstanceImpl(")
+            .substringBefore("internal fun Materials.createUnlitTerrainInstanceImpl(")
         assertTrue(
             "registerTerrainInstance must initialize projector shadow-map uniforms before applyCachedLitGlobals",
             registerTerrainBody.contains("applyProjectorShadowToInstance(mi, null, null)"),
@@ -352,7 +361,7 @@ class ProjectorShadowPassTest {
             "Materials.kt must cache per-Material ShadowParamCaps in an IdentityHashMap",
             src.contains("IdentityHashMap<Material, ProjectorShadowBindingLogic.ShadowParamCaps>()"),
         )
-        val destroyBody = src.substringAfter("fun destroy()")
+        val destroyBody = src.substringAfter("fun Materials.destroyImpl()")
         assertTrue(
             "Materials.destroy() must clear shadowParamCapsCache",
             destroyBody.contains("shadowParamCapsCache.clear()"),

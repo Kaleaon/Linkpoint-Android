@@ -10,14 +10,17 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
@@ -42,6 +45,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
@@ -382,6 +386,7 @@ data class ThemedSegmentedOption<T>(
     val testTag: String? = null,
     val badgeCount: Int = 0,
     val badgeTag: String? = null,
+    val icon: ImageVector? = null,
 )
 
 internal data class SegmentedSelectorVisualTokens(
@@ -1052,6 +1057,15 @@ fun <T> ThemedSegmentedSelector(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                                     ) {
+                                        val optionIcon = option.icon
+                                        if (optionIcon != null && segStyle != SegStyle.PIVOT) {
+                                            Icon(
+                                                imageVector = optionIcon,
+                                                contentDescription = null,
+                                                tint = segFg,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        }
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             if (isPipBoy && selected) {
                                                 PipBoyTerminalPromptPrefix(
@@ -1254,6 +1268,10 @@ internal fun ThemedHairlineChipTab(
     minTouchTarget: Dp,
     horizontalPadding: Dp,
     verticalPadding: Dp,
+    trailingContent: (@Composable RowScope.() -> Unit)? = null,
+    sound: UiInteractionSound? = if (selected != null) UiInteractionSound.SELECTION_TICK else UiInteractionSound.BUTTON_TAP,
+    suppressSoundWhenSelected: Boolean = false,
+    semanticsModifier: Modifier = Modifier,
 ) {
     val indication = LocalIndication.current
     val interactionModifier = if (selected != null) {
@@ -1263,8 +1281,8 @@ internal fun ThemedHairlineChipTab(
             indication = indication,
             enabled = enabled,
             role = Role.Tab,
-            sound = if (playInteractionSound) UiInteractionSound.SELECTION_TICK else null,
-            suppressWhenSelected = false,
+            sound = if (playInteractionSound) sound else null,
+            suppressWhenSelected = suppressSoundWhenSelected,
             hapticEffect = HapticEffect.SELECTION_TICK,
             onClick = onClick,
         )
@@ -1274,7 +1292,7 @@ internal fun ThemedHairlineChipTab(
             indication = indication,
             enabled = enabled,
             role = Role.Button,
-            sound = if (playInteractionSound) UiInteractionSound.BUTTON_TAP else null,
+            sound = if (playInteractionSound) sound else null,
             hapticEffect = HapticEffect.CHIP_TAP,
             onClick = onClick,
         )
@@ -1297,6 +1315,7 @@ internal fun ThemedHairlineChipTab(
     CompositionLocalProvider(LocalFocusRingShape provides tokens.shape) {
         Box(
             modifier = modifier
+                .then(semanticsModifier)
                 .minimumInteractiveComponentSize()
                 .defaultMinSize(minHeight = minTouchTarget)
                 .linkpointFocusRingIndicator(interactionSource, shape = tokens.shape)
@@ -1317,6 +1336,7 @@ internal fun ThemedHairlineChipTab(
                 ) {
                     leadingIcon?.invoke()
                     label()
+                    trailingContent?.invoke(this)
                 }
             }
         }
