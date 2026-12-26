@@ -3193,6 +3193,20 @@
     <string name="filament_api_opengl_es_subtitle">يفرض على Filament استخدام واجهة OpenGL ES 3.0+</string>
     <string name="filament_api_section_title">واجهة رسوميات Filament</string>
     <string name="filament_api_vulkan_subtitle">واجهة Vulkan الصريحة مع الرجوع التلقائي إلى OpenGL ES عند فشل التهيئة</string>
+    <string name="firebase_account_create_action">إنشاء حساب</string>
+    <string name="firebase_account_email_label">البريد الإلكتروني</string>
+    <string name="firebase_account_error_cancelled">تم إلغاء تسجيل الدخول.</string>
+    <string name="firebase_account_error_generic">فشل تسجيل الدخول عبر Firebase. حاول مرة أخرى.</string>
+    <string name="firebase_account_error_invalid_email">أدخل عنوان بريد إلكتروني صالحًا.</string>
+    <string name="firebase_account_error_weak_password">يجب أن تتكون كلمة المرور من 6 أحرف على الأقل.</string>
+    <string name="firebase_account_google_action">المتابعة باستخدام Google</string>
+    <string name="firebase_account_not_configured">لم يتم إعداد Firebase في هذا الإصدار.</string>
+    <string name="firebase_account_password_label">كلمة المرور</string>
+    <string name="firebase_account_sign_in_action">تسجيل الدخول</string>
+    <string name="firebase_account_sign_out_action">تسجيل الخروج</string>
+    <string name="firebase_account_signed_in_as">تم تسجيل الدخول باسم %1$s</string>
+    <string name="firebase_account_subtitle">البريد الإلكتروني وGoogle والملف الشخصي السحابي</string>
+    <string name="firebase_account_title">حساب Linkpoint</string>
     <string name="form_discard_changes_body">لديك تغييرات غير محفوظة. سيؤدي الإغلاق الآن إلى تجاهلها.</string>
     <string name="form_discard_changes_confirm">تجاهل التغييرات</string>
     <string name="form_discard_changes_keep_editing">متابعة التعديل</string>
@@ -3751,7 +3765,7 @@
     <string name="hud_layout_padding_top_label">الهامش العلوي</string>
     <string name="hud_layout_panel_subtitle">المقياس %1$d%% · الهامش أفقي %2$d%% · علوي %3$d%% · سفلي %4$d%%</string>
     <string name="hud_layout_panel_summary">غيّر حجم واجهات HUD المرتداة بشكل عام واضبط هوامش حواف العرض حتى تبقى التراكبات بعيدة عن النتوءات والحواف المنحنية وأزرار التحكم السفلية.</string>
-    <string name="hud_layout_preview_cd">معاينة تخطيط تراكب HUD (%1$s، %2$d/%7$d مرئية) بمقياس %3$d%% وهامش أفقي %4$d%% وعلوي %5$d%% وسفلي %6$d%%</string>
+    <string name="hud_layout_preview_cd">معاينة تخطيط تراكب HUD (%1$s، العناصر المرئية: %2$d/%7$d) بمقياس %3$d%% وهامش أفقي %4$d%% وعلوي %5$d%% وسفلي %6$d%%</string>
     <string name="hud_layout_reset_button">إعادة تعيين كل المقاييس والهوامش والمواضع</string>
     <string name="hud_layout_reset_undo">تمت إعادة تعيين جميع مقاييس HUD والهوامش والمواضع العمودية والأفقية إلى الافتراضيات</string>
     <string name="hud_layout_section_title">تراكبات HUD والهوامش</string>
@@ -6517,7 +6531,7 @@
     <string name="privacy_shield_topbar_turn_off_action">إيقاف درع الخصوصية</string>
     <string name="profile_classifieds_load_failed">تعذر تحميل الإعلانات المبوبة من الشبكة.</string>
     <string name="profile_im_disconnected_feedback">اتصل بشبكة قبل إرسال رسالة فورية.</string>
-    <string name="profile_im_offline_queued_feedback">%1$s غير متصل. ستُوضع رسالتك في قائمة الانتظار للتسليم.</string>
+    <string name="profile_im_offline_feedback">يبدو أن %1$s غير متصل. تسليم الرسالة غير مضمون.</string>
     <string name="profile_load_failed">الشبكة لم تجيب</string>
     <string name="profile_notes_load_failed">تعذر تحميل الملاحظات من الشبكة.</string>
     <string name="profile_offer_tp_disconnected_feedback">اتصل بشبكة قبل إرسال عرض انتقال فوري.</string>
@@ -9388,6 +9402,7 @@
     <string name="settings_search_keywords_controls">التحكم الإدخال ذراع التحكم لوحة المفاتيح الاهتزاز تقليل الحركة خط كبير الإملاء كتابة حركة مؤشر</string>
     <string name="settings_search_keywords_diagnostics">المطور التشخيص خطأ تقرير السجلات تعطل الأداء المراقبة</string>
     <string name="settings_search_keywords_display_name">اسم العرض اسم المستخدم القديم الصورة الرمزية التنسيق</string>
+    <string name="settings_search_keywords_firebase_account">firebase account email google sign in cloud profile firestore حساب بريد تسجيل</string>
     <string name="settings_search_keywords_graphics">الرسوميات الجودة الإطارات مسافة العرض الظلال التفاصيل توفير البطارية الذاكرة</string>
     <string name="settings_search_keywords_hud_overlay_layout">التراكب التخطيط المقياس الحشوة المنطقة الآمنة</string>
     <string name="settings_search_keywords_keyword_alerts">الكلمات المفتاحية تنبيهات الدردشة تمييز إشارة نغمة مراقبة</string>
@@ -9722,6 +9737,7 @@
     <string name="shell_bug_report_clear_all">خالي</string>
     <string name="shell_bug_report_clear_mobile_filamat_shader_cache">مسح ذاكرة التخزين المؤقت لـ .filamat على الهاتف</string>
     <string name="shell_bug_report_clear_snapshot_cd">مسح صورة اللقطة المحددة</string>
+    <string name="shell_bug_report_clear_staging_failed">تعذر مسح التقارير بأمان. تم الاحتفاظ بملفات التشخيص القابلة للاسترداد.</string>
     <plurals name="shell_bug_report_cleared_filamat_cache">
         <item quantity="zero">تم مسح %1$d ملف .filamat محمول مخزّن مؤقتًا. ستتم إعادة ترجمته عند تحميل عرض ثلاثي الأبعاد التالي.</item>
         <item quantity="one">تم مسح ملف .filamat محمول واحد (%1$d) مخزّن مؤقتًا. ستتم إعادة ترجمته عند تحميل عرض ثلاثي الأبعاد التالي.</item>
@@ -9894,6 +9910,7 @@
     <string name="shell_bug_report_replace_snapshot">استبدال اللقطة</string>
     <string name="shell_bug_report_reporting">الإبلاغ: %1$s</string>
     <string name="shell_bug_report_rescan_3d_assets">إعادة فحص موارد 3D</string>
+    <string name="shell_bug_report_restore_staging_failed">تعذر على التراجع استعادة جميع الملفات. تم الاحتفاظ بملفات التشخيص الحالية والمرحلية.</string>
     <string name="shell_bug_report_save">حفظ</string>
     <string name="shell_bug_report_save_all">انقذوا جميعكم</string>
     <string name="shell_bug_report_save_all_downloads_cd">حفظ جميع تقارير الأخطاء الملتقطة في مجلد التنزيلات</string>
@@ -11306,6 +11323,7 @@
     <string name="social_chat_translation_error_download_failed">فشل التنزيل</string>
     <string name="social_chat_translation_error_insufficient_storage">مساحة التخزين غير كافية</string>
     <string name="social_chat_translation_error_insufficient_storage_download">مساحة التخزين الحرة غير كافية لتنزيل حزمة اللغة</string>
+    <string name="social_chat_translation_error_language_detection_unavailable">تعذّر اكتشاف اللغة. تحقق من خدمات Google Play وحاول مجددًا عندما يصبح النموذج جاهزًا.</string>
     <string name="social_chat_translation_error_offline_pack_required">حزمة اللغة دون اتصال مطلوبة</string>
     <string name="social_chat_translation_error_translation_failed">فشلت الترجمة</string>
     <string name="social_chat_translation_pack_required">حزمة اللغة مطلوبة</string>
@@ -12390,13 +12408,6 @@
     <string name="social_voice_captions_model_download_low_storage">لا توجد مساحة تخزين حرة كافية لتنزيل حزمة اللغة دون اتصال.</string>
     <string name="social_voice_captions_model_download_metered">التنزيل عبر Wi-Fi فقط مفعّل على اتصال محدود.</string>
     <string name="social_voice_captions_model_download_title">يلزم تنزيل حزمة لغة دون اتصال (%1$s ← %2$s، ~%3$d MB)</string>
-    <string name="social_voice_captions_move_down">تحريك الترجمة لأسفل</string>
-    <string name="social_voice_captions_move_up">تحريك الترجمة لأعلى</string>
-    <string name="social_voice_captions_position_bottom">الموضع السفلي</string>
-    <string name="social_voice_captions_position_default">الموضع الافتراضي</string>
-    <string name="social_voice_captions_position_middle">الموضع الأوسط</string>
-    <string name="social_voice_captions_position_top">الموضع العلوي</string>
-    <string name="social_voice_captions_reset_position">إعادة موضع الترجمة</string>
     <string name="social_voice_captions_save_action">حفظ النص</string>
     <string name="social_voice_captions_save_cd">حفظ نص الصوت</string>
     <string name="social_voice_captions_save_failed">تعذر حفظ النص</string>
@@ -13844,6 +13855,8 @@
     <string name="visual_lens_model_download_low_storage">لا توجد مساحة تخزين كافية لتنزيل حزمة اللغة.</string>
     <string name="visual_lens_model_download_metered">التنزيل عبر Wi-Fi فقط مفعّل على اتصال محدود.</string>
     <string name="visual_lens_model_download_title">يلزم تنزيل حزمة لغة دون اتصال (%1$s ← %2$s، ~%3$d MB)</string>
+    <string name="visual_lens_no_qr_ocr_unavailable">لم يتم العثور على رمز QR.</string>
+    <string name="visual_lens_ocr_unavailable">التعرف على النص غير متاح. تحقق من خدمات Google Play وحاول مجددًا عندما يصبح نموذج التعرف على النص جاهزًا. لا يزال مسح رموز QR يعمل.</string>
     <string name="visual_lens_partial_ocr_failed">فشل التعرّف على النص — يتم عرض نتائج رمز QR فقط.</string>
     <string name="visual_lens_partial_qr_failed">فشل مسح رمز QR — يتم عرض نتائج النص فقط.</string>
     <string name="visual_lens_qr_source">رمز QR</string>

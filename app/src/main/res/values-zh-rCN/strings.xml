@@ -2853,6 +2853,20 @@
     <string name="filament_api_opengl_es_subtitle">强制 Filament 使用 OpenGL ES 3.0+后端</string>
     <string name="filament_api_section_title">Filament 图形 API</string>
     <string name="filament_api_vulkan_subtitle">如果初始化失败, 带有自动 OpenGL ES 后端的清晰 Vulkan 后端</string>
+    <string name="firebase_account_create_action">创建账号</string>
+    <string name="firebase_account_email_label">邮箱</string>
+    <string name="firebase_account_error_cancelled">登录已取消。</string>
+    <string name="firebase_account_error_generic">Firebase 登录失败。请重试。</string>
+    <string name="firebase_account_error_invalid_email">请输入有效的邮箱地址。</string>
+    <string name="firebase_account_error_weak_password">密码至少需要 6 个字符。</string>
+    <string name="firebase_account_google_action">使用 Google 继续</string>
+    <string name="firebase_account_not_configured">此版本未配置 Firebase。</string>
+    <string name="firebase_account_password_label">密码</string>
+    <string name="firebase_account_sign_in_action">登录</string>
+    <string name="firebase_account_sign_out_action">退出登录</string>
+    <string name="firebase_account_signed_in_as">已以 %1$s 登录</string>
+    <string name="firebase_account_subtitle">邮箱、Google 和云端个人资料</string>
+    <string name="firebase_account_title">Linkpoint 账号</string>
     <string name="form_discard_changes_body">您有未保存的更改。现在关闭将放弃这些更改。</string>
     <string name="form_discard_changes_confirm">放弃更改</string>
     <string name="form_discard_changes_keep_editing">继续编辑</string>
@@ -5637,7 +5651,7 @@
     <string name="privacy_shield_topbar_turn_off_action">关闭隐私护盾</string>
     <string name="profile_classifieds_load_failed">无法从网格加载分类广告。</string>
     <string name="profile_im_disconnected_feedback">发送即时消息前请先连接到网格。</string>
-    <string name="profile_im_offline_queued_feedback">%1$s 当前离线。您的消息将排队等待送达。</string>
+    <string name="profile_im_offline_feedback">%1$s 似乎处于离线状态。无法保证消息送达。</string>
     <string name="profile_load_failed">电网没有回话。</string>
     <string name="profile_notes_load_failed">无法从网格加载备注。</string>
     <string name="profile_offer_tp_disconnected_feedback">发送传送邀请前请先连接到网格。</string>
@@ -8158,6 +8172,7 @@
     <string name="settings_search_keywords_controls">控制 输入 手柄 控制器 键盘 触觉 震动 减少动态效果 大字体 语音听写 打字 输入 动画 指示器</string>
     <string name="settings_search_keywords_diagnostics">开发者 诊断 错误 报告 日志 崩溃 性能 监视器</string>
     <string name="settings_search_keywords_display_name">显示名称 用户名 旧名称 虚拟化身 格式</string>
+    <string name="settings_search_keywords_firebase_account">firebase account email google sign in cloud profile firestore 账号 邮箱 登录</string>
     <string name="settings_search_keywords_graphics">图形 画质 帧率 绘制距离 阴影 细节 省电 电池 显存 抗锯齿</string>
     <string name="settings_search_keywords_hud_overlay_layout">叠加层 布局 缩放 边距 安全区域</string>
     <string name="settings_search_keywords_keyword_alerts">关键词 提醒 聊天 高亮 提及 提示音 监控</string>
@@ -8472,6 +8487,7 @@
     <string name="shell_bug_report_clear_all">全部清除</string>
     <string name="shell_bug_report_clear_mobile_filamat_shader_cache">清除移动 .filamat 阴影缓存</string>
     <string name="shell_bug_report_clear_snapshot_cd">清除所选快照图片</string>
+    <string name="shell_bug_report_clear_staging_failed">无法安全地清除报告。已保留可恢复的诊断文件。</string>
     <plurals name="shell_bug_report_cleared_filamat_cache">
         <item quantity="other">已清除 %1$d 个缓存的移动 .filamat 文件。它们将在下次加载 3D 视图时重新编译。</item>
     </plurals>
@@ -8594,6 +8610,7 @@
     <string name="shell_bug_report_replace_snapshot">更换截图</string>
     <string name="shell_bug_report_reporting">报告:%1$s</string>
     <string name="shell_bug_report_rescan_3d_assets">重新扫描 3D 资源</string>
+    <string name="shell_bug_report_restore_staging_failed">无法撤销并恢复所有文件。已保留现有及暂存的诊断文件。</string>
     <string name="shell_bug_report_save">保存</string>
     <string name="shell_bug_report_save_all">全部保存</string>
     <string name="shell_bug_report_save_all_downloads_cd">将所有已捕获的错误报告保存到下载文件夹</string>
@@ -9811,6 +9828,7 @@
     <string name="social_chat_translation_error_download_failed">下载失败</string>
     <string name="social_chat_translation_error_insufficient_storage">存储空间不足</string>
     <string name="social_chat_translation_error_insufficient_storage_download">可用存储空间不足，无法下载语言包</string>
+    <string name="social_chat_translation_error_language_detection_unavailable">语言检测不可用。请检查 Google Play 服务，待模型准备就绪后重试。</string>
     <string name="social_chat_translation_error_offline_pack_required">需要离线语言包</string>
     <string name="social_chat_translation_error_translation_failed">翻译失败</string>
     <string name="social_chat_translation_pack_required">需要语言包</string>
@@ -10755,13 +10773,6 @@
     <string name="social_voice_captions_model_download_low_storage">可用存储空间不足，无法下载此离线语言包。</string>
     <string name="social_voice_captions_model_download_metered">计费网络下已启用仅通过 Wi-Fi 下载。</string>
     <string name="social_voice_captions_model_download_title">需要离线语言包（%1$s → %2$s，约 %3$d MB）</string>
-    <string name="social_voice_captions_move_down">向下移动字幕</string>
-    <string name="social_voice_captions_move_up">向上移动字幕</string>
-    <string name="social_voice_captions_position_bottom">底部位置</string>
-    <string name="social_voice_captions_position_default">默认位置</string>
-    <string name="social_voice_captions_position_middle">中间位置</string>
-    <string name="social_voice_captions_position_top">顶部位置</string>
-    <string name="social_voice_captions_reset_position">重置字幕位置</string>
     <string name="social_voice_captions_save_action">保存文字记录</string>
     <string name="social_voice_captions_save_cd">保存语音文字记录</string>
     <string name="social_voice_captions_save_failed">无法保存文字记录</string>
@@ -11999,6 +12010,8 @@
     <string name="visual_lens_model_download_low_storage">可用存储空间不足，无法下载该语言包。</string>
     <string name="visual_lens_model_download_metered">计费网络下已启用仅限 Wi-Fi 下载。</string>
     <string name="visual_lens_model_download_title">需要离线语言包 (%1$s → %2$s，约 %3$d MB)</string>
+    <string name="visual_lens_no_qr_ocr_unavailable">未找到二维码。</string>
+    <string name="visual_lens_ocr_unavailable">文字识别不可用。请检查 Google Play 服务，待 OCR 模型准备就绪后重试。二维码扫描仍然可用。</string>
     <string name="visual_lens_partial_ocr_failed">文字识别失败 — 仅显示二维码结果。</string>
     <string name="visual_lens_partial_qr_failed">二维码扫描失败 — 仅显示文字结果。</string>
     <string name="visual_lens_qr_source">二维码</string>

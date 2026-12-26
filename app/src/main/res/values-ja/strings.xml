@@ -2853,6 +2853,20 @@
     <string name="filament_api_opengl_es_subtitle">Filament を強制して OpenGL ES 3.0+ バックエンドを使用する</string>
     <string name="filament_api_section_title">Filament グラフィックス API</string>
     <string name="filament_api_vulkan_subtitle">初期化が失敗した場合、Vulkan は、自動 OpenGL ES フォールバックで返します。</string>
+    <string name="firebase_account_create_action">アカウントを作成</string>
+    <string name="firebase_account_email_label">メールアドレス</string>
+    <string name="firebase_account_error_cancelled">サインインがキャンセルされました。</string>
+    <string name="firebase_account_error_generic">Firebase サインインに失敗しました。もう一度お試しください。</string>
+    <string name="firebase_account_error_invalid_email">有効なメールアドレスを入力してください。</string>
+    <string name="firebase_account_error_weak_password">パスワードは6文字以上にしてください。</string>
+    <string name="firebase_account_google_action">Google で続行</string>
+    <string name="firebase_account_not_configured">このビルドでは Firebase が設定されていません。</string>
+    <string name="firebase_account_password_label">パスワード</string>
+    <string name="firebase_account_sign_in_action">サインイン</string>
+    <string name="firebase_account_sign_out_action">サインアウト</string>
+    <string name="firebase_account_signed_in_as">%1$s としてサインイン中</string>
+    <string name="firebase_account_subtitle">メール、Google、クラウドプロフィール</string>
+    <string name="firebase_account_title">Linkpoint アカウント</string>
     <string name="form_discard_changes_body">未保存の変更があります。今閉じると変更は破棄されます。</string>
     <string name="form_discard_changes_confirm">変更を破棄</string>
     <string name="form_discard_changes_keep_editing">編集を続ける</string>
@@ -3351,7 +3365,7 @@
     <string name="hud_layout_padding_top_label">上の余白</string>
     <string name="hud_layout_panel_subtitle">倍率 %1$d%% · 余白 左右 %2$d%% · 上 %3$d%% · 下 %4$d%%</string>
     <string name="hud_layout_panel_summary">装着中のHUDを一括で拡大縮小し、ノッチや曲面ベゼル、下部コントロールと重ならないよう画面端の余白を調整します。</string>
-    <string name="hud_layout_preview_cd">%1$sのHUDオーバーレイ配置プレビュー（%2$d/%7$d表示中）、倍率 %3$d%%、左右の余白 %4$d%%、上の余白 %5$d%%、下の余白 %6$d%%</string>
+    <string name="hud_layout_preview_cd">%1$sのHUDオーバーレイ配置プレビュー（表示中：%2$d/%7$d）、倍率 %3$d%%、左右の余白 %4$d%%、上の余白 %5$d%%、下の余白 %6$d%%</string>
     <string name="hud_layout_reset_button">すべての倍率・余白・位置をリセット</string>
     <string name="hud_layout_reset_undo">すべてのHUD倍率、余白、縦横の位置をデフォルトにリセットしました</string>
     <string name="hud_layout_section_title">HUDオーバーレイと余白</string>
@@ -5637,7 +5651,7 @@
     <string name="privacy_shield_topbar_turn_off_action">プライバシー保護をオフにする</string>
     <string name="profile_classifieds_load_failed">グリッドからクラシファイドを読み込めませんでした。</string>
     <string name="profile_im_disconnected_feedback">インスタントメッセージを送信する前にグリッドへ接続してください。</string>
-    <string name="profile_im_offline_queued_feedback">%1$sはオフラインです。メッセージは配信待ちキューに保存されます。</string>
+    <string name="profile_im_offline_feedback">%1$s はオフラインのようです。メッセージの配信は保証されません。</string>
     <string name="profile_load_failed">格子は答えませんでした。</string>
     <string name="profile_notes_load_failed">グリッドからメモを読み込めませんでした。</string>
     <string name="profile_offer_tp_disconnected_feedback">テレポートの申し出を送信する前にグリッドへ接続してください。</string>
@@ -8158,6 +8172,7 @@
     <string name="settings_search_keywords_controls">操作 入力 ゲームパッド コントローラー キーボード 触覚 振動 視差効果 大きな文字 音声入力 タイピング 入力 アニメーション インジケーター</string>
     <string name="settings_search_keywords_diagnostics">開発者 診断 バグ 不具合 レポート ログ クラッシュ パフォーマンス モニター</string>
     <string name="settings_search_keywords_display_name">表示名 ユーザー名 レガシー アバター 形式</string>
+    <string name="settings_search_keywords_firebase_account">firebase account email google sign in cloud profile firestore アカウント メール</string>
     <string name="settings_search_keywords_graphics">グラフィック 品質 描画距離 影 シャドウ 省電力 バッテリー メモリ アンチエイリアス</string>
     <string name="settings_search_keywords_hud_overlay_layout">オーバーレイ レイアウト 倍率 余白 セーフエリア</string>
     <string name="settings_search_keywords_keyword_alerts">キーワード 通知 チャット 強調 メンション 音 監視</string>
@@ -8472,6 +8487,7 @@
     <string name="shell_bug_report_clear_all">全てクリア</string>
     <string name="shell_bug_report_clear_mobile_filamat_shader_cache">明確な移動式 .filamat のシェーダーのキャッシュ</string>
     <string name="shell_bug_report_clear_snapshot_cd">選択したスナップショット画像をクリア</string>
+    <string name="shell_bug_report_clear_staging_failed">レポートを安全に消去できませんでした。復元可能な診断ファイルは保持されています。</string>
     <plurals name="shell_bug_report_cleared_filamat_cache">
         <item quantity="other">キャッシュされたモバイル .filamat ファイル %1$d 件を消去しました。次回の 3D ビュー読み込み時に再コンパイルされます。</item>
     </plurals>
@@ -8594,6 +8610,7 @@
     <string name="shell_bug_report_replace_snapshot">スナップショットを差し替え</string>
     <string name="shell_bug_report_reporting">報告: %1$s</string>
     <string name="shell_bug_report_rescan_3d_assets">3Dアセットを再スキャン</string>
+    <string name="shell_bug_report_restore_staging_failed">すべてのファイルを元に戻せませんでした。既存の診断ファイルと退避したファイルは保持されています。</string>
     <string name="shell_bug_report_save">保存</string>
     <string name="shell_bug_report_save_all">すべて保存</string>
     <string name="shell_bug_report_save_all_downloads_cd">記録済みの全バグレポートをダウンロードフォルダに保存</string>
@@ -9811,6 +9828,7 @@
     <string name="social_chat_translation_error_download_failed">ダウンロードに失敗しました</string>
     <string name="social_chat_translation_error_insufficient_storage">ストレージ容量が不足しています</string>
     <string name="social_chat_translation_error_insufficient_storage_download">言語パックをダウンロードするための空き容量が不足しています</string>
+    <string name="social_chat_translation_error_language_detection_unavailable">言語の検出は利用できません。Google Play 開発者サービスを確認し、モデルの準備ができたら再試行してください。</string>
     <string name="social_chat_translation_error_offline_pack_required">オフライン言語パックが必要です</string>
     <string name="social_chat_translation_error_translation_failed">翻訳に失敗しました</string>
     <string name="social_chat_translation_pack_required">言語パックが必要です</string>
@@ -10755,13 +10773,6 @@
     <string name="social_voice_captions_model_download_low_storage">このオフライン言語パックをダウンロードするための空き容量が不足しています。</string>
     <string name="social_voice_captions_model_download_metered">従量制ネットワークでWi-Fiのみダウンロードが有効です。</string>
     <string name="social_voice_captions_model_download_title">オフライン言語パックが必要です (%1$s → %2$s、約%3$d MB)</string>
-    <string name="social_voice_captions_move_down">字幕を下へ移動</string>
-    <string name="social_voice_captions_move_up">字幕を上へ移動</string>
-    <string name="social_voice_captions_position_bottom">下部の位置</string>
-    <string name="social_voice_captions_position_default">標準の位置</string>
-    <string name="social_voice_captions_position_middle">中央の位置</string>
-    <string name="social_voice_captions_position_top">上部の位置</string>
-    <string name="social_voice_captions_reset_position">字幕の位置をリセット</string>
     <string name="social_voice_captions_save_action">文字起こしを保存</string>
     <string name="social_voice_captions_save_cd">音声の文字起こしを保存</string>
     <string name="social_voice_captions_save_failed">文字起こしを保存できませんでした</string>
@@ -11999,6 +12010,8 @@
     <string name="visual_lens_model_download_low_storage">言語パックをダウンロードするための空き容量が不足しています。</string>
     <string name="visual_lens_model_download_metered">従量課金接続ではWi-Fi専用ダウンロードが有効です。</string>
     <string name="visual_lens_model_download_title">オフライン言語パックが必要です (%1$s → %2$s、約%3$d MB)</string>
+    <string name="visual_lens_no_qr_ocr_unavailable">QR コードが見つかりませんでした。</string>
+    <string name="visual_lens_ocr_unavailable">テキスト認識は利用できません。Google Play 開発者サービスを確認し、OCR モデルの準備ができたら再試行してください。QR コードの読み取りは引き続き利用できます。</string>
     <string name="visual_lens_partial_ocr_failed">文字認識に失敗しました — QR の結果のみ表示しています。</string>
     <string name="visual_lens_partial_qr_failed">QR コードの読み取りに失敗しました — テキストの結果のみ表示しています。</string>
     <string name="visual_lens_qr_source">QRコード</string>

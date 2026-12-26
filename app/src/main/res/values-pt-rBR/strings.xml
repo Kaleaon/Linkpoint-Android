@@ -2989,6 +2989,20 @@
     <string name="filament_api_opengl_es_subtitle">Força o Filament a usar a infraestrutura OpenGL ES 3.0+.</string>
     <string name="filament_api_section_title">API de gráficos Filament</string>
     <string name="filament_api_vulkan_subtitle">Infraestrutura Vulkan explícita com retrocesso automático OpenGL ES se a inicialização falhar.</string>
+    <string name="firebase_account_create_action">Criar conta</string>
+    <string name="firebase_account_email_label">Endereço de e-mail</string>
+    <string name="firebase_account_error_cancelled">Login cancelado.</string>
+    <string name="firebase_account_error_generic">Falha no login do Firebase. Tente novamente.</string>
+    <string name="firebase_account_error_invalid_email">Digite um endereço de e-mail válido.</string>
+    <string name="firebase_account_error_weak_password">A senha deve ter pelo menos 6 caracteres.</string>
+    <string name="firebase_account_google_action">Continuar com o Google</string>
+    <string name="firebase_account_not_configured">O Firebase não está configurado nesta compilação.</string>
+    <string name="firebase_account_password_label">Senha</string>
+    <string name="firebase_account_sign_in_action">Entrar</string>
+    <string name="firebase_account_sign_out_action">Sair</string>
+    <string name="firebase_account_signed_in_as">Conectado como %1$s</string>
+    <string name="firebase_account_subtitle">E-mail, Google e perfil na nuvem</string>
+    <string name="firebase_account_title">Conta Linkpoint</string>
     <string name="form_discard_changes_body">Você tem alterações não salvas. Fechar agora irá descartá-las.</string>
     <string name="form_discard_changes_confirm">Descartar alterações</string>
     <string name="form_discard_changes_keep_editing">Continuar editando</string>
@@ -3511,7 +3525,7 @@
     <string name="hud_layout_padding_top_label">Margem superior</string>
     <string name="hud_layout_panel_subtitle">Escala %1$d%% · Margem H %2$d%% · Sup %3$d%% · Inf %4$d%%</string>
     <string name="hud_layout_panel_summary">Redimensione globalmente os HUDs vestidos e ajuste as margens das bordas da tela para manter as sobreposições longe de entalhes, bordas curvas e controles inferiores.</string>
-    <string name="hud_layout_preview_cd">Prévia do layout de sobreposição de HUD (%1$s, %2$d/%7$d visíveis) mostrando escala de %3$d%% e margem horizontal %4$d%%, superior %5$d%%, inferior %6$d%%</string>
+    <string name="hud_layout_preview_cd">Prévia do layout de sobreposição de HUD (%1$s, visíveis: %2$d/%7$d) mostrando escala de %3$d%% e margem horizontal %4$d%%, superior %5$d%%, inferior %6$d%%</string>
     <string name="hud_layout_reset_button">Redefinir todas as escalas, margens e posições</string>
     <string name="hud_layout_reset_undo">Todas as escalas, margens e posições retrato e paisagem do HUD redefinidas para o padrão</string>
     <string name="hud_layout_section_title">Sobreposições de HUD e margens</string>
@@ -5989,7 +6003,7 @@
     <string name="privacy_shield_topbar_turn_off_action">Desativar Escudo de privacidade</string>
     <string name="profile_classifieds_load_failed">Não foi possível carregar os classificados do grid.</string>
     <string name="profile_im_disconnected_feedback">Conecte-se a uma grade antes de enviar uma mensagem instantânea.</string>
-    <string name="profile_im_offline_queued_feedback">%1$s está offline. Sua mensagem ficará na fila para entrega.</string>
+    <string name="profile_im_offline_feedback">%1$s parece estar offline. A entrega não é garantida.</string>
     <string name="profile_load_failed">A grade não respondeu.</string>
     <string name="profile_notes_load_failed">Não foi possível carregar as notas do grid.</string>
     <string name="profile_offer_tp_disconnected_feedback">Conecte-se a uma grade antes de enviar uma oferta de teletransporte.</string>
@@ -8650,6 +8664,7 @@
     <string name="settings_search_keywords_controls">controles entrada controle teclado tátil vibração reduzir movimento texto grande ditado digitação animação indicador</string>
     <string name="settings_search_keywords_diagnostics">desenvolvedor diagnóstico erro relatório registros falha desempenho monitor</string>
     <string name="settings_search_keywords_display_name">nome de exibição nome de usuário legado avatar formato</string>
+    <string name="settings_search_keywords_firebase_account">firebase conta email google entrar nuvem perfil firestore</string>
     <string name="settings_search_keywords_graphics">gráficos qualidade quadros distância desenho sombras detalhe economia bateria memória</string>
     <string name="settings_search_keywords_hud_overlay_layout">sobreposição layout escala espaçamento área segura margem</string>
     <string name="settings_search_keywords_keyword_alerts">palavras-chave alertas bate-papo destaque menção tom vigia</string>
@@ -8972,6 +8987,7 @@
     <string name="shell_bug_report_clear_all">Tudo limpo.</string>
     <string name="shell_bug_report_clear_mobile_filamat_shader_cache">Limpar cache de shaders .filamat móvel</string>
     <string name="shell_bug_report_clear_snapshot_cd">Limpar imagem de captura selecionada</string>
+    <string name="shell_bug_report_clear_staging_failed">Não foi possível limpar os relatórios com segurança. Os arquivos de diagnóstico recuperáveis foram preservados.</string>
     <plurals name="shell_bug_report_cleared_filamat_cache">
         <item quantity="one">%1$d arquivo .filamat móvel em cache apagado. Será recompilado no próximo carregamento da vista 3D.</item>
         <item quantity="many">%1$d arquivos .filamat móveis em cache apagados. Serão recompilados no próximo carregamento da vista 3D.</item>
@@ -9114,6 +9130,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_replace_snapshot">Substituir captura</string>
     <string name="shell_bug_report_reporting">Relatório: %1$s</string>
     <string name="shell_bug_report_rescan_3d_assets">Reescanear recursos 3D</string>
+    <string name="shell_bug_report_restore_staging_failed">Não foi possível restaurar todos os arquivos. Os arquivos de diagnóstico existentes e armazenados temporariamente foram preservados.</string>
     <string name="shell_bug_report_save">Salvar</string>
     <string name="shell_bug_report_save_all">Salvar tudo</string>
     <string name="shell_bug_report_save_all_downloads_cd">Salvar todos os relatórios capturados na pasta Downloads</string>
@@ -10409,6 +10426,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="social_chat_translation_error_download_failed">Falha no download</string>
     <string name="social_chat_translation_error_insufficient_storage">Espaço de armazenamento insuficiente</string>
     <string name="social_chat_translation_error_insufficient_storage_download">Armazenamento livre insuficiente para baixar o pacote de idioma</string>
+    <string name="social_chat_translation_error_language_detection_unavailable">A detecção de idioma está indisponível. Verifique o Google Play Services e tente novamente quando o modelo estiver pronto.</string>
     <string name="social_chat_translation_error_offline_pack_required">Pacote de idioma offline necessário</string>
     <string name="social_chat_translation_error_translation_failed">Falha na tradução</string>
     <string name="social_chat_translation_pack_required">Pacote de idioma necessário</string>
@@ -11409,13 +11427,6 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="social_voice_captions_model_download_low_storage">Espaço livre insuficiente para baixar este pacote de idioma offline.</string>
     <string name="social_voice_captions_model_download_metered">Downloads apenas por Wi-Fi estão ativados em uma conexão medida.</string>
     <string name="social_voice_captions_model_download_title">Pacote offline necessário (%1$s → %2$s, ~%3$d MB)</string>
-    <string name="social_voice_captions_move_down">Mover legendas para baixo</string>
-    <string name="social_voice_captions_move_up">Mover legendas para cima</string>
-    <string name="social_voice_captions_position_bottom">Posição inferior</string>
-    <string name="social_voice_captions_position_default">Posição padrão</string>
-    <string name="social_voice_captions_position_middle">Posição intermediária</string>
-    <string name="social_voice_captions_position_top">Posição superior</string>
-    <string name="social_voice_captions_reset_position">Redefinir posição das legendas</string>
     <string name="social_voice_captions_save_action">Salvar transcrição</string>
     <string name="social_voice_captions_save_cd">Salvar transcrição de voz</string>
     <string name="social_voice_captions_save_failed">Não foi possível salvar a transcrição</string>
@@ -12737,6 +12748,8 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="visual_lens_model_download_low_storage">Espaço livre insuficiente para baixar este pacote de idioma.</string>
     <string name="visual_lens_model_download_metered">Downloads somente por Wi-Fi estão ativados em uma rede limitada.</string>
     <string name="visual_lens_model_download_title">Pacote de idioma offline necessário (%1$s → %2$s, ~%3$d MB)</string>
+    <string name="visual_lens_no_qr_ocr_unavailable">Nenhum código QR encontrado.</string>
+    <string name="visual_lens_ocr_unavailable">O reconhecimento de texto está indisponível. Verifique o Google Play Services e tente novamente quando o modelo de OCR estiver pronto. A leitura de QR continua funcionando.</string>
     <string name="visual_lens_partial_ocr_failed">Falha no reconhecimento de texto — exibindo apenas resultados de QR.</string>
     <string name="visual_lens_partial_qr_failed">Falha na leitura do código QR — exibindo apenas resultados de texto.</string>
     <string name="visual_lens_qr_source">Código QR</string>
@@ -13331,7 +13344,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_default_perms_category_gestures">Gestos</string>
     <string name="world_build_default_perms_category_notecards">Cartões de notas</string>
     <string name="world_build_default_perms_category_objects">Objetos</string>
-    <string name="world_build_default_perms_category_scripts">Roteiros</string>
+    <string name="world_build_default_perms_category_scripts">Scripts de programação</string>
     <string name="world_build_default_perms_category_uploads">Envios</string>
     <string name="world_build_default_perms_category_wearables">Vestuário</string>
     <string name="world_build_default_perms_chip">Permissões padrão</string>

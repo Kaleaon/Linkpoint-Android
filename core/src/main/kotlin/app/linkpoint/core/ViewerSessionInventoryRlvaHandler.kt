@@ -485,8 +485,9 @@ internal class ViewerSessionInventoryRlvaHandler(
             var resultItem = finalItem
             if (finalItem != null) {
                 recordLocalInventoryIds(finalItem.id)
-                val needsSharingUpdate = (resolvedGroupMask != 0L || resolvedEveryoneMask != 0L) &&
-                    (finalItem.groupMask != resolvedGroupMask || finalItem.everyoneMask != resolvedEveryoneMask)
+                // Zero is a real privacy preference, not "leave the simulator defaults unchanged".
+                val needsSharingUpdate = finalItem.groupMask != resolvedGroupMask ||
+                    finalItem.everyoneMask != resolvedEveryoneMask
                 if (needsSharingUpdate) {
                     val updatedItem = finalItem.copy(
                         groupMask = resolvedGroupMask,
@@ -2841,6 +2842,57 @@ internal class ViewerSessionInventoryRlvaHandler(
         }
     }
 
+    /** Client-side identity fence for automated unpack cleanup; never sends a delete. */
+    fun takeObjectIfCurrent(
+        localId: Long,
+        expectedFullId: UUID,
+        expectedAgentId: UUID,
+        expectedSessionId: UUID,
+        expectedRegionHandle: Long,
+    ): Boolean {
+        with(session) {
+            val expectedCircuit = circuit ?: return false
+
+            fun matchesCurrentObject(): Boolean {
+                if (_state.value != ConnectionState.CONNECTED || circuit !== expectedCircuit ||
+                    expectedCircuit.isClosed || agentIdBacking != expectedAgentId ||
+                    sessionIdBacking != expectedSessionId || _region.value?.handle != expectedRegionHandle ||
+                    expectedRegionHandle == 0L || expectedFullId == Messages.NULL_UUID
+                ) {
+                    return false
+                }
+                val obj = scene.get(localId) ?: return false
+                if (obj.fullId != expectedFullId || obj.parentId != 0L || obj.isAvatar || scene.attachmentRoot(obj) != null) return false
+                val owner = obj.ownerId ?: objectProperties.value[expectedFullId]?.ownerId
+                return owner == expectedAgentId
+            }
+            if (!matchesCurrentObject()) return false
+            val objFolder = _inventory.value.personalSystemFolderId(6) ?: Messages.NULL_UUID
+            // The server's Objects destination must be established for an automated return.
+            if (objFolder == Messages.NULL_UUID) return false
+            val txId = UUID.randomUUID()
+            val message = Messages.deRezObject(
+                agentId = expectedAgentId,
+                sessionId = expectedSessionId,
+                localIds = listOf(localId),
+                destination = Messages.DEST_TAKE_TO_INVENTORY,
+                destFolderId = objFolder,
+                groupId = _activeGroupId.value ?: Messages.NULL_UUID,
+                transactionId = txId,
+            )
+            // Revalidate immediately before dispatch and use the captured circuit, never a replacement.
+            if (!matchesCurrentObject()) return false
+            pendingDeRezFolders[txId] = PendingDeRez(destFolderId = objFolder, destFolderType = 6)
+            markInventoryFolderStale(objFolder)
+            if (!matchesCurrentObject()) {
+                val _ = pendingDeRezFolders.remove(txId)
+                return false
+            }
+            expectedCircuit.send(message)
+            return true
+        }
+    }
+
     /** Take a copy of an in-world object into inventory (DeRezObject Low 291, destination 1). */
     fun takeCopyObject(localId: Long) {
         with(session) {
@@ -3024,6 +3076,15 @@ internal class ViewerSessionInventoryRlvaHandler(
             }
             val rawObj = scene.get(localId)
             val rootObj = rawObj?.let { scene.linksetRoot(it) }
+            // A local prim ID can be recycled; an explicit preview UUID must still match.
+            if (objectId != null &&
+                (objectId != rawObj?.fullId && objectId != rootObj?.fullId ||
+                    rootObj != null && rootObj.fullId == null)
+            ) {
+                return PreparedObjectPurchase.Rejected(
+                    BuyObjectResult.InvalidSale(InvalidObjectSaleReason.NOT_VALIDLY_LISTED_FOR_SALE),
+                )
+            }
             val targetLocalId = rootObj?.localId ?: localId
             val resolvedObjectId = if (rootObj != null && rootObj.localId != localId) {
                 rootObj.fullId ?: objectId
@@ -3125,6 +3186,7 @@ internal class ViewerSessionInventoryRlvaHandler(
                 is PreparedObjectPurchase.Rejected -> return result.result
                 is PreparedObjectPurchase.Ready -> result
             }
+            val purchaseCircuit = circuit
             val destFolderId = if (saleType == 3) {
                 if (prepared.baseFolder != UUID(0, 0)) {
                     try {
@@ -3149,45 +3211,16 @@ internal class ViewerSessionInventoryRlvaHandler(
             } else {
                 resolveDirectPurchaseFolder(saleType, prepared.baseFolder)
             }
-            return dispatchObjectPurchase(prepared, saleType, salePrice, destFolderId)
-        }
-    }
-
-    /** Buy an in-world object marked for sale (`ObjectBuy` Low 102). Validates `_balance` locally before sending. */
-    fun buyObject(localId: Long, saleType: Int, salePrice: Int, objectName: String = "", objectId: UUID? = null): BuyObjectResult {
-        with(session) {
-            if (_state.value != ConnectionState.CONNECTED || circuit == null) {
-                requireConnected()
+            // Folder creation may suspend while the simulator/account changes or the local ID is reused.
+            // Never dispatch the purchase or log a payment against a replacement circuit/object.
+            if (_state.value != ConnectionState.CONNECTED || circuit !== purchaseCircuit) {
                 return BuyObjectResult.Disconnected
             }
-            val prepared = when (val result = prepareObjectPurchase(localId, saleType, salePrice, objectName, objectId)) {
-                is PreparedObjectPurchase.Rejected -> return result.result
-                is PreparedObjectPurchase.Ready -> result
+            if (prepared.resolvedObjectId != null &&
+                scene.get(prepared.targetLocalId)?.fullId != prepared.resolvedObjectId
+            ) {
+                return BuyObjectResult.InvalidSale(InvalidObjectSaleReason.NOT_VALIDLY_LISTED_FOR_SALE)
             }
-            if (saleType == 3) {
-                return try {
-                    runBlocking {
-                        buyObjectAsync(
-                            localId = prepared.targetLocalId,
-                            saleType = saleType,
-                            salePrice = salePrice,
-                            objectName = objectName,
-                            objectId = prepared.resolvedObjectId,
-                        )
-                    }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Throwable) {
-                    _notices.tryEmit(
-                        ViewerNotice.Error(
-                            "Object purchase failed for ${prepared.resolvedName}: ${e.message ?: e::class.simpleName}",
-                            typedReason = SessionNoticeReason.PaymentFailed(e.message),
-                        ),
-                    )
-                    throw e
-                }
-            }
-            val destFolderId = resolveDirectPurchaseFolder(saleType, prepared.baseFolder)
             return dispatchObjectPurchase(prepared, saleType, salePrice, destFolderId)
         }
     }

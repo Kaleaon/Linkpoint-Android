@@ -2853,6 +2853,20 @@
     <string name="filament_api_opengl_es_subtitle">Filament가 OpenGL ES 3.0+ 백엔드를 사용하도록 강제합니다</string>
     <string name="filament_api_section_title">Filament 그래픽 API</string>
     <string name="filament_api_vulkan_subtitle">Vulkan 백엔드를 명시적으로 사용하며 초기화 실패 시 자동으로 OpenGL ES로 폴백합니다</string>
+    <string name="firebase_account_create_action">계정 만들기</string>
+    <string name="firebase_account_email_label">이메일</string>
+    <string name="firebase_account_error_cancelled">로그인이 취소되었습니다.</string>
+    <string name="firebase_account_error_generic">Firebase 로그인에 실패했습니다. 다시 시도하세요.</string>
+    <string name="firebase_account_error_invalid_email">유효한 이메일 주소를 입력하세요.</string>
+    <string name="firebase_account_error_weak_password">비밀번호는 6자 이상이어야 합니다.</string>
+    <string name="firebase_account_google_action">Google로 계속</string>
+    <string name="firebase_account_not_configured">이 빌드에는 Firebase가 구성되어 있지 않습니다.</string>
+    <string name="firebase_account_password_label">비밀번호</string>
+    <string name="firebase_account_sign_in_action">로그인</string>
+    <string name="firebase_account_sign_out_action">로그아웃</string>
+    <string name="firebase_account_signed_in_as">%1$s(으)로 로그인됨</string>
+    <string name="firebase_account_subtitle">이메일, Google, 클라우드 프로필</string>
+    <string name="firebase_account_title">Linkpoint 계정</string>
     <string name="form_discard_changes_body">저장하지 않은 변경 사항이 있습니다. 지금 닫으면 변경 사항이 사라집니다.</string>
     <string name="form_discard_changes_confirm">변경 사항 버리기</string>
     <string name="form_discard_changes_keep_editing">계속 편집</string>
@@ -3351,7 +3365,7 @@
     <string name="hud_layout_padding_top_label">상단 여백</string>
     <string name="hud_layout_panel_subtitle">배율 %1$d%% · 여백 가로 %2$d%% · 상단 %3$d%% · 하단 %4$d%%</string>
     <string name="hud_layout_panel_summary">착용 중인 HUD 크기를 전체적으로 조절하고 화면 가장자리 여백을 설정해 노치, 곡면 베젤 및 하단 컨트롤과 겹치지 않게 합니다.</string>
-    <string name="hud_layout_preview_cd">%1$s HUD 오버레이 레이아웃 미리보기(%2$d/%7$d 표시), 배율 %3$d%%, 가로 여백 %4$d%%, 상단 여백 %5$d%%, 하단 여백 %6$d%%</string>
+    <string name="hud_layout_preview_cd">%1$s HUD 오버레이 레이아웃 미리보기(표시: %2$d/%7$d), 배율 %3$d%%, 가로 여백 %4$d%%, 상단 여백 %5$d%%, 하단 여백 %6$d%%</string>
     <string name="hud_layout_reset_button">모든 배율, 여백 및 위치 초기화</string>
     <string name="hud_layout_reset_undo">모든 HUD 배율, 여백, 세로 및 가로 위치를 기본값으로 초기화했습니다</string>
     <string name="hud_layout_section_title">HUD 오버레이 및 여백</string>
@@ -5637,7 +5651,7 @@
     <string name="privacy_shield_topbar_turn_off_action">개인정보 보호막 끄기</string>
     <string name="profile_classifieds_load_failed">그리드에서 광고를 불러올 수 없습니다.</string>
     <string name="profile_im_disconnected_feedback">인스턴트 메시지를 보내기 전에 그리드에 연결하세요.</string>
-    <string name="profile_im_offline_queued_feedback">%1$s님이 오프라인입니다. 메시지는 전달 대기열에 저장됩니다.</string>
+    <string name="profile_im_offline_feedback">%1$s 님은 오프라인 상태인 것 같습니다. 메시지 전달은 보장되지 않습니다.</string>
     <string name="profile_load_failed">그리드는 대답하지 않았다.</string>
     <string name="profile_notes_load_failed">그리드에서 메모를 불러올 수 없습니다.</string>
     <string name="profile_offer_tp_disconnected_feedback">텔레포트 제안을 보내기 전에 그리드에 연결하세요.</string>
@@ -8158,6 +8172,7 @@
     <string name="settings_search_keywords_controls">조작 입력 게임패드 컨트롤러 키보드 햅틱 진동 동작 줄이기 큰 글꼴 받아쓰기 타이핑 입력 애니메이션 표시기</string>
     <string name="settings_search_keywords_diagnostics">개발자 진단 버그 보고서 로그 충돌 성능 모니터</string>
     <string name="settings_search_keywords_display_name">표시 이름 사용자 이름 레거시 아바타 형식</string>
+    <string name="settings_search_keywords_firebase_account">firebase account email google sign in cloud profile firestore 계정 이메일 로그인</string>
     <string name="settings_search_keywords_graphics">그래픽 품질 프레임 그리기 거리 그림자 절전 배터리 메모리</string>
     <string name="settings_search_keywords_hud_overlay_layout">오버레이 레이아웃 크기 여백 안전 영역</string>
     <string name="settings_search_keywords_keyword_alerts">키워드 알림 채팅 강조 멘션 소리 감시</string>
@@ -8472,6 +8487,7 @@
     <string name="shell_bug_report_clear_all">모든 것</string>
     <string name="shell_bug_report_clear_mobile_filamat_shader_cache">명확한 이동할 수 있는 .filamat Shader 캐시</string>
     <string name="shell_bug_report_clear_snapshot_cd">선택한 스냅샷 이미지 지우기</string>
+    <string name="shell_bug_report_clear_staging_failed">보고서를 안전하게 지울 수 없습니다. 복구 가능한 진단 파일을 보존했습니다.</string>
     <plurals name="shell_bug_report_cleared_filamat_cache">
         <item quantity="other">캐시된 모바일 .filamat 파일 %1$d개를 지웠습니다. 다음 3D 보기 로드 시 다시 컴파일됩니다.</item>
     </plurals>
@@ -8594,6 +8610,7 @@
     <string name="shell_bug_report_replace_snapshot">스냅샷 교체</string>
     <string name="shell_bug_report_reporting">보고: %1$s</string>
     <string name="shell_bug_report_rescan_3d_assets">3D 에셋 다시 스캔</string>
+    <string name="shell_bug_report_restore_staging_failed">모든 파일을 복원할 수 없습니다. 기존 진단 파일과 임시 보관 파일을 보존했습니다.</string>
     <string name="shell_bug_report_save">저장</string>
     <string name="shell_bug_report_save_all">모두 저장</string>
     <string name="shell_bug_report_save_all_downloads_cd">캡처된 모든 버그 보고서를 다운로드 폴더에 저장</string>
@@ -9811,6 +9828,7 @@
     <string name="social_chat_translation_error_download_failed">다운로드에 실패했습니다</string>
     <string name="social_chat_translation_error_insufficient_storage">저장 공간이 부족합니다</string>
     <string name="social_chat_translation_error_insufficient_storage_download">언어 팩을 다운로드할 여유 공간이 부족합니다</string>
+    <string name="social_chat_translation_error_language_detection_unavailable">언어 감지를 사용할 수 없습니다. Google Play 서비스 상태를 확인하고 모델이 준비되면 다시 시도하세요.</string>
     <string name="social_chat_translation_error_offline_pack_required">오프라인 언어 팩이 필요합니다</string>
     <string name="social_chat_translation_error_translation_failed">번역에 실패했습니다</string>
     <string name="social_chat_translation_pack_required">언어 팩 필요</string>
@@ -10755,13 +10773,6 @@
     <string name="social_voice_captions_model_download_low_storage">이 오프라인 언어 팩을 다운로드할 여유 저장 공간이 부족합니다.</string>
     <string name="social_voice_captions_model_download_metered">데이터 요금제 연결에서 Wi-Fi 전용 다운로드가 켜져 있습니다.</string>
     <string name="social_voice_captions_model_download_title">오프라인 언어 팩 필요 (%1$s → %2$s, 약 %3$d MB)</string>
-    <string name="social_voice_captions_move_down">자막 아래로 이동</string>
-    <string name="social_voice_captions_move_up">자막 위로 이동</string>
-    <string name="social_voice_captions_position_bottom">하단 위치</string>
-    <string name="social_voice_captions_position_default">기본 위치</string>
-    <string name="social_voice_captions_position_middle">중간 위치</string>
-    <string name="social_voice_captions_position_top">상단 위치</string>
-    <string name="social_voice_captions_reset_position">자막 위치 초기화</string>
     <string name="social_voice_captions_save_action">대화 기록 저장</string>
     <string name="social_voice_captions_save_cd">음성 대화 기록 저장</string>
     <string name="social_voice_captions_save_failed">대화 기록을 저장할 수 없습니다</string>
@@ -11999,6 +12010,8 @@
     <string name="visual_lens_model_download_low_storage">언어 팩을 다운로드할 저장 공간이 부족합니다.</string>
     <string name="visual_lens_model_download_metered">데이터 요금제 연결에서 Wi-Fi 전용 다운로드가 활성화되어 있습니다.</string>
     <string name="visual_lens_model_download_title">오프라인 언어 팩 필요 (%1$s → %2$s, 약 %3$d MB)</string>
+    <string name="visual_lens_no_qr_ocr_unavailable">QR 코드를 찾지 못했습니다.</string>
+    <string name="visual_lens_ocr_unavailable">텍스트 인식을 사용할 수 없습니다. Google Play 서비스 상태를 확인하고 OCR 모델이 준비되면 다시 시도하세요. QR 스캔은 계속 사용할 수 있습니다.</string>
     <string name="visual_lens_partial_ocr_failed">텍스트 인식에 실패했습니다 — QR 결과만 표시합니다.</string>
     <string name="visual_lens_partial_qr_failed">QR 코드 스캔에 실패했습니다 — 텍스트 결과만 표시합니다.</string>
     <string name="visual_lens_qr_source">QR 코드</string>

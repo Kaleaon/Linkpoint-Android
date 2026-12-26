@@ -307,7 +307,7 @@ internal class ViewerSessionOutfitAppearanceHandler(
                     val clearedSelf = uiAppearanceSaveJob.compareAndSet(selfJob, null)
                     if (clearedSelf || uiAppearanceSaveJob.get() == null) {
                         updateAppearanceSaveActive()
-                        if (appearanceSaveJob.get() == null && appearanceBakeJob.get() == null && _appearanceSyncState.value.isActive) {
+                        if (appearanceSaveJob.get() == null && legacyBakeTracker.currentJob() == null && _appearanceSyncState.value.isActive) {
                             _appearanceSyncState.value = AppearanceSyncState.Idle
                         }
                     }
@@ -345,7 +345,7 @@ internal class ViewerSessionOutfitAppearanceHandler(
                         // already handed off to appearanceBakeJob. Wait for that separate job
                         // to stop before publishing the explicit save's terminal state. The
                         // legacy pipeline uses legacyBakeMutex, not appearanceSaveMutex.
-                        appearanceBakeJob.getAndSet(null)?.let { previousBake ->
+                        legacyBakeTracker.clearAndTakeJob()?.let { previousBake ->
                             previousBake.cancel()
                             previousBake.join()
                         }
@@ -356,7 +356,7 @@ internal class ViewerSessionOutfitAppearanceHandler(
                     val clearedSelf = appearanceSaveJob.compareAndSet(selfJob, null)
                     updateAppearanceSaveActive()
                     if (!terminalStateEmitted && (clearedSelf || appearanceSaveJob.get() == null)) {
-                        val activeBake = appearanceBakeJob.get()
+                        val activeBake = legacyBakeTracker.currentJob()
                         if ((activeBake == null || activeBake == selfJob) && _appearanceSyncState.value.isActive) {
                             _appearanceSyncState.value = AppearanceSyncState.Idle
                         }
@@ -539,11 +539,7 @@ internal class ViewerSessionOutfitAppearanceHandler(
         }
     }
 
-    /**
-     * Launch a tracked legacy UDP bake serialized by [legacyBakeMutex] and registered in
-     * [appearanceBakeJob] before starting so concurrent bake requests, region transitions, and
-     * disconnects always cancel in-flight bakes safely.
-     */
+    /** Launch a tracked legacy UDP bake serialized by [legacyBakeMutex] and tracked in [legacyBakeTracker]. */
     fun launchTrackedLegacyBake(
         forcedRebakeIndices: Set<Int>,
         visualParamsOverride: ByteArray? = null,
@@ -553,63 +549,61 @@ internal class ViewerSessionOutfitAppearanceHandler(
         persistedAfterUpload: Boolean = false,
     ): Job {
         with(session) {
-            val job = scope.launch(Dispatchers.Default, start = CoroutineStart.LAZY) {
-                val selfJob = coroutineContext[Job]
-                var terminalStateEmitted = false
-                try {
-                    legacyBakeMutex.withLock {
-                        currentCoroutineContext().ensureActive()
-                        _appearanceSyncState.value = AppearanceSyncState.Baking(bakingStage)
-                        try {
-                            performLegacyBake(
-                                forcedRebakeIndices = forcedRebakeIndices,
-                                visualParamsOverride = visualParamsOverride,
-                                parsedWearablesSeed = parsedWearablesSeed,
-                            )
-                            terminalStateEmitted = true
-                            _appearanceSyncState.value = AppearanceSyncState.Succeeded(successOutcome)
-                        } catch (e: kotlinx.coroutines.CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                            terminalStateEmitted = true
-                            _appearanceSyncState.value = AppearanceSyncState.Failed(
-                                failureReason = AppearanceSyncFailureReason.LegacyBakeFailed(
-                                    detail = e.message?.takeIf { it.isNotBlank() },
-                                ),
-                                retryable = true,
-                                persisted = persistedAfterUpload,
-                            )
-                        }
-                    }
-                } finally {
-                    val clearedSelf = appearanceBakeJob.compareAndSet(selfJob, null)
-                    if (!terminalStateEmitted && (clearedSelf || appearanceBakeJob.get() == null) && appearanceSaveJob.get() == null) {
-                        _appearanceSyncState.value = AppearanceSyncState.Idle
-                    }
-                }
-            }
-            appearanceBakeJob.getAndSet(job)?.cancel()
-            val _ = job.start()
-            return job
+            val ctx = buildTrackedLegacyBake(forcedRebakeIndices, visualParamsOverride, parsedWearablesSeed, bakingStage, successOutcome, persistedAfterUpload)
+            legacyBakeTracker.installExplicit(ctx)?.cancel()
+            val _ = ctx.job.start()
+            return ctx.job
         }
     }
 
-    /** Schedule the off-UI-thread legacy UDP baking pipeline, cancelling any superseded in-flight bake job. */
+    private fun buildTrackedLegacyBake(
+        forcedRebakeIndices: Set<Int>,
+        visualParamsOverride: ByteArray? = null,
+        parsedWearablesSeed: Map<UUID, LLWearable> = emptyMap(),
+        bakingStage: AppearanceBakeStage = AppearanceBakeStage.REQUESTING_GRID_BAKE,
+        successOutcome: AppearanceSyncSuccessReason = AppearanceSyncSuccessReason.SyncedToGrid,
+        persistedAfterUpload: Boolean = false,
+    ): LegacyBakeTracker.ActiveBakeContext = with(session) {
+        legacyBakeTracker.createTrackedBakeContext(
+            scope = scope,
+            legacyBakeMutex = legacyBakeMutex,
+            forcedRebakeIndices = forcedRebakeIndices,
+            visualParamsOverride = visualParamsOverride,
+            parsedWearablesSeed = parsedWearablesSeed,
+            bakingStage = bakingStage,
+            successOutcome = successOutcome,
+            persistedAfterUpload = persistedAfterUpload,
+            onState = { _appearanceSyncState.value = it },
+            hasActiveSaveJob = { appearanceSaveJob.get() != null },
+            runBake = { performLegacyBake(forcedRebakeIndices, visualParamsOverride, parsedWearablesSeed) },
+            onDeferredSync = { deferred ->
+                if (_state.value == ConnectionState.CONNECTED && circuit != null && !appearanceBakeCoordinator.isSsaEnabled) {
+                    appearanceBakeCoordinator.requestLegacySyncIfNotSsa(deferred.isRebake, deferred.forcedRebakeIndices)
+                }
+            },
+        )
+    }
+
+    /** Schedule the off-UI-thread legacy UDP baking pipeline, preserving active bake context. */
     fun scheduleLegacyBake(isRebake: Boolean, forcedRebakeIndices: Set<Int>) {
         with(session) {
             if (_state.value != ConnectionState.CONNECTED) return
             val c = circuit ?: return
-            if (isRebake) {
-                c.send(Messages.agentWearablesRequest(agentId, sessionId))
+            if (isRebake) c.send(Messages.agentWearablesRequest(agentId, sessionId))
+            val hasUploadCap = !_capabilities.value["UploadBakedTexture"].isNullOrBlank() || secureSessionId != Messages.NULL_UUID
+            when (val outcome = legacyBakeTracker.scheduleOrDefer(isRebake, forcedRebakeIndices, wornWearables.value.isEmpty(), hasUploadCap) { buildTrackedLegacyBake(it) }) {
+                LegacyBakeTracker.ScheduleOutcome.Deferred -> Unit
+
+                is LegacyBakeTracker.ScheduleOutcome.EmptyFastPath -> {
+                    outcome.previousJob?.cancel()
+                    sendAgentSetAppearance()
+                }
+
+                is LegacyBakeTracker.ScheduleOutcome.Start -> {
+                    outcome.previousJob?.cancel()
+                    val _ = outcome.newJob.start()
+                }
             }
-            val hasUploadCap = !_capabilities.value["UploadBakedTexture"].isNullOrBlank() ||
-                secureSessionId != Messages.NULL_UUID
-            if (wornWearables.value.isEmpty() && (forcedRebakeIndices.isEmpty() || !hasUploadCap)) {
-                appearanceBakeJob.getAndSet(null)?.cancel()
-                sendAgentSetAppearance()
-                return
-            }
-            val _ = launchTrackedLegacyBake(forcedRebakeIndices = forcedRebakeIndices)
         }
     }
 
@@ -629,9 +623,8 @@ internal class ViewerSessionOutfitAppearanceHandler(
             val appearance = scene.avatarAppearance(bakeAgent)
             val authoritativeGeneration = appearance?.authoritativeBakeGeneration ?: 0L
 
-            fun sameRegion(): Boolean =
-                circuit === c && agentIdBacking == bakeAgent && sessionIdBacking == bakeSession &&
-                    _state.value == ConnectionState.CONNECTED
+            fun sameRegion(): Boolean = circuit === c && agentIdBacking == bakeAgent && sessionIdBacking == bakeSession &&
+                _state.value == ConnectionState.CONNECTED
 
             fun requirePublication(publish: () -> Unit = {}) {
                 bakeContext.ensureActive()
@@ -4890,57 +4883,14 @@ internal class ViewerSessionOutfitAppearanceHandler(
                 }
             }
             val totalLinked = desiredLinksByTarget.size
-            val skippedBrokenNote = formatSkippedBrokenOutfitLinks(plan.skippedBrokenLinkCount)
-            val skippedLibraryNote = formatSkippedLibraryOutfitItems(plan.skippedLibraryItemCount)
-            val skippedNotes = listOfNotNull(skippedBrokenNote, skippedLibraryNote).joinToString(" ")
-            val detail = if (skippedNotes.isNotEmpty()) {
-                "Updated \"${targetFolder.name}\" ($totalLinked linked items; $skippedNotes)"
-            } else {
-                "Updated \"${targetFolder.name}\" ($totalLinked linked items)"
-            }
-            if (skippedBrokenNote != null) {
-                val _ = _notices.tryEmit(
-                    ViewerNotice.Info(
-                        text = skippedBrokenNote,
-                        typedReason = SessionNoticeReason.BrokenOutfitLinksSkipped(plan.skippedBrokenLinkCount),
-                    ),
-                )
-            }
-            if (skippedLibraryNote != null) {
-                val _ = _notices.tryEmit(
-                    ViewerNotice.Info(
-                        text = skippedLibraryNote,
-                        typedReason = SessionNoticeReason.LibraryOutfitItemsSkipped(plan.skippedLibraryItemCount),
-                    ),
-                )
-            }
+            val detail = emitOutfitUpdateSummary(
+                folderName = targetFolder.name,
+                totalLinked = totalLinked,
+                skippedBrokenLinkCount = plan.skippedBrokenLinkCount,
+                skippedLibraryItemCount = plan.skippedLibraryItemCount,
+            )
             system(detail)
             return OutfitActionResult.Success(itemCount = totalLinked, detail = detail)
         }
     }
-
-    private fun formatSkippedBrokenOutfitLinks(skippedCount: Int): String? = with(session) {
-        if (skippedCount <= 0) {
-            null
-        } else {
-            "Skipped $skippedCount broken link${if (skippedCount == 1) "" else "s"} in outfit."
-        }
-    }
-
-    private fun formatSkippedLibraryOutfitItems(skippedCount: Int): String? = with(session) {
-        if (skippedCount <= 0) {
-            null
-        } else {
-            "Skipped $skippedCount Library item${if (skippedCount == 1) "" else "s"} that cannot be linked in an outfit."
-        }
-    }
-}
-
-internal fun ViewerSession.classifyAttachmentSlot(
-    itemId: UUID,
-    targetId: UUID = itemId,
-): AttachmentSlotKind {
-    val resolvedPointId = resolveAttachmentPointId(targetId)
-        ?: if (itemId != targetId) resolveAttachmentPointId(itemId) else null
-    return WornAttachmentTracker.classifyPointId(resolvedPointId)
 }

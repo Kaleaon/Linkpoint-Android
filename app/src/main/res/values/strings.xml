@@ -2934,6 +2934,20 @@
     <string name="filament_api_section_title">Filament Graphics API</string>
     <string name="filament_api_vulkan_name" translatable="false">Vulkan</string>
     <string name="filament_api_vulkan_subtitle">Explicit Vulkan backend with automatic OpenGL ES fallback if initialization fails</string>
+    <string name="firebase_account_create_action">Create account</string>
+    <string name="firebase_account_email_label">Email</string>
+    <string name="firebase_account_error_cancelled">Sign-in cancelled.</string>
+    <string name="firebase_account_error_generic">Firebase sign-in failed. Try again.</string>
+    <string name="firebase_account_error_invalid_email">Enter a valid email address.</string>
+    <string name="firebase_account_error_weak_password">Password must be at least 6 characters.</string>
+    <string name="firebase_account_google_action">Continue with Google</string>
+    <string name="firebase_account_not_configured">Firebase is not configured in this build.</string>
+    <string name="firebase_account_password_label">Password</string>
+    <string name="firebase_account_sign_in_action">Sign in</string>
+    <string name="firebase_account_sign_out_action">Sign out</string>
+    <string name="firebase_account_signed_in_as">Signed in as %1$s</string>
+    <string name="firebase_account_subtitle">Email, Google, and cloud profile</string>
+    <string name="firebase_account_title">Linkpoint account</string>
     <string name="form_discard_changes_body">You have unsaved changes. Closing now will discard them.</string>
     <string name="form_discard_changes_confirm">Discard Changes</string>
     <string name="form_discard_changes_keep_editing">Keep Editing</string>
@@ -3445,7 +3459,7 @@
     <string name="hud_layout_padding_top_label">Top Padding</string>
     <string name="hud_layout_panel_subtitle">Scale %1$d%% · Padding H %2$d%% · T %3$d%% · B %4$d%%</string>
     <string name="hud_layout_panel_summary">Resize worn HUDs globally and adjust viewport edge padding so overlays stay clear of notches, curved bezels, and bottom controls.</string>
-    <string name="hud_layout_preview_cd" tools:ignore="PluralsCandidate">%1$s HUD overlay layout preview (%2$d/%7$d visible), scale %3$d%%, padding horizontal %4$d%%, top %5$d%%, bottom %6$d%%</string>
+    <string name="hud_layout_preview_cd">%1$s HUD overlay layout preview (visible: %2$d/%7$d), scale %3$d%%, padding horizontal %4$d%%, top %5$d%%, bottom %6$d%%</string>
     <string name="hud_layout_reset_button">Reset All Scales, Padding &amp; Positions</string>
     <string name="hud_layout_reset_undo">Reset all HUD scales, padding, and portrait &amp; landscape positions to defaults</string>
     <string name="hud_layout_section_title">HUD Overlays &amp; Padding</string>
@@ -5832,7 +5846,7 @@
     <string name="privacy_shield_topbar_turn_off_action">Turn off Privacy Shield</string>
     <string name="profile_classifieds_load_failed">Could not load classifieds from the grid.</string>
     <string name="profile_im_disconnected_feedback">Connect to a grid before sending an instant message.</string>
-    <string name="profile_im_offline_queued_feedback">%1$s is offline. Your message will be queued for delivery.</string>
+    <string name="profile_im_offline_feedback">%1$s appears offline. Delivery is not guaranteed.</string>
     <string name="profile_load_failed">The grid did not answer.</string>
     <string name="profile_notes_load_failed">Could not load notes from the grid.</string>
     <string name="profile_offer_tp_disconnected_feedback">Connect to a grid before sending a teleport offer.</string>
@@ -7925,6 +7939,38 @@
     <string name="settings_music_beat_haptics_summary_off">Off — parcel music streams will not trigger rhythmic beat vibrations</string>
     <string name="settings_music_beat_haptics_summary_on">Enabled — live parcel music bass onsets pulse on your phone or gamepad while in the foreground</string>
     <string name="settings_music_beat_haptics_title">Beat-Reactive Music Haptics</string>
+    <string name="settings_nav_layout_announce_hidden">Hid %1$s from navigation</string>
+    <string name="settings_nav_layout_announce_moved">Moved %1$s to position %2$d</string>
+    <string name="settings_nav_layout_announce_preset">Applied %1$s navigation layout preset</string>
+    <string name="settings_nav_layout_announce_shown">Showed %1$s in navigation</string>
+    <string name="settings_nav_layout_announce_swap_cancelled">Cancelled swap for %1$s</string>
+    <string name="settings_nav_layout_announce_swap_started">Select another destination to swap with %1$s</string>
+    <string name="settings_nav_layout_announce_swapped">Swapped %1$s and %2$s</string>
+    <string name="settings_nav_layout_description">Reorder, swap, or hide navigation destinations. 3D World and More (Settings) stay reachable for recovery.</string>
+    <string name="settings_nav_layout_destinations_title">Destinations</string>
+    <string name="settings_nav_layout_hide_cd">Hide %1$s</string>
+    <string name="settings_nav_layout_move_down_cd">Move %1$s down</string>
+    <string name="settings_nav_layout_move_up_cd">Move %1$s up</string>
+    <string name="settings_nav_layout_panel_subtitle">%1$d of %2$d visible · %3$s</string>
+    <string name="settings_nav_layout_panel_title">Navigation Layout</string>
+    <string name="settings_nav_layout_preset_builder">Builder</string>
+    <string name="settings_nav_layout_preset_custom">Custom</string>
+    <string name="settings_nav_layout_preset_default">Default</string>
+    <string name="settings_nav_layout_preset_explorer">Explorer</string>
+    <string name="settings_nav_layout_preset_social">Social</string>
+    <string name="settings_nav_layout_presets_title">Workflow Presets</string>
+    <string name="settings_nav_layout_protected_cd">%1$s stays visible for recovery</string>
+    <string name="settings_nav_layout_reset_action">Reset to Default</string>
+    <string name="settings_nav_layout_reset_undo">Navigation layout reset to defaults</string>
+    <string name="settings_nav_layout_row_title">%1$d. %2$s</string>
+    <string name="settings_nav_layout_show_cd">Show %1$s</string>
+    <string name="settings_nav_layout_status_compact_bar">Compact bar &amp; rail</string>
+    <string name="settings_nav_layout_status_hidden">Hidden</string>
+    <string name="settings_nav_layout_status_protected">Required · always reachable</string>
+    <string name="settings_nav_layout_status_rail_only">Wide rail &amp; overflow</string>
+    <string name="settings_nav_layout_swap_cancel_cd">Cancel swap for %1$s</string>
+    <string name="settings_nav_layout_swap_complete_cd">Swap %1$s with %2$s</string>
+    <string name="settings_nav_layout_swap_start_cd">Swap %1$s with another destination</string>
     <string name="settings_notification_channel_shortcut">Android channel settings (%1$s)</string>
     <string name="settings_notification_drawer_settings_cd">Notification settings</string>
     <string name="settings_notifications_allow_button">Allow Notifications</string>
@@ -8431,6 +8477,7 @@
     <string name="settings_search_keywords_controls">controls input gamepad controller keyboard haptics vibration reduce motion large type dictation typing animation indicator</string>
     <string name="settings_search_keywords_diagnostics">developer diagnostics bug report logs crash performance monitor</string>
     <string name="settings_search_keywords_display_name">display name username legacy avatar format identity</string>
+    <string name="settings_search_keywords_firebase_account">firebase account email google sign in cloud profile firestore</string>
     <string name="settings_search_keywords_graphics">graphics quality fps draw distance shadows lod filament battery saver vram arc xr anti-aliasing</string>
     <string name="settings_search_keywords_hud_overlay_layout">hud overlay layout scale padding safe area margin</string>
     <string name="settings_search_keywords_keyword_alerts">keyword alerts chat highlight mention tone watch trigger</string>
@@ -8439,6 +8486,7 @@
     <string name="settings_search_keywords_lovense">lovense haptic toy bluetooth intensity pulse lan remote</string>
     <string name="settings_search_keywords_lsl_preprocessor">build lsl script preprocessor include switch lazy lists optimizer firestorm</string>
     <string name="settings_search_keywords_maturity">maturity rating general moderate adult account teleport age</string>
+    <string name="settings_search_keywords_navigation_layout">navigation nav tabs bar reorder swap hide layout preset compact rail</string>
     <string name="settings_search_keywords_notifications">notifications alerts im group voice bubbles sound radar channels</string>
     <string name="settings_search_keywords_security">security biometric fingerprint payment linden unlock account</string>
     <string name="settings_search_placeholder">Search settings (e.g. Maturity, Notifications, RLVa)</string>
@@ -8749,6 +8797,7 @@
     <string name="shell_bug_report_clear_all">Clear All</string>
     <string name="shell_bug_report_clear_mobile_filamat_shader_cache">Clear Mobile .filamat Shader Cache</string>
     <string name="shell_bug_report_clear_snapshot_cd">Clear selected snapshot image</string>
+    <string name="shell_bug_report_clear_staging_failed">Could not safely clear reports. Recoverable diagnostic files were retained.</string>
     <plurals name="shell_bug_report_cleared_filamat_cache">
         <item quantity="one">Cleared %1$d cached mobile .filamat file. It will recompile on next 3D view load.</item>
         <item quantity="other">Cleared %1$d cached mobile .filamat files. They will recompile on next 3D view load.</item>
@@ -8881,6 +8930,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_replace_snapshot">Replace Snapshot</string>
     <string name="shell_bug_report_reporting">Reporting: %1$s</string>
     <string name="shell_bug_report_rescan_3d_assets">Re-Scan 3D Assets</string>
+    <string name="shell_bug_report_restore_staging_failed">Undo could not restore every file. Existing and staged diagnostic files were retained.</string>
     <string name="shell_bug_report_save">Save</string>
     <string name="shell_bug_report_save_all">Save All</string>
     <string name="shell_bug_report_save_all_downloads_cd">Save all captured bug reports to Downloads folder</string>
@@ -10143,6 +10193,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="social_chat_translation_error_download_failed">Download failed</string>
     <string name="social_chat_translation_error_insufficient_storage">Insufficient storage space</string>
     <string name="social_chat_translation_error_insufficient_storage_download">Insufficient free storage to download language pack</string>
+    <string name="social_chat_translation_error_language_detection_unavailable">Language detection unavailable. Check Google Play services and retry when the model is ready.</string>
     <string name="social_chat_translation_error_offline_pack_required">Offline language pack required</string>
     <string name="social_chat_translation_error_translation_failed">Translation failed</string>
     <string name="social_chat_translation_pack_required">Language pack required</string>
@@ -11124,13 +11175,6 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="social_voice_captions_model_download_low_storage">Not enough free storage to download this offline language pack.</string>
     <string name="social_voice_captions_model_download_metered">Wi-Fi-only downloads are enabled on a metered connection.</string>
     <string name="social_voice_captions_model_download_title">Offline language pack needed (%1$s → %2$s, ~%3$d MB)</string>
-    <string name="social_voice_captions_move_down" tools:ignore="UnusedResources">Move captions down</string>
-    <string name="social_voice_captions_move_up" tools:ignore="UnusedResources">Move captions up</string>
-    <string name="social_voice_captions_position_bottom" tools:ignore="UnusedResources">Bottom position</string>
-    <string name="social_voice_captions_position_default" tools:ignore="UnusedResources">Default position</string>
-    <string name="social_voice_captions_position_middle" tools:ignore="UnusedResources">Middle position</string>
-    <string name="social_voice_captions_position_top" tools:ignore="UnusedResources">Top position</string>
-    <string name="social_voice_captions_reset_position" tools:ignore="UnusedResources">Reset captions position</string>
     <string name="social_voice_captions_save_action">Save Transcript</string>
     <string name="social_voice_captions_save_cd">Save voice transcript</string>
     <string name="social_voice_captions_save_failed">Could not save transcript</string>
@@ -12425,6 +12469,8 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="visual_lens_model_download_low_storage">Not enough free storage to download this language pack.</string>
     <string name="visual_lens_model_download_metered">Wi-Fi-only downloads are enabled on a metered connection.</string>
     <string name="visual_lens_model_download_title">Offline language pack needed (%1$s → %2$s, ~%3$d MB)</string>
+    <string name="visual_lens_no_qr_ocr_unavailable">No QR code found.</string>
+    <string name="visual_lens_ocr_unavailable">Text recognition is unavailable. Check Google Play services and retry when the OCR model is ready. QR scanning still works.</string>
     <string name="visual_lens_partial_ocr_failed">Text recognition failed — showing QR results only.</string>
     <string name="visual_lens_partial_qr_failed">QR code scanning failed — showing text results only.</string>
     <string name="visual_lens_qr_source">QR code</string>

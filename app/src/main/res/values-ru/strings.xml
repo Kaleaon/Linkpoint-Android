@@ -3057,6 +3057,20 @@
     <string name="filament_api_opengl_es_subtitle">Принудительно использует бэкенд OpenGL ES 3.0+ для Filament</string>
     <string name="filament_api_section_title">Графический API Filament</string>
     <string name="filament_api_vulkan_subtitle">Явный бэкенд Vulkan с автоматическим откатом на OpenGL ES при сбое инициализации</string>
+    <string name="firebase_account_create_action">Создать аккаунт</string>
+    <string name="firebase_account_email_label">Эл. почта</string>
+    <string name="firebase_account_error_cancelled">Вход отменён.</string>
+    <string name="firebase_account_error_generic">Не удалось войти через Firebase. Попробуйте ещё раз.</string>
+    <string name="firebase_account_error_invalid_email">Введите действительный адрес эл. почты.</string>
+    <string name="firebase_account_error_weak_password">Пароль должен содержать не менее 6 символов.</string>
+    <string name="firebase_account_google_action">Продолжить с Google</string>
+    <string name="firebase_account_not_configured">Firebase не настроен в этой сборке.</string>
+    <string name="firebase_account_password_label">Пароль</string>
+    <string name="firebase_account_sign_in_action">Войти</string>
+    <string name="firebase_account_sign_out_action">Выйти</string>
+    <string name="firebase_account_signed_in_as">Вы вошли как %1$s</string>
+    <string name="firebase_account_subtitle">Эл. почта, Google и облачный профиль</string>
+    <string name="firebase_account_title">Аккаунт Linkpoint</string>
     <string name="form_discard_changes_body">У вас есть несохранённые изменения. Закрытие сейчас приведёт к их потере.</string>
     <string name="form_discard_changes_confirm">Отменить изменения</string>
     <string name="form_discard_changes_keep_editing">Продолжить редактирование</string>
@@ -6165,7 +6179,7 @@
     <string name="privacy_shield_topbar_turn_off_action">Выключить Щит приватности</string>
     <string name="profile_classifieds_load_failed">Не удалось загрузить объявления из грида.</string>
     <string name="profile_im_disconnected_feedback">Подключитесь к сетке перед отправкой личного сообщения.</string>
-    <string name="profile_im_offline_queued_feedback">%1$s не в сети. Ваше сообщение будет поставлено в очередь на доставку.</string>
+    <string name="profile_im_offline_feedback">Похоже, %1$s не в сети. Доставка сообщения не гарантируется.</string>
     <string name="profile_load_failed">Грид не ответил.</string>
     <string name="profile_notes_load_failed">Не удалось загрузить заметки из грида.</string>
     <string name="profile_offer_tp_disconnected_feedback">Подключитесь к сетке перед отправкой предложения телепортации.</string>
@@ -8896,6 +8910,7 @@
     <string name="settings_search_keywords_controls">управление ввод геймпад контроллер клавиатура тактильный отклик вибрация уменьшение движения крупный шрифт диктовка набор печать анимация индикатор</string>
     <string name="settings_search_keywords_diagnostics">разработчик диагностика ошибка отчёт журналы сбой производительность монитор</string>
     <string name="settings_search_keywords_display_name">отображаемое имя логин старое аватар формат</string>
+    <string name="settings_search_keywords_firebase_account">firebase account email google sign in cloud profile firestore аккаунт почта вход</string>
     <string name="settings_search_keywords_graphics">графика качество кадры дальность прорисовки тени детализация экономия батареи память сглаживание</string>
     <string name="settings_search_keywords_hud_overlay_layout">интерфейс наложение макет масштаб отступы безопасная зона</string>
     <string name="settings_search_keywords_keyword_alerts">ключевые слова оповещения чат подсветка упоминание сигнал</string>
@@ -9222,6 +9237,7 @@
     <string name="shell_bug_report_clear_all">Очистить все</string>
     <string name="shell_bug_report_clear_mobile_filamat_shader_cache">Очистить кэш мобильных шейдеров .filamat</string>
     <string name="shell_bug_report_clear_snapshot_cd">Удалить выбранный снимок</string>
+    <string name="shell_bug_report_clear_staging_failed">Не удалось безопасно очистить отчёты. Диагностические файлы, доступные для восстановления, сохранены.</string>
     <plurals name="shell_bug_report_cleared_filamat_cache">
         <item quantity="one">Очищен %1$d кэшированный мобильный файл .filamat. Он перекомпилируется при следующей загрузке 3D-вида.</item>
         <item quantity="few">Очищено %1$d кэшированных мобильных файла .filamat. Они перекомпилируются при следующей загрузке 3D-вида.</item>
@@ -9374,6 +9390,7 @@
     <string name="shell_bug_report_replace_snapshot">Заменить снимок</string>
     <string name="shell_bug_report_reporting">Отправка: %1$s</string>
     <string name="shell_bug_report_rescan_3d_assets">Пересканировать 3D-ресурсы</string>
+    <string name="shell_bug_report_restore_staging_failed">Не удалось восстановить все файлы. Существующие и временно сохранённые диагностические файлы сохранены.</string>
     <string name="shell_bug_report_save">Сохранить</string>
     <string name="shell_bug_report_save_all">Сохранить все</string>
     <string name="shell_bug_report_save_all_downloads_cd">Сохранить все собранные отчёты в папку «Загрузки»</string>
@@ -10708,6 +10725,7 @@
     <string name="social_chat_translation_error_download_failed">Не удалось скачать</string>
     <string name="social_chat_translation_error_insufficient_storage">Недостаточно места в хранилище</string>
     <string name="social_chat_translation_error_insufficient_storage_download">Недостаточно свободного места для загрузки языкового пакета</string>
+    <string name="social_chat_translation_error_language_detection_unavailable">Определение языка недоступно. Проверьте сервисы Google Play и повторите попытку, когда модель будет готова.</string>
     <string name="social_chat_translation_error_offline_pack_required">Требуется офлайн-языковой пакет</string>
     <string name="social_chat_translation_error_translation_failed">Не удалось перевести</string>
     <string name="social_chat_translation_pack_required">Требуется языковой пакет</string>
@@ -11736,13 +11754,6 @@
     <string name="social_voice_captions_model_download_low_storage">Недостаточно свободного места для загрузки этого офлайн-пакета языка.</string>
     <string name="social_voice_captions_model_download_metered">Загрузка только по Wi-Fi включена при лимитном подключении.</string>
     <string name="social_voice_captions_model_download_title">Требуется офлайн-пакет (%1$s → %2$s, ~%3$d МБ)</string>
-    <string name="social_voice_captions_move_down">Переместить субтитры вниз</string>
-    <string name="social_voice_captions_move_up">Переместить субтитры вверх</string>
-    <string name="social_voice_captions_position_bottom">Нижнее положение</string>
-    <string name="social_voice_captions_position_default">Положение по умолчанию</string>
-    <string name="social_voice_captions_position_middle">Среднее положение</string>
-    <string name="social_voice_captions_position_top">Верхнее положение</string>
-    <string name="social_voice_captions_reset_position">Сбросить положение субтитров</string>
     <string name="social_voice_captions_save_action">Сохранить стенограмму</string>
     <string name="social_voice_captions_save_cd">Сохранить голосовую стенограмму</string>
     <string name="social_voice_captions_save_failed">Не удалось сохранить стенограмму</string>
@@ -13106,6 +13117,8 @@
     <string name="visual_lens_model_download_low_storage">Недостаточно свободного места для загрузки языкового пакета.</string>
     <string name="visual_lens_model_download_metered">Загрузка только по Wi-Fi включена в лимитной сети.</string>
     <string name="visual_lens_model_download_title">Требуется офлайн-пакет языка (%1$s → %2$s, ~%3$d МБ)</string>
+    <string name="visual_lens_no_qr_ocr_unavailable">QR-код не найден.</string>
+    <string name="visual_lens_ocr_unavailable">Распознавание текста недоступно. Проверьте сервисы Google Play и повторите попытку, когда модель OCR будет готова. Сканирование QR-кодов по-прежнему работает.</string>
     <string name="visual_lens_partial_ocr_failed">Ошибка распознавания текста — показаны только результаты QR.</string>
     <string name="visual_lens_partial_qr_failed">Ошибка сканирования QR-кода — показан только распознанный текст.</string>
     <string name="visual_lens_qr_source">QR-код</string>
