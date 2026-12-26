@@ -12,6 +12,7 @@ import app.linkpoint.core.scene.WaterRenderLayers
 import app.linkpoint.viewer.world.shared.PhysicsOverlayCollector
 import app.linkpoint.viewer.world.shared.PhysicsShapeOverlayPalette
 import app.linkpoint.viewer.world.shared.WireframeEdgeIndexBuilder
+import app.linkpoint.viewer.world.shared.trimPhysicsOverlayGpuCache
 import com.google.android.filament.Engine
 import com.google.android.filament.EntityManager
 import com.google.android.filament.MaterialInstance
@@ -108,7 +109,11 @@ internal class FilamentPhysicsOverlayRenderer(
             signature = signature * 31L + target.worldPos.x.toBits()
             signature = signature * 31L + target.worldPos.y.toBits()
             signature = signature * 31L + target.worldPos.z.toBits()
+            signature = signature * 31L + target.fullId.hashCode()
+            signature = signature * 31L + target.worldRot.hashCode()
+            signature = signature * 31L + target.scale.hashCode()
             val meshId = target.meshAssetId
+            signature = signature * 31L + meshId.hashCode()
             if (meshId != null) {
                 val preferMesh = target.physicsShapeType == ObjectPhysicsData.PHYSICS_SHAPE_PRIM
                 val hasReady = meshes.peekPhysicsGeometry(meshId, preferMesh) != null
@@ -247,12 +252,8 @@ internal class FilamentPhysicsOverlayRenderer(
         val uploaded = Geometry.uploadConsolidatedStatic(engine, decoded)
         if (uploaded.isEmpty()) return listOf(fallbackBox)
         meshPhysicsGpuCache[cacheKey] = uploaded
-        while (meshPhysicsGpuCache.size > MAX_CACHED_PHYSICS_MESHES) {
-            val it = meshPhysicsGpuCache.entries.iterator()
-            if (!it.hasNext()) break
-            val eldest = it.next()
-            it.remove()
-            for (f in eldest.value) f.destroy(engine)
+        meshPhysicsGpuCache.trimPhysicsOverlayGpuCache { faces ->
+            for (f in faces) f.destroy(engine)
         }
         return uploaded
     }
@@ -295,7 +296,6 @@ internal class FilamentPhysicsOverlayRenderer(
 
     companion object {
         private const val REFRESH_INTERVAL_NANOS: Long = 120_000_000L // ~8 Hz refresh
-        private const val MAX_OVERLAY_OBJECTS: Int = 96
-        private const val MAX_CACHED_PHYSICS_MESHES: Int = 64
+        private const val MAX_OVERLAY_OBJECTS: Int = PhysicsOverlayCollector.DEFAULT_MAX_OBJECTS
     }
 }
