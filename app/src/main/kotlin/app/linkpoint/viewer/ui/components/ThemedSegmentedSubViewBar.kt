@@ -57,6 +57,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
@@ -75,11 +76,13 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SegStyle
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.theme.resolveFrostedInsetBorder
 import app.linkpoint.viewer.theme.resolveFrostedInsetContainerColor
+import app.linkpoint.viewer.ui.rememberCompactNavBarAvailableWidthDp
 import app.linkpoint.viewer.ui.rememberShouldScrollCompactNavBar
 import app.linkpoint.viewer.ui.shouldScrollCompactNavBar
 import kotlinx.coroutines.launch
@@ -134,6 +137,56 @@ internal fun shouldApplySegmentedSubViewBarSurfaceTreatment(
 
 internal val SEGMENTED_SUBVIEW_PANEL_SCROLL_THRESHOLD_DP: Dp = 360.dp
 
+internal val SEGMENTED_OPTION_ICON_SIZE_DP: Dp = 18.dp
+private val SEGMENTED_OPTION_WIDTH_SAFETY_MARGIN_DP: Dp = 1.dp
+
+internal data class SegmentedOptionWidthSpec(
+    val textWidthDp: Dp,
+    val hasIcon: Boolean = false,
+    val badgeWidthDp: Dp = 0.dp,
+)
+
+/**
+ * Computes the total horizontal width budget required for [ThemedSegmentedSelector] to render
+ * every option in equal-width `Modifier.weight(1f)` slots without ellipsizing any label,
+ * accounting for icons, Pip-Boy prompt prefixes, badges, item padding, outer inner padding,
+ * and inter-item spacing.
+ */
+internal fun computeSegmentedSelectorWidthBudgetDp(
+    optionSpecs: List<SegmentedOptionWidthSpec>,
+    segStyle: SegStyle,
+    isPipBoy: Boolean,
+    innerPadding: Dp,
+    itemSpacing: Dp,
+    horizontalItemPad: Dp,
+    compactSpacing: Dp,
+    pipBoyPromptWidthDp: Dp = 0.dp,
+): Dp {
+    if (optionSpecs.isEmpty()) return 0.dp
+    val maxSegmentWidth = optionSpecs.maxOf { spec ->
+        val iconAndGap = if (spec.hasIcon && segStyle != SegStyle.PIVOT) {
+            SEGMENTED_OPTION_ICON_SIZE_DP + compactSpacing
+        } else {
+            0.dp
+        }
+        val promptWidth = if (isPipBoy) pipBoyPromptWidthDp else 0.dp
+        val badgeAndGap = if (spec.badgeWidthDp > 0.dp) {
+            compactSpacing + spec.badgeWidthDp
+        } else {
+            0.dp
+        }
+        horizontalItemPad * 2 +
+            iconAndGap +
+            promptWidth +
+            spec.textWidthDp +
+            badgeAndGap +
+            SEGMENTED_OPTION_WIDTH_SAFETY_MARGIN_DP
+    }
+    return innerPadding * 2 +
+        itemSpacing * (optionSpecs.size - 1) +
+        maxSegmentWidth * optionSpecs.size
+}
+
 /**
  * Minimum touch height for a segmented tab: never below 48dp, whatever
  * explicit height a caller asks for or density token a look supplies;
@@ -152,11 +205,14 @@ internal fun shouldScrollSegmentedSubViewBar(
     largeTypeEnabled: Boolean = false,
     panelWidthDp: Dp = windowWidthDp,
     wideTrackedText: Boolean = false,
+    isPipBoy: Boolean = false,
+    contentWidthBudgetDp: Dp? = null,
 ): Boolean = explicitScrollable ||
     entryCount > 3 ||
-    segStyle == SegStyle.PIVOT ||
-    (segStyle == SegStyle.TEXT && wideTrackedText) ||
+    (!isPipBoy && segStyle == SegStyle.PIVOT) ||
+    (!isPipBoy && segStyle == SegStyle.TEXT && wideTrackedText) ||
     panelWidthDp < SEGMENTED_SUBVIEW_PANEL_SCROLL_THRESHOLD_DP ||
+    (contentWidthBudgetDp != null && panelWidthDp > 0.dp && contentWidthBudgetDp > panelWidthDp) ||
     shouldScrollCompactNavBar(
         windowWidthDp = windowWidthDp,
         fontScale = fontScale,
@@ -726,7 +782,118 @@ fun <T> ThemedSegmentedSelector(
             else -> densityTokens.listSpacing
         }
         val adaptiveScroll = rememberShouldScrollCompactNavBar()
+        val effectiveFontScale = currentEffectiveFontScale()
+        val availableWindowWidthDp = rememberCompactNavBarAvailableWidthDp()
         val density = LocalDensity.current
+        val textMeasurer = rememberTextMeasurer()
+        val currentLocale = LocalConfiguration.current.locales.get(0) ?: Locale.getDefault()
+        val textStyle = when {
+            isPipBoy -> MaterialTheme.typography.labelMedium
+            isCompactMetroPivot -> MaterialTheme.typography.titleSmall
+            segStyle == SegStyle.PIVOT && compact -> MaterialTheme.typography.titleMedium
+            segStyle == SegStyle.PIVOT -> MaterialTheme.typography.headlineSmall
+            else -> MaterialTheme.typography.labelMedium
+        }
+        val textLetterSpacing = if (isPipBoy) {
+            0.8.sp
+        } else {
+            segmentedSubViewLetterSpacing(
+                segStyle = segStyle,
+                uppercaseLabels = look.uppercaseLabels,
+                headerLetterSpacing = look.headerLetterSpacing,
+                isCompactMetroPivot = isCompactMetroPivot,
+            )
+        }
+        val horizontalItemPad = when {
+            isPipBoy -> 10.dp
+            segStyle == SegStyle.PIVOT -> densityTokens.listSpacing / 2
+            else -> densityTokens.menuItemHorizontalPadding
+        }
+        val verticalItemPad = when {
+            isPipBoy -> 10.dp
+            isCompactMetroPivot -> (densityTokens.controlVerticalPadding / 2).coerceAtLeast(2.dp)
+            compact -> densityTokens.controlVerticalPadding / 2
+            else -> densityTokens.controlVerticalPadding
+        }
+        val measuredTextStyle = textStyle.copy(
+            fontWeight = tokens.selectedFontWeight,
+            letterSpacing = textLetterSpacing,
+        )
+        val badgeTextStyle = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold)
+        val transformedLabels = options.map { option ->
+            when {
+                isPipBoy -> option.label.uppercase(currentLocale)
+                segStyle == SegStyle.PIVOT -> option.label.lowercase(currentLocale)
+                else -> if (look.uppercaseLabels) option.label.uppercase(currentLocale) else option.label
+            }
+        }
+        val compactSpacing = densityTokens.compactSpacing
+        val contentWidthBudgetDp = remember(
+            options,
+            transformedLabels,
+            measuredTextStyle,
+            badgeTextStyle,
+            segStyle,
+            isPipBoy,
+            innerPadding,
+            itemSpacing,
+            horizontalItemPad,
+            compactSpacing,
+            density,
+            textMeasurer,
+        ) {
+            val pipBoyPromptWidthDp = if (isPipBoy) {
+                with(density) {
+                    textMeasurer.measure(
+                        text = "> ",
+                        style = measuredTextStyle,
+                        maxLines = 1,
+                        softWrap = false,
+                    ).size.width.toDp()
+                }
+            } else {
+                0.dp
+            }
+            val specs = options.mapIndexed { idx, option ->
+                val textWidthDp = with(density) {
+                    textMeasurer.measure(
+                        text = transformedLabels[idx],
+                        style = measuredTextStyle,
+                        maxLines = 1,
+                        softWrap = false,
+                    ).size.width.toDp()
+                }
+                val badgeLabel = formatBadgeCount(option.badgeCount)
+                val badgeWidthDp = if (badgeLabel != null) {
+                    val badgeTextWidthDp = with(density) {
+                        textMeasurer.measure(
+                            text = badgeLabel,
+                            style = badgeTextStyle,
+                            maxLines = 1,
+                            softWrap = false,
+                        ).size.width.toDp()
+                    }
+                    (badgeTextWidthDp + 10.dp).coerceAtLeast(18.dp)
+                } else {
+                    0.dp
+                }
+                SegmentedOptionWidthSpec(
+                    textWidthDp = textWidthDp,
+                    hasIcon = option.icon != null,
+                    badgeWidthDp = badgeWidthDp,
+                )
+            }
+            computeSegmentedSelectorWidthBudgetDp(
+                optionSpecs = specs,
+                segStyle = segStyle,
+                isPipBoy = isPipBoy,
+                innerPadding = innerPadding,
+                itemSpacing = itemSpacing,
+                horizontalItemPad = horizontalItemPad,
+                compactSpacing = compactSpacing,
+                pipBoyPromptWidthDp = pipBoyPromptWidthDp,
+            )
+        }
         var measuredWidthDp by remember { mutableStateOf<Dp?>(null) }
         // Panel width, not window width: beside the nav rail a phone-width window leaves a
         // ~300dp panel, where equal-weight segments ellipsize labels ("ALL FRI...").
@@ -763,12 +930,20 @@ fun <T> ThemedSegmentedSelector(
                     segStyle == SegStyle.TEXT &&
                     look.uppercaseLabels &&
                     look.headerLetterSpacing > 0.8f
+                val effectivePanelWidthDp = measuredWidthDp
                 val useScroll = fillMaxWidth && (
-                    scrollable ||
-                        (!isPipBoy && segStyle == SegStyle.PIVOT) ||
-                        isWideTrackedText ||
-                        adaptiveScroll ||
-                        (measuredWidthDp?.let { it < SEGMENTED_SUBVIEW_PANEL_SCROLL_THRESHOLD_DP } ?: false)
+                    adaptiveScroll ||
+                        shouldScrollSegmentedSubViewBar(
+                            entryCount = options.size,
+                            explicitScrollable = scrollable,
+                            segStyle = segStyle,
+                            windowWidthDp = availableWindowWidthDp,
+                            fontScale = effectiveFontScale,
+                            panelWidthDp = effectivePanelWidthDp ?: SEGMENTED_SUBVIEW_PANEL_SCROLL_THRESHOLD_DP,
+                            wideTrackedText = isWideTrackedText,
+                            isPipBoy = isPipBoy,
+                            contentWidthBudgetDp = if (effectivePanelWidthDp != null) contentWidthBudgetDp else null,
+                        )
                     )
                 val scrollState = rememberScrollState()
                 val scope = rememberCoroutineScope()
@@ -805,13 +980,7 @@ fun <T> ThemedSegmentedSelector(
                                     }
                                 }
                             }
-                            val currentLocale = LocalConfiguration.current.locales.get(0) ?: Locale.getDefault()
-                            val rawLabel = option.label
-                            val baseLabel = when {
-                                isPipBoy -> rawLabel.uppercase(currentLocale)
-                                segStyle == SegStyle.PIVOT -> rawLabel.lowercase(currentLocale)
-                                else -> if (look.uppercaseLabels) rawLabel.uppercase(currentLocale) else rawLabel
-                            }
+                            val baseLabel = transformedLabels[index]
                             val stateTokens = rememberThemedControlStateTokens()
                             val macAquaTabGel = if (isMacAquaFill && selected) {
                                 resolveMacAquaSegmentedTabGel(
@@ -909,35 +1078,7 @@ fun <T> ThemedSegmentedSelector(
                                 else -> Modifier
                             }
 
-                            val textStyle = when {
-                                isPipBoy -> MaterialTheme.typography.labelMedium
-                                isCompactMetroPivot -> MaterialTheme.typography.titleSmall
-                                segStyle == SegStyle.PIVOT && compact -> MaterialTheme.typography.titleMedium
-                                segStyle == SegStyle.PIVOT -> MaterialTheme.typography.headlineSmall
-                                else -> MaterialTheme.typography.labelMedium
-                            }
                             val textWeight = if (selected) tokens.selectedFontWeight else tokens.unselectedFontWeight
-                            val textLetterSpacing = if (isPipBoy) {
-                                0.8.sp
-                            } else {
-                                segmentedSubViewLetterSpacing(
-                                    segStyle = segStyle,
-                                    uppercaseLabels = look.uppercaseLabels,
-                                    headerLetterSpacing = look.headerLetterSpacing,
-                                    isCompactMetroPivot = isCompactMetroPivot,
-                                )
-                            }
-                            val horizontalItemPad = when {
-                                isPipBoy -> 10.dp
-                                segStyle == SegStyle.PIVOT -> densityTokens.listSpacing / 2
-                                else -> densityTokens.menuItemHorizontalPadding
-                            }
-                            val verticalItemPad = when {
-                                isPipBoy -> 10.dp
-                                isCompactMetroPivot -> (densityTokens.controlVerticalPadding / 2).coerceAtLeast(2.dp)
-                                compact -> densityTokens.controlVerticalPadding / 2
-                                else -> densityTokens.controlVerticalPadding
-                            }
 
                             val segmentInteractionSource = remember { MutableInteractionSource() }
                             val isSegmentPressed = if (isRetroBevel || isSkeuomorphBevel) {
@@ -1063,7 +1204,7 @@ fun <T> ThemedSegmentedSelector(
                                                 imageVector = optionIcon,
                                                 contentDescription = null,
                                                 tint = segFg,
-                                                modifier = Modifier.size(18.dp),
+                                                modifier = Modifier.size(SEGMENTED_OPTION_ICON_SIZE_DP),
                                             )
                                         }
                                         Row(verticalAlignment = Alignment.CenterVertically) {

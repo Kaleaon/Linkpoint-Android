@@ -735,7 +735,9 @@ private fun SystemDialogSheetContainer(
                                 color = accent,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.linkpointHeading(),
+                                modifier = Modifier
+                                    .weight(1f, fill = false)
+                                    .linkpointHeading(),
                             )
                             if (queueSize > 1) {
                                 ThemedSurface(
@@ -926,44 +928,39 @@ internal fun RegionRestartEvacuationSheet(
                         fontWeight = FontWeight.SemiBold,
                     )
                 }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
-                    ThemedButton(
-                        onClick = onTeleportHome,
-                        enabled = isConnected,
-                        variant = ThemedButtonVariant.OUTLINED,
-                        border = LocalLinkpointLook.current.borderStroke(color = cs.primary),
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("region_restart_teleport_home"),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.region_restart_teleport_home),
-                            color = cs.primary,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    ThemedButton(
-                        onClick = onStay,
-                        variant = ThemedButtonVariant.OUTLINED,
-                        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("region_restart_stay"),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.region_restart_stay),
-                            color = cs.onSurfaceVariant,
-                            fontWeight = FontWeight.Medium,
-                        )
-                    }
-                }
+                AdaptiveCompactActionRow(
+                    primaryAction = { actionModifier ->
+                        ThemedButton(
+                            onClick = onTeleportHome,
+                            enabled = isConnected,
+                            variant = ThemedButtonVariant.OUTLINED,
+                            border = LocalLinkpointLook.current.borderStroke(color = cs.primary),
+                            modifier = actionModifier.testTag("region_restart_teleport_home"),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.region_restart_teleport_home),
+                                color = cs.primary,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    },
+                    secondaryAction = { actionModifier ->
+                        ThemedButton(
+                            onClick = onStay,
+                            variant = ThemedButtonVariant.OUTLINED,
+                            border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
+                            modifier = actionModifier.testTag("region_restart_stay"),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.region_restart_stay),
+                                color = cs.onSurfaceVariant,
+                                fontWeight = FontWeight.Medium,
+                            )
+                        }
+                    },
+                )
             } else {
                 ThemedButton(
                     onClick = onTeleportHome,
@@ -978,40 +975,35 @@ internal fun RegionRestartEvacuationSheet(
                         fontWeight = FontWeight.SemiBold,
                     )
                 }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
-                    ThemedButton(
-                        onClick = onStay,
-                        variant = ThemedButtonVariant.OUTLINED,
-                        border = LocalLinkpointLook.current.borderStroke(color = cs.primary),
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("region_restart_stay"),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.region_restart_stay),
-                            color = cs.primary,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
-                    ThemedButton(
-                        onClick = onDismiss,
-                        variant = ThemedButtonVariant.OUTLINED,
-                        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("region_restart_dismiss"),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.region_restart_dismiss),
-                            color = cs.onSurfaceVariant,
-                        )
-                    }
-                }
+                AdaptiveCompactActionRow(
+                    primaryAction = { actionModifier ->
+                        ThemedButton(
+                            onClick = onStay,
+                            variant = ThemedButtonVariant.OUTLINED,
+                            border = LocalLinkpointLook.current.borderStroke(color = cs.primary),
+                            modifier = actionModifier.testTag("region_restart_stay"),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.region_restart_stay),
+                                color = cs.primary,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    },
+                    secondaryAction = { actionModifier ->
+                        ThemedButton(
+                            onClick = onDismiss,
+                            variant = ThemedButtonVariant.OUTLINED,
+                            border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
+                            modifier = actionModifier.testTag("region_restart_dismiss"),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.region_restart_dismiss),
+                                color = cs.onSurfaceVariant,
+                            )
+                        }
+                    },
+                )
             }
         }
     }
