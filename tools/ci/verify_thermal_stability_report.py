@@ -47,6 +47,12 @@ DIAGNOSTICS_GLOB = "thermal-stability-diagnostics-*.json"
 LIVE_SOAK_REPORT_GLOB = "thermal-live-soak-report-*.json"
 LIVE_SOAK_DIAGNOSTICS_GLOB = "thermal-live-soak-diagnostics-*.json"
 REQUIRED_LIVE_SOAK_MODE = "live_sensor_soak"
+HARDWARE_SOAK_CLASSIFICATION = "hardware_soak"
+EMULATOR_FUNCTIONAL_CLASSIFICATION = "emulator_functional"
+EMULATOR_SHORTCUT_VIEWPORT_PX = 512
+HARDWARE_MIN_PHASE_SAMPLE_COUNT = 24
+HARDWARE_MIN_PHASE_SAMPLE_INTERVAL_MS = 500
+HARDWARE_MIN_PHASE_SAMPLING_WINDOW_MS = (HARDWARE_MIN_PHASE_SAMPLE_COUNT - 1) * HARDWARE_MIN_PHASE_SAMPLE_INTERVAL_MS
 EXPECTED_PHASES = ("nominal", "elevated", "throttling", "recovery")
 VALID_BUDGET_TIERS = {"FULL", "BALANCED", "CONSERVE"}
 VALID_THERMAL_PRESSURES = {"NONE", "ELEVATED", "THROTTLING"}
@@ -374,6 +380,7 @@ def validate_report_payload(
     baseline: dict[str, Any] | None = None,
     allow_ceiling_breach_candidate: bool = False,
     breach_warnings_out: list[str] | None = None,
+    require_hardware_soak: bool = False,
 ) -> tuple[dict[str, Any] | None, list[str]]:
     errors: list[str] = []
     soft_target = (
@@ -391,6 +398,69 @@ def validate_report_payload(
 
     if payload.get("schemaVersion") != SCHEMA_VERSION:
         errors.append(f"{path} ({backend}): unsupported schemaVersion {payload.get('schemaVersion')!r}")
+
+    soak_classification_raw = payload.get("soakClassification")
+    soak_classification = (
+        soak_classification_raw.strip()
+        if isinstance(soak_classification_raw, str) and soak_classification_raw.strip()
+        else None
+    )
+    vp_w = payload.get("viewportWidthPx")
+    vp_h = payload.get("viewportHeightPx")
+    used_sw_fallback = payload.get("usedSoftwareGlFallback")
+    if require_hardware_soak:
+        if soak_classification != HARDWARE_SOAK_CLASSIFICATION:
+            errors.append(
+                f"{path} ({backend}): hardware soak required, expected soakClassification="
+                f"{HARDWARE_SOAK_CLASSIFICATION!r}, got {soak_classification!r}"
+            )
+        if payload.get("isSoftwareEmulator") is True:
+            errors.append(
+                f"{path} ({backend}): hardware soak required, but isSoftwareEmulator=True"
+            )
+        if used_sw_fallback is True:
+            errors.append(
+                f"{path} ({backend}): hardware soak required, but usedSoftwareGlFallback=True"
+            )
+        if payload.get("enforceStrictHardwarePacingGate") is not True:
+            errors.append(
+                f"{path} ({backend}): hardware soak required, expected enforceStrictHardwarePacingGate=True, "
+                f"got {payload.get('enforceStrictHardwarePacingGate')!r}"
+            )
+        if not _is_non_negative_int(vp_w) or int(vp_w) <= 0 or not _is_non_negative_int(vp_h) or int(vp_h) <= 0:
+            errors.append(
+                f"{path} ({backend}): hardware soak required, missing or non-positive viewport dimensions "
+                f"(viewportWidthPx={vp_w!r}, viewportHeightPx={vp_h!r})"
+            )
+        elif int(vp_w) <= EMULATOR_SHORTCUT_VIEWPORT_PX and int(vp_h) <= EMULATOR_SHORTCUT_VIEWPORT_PX:
+            errors.append(
+                f"{path} ({backend}): hardware soak required, viewport {vp_w}x{vp_h} indicates a "
+                f"{EMULATOR_SHORTCUT_VIEWPORT_PX}x{EMULATOR_SHORTCUT_VIEWPORT_PX} shortcut surface"
+            )
+        sample_count = payload.get("phaseSampleCount")
+        sample_interval_ms = payload.get("phaseSampleIntervalMs")
+        sampling_window_ms = payload.get("phaseSamplingWindowMs")
+        if not _is_non_negative_int(sample_count) or int(sample_count) < HARDWARE_MIN_PHASE_SAMPLE_COUNT:
+            errors.append(
+                f"{path} ({backend}): hardware soak required, phaseSampleCount={sample_count!r} "
+                f"is below hardware minimum {HARDWARE_MIN_PHASE_SAMPLE_COUNT}"
+            )
+        if (
+            not _is_non_negative_int(sample_interval_ms)
+            or int(sample_interval_ms) < HARDWARE_MIN_PHASE_SAMPLE_INTERVAL_MS
+        ):
+            errors.append(
+                f"{path} ({backend}): hardware soak required, phaseSampleIntervalMs={sample_interval_ms!r} "
+                f"is below hardware minimum {HARDWARE_MIN_PHASE_SAMPLE_INTERVAL_MS}"
+            )
+        if (
+            not _is_non_negative_int(sampling_window_ms)
+            or int(sampling_window_ms) < HARDWARE_MIN_PHASE_SAMPLING_WINDOW_MS
+        ):
+            errors.append(
+                f"{path} ({backend}): hardware soak required, phaseSamplingWindowMs={sampling_window_ms!r} "
+                f"is below hardware minimum {HARDWARE_MIN_PHASE_SAMPLING_WINDOW_MS}"
+            )
 
     if not isinstance(payload.get("passed"), bool):
         errors.append(f"{path} ({backend}): report passed={payload.get('passed')!r}")
@@ -559,6 +629,10 @@ def validate_report_payload(
         "phaseCount": len(phases),
         "phases": phase_metrics,
         "provenance": ramp.get("provenance") if isinstance(ramp, dict) else None,
+        "soakClassification": soak_classification,
+        "thermalOverrideActive": payload.get("thermalOverrideActive"),
+        "viewportWidthPx": vp_w if _is_non_negative_int(vp_w) else None,
+        "viewportHeightPx": vp_h if _is_non_negative_int(vp_h) else None,
         "passed": bool(payload.get("passed")) and not errors,
     }
     return summary, errors
@@ -570,6 +644,7 @@ def validate_live_soak_report_payload(
     *,
     allow_ceiling_breach_candidate: bool = False,
     breach_warnings_out: list[str] | None = None,
+    require_hardware_soak: bool = False,
 ) -> tuple[dict[str, Any] | None, list[str]]:
     """Validate an optional thermal-live-soak-report-<backend>.json artifact."""
     errors: list[str] = []
@@ -625,6 +700,27 @@ def validate_live_soak_report_payload(
         errors.append(f"{path} ({backend}): invalid viewportWidthPx {viewport_w!r}")
     if not _is_non_negative_int(viewport_h) or int(viewport_h) <= 0:
         errors.append(f"{path} ({backend}): invalid viewportHeightPx {viewport_h!r}")
+    if require_hardware_soak:
+        live_classification = payload.get("soakClassification")
+        if live_classification is not None and live_classification != HARDWARE_SOAK_CLASSIFICATION:
+            errors.append(
+                f"{path} ({backend}): hardware soak required, expected soakClassification="
+                f"{HARDWARE_SOAK_CLASSIFICATION!r}, got {live_classification!r}"
+            )
+        if payload.get("usedSoftwareGlFallback") is True:
+            errors.append(
+                f"{path} ({backend}): hardware soak required, but usedSoftwareGlFallback=True"
+            )
+        if (
+            _is_non_negative_int(viewport_w)
+            and _is_non_negative_int(viewport_h)
+            and int(viewport_w) <= EMULATOR_SHORTCUT_VIEWPORT_PX
+            and int(viewport_h) <= EMULATOR_SHORTCUT_VIEWPORT_PX
+        ):
+            errors.append(
+                f"{path} ({backend}): hardware soak required, viewport {viewport_w}x{viewport_h} "
+                f"indicates a {EMULATOR_SHORTCUT_VIEWPORT_PX}x{EMULATOR_SHORTCUT_VIEWPORT_PX} shortcut surface"
+            )
     teleports_completed = payload.get("teleportsCompleted")
     if not _is_non_negative_int(teleports_completed):
         errors.append(f"{path} ({backend}): invalid teleportsCompleted {teleports_completed!r}")
@@ -1386,6 +1482,7 @@ def verify_directory_with_baseline(
     fail_on_regression: bool = True,
     fail_on_new: bool = False,
     allow_ceiling_breach_candidate: bool = False,
+    require_hardware_soak: bool = False,
 ) -> tuple[list[dict[str, Any]], int, list[str], list[str], dict[str, Any]]:
     errors: list[str] = []
     breach_warnings: list[str] = []
@@ -1417,6 +1514,7 @@ def verify_directory_with_baseline(
             baseline=baseline,
             allow_ceiling_breach_candidate=allow_ceiling_breach_candidate,
             breach_warnings_out=breach_warnings,
+            require_hardware_soak=require_hardware_soak,
         )
         if summary is not None:
             summaries.append(summary)
@@ -1443,6 +1541,7 @@ def verify_directory_with_baseline(
             path,
             allow_ceiling_breach_candidate=allow_ceiling_breach_candidate,
             breach_warnings_out=breach_warnings,
+            require_hardware_soak=require_hardware_soak,
         )
         if soak_summary is not None:
             live_soak_summaries.append(soak_summary)
@@ -1799,6 +1898,15 @@ def build_arg_parser() -> argparse.ArgumentParser:
         ),
     )
     parser.add_argument(
+        "--require-hardware-soak",
+        action="store_true",
+        help=(
+            "Require every thermal stability report to have soakClassification='hardware_soak', "
+            "strict hardware pacing/sampling windows, no software GL fallback, and full-viewport "
+            "(non-512x512) dimensions."
+        ),
+    )
+    parser.add_argument(
         "--step-outcome",
         default="",
         help="Optional GitHub Actions step outcome label (e.g. success, failure, skipped).",
@@ -1867,11 +1975,12 @@ def main(argv: list[str] | None = None) -> int:
         fail_on_regression=not args.no_fail_on_regression,
         fail_on_new=args.fail_on_new,
         allow_ceiling_breach_candidate=args.allow_ceiling_breach_candidate,
+        require_hardware_soak=args.require_hardware_soak,
     )
     errors = baseline_errors + errors
     breach_warnings = list(comparison.get("breachWarnings", []))
 
-    if args.write_baseline and summaries and not upstream_failed:
+    if args.write_baseline and summaries and not upstream_failed and not (args.require_hardware_soak and errors):
         out_doc = build_baseline_document(
             summaries,
             existing_baseline=baseline_data,

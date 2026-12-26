@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.Landscape
 import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material.icons.filled.People
@@ -125,7 +124,7 @@ internal fun resolveCollapsedVerticalSplitExpandHudBottomClearanceDp(
 
 /** Switchable docked supporting pane tabs for Tablets & Foldables. */
 enum class SplitCockpitPane(@param:StringRes val labelRes: Int, val icon: ImageVector) {
-    CHAT(R.string.tab_chat, Icons.AutoMirrored.Filled.Chat),
+    CHAT(R.string.tab_chat, LinkpointIcons.Comms.ChatThread),
     PEOPLE(R.string.tab_people, Icons.Filled.People),
     INVENTORY(R.string.tab_inventory, LinkpointIcons.Inventory.Object),
     MAP(R.string.tab_map, LinkpointIcons.Nav.WorldMap),

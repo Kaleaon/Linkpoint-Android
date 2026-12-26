@@ -219,7 +219,7 @@ internal fun resolvePipBoyRuntimeContrastTokens(
         minRatio = ColorContrast.WCAG_AA_TEXT,
     )
 
-    val gaugeTint = colorScheme.subtleContainerTint(ContainerTone.PRIMARY)
+    val gaugeTint = colorScheme.subtleContainerTint(ContainerTone.PRIMARY, highContrast = highContrast)
     val gaugeBackdrops = listOf(
         ColorContrast.compositeOver(gaugeTint, bg),
         ColorContrast.compositeOver(gaugeTint, surface),

@@ -15,9 +15,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Audiotrack
-import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -55,7 +53,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.CommerceLedgerBreakdownCard
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -229,7 +227,7 @@ object ObjectBuySheetLogic {
 private fun taskItemIcon(assetType: Int): ImageVector = when (assetType) {
     0 -> LinkpointIcons.Inventory.Texture
     1 -> Icons.Filled.Audiotrack
-    3 -> Icons.Filled.Place
+    3 -> LinkpointIcons.World.LocationPlace
     5, 13 -> LinkpointIcons.Avatar.Outfit
     6, 49 -> Icons.Filled.ViewInAr
     7 -> LinkpointIcons.Inventory.Notecard
@@ -494,7 +492,7 @@ fun ObjectBuySheet(
                     contents == null && contentsError != null -> {
                         ThemedSurface(
                             role = ThemedSurfaceRole.CARD,
-                            containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
+                            containerColor = cs.themedSubtleContainerTint(ContainerTone.ERROR),
                             borderColor = cs.error,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -619,7 +617,7 @@ fun ObjectBuySheet(
                 if (balance == null && balanceError != null) {
                     ThemedSurface(
                         role = ThemedSurfaceRole.CARD,
-                        containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
+                        containerColor = cs.themedSubtleContainerTint(ContainerTone.ERROR),
                         borderColor = cs.error,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -701,7 +699,7 @@ fun ObjectBuySheet(
                             Text(stringResource(R.string.commerce_linden_payment_modal_buy_l))
                             Spacer(Modifier.width(4.dp))
                             Icon(
-                                imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                                imageVector = LinkpointIcons.Action.OpenExternal,
                                 contentDescription = null,
                                 modifier = Modifier.size(16.dp),
                             )
@@ -936,7 +934,7 @@ private fun ObjectBuyInsufficientBalanceCallout(
                     Text(stringResource(R.string.commerce_linden_payment_modal_buy_l))
                     Spacer(Modifier.width(4.dp))
                     Icon(
-                        imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                        imageVector = LinkpointIcons.Action.OpenExternal,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                     )

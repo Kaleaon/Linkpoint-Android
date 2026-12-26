@@ -24,7 +24,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.ClearAll
-import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -357,7 +356,7 @@ fun ScriptDebugConsoleSheet(
                             .testTag("script_debug_action_clear_tab"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.DeleteSweep,
+                            imageVector = LinkpointIcons.Action.ClearList,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )

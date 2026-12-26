@@ -4,10 +4,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.AttachMoney
-import androidx.compose.material.icons.filled.Place
-import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -162,7 +159,7 @@ internal fun FriendDetailSheetContent(
                     val messageLabel = stringResource(R.string.social_people_message)
                     ThemedHudChip(
                         label = messageLabel,
-                        icon = Icons.AutoMirrored.Filled.Chat,
+                        icon = LinkpointIcons.Comms.ChatThread,
                         active = true,
                         enabled = friend.name != null,
                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
@@ -179,7 +176,7 @@ internal fun FriendDetailSheetContent(
                     val offerTpLabel = stringResource(R.string.social_people_offer_teleport)
                     ThemedHudChip(
                         label = offerTpLabel,
-                        icon = Icons.Filled.Place,
+                        icon = LinkpointIcons.World.LocationPlace,
                         enabled = isConnected && friend.id != host.session.selfId,
                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                             offerTpLabel,
@@ -288,7 +285,7 @@ internal fun FriendDetailSheetContent(
                     )
                     ThemedHudChip(
                         label = sharePassLabel,
-                        icon = Icons.Filled.QrCode2,
+                        icon = LinkpointIcons.Action.QrCode,
                         enabled = friend.id != Messages.NULL_UUID,
                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                             sharePassLabel,
