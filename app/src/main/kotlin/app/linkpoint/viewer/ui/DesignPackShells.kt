@@ -738,12 +738,17 @@ private fun PipBoyWorldTelemetryToggleButton(
                 .themedBorder(color = cs.primary, width = borderWidth, shape = buttonShape),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                imageVector = LinkpointIcons.Status.Activity,
-                contentDescription = null,
-                tint = if (expanded) activeColors.content else cs.primary,
-                modifier = Modifier.size(18.dp),
-            )
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = LinkpointIcons.Status.Activity,
+                    contentDescription = null,
+                    tint = if (expanded) activeColors.content else cs.primary,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
         }
     }
 }
@@ -2099,25 +2104,30 @@ internal fun LiquidGlassShell(
                     ),
             ) {}
         } else {
+            val useBookLeadingTopChrome = bookLeadingPaneWidthDp != null
+            val bookRailCanopyMaxWidth = if (useBookLeadingTopChrome && compactPolicy.useStartRail) {
+                (bookLeadingPaneWidthDp - startOverlayInsetDp - panelGap * 2).coerceAtLeast(0.dp)
+            } else {
+                null
+            }
             ShellTopBarFrame(
                 host = state.host,
-                applyStatusBarsPadding = !compactPolicy.useStartRail,
+                applyStatusBarsPadding = !compactPolicy.useStartRail && !useBookLeadingTopChrome,
                 modifier = Modifier
-                    .align(if (bookDockWidthDp != null) Alignment.TopStart else Alignment.TopCenter)
+                    .align(if (useBookLeadingTopChrome) Alignment.TopStart else Alignment.TopCenter)
                     .then(
-                        if (bookDockWidthDp != null) {
-                            Modifier.widthIn(max = bookDockWidthDp)
-                        } else {
-                            Modifier
+                        when {
+                            compactPolicy.useStartRail -> Modifier.padding(start = startOverlayInsetDp)
+                            bookLeadingPaneWidthDp != null -> Modifier.widthIn(max = bookLeadingPaneWidthDp)
+                            else -> Modifier
                         },
                     )
-                    .then(if (compactPolicy.useStartRail) Modifier.padding(start = startOverlayInsetDp) else Modifier)
                     .onSizeChanged { topBarHeightPx = it.height }
                     .then(
-                        if (compactPolicy.useStartRail) {
-                            Modifier.safeAreaChromePadding(WindowInsetsSides.Top + WindowInsetsSides.End)
-                        } else {
-                            Modifier
+                        when {
+                            compactPolicy.useStartRail -> Modifier.safeAreaChromePadding(WindowInsetsSides.Top + WindowInsetsSides.End)
+                            useBookLeadingTopChrome -> Modifier.safeAreaChromePadding(WindowInsetsSides.Top + WindowInsetsSides.Start)
+                            else -> Modifier
                         },
                     ),
             ) {
@@ -2128,12 +2138,21 @@ internal fun LiquidGlassShell(
                             horizontal = panelGap,
                             vertical = if (collapseHeader) 0.dp else 4.dp,
                         ),
-                    contentAlignment = if (bookDockWidthDp != null) Alignment.TopStart else Alignment.TopCenter,
+                    contentAlignment = if (useBookLeadingTopChrome) Alignment.TopStart else Alignment.TopCenter,
                 ) {
                     Box(
                         modifier = Modifier
                             .then(
                                 when {
+                                    bookRailCanopyMaxWidth != null -> {
+                                        val maxCanopyWidth = if (state.isWide) {
+                                            minOf(400.dp, bookRailCanopyMaxWidth)
+                                        } else {
+                                            bookRailCanopyMaxWidth
+                                        }
+                                        Modifier.widthIn(max = maxCanopyWidth).fillMaxWidth()
+                                    }
+
                                     state.isWide -> Modifier.widthIn(max = 400.dp).fillMaxWidth()
 
                                     state.isUltraCompactWidth && isWorldDestination -> {
@@ -2257,7 +2276,6 @@ internal fun LiquidGlassShell(
                         AdaptiveCompactNavBar(
                             items = NavDestination.COMPACT_ITEMS,
                             selectedItem = state.selectedDestination.compactSelection(),
-                            forceScroll = forceScrollBookDock,
                             // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                             contentPadding = PaddingValues(
                                 horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
@@ -2265,6 +2283,7 @@ internal fun LiquidGlassShell(
                             ),
                             horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.25f).coerceIn(2.dp, 4.dp)),
                             scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.4f).coerceIn(2.dp, 6.dp)),
+                            forceScroll = forceScrollBookDock,
                             overflowFadeColor = cs.surfaceContainerHigh,
                             surfaceTreatment = look.surfaceTreatment,
                             overflowChevronInset = LIQUID_GLASS_DOCK_OVERFLOW_CHEVRON_INSET,

@@ -76,6 +76,7 @@ import app.linkpoint.viewer.theme.CheckboxControlStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -89,6 +90,7 @@ import app.linkpoint.viewer.theme.RetroControlBevelTokens
 import app.linkpoint.viewer.theme.SliderThumbStyle
 import app.linkpoint.viewer.theme.SliderTrackStyle
 import app.linkpoint.viewer.theme.SwitchControlStyle
+import app.linkpoint.viewer.theme.resolveFrostedInsetContainerColor
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
@@ -138,6 +140,91 @@ internal data class StargateRadioColors(
 internal data class StargateSliderThumbColors(
     val fill: Color,
     val border: Color,
+)
+
+internal data class OrbitalSwitchColors(
+    val trackFill: Color,
+    val border: Color,
+    val thumbFill: Color,
+    val thumbBorder: Color,
+)
+
+internal data class OrbitalCheckboxColors(
+    val boxFill: Color,
+    val border: Color,
+    val checkTint: Color,
+)
+
+internal data class OrbitalRadioColors(
+    val ringFill: Color,
+    val ringBorder: Color,
+    val dotFill: Color,
+)
+
+internal data class OrbitalSliderThumbColors(
+    val fill: Color,
+    val border: Color,
+)
+
+internal fun resolveOrbitalSwitchColors(
+    resolved: ResolvedLook,
+    specularHighlight: Color,
+    checked: Boolean,
+): OrbitalSwitchColors = OrbitalSwitchColors(
+    trackFill = if (checked) resolved.controlTrackOn else resolved.controlTrackOff,
+    border = if (checked) resolved.controlTrackOn else resolved.controlBorder,
+    thumbFill = if (checked) resolved.controlThumbOn else resolved.controlThumbOff,
+    thumbBorder = if (checked) specularHighlight.copy(alpha = 0.75f) else Color.Transparent,
+)
+
+internal fun resolveOrbitalCheckboxColors(
+    resolved: ResolvedLook,
+    colorScheme: ColorScheme,
+    checked: Boolean,
+): OrbitalCheckboxColors = OrbitalCheckboxColors(
+    boxFill = if (checked) resolved.controlTrackOn else colorScheme.surfaceContainerLow,
+    border = if (checked) resolved.controlTrackOn else resolved.controlBorder,
+    checkTint = resolved.controlThumbOn,
+)
+
+internal fun resolveOrbitalRadioColors(
+    resolved: ResolvedLook,
+    activeSurface: Color,
+    selected: Boolean,
+    surfaceEnvelope: List<Color> = emptyList(),
+): OrbitalRadioColors {
+    val ringFill = if (selected) resolved.controlTrackOn.copy(alpha = 0.14f) else Color.Transparent
+    val ringBorder = if (selected) resolved.controlTrackOn else resolved.controlBorder
+    val dotFill = if (selected) {
+        val baseSurfaces = if (surfaceEnvelope.isNotEmpty()) {
+            surfaceEnvelope
+        } else {
+            listOf(activeSurface.copy(alpha = 1f))
+        }
+        val compositedRingBackgrounds = baseSurfaces.map { bg ->
+            ColorContrast.compositeOver(ringFill, bg.copy(alpha = 1f))
+        }
+        ColorContrast.ensureMinContrastAgainstAll(
+            fg = resolved.controlTrackOn,
+            backgrounds = compositedRingBackgrounds,
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        )
+    } else {
+        Color.Transparent
+    }
+    return OrbitalRadioColors(
+        ringFill = ringFill,
+        ringBorder = ringBorder,
+        dotFill = dotFill,
+    )
+}
+
+internal fun resolveOrbitalSliderThumbColors(
+    resolved: ResolvedLook,
+    specularHighlight: Color,
+): OrbitalSliderThumbColors = OrbitalSliderThumbColors(
+    fill = resolved.controlTrackOn,
+    border = specularHighlight.copy(alpha = 0.85f),
 )
 
 internal fun resolveStargateSwitchColors(
@@ -966,15 +1053,18 @@ private fun SkinSwitchIndicatorContent(
 
         SwitchControlStyle.ORBITAL_BEACON -> {
             // Orbital HUD capsule canopy switch with illuminated beacon thumb
-            val trackBg = if (checked) resolved.controlTrackOn else resolved.controlTrackOff
-            val thumbBg = if (checked) resolved.controlThumbOn else resolved.controlThumbOff
+            val colors = resolveOrbitalSwitchColors(
+                resolved = resolved,
+                specularHighlight = lp.specularHighlight,
+                checked = checked,
+            )
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
                     .size(width = 48.dp, height = 26.dp)
                     .clip(resolved.controlTrackShape)
-                    .background(trackBg)
-                    .border(1.25.dp, if (checked) cs.primary else resolved.controlBorder, resolved.controlTrackShape)
+                    .background(colors.trackFill)
+                    .border(resolved.controlBorderWidth, colors.border, resolved.controlTrackShape)
                     .padding(3.dp)
                     .testTag("skin_switch_orbital"),
             ) {
@@ -983,8 +1073,8 @@ private fun SkinSwitchIndicatorContent(
                         .align(if (checked) Alignment.CenterEnd else Alignment.CenterStart)
                         .size(18.dp)
                         .clip(resolved.controlThumbShape)
-                        .background(thumbBg)
-                        .border(1.dp, if (checked) lp.specularHighlight.copy(alpha = 0.75f) else Color.Transparent, resolved.controlThumbShape),
+                        .background(colors.thumbFill)
+                        .border(1.dp, colors.thumbBorder, resolved.controlThumbShape),
                 )
             }
         }
@@ -1063,6 +1153,459 @@ private fun SkinSwitchIndicatorContent(
     }
 }
 
+internal const val FROSTED_NATIVE_CONTROL_REFRACTION = 0.85f
+internal const val FROSTED_NATIVE_SWITCH_CHECKED_ALPHA = 0.42f
+internal const val FROSTED_NATIVE_SWITCH_UNCHECKED_ALPHA = 0.68f
+internal const val FROSTED_NATIVE_CHECKBOX_CHECKED_ALPHA = 0.45f
+internal const val FROSTED_NATIVE_CHECKBOX_UNCHECKED_ALPHA = 0.68f
+internal const val FROSTED_NATIVE_RADIO_SELECTED_ALPHA = 0.42f
+internal const val FROSTED_NATIVE_RADIO_UNSELECTED_ALPHA = 0.68f
+internal const val FROSTED_NATIVE_SLIDER_THUMB_ALPHA = 0.86f
+private const val FROSTED_NATIVE_NESTED_ACTIVE_ALPHA = 0.78f
+
+private data class FrostedNativeSurfaceResolution(
+    val useLiquidGlassSurface: Boolean,
+    val surfaceTint: Color,
+    val surfaceIsLight: Boolean,
+    val compositeEnvelope: List<Color>,
+    val overlayColor: Color,
+    val overlayOpacity: Float,
+    val overlayBlendMode: String?,
+)
+
+private fun lerpFrostedSrgb(from: Color, to: Color, t: Float): Color {
+    val clamped = t.coerceIn(0f, 1f)
+    return Color(
+        red = from.red + (to.red - from.red) * clamped,
+        green = from.green + (to.green - from.green) * clamped,
+        blue = from.blue + (to.blue - from.blue) * clamped,
+        alpha = from.alpha,
+    )
+}
+
+private fun resolveFrostedNativeSurface(
+    baseSurface: Color,
+    requestedAlpha: Float,
+    activeFill: Boolean,
+    minContrast: Double,
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    highlight: Color,
+    themeIsLight: Boolean,
+    glassEnabled: Boolean,
+    inFrostedHost: Boolean,
+): FrostedNativeSurfaceResolution {
+    val opaqueBase = baseSurface.copy(alpha = 1f)
+    val surfaceIsLight = ColorContrast.isLightSurface(opaqueBase)
+    val overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified
+    val overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f
+    val overlayBlendMode = if (look.paletteOverlayEnabled) look.paletteOverlayBlendMode else null
+
+    if (!glassEnabled) {
+        return FrostedNativeSurfaceResolution(
+            useLiquidGlassSurface = false,
+            surfaceTint = opaqueBase,
+            surfaceIsLight = surfaceIsLight,
+            compositeEnvelope = listOf(opaqueBase),
+            overlayColor = Color.Unspecified,
+            overlayOpacity = 0f,
+            overlayBlendMode = null,
+        )
+    }
+
+    if (inFrostedHost) {
+        val hostEnvelope = ColorContrast.frostedControlCompositeEnvelope(
+            baseSurface = colorScheme.surfaceContainerHigh,
+            alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+            highlight = highlight,
+            isLight = themeIsLight,
+            refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+            overlayColor = overlayColor,
+            overlayOpacity = overlayOpacity,
+            overlayBlendMode = overlayBlendMode,
+        )
+        if (!activeFill) {
+            val insetFill = resolveFrostedInsetContainerColor(
+                colorScheme = colorScheme,
+                isLight = themeIsLight,
+            )
+            val insetEnvelope = hostEnvelope.map { ColorContrast.compositeOver(insetFill, it) }
+            return FrostedNativeSurfaceResolution(
+                useLiquidGlassSurface = false,
+                surfaceTint = insetFill,
+                surfaceIsLight = themeIsLight,
+                compositeEnvelope = hostEnvelope + insetEnvelope,
+                overlayColor = overlayColor,
+                overlayOpacity = overlayOpacity,
+                overlayBlendMode = overlayBlendMode,
+            )
+        }
+        val anchorInk = if (surfaceIsLight) Color.Black else Color.White
+        val anchorTarget = if (surfaceIsLight) Color.White else Color.Black
+        val initialAlpha = maxOf(requestedAlpha, FROSTED_NATIVE_NESTED_ACTIVE_ALPHA).coerceIn(0f, 1f)
+
+        fun nestedEnvelopeFor(candidateFill: Color): List<Color> = hostEnvelope.map { ColorContrast.compositeOver(candidateFill, it) }
+
+        fun isNestedFeasible(candidateFill: Color): Boolean = nestedEnvelopeFor(candidateFill).all {
+            ColorContrast.contrastRatio(anchorInk, it) >= minContrast
+        }
+
+        var resolvedInsetFill = opaqueBase.copy(alpha = initialAlpha)
+        if (!isNestedFeasible(resolvedInsetFill)) {
+            if (isNestedFeasible(opaqueBase)) {
+                var lo = initialAlpha
+                var hi = 1f
+                repeat(12) {
+                    val mid = (lo + hi) * 0.5f
+                    if (isNestedFeasible(opaqueBase.copy(alpha = mid))) hi = mid else lo = mid
+                }
+                resolvedInsetFill = opaqueBase.copy(alpha = hi)
+            } else {
+                var lo = 0f
+                var hi = 1f
+                repeat(16) {
+                    val mid = (lo + hi) * 0.5f
+                    val candidate = lerpFrostedSrgb(opaqueBase, anchorTarget, mid).copy(alpha = 1f)
+                    if (isNestedFeasible(candidate)) hi = mid else lo = mid
+                }
+                resolvedInsetFill = lerpFrostedSrgb(opaqueBase, anchorTarget, hi).copy(alpha = 1f)
+            }
+        }
+        val combinedEnvelope = listOf(resolvedInsetFill.copy(alpha = 1f)) + nestedEnvelopeFor(resolvedInsetFill)
+        return FrostedNativeSurfaceResolution(
+            useLiquidGlassSurface = false,
+            surfaceTint = resolvedInsetFill,
+            surfaceIsLight = surfaceIsLight,
+            compositeEnvelope = combinedEnvelope,
+            overlayColor = overlayColor,
+            overlayOpacity = overlayOpacity,
+            overlayBlendMode = overlayBlendMode,
+        )
+    }
+
+    // Standalone frosted surface: calibrate via ColorContrast.resolveLiquidGlassTint and
+    // ColorContrast.frostedControlCompositeEnvelope with explicit surface polarity and palette overlay.
+    val baseEnvelope = ColorContrast.frostedControlCompositeEnvelope(
+        baseSurface = opaqueBase,
+        alpha = requestedAlpha,
+        highlight = highlight,
+        isLight = surfaceIsLight,
+        refractionStrength = FROSTED_NATIVE_CONTROL_REFRACTION,
+        overlayColor = overlayColor,
+        overlayOpacity = overlayOpacity,
+        overlayBlendMode = overlayBlendMode,
+        minTextContrast = minContrast,
+    )
+    var calibratedTint = ColorContrast.resolveLiquidGlassTint(
+        baseTint = opaqueBase,
+        alpha = requestedAlpha,
+        highlight = highlight,
+        isLight = surfaceIsLight,
+        refractionStrength = FROSTED_NATIVE_CONTROL_REFRACTION,
+        minTextContrast = minContrast,
+    )
+    var renderedTint = ColorContrast.applyLiquidGlassOverlayTint(
+        tint = calibratedTint,
+        overlayColor = overlayColor,
+        overlayOpacity = overlayOpacity,
+        overlayBlendMode = overlayBlendMode,
+    )
+    val anchorInk = if (surfaceIsLight) Color.Black else Color.White
+    val anchorTarget = if (surfaceIsLight) Color.White else Color.Black
+
+    fun isRenderedFeasible(candidateTint: Color): Boolean {
+        val overlaid = ColorContrast.applyLiquidGlassOverlayTint(
+            tint = candidateTint,
+            overlayColor = overlayColor,
+            overlayOpacity = overlayOpacity,
+            overlayBlendMode = overlayBlendMode,
+        )
+        return ColorContrast.liquidGlassCompositeEnvelope(
+            tint = overlaid,
+            highlight = highlight,
+            isLight = surfaceIsLight,
+            refractionStrength = FROSTED_NATIVE_CONTROL_REFRACTION,
+        ).all { ColorContrast.contrastRatio(anchorInk, it) >= minContrast }
+    }
+
+    if (renderedTint != calibratedTint && !isRenderedFeasible(calibratedTint)) {
+        val extremeAtAlpha = anchorTarget.copy(alpha = calibratedTint.alpha)
+        if (isRenderedFeasible(extremeAtAlpha)) {
+            var lo = 0f
+            var hi = 1f
+            repeat(16) {
+                val mid = (lo + hi) * 0.5f
+                val candidate = lerpFrostedSrgb(calibratedTint, anchorTarget, mid).copy(alpha = calibratedTint.alpha)
+                if (isRenderedFeasible(candidate)) hi = mid else lo = mid
+            }
+            calibratedTint = lerpFrostedSrgb(calibratedTint, anchorTarget, hi).copy(alpha = calibratedTint.alpha)
+        } else {
+            var loAlpha = calibratedTint.alpha
+            var hiAlpha = ColorContrast.LIQUID_GLASS_AGSL_OUTPUT_ALPHA_MAX
+            repeat(16) {
+                val midAlpha = (loAlpha + hiAlpha) * 0.5f
+                val candidate = anchorTarget.copy(alpha = midAlpha)
+                if (isRenderedFeasible(candidate)) hiAlpha = midAlpha else loAlpha = midAlpha
+            }
+            calibratedTint = anchorTarget.copy(alpha = hiAlpha)
+        }
+        renderedTint = ColorContrast.applyLiquidGlassOverlayTint(
+            tint = calibratedTint,
+            overlayColor = overlayColor,
+            overlayOpacity = overlayOpacity,
+            overlayBlendMode = overlayBlendMode,
+        )
+    }
+
+    val renderedEnvelope = ColorContrast.liquidGlassCompositeEnvelope(
+        tint = renderedTint,
+        highlight = highlight,
+        isLight = surfaceIsLight,
+        refractionStrength = FROSTED_NATIVE_CONTROL_REFRACTION,
+    )
+    val fullEnvelope = if (renderedTint == calibratedTint) {
+        baseEnvelope
+    } else {
+        baseEnvelope + renderedEnvelope
+    }
+    return FrostedNativeSurfaceResolution(
+        useLiquidGlassSurface = true,
+        surfaceTint = calibratedTint,
+        surfaceIsLight = surfaceIsLight,
+        compositeEnvelope = fullEnvelope,
+        overlayColor = overlayColor,
+        overlayOpacity = overlayOpacity,
+        overlayBlendMode = overlayBlendMode,
+    )
+}
+
+internal data class FrostedNativeSwitchColors(
+    val useLiquidGlassSurface: Boolean,
+    val trackTint: Color,
+    val trackIsLight: Boolean,
+    val trackCompositeEnvelope: List<Color>,
+    val trackBorderColor: Color,
+    val thumbFillColor: Color,
+    val thumbBorderColor: Color,
+    val overlayColor: Color,
+    val overlayOpacity: Float,
+    val overlayBlendMode: String?,
+)
+
+internal fun resolveFrostedNativeSwitchColors(
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    highlight: Color,
+    themeIsLight: Boolean,
+    checked: Boolean,
+    glassEnabled: Boolean,
+    inFrostedHost: Boolean,
+): FrostedNativeSwitchColors {
+    val baseTrackColor = if (checked) look.controlTrackOn else look.controlTrackOff
+    val surface = resolveFrostedNativeSurface(
+        baseSurface = baseTrackColor,
+        requestedAlpha = if (checked) FROSTED_NATIVE_SWITCH_CHECKED_ALPHA else FROSTED_NATIVE_SWITCH_UNCHECKED_ALPHA,
+        activeFill = checked,
+        minContrast = ColorContrast.WCAG_AA_TEXT,
+        look = look,
+        colorScheme = colorScheme,
+        highlight = highlight,
+        themeIsLight = themeIsLight,
+        glassEnabled = glassEnabled,
+        inFrostedHost = inFrostedHost,
+    )
+    val trackBorderColor = ColorContrast.ensureMinContrastAgainstAll(
+        fg = if (checked) colorScheme.primary else look.controlBorder,
+        backgrounds = surface.compositeEnvelope,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    val rawThumbColor = if (checked) look.controlThumbOn else look.controlThumbOff
+    val thumbFillColor = ColorContrast.ensureMinContrastAgainstAll(
+        fg = rawThumbColor,
+        backgrounds = surface.compositeEnvelope,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    val thumbBorderColor = ColorContrast.ensureMinContrastAgainstAll(
+        fg = if (checked) colorScheme.primary else look.controlBorder,
+        backgrounds = surface.compositeEnvelope,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    return FrostedNativeSwitchColors(
+        useLiquidGlassSurface = surface.useLiquidGlassSurface,
+        trackTint = surface.surfaceTint,
+        trackIsLight = surface.surfaceIsLight,
+        trackCompositeEnvelope = surface.compositeEnvelope,
+        trackBorderColor = trackBorderColor,
+        thumbFillColor = thumbFillColor,
+        thumbBorderColor = thumbBorderColor,
+        overlayColor = surface.overlayColor,
+        overlayOpacity = surface.overlayOpacity,
+        overlayBlendMode = surface.overlayBlendMode,
+    )
+}
+
+internal data class FrostedNativeCheckboxColors(
+    val useLiquidGlassSurface: Boolean,
+    val boxTint: Color,
+    val boxIsLight: Boolean,
+    val compositeEnvelope: List<Color>,
+    val borderColor: Color,
+    val checkTint: Color,
+    val overlayColor: Color,
+    val overlayOpacity: Float,
+    val overlayBlendMode: String?,
+)
+
+internal fun resolveFrostedNativeCheckboxColors(
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    highlight: Color,
+    themeIsLight: Boolean,
+    checked: Boolean,
+    glassEnabled: Boolean,
+    inFrostedHost: Boolean,
+): FrostedNativeCheckboxColors {
+    val baseFill = if (checked) look.controlTrackOn else look.controlTrackOff
+    val surface = resolveFrostedNativeSurface(
+        baseSurface = baseFill,
+        requestedAlpha = if (checked) FROSTED_NATIVE_CHECKBOX_CHECKED_ALPHA else FROSTED_NATIVE_CHECKBOX_UNCHECKED_ALPHA,
+        activeFill = checked,
+        minContrast = ColorContrast.WCAG_AA_TEXT,
+        look = look,
+        colorScheme = colorScheme,
+        highlight = highlight,
+        themeIsLight = themeIsLight,
+        glassEnabled = glassEnabled,
+        inFrostedHost = inFrostedHost,
+    )
+    val borderColor = ColorContrast.ensureMinContrastAgainstAll(
+        fg = if (checked) colorScheme.primary else look.controlBorder,
+        backgrounds = surface.compositeEnvelope,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    val checkTint = ColorContrast.ensureMinContrastAgainstAll(
+        fg = look.controlThumbOn,
+        backgrounds = surface.compositeEnvelope,
+        minRatio = ColorContrast.WCAG_AA_TEXT,
+    )
+    return FrostedNativeCheckboxColors(
+        useLiquidGlassSurface = surface.useLiquidGlassSurface,
+        boxTint = surface.surfaceTint,
+        boxIsLight = surface.surfaceIsLight,
+        compositeEnvelope = surface.compositeEnvelope,
+        borderColor = borderColor,
+        checkTint = checkTint,
+        overlayColor = surface.overlayColor,
+        overlayOpacity = surface.overlayOpacity,
+        overlayBlendMode = surface.overlayBlendMode,
+    )
+}
+
+internal data class FrostedNativeRadioColors(
+    val useLiquidGlassSurface: Boolean,
+    val ringTint: Color,
+    val ringIsLight: Boolean,
+    val compositeEnvelope: List<Color>,
+    val ringBorder: Color,
+    val dotColor: Color,
+    val overlayColor: Color,
+    val overlayOpacity: Float,
+    val overlayBlendMode: String?,
+)
+
+internal fun resolveFrostedNativeRadioColors(
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    highlight: Color,
+    themeIsLight: Boolean,
+    selected: Boolean,
+    glassEnabled: Boolean,
+    inFrostedHost: Boolean,
+): FrostedNativeRadioColors {
+    val baseFill = if (selected) look.controlTrackOn else look.controlTrackOff
+    val surface = resolveFrostedNativeSurface(
+        baseSurface = baseFill,
+        requestedAlpha = if (selected) FROSTED_NATIVE_RADIO_SELECTED_ALPHA else FROSTED_NATIVE_RADIO_UNSELECTED_ALPHA,
+        activeFill = selected,
+        minContrast = ColorContrast.WCAG_AA_TEXT,
+        look = look,
+        colorScheme = colorScheme,
+        highlight = highlight,
+        themeIsLight = themeIsLight,
+        glassEnabled = glassEnabled,
+        inFrostedHost = inFrostedHost,
+    )
+    val ringBorder = ColorContrast.ensureMinContrastAgainstAll(
+        fg = if (selected) colorScheme.primary else look.controlBorder,
+        backgrounds = surface.compositeEnvelope,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    val dotColor = ColorContrast.ensureMinContrastAgainstAll(
+        fg = look.controlThumbOn,
+        backgrounds = surface.compositeEnvelope,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    return FrostedNativeRadioColors(
+        useLiquidGlassSurface = surface.useLiquidGlassSurface,
+        ringTint = surface.surfaceTint,
+        ringIsLight = surface.surfaceIsLight,
+        compositeEnvelope = surface.compositeEnvelope,
+        ringBorder = ringBorder,
+        dotColor = dotColor,
+        overlayColor = surface.overlayColor,
+        overlayOpacity = surface.overlayOpacity,
+        overlayBlendMode = surface.overlayBlendMode,
+    )
+}
+
+internal data class FrostedNativeSliderThumbColors(
+    val useLiquidGlassSurface: Boolean,
+    val thumbTint: Color,
+    val thumbIsLight: Boolean,
+    val compositeEnvelope: List<Color>,
+    val thumbBorder: Color,
+    val overlayColor: Color,
+    val overlayOpacity: Float,
+    val overlayBlendMode: String?,
+)
+
+internal fun resolveFrostedNativeSliderThumbColors(
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    highlight: Color,
+    themeIsLight: Boolean,
+    glassEnabled: Boolean,
+    inFrostedHost: Boolean,
+): FrostedNativeSliderThumbColors {
+    val surface = resolveFrostedNativeSurface(
+        baseSurface = look.controlThumbOn,
+        requestedAlpha = FROSTED_NATIVE_SLIDER_THUMB_ALPHA,
+        activeFill = true,
+        minContrast = ColorContrast.WCAG_AA_TEXT,
+        look = look,
+        colorScheme = colorScheme,
+        highlight = highlight,
+        themeIsLight = themeIsLight,
+        glassEnabled = glassEnabled,
+        inFrostedHost = inFrostedHost,
+    )
+    val thumbBorder = ColorContrast.ensureMinContrastAgainstAll(
+        fg = colorScheme.primary,
+        backgrounds = surface.compositeEnvelope,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    return FrostedNativeSliderThumbColors(
+        useLiquidGlassSurface = surface.useLiquidGlassSurface,
+        thumbTint = surface.surfaceTint,
+        thumbIsLight = surface.surfaceIsLight,
+        compositeEnvelope = surface.compositeEnvelope,
+        thumbBorder = thumbBorder,
+        overlayColor = surface.overlayColor,
+        overlayOpacity = surface.overlayOpacity,
+        overlayBlendMode = surface.overlayBlendMode,
+    )
+}
+
 @Composable
 private fun FrostedGlassSwitchIndicator(
     checked: Boolean,
@@ -1073,54 +1616,44 @@ private fun FrostedGlassSwitchIndicator(
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val glassEnabled = LocalGlassEffectsEnabled.current
+    val inFrostedHost = LocalFrostedBackdropHost.current
     val pillShape = resolved.controlTrackShape
-    val baseTrackColor = if (checked) resolved.controlTrackOn else resolved.controlTrackOff
-    val trackBorderColor = ColorContrast.ensureMinContrast(
-        fg = if (checked) cs.primary else resolved.controlBorder,
-        bg = baseTrackColor.copy(alpha = 1f),
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+    val colors = resolveFrostedNativeSwitchColors(
+        look = resolved,
+        colorScheme = cs,
+        highlight = lp.specularHighlight,
+        themeIsLight = lp.isLight,
+        checked = checked,
+        glassEnabled = glassEnabled,
+        inFrostedHost = inFrostedHost,
     )
-    val thumbColor = if (checked) resolved.controlThumbOn else resolved.controlThumbOff
-    val trackModifier = if (glassEnabled) {
+    val trackModifier = if (colors.useLiquidGlassSurface) {
         Modifier
             .clip(pillShape)
             .liquidGlassSurface(
-                tint = baseTrackColor.copy(alpha = if (checked) 0.42f else 0.68f),
+                tint = colors.trackTint,
                 accent = cs.primary,
                 highlight = lp.specularHighlight,
                 cornerRadius = 13.dp,
-                isLight = lp.isLight,
-                refractionStrength = 0.85f,
+                isLight = colors.trackIsLight,
+                refractionStrength = FROSTED_NATIVE_CONTROL_REFRACTION,
                 glassEnabled = true,
-                borderColor = trackBorderColor,
+                borderColor = colors.trackBorderColor,
+                overlayColor = colors.overlayColor,
+                overlayOpacity = colors.overlayOpacity,
+                overlayBlendMode = colors.overlayBlendMode,
             )
     } else {
         Modifier
             .clip(pillShape)
-            .background(baseTrackColor.copy(alpha = 1f))
-            .border(1.5.dp, trackBorderColor, pillShape)
+            .background(colors.trackTint)
+            .border(1.5.dp, colors.trackBorderColor, pillShape)
     }
-    val thumbModifier = if (glassEnabled) {
-        Modifier
-            .size(20.dp)
-            .clip(CircleShape)
-            .liquidGlassSurface(
-                tint = thumbColor.copy(alpha = 0.90f),
-                accent = cs.primary,
-                highlight = lp.specularHighlight,
-                cornerRadius = 10.dp,
-                isLight = lp.isLight,
-                refractionStrength = 0.6f,
-                glassEnabled = true,
-                borderColor = if (checked) cs.primary else lp.specularHighlight.copy(alpha = 0.75f),
-            )
-    } else {
-        Modifier
-            .size(20.dp)
-            .clip(CircleShape)
-            .background(thumbColor.copy(alpha = 1f))
-            .border(1.dp, trackBorderColor, CircleShape)
-    }
+    val thumbModifier = Modifier
+        .size(20.dp)
+        .clip(CircleShape)
+        .background(colors.thumbFillColor)
+        .border(1.dp, colors.thumbBorderColor, CircleShape)
     Box(
         modifier = modifier
             .alpha(disabledAlpha)
@@ -1635,36 +2168,37 @@ private fun SkinCheckboxIndicatorContent(
 
         CheckboxControlStyle.FROSTED_GLASS -> {
             val boxShape = resolved.checkboxShape
-            val baseFill = if (checked) resolved.controlTrackOn else resolved.controlTrackOff
-            val borderColor = ColorContrast.ensureMinContrast(
-                fg = if (checked) cs.primary else resolved.controlBorder,
-                bg = baseFill.copy(alpha = 1f),
-                minRatio = ColorContrast.WCAG_AA_CHROME,
+            val inFrostedHost = LocalFrostedBackdropHost.current
+            val colors = resolveFrostedNativeCheckboxColors(
+                look = resolved,
+                colorScheme = cs,
+                highlight = lp.specularHighlight,
+                themeIsLight = lp.isLight,
+                checked = checked,
+                glassEnabled = glassEnabled,
+                inFrostedHost = inFrostedHost,
             )
-            val checkTint = ColorContrast.bestOnColor(
-                baseFill.copy(alpha = 1f),
-                resolved.controlThumbOn,
-                cs.onPrimary,
-                ColorContrast.WCAG_AA_TEXT,
-            )
-            val boxModifier = if (glassEnabled) {
+            val boxModifier = if (colors.useLiquidGlassSurface) {
                 Modifier
                     .clip(boxShape)
                     .liquidGlassSurface(
-                        tint = baseFill.copy(alpha = if (checked) 0.45f else 0.68f),
+                        tint = colors.boxTint,
                         accent = cs.primary,
                         highlight = lp.specularHighlight,
                         cornerRadius = 6.dp,
-                        isLight = lp.isLight,
-                        refractionStrength = 0.85f,
+                        isLight = colors.boxIsLight,
+                        refractionStrength = FROSTED_NATIVE_CONTROL_REFRACTION,
                         glassEnabled = true,
-                        borderColor = borderColor,
+                        borderColor = colors.borderColor,
+                        overlayColor = colors.overlayColor,
+                        overlayOpacity = colors.overlayOpacity,
+                        overlayBlendMode = colors.overlayBlendMode,
                     )
             } else {
                 Modifier
                     .clip(boxShape)
-                    .background(baseFill.copy(alpha = 1f))
-                    .border(1.5.dp, borderColor, boxShape)
+                    .background(colors.boxTint)
+                    .border(1.5.dp, colors.borderColor, boxShape)
             }
             Box(
                 modifier = modifier
@@ -1675,7 +2209,7 @@ private fun SkinCheckboxIndicatorContent(
                 contentAlignment = Alignment.Center,
             ) {
                 if (checked) {
-                    Icon(LinkpointIcons.Status.Confirm, contentDescription = null, tint = checkTint, modifier = Modifier.size(14.dp))
+                    Icon(LinkpointIcons.Status.Confirm, contentDescription = null, tint = colors.checkTint, modifier = Modifier.size(14.dp))
                 }
             }
         }
@@ -1879,18 +2413,23 @@ private fun SkinCheckboxIndicatorContent(
 
         CheckboxControlStyle.ORBITAL_BEACON -> {
             val boxShape = resolved.checkboxShape
+            val colors = resolveOrbitalCheckboxColors(
+                resolved = resolved,
+                colorScheme = cs,
+                checked = checked,
+            )
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
                     .size(20.dp)
                     .clip(boxShape)
-                    .background(if (checked) resolved.controlTrackOn else cs.surfaceContainerLow)
-                    .border(1.5.dp, if (checked) cs.primary else resolved.controlBorder, boxShape)
+                    .background(colors.boxFill)
+                    .border(resolved.controlBorderWidth, colors.border, boxShape)
                     .testTag("skin_checkbox_orbital"),
                 contentAlignment = Alignment.Center,
             ) {
                 if (checked) {
-                    Icon(LinkpointIcons.Status.Confirm, contentDescription = null, tint = resolved.controlThumbOn, modifier = Modifier.size(14.dp))
+                    Icon(LinkpointIcons.Status.Confirm, contentDescription = null, tint = colors.checkTint, modifier = Modifier.size(14.dp))
                 }
             }
         }
@@ -2156,36 +2695,37 @@ private fun SkinRadioIndicatorContent(
         }
 
         RadioControlStyle.FROSTED_GLASS -> {
-            val baseFill = if (selected) resolved.controlTrackOn else resolved.controlTrackOff
-            val ringBorder = ColorContrast.ensureMinContrast(
-                fg = if (selected) cs.primary else resolved.controlBorder,
-                bg = baseFill.copy(alpha = 1f),
-                minRatio = ColorContrast.WCAG_AA_CHROME,
+            val inFrostedHost = LocalFrostedBackdropHost.current
+            val colors = resolveFrostedNativeRadioColors(
+                look = resolved,
+                colorScheme = cs,
+                highlight = lp.specularHighlight,
+                themeIsLight = lp.isLight,
+                selected = selected,
+                glassEnabled = glassEnabled,
+                inFrostedHost = inFrostedHost,
             )
-            val dotColor = ColorContrast.bestOnColor(
-                baseFill.copy(alpha = 1f),
-                resolved.controlThumbOn,
-                cs.onPrimary,
-                ColorContrast.WCAG_AA_CHROME,
-            )
-            val ringModifier = if (glassEnabled) {
+            val ringModifier = if (colors.useLiquidGlassSurface) {
                 Modifier
                     .clip(CircleShape)
                     .liquidGlassSurface(
-                        tint = baseFill.copy(alpha = if (selected) 0.42f else 0.68f),
+                        tint = colors.ringTint,
                         accent = cs.primary,
                         highlight = lp.specularHighlight,
                         cornerRadius = 10.dp,
-                        isLight = lp.isLight,
-                        refractionStrength = 0.85f,
+                        isLight = colors.ringIsLight,
+                        refractionStrength = FROSTED_NATIVE_CONTROL_REFRACTION,
                         glassEnabled = true,
-                        borderColor = ringBorder,
+                        borderColor = colors.ringBorder,
+                        overlayColor = colors.overlayColor,
+                        overlayOpacity = colors.overlayOpacity,
+                        overlayBlendMode = colors.overlayBlendMode,
                     )
             } else {
                 Modifier
                     .clip(CircleShape)
-                    .background(baseFill.copy(alpha = 1f))
-                    .border(2.dp, ringBorder, CircleShape)
+                    .background(colors.ringTint)
+                    .border(2.dp, colors.ringBorder, CircleShape)
             }
             Box(
                 modifier = modifier
@@ -2196,7 +2736,7 @@ private fun SkinRadioIndicatorContent(
                 contentAlignment = Alignment.Center,
             ) {
                 if (selected) {
-                    Box(Modifier.size(8.dp).clip(CircleShape).background(dotColor))
+                    Box(Modifier.size(8.dp).clip(CircleShape).background(colors.dotColor))
                 }
             }
         }
@@ -2407,15 +2947,20 @@ private fun SkinRadioIndicatorContent(
 
         RadioControlStyle.ORBITAL_BEACON -> {
             val ringShape = resolved.radioShape
+            val colors = resolveOrbitalRadioColors(
+                resolved = resolved,
+                activeSurface = resolved.cardContrastSurface,
+                selected = selected,
+            )
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
                     .size(20.dp)
                     .clip(ringShape)
-                    .background(if (selected) cs.primary.copy(alpha = 0.14f) else Color.Transparent)
+                    .background(colors.ringFill)
                     .border(
-                        width = if (selected) 2.dp else 1.5.dp,
-                        color = if (selected) cs.primary else resolved.controlBorder,
+                        width = if (selected) resolved.controlBorderWidth.coerceAtLeast(2.dp) else resolved.controlBorderWidth,
+                        color = colors.ringBorder,
                         shape = ringShape,
                     )
                     .testTag("skin_radio_orbital"),
@@ -2426,7 +2971,7 @@ private fun SkinRadioIndicatorContent(
                         modifier = Modifier
                             .size(10.dp)
                             .clip(resolved.controlThumbShape)
-                            .background(resolved.controlTrackOn),
+                            .background(colors.dotFill),
                     )
                 }
             }
@@ -2574,7 +3119,7 @@ fun SkinSlider(
             thumb = {
                 Box(
                     modifier = Modifier
-                        .themedEnabledState(enabled)
+                        .themedEnabledState(enabled, stateTokens.disabledAlpha)
                         .themedInteractiveStateOverlay(
                             tokens = stateTokens,
                             shape = resolved.controlThumbShape,
@@ -2691,29 +3236,36 @@ fun SkinSlider(
                         }
 
                         SliderThumbStyle.FROSTED_GLASS -> {
-                            val thumbBorder = ColorContrast.ensureMinContrast(
-                                fg = cs.primary,
-                                bg = resolved.controlThumbOn.copy(alpha = 1f),
-                                minRatio = ColorContrast.WCAG_AA_CHROME,
+                            val inFrostedHost = LocalFrostedBackdropHost.current
+                            val colors = resolveFrostedNativeSliderThumbColors(
+                                look = resolved,
+                                colorScheme = cs,
+                                highlight = lp.specularHighlight,
+                                themeIsLight = lp.isLight,
+                                glassEnabled = glassEnabled,
+                                inFrostedHost = inFrostedHost,
                             )
-                            val thumbSurfaceModifier = if (glassEnabled) {
+                            val thumbSurfaceModifier = if (colors.useLiquidGlassSurface) {
                                 Modifier
                                     .clip(CircleShape)
                                     .liquidGlassSurface(
-                                        tint = resolved.controlThumbOn.copy(alpha = 0.86f),
+                                        tint = colors.thumbTint,
                                         accent = cs.primary,
                                         highlight = lp.specularHighlight,
                                         cornerRadius = 11.dp,
-                                        isLight = lp.isLight,
-                                        refractionStrength = 0.85f,
+                                        isLight = colors.thumbIsLight,
+                                        refractionStrength = FROSTED_NATIVE_CONTROL_REFRACTION,
                                         glassEnabled = true,
-                                        borderColor = thumbBorder,
+                                        borderColor = colors.thumbBorder,
+                                        overlayColor = colors.overlayColor,
+                                        overlayOpacity = colors.overlayOpacity,
+                                        overlayBlendMode = colors.overlayBlendMode,
                                     )
                             } else {
                                 Modifier
                                     .clip(resolved.controlThumbShape)
-                                    .background(resolved.controlThumbOn.copy(alpha = 1f))
-                                    .border(1.5.dp, thumbBorder, resolved.controlThumbShape)
+                                    .background(colors.thumbTint)
+                                    .border(1.5.dp, colors.thumbBorder, resolved.controlThumbShape)
                             }
                             Box(
                                 modifier = Modifier
@@ -2834,13 +3386,18 @@ fun SkinSlider(
                         }
 
                         SliderThumbStyle.ORBITAL_BEACON -> {
+                            val colors = resolveOrbitalSliderThumbColors(
+                                resolved = resolved,
+                                specularHighlight = lp.specularHighlight,
+                            )
                             Box(
                                 modifier = Modifier
                                     .size(18.dp)
                                     .linkpointFocusRing(interactionSource = interactionSource, shape = resolved.controlThumbShape)
                                     .clip(resolved.controlThumbShape)
-                                    .background(resolved.controlTrackOn)
-                                    .border(1.5.dp, lp.specularHighlight.copy(alpha = 0.85f), resolved.controlThumbShape),
+                                    .background(colors.fill)
+                                    .border(1.5.dp, colors.border, resolved.controlThumbShape)
+                                    .testTag("skin_slider_thumb_orbital"),
                             )
                         }
 
@@ -2873,7 +3430,7 @@ fun SkinSlider(
                 val frac = if (span > 0f) ((state.value - state.valueRange.start) / span).coerceIn(0f, 1f) else 0f
                 Canvas(
                     modifier = Modifier
-                        .themedEnabledState(enabled)
+                        .themedEnabledState(enabled, stateTokens.disabledAlpha)
                         .fillMaxWidth()
                         .height(14.dp),
                 ) {

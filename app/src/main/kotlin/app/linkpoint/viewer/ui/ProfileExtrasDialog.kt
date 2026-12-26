@@ -481,7 +481,6 @@ internal fun ProfileExtrasDialog(
 
         DisposableEffect(Unit) {
             onDispose {
-                host.worldInput.textInputFocused = false
                 pendingDeletePick = null
                 pendingDeleteClassified = null
             }

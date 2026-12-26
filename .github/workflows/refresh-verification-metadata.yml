@@ -184,6 +184,7 @@ jobs:
             -PspotlessRatchetFrom=HEAD \
             :build-logic:compileKotlin \
             :build-logic:compileTestKotlin \
+            :wear-contract:compileTestKotlin \
             :core:compileTestKotlin \
             :core:compileSettingsTestKotlin \
             :core:compileBenchmarkTestKotlin \
@@ -249,12 +250,14 @@ jobs:
           ./gradlew \
             :build-logic:compileKotlin \
             :build-logic:compileTestKotlin \
+            :wear-contract:compileTestKotlin \
             :core:compileTestKotlin \
             :core:settingsTest \
             :core:compileBenchmarkTestKotlin \
             :core:compileLiveTestKotlin \
             :mockgrid:compileTestKotlin \
             -Plinkpoint.jvmOnly=true \
+            -Plinkpoint.enableSpotless=false \
             --dependency-verification=strict \
             --no-build-cache \
             --no-daemon \
@@ -284,6 +287,7 @@ jobs:
             :wear:compileReleaseKotlin \
             :macrobenchmark:compileBenchmarkKotlin \
             "-Plinkpoint.ccachePath=$(command -v ccache)" \
+            -Plinkpoint.enableSpotless=false \
             --dependency-verification=strict \
             --build-cache \
             --no-daemon \
