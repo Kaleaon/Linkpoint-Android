@@ -647,6 +647,7 @@ fun ThemedBottomSheet(
     scrollableBody: Boolean = true,
     compactHeightScrollAdaptive: Boolean = true,
     compactMinBodyHeight: Dp = COMPACT_CHROME_MIN_BODY_HEIGHT_DP,
+    compactBodyHeaderReserve: Dp = 0.dp,
     showDragHandle: Boolean = true,
     paneTitleText: String = title,
     playTransitionSound: Boolean = true,
@@ -675,6 +676,7 @@ fun ThemedBottomSheet(
         scrollableBody = scrollableBody,
         compactHeightScrollAdaptive = compactHeightScrollAdaptive,
         compactMinBodyHeight = compactMinBodyHeight,
+        compactBodyHeaderReserve = compactBodyHeaderReserve,
         showDragHandle = showDragHandle,
         paneTitleText = paneTitleText,
         playTransitionSound = playTransitionSound,
@@ -736,6 +738,7 @@ fun ThemedBottomSheet(
         scrollableBody = scrollableBody,
         compactHeightScrollAdaptive = compactHeightScrollAdaptive,
         compactMinBodyHeight = COMPACT_CHROME_MIN_BODY_HEIGHT_DP,
+        compactBodyHeaderReserve = 0.dp,
         showDragHandle = showDragHandle,
         paneTitleText = paneTitleText,
         playTransitionSound = playTransitionSound,
@@ -777,6 +780,7 @@ private fun ThemedBottomSheetImpl(
     scrollableBody: Boolean,
     compactHeightScrollAdaptive: Boolean,
     compactMinBodyHeight: Dp,
+    compactBodyHeaderReserve: Dp,
     showDragHandle: Boolean,
     paneTitleText: String,
     playTransitionSound: Boolean,
@@ -863,6 +867,7 @@ private fun ThemedBottomSheetImpl(
     val currentScrollableBody by rememberUpdatedState(scrollableBody)
     val currentCompactHeightScrollAdaptive by rememberUpdatedState(compactHeightScrollAdaptive)
     val currentCompactMinBodyHeight by rememberUpdatedState(compactMinBodyHeight)
+    val currentCompactBodyHeaderReserve by rememberUpdatedState(compactBodyHeaderReserve)
     val currentPaneTitleText by rememberUpdatedState(paneTitleText)
     val currentPlayHeaderCloseSound by rememberUpdatedState(playHeaderCloseSound)
     val currentDelegateHeaderFocus by rememberUpdatedState(delegateHeaderFocus)
@@ -956,6 +961,7 @@ private fun ThemedBottomSheetImpl(
                                 scrollableBody = currentScrollableBody,
                                 compactHeightScrollAdaptive = currentCompactHeightScrollAdaptive,
                                 compactMinBodyHeight = currentCompactMinBodyHeight,
+                                compactBodyHeaderReserve = currentCompactBodyHeaderReserve,
                                 embeddedInSheet = true,
                                 applyReadingMeasure = applyReadingMeasure,
                                 modifier = Modifier

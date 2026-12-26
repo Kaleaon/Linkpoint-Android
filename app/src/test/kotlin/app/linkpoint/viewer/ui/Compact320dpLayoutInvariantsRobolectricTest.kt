@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -23,6 +24,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -30,6 +32,9 @@ import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.mcp.McpExecutionResult
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.RegionDebugConsoleCapability
+import app.linkpoint.core.model.RegionDebugConsoleState
+import app.linkpoint.core.model.TerraformAction
 import app.linkpoint.core.scene.AvatarComplexitySeverity
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.DanceDeckState
@@ -489,6 +494,134 @@ class Compact320dpLayoutInvariantsRobolectricTest {
         assertTrue(
             "LSL Bridge buttons must stack vertically below 360dp (reconnect=$reconnectBounds, setupGuide=$setupGuideBounds)",
             setupGuideBounds.top >= reconnectBounds.bottom - 1.dp,
+        )
+    }
+
+    @Test
+    fun terrainSculptTopPillAndDockedPanelPreserveTouchTargetsAndBoundsAt320dpAndLandscapeHalfDetent() {
+        RuntimeEnvironment.setQualifiers("w320dp-h533dp-port")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    TerrainSculptTopStatusPill(
+                        elevationMeters = 22.4f,
+                        lockedHeightMeters = null,
+                        stylusPressure = 0.6f,
+                        strengthFraction = 0.5f,
+                        canTerraform = true,
+                        regionBlocksTerraform = false,
+                        isConnected = true,
+                        undoFeedback = null,
+                        onUndo = {},
+                        onClose = {},
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        contentAlignment = Alignment.BottomCenter,
+                    ) {
+                        WorldDockedViewportHostFrame(
+                            dockedDetent = DockedViewportDetent.COMPACT,
+                            viewportMaxHeight = 360.dp,
+                            effectiveDockMaxHeight = 160.dp,
+                            dockedTrailingDrawerActive = false,
+                            isDockedDragging = false,
+                            dockedDragDeltaPx = 0f,
+                            onDockedDragDeltaChange = {},
+                            onDockedDragStarted = {},
+                            onDockedDragEnded = {},
+                            onApplyDetent = {},
+                            onDismissDockedTool = {},
+                            scrollableBody = true,
+                        ) {
+                            TerrainSculptDockedPanel(
+                                action = TerraformAction.RAISE,
+                                brushSize = 1,
+                                radiusMeters = 4f,
+                                strengthFraction = 0.25f,
+                                cameraMode = false,
+                                sampleMode = false,
+                                lockedHeightMeters = null,
+                                canTerraform = true,
+                                regionBlocksTerraform = false,
+                                onSelectAction = {},
+                                onSelectBrushSize = {},
+                                onRadiusChange = {},
+                                onStrengthChange = {},
+                                onCameraModeChange = {},
+                                onToggleSampleMode = {},
+                                onClearLockedHeight = {},
+                                onHaptic = {},
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val closeBounds = composeRule.onNodeWithTag("terrain_sculpt_close_button")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Terrain Sculpt close button ($closeBounds) must fit inside 320dp viewport",
+            closeBounds.width >= 48.dp && closeBounds.right <= 321.dp,
+        )
+
+        val _ = composeRule.onNodeWithTag("terrain_sculpt_utility_row")
+            .performScrollTo()
+        val _ = composeRule.onNodeWithTag("terrain_sculpt_mode_sculpt")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+    }
+
+    @Test
+    fun debugConsoleAndEmojiPickerSheetsSurviveCompactLandscapeWithoutCrashOrZeroHeightGrid() {
+        RuntimeEnvironment.setQualifiers("w640dp-h220dp-land")
+        var showEmojiPicker by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                if (showEmojiPicker) {
+                    ChatEmojiPickerSheet(
+                        recentShortcodes = listOf("smile"),
+                        onSelectEmoji = {},
+                        onDismiss = {},
+                    )
+                } else {
+                    RegionDebugConsoleSheet(
+                        state = RegionDebugConsoleState(regionName = "Compact Sandbox"),
+                        regionName = "Compact Sandbox",
+                        isConnected = true,
+                        canManageEstate = true,
+                        capability = RegionDebugConsoleCapability.SIM_CONSOLE_ASYNC,
+                        onSendCommand = {},
+                        onClear = {},
+                        onDismiss = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("region_debug_console_sheet").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("region_debug_console_input")
+            .performScrollTo()
+            .assertHeightIsAtLeast(48.dp)
+
+        composeRule.runOnIdle { showEmojiPicker = true }
+        composeRule.waitForIdle()
+
+        val gridBounds = composeRule.onNodeWithTag("chat_emoji_picker_grid")
+            .performScrollTo()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "ChatEmojiPickerSheet grid height (${gridBounds.height}) must be >= 48dp in compact landscape",
+            gridBounds.height >= 48.dp,
         )
     }
 }

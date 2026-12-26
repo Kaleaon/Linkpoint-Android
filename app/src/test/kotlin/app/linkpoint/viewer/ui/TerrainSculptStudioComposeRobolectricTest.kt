@@ -1,5 +1,15 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -12,6 +22,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.ParcelFlags
 import app.linkpoint.core.model.ParcelInfo
@@ -26,6 +37,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
@@ -180,5 +192,141 @@ class TerrainSculptStudioComposeRobolectricTest {
                 RegionInfo(name = "Sim", access = 13, handle = 1L, regionFlags = 0L),
             ),
         )
+    }
+
+    @Test
+    fun dockedPanelInsideWorldDockedViewportHostFrameScrollsToUtilityRowInLandscapeHalfDetent() {
+        RuntimeEnvironment.setQualifiers("w640dp-h360dp-land")
+        var cameraMode = false
+        var selectedSize = 1
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(
+                    modifier = Modifier.size(width = 640.dp, height = 360.dp),
+                    contentAlignment = Alignment.BottomCenter,
+                ) {
+                    WorldDockedViewportHostFrame(
+                        dockedDetent = DockedViewportDetent.COMPACT,
+                        viewportMaxHeight = 360.dp,
+                        effectiveDockMaxHeight = 160.dp,
+                        dockedTrailingDrawerActive = false,
+                        isDockedDragging = false,
+                        dockedDragDeltaPx = 0f,
+                        onDockedDragDeltaChange = {},
+                        onDockedDragStarted = {},
+                        onDockedDragEnded = {},
+                        onApplyDetent = {},
+                        onDismissDockedTool = {},
+                        scrollableBody = true,
+                    ) {
+                        TerrainSculptDockedPanel(
+                            action = TerraformAction.RAISE,
+                            brushSize = selectedSize,
+                            radiusMeters = 4f,
+                            strengthFraction = 0.25f,
+                            cameraMode = cameraMode,
+                            sampleMode = false,
+                            lockedHeightMeters = null,
+                            canTerraform = true,
+                            regionBlocksTerraform = false,
+                            onSelectAction = {},
+                            onSelectBrushSize = { selectedSize = it },
+                            onRadiusChange = {},
+                            onStrengthChange = {},
+                            onCameraModeChange = { cameraMode = it },
+                            onToggleSampleMode = {},
+                            onClearLockedHeight = {},
+                            onHaptic = {},
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("world_docked_drag_handle")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("terrain_sculpt_utility_row")
+            .performScrollTo()
+        val _ = composeRule.onNodeWithTag("terrain_sculpt_mode_camera")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        assertTrue("Camera mode toggle in bottom utility row should be reachable via scroll", cameraMode)
+
+        val _ = composeRule.onNodeWithTag("terrain_sculpt_size_2")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        assertEquals(2, selectedSize)
+    }
+
+    @Test
+    fun topStatusPillAt320dpAnd360dpKeepsTitleReadableAndCloseButtonInsideBounds() {
+        var viewportWidth by mutableStateOf(320.dp)
+        var closeClicks = 0
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.width(viewportWidth)) {
+                    TerrainSculptTopStatusPill(
+                        elevationMeters = 24.5f,
+                        lockedHeightMeters = null,
+                        stylusPressure = 0.75f,
+                        strengthFraction = 0.5f,
+                        canTerraform = true,
+                        regionBlocksTerraform = false,
+                        isConnected = true,
+                        undoFeedback = null,
+                        onUndo = {},
+                        onClose = { closeClicks++ },
+                    )
+                }
+            }
+        }
+
+        for (targetWidth in listOf(320.dp, 360.dp)) {
+            composeRule.runOnIdle {
+                viewportWidth = targetWidth
+                closeClicks = 0
+            }
+            composeRule.waitForIdle()
+
+            val titleBounds = composeRule.onNodeWithText("Terrain Sculpt")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val undoBounds = composeRule.onNodeWithTag("terrain_sculpt_undo_button")
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+                .getUnclippedBoundsInRoot()
+            val closeBounds = composeRule.onNodeWithTag("terrain_sculpt_close_button")
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+                .getUnclippedBoundsInRoot()
+            val telemetryBounds = composeRule.onNodeWithTag("terrain_sculpt_telemetry_pill")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+
+            val availableTitleWidth = undoBounds.left - titleBounds.left
+            assertTrue(
+                "Title region width ($availableTitleWidth) should stay readable (>= 64dp) at $targetWidth",
+                titleBounds.width > 0.dp && availableTitleWidth >= 64.dp,
+            )
+            assertTrue(
+                "Close button ($closeBounds) must be >= 48dp wide and inside $targetWidth bounds",
+                closeBounds.width >= 48.dp && closeBounds.right <= targetWidth + 1.dp,
+            )
+            assertTrue(
+                "Telemetry pill ($telemetryBounds) should move to second row below close button ($closeBounds) at $targetWidth",
+                telemetryBounds.top >= closeBounds.bottom - 2.dp,
+            )
+
+            composeRule.onNodeWithTag("terrain_sculpt_close_button").performClick()
+            assertEquals(1, closeClicks)
+        }
     }
 }
