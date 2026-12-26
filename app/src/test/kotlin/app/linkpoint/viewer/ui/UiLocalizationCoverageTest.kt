@@ -138,6 +138,8 @@ class UiLocalizationCoverageTest {
             File("app/$relativePath"),
             File("../world/$relativePath"),
             File("world/$relativePath"),
+            File("../viewer-host/$relativePath"),
+            File("viewer-host/$relativePath"),
         )
         return candidates.firstOrNull { it.exists() } ?: File("app/$relativePath")
     }

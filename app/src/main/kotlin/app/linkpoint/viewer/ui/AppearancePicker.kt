@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.activeLayoutPack
 import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.theme.*
 import app.linkpoint.viewer.theme.ContainerTone
@@ -405,12 +406,13 @@ fun AppearanceBottomSheet(
                 readOutcome.fold(
                     onSuccess = { raw ->
                         val validation = host.importCustomThemeJson(raw)
-                        if (validation.valid && validation.theme != null) {
-                            draftTheme = validation.theme
+                        val importedTheme = validation.theme
+                        if (validation.valid && importedTheme != null) {
+                            draftTheme = importedTheme
                             persistedRevision++
                             errorMessage = null
                             validationErrors = emptyList()
-                            statusMessage = context.getString(R.string.theme_studio_status_imported, validation.theme.name)
+                            statusMessage = context.getString(R.string.theme_studio_status_imported, importedTheme.name)
                         } else {
                             statusMessage = null
                             errorMessage = null

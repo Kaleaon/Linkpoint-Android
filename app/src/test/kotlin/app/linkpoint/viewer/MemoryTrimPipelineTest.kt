@@ -60,10 +60,10 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
 import java.io.File
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
@@ -828,7 +828,10 @@ class MemoryTrimPipelineTest {
             val altsWatcher = Thread {
                 runBlocking { host.companionAlts.first { it.isEmpty() } }
                 altsCleared.countDown()
-            }.apply { isDaemon = true; start() }
+            }.apply {
+                isDaemon = true
+                start()
+            }
             host.trimMemory(MemoryTrimTier.AGGRESSIVE)
             val deadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
             while (altsCleared.count > 0L && System.nanoTime() < deadlineNanos) {
@@ -846,7 +849,7 @@ class MemoryTrimPipelineTest {
     }
 
     private fun readAppSource(relPath: String): String {
-        val candidates = listOf(File(relPath), File("app", relPath))
+        val candidates = listOf(File(relPath), File("app", relPath), File("../viewer-host", relPath), File("viewer-host", relPath))
         val file = candidates.firstOrNull { it.exists() }
             ?: error("Could not locate $relPath from ${File(".").absolutePath}")
         return file.readText()

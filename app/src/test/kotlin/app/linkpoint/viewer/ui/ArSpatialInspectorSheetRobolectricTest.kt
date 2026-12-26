@@ -445,6 +445,9 @@ class ArSpatialInspectorSheetRobolectricTest {
             if (verifyBoundsToggle) {
                 val boundsBtn = composeRule.onNodeWithTag("ar_spatial_inspector_bounds_btn")
                 val _ = composeRule.onNodeWithTag("ar_spatial_inspector_metric_callouts").assertIsDisplayed()
+                for (axis in listOf("x", "y", "z")) {
+                    val _ = composeRule.onNodeWithTag("ar_spatial_inspector_dim_$axis").assertIsDisplayed()
+                }
                 val _ = boundsBtn.performScrollTo().performClick()
                 composeRule.waitForIdle()
                 composeRule.onNodeWithTag("ar_spatial_inspector_metric_callouts").assertDoesNotExist()
