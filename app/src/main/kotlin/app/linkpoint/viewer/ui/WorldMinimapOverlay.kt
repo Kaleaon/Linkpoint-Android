@@ -105,6 +105,7 @@ import app.linkpoint.viewer.data.MapTileLoader
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -135,7 +136,6 @@ import app.linkpoint.viewer.ui.components.drawPipBoyMapScopeOverlay
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
 import app.linkpoint.viewer.ui.components.pipBoyMapBackdropColor
-import app.linkpoint.viewer.ui.components.rememberHighContrastEnabled
 import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
 import kotlinx.coroutines.flow.StateFlow
 import java.util.UUID
@@ -1377,15 +1377,7 @@ fun WorldMinimapOverlay(
                             trackOutline = lp.trackOutline,
                         )
                     }
-                    val highContrast = rememberHighContrastEnabled()
-                    val radarColors = remember(cs, lp, mapPalette, highContrast) {
-                        resolveMinimapRadarContrastColors(
-                            colorScheme = cs,
-                            extra = lp,
-                            mapPalette = mapPalette,
-                            highContrast = highContrast,
-                        )
-                    }
+                    val radarColors = rememberMinimapRadarContrastColors(cs, lp, mapPalette)
                     val forSaleFillColor = lp.warn.copy(alpha = 0.34f)
                     val auctionFillColor = cs.tertiary.copy(alpha = 0.34f)
                     val trackingColor = lp.warn
@@ -2306,6 +2298,19 @@ private fun resolveMiniMapPipColor(
         MiniMapRelationshipKind.FRIEND -> friendColor
         MiniMapRelationshipKind.BLOCKED -> blockedColor
         MiniMapRelationshipKind.RESIDENT -> residentColor
+    }
+}
+
+/** Reads the effective, reactive theme setting (including in-app overrides on all API levels). */
+@Composable
+internal fun rememberMinimapRadarContrastColors(
+    colorScheme: ColorScheme,
+    extra: LinkpointColors,
+    mapPalette: MapCartographicPalette,
+): MinimapRadarContrastColors {
+    val highContrast = LocalHighContrastEnabled.current
+    return remember(colorScheme, extra, mapPalette, highContrast) {
+        resolveMinimapRadarContrastColors(colorScheme, extra, mapPalette, highContrast)
     }
 }
 
