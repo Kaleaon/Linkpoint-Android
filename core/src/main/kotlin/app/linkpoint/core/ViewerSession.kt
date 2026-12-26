@@ -2255,6 +2255,7 @@ class ViewerSession(
     @Volatile internal var circuit: Circuit? = null
 
     internal val gestureHandler = ViewerSessionGestureHandler(this)
+    internal val materialHandler = ViewerSessionMaterialHandler(this)
     internal val directorySearchHandler = ViewerSessionDirectorySearchHandler(this)
     internal val inventoryFetchHandler = ViewerSessionInventoryFetchHandler(this)
     internal val chatHandler = ViewerSessionChatHandler(this)
@@ -2763,6 +2764,30 @@ class ViewerSession(
         description: String = "",
         activate: Boolean = false,
     ): InventoryItem = gestureHandler.createGestureAsync(folderId, name, asset, description, activate)
+
+    /**
+     * Upload a binary LLSD glTF 2.0 PBR material payload for an agent inventory material
+     * (`AT_MATERIAL = 57`) using Second Life's two-step `UpdateMaterialAgentInventory` capability,
+     * updating [inventory] with the server-returned `new_asset` UUID and invalidating [materialFetcher].
+     */
+    suspend fun saveMaterialAsset(
+        item: InventoryItem,
+        material: app.linkpoint.core.scene.GltfMaterial,
+        materialFetcher: app.linkpoint.core.scene.MaterialFetcher? = null,
+    ): UUID? = materialHandler.saveMaterialAsset(item, material, materialFetcher)
+
+    /**
+     * Create a new PBR material in [folderId] via `CreateInventoryItem` (`assetType = 57`,
+     * `invType = 26`), await the server-assigned item, and upload [material] via
+     * `UpdateMaterialAgentInventory`.
+     */
+    suspend fun createMaterialAsync(
+        folderId: UUID,
+        name: String,
+        material: app.linkpoint.core.scene.GltfMaterial = app.linkpoint.core.scene.GltfMaterial(),
+        description: String = "",
+        materialFetcher: app.linkpoint.core.scene.MaterialFetcher? = null,
+    ): InventoryItem = materialHandler.createMaterialAsync(folderId, name, material, description, materialFetcher)
 
     fun activateGesture(item: InventoryItem) = gestureHandler.activateGesture(item)
 
@@ -5759,6 +5784,8 @@ class ViewerSession(
         const val AT_GESTURE = 21
         const val AT_LINK = 24
         const val AT_LINK_FOLDER = 25
+        const val AT_MATERIAL = 57
+        const val IT_MATERIAL = 26
 
         /** Delay (ms) before issuing `RequestTaskInventory` after a task inventory mutation. */
         internal const val TASK_INVENTORY_REFRESH_DELAY_MS = 250L

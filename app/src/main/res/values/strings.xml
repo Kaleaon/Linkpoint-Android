@@ -244,6 +244,7 @@
     <string name="core_notice_cannot_create_in_library_folder">Cannot create folders in Library.</string>
     <string name="core_notice_cannot_create_in_library_gesture">Cannot create gestures in Library.</string>
     <string name="core_notice_cannot_create_in_library_landmark">Cannot save landmarks in Library.</string>
+    <string name="core_notice_cannot_create_in_library_material">Cannot create materials in Library.</string>
     <string name="core_notice_cannot_create_in_library_notecard">Cannot create notecards in Library.</string>
     <string name="core_notice_cannot_create_in_library_script">Cannot create scripts in Library.</string>
     <string name="core_notice_cannot_create_in_library_upload">Cannot upload items into Library.</string>

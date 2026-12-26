@@ -2000,6 +2000,10 @@ private fun handleInventoryPrimaryItemTap(
             uiState.editingScript = item
         }
 
+        InventoryPrimaryTapDecision.OPEN_MATERIAL_EDITOR -> {
+            uiState.editingMaterialItem = item
+        }
+
         InventoryPrimaryTapDecision.OPEN_SOUND_PREVIEW,
         InventoryPrimaryTapDecision.OPEN_ANIMATION_PREVIEW,
         -> uiState.previewingMedia = item
