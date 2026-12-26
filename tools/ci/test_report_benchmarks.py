@@ -4489,6 +4489,7 @@ jobs:
         self.assertIn("tools/ci/report_junit.py", text)
         # Hardened job separation, environment isolation, input validation, and OIDC credential shredding.
         for job_id in (
+            "ftl-preflight:",
             "build-instrumentation-apks:",
             "build-benchmark-apks:",
             "ftl-instrumentation:",
@@ -4498,6 +4499,9 @@ jobs:
             "report-macrobenchmark:",
         ):
             self.assertIn(job_id, text)
+        self.assertIn("ftl_configured", text)
+        self.assertIn("needs.ftl-preflight.outputs.ftl_configured == 'true'", text)
+        self.assertIn("docs/PHYSICAL-DEVICE-LAB.md", text)
         self.assertIn("environment: physical-device-lab", text)
         self.assertIn("github.ref == 'refs/heads/main'", text)
         self.assertNotIn("github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main'", text)
@@ -4507,6 +4511,85 @@ jobs:
         self.assertIn("umask 077", text)
         self.assertIn("shred -u -z -n 3", text)
         self.assertIn("actions/download-artifact@", text)
+
+    def test_physical_device_lab_preflight_script_behavior(self) -> None:
+        import subprocess
+
+        repo_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        workflow_path = os.path.join(repo_root, ".github", "workflows", "physical-device-lab.yml")
+        ruby_cmd = (
+            'require "yaml"; require "json"; '
+            'wf = YAML.safe_load(File.read(ARGV[0], encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true); '
+            'puts wf.dig("jobs", "ftl-preflight", "steps", 0, "run")'
+        )
+        script = subprocess.run(
+            ["ruby", "-e", ruby_cmd, workflow_path],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout
+        self.assertIn("ftl_configured=", script)
+
+        def _run_preflight(event_name: str, extra_env: dict[str, str]) -> tuple[subprocess.CompletedProcess[str], str, str]:
+            with tempfile.TemporaryDirectory() as tmp:
+                out_path = os.path.join(tmp, "github_output.txt")
+                sum_path = os.path.join(tmp, "github_summary.md")
+                open(out_path, "w", encoding="utf-8").close()
+                open(sum_path, "w", encoding="utf-8").close()
+                env = {
+                    "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+                    "EVENT_NAME": event_name,
+                    "GITHUB_OUTPUT": out_path,
+                    "GITHUB_STEP_SUMMARY": sum_path,
+                    "GCP_WORKLOAD_IDENTITY_PROVIDER": "",
+                    "GCP_SERVICE_ACCOUNT": "",
+                    "GCP_PROJECT_ID": "",
+                    "FTL_RESULTS_BUCKET": "",
+                    **extra_env,
+                }
+                proc = subprocess.run(["bash", "-c", script], env=env, capture_output=True, text=True)
+                with open(out_path, encoding="utf-8") as fh:
+                    gh_out = fh.read()
+                with open(sum_path, encoding="utf-8") as fh:
+                    gh_sum = fh.read()
+                return proc, gh_out, gh_sum
+
+        # 1. Schedule with missing config: succeeds cleanly with warning and ftl_configured=false.
+        proc, gh_out, gh_sum = _run_preflight("schedule", {})
+        self.assertEqual(proc.returncode, 0, msg=f"stderr={proc.stderr}")
+        self.assertIn("ftl_configured=false", gh_out)
+        self.assertIn("::warning::", proc.stdout)
+        self.assertIn("docs/PHYSICAL-DEVICE-LAB.md", proc.stdout)
+        self.assertIn("| `secrets.GCP_WORKLOAD_IDENTITY_PROVIDER` | MISSING |", gh_sum)
+        self.assertIn("| `secrets.GCP_SERVICE_ACCOUNT` | MISSING |", gh_sum)
+        self.assertIn("| `vars/secrets.GCP_PROJECT_ID` | MISSING |", gh_sum)
+        self.assertIn("| `vars/secrets.FTL_RESULTS_BUCKET` | MISSING |", gh_sum)
+
+        # 2. Manual workflow_dispatch with missing config: fails fast with ::error::.
+        proc, gh_out, gh_sum = _run_preflight("workflow_dispatch", {"GCP_PROJECT_ID": "proj-123"})
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("ftl_configured=false", gh_out)
+        self.assertIn("::error::", proc.stdout)
+        self.assertIn("| `vars/secrets.GCP_PROJECT_ID` | configured |", gh_sum)
+        self.assertIn("| `secrets.GCP_WORKLOAD_IDENTITY_PROVIDER` | MISSING |", gh_sum)
+        self.assertNotIn("proj-123", proc.stdout + proc.stderr + gh_out + gh_sum)
+
+        # 3. Fully configured: succeeds with ftl_configured=true and never prints secret values.
+        secret_vals = {
+            "GCP_WORKLOAD_IDENTITY_PROVIDER": "projects/123456/locations/global/workloadIdentityPools/p/providers/g",
+            "GCP_SERVICE_ACCOUNT": "ftl-sa@secret-proj.iam.gserviceaccount.com",
+            "GCP_PROJECT_ID": "secret-proj-id-999",
+            "FTL_RESULTS_BUCKET": "secret-ftl-bucket-xyz",
+        }
+        proc, gh_out, gh_sum = _run_preflight("workflow_dispatch", secret_vals)
+        self.assertEqual(proc.returncode, 0, msg=f"stderr={proc.stderr}")
+        self.assertIn("ftl_configured=true", gh_out)
+        self.assertNotIn("::error::", proc.stdout)
+        self.assertNotIn("::warning::", proc.stdout)
+        self.assertNotIn("MISSING", gh_sum)
+        combined = proc.stdout + proc.stderr + gh_out + gh_sum
+        for secret_val in secret_vals.values():
+            self.assertNotIn(secret_val, combined)
 
     def test_p05_tail_gating_and_persistence_for_higher_is_better_metrics(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

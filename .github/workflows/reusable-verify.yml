@@ -452,6 +452,7 @@ jobs:
             :viewer-host:compileDebugKotlin \
             :app:compileDebugKotlin \
             :app:compileDebugUnitTestKotlin \
+            :app:mergeDexBenchmark \
             -Plinkpoint.enableSpotless=false \
             -Plinkpoint.skipNativeBuild=true \
             --dependency-verification=strict \

@@ -6418,7 +6418,43 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
 
         result = self._run_guardrails(fixture)
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("physical-device-lab.yml (job ftl-instrumentation): FTL dispatch job must target environment: physical-device-lab", result.stderr)
+        self.assertIn("physical-device-lab.yml (job ftl-preflight): preflight job must target environment: physical-device-lab", result.stderr)
+
+    def test_physical_device_lab_guardrails_reject_id_token_write_in_preflight(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        workflow = fixture / ".github/workflows/physical-device-lab.yml"
+        original = workflow.read_text(encoding="utf-8")
+        needle = (
+            "  ftl-preflight:\n"
+            "    name: Preflight Firebase Test Lab Configuration\n"
+            "    if: >-\n"
+            "      github.repository == 'Kaleaon/Linkpoint-Android' &&\n"
+            "      github.ref == 'refs/heads/main'\n"
+            "    environment: physical-device-lab\n"
+            "    runs-on: ubuntu-latest\n"
+            "    timeout-minutes: 5\n"
+            "    permissions:\n"
+            "      contents: read\n"
+        )
+        replacement = needle + "      id-token: write\n"
+        self.assertIn(needle, original)
+        workflow.write_text(original.replace(needle, replacement, 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("preflight job permissions must be strictly {contents: read} without id-token: write", result.stderr)
+
+    def test_physical_device_lab_guardrails_reject_missing_preflight_gate_on_dispatch_job(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        workflow = fixture / ".github/workflows/physical-device-lab.yml"
+        original = workflow.read_text(encoding="utf-8")
+        needle = "      needs.ftl-preflight.outputs.ftl_configured == 'true' &&\n"
+        self.assertIn(needle, original)
+        workflow.write_text(original.replace(needle, "", 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("FTL dispatch job must gate on needs.ftl-preflight.outputs.ftl_configured == 'true'", result.stderr)
 
     def test_physical_device_lab_guardrails_reject_relaxed_main_gate(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
@@ -6427,7 +6463,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         needle = (
             "  ftl-instrumentation:\n"
             "    name: Physical ARM64 Instrumentation Dispatch (FTL)\n"
-            "    needs: [build-instrumentation-apks]\n"
+            "    needs: [ftl-preflight, build-instrumentation-apks]\n"
             "    if: >-\n"
             "      github.repository == 'Kaleaon/Linkpoint-Android' &&\n"
             "      github.ref == 'refs/heads/main' &&\n"
@@ -6435,7 +6471,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         replacement = (
             "  ftl-instrumentation:\n"
             "    name: Physical ARM64 Instrumentation Dispatch (FTL)\n"
-            "    needs: [build-instrumentation-apks]\n"
+            "    needs: [ftl-preflight, build-instrumentation-apks]\n"
             "    if: >-\n"
             "      github.repository == 'Kaleaon/Linkpoint-Android' &&\n"
             "      (github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main') &&\n"
