@@ -1841,6 +1841,7 @@
     <string name="world_build_studio_custom_uuid">注文 UUID</string>
     <string name="world_build_studio_delink">デリンク</string>
     <string name="world_build_studio_description">説明:</string>
+    <string name="world_build_studio_discard_body">保存されていないオブジェクトの変更があります。変更を破棄してスタジオを閉じますか？</string>
     <string name="world_build_studio_edit">編集する</string>
     <string name="world_build_studio_edit_linked">リンク部分を編集</string>
     <string name="world_build_studio_edit_permissions">権限の編集</string>
@@ -2644,6 +2645,7 @@
     <string name="world_eep_editor_confirm_region_body">地域「%1$s」のEEP環境を上書きしますか?この地域の全ての住民はすぐにこの変化を見ていきます。</string>
     <string name="world_eep_editor_confirm_region_title">地域に申し込む?</string>
     <string name="world_eep_editor_default_asset_name">Linkpoint 環境</string>
+    <string name="world_eep_editor_discard_body">保存されていない環境の変更があります。変更を破棄してスタジオを閉じますか？</string>
     <string name="world_eep_editor_eep_environment_studio">EEP環境スタジオ</string>
     <string name="world_eep_editor_fixed_sky_water">固定空+水</string>
     <string name="world_eep_editor_peek_collapse">Collapse EEP エディタで3Dシーンを検査</string>
@@ -4713,6 +4715,8 @@
     <string name="world_stats_simple_fps_summary">%1$s（%2$d フレーム/秒）%3$s</string>
     <string name="world_stats_simple_loading">シーンの詳細を読み込み中…</string>
     <string name="world_stats_simple_shadows_suffix">" · 影オン"</string>
+    <string name="world_studio_discard_edits_title">未保存の変更を破棄しますか？</string>
+    <string name="world_studio_unsaved_edits">未保存の変更</string>
     <string name="world_target_picker_close_cd">ターゲット選択を閉じる</string>
     <string name="world_target_picker_empty_all">%1$s以内に近くのアバターやオブジェクトはありません。</string>
     <string name="world_target_picker_empty_avatars">%1$s以内に近くのアバターはいません。</string>

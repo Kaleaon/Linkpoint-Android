@@ -2135,6 +2135,7 @@
     <string name="world_build_studio_custom_uuid">Свой UUID</string>
     <string name="world_build_studio_delink">Разъединить</string>
     <string name="world_build_studio_description">Описание</string>
+    <string name="world_build_studio_discard_body">У вас есть несохранённые изменения объекта. Отменить их и закрыть студию?</string>
     <string name="world_build_studio_edit">Изменить</string>
     <string name="world_build_studio_edit_linked">Редактировать части</string>
     <string name="world_build_studio_edit_permissions">Изменить права</string>
@@ -2992,6 +2993,7 @@
     <string name="world_eep_editor_confirm_region_body">Перезаписать окружение EEP для региона «%1$s»? Все жители в этом регионе сразу увидят изменения.</string>
     <string name="world_eep_editor_confirm_region_title">Применить к региону?</string>
     <string name="world_eep_editor_default_asset_name">Окружение Linkpoint</string>
+    <string name="world_eep_editor_discard_body">У вас есть несохранённые изменения окружения. Отменить их и закрыть студию?</string>
     <string name="world_eep_editor_eep_environment_studio">Студия окружения EEP</string>
     <string name="world_eep_editor_fixed_sky_water">Фиксированное небо + вода</string>
     <string name="world_eep_editor_peek_collapse">Свернуть редактор EEP для осмотра 3D-сцены</string>
@@ -5247,6 +5249,8 @@
     <string name="world_stats_simple_fps_summary">%1$s (%2$d кадр/с)%3$s</string>
     <string name="world_stats_simple_loading">Загрузка деталей сцены…</string>
     <string name="world_stats_simple_shadows_suffix">" · Тени вкл."</string>
+    <string name="world_studio_discard_edits_title">Отменить несохранённые изменения?</string>
+    <string name="world_studio_unsaved_edits">Несохранённые изменения</string>
     <string name="world_target_picker_close_cd">Закрыть выбор цели</string>
     <string name="world_target_picker_empty_all">Поблизости нет аватаров или объектов в пределах %1$s.</string>
     <string name="world_target_picker_empty_avatars">Поблизости нет аватаров в пределах %1$s.</string>

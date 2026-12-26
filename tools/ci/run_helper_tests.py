@@ -193,6 +193,7 @@ def run_module(
     inner_workers: int,
     timeout_seconds: float | None = DEFAULT_TIMEOUT_SECONDS,
     python_executable: str = sys.executable,
+    verbose: bool = False,
 ) -> ModuleResult:
     """Execute one discovered test module in an isolated unittest subprocess."""
     cmd = [
@@ -207,6 +208,8 @@ def run_module(
         "-t",
         str(module.suite_dir),
     ]
+    if verbose:
+        cmd.append("-v")
 
     env = dict(os.environ)
     env[INNER_WORKERS_ENV_VAR] = str(inner_workers)
@@ -268,6 +271,7 @@ def run_all_modules(
     prefer_full_pool_for_largest_self_parallel: bool = False,
     timeout_seconds: float | None = DEFAULT_TIMEOUT_SECONDS,
     python_executable: str = sys.executable,
+    verbose: bool = False,
 ) -> list[ModuleResult]:
     """Run all discovered modules concurrently within a single slot-bounded pool.
 
@@ -314,6 +318,7 @@ def run_all_modules(
                 inner_workers=_module_budget(mod)[1],
                 timeout_seconds=timeout_seconds,
                 python_executable=python_executable,
+                verbose=verbose,
             )
             for mod in modules
         ]
@@ -345,6 +350,7 @@ def run_all_modules(
                         inner_workers=mod_inner,
                         timeout_seconds=timeout_seconds,
                         python_executable=python_executable,
+                        verbose=verbose,
                     )
                     in_flight[future] = slot_cost
                     dispatched_any = True
@@ -364,6 +370,7 @@ def run_all_modules(
                         inner_workers=mod_inner,
                         timeout_seconds=timeout_seconds,
                         python_executable=python_executable,
+                        verbose=verbose,
                     )
                     in_flight[future] = slot_cost
                 else:
@@ -475,6 +482,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         self_parallel_inner_workers=self_parallel_inner,
         prefer_full_pool_for_largest_self_parallel=explicit_inner is None,
         timeout_seconds=args.timeout,
+        verbose=args.verbose,
     )
     wall_seconds = time.monotonic() - started
 
