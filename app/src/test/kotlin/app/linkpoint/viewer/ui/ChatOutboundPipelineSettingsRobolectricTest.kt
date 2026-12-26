@@ -91,7 +91,7 @@ class ChatOutboundPipelineSettingsRobolectricTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
         host.subViews.select(ScreenSubViewRegistry.SCREEN_SETTINGS, "prefs")
-        host.openSettingsTargetKey.value = SETTINGS_CONTROLS_PANEL_KEY
+        host.openSettingsTargetKey.value = SETTINGS_CHAT_BEHAVIOR_PANEL_KEY
         host.setChatAllowMuPose(true)
         host.setChatAutoCloseOoc(true)
         host.setChatAutoSplitLongMessages(true)
