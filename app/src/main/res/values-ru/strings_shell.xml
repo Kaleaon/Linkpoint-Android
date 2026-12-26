@@ -557,7 +557,6 @@
     </plurals>
     <string name="offline_build_edit_kind_create">Создание прима</string>
     <string name="offline_build_edit_kind_delete">Удаление прима</string>
-    <string name="offline_build_edit_kind_nudge">Сдвиг</string>
     <string name="offline_build_edit_kind_position">Позиция</string>
     <string name="offline_build_edit_kind_prim_params">Параметры формы</string>
     <string name="offline_build_edit_kind_rotation">Поворот</string>
@@ -849,7 +848,7 @@
     <string name="offline_outbox_status_failed">Ошибка</string>
     <string name="offline_outbox_status_pending">Ожидает</string>
     <string name="offline_outbox_status_syncing">Синхронизация…</string>
-    <string name="offline_outbox_sync_error_build_conflict">Удалённые правки в мире конфликтуют с этой постройкой.</string>
+    <string name="offline_outbox_sync_error_build_conflict">Удалённые правки в мире конфликтуют с этой постройкой. Отредактируйте объект или согласуйте изменения вручную.</string>
     <string name="offline_outbox_sync_error_build_fee_approval_required">Плата за загрузку превышает одобренный лимит L$. Измените запись для подтверждения.</string>
     <string name="offline_outbox_sync_error_build_fee_approval_required_quoted">Стоимость загрузки (L$%1$d) превышает одобренный лимит L$. Отредактируйте элемент очереди для подтверждения.</string>
     <string name="offline_outbox_sync_error_build_file_unavailable">Не удалось прочитать отложенный файл .pfs.</string>
@@ -1577,6 +1576,7 @@
     <string name="shell_desktop_shortcut_cycle_side_pane">Переключить окна и панели</string>
     <string name="shell_desktop_shortcut_cycle_windows_panes_reverse">Переключить окна и панели (назад)</string>
     <string name="shell_desktop_shortcut_diagnostics_stats">Диагностика и статистика</string>
+    <string name="shell_desktop_shortcut_focus_menu_bar">Фокус на строку меню</string>
     <string name="shell_desktop_shortcut_friends">Друзья</string>
     <string name="shell_desktop_shortcut_group_build_mode">Режим строительства</string>
     <string name="shell_desktop_shortcut_group_desktop_menu">Меню рабочего стола</string>

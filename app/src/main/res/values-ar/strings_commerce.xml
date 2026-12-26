@@ -9,7 +9,7 @@
     <string name="commerce_area_search_filter_sale_header">البيع</string>
     <string name="commerce_area_search_sale_badge">للبيع · %1$s (%2$s)</string>
     <string name="commerce_asset_upload_preview_c_convert_dae_gltf_2_0">تحويل .dae ← glTF 2.0</string>
-    <string name="commerce_asset_upload_preview_c_converting_collada_xml_geometries_normal">(أ) تحويل الهندسة المحتوية على (كولادا XML)، والأوضاع العادية، والأشعة فوق البنفسجية، والمواد إلى ثنائي glTF 2.0 (glb)…</string>
+    <string name="commerce_asset_upload_preview_c_converting_collada_xml_geometries_normal">جارٍ تحويل هندسة Collada XML والمتجهات العمودية وإحداثيات UV والمواد إلى ملف glTF 2.0 ثنائي (.glb)…</string>
     <string name="commerce_asset_upload_preview_c_mesh_ready_tris">الشبكة جاهزة (%1$s مثلث)</string>
     <string name="commerce_asset_upload_preview_c_re_convert_to_gltf">إعادة التحويل إلى glTF</string>
     <string name="commerce_asset_upload_preview_c_save_glb">انقذوا</string>
@@ -32,8 +32,8 @@
     <string name="commerce_buy_land_covenant_none">لا يوجد عُقد عقاري لهذه المنطقة</string>
     <string name="commerce_buy_land_covenant_request_failed">غير قادر على جلب العهود.</string>
     <string name="commerce_buy_land_covenant_retry">إعادة المحاولة</string>
-    <string name="commerce_buy_land_covenant_timeout">حان الوقت في انتظار رد المحفز</string>
-    <string name="commerce_buy_land_disconnected">ليس متصلاً بمحفز</string>
+    <string name="commerce_buy_land_covenant_timeout">انتهت مهلة انتظار رد المحاكي.</string>
+    <string name="commerce_buy_land_disconnected">غير متصل بأي محاكي.</string>
     <string name="commerce_buy_land_estate_covenant">العهد الدولي الخاص بالحقوق</string>
     <string name="commerce_buy_land_for_group">شراء المجموعة</string>
     <string name="commerce_buy_land_for_myself">اشتري لنفسي</string>
@@ -349,7 +349,7 @@
     <string name="commerce_object_buy_delivery_contents">يُسلَّم مباشرة إلى مجلد \"%1$s\"</string>
     <string name="commerce_object_buy_delivery_original">نقل الجسم الأصلي في العالم</string>
     <string name="commerce_object_buy_delivery_received_items">التسليم على الهواء مباشرة إلى الملفات المتلقاة</string>
-    <string name="commerce_object_buy_disconnected">ليس متصلاً بالمحفز</string>
+    <string name="commerce_object_buy_disconnected">غير متصل بالمحاكي.</string>
     <string name="commerce_object_buy_err_verify_balance">جارٍ التحقق من رصيد &#x2066;L$&#x2069; قبل الشراء…</string>
     <string name="commerce_object_buy_err_waiting_balance">بانتظار مزامنة رصيد &#x2066;L$&#x2069; الخاص بك…</string>
     <string name="commerce_object_buy_err_waiting_contents">بانتظار تحميل محتويات الكائن…</string>

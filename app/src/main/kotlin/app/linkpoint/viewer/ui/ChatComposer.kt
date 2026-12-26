@@ -228,6 +228,7 @@ internal fun Composer(
             containerColor = composerContainerColor,
             chamferSize = barChrome.chamferSize,
             includePipBoyBrackets = isPipBoy,
+            includeCyberpunkCornerTicks = true,
         )
         .testTag("chat_composer_bar")
     ThemedSurface(
@@ -243,7 +244,7 @@ internal fun Composer(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             ThemedHorizontalDivider(
-                color = barChrome.stargateTacticalColors?.divider ?: Color.Unspecified,
+                color = barChrome.dividerColor ?: Color.Unspecified,
             )
             Column(
                 modifier = Modifier
@@ -358,7 +359,7 @@ internal fun Composer(
                 }
                 AdaptiveComposerInputBar(
                     contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 6.dp),
-                    horizontalSpacing = 6.dp,
+                    horizontalSpacing = 6.dp, compactWidthThreshold = 680.dp,
                     leadingContent = leadingControl,
                     leadingOverflowActions = leadingOverflowActions,
                     secondaryActions = composerSecondaryActions,

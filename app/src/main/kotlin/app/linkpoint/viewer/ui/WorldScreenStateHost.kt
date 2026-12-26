@@ -12,7 +12,6 @@ import android.view.View
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material3.SnackbarHostState
@@ -30,7 +29,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.input.InputModeManager
@@ -1637,50 +1635,13 @@ internal fun WorldScreenState.SyncRendererGraphicsAndDeviceSettings() {
     LaunchedEffect(renderer, glowOn) { renderer.glowOn = glowOn }
     val complexityXRayEnabled by host.complexityXRayEnabled.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, complexityXRayEnabled) { renderer.showComplexityXRay = complexityXRayEnabled }
-    val objectBudgetXRayEnabled by host.objectBudgetXRayEnabled.collectAsStateWithLifecycle()
-    val objectBudgetMetric by host.objectBudgetMetric.collectAsStateWithLifecycle()
-    val parcelLandResourcesReport by host.parcelLandResourcesReport.collectAsStateWithLifecycle()
-    val currentParcelForBudget by host.session.parcel.collectAsStateWithLifecycle()
     DisposableEffect(host, renderer) {
         host.residentTextureBytesProvider = renderer::residentBytesForTexture
         onDispose {
             host.residentTextureBytesProvider = null
         }
     }
-    LaunchedEffect(renderer, objectBudgetXRayEnabled) {
-        renderer.showObjectBudgetXRay = objectBudgetXRayEnabled
-        if (!objectBudgetXRayEnabled) {
-            renderer.objectBudgetBadges = emptyMap()
-        }
-    }
-    LaunchedEffect(
-        renderer,
-        objectBudgetXRayEnabled,
-        objectBudgetMetric,
-        parcelLandResourcesReport,
-        currentParcelForBudget,
-    ) {
-        if (!objectBudgetXRayEnabled) {
-            renderer.objectBudgetBadges = emptyMap()
-            return@LaunchedEffect
-        }
-        var lastVersion = -1L
-        while (true) {
-            val currentVersion = host.session.scene.version
-            if (currentVersion != lastVersion) {
-                lastVersion = currentVersion
-                val snapshot = app.linkpoint.core.scene.ParcelBudgetAggregator.buildSnapshot(
-                    scene = host.session.scene,
-                    referencePos = host.session.agentPosition.value,
-                    landResourcesReport = parcelLandResourcesReport,
-                    residentTextureBytesLookup = renderer::residentBytesForTexture,
-                    sortMetric = objectBudgetMetric,
-                )
-                renderer.objectBudgetBadges = buildObjectBudgetBadges(snapshot, objectBudgetMetric)
-            }
-            kotlinx.coroutines.delay(500L)
-        }
-    }
+    SyncObjectBudgetXRayBadges(host = host, renderer = renderer, context = ctx)
     val showLookAtCrosshairs by host.showLookAtCrosshairs.collectAsStateWithLifecycle()
     val showLookAtNames by host.showLookAtNames.collectAsStateWithLifecycle()
     val hideOwnLookAtCrosshair by host.hideOwnLookAtCrosshair.collectAsStateWithLifecycle()
@@ -2979,48 +2940,6 @@ internal fun WorldScreenState.solveActive2dClusterPlacements(
     desktopCameraHudEditEligible = desktopCameraHudEditEligible,
     voiceCaptionsSupported = voiceCaptionsSupported,
 ).placements
-
-@Composable
-internal fun WorldScreenState.WorldHud2dClusterSlot(
-    boxScope: BoxScope,
-    metrics: WorldHudLayoutMetrics,
-    clusterId: Hud2dClusterId,
-    defaultAlignment: Alignment,
-    modifier: Modifier = Modifier,
-    defaultModeModifier: Modifier = Modifier,
-    content: @Composable () -> Unit,
-) {
-    val activeOrientation = Hud2dLayoutOrientation.fromViewport(
-        viewportWidthDp = metrics.maxWidth.value,
-        viewportHeightDp = metrics.maxHeight.value,
-    )
-    val resolvedPlacement = metrics.resolved2dClusterPlacements[clusterId]
-    with(boxScope) {
-        Hud2dClusterSlotBox(
-            clusterId = clusterId,
-            editMode = hud2dEditLayoutMode,
-            viewportWidthDp = metrics.maxWidth,
-            viewportHeightDp = metrics.maxHeight,
-            layoutSettings = hudOverlayLayout,
-            thumbstickPlacement = thumbstickPlacement,
-            protectedTopEndBounds = metrics.protectedTopEndBounds,
-            defaultAlignment = defaultAlignment,
-            modifier = modifier,
-            defaultModeModifier = defaultModeModifier,
-            trailingDrawerClearanceDp = metrics.trailingDrawerClearance,
-            imeBottomInsetDp = metrics.imeBottomInsetDp,
-            resolvedBoundsOverride = resolvedPlacement?.bounds,
-            resolvedSnappedPositionOverride = resolvedPlacement?.snappedPosition,
-            dragPreviewContext = metrics.hud2dDragPreviewContext,
-            suspendCustomPositions = metrics.isOneHandedActive,
-            onContentSizeMeasured = { wDp, hDp -> reportHud2dClusterSize(clusterId, wDp, hDp) },
-            onCommitPosition = { id, pos -> host.setHud2dClusterPosition(id, pos, activeOrientation) },
-            onResetClusterPosition = { id -> host.clearHud2dClusterPosition(id, activeOrientation) },
-            onDragGuideChange = { active2dDragGuide = it },
-            content = content,
-        )
-    }
-}
 
 internal const val HUD_LOUPE_MAX_LONG_EDGE_CONSTRAINED_PX = 640
 internal const val HUD_LOUPE_MAX_LONG_EDGE_STANDARD_PX = 1080

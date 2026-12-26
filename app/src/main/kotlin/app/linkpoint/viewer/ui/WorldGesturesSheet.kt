@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Icon
@@ -33,6 +34,8 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.tools.ActiveGesture
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.GestureSoundboardState
+import app.linkpoint.viewer.data.GestureTileStyle
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -41,11 +44,13 @@ import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -53,20 +58,14 @@ import java.util.Locale
 import java.util.UUID
 
 /**
- * In-world Gestures quick-play sheet for the 3D view, opened from the World Tools
+ * In-world Gestures quick-play & soundboard sheet for the 3D view, opened from the World Tools
  * sheet's Avatar & Appearance category (`world_gestures_chip` in WorldScreen).
  *
- * This is the quick-play surface only: active gestures play in one tap and inventory
- * gesture assets can be played or activated/deactivated without leaving the world.
- * The canonical Gestures Manager under More ([GesturesScreen]) remains the place for
- * search, filtering, bulk selection, and editing; the sheet links to it via
- * [onOpenManager] instead of duplicating those controls here, so the World Tools
- * sheet keeps a single Gestures entry (declutter, #2444).
- *
- * Theme-matched to every style: the sheet is a [ThemedToolPanel] and its rows draw
- * only from [MaterialTheme] / the active palette, so it restyles with every NavChrome
- * layout style and colour palette — no hardcoded colours or English here; every label
- * resolves through the same localized `world_gestures_*` strings as the manager.
+ * Supports switching between **Soundboard** (adaptive 2/3-column grid of 48dp+ one-tap tiles
+ * grouped by Favorites, Recent, and custom packs, with long-press to pin/customize) and **List**
+ * (active and inventory gesture management with instant search), plus toggling the compact
+ * Quick Soundboard bar above the chat composer. The canonical Gestures Manager under More
+ * ([GesturesScreen]) remains accessible via [onOpenManager].
  */
 @Composable
 fun WorldGesturesSheet(
@@ -79,6 +78,11 @@ fun WorldGesturesSheet(
     val activeGestures by host.session.activeGestures.collectAsStateWithLifecycle()
     val inv by host.session.inventory.collectAsStateWithLifecycle()
     val gesturesEnabled by host.gesturesEnabled.collectAsStateWithLifecycle()
+    val soundboardRevision by host.gestureSoundboardStore.revision.collectAsStateWithLifecycle()
+    val accountScope = host.activeAccountKey()
+    val soundboardState = remember(accountScope, soundboardRevision) {
+        host.gestureSoundboardStore.load(accountScope)
+    }
     var actionError by remember { mutableStateOf<String?>(null) }
 
     // Fetch the Gestures system folder (typeDefault == 21) automatically when opened.
@@ -107,18 +111,49 @@ fun WorldGesturesSheet(
         )
     }
 
+    // Prune deleted/deactivated gesture UUIDs once active gestures are present.
+    LaunchedEffect(accountScope, activeGestures, inventoryGestures) {
+        val validIds = buildSet {
+            for (gesture in activeGestures) {
+                val _ = add(gesture.itemId)
+            }
+            for (item in inventoryGestures) {
+                val _ = add(item.id)
+            }
+        }
+        if (validIds.isNotEmpty()) {
+            val _ = host.gestureSoundboardStore.pruneUnknownGestures(accountScope, validIds)
+        }
+    }
+
     WorldGesturesSheetContent(
         activeGestures = activeGestures,
         inventoryGestures = inventoryGestures,
         gesturesEnabled = gesturesEnabled,
+        soundboardState = soundboardState,
+        initialMode = if (activeGestures.isNotEmpty()) WorldGesturesViewMode.SOUNDBOARD else WorldGesturesViewMode.LIST,
         actionError = actionError,
         onDismissActionError = { actionError = null },
         onPlayActive = { gesture ->
             runCatching { host.session.playGesture(gesture) }
+                .onSuccess {
+                    val _ = host.gestureSoundboardStore.recordUsage(
+                        accountScope = accountScope,
+                        gestureId = gesture.itemId,
+                        usedAtMs = System.currentTimeMillis(),
+                    )
+                }
                 .onFailure { actionError = it.message }
         },
         onPlayInventory = { item ->
             runCatching { host.session.playGestureItem(item) }
+                .onSuccess {
+                    val _ = host.gestureSoundboardStore.recordUsage(
+                        accountScope = accountScope,
+                        gestureId = item.id,
+                        usedAtMs = System.currentTimeMillis(),
+                    )
+                }
                 .onFailure { actionError = it.message }
         },
         onActivate = { item ->
@@ -128,6 +163,27 @@ fun WorldGesturesSheet(
         onDeactivate = { itemId ->
             runCatching { host.session.deactivateGesture(itemId) }
                 .onFailure { actionError = it.message }
+        },
+        onToggleFavorite = { gestureId ->
+            val _ = host.gestureSoundboardStore.toggleFavorite(accountScope, gestureId)
+        },
+        onSetGestureInPack = { packId, gestureId, included ->
+            val _ = host.gestureSoundboardStore.setGestureInPack(accountScope, packId, gestureId, included)
+        },
+        onCreatePack = { name ->
+            val _ = host.gestureSoundboardStore.upsertPack(accountScope, name = name)
+        },
+        onDeletePack = { packId ->
+            val _ = host.gestureSoundboardStore.deletePack(accountScope, packId)
+        },
+        onSetTileStyle = { gestureId, style ->
+            val _ = host.gestureSoundboardStore.setTileStyle(accountScope, gestureId, style)
+        },
+        onToggleQuickStrip = {
+            val _ = host.gestureSoundboardStore.setQuickStripVisible(
+                accountScope = accountScope,
+                visible = !soundboardState.quickStripVisible,
+            )
         },
         onOpenManager = onOpenManager,
         onClose = onClose,
@@ -142,17 +198,51 @@ internal fun WorldGesturesSheetContent(
     inventoryGestures: List<InventoryItem>,
     modifier: Modifier = Modifier,
     gesturesEnabled: Boolean = true,
+    soundboardState: GestureSoundboardState = GestureSoundboardState(),
+    initialMode: WorldGesturesViewMode = WorldGesturesViewMode.LIST,
     actionError: String? = null,
     onDismissActionError: () -> Unit = {},
     onPlayActive: (ActiveGesture) -> Unit = {},
     onPlayInventory: (InventoryItem) -> Unit = {},
     onActivate: (InventoryItem) -> Unit = {},
     onDeactivate: (UUID) -> Unit = {},
+    onToggleFavorite: (UUID) -> Unit = {},
+    onSetGestureInPack: (packId: String, gestureId: UUID, included: Boolean) -> Unit = { _, _, _ -> },
+    onCreatePack: (String) -> Unit = {},
+    onDeletePack: (String) -> Unit = {},
+    onSetTileStyle: (UUID, GestureTileStyle) -> Unit = { _, _ -> },
+    onToggleQuickStrip: () -> Unit = {},
     onOpenManager: () -> Unit = {},
     onClose: (() -> Unit)? = null,
     embeddedInSheet: Boolean = false,
 ) {
     val activeIds = remember(activeGestures) { activeGestures.map { it.itemId }.toSet() }
+    var viewMode by remember(initialMode) { mutableStateOf(initialMode) }
+    var searchQuery by remember { mutableStateOf("") }
+    val density = LocalLinkpointLook.current.densityTokens
+
+    val trimmedQuery = searchQuery.trim()
+    val filteredActiveGestures = remember(activeGestures, trimmedQuery) {
+        if (trimmedQuery.isEmpty()) {
+            activeGestures
+        } else {
+            activeGestures.filter { g ->
+                g.name.contains(trimmedQuery, ignoreCase = true) ||
+                    g.trigger.contains(trimmedQuery, ignoreCase = true) ||
+                    g.replaceWith.contains(trimmedQuery, ignoreCase = true)
+            }
+        }
+    }
+    val filteredInventoryGestures = remember(inventoryGestures, trimmedQuery) {
+        if (trimmedQuery.isEmpty()) {
+            inventoryGestures
+        } else {
+            inventoryGestures.filter { item ->
+                item.name.contains(trimmedQuery, ignoreCase = true) ||
+                    item.description.contains(trimmedQuery, ignoreCase = true)
+            }
+        }
+    }
 
     ThemedToolPanel(
         title = stringResource(R.string.world_gestures_title),
@@ -187,67 +277,188 @@ internal fun WorldGesturesSheetContent(
                 Text(
                     text = stringResource(R.string.world_gestures_disabled_banner),
                     style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
+                    modifier = Modifier.padding(
+                        horizontal = LocalLinkpointDensity.current.screenPadding,
+                        vertical = LocalLinkpointDensity.current.menuItemVerticalPadding,
+                    ),
                 )
             }
         }
-        LazyColumn(
+
+        // Mode toggle (Soundboard vs List) + Quick Soundboard strip toggle.
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f, fill = false),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                .testTag("world_gestures_mode_bar"),
+            horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            item(key = "sec_active") {
-                ThemedSectionTitle(
-                    stringResource(R.string.world_gestures_active_section, activeGestures.size),
-                )
-            }
-            if (activeGestures.isEmpty()) {
-                item(key = "empty_active") {
-                    Text(
-                        text = stringResource(
-                            R.string.world_gestures_no_active_gestures_yet_activate,
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+            ThemedChip(
+                onClick = { viewMode = WorldGesturesViewMode.SOUNDBOARD },
+                selected = viewMode == WorldGesturesViewMode.SOUNDBOARD,
+                leadingIcon = {
+                    Icon(
+                        imageVector = LinkpointIcons.Nav.TilesGrid,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
                     )
-                }
-            } else {
-                items(activeGestures, key = { "world_active_${it.itemId}" }) { gesture ->
-                    WorldActiveGestureRow(
-                        gesture = gesture,
-                        playEnabled = gesturesEnabled,
-                        onPlay = { onPlayActive(gesture) },
-                        onDeactivate = { onDeactivate(gesture.itemId) },
+                },
+                label = { Text(stringResource(R.string.world_gestures_mode_soundboard)) },
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("world_gestures_mode_soundboard"),
+            )
+            ThemedChip(
+                onClick = { viewMode = WorldGesturesViewMode.LIST },
+                selected = viewMode == WorldGesturesViewMode.LIST,
+                leadingIcon = {
+                    Icon(
+                        imageVector = LinkpointIcons.Layout.ListRows,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
                     )
-                }
-            }
+                },
+                label = { Text(stringResource(R.string.world_gestures_mode_list)) },
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("world_gestures_mode_list"),
+            )
+            Spacer(Modifier.weight(1f))
+            ThemedChip(
+                onClick = onToggleQuickStrip,
+                selected = soundboardState.quickStripVisible,
+                leadingIcon = {
+                    Icon(
+                        imageVector = LinkpointIcons.Action.Pin,
+                        contentDescription = stringResource(R.string.world_gestures_soundboard_quick_strip_cd),
+                        modifier = Modifier.size(16.dp),
+                    )
+                },
+                label = { Text(stringResource(R.string.world_gestures_soundboard_quick_strip_toggle)) },
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("world_gestures_quick_strip_toggle"),
+            )
+        }
 
-            item(key = "sec_inv") {
-                Spacer(Modifier.height(4.dp))
-                ThemedSectionTitle(
-                    stringResource(R.string.world_gestures_inventory_section, inventoryGestures.size),
+        if (viewMode == WorldGesturesViewMode.SOUNDBOARD) {
+            WorldGesturesSoundboardView(
+                activeGestures = activeGestures,
+                soundboardState = soundboardState,
+                gesturesEnabled = gesturesEnabled,
+                onPlayActive = onPlayActive,
+                onToggleFavorite = onToggleFavorite,
+                onSetGestureInPack = onSetGestureInPack,
+                onCreatePack = onCreatePack,
+                onDeletePack = onDeletePack,
+                onSetTileStyle = onSetTileStyle,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false),
+            )
+        } else {
+            if (activeGestures.isNotEmpty() || inventoryGestures.isNotEmpty() || searchQuery.isNotEmpty()) {
+                ThemedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    singleLine = true,
+                    placeholder = { Text(stringResource(R.string.world_gestures_search_placeholder)) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = LinkpointIcons.Action.Search,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    },
+                    trailingIcon = if (searchQuery.isNotEmpty()) {
+                        {
+                            ThemedIconButton(
+                                onClick = { searchQuery = "" },
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("world_gestures_search_clear"),
+                            ) {
+                                Icon(
+                                    imageVector = LinkpointIcons.Action.Close,
+                                    contentDescription = stringResource(R.string.world_gestures_clear_search_cd),
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+                    } else {
+                        null
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("world_gestures_search_input"),
                 )
             }
-            if (inventoryGestures.isEmpty()) {
-                item(key = "empty_inv") {
-                    Text(
-                        text = stringResource(R.string.world_gestures_open_your_gestures_folder_in),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false),
+                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+            ) {
+                item(key = "sec_active") {
+                    ThemedSectionTitle(
+                        stringResource(R.string.world_gestures_active_section, filteredActiveGestures.size),
                     )
                 }
-            } else {
-                items(inventoryGestures, key = { "world_inv_${it.id}" }) { item ->
-                    WorldInventoryGestureRow(
-                        item = item,
-                        isActive = item.id in activeIds,
-                        playEnabled = gesturesEnabled,
-                        onPlay = { onPlayInventory(item) },
-                        onToggleActive = {
-                            if (item.id in activeIds) onDeactivate(item.id) else onActivate(item)
-                        },
+                if (filteredActiveGestures.isEmpty()) {
+                    item(key = "empty_active") {
+                        Text(
+                            text = if (trimmedQuery.isNotEmpty()) {
+                                stringResource(R.string.world_gestures_no_search_matches, trimmedQuery)
+                            } else {
+                                stringResource(
+                                    R.string.world_gestures_no_active_gestures_yet_activate,
+                                )
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                } else {
+                    items(filteredActiveGestures, key = { "world_active_${it.itemId}" }) { gesture ->
+                        WorldActiveGestureRow(
+                            gesture = gesture,
+                            playEnabled = gesturesEnabled,
+                            onPlay = { onPlayActive(gesture) },
+                            onDeactivate = { onDeactivate(gesture.itemId) },
+                        )
+                    }
+                }
+
+                item(key = "sec_inv") {
+                    Spacer(Modifier.height(4.dp))
+                    ThemedSectionTitle(
+                        stringResource(R.string.world_gestures_inventory_section, filteredInventoryGestures.size),
                     )
+                }
+                if (filteredInventoryGestures.isEmpty()) {
+                    item(key = "empty_inv") {
+                        Text(
+                            text = if (trimmedQuery.isNotEmpty()) {
+                                stringResource(R.string.world_gestures_no_search_matches, trimmedQuery)
+                            } else {
+                                stringResource(R.string.world_gestures_open_your_gestures_folder_in)
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                } else {
+                    items(filteredInventoryGestures, key = { "world_inv_${it.id}" }) { item ->
+                        WorldInventoryGestureRow(
+                            item = item,
+                            isActive = item.id in activeIds,
+                            playEnabled = gesturesEnabled,
+                            onPlay = { onPlayInventory(item) },
+                            onToggleActive = {
+                                if (item.id in activeIds) onDeactivate(item.id) else onActivate(item)
+                            },
+                        )
+                    }
                 }
             }
         }

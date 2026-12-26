@@ -70,6 +70,7 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
@@ -265,12 +266,15 @@ fun RenameOutfitDialog(
 /**
  * Shared attachment-point picker dialog with an Add vs Replace mode toggle.
  * When Add is selected, encodes the attachment point with the `0x80` add flag (`ptId or 0x80`).
+ * Optional [pointBlockReason] disables restricted destination points and displays their lock
+ * explanation for the active Add or Replace mode.
  */
 @Composable
 fun AttachmentPointPickerDialog(
     itemName: String,
     onDismiss: () -> Unit,
     onSelect: (encodedAttachmentPt: Int, pointName: String, add: Boolean) -> Unit,
+    pointBlockReason: ((attachmentPt: Int, add: Boolean) -> String?)? = null,
 ) {
     var addMode by remember { mutableStateOf(true) }
     ThemedDialog(
@@ -328,11 +332,17 @@ fun AttachmentPointPickerDialog(
                 .heightIn(max = 300.dp),
         ) {
             items(AttachmentPoints.ALL, key = { it.first }) { (ptId, ptName) ->
+                val blockReason = pointBlockReason?.invoke(ptId, addMode)
+                val pointEnabled = blockReason == null
                 SafeListItem(
                     headlineContent = { Text(ptName) },
+                    supportingContent = blockReason?.let { reason ->
+                        { Text(reason) }
+                    },
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
-                        .audioClickable(role = Role.Button) {
+                        .themedEnabledState(pointEnabled)
+                        .audioClickable(enabled = pointEnabled, role = Role.Button) {
                             val encoded = InventoryActionLogic.encodeAttachmentPoint(ptId, add = addMode)
                             onSelect(encoded, ptName, addMode)
                         }
