@@ -391,7 +391,7 @@ internal fun UriObjectImInfoSheet(
                             )
                         }
                         ThemedButton(
-                            onClick = { onOpenOwner(info.ownerId, info.groupOwned) },
+                            onClick = { info.ownerId?.let { onOpenOwner(it, info.groupOwned) } },
                             variant = ThemedButtonVariant.TONAL,
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
