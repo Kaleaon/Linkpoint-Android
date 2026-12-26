@@ -2101,8 +2101,8 @@ def run_draft_expiry(
             )
             continue
 
-        auth_args = _git_auth_config_args(remote, token, cwd=cwd)
-        push_proc = run_git([*auth_args, "push", remote, "--delete", dec.branch], cwd=cwd)
+        auth_env = _git_auth_environment(remote, token, cwd=cwd)
+        push_proc = run_git(["push", remote, "--delete", dec.branch], cwd=cwd, env=auth_env)
         archive_note = f"; archive_ref={archive_ref}" if archive_ref else ""
         if push_proc.returncode == 0:
             deleted_branches += 1
