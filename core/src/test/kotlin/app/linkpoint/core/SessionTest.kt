@@ -33,7 +33,12 @@ sealed interface FakeSimCircuitEvent {
 }
 
 /** A loopback "simulator" speaking just enough of the protocol to drive a ViewerSession. */
-class FakeSim(val regionName: String = "Testville", val gridX: Int = 1000, val gridY: Int = 1001) : AutoCloseable {
+class FakeSim(
+    val regionName: String = "Testville",
+    val gridX: Int = 1000,
+    val gridY: Int = 1001,
+    val agent: UUID = UUID.randomUUID(),
+) : AutoCloseable {
     val socket = DatagramSocket(0, InetAddress.getByName("127.0.0.1")).apply { soTimeout = 200 }
     val received = java.util.concurrent.CopyOnWriteArrayList<Int>()
 
@@ -179,7 +184,6 @@ class FakeSim(val regionName: String = "Testville", val gridX: Int = 1000, val g
         }
     }
     private val unackedReliable = java.util.concurrent.ConcurrentHashMap<Int, Unacked>()
-    val agent: UUID = UUID.randomUUID()
     val friend: UUID = UUID.randomUUID()
     private val thread = Thread {
         val buf = ByteArray(2048)

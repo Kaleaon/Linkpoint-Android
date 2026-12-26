@@ -4755,7 +4755,11 @@ class ShapeSaveAndBakeStatusTest {
                 val _ = session.wornWearables.awaitState(what = "worn shape and shirt") {
                     it[WearableType.SHIRT]?.firstOrNull()?.itemId == shirtItemId
                 }
+                val _ = session.state.awaitState(what = "CONNECTED") { it == ConnectionState.CONNECTED }
+                val _ = session.wearablesSynced.awaitState(what = "wearables synced") { it }
+                val _ = session.isOutfitMutationBusy.awaitState(what = "outfit mutation idle") { !it }
 
+                val defaultShirtByte = VisualParams.defaultParams()[shirtIdx].toInt() and 0xFF
                 val localParams = VisualParams.defaultParams().also {
                     it[shapeIdx] = 215.toByte()
                     it[shirtIdx] = 205.toByte()
@@ -4773,6 +4777,17 @@ class ShapeSaveAndBakeStatusTest {
                 val takeOffRes = session.takeOffWearableResult(WearableType.SHIRT)
                 assertTrue("Expected Success, got $takeOffRes", takeOffRes is OutfitActionResult.Success)
                 assertEquals(setOf(WearableType.SHAPE), session.dirtyAppearanceSlots.value)
+
+                // Wait for the async legacy bake triggered by takeOffWearableResult to snapshot v1/cof2
+                // and commit its unworn-SHIRT default reset before injecting AvatarAppearance v2;
+                // otherwise under CI contention the bake can snapshot v2/cof3 and overwrite shirtIdx=73
+                // with the unworn default byte.
+                val _ = session.scene.awaitSceneValue(what = "legacy bake default reset after SHIRT take-off") { sc ->
+                    sc.avatarAppearance(sim.agent)?.takeIf {
+                        it.appearanceVersion == 1 &&
+                            (it.visualParams[shirtIdx].toInt() and 0xFF) == defaultShirtByte
+                    }
+                }
 
                 val serverParams = VisualParams.defaultParams().also {
                     it[shapeIdx] = 48.toByte()
