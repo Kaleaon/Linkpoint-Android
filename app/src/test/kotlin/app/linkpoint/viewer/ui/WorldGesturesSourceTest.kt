@@ -51,9 +51,10 @@ class WorldGesturesSourceTest {
 
     @Test
     fun themedChromeCoversEveryNavChromeStyle() {
-        val chrome = readAppSource(
+        val chrome = listOf(
             "src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedToolChrome.kt",
-        )
+            "src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedHudChrome.kt",
+        ).joinToString("\n") { readAppSource(it) }
         // ThemedHudChip + ThemedToolPanel are the theming contract for the Gestures button
         // and sheet: each of the 8 layout styles must be handled explicitly.
         for (style in listOf(

@@ -146,7 +146,11 @@ class LinkpointDesignExpansionTest {
         assertTrue("MoreScreen must adapt cards for LIQUID_GLASS", more.contains("NavChrome.LIQUID_GLASS"))
         assertTrue("MoreScreen must adapt cards for M3_EXPRESSIVE", more.contains("NavChrome.M3_EXPRESSIVE"))
 
-        val chrome = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedToolChrome.kt")
+        val chrome = listOf(
+            "src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedToolChrome.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedPackTacticalChrome.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedHudChrome.kt",
+        ).joinToString("\n") { readAppSource(it) }
         assertTrue("ThemedToolChrome must adapt for PIP_BOY", chrome.contains("NavChrome.PIP_BOY"))
         assertTrue(
             "ThemedToolChrome must adapt for STARGATE_COMMAND",

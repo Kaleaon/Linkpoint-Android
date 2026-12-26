@@ -1688,9 +1688,10 @@ class AccessibleControlsTest {
     @Test
     fun themedHudChipExposesNonColorCuesLabelInNameAndSelectableGroups() {
         val chromeSrc =
-            resolveAppFile(
+            listOf(
+                "src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedHudChrome.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedToolChrome.kt",
-            ).readText()
+            ).joinToString("\n") { resolveAppFile(it).readText() }
         assertTrue("ThemedHudChip must bind checked to Modifier.audioToggleable", chromeSrc.contains("Modifier.audioToggleable("))
         assertTrue(
             "ThemedHudChip must bind selected to Modifier.audioSelectable",
@@ -2375,7 +2376,7 @@ class AccessibleControlsTest {
     @Test
     fun themedTextFieldSourceGuardrailBlocksIsErrorWithoutErrorSemantics() {
         val themedControlsSrc =
-            resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedControls.kt").readText()
+            resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedTextFields.kt").readText()
         assertTrue(
             "ThemedTextField must derive effectiveIsError from isError and errorMessage",
             "effectiveIsError" in themedControlsSrc && "errorMessage: String? = null" in themedControlsSrc,
@@ -2467,7 +2468,7 @@ class AccessibleControlsTest {
     @Test
     fun themedTextFieldSourceGuardrailBlocksUnlabeledInputs() {
         val themedControlsSrc =
-            resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedControls.kt").readText()
+            resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedTextFields.kt").readText()
         assertTrue(
             "ThemedTextField must accept optional accessibilityLabel parameter",
             "accessibilityLabel: String? = null" in themedControlsSrc,
@@ -3831,15 +3832,20 @@ class AccessibleControlsTest {
 
     @Test
     fun allUiControlsUseThemedFocusRingWrappers() {
+        val allowedFocusRingWrapperFiles = setOf(
+            "components/ThemedControls.kt",
+            "components/ThemedDialogsAndMenus.kt",
+            "components/ThemedSurfacesAndCards.kt",
+        )
         val violations = mutableListOf<String>()
         for ((relPath, lines) in readUiKotlinFiles()) {
-            if (relPath == "components/ThemedControls.kt") continue
+            if (relPath in allowedFocusRingWrapperFiles) continue
             violations += findRawMaterial3FocusBypassControls(relPath, lines)
         }
 
         assertEquals(
             "Expected 0 raw Material 3 DropdownMenuItem/IconButton/FilledTonalIconButton/clickable Surface(onClick = ...) " +
-                "calls outside components/ThemedControls.kt, found:\n${violations.joinToString("\n")}",
+                "calls outside $allowedFocusRingWrapperFiles, found:\n${violations.joinToString("\n")}",
             emptyList<String>(),
             violations,
         )

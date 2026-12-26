@@ -119,12 +119,15 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
                 "components/ThemedDialog.kt",
             }
         ),
-        raw_dropdown_menu_exempt_files=frozenset({"components/ThemedControls.kt"}),
+        raw_dropdown_menu_exempt_files=frozenset({"components/ThemedDialogsAndMenus.kt"}),
         raw_material3_control_exempt_files=frozenset(
             {
                 "components/SkinNativeControls.kt",
                 "components/ThemedBottomSheet.kt",
                 "components/ThemedControls.kt",
+                "components/ThemedDialogsAndMenus.kt",
+                "components/ThemedSelectionControls.kt",
+                "components/ThemedTextFields.kt",
                 "components/UndoSnackbar.kt",
             }
         ),
@@ -136,10 +139,12 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
                 "components/ThemedControlStateTokens.kt",
                 "components/ThemedControls.kt",
                 "components/ThemedDialog.kt",
+                "components/ThemedSurfacesAndCards.kt",
+                "components/ThemedTextFields.kt",
                 "components/UndoSnackbar.kt",
             }
         ),
-        core_divider_wrapper_files=frozenset({"components/ThemedControls.kt"}),
+        core_divider_wrapper_files=frozenset({"components/ThemedSelectionControls.kt"}),
         raw_font_scale_allowed_files=frozenset(
             {
                 "VoiceUi.kt",
@@ -1601,7 +1606,7 @@ def find_non_zero_literal_elevation_assignment_violations(
     *,
     rel_ui: str = "",
 ) -> list[str]:
-    if rel_ui == "components/ThemedControls.kt":
+    if rel_ui in ("components/ThemedControls.kt", "components/ThemedSurfacesAndCards.kt"):
         return []
     masked = mask_kotlin_strings_and_comments_fast(source)
     if "Elevation" not in masked:

@@ -1379,7 +1379,7 @@ class SystemDialogAndCsubTest {
     companion object {
         private val CUSTOM_ROLE_TAB_COMPONENT_FILES = setOf(
             "components/ThemedSegmentedSubViewBar.kt",
-            "components/ThemedToolChrome.kt",
+            "components/ThemedHudChrome.kt",
         )
 
         /**

@@ -963,6 +963,8 @@ class UiSemanticTokenGuardrailTest {
     private val coreChromeWrapperFiles = setOf(
         "components/ThemedControls.kt",
         "components/ThemedControlStateTokens.kt",
+        "components/ThemedSurfacesAndCards.kt",
+        "components/ThemedTextFields.kt",
         "components/SkinNativeControls.kt",
         "components/ThemedBottomSheet.kt",
         "components/UndoSnackbar.kt",
@@ -974,7 +976,7 @@ class UiSemanticTokenGuardrailTest {
      * `VerticalDivider`.
      */
     private val coreDividerWrapperFiles = setOf(
-        "components/ThemedControls.kt",
+        "components/ThemedSelectionControls.kt",
     )
 
     /**
@@ -1040,7 +1042,7 @@ class UiSemanticTokenGuardrailTest {
     )
 
     private val rawDropdownMenuExemptFiles = setOf(
-        "components/ThemedControls.kt",
+        "components/ThemedDialogsAndMenus.kt",
     )
 
     /**
@@ -1049,6 +1051,9 @@ class UiSemanticTokenGuardrailTest {
      */
     private val rawMaterial3ControlExemptFiles = setOf(
         "components/ThemedControls.kt",
+        "components/ThemedDialogsAndMenus.kt",
+        "components/ThemedSelectionControls.kt",
+        "components/ThemedTextFields.kt",
         "components/SkinNativeControls.kt",
         "components/ThemedBottomSheet.kt",
         "components/UndoSnackbar.kt",
@@ -1096,7 +1101,7 @@ class UiSemanticTokenGuardrailTest {
         "WorldChatBarSupport.kt",
         "components/LiquidGlassShaders.kt",
         "components/SkinNativeControls.kt",
-        "components/ThemedControls.kt",
+        "components/ThemedSurfacesAndCards.kt",
     )
 
     private val drawRoundRectCallRegex = Regex("""(?<![A-Za-z0-9_])drawRoundRect\s*\(""")
@@ -1117,7 +1122,7 @@ class UiSemanticTokenGuardrailTest {
         "components/LiquidGlassShaders.kt" to 9,
         "components/SegmentedMeter.kt" to 1,
         "components/SkinNativeControls.kt" to 10,
-        "components/ThemedControls.kt" to 1,
+        "components/ThemedSurfacesAndCards.kt" to 1,
     )
 
     private val dockedSheetAndCanonicalShellFiles = listOf(

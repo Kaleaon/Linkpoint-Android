@@ -67,8 +67,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/components/AccessibleControls.kt 454
 app/src/main/kotlin/app/linkpoint/viewer/ui/components/LiquidGlassShaders.kt 5136
 app/src/main/kotlin/app/linkpoint/viewer/ui/components/SkinNativeControls.kt 4130
 app/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedControlStateTokens.kt 2114
-app/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedControls.kt 6285
-app/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedToolChrome.kt 5326
+app/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedToolChrome.kt 2109
 core/src/main/kotlin/app/linkpoint/core/ViewerSession.kt 6550
 core/src/main/kotlin/app/linkpoint/core/ViewerSessionAutopilotMovementHandler.kt 2439
 core/src/main/kotlin/app/linkpoint/core/ViewerSessionBuildStudioHandler.kt 2521

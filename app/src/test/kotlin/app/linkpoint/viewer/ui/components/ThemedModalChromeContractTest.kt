@@ -561,7 +561,7 @@ class ThemedModalChromeContractTest {
         val sheetSrc = readUiSource("components/ThemedBottomSheet.kt")
         val confirmSrc = readUiSource("components/ConfirmDestructiveDialog.kt")
         val overlaySrc = readUiSource("components/AccessibleControls.kt") + readUiSource("components/AccessibleModalOverlayHost.kt")
-        val controlsSrc = readUiSource("components/ThemedControls.kt")
+        val controlsSrc = readUiSource("components/ThemedDialogsAndMenus.kt")
         val eventReminderSrc = readUiSource("EventReminderDialog.kt")
 
         fun assertAllPresent(source: String, requirements: List<Pair<String, String>>) {
@@ -786,6 +786,7 @@ class ThemedModalChromeContractTest {
         "components/ThemedBottomSheet.kt",
         "components/ThemedControls.kt",
         "components/ThemedDialog.kt",
+        "components/ThemedSurfacesAndCards.kt",
         "components/ThemedToolChrome.kt",
     )
 
