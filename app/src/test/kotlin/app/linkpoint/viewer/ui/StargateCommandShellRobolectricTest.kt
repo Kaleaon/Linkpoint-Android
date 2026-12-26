@@ -17,9 +17,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
@@ -31,6 +36,7 @@ import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -39,6 +45,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.resolveStargateChevronSegments
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -359,9 +366,9 @@ class StargateCommandShellRobolectricTest {
             mergeHeaderIntoRail = true,
             dividerThickness = 1.dp,
         )
-        assertEquals(68.dp, merged.baseHeaderHeight)
-        assertEquals(68.dp, merged.minHeaderHeight)
-        assertEquals(20.dp, merged.extraFixedHeight)
+        assertEquals(78.dp, merged.baseHeaderHeight)
+        assertEquals(78.dp, merged.minHeaderHeight)
+        assertEquals(26.dp, merged.extraFixedHeight)
 
         val unmerged = resolveStargateRailChromeBudget(
             baseGap = 6.dp,
@@ -377,8 +384,8 @@ class StargateCommandShellRobolectricTest {
             mergeHeaderIntoRail = true,
             dividerThickness = (-2).dp,
         )
-        assertEquals(68.dp, coercedMerged.baseHeaderHeight)
-        assertEquals(68.dp, coercedMerged.minHeaderHeight)
+        assertEquals(78.dp, coercedMerged.baseHeaderHeight)
+        assertEquals(78.dp, coercedMerged.minHeaderHeight)
         assertEquals(0.dp, coercedMerged.extraFixedHeight)
 
         val coercedUnmerged = resolveStargateRailChromeBudget(
@@ -390,8 +397,8 @@ class StargateCommandShellRobolectricTest {
         assertEquals(0.dp, coercedUnmerged.extraFixedHeight)
 
         // Compact-landscape height (360dp viewport with 12dp vertical padding -> 348dp available)
-        // must lock headerHeight at 68dp and never model a minimum height below the rendered 676dp
-        // (12 items * 48dp + 48dp trigger + 20dp SGC label + 2 * 1dp dividers + 15 * 2dp gaps = 676dp).
+        // must lock headerHeight at 78dp and never model a minimum height below the rendered 688dp
+        // (12 items * 48dp + 48dp trigger + 20dp SGC label + 10dp chevron strip + 2 * 1dp dividers + 16 * 2dp gaps = 688dp).
         val compactLandscapeMetrics = computeFitRailMetrics(
             availableHeight = 348.dp,
             itemCount = NavDestination.ALL_ITEMS.size,
@@ -405,11 +412,11 @@ class StargateCommandShellRobolectricTest {
             "Compact-landscape Stargate rail must require scroll",
             compactLandscapeMetrics.requiresScroll,
         )
-        assertEquals(68.dp, compactLandscapeMetrics.headerHeight)
+        assertEquals(78.dp, compactLandscapeMetrics.headerHeight)
         assertEquals(48.dp, compactLandscapeMetrics.itemHeight)
         assertTrue(
-            "Modeled merged rail totalHeight (${compactLandscapeMetrics.totalHeight}) must be >= 676.dp rendered minimum",
-            compactLandscapeMetrics.totalHeight >= 676.dp,
+            "Modeled merged rail totalHeight (${compactLandscapeMetrics.totalHeight}) must be >= 688.dp rendered minimum",
+            compactLandscapeMetrics.totalHeight >= 688.dp,
         )
     }
 
@@ -533,6 +540,13 @@ class StargateCommandShellRobolectricTest {
         val compactSafeProbeBounds = composeRule.onNodeWithTag("stargate_inset_safe_probe").getUnclippedBoundsInRoot()
 
         val _ = composeRule.onNodeWithTag("shell_compact_rail_header").assertIsDisplayed()
+        val compactStripNode = composeRule.onNodeWithTag("stargate_chevron_strip").assertIsDisplayed()
+        val compactStripBounds = compactStripNode.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Merged rail chevron strip ($compactStripBounds) must sit inside rail ($compactRailBounds)",
+            compactStripBounds.left >= compactRailBounds.left - 0.5.dp &&
+                compactStripBounds.right <= compactRailBounds.right + 0.5.dp,
+        )
         assertTrue(
             "Compact-landscape content body (${compactBodyBounds.left}) must start flush beside rail divider (${compactRailBounds.right})",
             compactBodyBounds.left.value - compactRailBounds.right.value <= 4f,
@@ -555,5 +569,162 @@ class StargateCommandShellRobolectricTest {
             compactSafeProbeBounds.bottom.value,
             1.5f,
         )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun mergedCompactLandscapeRail_rendersChevronStripWithStateDescriptionAndNoDuplicationWhenUnmerged() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var selected by mutableStateOf(NavDestination.CHAT)
+        var isCompactHeight by mutableStateOf(true)
+
+        composeRule.setContent {
+            val viewportWidth = if (isCompactHeight) 720.dp else 1024.dp
+            val viewportHeight = if (isCompactHeight) 360.dp else 768.dp
+            LinkpointTheme(
+                palette = Palettes.byKey("stargate_sg1"),
+                layout = stargatePack,
+            ) {
+                Box(Modifier.size(width = viewportWidth, height = viewportHeight)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.STARGATE_COMMAND,
+                        state = makeState(
+                            isWide = true,
+                            selected = selected,
+                            onSelect = { selected = it },
+                            isCompactHeight = isCompactHeight,
+                            viewportWidthDp = viewportWidth,
+                        ),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .testTag("stargate_merged_body"),
+                        ) {
+                            Text("Stargate compact landscape body")
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Top bar remains suppressed in merged compact-landscape mode; body starts at viewport top.
+        composeRule.onNodeWithTag("shell_stargate_header").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("shell_compact_rail_header").assertIsDisplayed()
+        val headerTriggerBounds = composeRule
+            .onNodeWithTag("shell_compact_rail_header")
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Merged rail header trigger height ${headerTriggerBounds.height} must preserve >= 48.dp touch target",
+            headerTriggerBounds.height >= 47.5.dp,
+        )
+        val bodyBounds = composeRule.onNodeWithTag("stargate_merged_body").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Main content top (${bodyBounds.top}) must stay at top of viewport when topBar is suppressed",
+            bodyBounds.top <= 1.dp,
+        )
+
+        // Exactly one chevron strip exists and renders inside the merged start rail.
+        val _ = composeRule.onAllNodesWithTag("stargate_chevron_strip").assertCountEquals(1)
+        val railBounds = composeRule.onNodeWithTag("shell_stargate_rail").getUnclippedBoundsInRoot()
+        val stripNode = composeRule.onNodeWithTag("stargate_chevron_strip").assertIsDisplayed()
+        val stripBounds = stripNode.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Rail chevron strip ($stripBounds) must fit horizontally inside rail ($railBounds)",
+            stripBounds.left >= railBounds.left - 0.5.dp && stripBounds.right <= railBounds.right + 0.5.dp,
+        )
+        assertTrue(
+            "Rail chevron strip width (${stripBounds.width}) must be positive",
+            stripBounds.width > 30.dp,
+        )
+        assertEquals(
+            "Rail chevron strip height must match STARGATE_RAIL_CHEVRON_STRIP_HEIGHT",
+            STARGATE_RAIL_CHEVRON_STRIP_HEIGHT.value,
+            stripBounds.height.value,
+            0.5f,
+        )
+
+        // TalkBack stateDescription reflects initial active sector (CHAT -> Chevron 1, COMMS).
+        val initialSector = StargateChevronSector.forDestination(NavDestination.CHAT)
+        val expectedInitialState = app.getString(
+            R.string.shell_stargate_chevron_strip_state,
+            initialSector.chevronNumber,
+            StargateChevronSector.CHEVRON_COUNT,
+            app.getString(initialSector.labelRes),
+            app.getString(NavDestination.CHAT.railLabelRes),
+        )
+        val _ = stripNode.assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, expectedInitialState),
+        )
+
+        // Selecting another destination updates the merged-rail strip TalkBack stateDescription.
+        val targetDestination = NavDestination.INVENTORY
+        val _ = composeRule
+            .onNodeWithTag("nav_tab_${targetDestination.testTagKey}")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        assertEquals(targetDestination, selected)
+
+        val updatedSector = StargateChevronSector.forDestination(targetDestination)
+        val expectedUpdatedState = app.getString(
+            R.string.shell_stargate_chevron_strip_state,
+            updatedSector.chevronNumber,
+            StargateChevronSector.CHEVRON_COUNT,
+            app.getString(updatedSector.labelRes),
+            app.getString(targetDestination.railLabelRes),
+        )
+        val _ = composeRule
+            .onNodeWithTag("stargate_chevron_strip")
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, expectedUpdatedState))
+
+        // Switching to unmerged wide mode shows exactly one chevron strip in the top bar and none in the rail.
+        composeRule.runOnUiThread {
+            isCompactHeight = false
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("shell_stargate_header").assertIsDisplayed()
+        composeRule.onNodeWithTag("shell_compact_rail_header").assertDoesNotExist()
+        val _ = composeRule.onAllNodesWithTag("stargate_chevron_strip").assertCountEquals(1)
+        val unmergedRailBounds = composeRule.onNodeWithTag("shell_stargate_rail").getUnclippedBoundsInRoot()
+        val unmergedStripBounds = composeRule.onNodeWithTag("stargate_chevron_strip").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Unmerged chevron strip ($unmergedStripBounds) must render in top bar to the right of rail ($unmergedRailBounds)",
+            unmergedStripBounds.left >= unmergedRailBounds.right - 0.5.dp,
+        )
+    }
+
+    @Test
+    fun resolveStargateChevronSegments_keepsAllSevenChevronsVisibleAcrossRailWidthRange() {
+        val railWidths = listOf(SHELL_PACK_RAIL_MIN_WIDTH, 88.dp, SHELL_ADAPTIVE_RAIL_MAX_WIDTH)
+        for (railWidth in railWidths) {
+            // Maximum horizontal contentPadding in ScrollableShellRail is 8.dp per side (16.dp total).
+            val innerWidthPx = (railWidth - 16.dp).value
+            val segments = resolveStargateChevronSegments(
+                totalWidth = innerWidthPx,
+                count = StargateChevronSector.CHEVRON_COUNT,
+                preferredGapPx = 6f,
+                isRtl = false,
+            )
+            assertEquals(
+                "Expected all 7 chevrons at railWidth=$railWidth",
+                StargateChevronSector.CHEVRON_COUNT,
+                segments.size,
+            )
+            for (index in segments.indices) {
+                val seg = segments[index]
+                assertTrue("Chevron $index at $railWidth must have positive width", seg.width > 0f)
+                assertTrue("Chevron $index at $railWidth must not clip left", seg.left >= -0.01f)
+                assertTrue("Chevron $index at $railWidth must not clip right", seg.right <= innerWidthPx + 0.01f)
+                if (index > 0) {
+                    assertTrue(
+                        "Chevron $index must not overlap previous chevron at $railWidth",
+                        seg.left >= segments[index - 1].right - 0.01f,
+                    )
+                }
+            }
+        }
     }
 }

@@ -1272,7 +1272,8 @@ class LookTokenAndControlContractTest {
         val chat = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt")
         assertTrue("ChatScreen must gate thread strips on look.chips", chat.contains("look.chips"))
 
-        val login = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt")
+        val login = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt") +
+            "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/LoginHeaderAndBanners.kt")
         assertTrue("LoginScreen must switch on look.loginHeaderStyle", login.contains("when (look.loginHeaderStyle)"))
         assertTrue("LoginScreen must expose login_header_swiss", login.contains("login_header_swiss"))
         assertTrue("LoginScreen must expose login_header_brutalist", login.contains("login_header_brutalist"))
@@ -8229,6 +8230,44 @@ class LookTokenAndControlContractTest {
 
         assertTrue(
             "LCARS wireframe elbow contrast failures:\n${failures.joinToString("\n")}",
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun lcarsWireframeElbowColorsMeetHighContrastFloorsAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            val baseScheme = buildLinkpointColorScheme(palette, LayoutPacks.DEFAULT)
+            val hcScheme = buildLinkpointColorScheme(palette, LayoutPacks.DEFAULT, highContrast = true)
+            for (selected in listOf(true, false)) {
+                assertEquals(
+                    "${palette.key} (selected=$selected) highContrast=false must match default",
+                    lcarsWireframeElbowColors(baseScheme, selected = selected, frameBg = baseScheme.scrim),
+                    lcarsWireframeElbowColors(baseScheme, selected = selected, frameBg = baseScheme.scrim, highContrast = false),
+                )
+
+                val elbowColors = lcarsWireframeElbowColors(
+                    colorScheme = hcScheme,
+                    selected = selected,
+                    frameBg = hcScheme.scrim,
+                    highContrast = true,
+                )
+                val topRatio = ColorContrast.contrastRatio(elbowColors.topElbow, hcScheme.scrim)
+                if (topRatio < ColorContrast.WCAG_HIGH_CONTRAST_CHROME) {
+                    failures += "${palette.key} (selected=$selected) hc topElbow contrast=$topRatio < ${ColorContrast.WCAG_HIGH_CONTRAST_CHROME}"
+                }
+                val lowerRatio = ColorContrast.contrastRatio(elbowColors.lowerElbow, hcScheme.scrim)
+                if (lowerRatio < ColorContrast.WCAG_HIGH_CONTRAST_CHROME) {
+                    failures += "${palette.key} (selected=$selected) hc lowerElbow contrast=$lowerRatio < ${ColorContrast.WCAG_HIGH_CONTRAST_CHROME}"
+                }
+            }
+        }
+
+        assertTrue(
+            "LCARS wireframe elbow high-contrast failures:\n${failures.joinToString("\n")}",
             failures.isEmpty(),
         )
     }
