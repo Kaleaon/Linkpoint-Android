@@ -17,6 +17,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -95,16 +96,26 @@ class AppearanceBomPreviewCoordinator(
 
     /**
      * Re-composite all baked channels affected by [wearableType] (for example, when restoring a
-     * discarded wearable edit via Undo).
+     * discarded wearable edit via Undo or adjusting a wearable tint slider).
+     *
+     * Pass a positive [debounceMs] to coalesce rapid consecutive slider drags before decoding and
+     * compositing.
      */
-    fun previewWearableChannels(wearableType: WearableType) {
+    fun previewWearableChannels(
+        wearableType: WearableType,
+        debounceMs: Long = 0L,
+    ) {
         val slots = AvatarTextureSlots.wearableSlotsFor(wearableType)
         if (slots.isEmpty()) return
         val slotsByBakedIndex = slots.groupBy { it.bakedIndex }
         for ((bakedIndex, entries) in slotsByBakedIndex) {
             val bakedLayer = BakedTextureLayer.fromBakeIndex(bakedIndex) ?: continue
             val loadingIndices = entries.mapTo(LinkedHashSet()) { it.teIndex }
-            scheduleComposite(bakedLayer = bakedLayer, loadingTeIndices = loadingIndices)
+            scheduleComposite(
+                bakedLayer = bakedLayer,
+                loadingTeIndices = loadingIndices,
+                debounceMs = debounceMs,
+            )
         }
     }
 
@@ -170,6 +181,7 @@ class AppearanceBomPreviewCoordinator(
     private fun scheduleComposite(
         bakedLayer: BakedTextureLayer,
         loadingTeIndices: Set<Int>,
+        debounceMs: Long = 0L,
     ) {
         val bakedSlot = bakedLayer.textureEntrySlot
         if (hasExternalStudioBomOverride(bakedSlot)) {
@@ -192,6 +204,10 @@ class AppearanceBomPreviewCoordinator(
 
         val job = scope.launch(computeDispatcher) {
             try {
+                if (debounceMs > 0L) {
+                    delay(debounceMs)
+                    ensureActive()
+                }
                 val wornSnapshot = wornWearablesProvider()
                 val editorSnapshot = editorStateProvider()
                 val boundedSize = previewSize.coerceIn(16, AvatarLayerCompositor.MAX_BAKE_SIZE)
@@ -465,6 +481,7 @@ class AppearanceBomPreviewCoordinator(
     }
 
     companion object {
+        const val TINT_PREVIEW_DEBOUNCE_MS = 40L
         private const val MAX_FETCHED_WEARABLE_CACHE = 32
         private val ZERO_ALPHA_MASK_IMAGE = J2kImage(
             width = 1,
