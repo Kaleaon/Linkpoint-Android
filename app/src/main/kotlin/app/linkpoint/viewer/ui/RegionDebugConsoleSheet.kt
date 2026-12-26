@@ -463,6 +463,7 @@ fun RegionDebugConsoleSheet(
                             text = cmd,
                             style = MaterialTheme.typography.labelMedium.copy(fontFamily = look.monoFontFamily),
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
