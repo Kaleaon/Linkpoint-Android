@@ -4842,7 +4842,8 @@ def format_step_summary(
         lines.append(
             f"> **Warning**: `BRANCH_UPDATE_TOKEN` is unset; automated `update-branch` refreshes "
             f"were skipped{skipped_clause} (fail-closed guardrail to prevent `GITHUB_TOKEN` from suppressing "
-            "`pull_request` workflows)."
+            "`pull_request` workflows). Configure `PR_AUDIT_APP_ID` + `PR_AUDIT_APP_PRIVATE_KEY` "
+            "(recommended), `BRANCH_UPDATE_TOKEN`, or `PR_AUTOMATION_TOKEN` (see `docs/AUTO-PUBLISH.md`)."
         )
         lines.append("")
     if error_count:

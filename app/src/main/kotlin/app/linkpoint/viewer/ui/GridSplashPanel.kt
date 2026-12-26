@@ -18,7 +18,6 @@ import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
@@ -78,9 +77,10 @@ import app.linkpoint.viewer.ui.components.LocalHingeSafeModalPaneMetrics
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -265,41 +265,31 @@ fun GridSplashPanel(
             }
         },
     ) {
-        ThemedFlowActionRow(
-            modifier = Modifier
-                .fillMaxWidth()
-                .selectableGroup(),
-            horizontalSpacing = 6.dp,
-            verticalSpacing = 6.dp,
-        ) {
-            ThemedHudChip(
-                label = stringResource(GridSplashTab.SPLASH.labelRes),
-                icon = Icons.Filled.Public,
-                active = activeTab == GridSplashTab.SPLASH,
-                selected = activeTab == GridSplashTab.SPLASH,
-                role = Role.Tab,
-                onClick = { activeTab = GridSplashTab.SPLASH },
-                modifier = Modifier.testTag("grid_splash_tab_splash"),
-            )
-            ThemedHudChip(
-                label = stringResource(GridSplashTab.DESTINATIONS.labelRes),
-                icon = LinkpointIcons.World.Compass,
-                active = activeTab == GridSplashTab.DESTINATIONS,
-                selected = activeTab == GridSplashTab.DESTINATIONS,
-                role = Role.Tab,
-                onClick = { activeTab = GridSplashTab.DESTINATIONS },
-                modifier = Modifier.testTag("grid_splash_tab_destinations"),
-            )
-            ThemedHudChip(
-                label = stringResource(GridSplashTab.INFO.labelRes),
-                icon = LinkpointIcons.Status.Info,
-                active = activeTab == GridSplashTab.INFO,
-                selected = activeTab == GridSplashTab.INFO,
-                role = Role.Tab,
-                onClick = { activeTab = GridSplashTab.INFO },
-                modifier = Modifier.testTag("grid_splash_tab_info"),
-            )
-        }
+        ThemedSegmentedSelector(
+            options = listOf(
+                ThemedSegmentedOption(
+                    value = GridSplashTab.SPLASH,
+                    label = stringResource(GridSplashTab.SPLASH.labelRes),
+                    icon = Icons.Filled.Public,
+                    testTag = "grid_splash_tab_splash",
+                ),
+                ThemedSegmentedOption(
+                    value = GridSplashTab.DESTINATIONS,
+                    label = stringResource(GridSplashTab.DESTINATIONS.labelRes),
+                    icon = LinkpointIcons.World.Compass,
+                    testTag = "grid_splash_tab_destinations",
+                ),
+                ThemedSegmentedOption(
+                    value = GridSplashTab.INFO,
+                    label = stringResource(GridSplashTab.INFO.labelRes),
+                    icon = LinkpointIcons.Status.Info,
+                    testTag = "grid_splash_tab_info",
+                ),
+            ),
+            selectedValue = activeTab,
+            onSelect = { activeTab = it },
+            compact = true,
+        )
 
         if (selectedDestination != null) {
             ThemedSurface(
