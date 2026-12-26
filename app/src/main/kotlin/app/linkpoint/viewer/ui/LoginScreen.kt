@@ -8,9 +8,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Fingerprint
-import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -2672,7 +2670,7 @@ private fun ColumnScope.LoginStartLocationSection(
                 .testTag("login_scan_qr_button"),
         ) {
             Icon(
-                imageVector = Icons.Filled.QrCodeScanner,
+                imageVector = LinkpointIcons.Action.QrScan,
                 contentDescription = null,
                 modifier = Modifier.size(18.dp),
             )
@@ -3497,7 +3495,7 @@ private fun LoginResponsiveLayout(
                             .testTag("login_send_bug_report_button"),
                         variant = ThemedButtonVariant.OUTLINED,
                     ) {
-                        Icon(Icons.Filled.BugReport, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(LinkpointIcons.System.BugReport, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                         Text(
                             text = pluralStringResource(

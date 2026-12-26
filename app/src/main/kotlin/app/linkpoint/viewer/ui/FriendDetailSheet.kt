@@ -3,9 +3,6 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AttachMoney
-import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -247,7 +244,7 @@ internal fun FriendDetailSheetContent(
                     val payLabel = stringResource(R.string.social_people_pay_linden)
                     ThemedHudChip(
                         label = payLabel,
-                        icon = Icons.Filled.AttachMoney,
+                        icon = LinkpointIcons.World.PayLinden,
                         enabled = friend.id != host.session.selfId,
                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                             payLabel,
@@ -298,7 +295,7 @@ internal fun FriendDetailSheetContent(
                     val scanPassLabel = stringResource(R.string.qr_action_scan_pass)
                     ThemedHudChip(
                         label = scanPassLabel,
-                        icon = Icons.Filled.QrCodeScanner,
+                        icon = LinkpointIcons.Action.QrScan,
                         accessibilityLabel = scanPassLabel,
                         onClick = launchFriendQrScanner,
                         modifier = Modifier.testTagForPersonId("friend_scan_pass", friend.id),

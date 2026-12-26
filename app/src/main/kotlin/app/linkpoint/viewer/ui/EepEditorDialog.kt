@@ -18,7 +18,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Water
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -836,7 +835,7 @@ private fun EepSkyTabContent(
     ) {
         ThemedHudChip(
             label = stringResource(R.string.world_eep_match_from_photo),
-            icon = Icons.Filled.PhotoLibrary,
+            icon = LinkpointIcons.Media.PhotoLibrary,
             enabled = !working && !envLockedByRlva,
             onClick = onMatchFromPhoto,
             modifier = Modifier

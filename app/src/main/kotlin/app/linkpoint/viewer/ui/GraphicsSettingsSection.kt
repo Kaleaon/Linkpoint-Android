@@ -12,9 +12,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.BookmarkAdd
-import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -491,7 +488,7 @@ internal fun GraphicsSettingsPanel(
                     .testTag("settings_graphics_reset"),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.RestartAlt,
+                    imageVector = LinkpointIcons.Action.Restart,
                     contentDescription = stringResource(
                         R.string.settings_graphics_settings_reset_graphics_to_recommended_cd,
                         stringResource(recommendedPreset.labelRes),
@@ -686,7 +683,7 @@ internal fun GraphicsSettingsPanel(
             )
             ThemedHudChip(
                 label = stringResource(R.string.settings_graphics_settings_save),
-                icon = Icons.Filled.BookmarkAdd,
+                icon = LinkpointIcons.World.BookmarkAdd,
                 accent = cs.secondary,
                 onClick = {
                     newPresetName = activeSavedPreset?.name ?: ""

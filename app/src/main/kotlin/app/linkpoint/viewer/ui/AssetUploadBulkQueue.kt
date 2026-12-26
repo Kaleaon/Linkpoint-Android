@@ -20,9 +20,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.GraphicEq
-import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -561,17 +558,16 @@ internal fun bulkUploadConcurrencyForTier(tier: DeviceTier): Int = if (tier == D
  */
 internal object BulkUploadRunner {
 
-    private fun isAuthorizedBulkRequote(approved: AssetUploadQuote, fresh: AssetUploadQuote): Boolean =
-        fresh.uploadPrice in 0..approved.uploadPrice &&
-            fresh.uploadScopeId == approved.uploadScopeId &&
-            fresh.assetType == approved.assetType &&
-            fresh.inventoryType == approved.inventoryType &&
-            fresh.assetTypeCode == approved.assetTypeCode &&
-            fresh.invTypeCode == approved.invTypeCode &&
-            fresh.folderId == approved.folderId &&
-            fresh.name == approved.name &&
-            fresh.description == approved.description &&
-            fresh.nextOwnerMask == approved.nextOwnerMask
+    private fun isAuthorizedBulkRequote(approved: AssetUploadQuote, fresh: AssetUploadQuote): Boolean = fresh.uploadPrice in 0..approved.uploadPrice &&
+        fresh.uploadScopeId == approved.uploadScopeId &&
+        fresh.assetType == approved.assetType &&
+        fresh.inventoryType == approved.inventoryType &&
+        fresh.assetTypeCode == approved.assetTypeCode &&
+        fresh.invTypeCode == approved.invTypeCode &&
+        fresh.folderId == approved.folderId &&
+        fresh.name == approved.name &&
+        fresh.description == approved.description &&
+        fresh.nextOwnerMask == approved.nextOwnerMask
 
     suspend fun runSequentialBulkUpload(
         items: List<BulkUploadItem>,
@@ -801,7 +797,7 @@ internal fun BulkUploadActionBar(
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("bulk_add_photos_btn"),
         ) {
-            Icon(Icons.Filled.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
+            Icon(LinkpointIcons.Media.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
             Text(
                 text = stringResource(R.string.upload_bulk_add_photos),
@@ -1183,7 +1179,7 @@ private fun BulkQueueItemThumbnail(
 
 private fun bulkIconForKind(kind: UploadAssetKind?): ImageVector = when (kind) {
     UploadAssetKind.IMAGE -> LinkpointIcons.Inventory.Texture
-    UploadAssetKind.SOUND -> Icons.Filled.GraphicEq
+    UploadAssetKind.SOUND -> LinkpointIcons.Media.AudioEqualizer
     UploadAssetKind.ANIMATION -> LinkpointIcons.Avatar.Walk
     UploadAssetKind.MATERIAL -> LinkpointIcons.System.EffectsSparkle
     UploadAssetKind.TEXT -> LinkpointIcons.Inventory.Notecard

@@ -28,13 +28,10 @@ import androidx.compose.material.icons.automirrored.filled.DirectionsRun
 import androidx.compose.material.icons.automirrored.filled.RotateRight
 import androidx.compose.material.icons.filled.CastConnected
 import androidx.compose.material.icons.filled.ControlCamera
-import androidx.compose.material.icons.filled.EventSeat
-import androidx.compose.material.icons.filled.Gamepad
 import androidx.compose.material.icons.filled.KeyOff
 import androidx.compose.material.icons.filled.KeyboardDoubleArrowLeft
 import androidx.compose.material.icons.filled.KeyboardDoubleArrowRight
 import androidx.compose.material.icons.filled.SwapHoriz
-import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
@@ -133,7 +130,7 @@ enum class TouchCockpitTab(
     @param:StringRes val labelRes: Int,
     val icon: ImageVector,
 ) {
-    TRACKPAD(R.string.world_touch_cockpit_tab_trackpad, Icons.Filled.TouchApp),
+    TRACKPAD(R.string.world_touch_cockpit_tab_trackpad, LinkpointIcons.Action.TouchInteract),
     CHAT(R.string.world_touch_cockpit_tab_chat, LinkpointIcons.Comms.ChatThread),
     RADAR(R.string.world_touch_cockpit_tab_radar, LinkpointIcons.Nav.Radar),
     INVENTORY(R.string.world_touch_cockpit_tab_inventory, LinkpointIcons.Inventory.Object),
@@ -495,7 +492,7 @@ private fun TouchCockpitSeatedStandBanner(
                     .testTag("world_touch_cockpit_stand_button"),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.EventSeat,
+                    imageVector = LinkpointIcons.Avatar.SitTarget,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )
@@ -1208,7 +1205,7 @@ private fun CameraTrackpadPane(
                         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.TouchApp,
+                            imageVector = LinkpointIcons.Action.TouchInteract,
                             contentDescription = null,
                             tint = cs.primary,
                             modifier = Modifier.size(28.dp),
@@ -1481,7 +1478,7 @@ private fun TouchCockpitDrivePadColumn(
                     imageVector = if (driveState.movementControlStyle == MovementControlStyle.JOYSTICK) {
                         Icons.Filled.ControlCamera
                     } else {
-                        Icons.Filled.Gamepad
+                        LinkpointIcons.System.Gamepad
                     },
                     contentDescription = if (driveState.movementControlStyle == MovementControlStyle.JOYSTICK) {
                         stringResource(R.string.world_touch_joystick_action_switch_dpad)

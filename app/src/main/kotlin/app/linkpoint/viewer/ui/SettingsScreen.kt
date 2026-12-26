@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Gamepad
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -1285,7 +1284,7 @@ internal fun SettingsScreen(
                                             .testTag("settings_open_controls"),
                                         variant = ThemedButtonVariant.TONAL,
                                     ) {
-                                        Icon(Icons.Filled.Gamepad, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Icon(LinkpointIcons.System.Gamepad, contentDescription = null, modifier = Modifier.size(18.dp))
                                         Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                                         Text(stringResource(R.string.shell_more_visual_game_controller_key_mapping))
                                     }

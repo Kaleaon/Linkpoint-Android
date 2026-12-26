@@ -38,9 +38,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.Redo
-import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.FindReplace
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
@@ -2658,7 +2656,7 @@ private fun LslScriptEditorDialogContent(
                                         modifier = Modifier.weight(1f),
                                     )
                                     Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                        imageVector = LinkpointIcons.Nav.Forward,
                                         contentDescription = null,
                                         tint = cs.error,
                                         modifier = Modifier.size(16.dp),
@@ -2816,7 +2814,7 @@ private fun ScriptTargetSelectorChip(
                 ) {
                     Text(vmLabel)
                     Icon(
-                        imageVector = Icons.Filled.ArrowDropDown,
+                        imageVector = LinkpointIcons.Nav.ArrowDropDown,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                     )

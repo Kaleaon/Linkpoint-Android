@@ -4,7 +4,6 @@ import androidx.annotation.StringRes
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Landscape
 import androidx.compose.material.icons.filled.People
-import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.vector.ImageVector
 import app.linkpoint.viewer.R
@@ -89,7 +88,7 @@ enum class NavDestination(
         label = "Objects",
         labelRes = R.string.tab_objects,
         railLabelRes = R.string.tab_objects,
-        icon = Icons.Filled.ViewInAr,
+        icon = LinkpointIcons.World.Object3d,
         isCompactPrimary = false,
         testTagKey = "objects",
     ),

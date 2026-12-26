@@ -28,7 +28,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -2574,7 +2573,7 @@ fun GridConsoleScreen(
                             variant = if (isPaused) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.OUTLINED,
                         ) {
                             Icon(
-                                imageVector = if (isPaused) LinkpointIcons.Media.Play else Icons.Filled.Pause,
+                                imageVector = if (isPaused) LinkpointIcons.Media.Play else LinkpointIcons.Media.Pause,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
                             )

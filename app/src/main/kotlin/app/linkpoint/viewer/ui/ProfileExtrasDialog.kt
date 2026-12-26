@@ -8,11 +8,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddLocationAlt
-import androidx.compose.material.icons.filled.AttachMoney
 import androidx.compose.material.icons.filled.FlightTakeoff
 import androidx.compose.material.icons.filled.GroupAdd
 import androidx.compose.material.icons.filled.ManageAccounts
-import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.TravelExplore
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -982,7 +980,7 @@ private fun ProfileExtrasDialogState.AboutTabContent(
                                         .defaultMinSize(minHeight = 48.dp)
                                         .testTag("profile_portraits_quick_pick_btn"),
                                 ) {
-                                    Icon(Icons.Filled.PhotoLibrary, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Icon(LinkpointIcons.Media.PhotoLibrary, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                                     Text(stringResource(R.string.social_profile_portrait_pick_from_inventory))
                                 }
@@ -2215,7 +2213,7 @@ private fun ProfileExtrasDialogState.QuickActionsBar(
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_pay_btn"),
                     variant = ThemedButtonVariant.OUTLINED,
                 ) {
-                    Icon(Icons.Filled.AttachMoney, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(LinkpointIcons.World.PayLinden, contentDescription = null, modifier = Modifier.size(16.dp))
                     Text(stringResource(R.string.social_people_pay_l))
                 }
             }

@@ -23,14 +23,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BluetoothAudio
-import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CallEnd
-import androidx.compose.material.icons.filled.Gavel
-import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Headset
 import androidx.compose.material.icons.filled.Hearing
-import androidx.compose.material.icons.filled.MicOff
-import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -258,14 +253,14 @@ fun VoiceCockpitPill(
     val icon = when (voiceState) {
         VoiceSessionState.CONNECTED -> when {
             audioFocusSuspended -> LinkpointIcons.Media.VolumeMuted
-            !activeCallLabel.isNullOrBlank() -> Icons.Filled.Call
-            micMuted || listenOnly || moderatorMuted -> Icons.Filled.MicOff
+            !activeCallLabel.isNullOrBlank() -> LinkpointIcons.Comms.VoiceCall
+            micMuted || listenOnly || moderatorMuted -> LinkpointIcons.Media.VoiceMicOff
             else -> LinkpointIcons.Media.VoiceMic
         }
 
-        VoiceSessionState.CONNECTING -> Icons.Filled.GraphicEq
+        VoiceSessionState.CONNECTING -> LinkpointIcons.Media.AudioEqualizer
 
-        else -> Icons.Filled.RecordVoiceOver
+        else -> LinkpointIcons.Comms.VoiceSpeaking
     }
 
     val directHoldToTalk = shouldUseDirectHoldToTalkPill(
@@ -338,7 +333,7 @@ fun VoiceCockpitPill(
                 )
             }
             val displayLabel = if (pack.uppercaseHeaders) holdLabel.uppercase() else holdLabel
-            val holdIcon = if (pttActive) LinkpointIcons.Media.VoiceMic else Icons.Filled.MicOff
+            val holdIcon = if (pttActive) LinkpointIcons.Media.VoiceMic else LinkpointIcons.Media.VoiceMicOff
             ThemedHoldActionButton(
                 active = pttActive,
                 onHoldStart = { voice.setUserPttState(true) },
@@ -587,7 +582,7 @@ fun IncomingVoiceCallBanner(
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Call,
+                        imageVector = LinkpointIcons.Comms.VoiceCall,
                         contentDescription = null,
                         tint = cs.primary,
                         modifier = Modifier.size(18.dp),
@@ -650,7 +645,7 @@ fun IncomingVoiceCallBanner(
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("voice_incoming_accept_button"),
                 ) {
-                    Icon(Icons.Filled.Call, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(LinkpointIcons.Comms.VoiceCall, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.social_voice_call_accept), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
@@ -933,7 +928,7 @@ private fun VoiceChannelSwitcherSection(
         ) {
             ThemedHudChip(
                 label = stringResource(R.string.social_voice_channel_nearby_spatial),
-                icon = Icons.Filled.RecordVoiceOver,
+                icon = LinkpointIcons.Comms.VoiceSpeaking,
                 selected = state == VoiceSessionState.CONNECTED && isSpatialChannel,
                 enabled = isConnected && !busy,
                 role = Role.Tab,
@@ -943,7 +938,7 @@ private fun VoiceChannelSwitcherSection(
             if (activeMultiagentCall != null) {
                 ThemedHudChip(
                     label = activeCallLabel?.takeIf { !isSpatialChannel } ?: activeMultiagentCall.label,
-                    icon = Icons.Filled.Call,
+                    icon = LinkpointIcons.Comms.VoiceCall,
                     selected = state == VoiceSessionState.CONNECTED && !isSpatialChannel,
                     enabled = isConnected && !busy,
                     role = Role.Tab,
@@ -965,7 +960,7 @@ private fun VoiceChannelSwitcherSection(
     } else {
         ThemedHudChip(
             label = stringResource(R.string.social_voice_action_join_spatial),
-            icon = Icons.Filled.RecordVoiceOver,
+            icon = LinkpointIcons.Comms.VoiceSpeaking,
             active = true,
             enabled = isConnected && !busy,
             onClick = onSwitchToSpatial,
@@ -995,7 +990,7 @@ internal fun VoiceSpatialModerationSection(
     ) {
         ThemedHudChip(
             label = stringResource(R.string.social_voice_moderation_mute_all),
-            icon = Icons.Filled.MicOff,
+            icon = LinkpointIcons.Media.VoiceMicOff,
             accent = cs.error,
             enabled = !busy,
             onClick = onMuteAll,
@@ -1358,7 +1353,7 @@ fun VoiceControlsSheet(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
-                            imageVector = if (pttActive) LinkpointIcons.Media.VoiceMic else Icons.Filled.MicOff,
+                            imageVector = if (pttActive) LinkpointIcons.Media.VoiceMic else LinkpointIcons.Media.VoiceMicOff,
                             contentDescription = null,
                             modifier = Modifier.size(20.dp),
                         )
@@ -1389,7 +1384,7 @@ fun VoiceControlsSheet(
                         .testTag("voice_ptt_toggle_button"),
                 ) {
                     Icon(
-                        imageVector = if (pttActive) LinkpointIcons.Media.VoiceMic else Icons.Filled.MicOff,
+                        imageVector = if (pttActive) LinkpointIcons.Media.VoiceMic else LinkpointIcons.Media.VoiceMicOff,
                         contentDescription = null,
                         modifier = Modifier.size(20.dp),
                     )
@@ -1435,7 +1430,7 @@ fun VoiceControlsSheet(
                         .testTag("voice_toggle_mic_button"),
                 ) {
                     Icon(
-                        imageVector = if (micMuted || listenOnly || moderatorMuted) Icons.Filled.MicOff else LinkpointIcons.Media.VoiceMic,
+                        imageVector = if (micMuted || listenOnly || moderatorMuted) LinkpointIcons.Media.VoiceMicOff else LinkpointIcons.Media.VoiceMic,
                         contentDescription = null,
                         modifier = Modifier.size(20.dp),
                     )
@@ -1815,7 +1810,7 @@ private fun ParticipantMixerRow(
                             val speakingLabel = stringResource(R.string.social_voice_badge_speaking)
                             ThemedStatusBadge(
                                 label = speakingLabel,
-                                icon = Icons.Filled.GraphicEq,
+                                icon = LinkpointIcons.Media.AudioEqualizer,
                                 tone = StatusBadgeTone.PRIMARY,
                                 stateDescriptionText = speakingLabel,
                             )
@@ -1854,7 +1849,7 @@ private fun ParticipantMixerRow(
                         stringResource(R.string.social_voice_moderation_mute_speaker_cd, displayName)
                     }
                     ThemedEntityIconButton(
-                        icon = Icons.Filled.Gavel,
+                        icon = LinkpointIcons.System.Moderation,
                         actionLabel = modCd,
                         entityName = displayName,
                         onClick = { onModeratorToggleMute(!participant.muted) },
@@ -2229,7 +2224,7 @@ fun ChatVoiceBar(
         else -> cs.outlineVariant
     }
     val modeIcon = when {
-        moderatorMuted || listenOnly || mode == ChatVoiceMode.MUTED -> Icons.Filled.MicOff
+        moderatorMuted || listenOnly || mode == ChatVoiceMode.MUTED -> LinkpointIcons.Media.VoiceMicOff
         else -> LinkpointIcons.Media.VoiceMic
     }
     val modeCd = stringResource(R.string.social_voice_chat_bar_mode_cd, rawModeLabel)
@@ -2605,7 +2600,7 @@ internal fun VoiceAudioOutputAndHeadTrackingSection(
                 val icon = when (route.kind) {
                     VoiceAudioRouteKind.SPEAKER -> LinkpointIcons.Media.VolumeOn
 
-                    VoiceAudioRouteKind.EARPIECE -> Icons.Filled.Call
+                    VoiceAudioRouteKind.EARPIECE -> LinkpointIcons.Comms.VoiceCall
 
                     VoiceAudioRouteKind.BLUETOOTH -> Icons.Filled.BluetoothAudio
 

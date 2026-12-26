@@ -11,7 +11,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.VideocamOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -32,6 +31,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -84,7 +84,7 @@ internal data class RuntimePermissionRecoveryConfig(
 internal fun microphoneRecoveryConfig(
     reason: MicrophonePermissionReason,
 ): RuntimePermissionRecoveryConfig = RuntimePermissionRecoveryConfig(
-    icon = Icons.Filled.MicOff,
+    icon = LinkpointIcons.Media.VoiceMicOff,
     titleRes = when (reason) {
         MicrophonePermissionReason.VOICE -> R.string.mic_permission_recovery_voice_title
         MicrophonePermissionReason.DICTATION -> R.string.mic_permission_recovery_dictation_title

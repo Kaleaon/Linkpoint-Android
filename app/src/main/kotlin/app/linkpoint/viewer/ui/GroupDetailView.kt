@@ -6,7 +6,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.LabelOff
 import androidx.compose.material.icons.filled.Badge
-import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -478,7 +477,7 @@ internal fun GroupDetailView(
                             .testTag("group_scan_pass_btn"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.QrCodeScanner,
+                            imageVector = LinkpointIcons.Action.QrScan,
                             contentDescription = stringResource(R.string.qr_action_scan_pass),
                         )
                     }

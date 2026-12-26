@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -435,8 +434,10 @@ internal fun BuildStudioTextureTab(
             onPickFace = { onStartFaceDropper?.invoke() },
             onSaveCurrentFace = {
                 if (backend.isLiveSession &&
-                    (host?.liveBuildStudioSwatches() !== swatchSession ||
-                        BuildStudioMaterialSwatchLogic.resolveCurrentSwatchPick(backend.scene, liveObject) == null)
+                    (
+                        host?.liveBuildStudioSwatches() !== swatchSession ||
+                            BuildStudioMaterialSwatchLogic.resolveCurrentSwatchPick(backend.scene, liveObject) == null
+                        )
                 ) {
                     onStatus(resources.getString(R.string.world_build_studio_status_object_uuid_unavailable), true)
                     return@BuildStudioMaterialSwatchTray
@@ -479,8 +480,10 @@ internal fun BuildStudioTextureTab(
             },
             onApplySwatch = { swatch ->
                 if (backend.isLiveSession &&
-                    (host?.liveBuildStudioSwatches() !== swatchSession ||
-                        BuildStudioMaterialSwatchLogic.resolveCurrentSwatchPick(backend.scene, liveObject) == null)
+                    (
+                        host?.liveBuildStudioSwatches() !== swatchSession ||
+                            BuildStudioMaterialSwatchLogic.resolveCurrentSwatchPick(backend.scene, liveObject) == null
+                        )
                 ) {
                     onStatus(resources.getString(R.string.world_build_studio_status_object_uuid_unavailable), true)
                     return@BuildStudioMaterialSwatchTray
@@ -1507,7 +1510,7 @@ private fun BuildStudioLegacyBumpinessDropdown(
             ) {
                 Text(text = bumpLabel)
                 Icon(
-                    imageVector = Icons.Filled.ArrowDropDown,
+                    imageVector = LinkpointIcons.Nav.ArrowDropDown,
                     contentDescription = null,
                 )
             }

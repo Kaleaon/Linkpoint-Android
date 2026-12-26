@@ -19,8 +19,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Gamepad
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
@@ -308,7 +306,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                         checked = config.gamepadEnabled,
                         onCheckedChange = { host.updateInputConfig(config.copy(gamepadEnabled = it)) },
                         leadingContent = {
-                            Icon(Icons.Filled.Gamepad, contentDescription = null, tint = cs.secondary)
+                            Icon(LinkpointIcons.System.Gamepad, contentDescription = null, tint = cs.secondary)
                         },
                         modifier = Modifier
                             .semantics(mergeDescendants = true) { stateDescription = if (config.gamepadEnabled) onOffState.first else onOffState.second }
@@ -889,7 +887,7 @@ private fun BindingRow(
                 ThemedHudChip(
                     label = gamepadVisibleLabel,
                     onClick = onEditGamepad,
-                    icon = Icons.Filled.Gamepad,
+                    icon = LinkpointIcons.System.Gamepad,
                     active = gamepadCode != 0,
                     stateDescription = gamepadState,
                     accent = cs.secondary,

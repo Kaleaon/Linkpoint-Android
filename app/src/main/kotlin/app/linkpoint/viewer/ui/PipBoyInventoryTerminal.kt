@@ -23,9 +23,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.NoteAdd
 import androidx.compose.material.icons.automirrored.filled.ViewList
-import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.Checklist
-import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.SortByAlpha
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -620,7 +618,7 @@ internal fun PipBoyInventoryCommandBar(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             },
-                            leadingIcon = { Icon(Icons.Filled.DeleteOutline, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                            leadingIcon = { Icon(LinkpointIcons.Action.DeleteOutline, contentDescription = null, modifier = Modifier.size(16.dp)) },
                             shape = look.badgeShape,
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
@@ -2853,7 +2851,7 @@ internal fun InventoryUtilityChipRow(
                 leadingIcon = {
                     Icon(
                         imageVector = if (sortOrder == InventorySortOrder.NEWEST_FIRST) {
-                            Icons.Filled.ArrowDownward
+                            LinkpointIcons.Nav.ArrowDownward
                         } else {
                             Icons.Filled.SortByAlpha
                         },
@@ -2924,7 +2922,7 @@ internal fun InventoryUtilityChipRow(
                         },
                         leadingIcon = {
                             Icon(
-                                imageVector = Icons.Filled.DeleteOutline,
+                                imageVector = LinkpointIcons.Action.DeleteOutline,
                                 contentDescription = null,
                                 modifier = Modifier.size(16.dp),
                             )

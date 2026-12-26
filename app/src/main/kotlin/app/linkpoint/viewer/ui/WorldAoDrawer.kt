@@ -11,8 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
@@ -421,7 +419,7 @@ fun WorldAoDrawer(
                                     .testTag("ao_delete_set_button"),
                             ) {
                                 Icon(
-                                    Icons.Filled.DeleteOutline,
+                                    LinkpointIcons.Action.DeleteOutline,
                                     contentDescription = stringResource(R.string.world_ao_delete_active_set_cd),
                                     tint = cs.error,
                                 )
@@ -1193,7 +1191,7 @@ private fun AoTransportBar(
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
             Icon(
-                imageVector = Icons.Filled.GraphicEq,
+                imageVector = LinkpointIcons.Media.AudioEqualizer,
                 contentDescription = null,
                 tint = if (enabled && runtime.playingAssetId != null) cs.primary else cs.onSurfaceVariant,
             )

@@ -47,8 +47,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Redo
-import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -2900,7 +2898,7 @@ fun ThemedDropdownSelector(
                     )
                 }
                 Icon(
-                    imageVector = Icons.Filled.ArrowDropDown,
+                    imageVector = LinkpointIcons.Nav.ArrowDropDown,
                     contentDescription = null,
                     tint = cs.onSurfaceVariant,
                 )
@@ -3435,7 +3433,7 @@ fun ThemedLabeledSlider(
             )
             val stateTokens = rememberThemedControlStateTokens()
             ThemedEntityIconButton(
-                icon = Icons.Filled.RestartAlt,
+                icon = LinkpointIcons.Action.Restart,
                 actionLabel = stringResource(R.string.settings_outfits_appearance_reset_slider_action),
                 entityName = label,
                 onClick = {

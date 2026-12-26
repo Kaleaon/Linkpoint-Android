@@ -17,8 +17,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDownward
-import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Nfc
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -1115,7 +1113,7 @@ private fun RoutineManageCard(
                             .testTag("automation_routine_up_${routine.id}"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.ArrowUpward,
+                            imageVector = LinkpointIcons.Nav.ArrowUpward,
                             contentDescription = stringResource(R.string.automation_move_up_cd),
                         )
                     }
@@ -1127,7 +1125,7 @@ private fun RoutineManageCard(
                             .testTag("automation_routine_down_${routine.id}"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.ArrowDownward,
+                            imageVector = LinkpointIcons.Nav.ArrowDownward,
                             contentDescription = stringResource(R.string.automation_move_down_cd),
                         )
                     }
@@ -1877,7 +1875,7 @@ private fun RoutineBuilderSheet(
                                     modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                                 ) {
                                     Icon(
-                                        Icons.Filled.ArrowUpward,
+                                        LinkpointIcons.Nav.ArrowUpward,
                                         contentDescription = stringResource(R.string.automation_move_up_cd),
                                     )
                                 }
@@ -1899,7 +1897,7 @@ private fun RoutineBuilderSheet(
                                     modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                                 ) {
                                     Icon(
-                                        Icons.Filled.ArrowDownward,
+                                        LinkpointIcons.Nav.ArrowDownward,
                                         contentDescription = stringResource(R.string.automation_move_down_cd),
                                     )
                                 }

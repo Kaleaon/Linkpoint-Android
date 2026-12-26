@@ -16,8 +16,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
@@ -895,7 +893,7 @@ internal fun AppearanceEditorTab(
                         if (selectedSlot == WearableType.SHAPE || selectedSlot == WearableType.PHYSICS) {
                             ThemedHudChip(
                                 label = stringResource(R.string.settings_outfits_appearance_live_3d_preview),
-                                icon = Icons.Filled.ViewInAr,
+                                icon = LinkpointIcons.World.Object3d,
                                 active = true,
                                 onClick = {
                                     host.requestAppNavigation(
