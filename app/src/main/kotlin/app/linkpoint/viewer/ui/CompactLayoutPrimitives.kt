@@ -217,6 +217,23 @@ internal fun Modifier.adaptiveSheetListHeight(
 }
 
 /**
+ * Presentation-aware `fillMaxHeight` helper for full-height sheet shells (such as
+ * `AppearanceBottomSheet`). Uses full height (`1f`) on [AdaptiveSheetPresentation.TRAILING_SIDE_SHEET]
+ * and [AdaptiveSheetPresentation.CENTERED_MODAL], while preserving [bottomSheetFraction] on
+ * [AdaptiveSheetPresentation.BOTTOM_SHEET].
+ */
+@Composable
+internal fun Modifier.adaptiveSheetFillHeight(
+    bottomSheetFraction: Float = 0.88f,
+): Modifier = when (LocalAdaptiveSheetSpec.current.presentation) {
+    AdaptiveSheetPresentation.TRAILING_SIDE_SHEET,
+    AdaptiveSheetPresentation.CENTERED_MODAL,
+    -> this.fillMaxHeight()
+
+    AdaptiveSheetPresentation.BOTTOM_SHEET -> this.fillMaxHeight(bottomSheetFraction)
+}
+
+/**
  * Shared presentation-aware sheet body primitive.
  *
  * - In [AdaptiveSheetPresentation.TRAILING_SIDE_SHEET] (with unified scroll inactive), fills the

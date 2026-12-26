@@ -69,7 +69,6 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
-import app.linkpoint.viewer.ui.components.AdaptiveSheetPresentation
 import app.linkpoint.viewer.ui.components.AdaptiveTwoColumnGrid
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.HapticEffect
@@ -456,23 +455,12 @@ fun AppearanceBottomSheet(
     ) {
         val emitModalCloseAudio = LocalModalTransitionCloseAudio.current
         val adaptiveSpec = LocalAdaptiveSheetSpec.current
-        val sheetMaxWidth = if (adaptiveSpec.maxWidth != androidx.compose.ui.unit.Dp.Unspecified) {
-            adaptiveSpec.maxWidth
-        } else {
-            640.dp
-        }
-        val bodyHeightModifier = when (adaptiveSpec.presentation) {
-            AdaptiveSheetPresentation.TRAILING_SIDE_SHEET,
-            AdaptiveSheetPresentation.CENTERED_MODAL,
-            -> Modifier.fillMaxHeight()
-
-            AdaptiveSheetPresentation.BOTTOM_SHEET -> Modifier.fillMaxHeight(0.88f)
-        }
+        val sheetMaxWidth = adaptiveSpec.maxWidth.takeIf { it != androidx.compose.ui.unit.Dp.Unspecified } ?: 640.dp
         Box(
             modifier = Modifier
                 .widthIn(max = sheetMaxWidth)
                 .fillMaxWidth()
-                .then(bodyHeightModifier)
+                .adaptiveSheetFillHeight(0.88f)
                 .testTag("appearance_sheet_body"),
         ) {
             Column(modifier = Modifier.fillMaxSize()) {

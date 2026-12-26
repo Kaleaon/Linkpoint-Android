@@ -1893,10 +1893,7 @@ internal fun ImComposeResidentSheet(
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .adaptiveSheetListHeight(
-                            columnScope = this,
-                            phoneMaxHeight = 360.dp,
-                        )
+                        .adaptiveSheetListHeight(columnScope = this, phoneMaxHeight = 360.dp)
                         .testTag("im_compose_resident_list"),
                     verticalArrangement = Arrangement.spacedBy(listSpacing),
                 ) {
@@ -2479,11 +2476,7 @@ internal fun ConferenceParticipantPickerSheet(
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .adaptiveSheetListHeight(
-                            columnScope = this,
-                            phoneMaxHeight = 320.dp,
-                            useWeightOnBottomSheet = true,
-                        )
+                        .adaptiveSheetListHeight(this, phoneMaxHeight = 320.dp, useWeightOnBottomSheet = true)
                         .testTag("conference_picker_list"),
                 ) {
                     items(suggestions, key = { it.agentId }) { suggestion ->
