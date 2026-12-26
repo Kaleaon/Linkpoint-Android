@@ -230,7 +230,6 @@ class LocalUiSounds constructor(
         val sampleId: Int,
         val volume: Float,
         val userInitiated: Boolean,
-        val checkPolicyBeforePlay: Boolean,
         val nowMs: Long,
         val backgroundGeneration: Long,
         val nonBypassGeneration: Long,
@@ -820,7 +819,6 @@ class LocalUiSounds constructor(
                         sampleId = existingSample,
                         volume = vol,
                         userInitiated = userInitiated,
-                        checkPolicyBeforePlay = false,
                         nowMs = nowMs,
                         backgroundGeneration = backgroundGeneration,
                         nonBypassGeneration = nonBypassGeneration,
@@ -1707,7 +1705,6 @@ class LocalUiSounds constructor(
             sampleId = sampleId,
             volume = vol,
             userInitiated = userInitiated,
-            checkPolicyBeforePlay = true,
             nowMs = nowMs,
             backgroundGeneration = backgroundGeneration,
             nonBypassGeneration = nonBypassGeneration,
@@ -1871,7 +1868,7 @@ class LocalUiSounds constructor(
         }
         if (staleBeforePlay) return
 
-        if (dispatch.checkPolicyBeforePlay && !isInteractionAllowedByPolicy(dispatch.volume, dispatch.userInitiated)) {
+        if (!isInteractionAllowedByPolicy(dispatch.volume, dispatch.userInitiated)) {
             synchronized(lock) {
                 releaseInFlightTokenLocked(dispatch.inFlightToken)
             }

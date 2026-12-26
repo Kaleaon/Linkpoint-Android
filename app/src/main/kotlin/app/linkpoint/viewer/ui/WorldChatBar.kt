@@ -1754,6 +1754,8 @@ fun WorldChatBar(
         isLocalChat = true,
     )
     val composerAssist = rememberChatComposerAssistController(host, ChatDraftKey.Local, autoReplace)
+    val recentEmojiShortcodes by host.recentEmojiShortcodes.collectAsStateWithLifecycle()
+    var emojiPickerOpen by rememberSaveable { mutableStateOf(false) }
 
     fun sendCurrentMessage(overrideText: String = text) {
         if (dictationState is DictationState.Listening) {
@@ -2160,6 +2162,7 @@ fun WorldChatBar(
                                 colorScheme = cs,
                                 surfaceBackground = chatBarSurfaceConfig.containerColor,
                                 inputFocused = inputFocused,
+                                highContrast = look.highContrast,
                             ),
                             cutSize = pack.cornerSmall.coerceAtLeast(4.dp),
                         )
@@ -2259,6 +2262,11 @@ fun WorldChatBar(
                     stringResource(R.string.world_world_chat_bar_dictate_start)
                 }
                 val translateActionLabel = stringResource(R.string.social_chat_reply_translate_toggle_cd)
+                val emojiActionLabel = stringResource(R.string.social_chat_emoji_picker_cd)
+                val onEmojiToggleClick: () -> Unit = {
+                    performHaptic(HapticEffect.CHIP_TAP)
+                    emojiPickerOpen = !emojiPickerOpen
+                }
                 val onDictateClick: () -> Unit = {
                     if (isListening) {
                         performHaptic(HapticEffect.TOGGLE_OFF)
@@ -2675,15 +2683,18 @@ fun WorldChatBar(
                                         targetSize = resolvedTargetSize,
                                         isListening = isListening,
                                         speechRecognitionAvailable = speechRecognitionAvailable,
+                                        emojiPickerOpen = emojiPickerOpen,
                                         replyTranslateEnabled = replyTranslateEnabled,
                                         roleplayStripExpanded = roleplayStripExpanded,
                                         roleplayOocActive = oocMode,
                                         dictateStateLabel = dictateStateLabel,
                                         dictateActionLabel = dictateActionLabel,
+                                        emojiActionLabel = emojiActionLabel,
                                         translateActionLabel = translateActionLabel,
                                         showHistoryRecallTrigger = showHistoryRecallTrigger,
                                         contentColors = chatBarContentColors,
                                         onRecallPrevious = composerAssist.onRecallPrevious,
+                                        onEmojiToggleClick = onEmojiToggleClick,
                                         onDictateClick = onDictateClick,
                                         onTranslateToggleClick = onTranslateToggleClick,
                                         onRoleplayToggleClick = onRoleplayToggleClick,
@@ -2764,15 +2775,18 @@ fun WorldChatBar(
                                     canSend = canSend,
                                     isListening = isListening,
                                     speechRecognitionAvailable = speechRecognitionAvailable,
+                                    emojiPickerOpen = emojiPickerOpen,
                                     replyTranslateEnabled = replyTranslateEnabled,
                                     roleplayStripExpanded = roleplayStripExpanded,
                                     roleplayOocActive = oocMode,
                                     dictateStateLabel = dictateStateLabel,
                                     dictateActionLabel = dictateActionLabel,
+                                    emojiActionLabel = emojiActionLabel,
                                     translateActionLabel = translateActionLabel,
                                     showHistoryRecallTrigger = showHistoryRecallTrigger,
                                     contentColors = chatBarContentColors,
                                     onRecallPrevious = composerAssist.onRecallPrevious,
+                                    onEmojiToggleClick = onEmojiToggleClick,
                                     onDictateClick = onDictateClick,
                                     onDictateLongClick = onOpenCommandPaletteVoice,
                                     onTranslateToggleClick = onTranslateToggleClick,
@@ -2849,15 +2863,18 @@ fun WorldChatBar(
                                 canSend = canSend,
                                 isListening = isListening,
                                 speechRecognitionAvailable = speechRecognitionAvailable,
+                                emojiPickerOpen = emojiPickerOpen,
                                 replyTranslateEnabled = replyTranslateEnabled,
                                 roleplayStripExpanded = roleplayStripExpanded,
                                 roleplayOocActive = oocMode,
                                 dictateStateLabel = dictateStateLabel,
                                 dictateActionLabel = dictateActionLabel,
+                                emojiActionLabel = emojiActionLabel,
                                 translateActionLabel = translateActionLabel,
                                 showHistoryRecallTrigger = showHistoryRecallTrigger,
                                 contentColors = chatBarContentColors,
                                 onRecallPrevious = composerAssist.onRecallPrevious,
+                                onEmojiToggleClick = onEmojiToggleClick,
                                 onDictateClick = onDictateClick,
                                 onDictateLongClick = onOpenCommandPaletteVoice,
                                 onTranslateToggleClick = onTranslateToggleClick,
@@ -2869,6 +2886,13 @@ fun WorldChatBar(
                     }
                 }
             }
+        }
+        if (emojiPickerOpen) {
+            ChatEmojiPickerSheet(
+                recentShortcodes = recentEmojiShortcodes,
+                onSelectEmoji = composerAssist.onInsertEmoji,
+                onDismiss = { emojiPickerOpen = false },
+            )
         }
     }
 }
@@ -2932,15 +2956,18 @@ private fun WorldChatCompactOverflowAction(
     targetSize: Dp,
     isListening: Boolean,
     speechRecognitionAvailable: Boolean,
+    emojiPickerOpen: Boolean,
     replyTranslateEnabled: Boolean,
     roleplayStripExpanded: Boolean,
     roleplayOocActive: Boolean,
     dictateStateLabel: String,
     dictateActionLabel: String,
+    emojiActionLabel: String,
     translateActionLabel: String,
     showHistoryRecallTrigger: Boolean,
     contentColors: WorldChatBarContentColors,
     onRecallPrevious: () -> Unit,
+    onEmojiToggleClick: () -> Unit,
     onDictateClick: () -> Unit,
     onTranslateToggleClick: () -> Unit,
     onRoleplayToggleClick: () -> Unit,
@@ -2999,6 +3026,25 @@ private fun WorldChatCompactOverflowAction(
                         .testTag("world_chat_history_recall"),
                 )
             }
+            ThemedDropdownMenuItem(
+                text = { Text(emojiActionLabel) },
+                leadingIcon = {
+                    Icon(
+                        imageVector = LinkpointIcons.Comms.EmojiGesture,
+                        contentDescription = null,
+                        tint = if (emojiPickerOpen) cs.primary else cs.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp),
+                    )
+                },
+                selected = emojiPickerOpen,
+                onClick = {
+                    compactOverflowExpanded = false
+                    onEmojiToggleClick()
+                },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = resolvedTargetSize)
+                    .testTag("world_chat_emoji_toggle"),
+            )
             if (speechRecognitionAvailable) {
                 ThemedDropdownMenuItem(
                     text = { Text(dictateActionLabel) },
@@ -3071,15 +3117,18 @@ private fun WorldChatTrailingActions(
     canSend: Boolean,
     isListening: Boolean,
     speechRecognitionAvailable: Boolean,
+    emojiPickerOpen: Boolean,
     replyTranslateEnabled: Boolean,
     roleplayStripExpanded: Boolean,
     roleplayOocActive: Boolean,
     dictateStateLabel: String,
     dictateActionLabel: String,
+    emojiActionLabel: String,
     translateActionLabel: String,
     showHistoryRecallTrigger: Boolean,
     contentColors: WorldChatBarContentColors,
     onRecallPrevious: () -> Unit,
+    onEmojiToggleClick: () -> Unit,
     onDictateClick: () -> Unit,
     onDictateLongClick: (() -> Unit)? = null,
     onTranslateToggleClick: () -> Unit,
@@ -3108,15 +3157,18 @@ private fun WorldChatTrailingActions(
                 targetSize = resolvedTargetSize,
                 isListening = isListening,
                 speechRecognitionAvailable = speechRecognitionAvailable,
+                emojiPickerOpen = emojiPickerOpen,
                 replyTranslateEnabled = replyTranslateEnabled,
                 roleplayStripExpanded = roleplayStripExpanded,
                 roleplayOocActive = roleplayOocActive,
                 dictateStateLabel = dictateStateLabel,
                 dictateActionLabel = dictateActionLabel,
+                emojiActionLabel = emojiActionLabel,
                 translateActionLabel = translateActionLabel,
                 showHistoryRecallTrigger = showHistoryRecallTrigger,
                 contentColors = contentColors,
                 onRecallPrevious = onRecallPrevious,
+                onEmojiToggleClick = onEmojiToggleClick,
                 onDictateClick = onDictateClick,
                 onTranslateToggleClick = onTranslateToggleClick,
                 onRoleplayToggleClick = onRoleplayToggleClick,
@@ -3139,6 +3191,23 @@ private fun WorldChatTrailingActions(
                     modifier = Modifier.size(20.dp),
                 )
             }
+        }
+
+        // Emoji picker toggle
+        ThemedIconButton(
+            onClick = onEmojiToggleClick,
+            checked = emojiPickerOpen,
+            minSize = resolvedTargetSize,
+            modifier = Modifier
+                .defaultMinSize(minWidth = resolvedTargetSize, minHeight = resolvedTargetSize)
+                .testTag("world_chat_emoji_toggle"),
+        ) {
+            Icon(
+                imageVector = LinkpointIcons.Comms.EmojiGesture,
+                contentDescription = emojiActionLabel,
+                tint = if (emojiPickerOpen) contentColors.activeIcon else contentColors.inactiveIcon,
+                modifier = Modifier.size(20.dp),
+            )
         }
 
         // Push-to-dictate microphone button (hidden when SpeechRecognizer is unavailable)
@@ -3399,6 +3468,7 @@ private fun NearbyChatOverlayStrip(
                                 colorScheme = cs,
                                 surfaceBackground = look.panelSurface,
                                 inputFocused = false,
+                                highContrast = look.highContrast,
                             ),
                             cutSize = 5.dp,
                             armLength = 6.dp,
@@ -3540,6 +3610,7 @@ private fun WorldChatMiniFeed(
                 colorScheme = cs,
                 cutSize = pack.cornerMedium.coerceAtLeast(6.dp),
                 showTopEdgeTicks = false,
+                highContrast = look.highContrast,
             )
         }
 
@@ -3583,11 +3654,12 @@ private fun WorldChatMiniFeed(
             .then(frameModifier)
             .testTag("world_chat_feed"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(cs.hudOverlaySurface(look))
+                    .background(contentCs.hudOverlaySurface(look))
                     .padding(start = LocalLinkpointDensity.current.screenPadding, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -3596,7 +3668,7 @@ private fun WorldChatMiniFeed(
                     text = stringResource(R.string.world_world_chat_bar_local_chat),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = cs.primary,
+                    color = contentCs.primary,
                 )
                 ThemedButton(
                     onClick = onOpenFullChat,
@@ -3619,7 +3691,7 @@ private fun WorldChatMiniFeed(
                 Text(
                     text = stringResource(R.string.world_world_chat_bar_no_nearby_chat_yet),
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                     modifier = Modifier.padding(
                         horizontal = LocalLinkpointDensity.current.screenPadding,
                         vertical = LocalLinkpointDensity.current.rowVerticalPadding,
@@ -3665,7 +3737,7 @@ private fun WorldChatMiniFeed(
                                     text = "$sender:",
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (entry.outgoing) cs.primary else cs.tertiary,
+                                    color = if (entry.outgoing) contentCs.primary else contentCs.tertiary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.widthIn(max = 120.dp),
@@ -3680,7 +3752,7 @@ private fun WorldChatMiniFeed(
                                         onLinkClick = { uri -> onLinkClick(uri, sender) },
                                         modifier = Modifier.fillMaxWidth(),
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = cs.onSurface,
+                                        color = contentCs.onSurface,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
                                     )
@@ -3691,7 +3763,7 @@ private fun WorldChatMiniFeed(
                                                 SupportedTranslationLanguages.displayNameFor(translationState.sourceLanguage),
                                             ),
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = cs.onSurfaceVariant,
+                                            color = contentCs.onSurfaceVariant,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.testTag("world_chat_feed_translated_${entry.id}"),
