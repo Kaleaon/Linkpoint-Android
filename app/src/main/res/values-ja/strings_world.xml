@@ -4575,7 +4575,7 @@
     <string name="world_tp_history_teleport_to_cd">%1$s へテレポート</string>
     <string name="world_unit_meters_format">%1$s m</string>
     <string name="world_unnamed_object">無名のオブジェクト</string>
-    <string name="world_upload_convert_z_up_summary">Collada の Z-Up 座標を glTF 2.0 右手系 Y-Up 空間へ回転します</string>
+    <string name="world_upload_convert_z_up_summary">エクスポートする .glb 用に Collada の Z-Up / X-Up を glTF 2.0 の Y-Up に回転します（アップロードする LLMesh は Z-Up のまま）</string>
     <string name="world_upload_convert_z_up_title">Z-Up / X-Up → glTF Y-Up に変換</string>
     <string name="world_upload_loop_animation_summary">先頭から末尾まで連続して再生を繰り返します</string>
     <string name="world_upload_loop_animation_title">アニメーションをループ</string>

@@ -5415,7 +5415,7 @@
     <string name="world_tp_history_teleport_to_cd">الانتقال إلى %1$s</string>
     <string name="world_unit_meters_format">%1$s m</string>
     <string name="world_unnamed_object">كائن بدون اسم</string>
-    <string name="world_upload_convert_z_up_summary">يدور إحداثيات Collada Z-Up إلى فضاء glTF 2.0 الأيمن بنظام Y-Up</string>
+    <string name="world_upload_convert_z_up_summary">يدور Collada Z-Up / X-Up إلى glTF 2.0 بنظام Y-Up لملف .glb المصدّر؛ يبقى LLMesh المرفوع بنظام Z-Up</string>
     <string name="world_upload_convert_z_up_title">تحويل Z-Up / X-Up ← glTF Y-Up</string>
     <string name="world_upload_loop_animation_summary">يكرر التشغيل باستمرار من البداية إلى النهاية</string>
     <string name="world_upload_loop_animation_title">تكرار الرسوم المتحركة</string>

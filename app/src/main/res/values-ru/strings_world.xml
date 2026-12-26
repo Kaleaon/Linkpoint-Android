@@ -5079,7 +5079,7 @@
     <string name="world_tp_history_teleport_to_cd">Телепортироваться в %1$s</string>
     <string name="world_unit_meters_format">%1$s m</string>
     <string name="world_unnamed_object">Безымянный объект</string>
-    <string name="world_upload_convert_z_up_summary">Поворачивает координаты Collada Z-Up в правостороннее пространство glTF 2.0 Y-Up</string>
+    <string name="world_upload_convert_z_up_summary">Поворачивает Collada Z-Up / X-Up в glTF 2.0 Y-Up для экспортируемого .glb; загружаемый LLMesh остаётся в Z-Up</string>
     <string name="world_upload_convert_z_up_title">Преобразовать Z-Up / X-Up → glTF Y-Up</string>
     <string name="world_upload_loop_animation_summary">Непрерывно повторяет воспроизведение от начала до конца</string>
     <string name="world_upload_loop_animation_title">Зациклить анимацию</string>

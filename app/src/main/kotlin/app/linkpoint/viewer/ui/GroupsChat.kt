@@ -1066,7 +1066,6 @@ private fun GroupChatComposerSection(
         },
         hint = stringResource(R.string.chat_message_hint, LocaleFormatters.isolateBidi(resolvedGroupName)),
         errorMessage = groupError,
-        onFocusChange = { host.worldInput.textInputFocused = it },
         dictationKey = groupDraftKey,
         canAutoSend = isConnected || host.canQueueOutboundChat(),
         onDictationError = onGroupErrorChange,
