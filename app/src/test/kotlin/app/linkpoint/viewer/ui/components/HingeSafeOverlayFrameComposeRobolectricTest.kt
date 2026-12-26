@@ -951,4 +951,92 @@ class HingeSafeOverlayFrameComposeRobolectricTest {
             LayoutDirection.Rtl,
         )
     }
+
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun linkpointSnackbarHostAvoidsHorizontalHingeInTabletopWithAndWithoutIme() {
+        val hinge = HingeBoundsPx(left = 0, top = 440, right = 720, bottom = 460)
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = hinge,
+            isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.FULL,
+        )
+        var posture by mutableStateOf(tabletopPosture)
+        lateinit var density: Density
+        var hostView: View? = null
+
+        composeRule.setContent {
+            density = LocalDensity.current
+            hostView = LocalView.current
+            val snackbarHostState = remember { SnackbarHostState() }
+            LaunchedEffect(Unit) {
+                val _ = snackbarHostState.showSnackbar(
+                    message = "Outfit saved to inventory",
+                    actionLabel = "Undo",
+                    withDismissAction = true,
+                    duration = SnackbarDuration.Indefinite,
+                )
+            }
+            CompositionLocalProvider(LocalWindowPosture provides posture) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Scaffold(
+                        modifier = Modifier.fillMaxSize(),
+                        snackbarHost = {
+                            LinkpointSnackbarHost(hostState = snackbarHostState)
+                        },
+                    ) { _ ->
+                        Box(modifier = Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+
+        // TABLETOP with IME closed: snackbar stays strictly in lower pane below horizontal hinge
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("linkpoint_snackbar_surface").assertIsDisplayed()
+        val closedImeBounds = composeRule.onNodeWithTag("linkpoint_snackbar_surface").getUnclippedBoundsInRoot()
+        val closedTopPx = with(density) { closedImeBounds.top.toPx() }
+        assertTrue(
+            "LinkpointSnackbarHost in TABLETOP with IME closed must stay below hinge bottom (topPx=$closedTopPx, hingeBottom=${hinge.bottom})",
+            closedTopPx >= hinge.bottom - 1f,
+        )
+
+        // Dispatch IME insets (380dp) that would push snackbar onto [440, 460] hinge -> relocates to upper pane
+        val view = checkNotNull(hostView) { "Expected host ComposeView to be attached" }
+        val imeHeightPx = with(density) { 380.dp.roundToPx() }
+        composeRule.runOnUiThread {
+            val imeInsets = WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, imeHeightPx))
+                .build()
+            val _ = ViewCompat.dispatchApplyWindowInsets(view, imeInsets)
+        }
+        composeRule.waitForIdle()
+
+        val openImeBounds = composeRule.onNodeWithTag("linkpoint_snackbar_surface").getUnclippedBoundsInRoot()
+        val openBottomPx = with(density) { openImeBounds.bottom.toPx() }
+        assertTrue(
+            "LinkpointSnackbarHost in TABLETOP with IME open must relocate above hinge top (bottomPx=$openBottomPx, hingeTop=${hinge.top})",
+            openBottomPx <= hinge.top + 1f,
+        )
+        val actionBounds = composeRule.onNodeWithTag("undo_snackbar_action").getUnclippedBoundsInRoot()
+        assertTrue((actionBounds.right - actionBounds.left) >= 48.dp)
+        assertTrue((actionBounds.bottom - actionBounds.top) >= 48.dp)
+
+        // Clear IME and return to FLAT posture -> full-width bottom snackbar preserved
+        composeRule.runOnUiThread {
+            val clearedInsets = WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.ime(), Insets.NONE)
+                .build()
+            val _ = ViewCompat.dispatchApplyWindowInsets(view, clearedInsets)
+            posture = WindowPostureState.FLAT
+        }
+        composeRule.waitForIdle()
+        val flatBounds = composeRule.onNodeWithTag("linkpoint_snackbar_surface").getUnclippedBoundsInRoot()
+        val flatBottomPx = with(density) { flatBounds.bottom.toPx() }
+        assertTrue(
+            "FLAT snackbar should return to bottom of viewport (bottomPx=$flatBottomPx)",
+            flatBottomPx > hinge.bottom.toFloat(),
+        )
+    }
 }

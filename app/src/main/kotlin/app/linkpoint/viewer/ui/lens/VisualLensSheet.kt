@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.chat.TranslationSkipReason
 import app.linkpoint.core.tools.PairingPayload
@@ -79,6 +80,7 @@ fun VisualLensSheet(
     onConfirmModelDownload: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    maxHeightDp: Dp = Dp.Unspecified,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -98,13 +100,25 @@ fun VisualLensSheet(
         closeTestTag = "visual_lens_close",
         modifier = modifier
             .fillMaxWidth()
+            .then(
+                if (maxHeightDp != Dp.Unspecified) {
+                    Modifier.heightIn(max = maxHeightDp)
+                } else {
+                    Modifier
+                },
+            )
             .testTag("visual_lens_sheet"),
     ) {
         val density = look.densityTokens
+        val bodyMaxHeightDp = if (maxHeightDp != Dp.Unspecified) {
+            minOf(460.dp, maxHeightDp)
+        } else {
+            460.dp
+        }
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(max = 460.dp)
+                .heightIn(max = bodyMaxHeightDp)
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {

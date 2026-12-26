@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.graphics.Bitmap
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,6 +27,7 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
@@ -33,6 +35,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
 import androidx.window.layout.FoldingFeature
 import app.linkpoint.core.model.AutoPilotState
@@ -45,9 +48,14 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.Hud2dClusterPosition
 import app.linkpoint.viewer.data.Hud2dLayoutOrientation
+import app.linkpoint.viewer.lens.VisualLensOcrEngine
+import app.linkpoint.viewer.lens.VisualLensQrEngine
+import app.linkpoint.viewer.lens.VisualLensScanner
+import app.linkpoint.viewer.lens.VisualLensSessionTarget
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
+import app.linkpoint.viewer.ui.lens.VisualLensHost
 import app.linkpoint.viewer.world.FakeWorldRenderEngine
 import app.linkpoint.viewer.world.RenderBackendStatus
 import org.junit.Assert.assertEquals
@@ -832,5 +840,314 @@ class WorldHudFoldableHingeSafeComposeRobolectricTest {
         } finally {
             host.closePlacesDrawer()
         }
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun centeredHud2dClustersVoiceCaptionsMacroStripAndHopItineraryAvoidHingeInBookAndTabletop() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val bookHinge = HingeBoundsPx(left = 350, top = 0, right = 370, bottom = 900)
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = bookHinge,
+            isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.FULL,
+        )
+        val tabletopHinge = HingeBoundsPx(left = 0, top = 440, right = 720, bottom = 460)
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = tabletopHinge,
+            isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.FULL,
+        )
+        var posture by mutableStateOf(bookPosture)
+        var direction by mutableStateOf(LayoutDirection.Ltr)
+        lateinit var density: Density
+
+        try {
+            host.closePlacesDrawer()
+            composeRule.setContent {
+                density = LocalDensity.current
+                val selection = remember { FakeWorldRenderEngine() to RenderBackendStatus() }
+                CompositionLocalProvider(
+                    LocalWindowPosture provides posture,
+                    LocalLayoutDirection provides direction,
+                ) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            WorldScreenHudTestHost(
+                                host = host,
+                                selection = selection,
+                            )
+                        }
+                    }
+                }
+            }
+
+            composeRule.waitForIdle()
+            composeRule.runOnUiThread {
+                host.requestHud2dEditLayoutMode()
+            }
+            composeRule.waitForIdle()
+
+            val centeredClusters = listOf(
+                Hud2dClusterId.VOICE_CAPTIONS to false,
+                Hud2dClusterId.MACRO_STRIP to false,
+                Hud2dClusterId.HOP_ITINERARY to true,
+            )
+
+            // BOOK LTR: all centered HUD clusters stay strictly right of the vertical hinge
+            for ((clusterId, _) in centeredClusters) {
+                val tag = "world_hud_2d_cluster_${clusterId.key}"
+                val bounds = composeRule.onNodeWithTag(tag).assertIsDisplayed().getUnclippedBoundsInRoot()
+                assertDisjointFromBookHinge(
+                    label = "${clusterId.name} BOOK LTR",
+                    boundsDp = bounds,
+                    density = density,
+                    hingeBoundsPx = bookHinge,
+                    posture = bookPosture,
+                    expectedSide = LayoutDirection.Ltr,
+                )
+            }
+
+            // BOOK RTL: all centered HUD clusters stay strictly left of the vertical hinge
+            composeRule.runOnUiThread { direction = LayoutDirection.Rtl }
+            composeRule.waitForIdle()
+            for ((clusterId, _) in centeredClusters) {
+                val tag = "world_hud_2d_cluster_${clusterId.key}"
+                val bounds = composeRule.onNodeWithTag(tag).assertIsDisplayed().getUnclippedBoundsInRoot()
+                assertDisjointFromBookHinge(
+                    label = "${clusterId.name} BOOK RTL",
+                    boundsDp = bounds,
+                    density = density,
+                    hingeBoundsPx = bookHinge,
+                    posture = bookPosture,
+                    expectedSide = LayoutDirection.Rtl,
+                )
+            }
+
+            // TABLETOP: HOP_ITINERARY stays in upper pane; VOICE_CAPTIONS and MACRO_STRIP stay in lower pane
+            composeRule.runOnUiThread {
+                direction = LayoutDirection.Ltr
+                posture = tabletopPosture
+            }
+            composeRule.waitForIdle()
+            for ((clusterId, expectUpperPane) in centeredClusters) {
+                val tag = "world_hud_2d_cluster_${clusterId.key}"
+                val bounds = composeRule.onNodeWithTag(tag).assertIsDisplayed().getUnclippedBoundsInRoot()
+                assertDisjointFromTabletopHinge(
+                    label = "${clusterId.name} TABLETOP",
+                    boundsDp = bounds,
+                    density = density,
+                    hingeBoundsPx = tabletopHinge,
+                    posture = tabletopPosture,
+                    expectUpperPane = expectUpperPane,
+                )
+            }
+
+            // Verify VOICE_CAPTIONS vertical drag bounds stop strictly before the TABLETOP hinge
+            val lowerPaneHeightDp = 440.dp
+            val chatBarH = 56.dp
+            val captionH = 96.dp
+            val bottomPad = 6.dp
+            val spacing = 6.dp
+            val tabletopVerticalBounds = computeVoiceCaptionVerticalBounds(
+                viewportHeightDp = lowerPaneHeightDp,
+                topChromeClearanceDp = 0.dp,
+                topBannerHeightDp = 0.dp,
+                bottomChatBarHeightDp = chatBarH,
+                captionHeightDp = captionH,
+                bottomPaddingDp = bottomPad,
+                interItemSpacingDp = spacing,
+            )
+            val defaultTopInLowerPane = lowerPaneHeightDp.value - (bottomPad.value + chatBarH.value + spacing.value) - captionH.value
+            val maxUpwardTopInLowerPane = defaultTopInLowerPane + tabletopVerticalBounds.minOffsetDp
+            assertTrue(
+                "VOICE_CAPTIONS upward drag top in lower TABLETOP pane ($maxUpwardTopInLowerPane dp) must stay >= 0.dp (below hinge)",
+                maxUpwardTopInLowerPane >= -0.01f,
+            )
+            assertTrue(
+                "VOICE_CAPTIONS upward travel (${tabletopVerticalBounds.minOffsetDp} dp) must be clamped relative to default -260dp",
+                tabletopVerticalBounds.minOffsetDp >= VOICE_CAPTION_MIN_OFFSET_DP,
+            )
+        } finally {
+            host.resetHud2dClusterPositions(Hud2dLayoutOrientation.PORTRAIT)
+            host.resetHud2dClusterPositions(Hud2dLayoutOrientation.LANDSCAPE)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun visualLensHostCropOverlayAndSheetAvoidHingeAndClampHeightInBookAndTabletop() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val bookHinge = HingeBoundsPx(left = 350, top = 0, right = 370, bottom = 900)
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = bookHinge,
+            isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.FULL,
+        )
+        val tabletopHinge = HingeBoundsPx(left = 0, top = 440, right = 720, bottom = 460)
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = tabletopHinge,
+            isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.FULL,
+        )
+        val longSignText = (1..30).joinToString(separator = "\n") { line ->
+            "Sign line $line: Welcome to Sandbox Plaza secondlife://Ahern/128/128/25"
+        }
+        val scanner = VisualLensScanner(
+            ocrEngine = VisualLensOcrEngine { longSignText },
+            qrEngine = VisualLensQrEngine { null },
+        )
+
+        var posture by mutableStateOf(bookPosture)
+        var direction by mutableStateOf(LayoutDirection.Ltr)
+        lateinit var density: Density
+
+        composeRule.setContent {
+            density = LocalDensity.current
+            CompositionLocalProvider(
+                LocalWindowPosture provides posture,
+                LocalLayoutDirection provides direction,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        VisualLensHost(
+                            host = host,
+                            target = VisualLensSessionTarget.ViewportLens,
+                            surfaceViewProvider = { null },
+                            onDismiss = {},
+                            scannerOverride = scanner,
+                            captureSnapshot = { createBitmap(64, 64, Bitmap.Config.ARGB_8888) },
+                        )
+                    }
+                }
+            }
+        }
+
+        // Wait for crop overlay to appear
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("visual_lens_crop_top_bar").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.waitForIdle()
+
+        // Crop canvas stays full-viewport while chrome bars stay disjoint from BOOK LTR hinge
+        val canvasBounds = composeRule.onNodeWithTag("visual_lens_crop_canvas").getUnclippedBoundsInRoot()
+        assertTrue(
+            "VisualLensCropOverlay canvas must span full 720dp width (got ${canvasBounds.right - canvasBounds.left})",
+            (canvasBounds.right - canvasBounds.left) >= 719.dp,
+        )
+        assertDisjointFromBookHinge(
+            "VisualLensCropOverlay top bar BOOK LTR",
+            composeRule.onNodeWithTag("visual_lens_crop_top_bar").getUnclippedBoundsInRoot(),
+            density,
+            bookHinge,
+            bookPosture,
+            LayoutDirection.Ltr,
+        )
+        assertDisjointFromBookHinge(
+            "VisualLensCropOverlay bottom bar BOOK LTR",
+            composeRule.onNodeWithTag("visual_lens_crop_bottom_bar").getUnclippedBoundsInRoot(),
+            density,
+            bookHinge,
+            bookPosture,
+            LayoutDirection.Ltr,
+        )
+
+        // BOOK RTL: both crop bars move to trailing (left) pane
+        composeRule.runOnUiThread { direction = LayoutDirection.Rtl }
+        composeRule.waitForIdle()
+        assertDisjointFromBookHinge(
+            "VisualLensCropOverlay top bar BOOK RTL",
+            composeRule.onNodeWithTag("visual_lens_crop_top_bar").getUnclippedBoundsInRoot(),
+            density,
+            bookHinge,
+            bookPosture,
+            LayoutDirection.Rtl,
+        )
+        assertDisjointFromBookHinge(
+            "VisualLensCropOverlay bottom bar BOOK RTL",
+            composeRule.onNodeWithTag("visual_lens_crop_bottom_bar").getUnclippedBoundsInRoot(),
+            density,
+            bookHinge,
+            bookPosture,
+            LayoutDirection.Rtl,
+        )
+
+        // TABLETOP: top bar stays in upper pane, bottom bar stays in lower pane
+        composeRule.runOnUiThread {
+            direction = LayoutDirection.Ltr
+            posture = tabletopPosture
+        }
+        composeRule.waitForIdle()
+        assertDisjointFromTabletopHinge(
+            "VisualLensCropOverlay top bar TABLETOP",
+            composeRule.onNodeWithTag("visual_lens_crop_top_bar").getUnclippedBoundsInRoot(),
+            density,
+            tabletopHinge,
+            tabletopPosture,
+            expectUpperPane = true,
+        )
+        assertDisjointFromTabletopHinge(
+            "VisualLensCropOverlay bottom bar TABLETOP",
+            composeRule.onNodeWithTag("visual_lens_crop_bottom_bar").getUnclippedBoundsInRoot(),
+            density,
+            tabletopHinge,
+            tabletopPosture,
+            expectUpperPane = false,
+        )
+
+        // Confirm scan -> VisualLensSheet renders with long OCR text
+        val _ = composeRule.onNodeWithTag("visual_lens_crop_scan").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("visual_lens_sheet").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.waitForIdle()
+
+        // TABLETOP: VisualLensSheet caps height inside lower pane and never crosses horizontal hinge
+        val tabletopSheetBounds = composeRule.onNodeWithTag("visual_lens_sheet").getUnclippedBoundsInRoot()
+        assertDisjointFromTabletopHinge(
+            "VisualLensSheet TABLETOP",
+            tabletopSheetBounds,
+            density,
+            tabletopHinge,
+            tabletopPosture,
+            expectUpperPane = false,
+        )
+        assertTrue(
+            "VisualLensSheet height (${tabletopSheetBounds.bottom - tabletopSheetBounds.top}) must be clamped below 440dp lower pane",
+            (tabletopSheetBounds.bottom - tabletopSheetBounds.top) <= 440.dp,
+        )
+
+        // BOOK LTR: VisualLensSheet stays in trailing (right) pane
+        composeRule.runOnUiThread {
+            posture = bookPosture
+            direction = LayoutDirection.Ltr
+        }
+        composeRule.waitForIdle()
+        assertDisjointFromBookHinge(
+            "VisualLensSheet BOOK LTR",
+            composeRule.onNodeWithTag("visual_lens_sheet").getUnclippedBoundsInRoot(),
+            density,
+            bookHinge,
+            bookPosture,
+            LayoutDirection.Ltr,
+        )
+
+        // BOOK RTL: VisualLensSheet stays in trailing (left) pane
+        composeRule.runOnUiThread { direction = LayoutDirection.Rtl }
+        composeRule.waitForIdle()
+        assertDisjointFromBookHinge(
+            "VisualLensSheet BOOK RTL",
+            composeRule.onNodeWithTag("visual_lens_sheet").getUnclippedBoundsInRoot(),
+            density,
+            bookHinge,
+            bookPosture,
+            LayoutDirection.Rtl,
+        )
     }
 }

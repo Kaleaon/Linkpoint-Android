@@ -1277,12 +1277,33 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                         metrics = metrics,
                         clusterId = Hud2dClusterId.HOP_ITINERARY,
                         defaultAlignment = Alignment.TopCenter,
-                        defaultModeModifier = Modifier.padding(
-                            top = hopItineraryTopPadding,
-                            start = hopItineraryStartPadding,
-                            end = hopItineraryEndPadding,
-                        ),
-                    ) {
+                        defaultModeModifierProvider = { overlayMetrics ->
+                            val effectiveEndPad = if (
+                                overlayMetrics?.isConstrained == true &&
+                                overlayMetrics.postureKind == DevicePostureKind.BOOK
+                            ) {
+                                hopItineraryStartPadding
+                            } else {
+                                hopItineraryEndPadding
+                            }
+                            Modifier.padding(
+                                top = hopItineraryTopPadding,
+                                start = hopItineraryStartPadding,
+                                end = effectiveEndPad,
+                            )
+                        },
+                    ) { overlayMetrics ->
+                        val effectiveMaxWidth = if (
+                            overlayMetrics?.isConstrained == true &&
+                            overlayMetrics.postureKind == DevicePostureKind.BOOK
+                        ) {
+                            minOf(
+                                minimapClearance.topBannerLayout.maxWidthDp,
+                                (overlayMetrics.paneWidthDp - hopItineraryStartPadding * 2).coerceAtLeast(0.dp),
+                            )
+                        } else {
+                            minimapClearance.topBannerLayout.maxWidthDp
+                        }
                         if (showHopItineraryContent) {
                             HopItineraryHudPill(
                                 itinerary = activeHopItinerary,
@@ -1309,7 +1330,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                                     performHaptic(HapticEffect.CHIP_TAP)
                                     host.hopItineraryController.exitActiveItinerary()
                                 },
-                                maxWidth = minimapClearance.topBannerLayout.maxWidthDp,
+                                maxWidth = effectiveMaxWidth,
                                 scale = hudOverlayLayout.hopItineraryScale,
                             )
                         } else {
@@ -1319,17 +1340,28 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                 }
                 WorldModalToolSheetHost(boxScope = this, metrics = metrics)
                 if (mountMacroStripCluster) {
+                    val macroHorizontalPad = HUD_BOTTOM_CLUSTER_EDGE_PADDING + extraHudPadH
                     WorldHud2dClusterSlot(
                         boxScope = this,
                         metrics = metrics,
                         clusterId = Hud2dClusterId.MACRO_STRIP,
                         defaultAlignment = Alignment.BottomCenter,
-                        defaultModeModifier = Modifier.padding(
-                            start = HUD_BOTTOM_CLUSTER_EDGE_PADDING + extraHudPadH,
-                            end = maxOf(HUD_BOTTOM_CLUSTER_EDGE_PADDING + extraHudPadH, trailingDrawerClearance),
-                            bottom = bottomCenterBandBottomPadding,
-                        ),
-                    ) {
+                        defaultModeModifierProvider = { overlayMetrics ->
+                            val effectiveEndPad = if (
+                                overlayMetrics?.isConstrained == true &&
+                                overlayMetrics.postureKind == DevicePostureKind.BOOK
+                            ) {
+                                macroHorizontalPad
+                            } else {
+                                maxOf(macroHorizontalPad, trailingDrawerClearance)
+                            }
+                            Modifier.padding(
+                                start = macroHorizontalPad,
+                                end = effectiveEndPad,
+                                bottom = bottomCenterBandBottomPadding,
+                            )
+                        },
+                    ) { _ ->
                         if (showMacroStripContent) {
                             HudMacroStripOverlay(
                                 macros = hudTapMacros,

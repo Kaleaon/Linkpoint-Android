@@ -4,9 +4,11 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.ButtonDefaults
@@ -36,6 +38,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalDensity
@@ -60,6 +63,8 @@ import app.linkpoint.viewer.ui.DEFAULT_MIN_PANE_SIZE_DP
 import app.linkpoint.viewer.ui.DevicePostureKind
 import app.linkpoint.viewer.ui.HingeSafeOverlayVerticalAnchor
 import app.linkpoint.viewer.ui.LocalWindowPosture
+import app.linkpoint.viewer.ui.ModalSafePanePx
+import app.linkpoint.viewer.ui.resolveHingeSafeOverlayConsumedBottomInsetPx
 import app.linkpoint.viewer.ui.resolveHingeSafeOverlayPane
 import app.linkpoint.viewer.ui.resolveMinHingeGapDp
 import app.linkpoint.viewer.ui.safeSnackbarInsets
@@ -399,6 +404,74 @@ internal fun resolveLinkpointSnackbarStyle(
 }
 
 /**
+ * Resolved tabletop placement for [LinkpointSnackbarHost] when bottom insets (including IME from
+ * [safeSnackbarInsets]) would push the snackbar onto the horizontal hinge.
+ */
+internal data class SnackbarTabletopPlacement(
+    val relocateToUpperPane: Boolean,
+    val bottomPaddingPx: Int,
+    val consumedBottomInsetPx: Int,
+)
+
+internal const val DEFAULT_SNACKBAR_MIN_HEIGHT_DP: Float = 80f
+
+/**
+ * Pure, JVM-testable resolver determining whether a bottom-anchored snackbar in
+ * [DevicePostureKind.TABLETOP] posture would collide with the horizontal hinge under [bottomInsetPx]
+ * and, if so, computing the upper-pane lift padding and lower-pane consumed inset via
+ * [resolveHingeSafeOverlayConsumedBottomInsetPx].
+ */
+internal fun resolveSnackbarTabletopPlacement(
+    bottomSafePane: ModalSafePanePx,
+    topSafePane: ModalSafePanePx,
+    windowHeightPx: Float,
+    hostBottomInWindowPx: Float,
+    bottomInsetPx: Int,
+    snackbarHeightPx: Float,
+): SnackbarTabletopPlacement {
+    if (!bottomSafePane.isConstrained ||
+        bottomSafePane.postureKind != DevicePostureKind.TABLETOP ||
+        !topSafePane.isConstrained ||
+        topSafePane.postureKind != DevicePostureKind.TABLETOP ||
+        windowHeightPx <= 0f
+    ) {
+        return SnackbarTabletopPlacement(
+            relocateToUpperPane = false,
+            bottomPaddingPx = 0,
+            consumedBottomInsetPx = 0,
+        )
+    }
+
+    val safeAnchorBottomPx = if (hostBottomInWindowPx > 0f) hostBottomInWindowPx else windowHeightPx
+    val safeInsetPx = bottomInsetPx.coerceAtLeast(0)
+    val safeCardHeightPx = snackbarHeightPx.coerceAtLeast(0f)
+    val candidateTopPx = safeAnchorBottomPx - safeInsetPx - safeCardHeightPx
+    val collidesWithHinge = candidateTopPx < bottomSafePane.topPx
+    if (!collidesWithHinge) {
+        return SnackbarTabletopPlacement(
+            relocateToUpperPane = false,
+            bottomPaddingPx = 0,
+            consumedBottomInsetPx = 0,
+        )
+    }
+
+    val consumedLowerInsetPx = resolveHingeSafeOverlayConsumedBottomInsetPx(
+        safePanePx = topSafePane,
+        verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
+        containerHeightPx = windowHeightPx,
+        containerOriginY = 0f,
+        windowHeightPx = windowHeightPx,
+    )
+    val liftToUpperPanePx = (safeAnchorBottomPx - topSafePane.bottomPx).roundToInt().coerceAtLeast(0)
+    val excessBottomInsetPx = (safeInsetPx - consumedLowerInsetPx).coerceAtLeast(0)
+    return SnackbarTabletopPlacement(
+        relocateToUpperPane = true,
+        bottomPaddingPx = liftToUpperPanePx + excessBottomInsetPx,
+        consumedBottomInsetPx = consumedLowerInsetPx,
+    )
+}
+
+/**
  * Linkpoint [SnackbarHost] whose container adopts [LocalLinkpointLook] shape, border, elevation,
  * and [app.linkpoint.viewer.theme.SurfaceTreatment], whose action and optional dismiss buttons
  * enforce a minimum 48dp touch target size for thumb-zone ergonomics across mobile shells, and
@@ -438,6 +511,8 @@ fun LinkpointSnackbarHost(
     val windowContainerSize = LocalWindowInfo.current.containerSize
     var hostOriginX by remember { mutableIntStateOf(0) }
     var hostWidthPx by remember { mutableIntStateOf(0) }
+    var hostBottomInWindowPx by remember { mutableIntStateOf(0) }
+    var measuredCardHeightPx by remember { mutableIntStateOf(0) }
     var hasHostBounds by remember { mutableStateOf(false) }
 
     val effectiveContainerWidthPx = if (hasHostBounds && hostWidthPx > 0) {
@@ -446,11 +521,12 @@ fun LinkpointSnackbarHost(
         windowContainerSize.width.toFloat()
     }
     val effectiveOriginX = if (hasHostBounds) hostOriginX.toFloat() else 0f
+    val effectiveWindowHeightPx = windowContainerSize.height.toFloat().coerceAtLeast(1f)
 
     val safePane = remember(
         posture,
         effectiveContainerWidthPx,
-        windowContainerSize.height,
+        effectiveWindowHeightPx,
         layoutDirection,
         density,
         effectiveOriginX,
@@ -460,7 +536,7 @@ fun LinkpointSnackbarHost(
         resolveHingeSafeOverlayPane(
             posture = posture,
             containerWidthPx = effectiveContainerWidthPx,
-            containerHeightPx = windowContainerSize.height.toFloat().coerceAtLeast(1f),
+            containerHeightPx = effectiveWindowHeightPx,
             verticalAnchor = HingeSafeOverlayVerticalAnchor.BOTTOM,
             layoutDirection = layoutDirection,
             density = density.density,
@@ -470,23 +546,84 @@ fun LinkpointSnackbarHost(
             containerOriginY = 0f,
         )
     }
+    val topSafePane = remember(
+        posture,
+        effectiveContainerWidthPx,
+        effectiveWindowHeightPx,
+        layoutDirection,
+        density,
+        effectiveOriginX,
+    ) {
+        val minHingeGapPx = with(density) { resolveMinHingeGapDp(posture).dp.toPx() }
+        val minPaneSizePx = with(density) { DEFAULT_MIN_PANE_SIZE_DP.dp.toPx() }
+        resolveHingeSafeOverlayPane(
+            posture = posture,
+            containerWidthPx = effectiveContainerWidthPx,
+            containerHeightPx = effectiveWindowHeightPx,
+            verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
+            layoutDirection = layoutDirection,
+            density = density.density,
+            minHingeGapPx = minHingeGapPx,
+            minPaneSizePx = minPaneSizePx,
+            containerOriginX = effectiveOriginX,
+            containerOriginY = 0f,
+        )
+    }
+    val bottomInsetPx = windowInsets.getBottom(density)
+    val requiredCardHeightPx = maxOf(
+        measuredCardHeightPx.toFloat(),
+        with(density) { DEFAULT_SNACKBAR_MIN_HEIGHT_DP.dp.toPx() },
+    )
+    val tabletopPlacement = resolveSnackbarTabletopPlacement(
+        bottomSafePane = safePane,
+        topSafePane = topSafePane,
+        windowHeightPx = effectiveWindowHeightPx,
+        hostBottomInWindowPx = if (hasHostBounds && hostBottomInWindowPx > 0) {
+            hostBottomInWindowPx.toFloat()
+        } else {
+            effectiveWindowHeightPx
+        },
+        bottomInsetPx = bottomInsetPx,
+        snackbarHeightPx = requiredCardHeightPx,
+    )
     val constrainToBookPane = safePane.isConstrained && safePane.postureKind == DevicePostureKind.BOOK
+
+    val insetsModifier = if (tabletopPlacement.relocateToUpperPane) {
+        Modifier
+            .windowInsetsPadding(windowInsets.only(WindowInsetsSides.Horizontal))
+            .padding(bottom = with(density) { tabletopPlacement.bottomPaddingPx.toDp() })
+            .consumeWindowInsets(WindowInsets(bottom = tabletopPlacement.consumedBottomInsetPx))
+            .consumeWindowInsets(windowInsets)
+    } else {
+        Modifier
+            .windowInsetsPadding(windowInsets)
+            .consumeWindowInsets(windowInsets)
+    }
 
     SnackbarHost(
         hostState = hostState,
         modifier = modifier
             .fillMaxWidth()
-            .windowInsetsPadding(windowInsets)
-            .consumeWindowInsets(windowInsets)
             .onGloballyPositioned { coords ->
-                val nextOriginX = coords.positionInWindow().x.roundToInt()
+                val pos = coords.positionInWindow()
+                val nextOriginX = pos.x.roundToInt()
                 val nextWidthPx = coords.size.width
-                if (!hasHostBounds || nextOriginX != hostOriginX || nextWidthPx != hostWidthPx) {
+                val nextBottomInWindowPx = (pos.y + coords.size.height).roundToInt()
+                if (
+                    !hasHostBounds ||
+                    nextOriginX != hostOriginX ||
+                    nextWidthPx != hostWidthPx ||
+                    (nextBottomInWindowPx > 0 && nextBottomInWindowPx != hostBottomInWindowPx)
+                ) {
                     hostOriginX = nextOriginX
                     hostWidthPx = nextWidthPx
+                    if (nextBottomInWindowPx > 0) {
+                        hostBottomInWindowPx = nextBottomInWindowPx
+                    }
                     hasHostBounds = true
                 }
-            },
+            }
+            .then(insetsModifier),
     ) { data ->
         val actionLabel = data.visuals.actionLabel
         val hasTrailingControls = actionLabel != null || data.visuals.withDismissAction
@@ -502,6 +639,11 @@ fun LinkpointSnackbarHost(
                 shadowElevation = style.elevation,
                 modifier = Modifier
                     .fillMaxWidth()
+                    .onSizeChanged { size ->
+                        if (size.height > 0 && size.height != measuredCardHeightPx) {
+                            measuredCardHeightPx = size.height
+                        }
+                    }
                     // guardrail-allow-literal-padding: snackbar surface clearance invariant across IME and nav bar insets
                     .padding(12.dp)
                     .rememberChromeSurfaceFrame(
