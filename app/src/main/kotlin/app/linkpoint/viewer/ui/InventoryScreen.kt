@@ -1255,12 +1255,6 @@ fun InventoryScreen(
             )
         }
 
-        DisposableEffect(host.worldInput) {
-            onDispose {
-                host.worldInput.textInputFocused = false
-            }
-        }
-
         val isPipBoyTerminal = LocalLinkpointLayout.current.navChrome == NavChrome.PIP_BOY
         var scrollStickyToolbarInsideList by remember { mutableStateOf(false) }
         if (isPipBoyTerminal) {

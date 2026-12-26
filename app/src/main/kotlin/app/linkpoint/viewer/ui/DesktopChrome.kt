@@ -117,6 +117,7 @@ import app.linkpoint.viewer.ui.components.DesktopTaskbarToggleButton
 import app.linkpoint.viewer.ui.components.DesktopTaskbarWindowPill
 import app.linkpoint.viewer.ui.components.FrostedBackdropScope
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
+import app.linkpoint.viewer.ui.components.LocalWorldInputController
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
@@ -1192,12 +1193,6 @@ internal fun DesktopTaskbar(
     val desktop = state.desktopChrome
     var chatDraft by rememberSaveable { mutableStateOf("") }
 
-    DisposableEffect(state.host) {
-        onDispose {
-            state.host.worldInput.textInputFocused = false
-        }
-    }
-
     val submitNearbyChat: () -> Unit = {
         val trimmed = chatDraft.trim()
         if (trimmed.isNotEmpty()) {
@@ -1430,34 +1425,35 @@ internal fun DesktopTaskbar(
                         }
 
                         // 1. Inline Nearby Chat form (responsive width cap, 26dp minimum height, SAY submit)
-                        DesktopInlineChatInput(
-                            value = chatDraft,
-                            onValueChange = { chatDraft = it },
-                            onSubmit = submitNearbyChat,
-                            onFocusChanged = { focused ->
-                                state.host.worldInput.textInputFocused = focused
-                            },
-                            minWidth = widthCaps.chatMinWidth,
-                            maxWidth = widthCaps.chatMaxWidth,
-                            height = DESKTOP_CHAT_INPUT_HEIGHT,
-                            shape = quickChatShape,
-                            submitFrameModifier = when {
-                                isSharpBevel -> Modifier.bevel3DFrame(
-                                    sunken = false,
-                                    doubleBevel = false,
-                                    cornerRadius = 0.dp,
-                                )
+                        CompositionLocalProvider(
+                            LocalWorldInputController provides (LocalWorldInputController.current ?: state.host.worldInput),
+                        ) {
+                            DesktopInlineChatInput(
+                                value = chatDraft,
+                                onValueChange = { chatDraft = it },
+                                onSubmit = submitNearbyChat,
+                                minWidth = widthCaps.chatMinWidth,
+                                maxWidth = widthCaps.chatMaxWidth,
+                                height = DESKTOP_CHAT_INPUT_HEIGHT,
+                                shape = quickChatShape,
+                                submitFrameModifier = when {
+                                    isSharpBevel -> Modifier.bevel3DFrame(
+                                        sunken = false,
+                                        doubleBevel = false,
+                                        cornerRadius = 0.dp,
+                                    )
 
-                                isRoundedBevel -> Modifier.roundedTactileBevel(
-                                    cornerRadius = state.layout.cornerSmall,
-                                    raised = true,
-                                    drawRim = true,
-                                    rimColor = cs.primary,
-                                )
+                                    isRoundedBevel -> Modifier.roundedTactileBevel(
+                                        cornerRadius = state.layout.cornerSmall,
+                                        raised = true,
+                                        drawRim = true,
+                                        rimColor = cs.primary,
+                                    )
 
-                                else -> Modifier
-                            },
-                        )
+                                    else -> Modifier
+                                },
+                            )
+                        }
 
                         // 2. Open & minimized floater window pills
                         val isDesktopFloatersMode = state.splitMode == SplitCockpitMode.DESKTOP_FLOATERS
