@@ -539,10 +539,45 @@ internal class ViewerSessionShapeAppearanceHandler(
                     resolveWearableSlot = ::resolveWearableSlot,
                 )
                 val detachedTargetIds = LinkedHashSet<UUID>()
+                val attachmentsToRestore = ArrayList<Pair<InventoryItem, Int>>()
+                val forceRezTargetIds = LinkedHashSet<UUID>()
                 if (!attachmentsOnlyMode) {
                     for ((itemId, curRec) in currentAttachments) {
-                        if (itemId in snapshot.attachmentsByItemId) continue
-                        val pointName = WornAttachmentTracker.canonicalNameForPointId(curRec.pointId).orEmpty()
+                        val baseRec = snapshot.attachmentsByItemId[itemId]
+                        val isMovedBaseline = baseRec != null && TryOnOutfitSandbox.isMovedAttachmentPoint(baseRec, curRec)
+                        if (baseRec != null && !isMovedBaseline) continue
+                        val movedRestoreCandidate = if (isMovedBaseline) {
+                            val invItem = inv.findItem(itemId)
+                                ?.let { inv.resolveItem(it) }
+                                ?.takeUnless { it.assetType == AT_LINK }
+                            if (invItem == null) {
+                                unresolvedItems += TryOnUnresolvedItem(
+                                    itemId = itemId,
+                                    label = baseRec.name.ifBlank { baseRec.pointLabel },
+                                )
+                                continue
+                            }
+                            val sanitizedBasePt = TryOnOutfitSandbox.sanitizeAttachmentPointId(baseRec.pointId)
+                            val attachGate = attachmentRlvaGate.canAttachInventoryItem(
+                                itemId = invItem.id,
+                                targetId = itemId,
+                                attachmentPt = sanitizedBasePt,
+                                add = true,
+                            )
+                            if (attachGate is AttachmentRlvaGate.Decision.Blocked) {
+                                blockedSlots += TryOnBlockedSlot(
+                                    slotLabel = baseRec.pointLabel,
+                                    reason = attachGate.reason,
+                                    pointId = sanitizedBasePt,
+                                )
+                                continue
+                            }
+                            invItem to sanitizedBasePt
+                        } else {
+                            null
+                        }
+                        val sanitizedCurPt = TryOnOutfitSandbox.sanitizeAttachmentPointId(curRec.pointId)
+                        val pointName = WornAttachmentTracker.canonicalNameForPointId(sanitizedCurPt).orEmpty()
                         val gate = attachmentRlvaGate.canDetachInventoryItem(
                             itemId = itemId,
                             targetId = itemId,
@@ -552,7 +587,7 @@ internal class ViewerSessionShapeAppearanceHandler(
                             blockedSlots += TryOnBlockedSlot(
                                 slotLabel = curRec.pointLabel,
                                 reason = gate.reason,
-                                pointId = curRec.pointId,
+                                pointId = sanitizedCurPt,
                             )
                             continue
                         }
@@ -560,16 +595,27 @@ internal class ViewerSessionShapeAppearanceHandler(
                             itemId = itemId,
                             attachmentPointName = pointName,
                             syncCof = false,
-                            recordOptimisticCofRemoval = cofId != null,
+                            recordOptimisticCofRemoval = !isMovedBaseline && cofId != null,
                         )
                         when (detachResult) {
-                            is OutfitActionResult.Success -> detachedTargetIds += itemId
+                            is OutfitActionResult.Success -> {
+                                if (movedRestoreCandidate != null) {
+                                    attachmentsToRestore += movedRestoreCandidate
+                                    forceRezTargetIds += itemId
+                                    val invItemId = movedRestoreCandidate.first.id
+                                    if (invItemId != itemId) {
+                                        forceRezTargetIds += invItemId
+                                    }
+                                } else {
+                                    detachedTargetIds += itemId
+                                }
+                            }
 
                             is OutfitActionResult.BlockedByRlva -> {
                                 blockedSlots += TryOnBlockedSlot(
                                     slotLabel = curRec.pointLabel,
                                     reason = detachResult.reason ?: "Detaching is restricted by RLVa",
-                                    pointId = curRec.pointId,
+                                    pointId = sanitizedCurPt,
                                 )
                             }
 
@@ -578,7 +624,6 @@ internal class ViewerSessionShapeAppearanceHandler(
                     }
                 }
 
-                val attachmentsToRestore = ArrayList<Pair<InventoryItem, Int>>()
                 for ((itemId, baseRec) in snapshot.attachmentsByItemId) {
                     if (onlyRestoreAttachmentIds != null && itemId !in onlyRestoreAttachmentIds) continue
                     if (itemId in currentAttachments) continue
@@ -592,7 +637,7 @@ internal class ViewerSessionShapeAppearanceHandler(
                         )
                         continue
                     }
-                    val sanitizedPt = baseRec.pointId.coerceAtLeast(0) and 0x7F
+                    val sanitizedPt = TryOnOutfitSandbox.sanitizeAttachmentPointId(baseRec.pointId)
                     val gate = attachmentRlvaGate.canAttachInventoryItem(
                         itemId = invItem.id,
                         targetId = itemId,
@@ -764,11 +809,12 @@ internal class ViewerSessionShapeAppearanceHandler(
                                     }
                                 }
                                 restoredAttachmentItems += items
-                                optimisticCofAddIds += transmitBatchAttachments(
+                                optimisticCofAddIds += groupNotecardHandler.transmitBatchAttachments(
                                     items,
                                     inv,
                                     recordOptimisticCofAdds = true,
                                     attachmentPointByItemId = attachmentPointByItemId,
+                                    forceRezTargetIds = forceRezTargetIds,
                                 )
                             }
                         },
