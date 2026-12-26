@@ -587,49 +587,48 @@ class ThemedSegmentedSelectorSwissRobolectricTest {
         val bitmap = createBitmap(320, 180, Bitmap.Config.ARGB_8888)
         val lightPalette = Palettes.ALL.first { it.light }
 
-        try {
-            composeRule.setContent {
-                LinkpointTheme(palette = lightPalette, layout = LayoutPacks.SWISS) {
-                    SnapshotPreviewSheet(
-                        host = host,
-                        rawBitmap = bitmap,
-                        selectedFormat = SnapshotFormat.PNG,
-                        selectedResolution = SnapshotResolution.SQUARE_1080,
-                        hideHudBeforeCapture = false,
-                        retaking = false,
-                        onSelectFormat = {},
-                        onSelectResolution = {},
-                        onHideHudBeforeCaptureChange = {},
-                        onRetake = {},
-                        onDismiss = {},
-                    )
-                }
+        // The sheet frames the borrowed source on Dispatchers.Default. Compose idleness
+        // does not join that worker; keep the source alive until its references are released,
+        // matching the production snapshot owner's GC-managed lifetime.
+        composeRule.setContent {
+            LinkpointTheme(palette = lightPalette, layout = LayoutPacks.SWISS) {
+                SnapshotPreviewSheet(
+                    host = host,
+                    rawBitmap = bitmap,
+                    selectedFormat = SnapshotFormat.PNG,
+                    selectedResolution = SnapshotResolution.SQUARE_1080,
+                    hideHudBeforeCapture = false,
+                    retaking = false,
+                    onSelectFormat = {},
+                    onSelectResolution = {},
+                    onHideHudBeforeCaptureChange = {},
+                    onRetake = {},
+                    onDismiss = {},
+                )
             }
-            composeRule.waitForIdle()
-
-            val cropNode = composeRule.onNodeWithTag("snapshot_preview_frame_crop")
-            val fitNode = composeRule.onNodeWithTag("snapshot_preview_frame_fit")
-            val _ = cropNode.performScrollTo().assertIsDisplayed().assertIsSelected().assertHeightIsAtLeast(48.dp)
-            val _ = fitNode.assertIsDisplayed().assertIsNotSelected().assertHeightIsAtLeast(48.dp)
-            assertEquals(FontWeight.Bold, fontWeightOf(cropNode))
-            assertEquals(FontWeight.Medium, fontWeightOf(fitNode))
-
-            val cropBounds = cropNode.getUnclippedBoundsInRoot()
-            val fitBounds = fitNode.getUnclippedBoundsInRoot()
-            assertTrue(
-                "Compact Crop/Fit overlay must wrap content instead of filling full sheet width",
-                (cropBounds.width + fitBounds.width) < 300.dp,
-            )
-
-            val _ = fitNode.performClick()
-            composeRule.waitForIdle()
-            val _ = fitNode.assertIsSelected()
-            val _ = cropNode.assertIsNotSelected()
-            assertEquals(FontWeight.Bold, fontWeightOf(fitNode))
-            assertEquals(FontWeight.Medium, fontWeightOf(cropNode))
-        } finally {
-            bitmap.recycle()
         }
+        composeRule.waitForIdle()
+
+        val cropNode = composeRule.onNodeWithTag("snapshot_preview_frame_crop")
+        val fitNode = composeRule.onNodeWithTag("snapshot_preview_frame_fit")
+        val _ = cropNode.performScrollTo().assertIsDisplayed().assertIsSelected().assertHeightIsAtLeast(48.dp)
+        val _ = fitNode.assertIsDisplayed().assertIsNotSelected().assertHeightIsAtLeast(48.dp)
+        assertEquals(FontWeight.Bold, fontWeightOf(cropNode))
+        assertEquals(FontWeight.Medium, fontWeightOf(fitNode))
+
+        val cropBounds = cropNode.getUnclippedBoundsInRoot()
+        val fitBounds = fitNode.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Compact Crop/Fit overlay must wrap content instead of filling full sheet width",
+            (cropBounds.width + fitBounds.width) < 300.dp,
+        )
+
+        val _ = fitNode.performClick()
+        composeRule.waitForIdle()
+        val _ = fitNode.assertIsSelected()
+        val _ = cropNode.assertIsNotSelected()
+        assertEquals(FontWeight.Bold, fontWeightOf(fitNode))
+        assertEquals(FontWeight.Medium, fontWeightOf(cropNode))
     }
 
     @Test
