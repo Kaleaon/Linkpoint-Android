@@ -137,8 +137,8 @@ internal fun NavigationLayoutEditorContent(
 
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             for (preset in NavigationLayoutPreset.entries) {
                 val label = stringResource(presetLabelRes(preset))
@@ -382,6 +382,7 @@ private fun NavigationLayoutDestinationRow(
         }
     }
 
+    val density = LocalLinkpointDensity.current
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         modifier = Modifier
@@ -393,12 +394,12 @@ private fun NavigationLayoutDestinationRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
                 if (destination != null) {
                     Icon(

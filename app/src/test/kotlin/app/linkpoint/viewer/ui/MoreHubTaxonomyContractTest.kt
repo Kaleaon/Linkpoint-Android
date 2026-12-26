@@ -79,6 +79,22 @@ class MoreHubTaxonomyContractTest {
             "DEVELOPER_SETTINGS" to MoreScreen.DEVELOPER_SETTINGS,
         )
 
+        private val TAXONOMY_PRIMARY_ID_TO_NAV_DESTINATION: Map<String, NavDestination> = linkedMapOf(
+            "Chat" to NavDestination.CHAT,
+            "Friends" to NavDestination.FRIENDS,
+            "Radar" to NavDestination.RADAR,
+            "Groups" to NavDestination.GROUPS,
+            "Map" to NavDestination.MAP,
+            "3D View" to NavDestination.WORLD,
+            "Inventory" to NavDestination.INVENTORY,
+            "Outfits" to NavDestination.OUTFITS,
+            "Objects" to NavDestination.OBJECTS,
+            "Parcel" to NavDestination.PARCEL,
+            "Transactions" to NavDestination.TRANSACTIONS,
+            "Mute List" to NavDestination.MUTE_LIST,
+            "More" to NavDestination.MORE,
+        )
+
         /** Deduplicated from More hub sections because Inventory is pinned in compact bottom tabs. */
         private val DEDUPLICATED_MORE_SCREENS: Set<MoreScreen> = setOf(
             MoreScreen.INVENTORY,
@@ -113,6 +129,35 @@ class MoreHubTaxonomyContractTest {
     ): List<String> {
         val violations = mutableListOf<String>()
         val root = Json.parseToJsonElement(taxonomyJson).jsonObject
+
+        val wideRailIds = root.getValue("wideRailIds").jsonArray.toStringList()
+        val mappedWideRail = mutableListOf<NavDestination>()
+        for (id in wideRailIds) {
+            val dest = TAXONOMY_PRIMARY_ID_TO_NAV_DESTINATION[id]
+            if (dest == null) {
+                violations += "Unmapped wideRailIds entry: '$id'"
+            } else {
+                mappedWideRail += dest
+            }
+        }
+        if (mappedWideRail != NavDestination.ALL_ITEMS) {
+            violations += "wideRailIds parity mismatch: expected $mappedWideRail from taxonomy, actual ${NavDestination.ALL_ITEMS}"
+        }
+
+        val compactTabIds = root.getValue("compactTabIds").jsonArray.toStringList()
+        val mappedCompactTabs = mutableListOf<NavDestination>()
+        for (id in compactTabIds) {
+            val dest = TAXONOMY_PRIMARY_ID_TO_NAV_DESTINATION[id]
+            if (dest == null) {
+                violations += "Unmapped compactTabIds entry: '$id'"
+            } else {
+                mappedCompactTabs += dest
+            }
+        }
+        if (mappedCompactTabs != NavDestination.COMPACT_ITEMS) {
+            violations += "compactTabIds parity mismatch: expected $mappedCompactTabs from taxonomy, actual ${NavDestination.COMPACT_ITEMS}"
+        }
+
         val categories = root.getValue("moreCategories").jsonArray.toStringList()
 
         val mappedSections = mutableListOf<MoreSection>()
@@ -303,6 +348,33 @@ class MoreHubTaxonomyContractTest {
         assertTrue(
             "Expected validator to fail when destination category disagrees with MoreScreen.section",
             violations.any { it.contains("Cache") && it.contains("WORLD_AND_ASSETS") },
+        )
+    }
+
+    @Test
+    fun validatorFailsWhenWideRailIdsDriftFromNavDestinationAllItems() {
+        val root = Json.parseToJsonElement(loadBundledTaxonomyJson()).jsonObject.toMutableMap()
+        val wideRailWithoutGroups = root.getValue("wideRailIds").jsonArray
+            .filterNot { it.jsonPrimitive.content == "Groups" }
+        root["wideRailIds"] = JsonArray(wideRailWithoutGroups)
+        val violations = validateTaxonomyParity(JsonObject(root).toString())
+        assertTrue(
+            "Expected validator to fail when wideRailIds omits Groups",
+            violations.any { it.contains("wideRailIds parity mismatch") },
+        )
+    }
+
+    @Test
+    fun validatorFailsWhenCompactTabIdsDriftFromNavDestinationCompactItems() {
+        val root = Json.parseToJsonElement(loadBundledTaxonomyJson()).jsonObject.toMutableMap()
+        val driftedCompact = root.getValue("compactTabIds").jsonArray.map { elem ->
+            if (elem.jsonPrimitive.content == "Inventory") JsonPrimitive("Radar") else elem
+        }
+        root["compactTabIds"] = JsonArray(driftedCompact)
+        val violations = validateTaxonomyParity(JsonObject(root).toString())
+        assertTrue(
+            "Expected validator to fail when compactTabIds drifts from NavDestination.COMPACT_ITEMS",
+            violations.any { it.contains("compactTabIds parity mismatch") },
         )
     }
 }

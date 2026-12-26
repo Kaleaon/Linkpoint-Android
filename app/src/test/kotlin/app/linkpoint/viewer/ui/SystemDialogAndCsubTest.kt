@@ -882,7 +882,13 @@ class SystemDialogAndCsubTest {
         val buildStudio = readAppSource("app/linkpoint/viewer/ui/BuildStudioSheet.kt") + "\n" + readAppSource("app/linkpoint/viewer/ui/BuildStudioSections.kt")
         assertTrue("BuildStudioSheet must use ThemedSegmentedSubViewBar", buildStudio.contains("ThemedSegmentedSubViewBar("))
 
-        val people = readAppSource("app/linkpoint/viewer/ui/PeopleScreens.kt")
+        val people = listOf(
+            "PeopleScreens.kt",
+            "PeopleFriendsTab.kt",
+            "PeopleRadarTab.kt",
+            "PeopleRadarPlotCanvas.kt",
+            "PeopleRadarListSections.kt",
+        ).joinToString("\n") { readAppSource("app/linkpoint/viewer/ui/$it") }
         assertTrue("PeopleHubScreen must use ThemedSegmentedSubViewBar", people.contains("ThemedSegmentedSubViewBar("))
         assertFalse("PeopleScreens must not use raw SecondaryScrollableTabRow", people.contains("SecondaryScrollableTabRow"))
         assertTrue("RadarScreen must render RadarElevationBadge", people.contains("RadarElevationBadge("))
@@ -976,7 +982,7 @@ class SystemDialogAndCsubTest {
             ScreenSubViewRegistry.SCREEN_CHAT to "app/linkpoint/viewer/ui/ChatScreen.kt",
             ScreenSubViewRegistry.SCREEN_PEOPLE to "app/linkpoint/viewer/ui/PeopleScreens.kt",
             ScreenSubViewRegistry.SCREEN_CONTACTS to "app/linkpoint/viewer/ui/ContactsScreen.kt",
-            ScreenSubViewRegistry.SCREEN_RADAR to "app/linkpoint/viewer/ui/PeopleScreens.kt",
+            ScreenSubViewRegistry.SCREEN_RADAR to "app/linkpoint/viewer/ui/PeopleRadarTab.kt",
             ScreenSubViewRegistry.SCREEN_PROFILE to "app/linkpoint/viewer/ui/ProfileScreen.kt",
             ScreenSubViewRegistry.SCREEN_GROUPS to "app/linkpoint/viewer/ui/GroupsScreen.kt",
             ScreenSubViewRegistry.SCREEN_NOTICES to "app/linkpoint/viewer/ui/NotificationCenterUi.kt",
@@ -1459,8 +1465,9 @@ class SystemDialogAndCsubTest {
             "EepEditorDialog.kt",
             "GraphicsSettingsSection.kt",
             "GroupChatPanels.kt",
+            "LoginAuthAndLayoutHelpers.kt",
+            "LoginFormSections.kt",
             "LoginModeAndProfileSections.kt",
-            "LoginScreen.kt",
             "MeshUploadDialog.kt",
             "OfflineBuildStudioScreen.kt",
             "OfflineCompanionHubScreen.kt",

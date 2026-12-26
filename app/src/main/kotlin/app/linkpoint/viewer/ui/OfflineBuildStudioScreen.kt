@@ -1410,49 +1410,18 @@ internal fun OfflineBuildStudioScreen(
                         state.selectCoordinateFrame(nextFrame)
                     },
                     onGizmoSnapToggle = { state.toggleSnap(!state.gridSettings.snapEnabled) },
-                    onPickHit = onPickHit@{ hit ->
+                    onPickHit = { hit ->
                         if (faceDropperActive) {
                             if (hit != null) {
-                                val liveObj = BuildStudioMaterialSwatchLogic.resolveCurrentSwatchPick(state.scene, hit.obj)
-                                if (liveObj == null) {
-                                    faceDropperActive = false
-                                    statusBanner = BuildStudioStatus(
-                                        message = ctx.getString(R.string.world_build_studio_status_object_uuid_unavailable),
-                                        isError = true,
-                                    )
-                                    return@onPickHit
-                                }
-                                val sampleFaceIdx = hit.faceIndex.coerceAtLeast(0)
-                                val objName = state.inspectInfoFor(liveObj.localId)?.name?.takeIf { it.isNotBlank() }
-                                val label = if (objName != null) {
-                                    ctx.getString(R.string.world_build_studio_swatch_object_face_label, objName, sampleFaceIdx)
-                                } else {
-                                    ctx.getString(R.string.world_build_studio_swatch_default_face_label, sampleFaceIdx)
-                                }
-                                val sampled = BuildStudioMaterialSwatchLogic.sampleFaceToSwatch(
-                                    obj = liveObj,
-                                    faceIndex = sampleFaceIdx,
-                                    scene = state.scene,
-                                    label = label,
-                                    sourceObjectName = objName,
+                                faceDropperActive = false
+                                statusBanner = sampleOfflineBuildStudioFaceSwatch(
+                                    ctx = ctx,
+                                    state = state,
+                                    swatchSession = swatchSession,
+                                    hitObj = hit.obj,
+                                    hitFaceIndex = hit.faceIndex,
                                     baseMaterialLookup = projectBaseMaterialProvider,
                                 )
-                                val addResult = swatchSession.add(sampled)
-                                faceDropperActive = false
-                                statusBanner = when (addResult) {
-                                    is SwatchAddResult.Added -> BuildStudioStatus(
-                                        message = ctx.getString(
-                                            R.string.world_build_studio_swatch_sampled_status,
-                                            addResult.added.label,
-                                        ),
-                                        isError = false,
-                                    )
-
-                                    is SwatchAddResult.TrayFullAllPinned -> BuildStudioStatus(
-                                        message = ctx.getString(R.string.world_build_studio_swatch_tray_full_pinned),
-                                        isError = true,
-                                    )
-                                }
                             }
                         } else if (gizmoMode == GizmoMode.MEASURE) {
                             if (hit != null) {
