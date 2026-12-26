@@ -912,7 +912,7 @@ fun dispatchChatOrSlashCommand(
     onSendChat = { text, chatType, channel ->
         host.session.sendChat(text = text, chatType = chatType, channel = channel)
     },
-    onFocusCameraTarget = { host.focusCameraTarget.value = CameraFocusTarget(fallbackPosition = it) },
+    onFocusCameraTarget = { host.focusCameraTarget.value = it },
     onStopAutoPilot = { reason -> host.stopWalkToWaypoint(reason) },
     cameraEyeProvider = { host.currentCameraEyePosition() },
     onSetDrawDistance = { requested ->
@@ -950,7 +950,7 @@ internal fun dispatchChatOrSlashCommand(
     onSendChat: (text: String, chatType: Int, channel: Int) -> Unit = { text, chatType, channel ->
         session.sendChat(text = text, chatType = chatType, channel = channel)
     },
-    onFocusCameraTarget: (Vec3) -> Unit = {},
+    onFocusCameraTarget: (CameraFocusTarget) -> Unit = {},
     onStopAutoPilot: (reason: String) -> Unit = { reason -> session.stopAutoPilot(reason) },
     cameraEyeProvider: () -> Vec3? = { null },
     onSetDrawDistance: (Float) -> Float = { WorldRenderOptimization.clampDrawDistance(it) },
@@ -981,7 +981,7 @@ internal fun dispatchChatOrSlashCommandResult(
     onSendChat: (text: String, chatType: Int, channel: Int) -> Unit = { text, chatType, channel ->
         session.sendChat(text = text, chatType = chatType, channel = channel)
     },
-    onFocusCameraTarget: (Vec3) -> Unit = {},
+    onFocusCameraTarget: (CameraFocusTarget) -> Unit = {},
     onStopAutoPilot: (reason: String) -> Unit = { reason -> session.stopAutoPilot(reason) },
     cameraEyeProvider: () -> Vec3? = { null },
     onSetDrawDistance: (Float) -> Float = { WorldRenderOptimization.clampDrawDistance(it) },
@@ -1233,12 +1233,14 @@ internal fun dispatchChatOrSlashCommandResult(
                     it.name?.contains(action.query, ignoreCase = true) == true
                 }
                 if (match != null) {
-                    val scenePos = session.scene.findByFullId(match.id)?.position
                     onFocusCameraTarget(
-                        scenePos ?: Vec3(
-                            match.x.toFloat(),
-                            match.y.toFloat(),
-                            match.z.toFloat(),
+                        buildResidentCameraFocusTarget(
+                            scene = session.scene,
+                            residentId = match.id,
+                            fallbackX = match.x.toFloat(),
+                            fallbackY = match.y.toFloat(),
+                            fallbackZ = match.z.toFloat(),
+                            displayName = match.name,
                         ),
                     )
                     SlashCommandDispatchResult.Status(
