@@ -4780,7 +4780,6 @@
     </plurals>
     <string name="offline_build_edit_kind_create">Créer une prim</string>
     <string name="offline_build_edit_kind_delete">Supprimer une prim</string>
-    <string name="offline_build_edit_kind_nudge">Décalage</string>
     <string name="offline_build_edit_kind_position">Position</string>
     <string name="offline_build_edit_kind_prim_params">Paramètres de forme</string>
     <string name="offline_build_edit_kind_rotation">Rotation</string>
@@ -6615,7 +6614,7 @@
     <string name="settings_cache_settings_clear_saved_passwords">Effacer les mots de passe enregistrés ?</string>
     <string name="settings_cache_settings_free_space">Espace libre: %1$s</string>
     <string name="settings_cache_settings_max_total_limit">Limite totale maximale : %1$s</string>
-    <string name="settings_cache_settings_minimum_free_disk_space_headroom">Salle de tête d\'espace disque libre minimum: %1$s</string>
+    <string name="settings_cache_settings_minimum_free_disk_space_headroom">Marge minimale d\'espace disque libre : %1$s</string>
     <string name="settings_cache_settings_note_configured_cap_exceeds_current">Remarque : Le capuchon configuré dépasse l\'espace libre actuel — LRU éviction parures caches automatiquement pour garder l\'espace sûr.</string>
     <string name="settings_cache_settings_purge_older_assets_now">Purger des biens plus anciens maintenant</string>
     <string name="settings_cache_settings_remove_passwords">Supprimer les mots de passe</string>

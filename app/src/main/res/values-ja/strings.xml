@@ -526,7 +526,7 @@
     <string name="calendar_tab_land_watchdog">土地監視</string>
     <string name="calendar_tab_land_watchdog_short">監視</string>
     <string name="camera_mode_follow">フォロー</string>
-    <string name="camera_mode_free_orbit">無料の軌道</string>
+    <string name="camera_mode_free_orbit">フリーオービット</string>
     <string name="camera_mode_mouselook">マウスルック</string>
     <string name="camera_mode_pan_only">パンのみ</string>
     <string name="camera_permission_recovery_ar_inspector_body">カメラの権限がオフになっています。AR でオブジェクトを配置して確認するには、Android の設定を開いてカメラへのアクセスを許可してください。</string>
@@ -2231,7 +2231,7 @@
     <string name="enum_cache_bucket_streaming_description">Media3パーセル音声/映像ストリーム・HLSセグメント・メディアバッファ</string>
     <string name="enum_cache_bucket_textures">テクスチャ</string>
     <string name="enum_cache_bucket_textures_description">圧縮J2C/JP2シーン・アバター・空・UIテクスチャ</string>
-    <string name="enum_camera_mode_focus">無料の軌道</string>
+    <string name="enum_camera_mode_focus">フリーオービット</string>
     <string name="enum_camera_mode_free_pan">カメラパン</string>
     <string name="enum_camera_mode_mouselook">マウスルック</string>
     <string name="enum_camera_mode_orbit">フォロー</string>
@@ -4506,7 +4506,6 @@
     </plurals>
     <string name="offline_build_edit_kind_create">プリム作成</string>
     <string name="offline_build_edit_kind_delete">プリム削除</string>
-    <string name="offline_build_edit_kind_nudge">微調整</string>
     <string name="offline_build_edit_kind_position">位置</string>
     <string name="offline_build_edit_kind_prim_params">形状パラメータ</string>
     <string name="offline_build_edit_kind_rotation">回転</string>
@@ -6210,7 +6209,7 @@
         <item quantity="other">このセッションで古いアセット %1$d 件（%2$s）を自動削除しました。</item>
     </plurals>
     <string name="settings_cache_settings_automatic_disk_space_purging">自動ディスク スペースの浄化</string>
-    <string name="settings_cache_settings_automatically_evicts_older_cached_files" formatted="false">閾値やキャッシュを下回る無料のストレージが90%に達すると、古いキャッシュされたファイルを自動的に軽減し、最近のアバターglTFとテクスチャを長持ちさせます。</string>
+    <string name="settings_cache_settings_automatically_evicts_older_cached_files" formatted="false">空きストレージがしきい値を下回るかキャッシュが90%に達すると、古いキャッシュファイルを自動的に削除し、最近のアバター glTF とテクスチャをより長く保持します。</string>
     <string name="settings_cache_settings_cancel">キャンセル</string>
     <string name="settings_cache_settings_clear">クリア</string>
     <string name="settings_cache_settings_clear_all">全てクリア</string>
@@ -6225,7 +6224,7 @@
     <string name="settings_cache_settings_clear_saved_passwords">保存したパスワードをクリア?</string>
     <string name="settings_cache_settings_free_space">空き容量: %1$s</string>
     <string name="settings_cache_settings_max_total_limit">最高の合計の限界: %1$s</string>
-    <string name="settings_cache_settings_minimum_free_disk_space_headroom">最低の自由なディスク スペース ヘッドルーム:%1$s</string>
+    <string name="settings_cache_settings_minimum_free_disk_space_headroom">最小空きディスク容量の余裕: %1$s</string>
     <string name="settings_cache_settings_note_configured_cap_exceeds_current">注意: 設定されたキャップは、現在の空き容量を超える — LRU の eviction は、自動的にキャッシュをトリムして、スペースを安全に保ちます。</string>
     <string name="settings_cache_settings_purge_older_assets_now">Purge 古い Assets 今のところ</string>
     <string name="settings_cache_settings_remove_passwords">パスワードを削除します。</string>

@@ -1144,7 +1144,7 @@
     <string name="commerce_area_search_filter_sale_header">البيع</string>
     <string name="commerce_area_search_sale_badge">للبيع · %1$s (%2$s)</string>
     <string name="commerce_asset_upload_preview_c_convert_dae_gltf_2_0">تحويل .dae ← glTF 2.0</string>
-    <string name="commerce_asset_upload_preview_c_converting_collada_xml_geometries_normal">(أ) تحويل الهندسة المحتوية على (كولادا XML)، والأوضاع العادية، والأشعة فوق البنفسجية، والمواد إلى ثنائي glTF 2.0 (glb)…</string>
+    <string name="commerce_asset_upload_preview_c_converting_collada_xml_geometries_normal">جارٍ تحويل هندسة Collada XML والمتجهات العمودية وإحداثيات UV والمواد إلى ملف glTF 2.0 ثنائي (.glb)…</string>
     <string name="commerce_asset_upload_preview_c_mesh_ready_tris">الشبكة جاهزة (%1$s مثلث)</string>
     <string name="commerce_asset_upload_preview_c_re_convert_to_gltf">إعادة التحويل إلى glTF</string>
     <string name="commerce_asset_upload_preview_c_save_glb">انقذوا</string>
@@ -1167,8 +1167,8 @@
     <string name="commerce_buy_land_covenant_none">لا يوجد عُقد عقاري لهذه المنطقة</string>
     <string name="commerce_buy_land_covenant_request_failed">غير قادر على جلب العهود.</string>
     <string name="commerce_buy_land_covenant_retry">إعادة المحاولة</string>
-    <string name="commerce_buy_land_covenant_timeout">حان الوقت في انتظار رد المحفز</string>
-    <string name="commerce_buy_land_disconnected">ليس متصلاً بمحفز</string>
+    <string name="commerce_buy_land_covenant_timeout">انتهت مهلة انتظار رد المحاكي.</string>
+    <string name="commerce_buy_land_disconnected">غير متصل بأي محاكي.</string>
     <string name="commerce_buy_land_estate_covenant">العهد الدولي الخاص بالحقوق</string>
     <string name="commerce_buy_land_for_group">شراء المجموعة</string>
     <string name="commerce_buy_land_for_myself">اشتري لنفسي</string>
@@ -1484,7 +1484,7 @@
     <string name="commerce_object_buy_delivery_contents">يُسلَّم مباشرة إلى مجلد \"%1$s\"</string>
     <string name="commerce_object_buy_delivery_original">نقل الجسم الأصلي في العالم</string>
     <string name="commerce_object_buy_delivery_received_items">التسليم على الهواء مباشرة إلى الملفات المتلقاة</string>
-    <string name="commerce_object_buy_disconnected">ليس متصلاً بالمحفز</string>
+    <string name="commerce_object_buy_disconnected">غير متصل بالمحاكي.</string>
     <string name="commerce_object_buy_err_verify_balance">جارٍ التحقق من رصيد ⁦L$⁩ قبل الشراء…</string>
     <string name="commerce_object_buy_err_waiting_balance">بانتظار مزامنة رصيد ⁦L$⁩ الخاص بك…</string>
     <string name="commerce_object_buy_err_waiting_contents">بانتظار تحميل محتويات الكائن…</string>
@@ -5191,7 +5191,6 @@
     </plurals>
     <string name="offline_build_edit_kind_create">إنشاء بريم</string>
     <string name="offline_build_edit_kind_delete">حذف بريم</string>
-    <string name="offline_build_edit_kind_nudge">إزاحة</string>
     <string name="offline_build_edit_kind_position">الموضع</string>
     <string name="offline_build_edit_kind_prim_params">معلمات الشكل</string>
     <string name="offline_build_edit_kind_rotation">الدوران</string>
@@ -7121,7 +7120,7 @@
     <string name="settings_cache_cached_grids_title">الشبكات المخزنة مؤقتًا</string>
     <string name="settings_cache_chart_active_grid_external_label">بيانات الشبكة النشطة</string>
     <string name="settings_cache_chart_inactive_grids_label">شبكات أخرى</string>
-    <string name="settings_cache_confirm_clear_bucket_message">تحذف جميع الملفات المخبأة في %1$s.</string>
+    <string name="settings_cache_confirm_clear_bucket_message">يحذف جميع الملفات المخزنة مؤقتاً في %1$s. سيتم إعادة تنزيل الأصول عند الحاجة.</string>
     <string name="settings_cache_confirm_clear_bucket_title">مسح ذاكرة التخزين المؤقت لـ %1$s؟</string>
     <string name="settings_cache_confirm_switch_root_action">تبديل ومسح</string>
     <string name="settings_cache_confirm_switch_root_message">يؤدي نقل ذاكرة التخزين المؤقت إلى %1$s إلى مسح مخازن البث النشطة وحذف مجلد الجذر السابق.</string>
@@ -7185,7 +7184,7 @@
         <item quantity="other">تم تنظيف %1$d من الأصول الأقدم (%2$s) تلقائياً في هذه الجلسة.</item>
     </plurals>
     <string name="settings_cache_settings_automatic_disk_space_purging">التنظيف التلقائي لمساحة القرص</string>
-    <string name="settings_cache_settings_automatically_evicts_older_cached_files" formatted="false">(أ) يُطرد تلقائياً من الملفات المخبأة القديمة عندما تهبط المخازن مجاناً إلى ما دون العتبة أو المخبأ تصل إلى 90 في المائة، مما يُبقي على نسيج (glTF) في الآونة الأخيرة أطول.</string>
+    <string name="settings_cache_settings_automatically_evicts_older_cached_files" formatted="false">يُزيل تلقائياً الملفات الأقدم من ذاكرة التخزين المؤقت عندما تنخفض مساحة التخزين المتاحة عن الحد الأدنى أو تصل الذاكرة المؤقتة إلى 90%، مما يحافظ على ملفات glTF وخامات الصورة الرمزية الحديثة لفترة أطول.</string>
     <string name="settings_cache_settings_cancel">إلغاء</string>
     <string name="settings_cache_settings_clear">مسح</string>
     <string name="settings_cache_settings_clear_all">مسح الكل</string>
@@ -7881,7 +7880,7 @@
     <string name="settings_graphics_aa_summary">ينعّم الحواف المتعرجة باستخدام FXAA أو TAA الزمني أو 4x MSAA على Filament</string>
     <string name="settings_graphics_aa_summary_battery_saver">يتوقف TAA وMSAA مؤقتاً أثناء تفعيل موفر البطارية</string>
     <string name="settings_graphics_aa_summary_constrained">يتم تعطيل TAA وMSAA 4x على الأجهزة المحدودة؛ بينما يظل خيار بلا وFXAA متاحين</string>
-    <string name="settings_graphics_aa_summary_gles">(أ) وسائل مكافحة التأشيرات تتطلب محرك Filament PBR</string>
+    <string name="settings_graphics_aa_summary_gles">تتطلب أوضاع تنعيم الحواف محرك Filament PBR</string>
     <string name="settings_graphics_aa_summary_thermal">يتوقف TAA وMSAA مؤقتاً أثناء تفعيل الحماية الحرارية</string>
     <string name="settings_graphics_aa_title">تنعيم الحواف</string>
     <string name="settings_graphics_atmospheric_sky">إضاءة السماء الجوية / الديناميكية</string>
@@ -8599,7 +8598,7 @@
     <string name="settings_outfits_appearance_live_shape_morphs">تعديلات الشكل المباشرة</string>
     <string name="settings_outfits_appearance_live_shape_subtitle">يحدّث أحجام التصادم للشبكة المتلائمة محلياً ويزامن VisualParams مع الشبكة</string>
     <string name="settings_outfits_appearance_loading_wearable">التحمل قابل للارتداء</string>
-    <string name="settings_outfits_appearance_no_inventory_textures">لا يوجد نسيج محملة في المخزون بعد افتح ملفك أو المعجنات</string>
+    <string name="settings_outfits_appearance_no_inventory_textures">لم يتم تحميل أي خامات في المخزون بعد. افتح مجلد الخامات أو الصق معرّف UUID للخامة أدناه.</string>
     <string name="settings_outfits_appearance_no_modify_hint">بند عدم تعديل - استخدام نظام \" انقذوا \" كنسخة</string>
     <string name="settings_outfits_appearance_outfits">الأزياء</string>
     <string name="settings_outfits_appearance_physics_cat_belly_bounce">ارتداد البطن</string>
@@ -8852,7 +8851,7 @@
     <string name="settings_parcel_admin_brush_radius">نصف قطر الفرشاة</string>
     <string name="settings_parcel_admin_brush_size">حجم الفرشاة: %1$s</string>
     <string name="settings_parcel_admin_brush_small">صغير</string>
-    <string name="settings_parcel_admin_confirm_return_group_message">يعيدون كل الأشياء التي تملكها المجموعة أو المجموعة على هذا الطرد إلى قوائم مالكيهم لا يمكن أن يكون هذا غير مقصود</string>
+    <string name="settings_parcel_admin_confirm_return_group_message">يُعيد جميع العناصر المملوكة للمجموعة أو المعيّنة لها في قطعة الأرض هذه إلى مخزون مالكيها. لا يمكن التراجع عن هذا الإجراء.</string>
     <string name="settings_parcel_admin_confirm_return_group_title">مجموعة العودة؟</string>
     <string name="settings_parcel_admin_confirm_return_others_message">يعيدون كل الأشياء التي يملكها سكان آخرون إلى سجلات مالكيهم، لا يمكن أن يكون هذا غير صحيح.</string>
     <string name="settings_parcel_admin_confirm_return_others_title">إعادة الأجسام غير المتفجرة؟</string>
@@ -8898,7 +8897,7 @@
     <string name="settings_parcel_admin_media_texture_picker_title">اختيار نسيج الاستبدال</string>
     <string name="settings_parcel_admin_media_width">العرض (px)</string>
     <string name="settings_parcel_admin_no_object_owners">لم يتم الإبلاغ عن أي كائنات على هذه القطعة بعد.</string>
-    <string name="settings_parcel_admin_not_authorized">ليس لديك إذن لتحرير هذا الطرد</string>
+    <string name="settings_parcel_admin_not_authorized">ليس لديك إذن لتعديل قطعة الأرض هذه.</string>
     <string name="settings_parcel_admin_object_owners_title">مالكو الكائنات</string>
     <string name="settings_parcel_admin_objects_section_title">كائنات القطعة والإرجاع التلقائي</string>
     <string name="settings_parcel_admin_obscure_cap_unsupported">لا تدعم هذه المنطقة إخفاء روابط بث الموسيقى أو الوسائط.</string>
@@ -8922,7 +8921,7 @@
     <string name="settings_parcel_admin_pass_sell_summary">السماح للزوار بدفع رسوم دخول للحصول على وصول مؤقت إلى قطعة الأرض هذه.</string>
     <string name="settings_parcel_admin_pass_sell_switch">بيع تصاريح الدخول</string>
     <string name="settings_parcel_admin_permissions_confirmed">إذن بالقطعة التطبيقية (يؤكده المتحرك).</string>
-    <string name="settings_parcel_admin_readonly_notice">القراءة فقط: لا يجوز إلا لمالك الطرد أو لضباط المجموعات المأذون لهم تعديل أوضاع الطرود أو إعادة الأشياء.</string>
+    <string name="settings_parcel_admin_readonly_notice">للقراءة فقط: لا يمكن سوى لمالك قطعة الأرض أو مسؤولي المجموعة المصرّح لهم تعديل إعدادات قطعة الأرض أو إعادة العناصر.</string>
     <string name="settings_parcel_admin_refresh_owners">تحديث</string>
     <string name="settings_parcel_admin_reload_server_values">إعادة تحميل قيم الخادم</string>
     <string name="settings_parcel_admin_remove_allowed">إزالة من المسموح لهم</string>
@@ -8935,9 +8934,9 @@
     <string name="settings_parcel_admin_return_selected">إرجاع المحدد (%1$d)</string>
     <string name="settings_parcel_admin_return_selected_requested">تم طلب إرجاع كائنات المالكين المحددين.</string>
     <string name="settings_parcel_admin_save_parcel_changes">حفظ تغييرات القطعة</string>
-    <string name="settings_parcel_admin_save_timeout">المستجدات أرسلت، لكن لم يصل تأكيد المحفز بعد.</string>
-    <string name="settings_parcel_admin_saved_confirmed">(أ) الممتلكات المحتفظ بها في الطرود (يؤكدها المحفز).</string>
-    <string name="settings_parcel_admin_saving_changes">في انتظار تأكيد المحفز…</string>
+    <string name="settings_parcel_admin_save_timeout">تم إرسال التحديث، لكن لم يصل تأكيد المحاكي بعد.</string>
+    <string name="settings_parcel_admin_saved_confirmed">تم حفظ خصائص قطعة الأرض (بتأكيد من المحاكي).</string>
+    <string name="settings_parcel_admin_saving_changes">في انتظار تأكيد المحاكي…</string>
     <string name="settings_parcel_admin_search_category">فئة البحث</string>
     <string name="settings_parcel_admin_search_listing_title">بطاقة البحث</string>
     <string name="settings_parcel_admin_search_show_directory">إظهار المكان في البحث</string>
@@ -8957,7 +8956,7 @@
     <string name="settings_parcel_admin_undo_terrain_requested">تم طلب التراجع عن آخر تعديل للتضاريس.</string>
     <string name="settings_parcel_admin_voice_restrict_summary">يستخدم قناة صوتية خاصة بالقطعة بدلاً من صوت المقاطعة</string>
     <string name="settings_parcel_admin_voice_restrict_title">قصر الصوت التفاعلي على هذه القطعة</string>
-    <string name="settings_parcel_admin_waiting_for_parcel_data_from">في انتظار بيانات الطرد من المنطقة…</string>
+    <string name="settings_parcel_admin_waiting_for_parcel_data_from">في انتظار بيانات قطعة الأرض من المنطقة…</string>
     <string name="settings_parcel_bounds_area">المساحة المحددة: %1$s م²</string>
     <string name="settings_parcel_bounds_area_none">المساحة المحددة: —</string>
     <string name="settings_parcel_bounds_confirm_join_message">دمج جميع قطع الأرض المتجاورة لنفس المالك المتداخلة مع المساحة المحددة %1$s م² (غرب %2$dm، جنوب %3$dm، شرق %4$dm، شمال %5$dm) في قطعة أرض واحدة؟</string>
@@ -9399,7 +9398,7 @@
     </plurals>
     <string name="shell_bug_report_compiled_ok_state">تم التجميع بنجاح</string>
     <string name="shell_bug_report_confirm_clear_shader_cache_action">خالي من الخوخ</string>
-    <string name="shell_bug_report_confirm_clear_shader_cache_message">تحذف جميع الملفات المجمّعة من مخبأ (.filamat) المتحركة، وسيعاد تجميعها على شكل حمولة مناظر 3D التالية.</string>
+    <string name="shell_bug_report_confirm_clear_shader_cache_message">يحذف جميع ملفات ذاكرة التخزين المؤقت للمظللات المجمّعة (.filamat). ستُعاد ترجمتها عند تحميل العرض ثلاثي الأبعاد التالي.</string>
     <string name="shell_bug_report_confirm_clear_shader_cache_title">(شادر كاشا)؟</string>
     <string name="shell_bug_report_copied_fingerprint">تم نسخ التقرير %1$s إلى الحافظة.</string>
     <string name="shell_bug_report_copy_markdown">نسخة</string>
@@ -9409,7 +9408,7 @@
     <string name="shell_bug_report_could_not_load_image">تعذر تحميل الصورة المحددة.</string>
     <string name="shell_bug_report_crash_announcement">تم اكتشاف عطل من الجلسة السابقة: %1$s</string>
     <string name="shell_bug_report_crash_banner_title">تم اكتشاف تعطل — أرسل تقرير خطأ</string>
-    <string name="shell_bug_report_custom_mat_shaders_compile_natively">تجمع المظلات الذكية المحلية في مواقع متحركة OpenGL ES .filamat، وتستمر في المخبأ.</string>
+    <string name="shell_bug_report_custom_mat_shaders_compile_natively">تُترجم مظللات .mat المخصصة محلياً على الجهاز إلى ملفات OpenGL ES الثنائية (.filamat) وتُحفظ في ذاكرة التخزين المؤقت.</string>
     <string name="shell_bug_report_delete_report_cd">حذف التقرير</string>
     <string name="shell_bug_report_detail_3d_scene_report">تقرير المشهد ثلاثي الأبعاد</string>
     <string name="shell_bug_report_detail_stack_trace">تتبع المكدس</string>
@@ -9533,7 +9532,7 @@
     <string name="shell_bug_report_mobile_shaders_subtitle">filamat-android %1$s · المؤقتة %2$d ك.ب</string>
     <string name="shell_bug_report_mobile_shaders_title">مظللات Filament للهاتف (.filamat)</string>
     <string name="shell_bug_report_no_3d_assets_matched_the">لم تطابق أي أصول ثلاثية الأبعاد الفلتر النشط (%1$s).</string>
-    <string name="shell_bug_report_no_bug_reports_captured_yet">لا توجد تقارير حشرية تم القبض عليها بعد أي تحطم أو خطأ مظل أو فشل في الشبكة سيظهر هنا تلقائياً</string>
+    <string name="shell_bug_report_no_bug_reports_captured_yet">لم يتم تسجيل أي تقارير أخطاء بعد. سيظهر هنا تلقائياً أي تعطل أو توقف استجابة (ANR) أو خطأ في المظللات أو فشل في الشبكة.</string>
     <string name="shell_bug_report_no_region">لا توجد منطقة</string>
     <string name="shell_bug_report_none_loaded">لم يُحمّل شيء</string>
     <string name="shell_bug_report_not_now">ليس الآن</string>
@@ -9592,7 +9591,7 @@
     <string name="shell_bug_report_saved_title_fallback">محفوظ</string>
     <string name="shell_bug_report_saved_to">تم الحفظ في %1$s</string>
     <string name="shell_bug_report_scan_loaded_meshes">فحص شبكات 3D المحمّلة</string>
-    <string name="shell_bug_report_scans_loaded_3d_meshes_sculpt">وحمّلت الفحوصات ثلاثية الأبعاد، وخرائط النحت، والرشات الإجرائية، ومصفوفات الشظايا المتينة للطبيعيات/التواؤن المعكوسة، ونسقيات الأشعة فوق البنفسجية المعكوسة، والتصعيد السلبي.</string>
+    <string name="shell_bug_report_scans_loaded_3d_meshes_sculpt">يفحص المجسمات ثلاثية الأبعاد المحمّلة وخرائط النحت والمجسمات الأولية الإجرائية ومصفوفات ربط الهيكل بحثاً عن المتجهات العمودية أو اتجاه الالتفاف المعكوس وإحداثيات UV المقلوبة والتحجيم السالب.</string>
     <plurals name="shell_bug_report_scene_snapshot_title">
         <item quantity="zero">لقطة المشهد (%1$d من العناصر)</item>
         <item quantity="one">لقطة المشهد (عنصر واحد: %1$d)</item>
@@ -10063,7 +10062,7 @@
     <string name="shell_login_destination">الوجهة: %1$s</string>
     <string name="shell_login_edit_grid_cd">تعديل %1$s</string>
     <string name="shell_login_enter_a_valid_region_name">أدخل اسماً صالحاً في المنطقة، أو المنطقة/الساحل/الز، أو SLurl</string>
-    <string name="shell_login_enter_an_opensim_login_uri">أدخلوا جهازاً من طراز OpenSim لقطعة من طراز URI. Linkpoint يدقق /get_grid_info تلقائياً ويعودون إلى مفاعلات التصوير بالأشعة فوق البنفسجية إذا لم تكن متاحة.</string>
+    <string name="shell_login_enter_an_opensim_login_uri">أدخل عنوان URI لتسجيل الدخول إلى OpenSim. يتحقق Linkpoint من /get_grid_info تلقائياً ويعود إلى عنوان URI لتسجيل الدخول إذا لم يكن متاحاً.</string>
     <string name="shell_login_expressive_viewer">سادساً - النظر في المسألة</string>
     <string name="shell_login_grid">الشبكة</string>
     <string name="shell_login_grid_authentication_terminal">// محطة مصادقة الشبكة</string>
@@ -12146,7 +12145,7 @@
         <item quantity="many">مكالمة المجموعة متصلة · %1$d نشطًا</item>
         <item quantity="other">مكالمة المجموعة متصلة · %1$d نشط</item>
     </plurals>
-    <string name="social_voice_status_ready_spatial">الصوت جاهز (قناة الطرود المكانية)</string>
+    <string name="social_voice_status_ready_spatial">الصوت جاهز (قناة قطعة الأرض المكانية)</string>
     <string name="social_voice_status_ready_webrtc">المنطقة تدعم برنامج \" ويرتك \"</string>
     <plurals name="social_voice_status_spatial_connected">
         <item quantity="zero">الصوت المكاني متصل · %1$d نشط</item>
@@ -14939,7 +14938,7 @@
     <string name="world_build_studio_pbr_alpha_opaque">معتم</string>
     <string name="world_build_studio_pbr_alpha_rendering">الشفافية والعرض</string>
     <string name="world_build_studio_pbr_apply">التطبيق</string>
-    <string name="world_build_studio_pbr_apply_base_prompt">(أ) المادة الأساسية (UUID) فوقها لفتح أجهزة التحكم في التجاوز (PBR).</string>
+    <string name="world_build_studio_pbr_apply_base_prompt">اختر مادة أساسية من المخزون أو الصق معرّف UUID لمادة أساسية أعلاه لفتح عناصر التحكم بتجاوز PBR.</string>
     <string name="world_build_studio_pbr_apply_material">المادة التطبيقية</string>
     <string name="world_build_studio_pbr_base_color">بلور القاعدة</string>
     <string name="world_build_studio_pbr_base_material">المادة الأساسية</string>
@@ -17808,7 +17807,7 @@
     <string name="world_sound_stream_unsupported_url">عنوان URL للبث غير مدعوم (يجب أن يكون http:// أو https://)</string>
     <string name="world_sound_streaming_media">الوسائط المتدفقة: %1$s / %2$s</string>
     <string name="world_sound_texture_only_no_url">(نسيج فقط، بدون رابط)</string>
-    <string name="world_sound_this_parcel_has_no_media">هذا الطرد ليس له مجرى إعلامي</string>
+    <string name="world_sound_this_parcel_has_no_media">لا تحتوي قطعة الأرض هذه على بث وسائط.</string>
     <string name="world_sound_track_copy">نسخ المقطع</string>
     <string name="world_sound_track_copy_cd">نسخ %1$s</string>
     <string name="world_sound_track_search">بحث عن المقطع</string>

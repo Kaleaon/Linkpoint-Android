@@ -4780,7 +4780,6 @@
     </plurals>
     <string name="offline_build_edit_kind_create">Crea prim</string>
     <string name="offline_build_edit_kind_delete">Elimina prim</string>
-    <string name="offline_build_edit_kind_nudge">Spostamento fine</string>
     <string name="offline_build_edit_kind_position">Posizione</string>
     <string name="offline_build_edit_kind_prim_params">Parametri forma</string>
     <string name="offline_build_edit_kind_rotation">Rotazione</string>

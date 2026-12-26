@@ -4780,7 +4780,6 @@
     </plurals>
     <string name="offline_build_edit_kind_create">Crear prim</string>
     <string name="offline_build_edit_kind_delete">Eliminar prim</string>
-    <string name="offline_build_edit_kind_nudge">Ajuste fino</string>
     <string name="offline_build_edit_kind_position">Posición</string>
     <string name="offline_build_edit_kind_prim_params">Parámetros de forma</string>
     <string name="offline_build_edit_kind_rotation">Rotación</string>
@@ -6600,7 +6599,7 @@
         <item quantity="other">Se purgaron automáticamente %1$d activos antiguos (%2$s) en esta sesión.</item>
     </plurals>
     <string name="settings_cache_settings_automatic_disk_space_purging">Automático depuración de frenos</string>
-    <string name="settings_cache_settings_automatically_evicts_older_cached_files" formatted="false">Evita automáticamente los archivos caché más antiguos cuando el almacenamiento gratuito cae por debajo del umbral o el caché alcanza el 90%, manteniendo las texturas avatar glTF más recientes.</string>
+    <string name="settings_cache_settings_automatically_evicts_older_cached_files" formatted="false">Elimina automáticamente los archivos más antiguos de la caché cuando el almacenamiento libre cae por debajo del umbral o la caché alcanza el 90 %, conservando más tiempo los avatares glTF y las texturas recientes.</string>
     <string name="settings_cache_settings_cancel">Cancelar</string>
     <string name="settings_cache_settings_clear">Despejado</string>
     <string name="settings_cache_settings_clear_all">Despejado todo</string>
@@ -6615,7 +6614,7 @@
     <string name="settings_cache_settings_clear_saved_passwords">¿Contraseñas seguras?</string>
     <string name="settings_cache_settings_free_space">Espacio libre: %1$s</string>
     <string name="settings_cache_settings_max_total_limit">Límite total máximo: %1$s</string>
-    <string name="settings_cache_settings_minimum_free_disk_space_headroom">Salón mínimo de espacio de disco gratis: %1$s</string>
+    <string name="settings_cache_settings_minimum_free_disk_space_headroom">Margen mínimo de espacio libre en disco: %1$s</string>
     <string name="settings_cache_settings_note_configured_cap_exceeds_current">Nota: La tapa configurada supera el espacio libre actual — LRU desahucio trims caches automaticamente para mantener el espacio seguro.</string>
     <string name="settings_cache_settings_purge_older_assets_now">Purgar activos antiguos ahora</string>
     <string name="settings_cache_settings_remove_passwords">Quitar contraseñas</string>

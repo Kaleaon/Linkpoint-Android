@@ -1009,7 +1009,7 @@
     <string name="commerce_area_search_filter_sale_header">出售</string>
     <string name="commerce_area_search_sale_badge">出售中 · %1$s (%2$s)</string>
     <string name="commerce_asset_upload_preview_c_convert_dae_gltf_2_0">转换.dae → glTF 2.0</string>
-    <string name="commerce_asset_upload_preview_c_converting_collada_xml_geometries_normal">将 Collada XML 几何美图、常态、紫外线和材料转换为 二进制 glTF 2.0 (. glb)…</string>
+    <string name="commerce_asset_upload_preview_c_converting_collada_xml_geometries_normal">正在将 Collada XML 几何体、法线、UV 和材质转换为二进制 glTF 2.0 (.glb)…</string>
     <string name="commerce_asset_upload_preview_c_mesh_ready_tris">网格准备( %1$s 三进制)</string>
     <string name="commerce_asset_upload_preview_c_re_convert_to_gltf">重新转换为 glTF</string>
     <string name="commerce_asset_upload_preview_c_save_glb">保存.glb</string>
@@ -4506,7 +4506,6 @@
     </plurals>
     <string name="offline_build_edit_kind_create">创建图元</string>
     <string name="offline_build_edit_kind_delete">删除图元</string>
-    <string name="offline_build_edit_kind_nudge">微调</string>
     <string name="offline_build_edit_kind_position">位置</string>
     <string name="offline_build_edit_kind_prim_params">形状参数</string>
     <string name="offline_build_edit_kind_rotation">旋转</string>
@@ -6210,7 +6209,7 @@
         <item quantity="other">本次会话已自动清理 %1$d 个较旧资产（%2$s）。</item>
     </plurals>
     <string name="settings_cache_settings_automatic_disk_space_purging">自动磁盘- 空间清理</string>
-    <string name="settings_cache_settings_automatically_evicts_older_cached_files" formatted="false">当自由存储降至阈值以下或缓存达到90%时,自动将更旧的缓存文件驱逐出,使最近的avatar glTF和纹理保存更长.</string>
+    <string name="settings_cache_settings_automatically_evicts_older_cached_files" formatted="false">当可用存储空间低于阈值或缓存达到 90% 时，自动清除较旧的缓存文件，使最近的虚拟化身 glTF 和纹理保留更长时间。</string>
     <string name="settings_cache_settings_cancel">取消</string>
     <string name="settings_cache_settings_clear">清除</string>
     <string name="settings_cache_settings_clear_all">全部清除</string>
@@ -6225,7 +6224,7 @@
     <string name="settings_cache_settings_clear_saved_passwords">清除已保存的密码吗 ?</string>
     <string name="settings_cache_settings_free_space">空闲空间: %1$s</string>
     <string name="settings_cache_settings_max_total_limit">最大总限制: %1$s</string>
-    <string name="settings_cache_settings_minimum_free_disk_space_headroom">最小自由磁盘空间前厅: %1$s</string>
+    <string name="settings_cache_settings_minimum_free_disk_space_headroom">最小可用磁盘空间余量：%1$s</string>
     <string name="settings_cache_settings_note_configured_cap_exceeds_current">注意:配置的封顶已超过当前空闲空间——LRU 驱取修饰缓存自动保持空间安全.</string>
     <string name="settings_cache_settings_purge_older_assets_now">现在就清理旧资产</string>
     <string name="settings_cache_settings_remove_passwords">删除密码</string>
@@ -6851,7 +6850,7 @@
     <string name="settings_graphics_aa_summary">使用 FXAA 、 时用 TAA 或 Filament 上的 4x MSAA 的平滑相接边</string>
     <string name="settings_graphics_aa_summary_battery_saver">在电池保护程序启动时, TAA 和 MSAA 暂停</string>
     <string name="settings_graphics_aa_summary_constrained">受限设备已禁用 TAA 与 4x MSAA；无抗锯齿和 FXAA 仍可使用</string>
-    <string name="settings_graphics_aa_summary_gles">反变异模式需要 Filament PBR引擎</string>
+    <string name="settings_graphics_aa_summary_gles">抗锯齿模式需要 Filament PBR 引擎</string>
     <string name="settings_graphics_aa_summary_thermal">温控保护生效期间已暂停 TAA 和 MSAA</string>
     <string name="settings_graphics_aa_title">反联络</string>
     <string name="settings_graphics_atmospheric_sky">大气 / 动态天空光照</string>
@@ -8209,7 +8208,7 @@
     <string name="shell_bug_report_could_not_load_image">无法加载所选图片。</string>
     <string name="shell_bug_report_crash_announcement">检测到上次会话的崩溃：%1$s</string>
     <string name="shell_bug_report_crash_banner_title">检测到崩溃 — 发送错误报告</string>
-    <string name="shell_bug_report_custom_mat_shaders_compile_natively">自定义.mat 遮蔽器将本地的上接设备编译为可移动的 OpenGL ES .filamat 二进制并持续在缓存中.</string>
+    <string name="shell_bug_report_custom_mat_shaders_compile_natively">自定义 .mat 着色器会在设备上原生编译为移动端 OpenGL ES .filamat 二进制文件并保留在缓存中。</string>
     <string name="shell_bug_report_delete_report_cd">删除报告</string>
     <string name="shell_bug_report_detail_3d_scene_report">3D 场景报告</string>
     <string name="shell_bug_report_detail_stack_trace">堆栈跟踪</string>
@@ -8342,7 +8341,7 @@
     <string name="shell_bug_report_saved_title_fallback">已保存</string>
     <string name="shell_bug_report_saved_to">已保存到 %1$s</string>
     <string name="shell_bug_report_scan_loaded_meshes">扫描已加载的 3D 网格</string>
-    <string name="shell_bug_report_scans_loaded_3d_meshes_sculpt">扫描装入了3D meshes、雕塑地图、程序盘和钻机绑定形状矩阵,用于反向常态/风向、反向紫外线坐标和负缩放。</string>
+    <string name="shell_bug_report_scans_loaded_3d_meshes_sculpt">扫描已加载的 3D 网格、雕塑贴图、程序化图元和骨骼绑定形状矩阵，以检查反向法线/绕序、翻转的 UV 坐标和负缩放。</string>
     <plurals name="shell_bug_report_scene_snapshot_title">
         <item quantity="other">场景快照（%1$d 个对象）</item>
     </plurals>

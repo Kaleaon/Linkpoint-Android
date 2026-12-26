@@ -526,7 +526,7 @@
     <string name="calendar_tab_land_watchdog">토지 감시</string>
     <string name="calendar_tab_land_watchdog_short">감시</string>
     <string name="camera_mode_follow">으로</string>
-    <string name="camera_mode_free_orbit">무료 Orbit</string>
+    <string name="camera_mode_free_orbit">자유 궤도</string>
     <string name="camera_mode_mouselook">마우스룩</string>
     <string name="camera_mode_pan_only">팬 전용</string>
     <string name="camera_permission_recovery_ar_inspector_body">카메라 권한이 꺼져 있습니다. AR에서 오브젝트를 배치하고 검사하려면 Android 설정을 열어 카메라 접근을 허용하세요.</string>
@@ -2231,7 +2231,7 @@
     <string name="enum_cache_bucket_streaming_description">Media3 구획 오디오/비디오 스트림, HLS 세그먼트 및 미디어 버퍼</string>
     <string name="enum_cache_bucket_textures">관련 기사</string>
     <string name="enum_cache_bucket_textures_description">압축된 J2C/JP2 장면, 아바타, 하늘 및 UI 텍스처</string>
-    <string name="enum_camera_mode_focus">무료 Orbit</string>
+    <string name="enum_camera_mode_focus">자유 궤도</string>
     <string name="enum_camera_mode_free_pan">카메라 이동</string>
     <string name="enum_camera_mode_mouselook">마우스룩</string>
     <string name="enum_camera_mode_orbit">으로</string>
@@ -4506,7 +4506,6 @@
     </plurals>
     <string name="offline_build_edit_kind_create">프림 생성</string>
     <string name="offline_build_edit_kind_delete">프림 삭제</string>
-    <string name="offline_build_edit_kind_nudge">미세 이동</string>
     <string name="offline_build_edit_kind_position">위치</string>
     <string name="offline_build_edit_kind_prim_params">모양 매개변수</string>
     <string name="offline_build_edit_kind_rotation">회전</string>
