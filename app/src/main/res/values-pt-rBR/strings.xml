@@ -82,6 +82,8 @@
     <string name="ar_inspector_action_reanchor_cd">Redefinir âncora de superfície e reposicionar objeto</string>
     <string name="ar_inspector_action_reset_view">Redefinir visão</string>
     <string name="ar_inspector_action_reset_view_cd">Redefinir visão da câmera orbital 3D</string>
+    <string name="ar_inspector_action_retry_camera">Ativar câmera</string>
+    <string name="ar_inspector_action_retry_camera_cd">Solicitar permissão da câmera para ativar o modo AR</string>
     <string name="ar_inspector_close_cd">Fechar inspetor espacial</string>
     <string name="ar_inspector_dimensions_format">%1$s × %2$s × %3$s m</string>
     <string name="ar_inspector_dimensions_with_li_format">%1$s × %2$s × %3$s m · Impacto no terreno %4$d</string>
@@ -555,6 +557,8 @@
     <string name="camera_mode_free_orbit">Órbita Livre</string>
     <string name="camera_mode_mouselook">Visão em 1ª pessoa</string>
     <string name="camera_mode_pan_only">Só Pan.</string>
+    <string name="camera_permission_recovery_ar_inspector_body">A permissão da câmera está desativada. Abra as Configurações do Android para permitir o acesso à câmera e posicionar e inspecionar objetos em AR.</string>
+    <string name="camera_permission_recovery_ar_inspector_title">Acesso à câmera para o Inspetor Espacial AR</string>
     <string name="camera_permission_recovery_color_eyedropper_body">A permissão da câmera está desativada. Abra as Configurações do Android para permitir o acesso à câmera e capturar cores ao vivo com o conta-gotas da câmera.</string>
     <string name="camera_permission_recovery_color_eyedropper_title">Acesso à câmera para conta-gotas de cor</string>
     <string name="camera_permission_recovery_eep_lighting_body">A permissão da câmera está desativada. Abra as Configurações do Android para permitir o acesso à câmera e capturar a iluminação real para o céu EEP.</string>
@@ -2027,6 +2031,7 @@
     <string name="dest_grid_console_empty_all_severities_off">Todos os filtros de gravidade estão desativados. Ative um nível ou limpe os filtros para ver os registros em buffer.</string>
     <string name="dest_grid_console_empty_filter_no_match">Nenhum registro em buffer corresponde aos filtros ativos de gravidade e busca.</string>
     <string name="dest_grid_console_empty_query_no_match">Nenhum registro em buffer corresponde a \"%1$s\".</string>
+    <string name="dest_grid_console_empty_title">Nenhum registro de telemetria</string>
     <string name="dest_grid_console_errors_count">ERRO: %1$d</string>
     <string name="dest_grid_console_errors_empty">Nenhuma entrada de telemetria de erro registrada.</string>
     <string name="dest_grid_console_export_create_failed">O MediaStore recusou criar %1$s em Downloads.</string>
@@ -2034,6 +2039,7 @@
     <string name="dest_grid_console_export_unknown_error">Erro desconhecido</string>
     <string name="dest_grid_console_filter_label">Filtrar registros de telemetria</string>
     <string name="dest_grid_console_info_count">INFO: %1$d</string>
+    <string name="dest_grid_console_no_match_title">Nenhum registro correspondente</string>
     <string name="dest_grid_console_pause">PAUSAR</string>
     <string name="dest_grid_console_resume">RETOMAR</string>
     <plurals name="dest_grid_console_resume_buffered">
@@ -5787,8 +5793,13 @@
     <string name="privacy_shield_topbar_state_recording">Ativo durante a gravação de tela</string>
     <string name="privacy_shield_topbar_turn_off_action">Desativar Escudo de privacidade</string>
     <string name="profile_classifieds_load_failed">Não foi possível carregar os classificados do grid.</string>
+    <string name="profile_im_disconnected_feedback">Conecte-se a uma grade antes de enviar uma mensagem instantânea.</string>
+    <string name="profile_im_offline_queued_feedback">%1$s está offline. Sua mensagem ficará na fila para entrega.</string>
     <string name="profile_load_failed">A grade não respondeu.</string>
     <string name="profile_notes_load_failed">Não foi possível carregar as notas do grid.</string>
+    <string name="profile_offer_tp_disconnected_feedback">Conecte-se a uma grade antes de enviar uma oferta de teletransporte.</string>
+    <string name="profile_offer_tp_offline_feedback">%1$s está offline. Não é possível enviar oferta de teletransporte.</string>
+    <string name="profile_offer_tp_unavailable_state">Indisponível offline</string>
     <string name="profile_open_editor">Abrir editor de perfil completo</string>
     <string name="profile_picks_empty">Nenhum destaque carregado para este residente ainda.</string>
     <string name="profile_picks_load_failed">Não foi possível carregar os destaques do grid.</string>
@@ -6135,11 +6146,16 @@
     <string name="roleplay_export_ic_log_cd">Exportar registro de chat IC</string>
     <string name="roleplay_ooc_placeholder">Mensagem OOC…</string>
     <string name="roleplay_persona_active_badge">Ativa</string>
+    <string name="roleplay_persona_ao_picker_title">Escolher conjunto AO</string>
     <string name="roleplay_persona_ao_section">Conjunto AO</string>
     <string name="roleplay_persona_cancel_action">Cancelar</string>
     <string name="roleplay_persona_chip_ao">Conjunto AO: %1$s</string>
     <string name="roleplay_persona_chip_outfit">Visual: %1$s</string>
     <string name="roleplay_persona_chip_titler_range">/%1$d · %2$s</string>
+    <string name="roleplay_persona_clear_selection_cd">Limpar seleção de %1$s</string>
+    <string name="roleplay_persona_confirm_delete_active_message">Excluir permanentemente a persona ativa \"%1$s\"? Sua persona ativa será limpa.</string>
+    <string name="roleplay_persona_confirm_delete_message">Excluir permanentemente a persona \"%1$s\"?</string>
+    <string name="roleplay_persona_confirm_delete_title">Excluir persona?</string>
     <string name="roleplay_persona_delete_cd">Excluir persona %1$s</string>
     <string name="roleplay_persona_edit_cd">Editar persona %1$s</string>
     <string name="roleplay_persona_empty_summary">Crie uma persona para trocar visual, conjunto AO, comando de titler e alcance do chat com um toque.</string>
@@ -6151,7 +6167,10 @@
     <string name="roleplay_persona_new_action">Novo</string>
     <string name="roleplay_persona_none_option">Nenhum</string>
     <string name="roleplay_persona_ooc_style_section">Estilo de parênteses OOC</string>
+    <string name="roleplay_persona_outfit_picker_title">Escolher pasta de visual</string>
     <string name="roleplay_persona_outfit_section">Pasta de visual</string>
+    <string name="roleplay_persona_picker_empty_search">Nenhum item correspondente encontrado.</string>
+    <string name="roleplay_persona_picker_search_hint">Pesquisar por nome…</string>
     <string name="roleplay_persona_pill_cd">Persona ativa: %1$s. Abrir Estúdio de Personas</string>
     <string name="roleplay_persona_range_section">Alcance padrão do chat</string>
     <string name="roleplay_persona_save_action">Salvar persona</string>
@@ -8347,6 +8366,9 @@
     <string name="settings_theme_combo_metro_zune_hd_label">Zune Metro</string>
     <string name="settings_theme_combo_mojave_amber_label">Âmbar Mojave</string>
     <string name="settings_theme_combo_pipboy_3000_label">Pip-Boy 3000</string>
+    <string name="settings_theme_combo_pipboy_field_manual_label">Manual de Campo</string>
+    <string name="settings_theme_combo_pipboy_monochrome_label">Monocromático</string>
+    <string name="settings_theme_combo_pipboy_vault_blue_label">Azul Vault</string>
     <string name="settings_theme_combo_psp_xmb_wave_label">PSP XMB</string>
     <string name="settings_theme_combo_skeuomorph_cassette_label">Esqueumórfico</string>
     <string name="settings_theme_combo_stargate_atlantis_label">Stargate Atlantis</string>
@@ -9373,7 +9395,9 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_notification_badge_new">NOVO</string>
     <string name="shell_notification_bell_do_not_disturb_cd">Não perturbe ativado</string>
     <string name="shell_notification_bell_security_warning_cd">aviso de segurança pendente</string>
-    <string name="shell_notification_center_accept">Aceitar</string>
+    <string name="shell_notification_center_accept_friend">Aceitar amizade</string>
+    <string name="shell_notification_center_accept_item">Aceitar item</string>
+    <string name="shell_notification_center_accept_teleport">Aceitar teleporte</string>
     <string name="shell_notification_center_blocked_unsafe_link">Elo inseguro bloqueado: %1$s</string>
     <string name="shell_notification_center_call_back">Retornar chamada</string>
     <string name="shell_notification_center_clear_read">Leitura Livre</string>
@@ -9389,17 +9413,22 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_notification_center_do_not_disturb">Não perturbe.</string>
     <string name="shell_notification_center_from">De: %1$s</string>
     <string name="shell_notification_center_grant">Conceder</string>
+    <string name="shell_notification_center_join_chat">Entrar no chat</string>
+    <string name="shell_notification_center_join_group">Entrar no grupo</string>
     <string name="shell_notification_center_mark_all_read">Marcar todos lidos</string>
     <string name="shell_notification_center_no_notifications_in">Sem notificações no %1$s.</string>
     <string name="shell_notification_center_notifications">Notificações</string>
     <string name="shell_notification_center_ok">Está bem.</string>
     <string name="shell_notification_center_open_external_web_link">Abrir o link externo da Web?</string>
+    <string name="shell_notification_center_open_group_chat">Abrir chat do grupo</string>
     <string name="shell_notification_center_open_link">Abra o Link.</string>
     <string name="shell_notification_center_owner">%1$s · Proprietário: %2$s</string>
     <string name="shell_notification_center_requested">Pedido: %1$s</string>
     <string name="shell_notification_center_response">Resposta</string>
+    <string name="shell_notification_center_send_teleport">Enviar teleporte</string>
     <string name="shell_notification_center_show_all">Mostrar tudo</string>
     <string name="shell_notification_center_submit">Submeta-se.</string>
+    <string name="shell_notification_center_teleport_now">Teleportar agora</string>
     <string name="shell_notification_center_this_link_will_open_in">Este link será aberto no seu navegador de dispositivos fora do Linkpoint.</string>
     <string name="shell_notification_drawer_open_full_screen_cd">Abrir tela completa de avisos</string>
     <string name="shell_notification_hub_empty_im">Nenhum aviso social ou acionável</string>
@@ -14230,6 +14259,10 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_hud_lower_offset_chip">HUD 3D</string>
     <string name="world_hud_lower_offset_normal_state">Posição padrão</string>
     <string name="world_hud_macro_delete_cd">Excluir macro de HUD</string>
+    <string name="world_hud_macro_delete_confirm_action">Excluir</string>
+    <string name="world_hud_macro_delete_confirm_body">Excluir a macro de HUD \"%1$s\"? Você precisará gravá-la novamente se quiser restaurá-la.</string>
+    <string name="world_hud_macro_delete_confirm_title">Excluir macro de HUD?</string>
+    <string name="world_hud_macro_deleted_status">Macro de HUD excluída: %1$s</string>
     <string name="world_hud_macro_dialog_target_hud">HUD de destino: %1$s</string>
     <string name="world_hud_macro_move_down_cd">Mover macro para baixo</string>
     <string name="world_hud_macro_move_up_cd">Mover macro para cima</string>
@@ -14344,6 +14377,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_inspector_card_ownership">Propriedade e criação</string>
     <string name="world_inspector_card_permissions">Matriz de permissões</string>
     <string name="world_inspector_card_scripts">Motor de scripts e execução</string>
+    <string name="world_inspector_copy_uuid_cd">Copiar UUID do objeto %1$s</string>
     <string name="world_inspector_linkset_created_value">Criado em: %1$s</string>
     <string name="world_inspector_linkset_creator_value">Criador: %1$s</string>
     <string name="world_inspector_linkset_empty">Nenhum prim secundário no linkset</string>
@@ -14372,6 +14406,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="many">%1$d scripts redefinidos</item>
         <item quantity="other">%1$d scripts redefinidos</item>
     </plurals>
+    <string name="world_inspector_status_uuid_copied">UUID do objeto %1$s copiado</string>
     <string name="world_inspector_uuid_label">UUID do objeto</string>
     <string name="world_inventory_restore_no_copy_blocked">Restaurar o item sem cópia \"%1$s\" para a última posição é bloqueado no Second Life para evitar perda permanente. Use Materializar no mundo.</string>
     <plurals name="world_inventory_restore_no_copy_dialog_body_bulk">
@@ -14973,6 +15008,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_object_detail_not_for_sale">Não está à venda</string>
     <string name="world_object_detail_owner">Proprietário</string>
     <string name="world_object_detail_position">Posição</string>
+    <string name="world_object_detail_rotation">Rotação</string>
     <string name="world_object_detail_sale">Venda</string>
     <string name="world_object_detail_traits">Características</string>
     <string name="world_object_detail_your_perms">Suas permissões</string>

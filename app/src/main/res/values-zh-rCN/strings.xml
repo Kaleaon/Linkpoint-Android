@@ -78,6 +78,8 @@
     <string name="ar_inspector_action_reanchor_cd">重置平面锚点并重新放置对象</string>
     <string name="ar_inspector_action_reset_view">重置视图</string>
     <string name="ar_inspector_action_reset_view_cd">重置 3D 轨道相机视图</string>
+    <string name="ar_inspector_action_retry_camera">启用相机</string>
+    <string name="ar_inspector_action_retry_camera_cd">请求相机权限以启用 AR 模式</string>
     <string name="ar_inspector_close_cd">关闭空间检查器</string>
     <string name="ar_inspector_dimensions_format">%1$s × %2$s × %3$s 米</string>
     <string name="ar_inspector_dimensions_with_li_format">%1$s × %2$s × %3$s 米 · 土地影响 %4$d</string>
@@ -527,6 +529,8 @@
     <string name="camera_mode_free_orbit">自由轨道</string>
     <string name="camera_mode_mouselook">鼠标外观</string>
     <string name="camera_mode_pan_only">仅泛</string>
+    <string name="camera_permission_recovery_ar_inspector_body">相机权限已关闭。请打开 Android 设置以允许访问相机，从而在 AR 中放置并检查对象。</string>
+    <string name="camera_permission_recovery_ar_inspector_title">用于 AR 空间检查器的相机权限</string>
     <string name="camera_permission_recovery_color_eyedropper_body">相机权限已关闭。请打开 Android 设置以允许访问相机，从而使用相机吸管实时取色。</string>
     <string name="camera_permission_recovery_color_eyedropper_title">用于颜色吸管的相机权限</string>
     <string name="camera_permission_recovery_eep_lighting_body">相机权限已关闭。请打开 Android 设置允许访问相机，以便采集现实光照并匹配 EEP 天空。</string>
@@ -1915,6 +1919,7 @@
     <string name="dest_grid_console_empty_all_severities_off">所有严重级别筛选均已关闭。请启用某个级别或清除筛选以查看已缓冲的日志。</string>
     <string name="dest_grid_console_empty_filter_no_match">没有与当前严重级别和搜索筛选匹配的已缓冲日志。</string>
     <string name="dest_grid_console_empty_query_no_match">没有与\"%1$s\"匹配的已缓冲日志。</string>
+    <string name="dest_grid_console_empty_title">暂无遥测日志</string>
     <string name="dest_grid_console_errors_count">错误:%1$d</string>
     <string name="dest_grid_console_errors_empty">没有记录出错的遥测条目 。</string>
     <string name="dest_grid_console_export_create_failed">MediaStore 拒绝在“下载”中创建 %1$s。</string>
@@ -1922,6 +1927,7 @@
     <string name="dest_grid_console_export_unknown_error">未知错误</string>
     <string name="dest_grid_console_filter_label">过滤遥测日志</string>
     <string name="dest_grid_console_info_count">信息: %1$d</string>
+    <string name="dest_grid_console_no_match_title">无匹配的日志</string>
     <string name="dest_grid_console_pause">暂停</string>
     <string name="dest_grid_console_resume">继续</string>
     <plurals name="dest_grid_console_resume_buffered">
@@ -5453,8 +5459,13 @@
     <string name="privacy_shield_topbar_state_recording">录屏期间已开启</string>
     <string name="privacy_shield_topbar_turn_off_action">关闭隐私护盾</string>
     <string name="profile_classifieds_load_failed">无法从网格加载分类广告。</string>
+    <string name="profile_im_disconnected_feedback">发送即时消息前请先连接到网格。</string>
+    <string name="profile_im_offline_queued_feedback">%1$s 当前离线。您的消息将排队等待送达。</string>
     <string name="profile_load_failed">电网没有回话。</string>
     <string name="profile_notes_load_failed">无法从网格加载备注。</string>
+    <string name="profile_offer_tp_disconnected_feedback">发送传送邀请前请先连接到网格。</string>
+    <string name="profile_offer_tp_offline_feedback">%1$s 当前离线。无法发送传送邀请。</string>
+    <string name="profile_offer_tp_unavailable_state">离线时不可用</string>
     <string name="profile_open_editor">打开完整资料编辑器</string>
     <string name="profile_picks_empty">尚未加载该居民的精选地点。</string>
     <string name="profile_picks_load_failed">无法从网格加载精选内容。</string>
@@ -5783,11 +5794,16 @@
     <string name="roleplay_export_ic_log_cd">导出 IC 聊天记录</string>
     <string name="roleplay_ooc_placeholder">OOC 消息…</string>
     <string name="roleplay_persona_active_badge">当前</string>
+    <string name="roleplay_persona_ao_picker_title">选择 AO 套装</string>
     <string name="roleplay_persona_ao_section">AO 套装</string>
     <string name="roleplay_persona_cancel_action">取消</string>
     <string name="roleplay_persona_chip_ao">AO 套装：%1$s</string>
     <string name="roleplay_persona_chip_outfit">装扮：%1$s</string>
     <string name="roleplay_persona_chip_titler_range">/%1$d · %2$s</string>
+    <string name="roleplay_persona_clear_selection_cd">清除%1$s选择</string>
+    <string name="roleplay_persona_confirm_delete_active_message">永久删除当前启用的角色“%1$s”？当前启用的角色将被清除。</string>
+    <string name="roleplay_persona_confirm_delete_message">永久删除角色“%1$s”？</string>
+    <string name="roleplay_persona_confirm_delete_title">删除角色？</string>
     <string name="roleplay_persona_delete_cd">删除角色 %1$s</string>
     <string name="roleplay_persona_edit_cd">编辑角色 %1$s</string>
     <string name="roleplay_persona_empty_summary">创建角色后，只需轻点一次即可切换装扮、AO 套装、称号器命令与聊天范围。</string>
@@ -5799,7 +5815,10 @@
     <string name="roleplay_persona_new_action">新建</string>
     <string name="roleplay_persona_none_option">无</string>
     <string name="roleplay_persona_ooc_style_section">OOC 括号样式</string>
+    <string name="roleplay_persona_outfit_picker_title">选择装扮文件夹</string>
     <string name="roleplay_persona_outfit_section">装扮文件夹</string>
+    <string name="roleplay_persona_picker_empty_search">未找到匹配项。</string>
+    <string name="roleplay_persona_picker_search_hint">按名称搜索…</string>
     <string name="roleplay_persona_pill_cd">当前角色：%1$s。打开角色工作室</string>
     <string name="roleplay_persona_range_section">默认聊天范围</string>
     <string name="roleplay_persona_save_action">保存角色</string>
@@ -7883,6 +7902,9 @@
     <string name="settings_theme_combo_metro_zune_hd_label">Zune 磁贴</string>
     <string name="settings_theme_combo_mojave_amber_label">莫哈韦琥珀</string>
     <string name="settings_theme_combo_pipboy_3000_label">Pip-Boy 3000</string>
+    <string name="settings_theme_combo_pipboy_field_manual_label">野战手册</string>
+    <string name="settings_theme_combo_pipboy_monochrome_label">单色</string>
+    <string name="settings_theme_combo_pipboy_vault_blue_label">避难所蓝</string>
     <string name="settings_theme_combo_psp_xmb_wave_label">PSP XMB</string>
     <string name="settings_theme_combo_skeuomorph_cassette_label">拟物化</string>
     <string name="settings_theme_combo_stargate_atlantis_label">亚特兰蒂斯</string>
@@ -8711,7 +8733,7 @@
     <string name="shell_login_mode_offline">离线</string>
     <string name="shell_login_need_help_logging_in">需要帮忙吗?</string>
     <string name="shell_login_offline_build_studio">离线建造工作室</string>
-    <string name="shell_login_orbital_cockpit_link">有机锁链</string>
+    <string name="shell_login_orbital_cockpit_link">轨道驾驶舱链路</string>
     <string name="shell_login_overlay_controls">控制与按键绑定</string>
     <string name="shell_login_overlay_developer_settings">开发者设置</string>
     <string name="shell_login_overlay_diagnostics">诊断与错误报告</string>
@@ -8853,7 +8875,9 @@
     <string name="shell_notification_badge_new">新消息</string>
     <string name="shell_notification_bell_do_not_disturb_cd">勿扰模式已开启</string>
     <string name="shell_notification_bell_security_warning_cd">安全警告待处理</string>
-    <string name="shell_notification_center_accept">接受</string>
+    <string name="shell_notification_center_accept_friend">接受好友</string>
+    <string name="shell_notification_center_accept_item">接收物品</string>
+    <string name="shell_notification_center_accept_teleport">接受传送</string>
     <string name="shell_notification_center_blocked_unsafe_link">被封锁的不安全链接: %1$s</string>
     <string name="shell_notification_center_call_back">回拨</string>
     <string name="shell_notification_center_clear_read">清除读取</string>
@@ -8867,17 +8891,22 @@
     <string name="shell_notification_center_do_not_disturb">不要烦恼</string>
     <string name="shell_notification_center_from">发讯人: %1$s</string>
     <string name="shell_notification_center_grant">赠款</string>
+    <string name="shell_notification_center_join_chat">加入聊天</string>
+    <string name="shell_notification_center_join_group">加入群组</string>
     <string name="shell_notification_center_mark_all_read">标记全部已读</string>
     <string name="shell_notification_center_no_notifications_in">%1$s中未通知</string>
     <string name="shell_notification_center_notifications">通知</string>
     <string name="shell_notification_center_ok">罢</string>
     <string name="shell_notification_center_open_external_web_link">打开外部网络链接吗 ?</string>
+    <string name="shell_notification_center_open_group_chat">打开群聊</string>
     <string name="shell_notification_center_open_link">打开链接</string>
     <string name="shell_notification_center_owner">%1$s 拥有者: %2$s</string>
     <string name="shell_notification_center_requested">要求:%1$s</string>
     <string name="shell_notification_center_response">回应</string>
+    <string name="shell_notification_center_send_teleport">发送传送</string>
     <string name="shell_notification_center_show_all">显示全部</string>
     <string name="shell_notification_center_submit">提交</string>
+    <string name="shell_notification_center_teleport_now">立即传送</string>
     <string name="shell_notification_center_this_link_will_open_in">此链接将在 Linkpoint 外的设备浏览器中打开。 在继续前验证主机 。</string>
     <string name="shell_notification_drawer_open_full_screen_cd">打开完整通知页面</string>
     <string name="shell_notification_hub_empty_im">没有社交或可操作通知</string>
@@ -13342,6 +13371,10 @@
     <string name="world_hud_lower_offset_chip">3D HUD下移</string>
     <string name="world_hud_lower_offset_normal_state">标准位置</string>
     <string name="world_hud_macro_delete_cd">删除 HUD 宏</string>
+    <string name="world_hud_macro_delete_confirm_action">删除</string>
+    <string name="world_hud_macro_delete_confirm_body">删除 HUD 宏“%1$s”？如需恢复，需要重新录制。</string>
+    <string name="world_hud_macro_delete_confirm_title">删除 HUD 宏？</string>
+    <string name="world_hud_macro_deleted_status">已删除 HUD 宏：%1$s</string>
     <string name="world_hud_macro_dialog_target_hud">目标 HUD：%1$s</string>
     <string name="world_hud_macro_move_down_cd">下移宏</string>
     <string name="world_hud_macro_move_up_cd">上移宏</string>
@@ -13452,6 +13485,7 @@
     <string name="world_inspector_card_ownership">所有权与创建信息</string>
     <string name="world_inspector_card_permissions">权限矩阵</string>
     <string name="world_inspector_card_scripts">脚本引擎与运行状态</string>
+    <string name="world_inspector_copy_uuid_cd">复制对象 UUID %1$s</string>
     <string name="world_inspector_linkset_created_value">创建时间：%1$s</string>
     <string name="world_inspector_linkset_creator_value">创作者：%1$s</string>
     <string name="world_inspector_linkset_empty">链接组中没有子图元</string>
@@ -13476,6 +13510,7 @@
     <plurals name="world_inspector_status_scripts_reset">
         <item quantity="other">已重置 %1$d 个脚本</item>
     </plurals>
+    <string name="world_inspector_status_uuid_copied">已复制对象 UUID %1$s</string>
     <string name="world_inspector_uuid_label">对象 UUID</string>
     <string name="world_inventory_restore_no_copy_blocked">为防止永久丢失，Second Life 已阻止将不可复制物品“%1$s”恢复到上次位置。请改用“在世界中放置”。</string>
     <plurals name="world_inventory_restore_no_copy_dialog_body_bulk">
@@ -14039,6 +14074,7 @@
     <string name="world_object_detail_not_for_sale">不出售</string>
     <string name="world_object_detail_owner">所有者</string>
     <string name="world_object_detail_position">位置</string>
+    <string name="world_object_detail_rotation">旋转</string>
     <string name="world_object_detail_sale">出售</string>
     <string name="world_object_detail_traits">特性</string>
     <string name="world_object_detail_your_perms">你的权限</string>

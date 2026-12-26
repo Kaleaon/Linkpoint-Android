@@ -78,6 +78,8 @@
     <string name="ar_inspector_action_reanchor_cd">표면 앵커를 재설정하고 대상을 다시 배치</string>
     <string name="ar_inspector_action_reset_view">보기 재설정</string>
     <string name="ar_inspector_action_reset_view_cd">3D 궤도 카메라 보기 재설정</string>
+    <string name="ar_inspector_action_retry_camera">카메라 활성화</string>
+    <string name="ar_inspector_action_retry_camera_cd">AR 모드를 활성화하기 위해 카메라 권한 요청</string>
     <string name="ar_inspector_close_cd">공간 검사기 닫기</string>
     <string name="ar_inspector_dimensions_format">%1$s × %2$s × %3$s m</string>
     <string name="ar_inspector_dimensions_with_li_format">%1$s × %2$s × %3$s m · 랜드 임팩트 %4$d</string>
@@ -527,6 +529,8 @@
     <string name="camera_mode_free_orbit">무료 Orbit</string>
     <string name="camera_mode_mouselook">마우스룩</string>
     <string name="camera_mode_pan_only">팬 전용</string>
+    <string name="camera_permission_recovery_ar_inspector_body">카메라 권한이 꺼져 있습니다. AR에서 오브젝트를 배치하고 검사하려면 Android 설정을 열어 카메라 접근을 허용하세요.</string>
+    <string name="camera_permission_recovery_ar_inspector_title">AR 공간 검사기용 카메라 접근</string>
     <string name="camera_permission_recovery_color_eyedropper_body">카메라 권한이 꺼져 있습니다. 카메라 스포이드로 실시간 색상을 추출하려면 Android 설정을 열어 카메라 접근을 허용하세요.</string>
     <string name="camera_permission_recovery_color_eyedropper_title">색상 스포이드용 카메라 접근</string>
     <string name="camera_permission_recovery_eep_lighting_body">카메라 권한이 꺼져 있습니다. Android 설정을 열어 카메라 접근을 허용하면 실제 조명을 샘플링해 EEP 하늘에 적용할 수 있습니다.</string>
@@ -1915,6 +1919,7 @@
     <string name="dest_grid_console_empty_all_severities_off">모든 심각도 필터가 꺼져 있습니다. 버퍼된 로그를 보려면 수준을 활성화하거나 필터를 초기화하세요.</string>
     <string name="dest_grid_console_empty_filter_no_match">활성 심각도 및 검색 필터와 일치하는 버퍼된 로그가 없습니다.</string>
     <string name="dest_grid_console_empty_query_no_match">\"%1$s\"와(과) 일치하는 버퍼된 로그가 없습니다.</string>
+    <string name="dest_grid_console_empty_title">텔레메트리 로그 없음</string>
     <string name="dest_grid_console_errors_count">오류: %1$d</string>
     <string name="dest_grid_console_errors_empty">오류 telemetry 항목이 기록되지 않습니다.</string>
     <string name="dest_grid_console_export_create_failed">MediaStore에서 다운로드에 %1$s을(를) 만들지 못했습니다.</string>
@@ -1922,6 +1927,7 @@
     <string name="dest_grid_console_export_unknown_error">알 수 없는 오류</string>
     <string name="dest_grid_console_filter_label">필터 telemetry 로그</string>
     <string name="dest_grid_console_info_count">정보: %1$d</string>
+    <string name="dest_grid_console_no_match_title">일치하는 로그 없음</string>
     <string name="dest_grid_console_pause">일시정지</string>
     <string name="dest_grid_console_resume">재개</string>
     <plurals name="dest_grid_console_resume_buffered">
@@ -5453,8 +5459,13 @@
     <string name="privacy_shield_topbar_state_recording">화면 녹화 중 활성</string>
     <string name="privacy_shield_topbar_turn_off_action">개인정보 보호막 끄기</string>
     <string name="profile_classifieds_load_failed">그리드에서 광고를 불러올 수 없습니다.</string>
+    <string name="profile_im_disconnected_feedback">인스턴트 메시지를 보내기 전에 그리드에 연결하세요.</string>
+    <string name="profile_im_offline_queued_feedback">%1$s님이 오프라인입니다. 메시지는 전달 대기열에 저장됩니다.</string>
     <string name="profile_load_failed">그리드는 대답하지 않았다.</string>
     <string name="profile_notes_load_failed">그리드에서 메모를 불러올 수 없습니다.</string>
+    <string name="profile_offer_tp_disconnected_feedback">텔레포트 제안을 보내기 전에 그리드에 연결하세요.</string>
+    <string name="profile_offer_tp_offline_feedback">%1$s님이 오프라인입니다. 텔레포트 제안을 보낼 수 없습니다.</string>
+    <string name="profile_offer_tp_unavailable_state">오프라인 상태에서는 사용할 수 없음</string>
     <string name="profile_open_editor">전체 프로필 편집기 열기</string>
     <string name="profile_picks_empty">이 거주민의 추천 장소가 아직 로드되지 않았습니다.</string>
     <string name="profile_picks_load_failed">그리드에서 추천 항목을 불러올 수 없습니다.</string>
@@ -5783,11 +5794,16 @@
     <string name="roleplay_export_ic_log_cd">IC 채팅 로그 내보내기</string>
     <string name="roleplay_ooc_placeholder">OOC 메시지…</string>
     <string name="roleplay_persona_active_badge">활성</string>
+    <string name="roleplay_persona_ao_picker_title">AO 세트 선택</string>
     <string name="roleplay_persona_ao_section">AO 세트</string>
     <string name="roleplay_persona_cancel_action">취소</string>
     <string name="roleplay_persona_chip_ao">AO 세트: %1$s</string>
     <string name="roleplay_persona_chip_outfit">의상: %1$s</string>
     <string name="roleplay_persona_chip_titler_range">/%1$d · %2$s</string>
+    <string name="roleplay_persona_clear_selection_cd">%1$s 선택 해제</string>
+    <string name="roleplay_persona_confirm_delete_active_message">활성 페르소나 \"%1$s\"을(를) 영구적으로 삭제하시겠습니까? 활성 페르소나가 해제됩니다.</string>
+    <string name="roleplay_persona_confirm_delete_message">페르소나 \"%1$s\"을(를) 영구적으로 삭제하시겠습니까?</string>
+    <string name="roleplay_persona_confirm_delete_title">페르소나를 삭제하시겠습니까?</string>
     <string name="roleplay_persona_delete_cd">페르소나 %1$s 삭제</string>
     <string name="roleplay_persona_edit_cd">페르소나 %1$s 편집</string>
     <string name="roleplay_persona_empty_summary">페르소나를 만들면 의상, AO 세트, 타이틀러 명령, 채팅 범위를 한 번의 탭으로 전환할 수 있습니다.</string>
@@ -5799,7 +5815,10 @@
     <string name="roleplay_persona_new_action">새로 만들기</string>
     <string name="roleplay_persona_none_option">없음</string>
     <string name="roleplay_persona_ooc_style_section">OOC 괄호 스타일</string>
+    <string name="roleplay_persona_outfit_picker_title">의상 폴더 선택</string>
     <string name="roleplay_persona_outfit_section">의상 폴더</string>
+    <string name="roleplay_persona_picker_empty_search">일치하는 항목이 없습니다.</string>
+    <string name="roleplay_persona_picker_search_hint">이름으로 검색…</string>
     <string name="roleplay_persona_pill_cd">활성 페르소나: %1$s. 페르소나 스튜디오 열기</string>
     <string name="roleplay_persona_range_section">기본 채팅 범위</string>
     <string name="roleplay_persona_save_action">페르소나 저장</string>
@@ -7883,6 +7902,9 @@
     <string name="settings_theme_combo_metro_zune_hd_label">Zune 메트로</string>
     <string name="settings_theme_combo_mojave_amber_label">모하비 앰버</string>
     <string name="settings_theme_combo_pipboy_3000_label">Pip-Boy 3000</string>
+    <string name="settings_theme_combo_pipboy_field_manual_label">필드 매뉴얼</string>
+    <string name="settings_theme_combo_pipboy_monochrome_label">모노크롬</string>
+    <string name="settings_theme_combo_pipboy_vault_blue_label">볼트 블루</string>
     <string name="settings_theme_combo_psp_xmb_wave_label">PSP XMB</string>
     <string name="settings_theme_combo_skeuomorph_cassette_label">스큐어모피즘</string>
     <string name="settings_theme_combo_stargate_atlantis_label">아틀란티스</string>
@@ -8711,7 +8733,7 @@
     <string name="shell_login_mode_offline">오프라인</string>
     <string name="shell_login_need_help_logging_in">로그인이 필요합니까?</string>
     <string name="shell_login_offline_build_studio">오프라인 빌드 스튜디오</string>
-    <string name="shell_login_orbital_cockpit_link">ORBITAL 주식 링크</string>
+    <string name="shell_login_orbital_cockpit_link">오비탈 콕핏 링크</string>
     <string name="shell_login_overlay_controls">컨트롤 및 키 바인딩</string>
     <string name="shell_login_overlay_developer_settings">개발자 설정</string>
     <string name="shell_login_overlay_diagnostics">진단 및 버그 신고</string>
@@ -8853,7 +8875,9 @@
     <string name="shell_notification_badge_new">신규</string>
     <string name="shell_notification_bell_do_not_disturb_cd">방해 금지 켜짐</string>
     <string name="shell_notification_bell_security_warning_cd">보안 경고 대기 중</string>
-    <string name="shell_notification_center_accept">수락</string>
+    <string name="shell_notification_center_accept_friend">친구 수락</string>
+    <string name="shell_notification_center_accept_item">아이템 수락</string>
+    <string name="shell_notification_center_accept_teleport">텔레포트 수락</string>
     <string name="shell_notification_center_blocked_unsafe_link">차단된 안전 연결: %1$s</string>
     <string name="shell_notification_center_call_back">다시 걸기</string>
     <string name="shell_notification_center_clear_read">구름 많음</string>
@@ -8867,17 +8891,22 @@
     <string name="shell_notification_center_do_not_disturb">을 얻지 말라</string>
     <string name="shell_notification_center_from">부터: %1$s</string>
     <string name="shell_notification_center_grant">주요 특징</string>
+    <string name="shell_notification_center_join_chat">채팅 참여</string>
+    <string name="shell_notification_center_join_group">그룹 가입</string>
     <string name="shell_notification_center_mark_all_read">모든 읽기</string>
     <string name="shell_notification_center_no_notifications_in">%1$s의 알림 없음</string>
     <string name="shell_notification_center_notifications">공지사항</string>
     <string name="shell_notification_center_ok">ᄋᄋᄋ</string>
     <string name="shell_notification_center_open_external_web_link">외부 웹 링크 열기?</string>
+    <string name="shell_notification_center_open_group_chat">그룹 채팅 열기</string>
     <string name="shell_notification_center_open_link">링크 열기</string>
     <string name="shell_notification_center_owner">%1$s · 소유자 : %2$s</string>
     <string name="shell_notification_center_requested">요구된: %1$s</string>
     <string name="shell_notification_center_response">의논하기</string>
+    <string name="shell_notification_center_send_teleport">텔레포트 보내기</string>
     <string name="shell_notification_center_show_all">모두 표시</string>
     <string name="shell_notification_center_submit">제출하기</string>
+    <string name="shell_notification_center_teleport_now">지금 텔레포트</string>
     <string name="shell_notification_center_this_link_will_open_in">이 링크는 Linkpoint 이외의 장치 브라우저에서 열립니다. 계속하기 전에 호스트를 검증합니다.</string>
     <string name="shell_notification_drawer_open_full_screen_cd">전체 알림 화면 열기</string>
     <string name="shell_notification_hub_empty_im">소셜 또는 작업 가능한 알림이 없습니다</string>
@@ -13342,6 +13371,10 @@
     <string name="world_hud_lower_offset_chip">3D HUD 위치</string>
     <string name="world_hud_lower_offset_normal_state">기본 위치</string>
     <string name="world_hud_macro_delete_cd">HUD 매크로 삭제</string>
+    <string name="world_hud_macro_delete_confirm_action">삭제</string>
+    <string name="world_hud_macro_delete_confirm_body">HUD 매크로 \"%1$s\"을(를) 삭제할까요? 복원하려면 다시 기록해야 합니다.</string>
+    <string name="world_hud_macro_delete_confirm_title">HUD 매크로를 삭제할까요?</string>
+    <string name="world_hud_macro_deleted_status">HUD 매크로 삭제됨: %1$s</string>
     <string name="world_hud_macro_dialog_target_hud">대상 HUD: %1$s</string>
     <string name="world_hud_macro_move_down_cd">매크로 아래로 이동</string>
     <string name="world_hud_macro_move_up_cd">매크로 위로 이동</string>
@@ -13452,6 +13485,7 @@
     <string name="world_inspector_card_ownership">소유권 및 제작</string>
     <string name="world_inspector_card_permissions">권한 매트릭스</string>
     <string name="world_inspector_card_scripts">스크립트 엔진 및 런타임</string>
+    <string name="world_inspector_copy_uuid_cd">오브젝트 UUID %1$s 복사</string>
     <string name="world_inspector_linkset_created_value">생성일: %1$s</string>
     <string name="world_inspector_linkset_creator_value">제작자: %1$s</string>
     <string name="world_inspector_linkset_empty">링크셋에 하위 프림이 없습니다</string>
@@ -13476,6 +13510,7 @@
     <plurals name="world_inspector_status_scripts_reset">
         <item quantity="other">스크립트 %1$d개 재설정됨</item>
     </plurals>
+    <string name="world_inspector_status_uuid_copied">오브젝트 UUID %1$s 복사됨</string>
     <string name="world_inspector_uuid_label">오브젝트 UUID</string>
     <string name="world_inventory_restore_no_copy_blocked">복사 불가 항목 \"%1$s\"의 마지막 위치 복원은 영구 손실을 방지하기 위해 Second Life에서 차단되어 있습니다. 대신 월드에 레즈를 사용하세요.</string>
     <plurals name="world_inventory_restore_no_copy_dialog_body_bulk">
@@ -14039,6 +14074,7 @@
     <string name="world_object_detail_not_for_sale">판매하지 않음</string>
     <string name="world_object_detail_owner">소유자</string>
     <string name="world_object_detail_position">위치</string>
+    <string name="world_object_detail_rotation">회전</string>
     <string name="world_object_detail_sale">판매</string>
     <string name="world_object_detail_traits">특성</string>
     <string name="world_object_detail_your_perms">내 권한</string>

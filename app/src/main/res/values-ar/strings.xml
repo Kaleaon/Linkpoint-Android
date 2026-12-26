@@ -88,6 +88,8 @@
     <string name="ar_inspector_action_reanchor_cd">إعادة تعيين نقطة تثبيت السطح وإعادة وضع العنصر</string>
     <string name="ar_inspector_action_reset_view">إعادة تعيين العرض</string>
     <string name="ar_inspector_action_reset_view_cd">إعادة تعيين عرض الكاميرا المدارية ثلاثية الأبعاد</string>
+    <string name="ar_inspector_action_retry_camera">تفعيل الكاميرا</string>
+    <string name="ar_inspector_action_retry_camera_cd">اطلب إذن الكاميرا لتفعيل وضع الواقع المعزز</string>
     <string name="ar_inspector_close_cd">إغلاق الفاحص المكاني</string>
     <string name="ar_inspector_dimensions_format">%1$s × %2$s × %3$s م</string>
     <string name="ar_inspector_dimensions_with_li_format">%1$s × %2$s × %3$s م · تأثير الأرض %4$d</string>
@@ -597,6 +599,8 @@
     <string name="camera_mode_free_orbit">المدار الحر</string>
     <string name="camera_mode_mouselook">منظور الشخص الأول</string>
     <string name="camera_mode_pan_only">بان</string>
+    <string name="camera_permission_recovery_ar_inspector_body">إذن الكاميرا متوقف. افتح إعدادات Android للسماح بالوصول إلى الكاميرا حتى تتمكن من وضع العناصر وفحصها بالواقع المعزز.</string>
+    <string name="camera_permission_recovery_ar_inspector_title">الوصول إلى الكاميرا لفاحص الواقع المعزز المكاني</string>
     <string name="camera_permission_recovery_color_eyedropper_body">إذن الكاميرا متوقف. افتح إعدادات Android للسماح بالوصول إلى الكاميرا حتى تتمكن من أخذ عينات الألوان المباشرة باستخدام قطارة الكاميرا.</string>
     <string name="camera_permission_recovery_color_eyedropper_title">الوصول إلى الكاميرا لقطارة الألوان</string>
     <string name="camera_permission_recovery_eep_lighting_body">إذن الكاميرا متوقف. افتح إعدادات Android للسماح بالوصول إلى الكاميرا لأخذ عينة من الإضاءة الواقعية لسماء EEP.</string>
@@ -2195,6 +2199,7 @@
     <string name="dest_grid_console_empty_all_severities_off">تم إيقاف جميع فلاتر الخطورة. فعّل مستوى أو امسح الفلاتر لعرض السجلات المخزنة.</string>
     <string name="dest_grid_console_empty_filter_no_match">لا توجد سجلات مخزنة تطابق فلاتر الخطورة والبحث النشطة.</string>
     <string name="dest_grid_console_empty_query_no_match">لا توجد سجلات مخزنة تطابق \"%1$s\".</string>
+    <string name="dest_grid_console_empty_title">لا توجد سجلات قياس عن بُعد</string>
     <string name="dest_grid_console_errors_count">أخطاء: %1$d</string>
     <string name="dest_grid_console_errors_empty">لا يوجد خطأ في القيد في القياس عن بعد.</string>
     <string name="dest_grid_console_export_create_failed">رفض MediaStore إنشاء %1$s في التنزيلات.</string>
@@ -2202,6 +2207,7 @@
     <string name="dest_grid_console_export_unknown_error">خطأ غير معروف</string>
     <string name="dest_grid_console_filter_label">سجلات القياس عن بعد للملفات</string>
     <string name="dest_grid_console_info_count">معلومات: %1$d</string>
+    <string name="dest_grid_console_no_match_title">لا توجد سجلات مطابقة</string>
     <string name="dest_grid_console_pause">إيقاف مؤقت</string>
     <string name="dest_grid_console_resume">استئناف</string>
     <plurals name="dest_grid_console_resume_buffered">
@@ -6288,8 +6294,13 @@
     <string name="privacy_shield_topbar_state_recording">نشط أثناء تسجيل الشاشة</string>
     <string name="privacy_shield_topbar_turn_off_action">إيقاف درع الخصوصية</string>
     <string name="profile_classifieds_load_failed">تعذر تحميل الإعلانات المبوبة من الشبكة.</string>
+    <string name="profile_im_disconnected_feedback">اتصل بشبكة قبل إرسال رسالة فورية.</string>
+    <string name="profile_im_offline_queued_feedback">%1$s غير متصل. ستُوضع رسالتك في قائمة الانتظار للتسليم.</string>
     <string name="profile_load_failed">الشبكة لم تجيب</string>
     <string name="profile_notes_load_failed">تعذر تحميل الملاحظات من الشبكة.</string>
+    <string name="profile_offer_tp_disconnected_feedback">اتصل بشبكة قبل إرسال عرض انتقال فوري.</string>
+    <string name="profile_offer_tp_offline_feedback">%1$s غير متصل. تعذر إرسال عرض الانتقال الفوري.</string>
+    <string name="profile_offer_tp_unavailable_state">غير متاح في وضع عدم الاتصال</string>
     <string name="profile_open_editor">فتح محرر الملف الشخصي الكامل</string>
     <string name="profile_picks_empty">لم يتم تحميل أي مفضلات لهذا المقيم بعد.</string>
     <string name="profile_picks_load_failed">تعذر تحميل المختارات من الشبكة.</string>
@@ -6663,11 +6674,16 @@
     <string name="roleplay_export_ic_log_cd">تصدير سجل دردشة IC</string>
     <string name="roleplay_ooc_placeholder">رسالة خارج الشخصية…</string>
     <string name="roleplay_persona_active_badge">نشط</string>
+    <string name="roleplay_persona_ao_picker_title">اختر مجموعة AO</string>
     <string name="roleplay_persona_ao_section">مجموعة AO</string>
     <string name="roleplay_persona_cancel_action">إلغاء</string>
     <string name="roleplay_persona_chip_ao">مجموعة AO: %1$s</string>
     <string name="roleplay_persona_chip_outfit">الزي: %1$s</string>
     <string name="roleplay_persona_chip_titler_range">/%1$d · %2$s</string>
+    <string name="roleplay_persona_clear_selection_cd">مسح تحديد %1$s</string>
+    <string name="roleplay_persona_confirm_delete_active_message">حذف الشخصية النشطة \"%1$s\" نهائياً؟ سيتم مسح شخصيتك النشطة.</string>
+    <string name="roleplay_persona_confirm_delete_message">حذف الشخصية \"%1$s\" نهائياً؟</string>
+    <string name="roleplay_persona_confirm_delete_title">حذف الشخصية؟</string>
     <string name="roleplay_persona_delete_cd">حذف الشخصية %1$s</string>
     <string name="roleplay_persona_edit_cd">تعديل الشخصية %1$s</string>
     <string name="roleplay_persona_empty_summary">أنشئ شخصية لتبديل الزي ومجموعة AO وأمر اللقب ونطاق الدردشة بنقرة واحدة.</string>
@@ -6679,7 +6695,10 @@
     <string name="roleplay_persona_new_action">جديد</string>
     <string name="roleplay_persona_none_option">بلا</string>
     <string name="roleplay_persona_ooc_style_section">نمط أقواس OOC</string>
+    <string name="roleplay_persona_outfit_picker_title">اختر مجلد الزي</string>
     <string name="roleplay_persona_outfit_section">مجلد الزي</string>
+    <string name="roleplay_persona_picker_empty_search">لم يتم العثور على عناصر مطابقة.</string>
+    <string name="roleplay_persona_picker_search_hint">ابحث بالاسم…</string>
     <string name="roleplay_persona_pill_cd">الشخصية النشطة: %1$s. فتح استوديو الشخصيات</string>
     <string name="roleplay_persona_range_section">نطاق الدردشة الافتراضي</string>
     <string name="roleplay_persona_save_action">حفظ الشخصية</string>
@@ -9043,6 +9062,9 @@
     <string name="settings_theme_combo_metro_zune_hd_label">مترو Zune</string>
     <string name="settings_theme_combo_mojave_amber_label">كهرمان موهافي</string>
     <string name="settings_theme_combo_pipboy_3000_label">Pip-Boy 3000</string>
+    <string name="settings_theme_combo_pipboy_field_manual_label">دليل الميدان</string>
+    <string name="settings_theme_combo_pipboy_monochrome_label">أحادي اللون</string>
+    <string name="settings_theme_combo_pipboy_vault_blue_label">أزرق الملجأ</string>
     <string name="settings_theme_combo_psp_xmb_wave_label">PSP XMB</string>
     <string name="settings_theme_combo_skeuomorph_cassette_label">محاكاة واقعية</string>
     <string name="settings_theme_combo_stargate_atlantis_label">ستارغيت أتلانتس</string>
@@ -10153,7 +10175,9 @@
     <string name="shell_notification_badge_new">جديد</string>
     <string name="shell_notification_bell_do_not_disturb_cd">عدم الإزعاج مفعّل</string>
     <string name="shell_notification_bell_security_warning_cd">تحذير أمني قيد الانتظار</string>
-    <string name="shell_notification_center_accept">قبول</string>
+    <string name="shell_notification_center_accept_friend">قبول الصداقة</string>
+    <string name="shell_notification_center_accept_item">قبول العنصر</string>
+    <string name="shell_notification_center_accept_teleport">قبول النقل الفوري</string>
     <string name="shell_notification_center_blocked_unsafe_link">وصلة غير آمنة مقفلة: %1$s</string>
     <string name="shell_notification_center_call_back">معاودة الاتصال</string>
     <string name="shell_notification_center_clear_read">قراءة واضحة</string>
@@ -10172,17 +10196,22 @@
     <string name="shell_notification_center_do_not_disturb">لا تغضبي</string>
     <string name="shell_notification_center_from">من: %1$s</string>
     <string name="shell_notification_center_grant">غرانت</string>
+    <string name="shell_notification_center_join_chat">الانضمام إلى الدردشة</string>
+    <string name="shell_notification_center_join_group">الانضمام إلى المجموعة</string>
     <string name="shell_notification_center_mark_all_read">مارك كليريد</string>
     <string name="shell_notification_center_no_notifications_in">لا توجد إشعارات في %1$s</string>
     <string name="shell_notification_center_notifications">الإخطارات</string>
     <string name="shell_notification_center_ok">حسناً</string>
     <string name="shell_notification_center_open_external_web_link">فتح شبكة الإنترنت الخارجية؟</string>
+    <string name="shell_notification_center_open_group_chat">فتح دردشة المجموعة</string>
     <string name="shell_notification_center_open_link">فتح الرابط</string>
     <string name="shell_notification_center_owner">%1$s · المالك: %2$s</string>
     <string name="shell_notification_center_requested">طُلب: %1$s</string>
     <string name="shell_notification_center_response">الرد</string>
+    <string name="shell_notification_center_send_teleport">إرسال نقل فوري</string>
     <string name="shell_notification_center_show_all">عرض الكل</string>
     <string name="shell_notification_center_submit">إرسال</string>
+    <string name="shell_notification_center_teleport_now">الانتقال الآن</string>
     <string name="shell_notification_center_this_link_will_open_in">هذه الرابطه ستفتح في جهازك خارج (لينك بوينت) تحقق من المضيف قبل أن تستمر</string>
     <string name="shell_notification_drawer_open_full_screen_cd">فتح شاشة الإشعارات الكاملة</string>
     <string name="shell_notification_hub_empty_im">لا توجد إشعارات اجتماعية أو قابلة للتنفيذ</string>
@@ -15562,6 +15591,10 @@
     <string name="world_hud_lower_offset_chip">واجهة 3D</string>
     <string name="world_hud_lower_offset_normal_state">الموضع القياسي</string>
     <string name="world_hud_macro_delete_cd">حذف ماكرو HUD</string>
+    <string name="world_hud_macro_delete_confirm_action">حذف</string>
+    <string name="world_hud_macro_delete_confirm_body">حذف ماكرو HUD \"%1$s\"؟ ستحتاج إلى تسجيله مرة أخرى إذا أردت استعادته.</string>
+    <string name="world_hud_macro_delete_confirm_title">حذف ماكرو HUD؟</string>
+    <string name="world_hud_macro_deleted_status">تم حذف ماكرو HUD: %1$s</string>
     <string name="world_hud_macro_dialog_target_hud">واجهة HUD المستهدفة: %1$s</string>
     <string name="world_hud_macro_move_down_cd">نقل الماكرو لأسفل</string>
     <string name="world_hud_macro_move_up_cd">نقل الماكرو لأعلى</string>
@@ -15682,6 +15715,7 @@
     <string name="world_inspector_card_ownership">الملكية والإنشاء</string>
     <string name="world_inspector_card_permissions">مصفوفة الصلاحيات</string>
     <string name="world_inspector_card_scripts">محرك السكربت والتشغيل</string>
+    <string name="world_inspector_copy_uuid_cd">نسخ معرف الكائن %1$s</string>
     <string name="world_inspector_linkset_created_value">تاريخ الإنشاء: %1$s</string>
     <string name="world_inspector_linkset_creator_value">المنشئ: %1$s</string>
     <string name="world_inspector_linkset_empty">لا توجد أجزاء فرعية في المجموعة المرتبطة</string>
@@ -15716,6 +15750,7 @@
         <item quantity="many">تمت إعادة ضبط %1$d سكربتًا</item>
         <item quantity="other">تمت إعادة ضبط %1$d سكربت</item>
     </plurals>
+    <string name="world_inspector_status_uuid_copied">تم نسخ معرف الكائن %1$s</string>
     <string name="world_inspector_uuid_label">معرف الكائن</string>
     <string name="world_inventory_restore_no_copy_blocked">تم حظر استعادة العنصر غير القابل للنسخ \"%1$s\" إلى آخر موقع له في Second Life لمنع فقدانه الدائم. استخدم الإظهار في العالم بدلاً من ذلك.</string>
     <plurals name="world_inventory_restore_no_copy_dialog_body_bulk">
@@ -16374,6 +16409,7 @@
     <string name="world_object_detail_not_for_sale">ليس للبيع</string>
     <string name="world_object_detail_owner">المالك</string>
     <string name="world_object_detail_position">الموضع</string>
+    <string name="world_object_detail_rotation">الدوران</string>
     <string name="world_object_detail_sale">البيع</string>
     <string name="world_object_detail_traits">السمات</string>
     <string name="world_object_detail_your_perms">صلاحياتك</string>
