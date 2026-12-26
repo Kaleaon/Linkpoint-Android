@@ -100,7 +100,7 @@ import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -3406,33 +3406,37 @@ fun ThemedLabeledSlider(
 
     var editing by remember { mutableStateOf(false) }
     var draftText by remember { mutableStateOf("") }
-    var hadFocus by remember(editing) { mutableStateOf(false) }
-    var restoreChipFocus by remember { mutableStateOf(false) }
+    var hadFocus by remember { mutableStateOf(false) }
     val focusRequester = remember { FocusRequester() }
     val valueChipFocusRequester = remember { FocusRequester() }
-    val keyboardController = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
 
-    LaunchedEffect(editing, restoreChipFocus) {
+    LaunchedEffect(editing) {
         if (editing) {
             focusRequester.requestFocus()
-        } else if (restoreChipFocus) {
-            restoreChipFocus = false
-            val _ = runCatching { valueChipFocusRequester.requestFocus() }
+        } else if (hadFocus) {
+            // Removing the focused field from composition can transfer focus to
+            // another text field (e.g. the studio search field), which would keep
+            // worldInput.textInputFocused stuck true after IME Done; clearFocus
+            // alone did not reliably prevent that transfer. Return focus to the
+            // (non-text) value chip instead, which deterministically blurs any
+            // text field that grabbed focus and releases its focus lease.
+            hadFocus = false
+            val chipFocused = runCatching { valueChipFocusRequester.requestFocus() }.isSuccess
+            if (!chipFocused) {
+                focusManager.clearFocus(force = true)
+            }
         }
     }
 
-    fun commitNumericDraft(restoreFocusToChip: Boolean = false) {
+    fun commitNumericDraft() {
         if (!editing) return
         val config = numericInputConfig ?: return
         val parsed = AccessibleControlsDefaults.parseSliderNumericInput(draftText, config.mode)
-        // Exit editing so WorldTextInputFocusNode.onDetach() releases the focus lease; on explicit
-        // IME Done dismissal, return focus to the value chip instead of letting Android bounce
-        // default focus into sibling text inputs (such as BodyShapeStudio's search box).
-        if (restoreFocusToChip) {
-            restoreChipFocus = true
-        }
+        // Close the editor before clearing focus so the resulting blur cannot
+        // re-enter commitNumericDraft through onFocusChanged.
         editing = false
-        keyboardController?.hide()
+        focusManager.clearFocus(force = true)
         if (parsed != null) {
             config.onNumericCommit(parsed)
         }
@@ -3535,9 +3539,7 @@ fun ThemedLabeledSlider(
                     }
                     .onPreviewKeyEvent { keyEvent ->
                         if (shouldDismissOverlayOnKeyEvent(keyEvent.key, keyEvent.type, canDismiss = true)) {
-                            restoreChipFocus = true
                             editing = false
-                            keyboardController?.hide()
                             true
                         } else {
                             false
@@ -3562,7 +3564,7 @@ fun ThemedLabeledSlider(
                         imeAction = ImeAction.Done,
                     ),
                     keyboardActions = KeyboardActions(
-                        onDone = { commitNumericDraft(restoreFocusToChip = true) },
+                        onDone = { commitNumericDraft() },
                     ),
                     modifier = baseFieldModifier,
                 )
@@ -3574,12 +3576,12 @@ fun ThemedLabeledSlider(
                     enabled = enabled,
                     hasDefaultValue = defaultValue != null,
                     valueChipTestTag = valueChipTestTag,
-                    focusRequester = valueChipFocusRequester,
                     onEdit = {
                         draftText = AccessibleControlsDefaults.formatSliderNumericInput(value, numericInputConfig.mode)
                         editing = true
                     },
                     onResetToDefault = ::resetToDefault,
+                    modifier = Modifier.focusRequester(valueChipFocusRequester),
                 )
             }
         }
@@ -3806,6 +3808,131 @@ internal fun resolveSliderNumericValueChipBorder(
     null
 } else {
     look.borderStroke(outlineColor)
+}
+
+@Composable
+private fun SliderNumericValueChip(
+    label: String,
+    chipDisplayText: String,
+    formattedValue: String,
+    enabled: Boolean,
+    hasDefaultValue: Boolean,
+    valueChipTestTag: String?,
+    onEdit: () -> Unit,
+    onResetToDefault: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val performUiAudio = rememberUiAudioPerformer()
+    val editCd = stringResource(R.string.settings_outfits_appearance_edit_slider_value_cd, label)
+    val chipBorder = resolveSliderNumericValueChipBorder(
+        look = LocalLinkpointLook.current,
+        outlineColor = cs.outlineVariant,
+    )
+    if (hasDefaultValue) {
+        val resetActionLabel = stringResource(R.string.shell_slider_reset_default_action, label)
+        val chipShape = MaterialTheme.shapes.medium
+        val chipInteractionSource = remember { MutableInteractionSource() }
+        val resolvedChipColors = rememberSliderNumericValueChipColors(enabled, cs, chipBorder)
+        ThemedSurface(
+            role = ThemedSurfaceRole.BADGE,
+            shape = chipShape,
+            containerColor = resolvedChipColors.containerColor,
+            contentColor = resolvedChipColors.contentColor,
+            border = resolvedChipColors.border,
+            modifier = Modifier
+                .defaultMinSize(
+                    minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+                    minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+                )
+                .linkpointFocusRingIndicator(chipInteractionSource, shape = chipShape),
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = modifier
+                    .defaultMinSize(
+                        minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+                        minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+                    )
+                    // ui-audio-primitive: AccessibleActionTile wraps combinedClickable with UI audio
+                    .combinedClickable(
+                        interactionSource = chipInteractionSource,
+                        indication = LocalIndication.current,
+                        enabled = enabled,
+                        role = Role.Button,
+                        onClick = {
+                            if (enabled) {
+                                performUiAudio(UiInteractionSound.BUTTON_TAP)
+                                onEdit()
+                            }
+                        },
+                        onDoubleClick = {
+                            if (enabled) {
+                                onResetToDefault()
+                            }
+                        },
+                    )
+                    .semantics(mergeDescendants = true) {
+                        contentDescription = editCd
+                        stateDescription = formattedValue
+                        if (enabled) {
+                            customActions = listOf(
+                                CustomAccessibilityAction(resetActionLabel) {
+                                    onResetToDefault()
+                                    true
+                                },
+                            )
+                        }
+                    }
+                    .then(valueChipTestTag?.let { Modifier.testTag(it) } ?: Modifier)
+                    .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing),
+            ) {
+                Text(
+                    text = chipDisplayText,
+                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                    color = if (enabled) cs.onSurface else cs.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    } else {
+        ThemedClickableSurface(
+            onClick = {
+                if (enabled) {
+                    onEdit()
+                }
+            },
+            enabled = enabled,
+            shape = MaterialTheme.shapes.medium,
+            color = cs.surfaceContainerHigh,
+            border = chipBorder,
+            modifier = modifier
+                .defaultMinSize(
+                    minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+                    minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+                )
+                .semantics {
+                    role = Role.Button
+                    contentDescription = editCd
+                    stateDescription = formattedValue
+                }
+                .then(valueChipTestTag?.let { Modifier.testTag(it) } ?: Modifier),
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing),
+            ) {
+                Text(
+                    text = chipDisplayText,
+                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                    color = if (enabled) cs.onSurface else cs.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
 }
 
 @Composable

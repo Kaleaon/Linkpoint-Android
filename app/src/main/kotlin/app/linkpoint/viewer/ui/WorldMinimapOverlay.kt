@@ -2874,4 +2874,3 @@ fun WaypointAutopilotStrip(
         }
     }
 }
-
