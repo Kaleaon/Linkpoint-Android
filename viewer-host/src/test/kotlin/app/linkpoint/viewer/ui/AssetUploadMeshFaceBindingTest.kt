@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.image.J2kEncoder
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdList
 import app.linkpoint.core.llsd.asLlsdMap
@@ -50,6 +51,20 @@ class AssetUploadMeshFaceBindingTest {
         binBuf.putShort(0)
         val binBytes = binBuf.array()
         val dataUri = "data:application/octet-stream;base64,${Base64.Default.encode(binBytes)}"
+        val j2cTex0 = J2kEncoder.encode(
+            width = 4,
+            height = 4,
+            components = 3,
+            pixels = ByteArray(4 * 4 * 3) { 0x40 },
+        ).bytes
+        val j2cTex1 = J2kEncoder.encode(
+            width = 4,
+            height = 4,
+            components = 3,
+            pixels = ByteArray(4 * 4 * 3) { 0x7F },
+        ).bytes
+        val tex0Uri = "data:image/x-j2c;base64,${Base64.Default.encode(j2cTex0)}"
+        val tex1Uri = "data:image/x-j2c;base64,${Base64.Default.encode(j2cTex1)}"
 
         return """{
           "asset": {"version": "2.0"},
@@ -63,8 +78,8 @@ class AssetUploadMeshFaceBindingTest {
             {"bufferView": 1, "componentType": 5123, "count": 3, "type": "SCALAR"}
           ],
           "images": [
-            {"uri": "data:image/png;base64,AQID"},
-            {"uri": "data:image/png;base64,BAUG"}
+            {"uri": "$tex0Uri"},
+            {"uri": "$tex1Uri"}
           ],
           "textures": [
             {"source": 1}
