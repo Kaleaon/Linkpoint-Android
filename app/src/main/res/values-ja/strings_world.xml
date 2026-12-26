@@ -1668,6 +1668,15 @@
     <string name="world_build_rez_studio_plan_title">スタジオプランをここにRez</string>
     <string name="world_build_rez_studio_plan_upload_toggle">参照されているローカルテクスチャをアップロード</string>
     <string name="world_build_rez_studio_plan_upload_toggle_summary">Rez前にローカルテクスチャをグリッドアセットへ昇格します。オフの場合は合成ローカルUUIDが除外されます。</string>
+    <plurals name="world_build_rez_studio_plan_warning_skipped_linksets">
+        <item quantity="other">別のルートにリンクされたままのプリムがあるため、%1$d 個のリンクセットをスキップしました。</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_warning_unconfirmed_delinks">
+        <item quantity="other">%1$d 個のプリムのリンク解除を確認できませんでした。</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_warning_unconfirmed_linksets">
+        <item quantity="other">シミュレーターで %1$d 個のリンクセットのリンクが確認されませんでした。</item>
+    </plurals>
     <string name="world_build_section_multiselect_linking">複数選択とリンク</string>
     <string name="world_build_section_prim_flags">プリムフラグ</string>
     <string name="world_build_section_prim_type_preset">プリム形状プリセット</string>
@@ -3729,6 +3738,40 @@
     <string name="world_oxp_import_subtitle">Firestorm .oxp v2 バックアップをアセットと内容ごと復元</string>
     <string name="world_oxp_import_title">リンクセットをインポート (.oxp)</string>
     <string name="world_oxp_import_upload_assets_toggle">同梱アセットと内容をアップロード</string>
+    <string name="world_parcel_budget_action_beacon">ビーコン</string>
+    <string name="world_parcel_budget_action_beacon_clear">ビーコンを解除</string>
+    <string name="world_parcel_budget_action_focus">フォーカス</string>
+    <string name="world_parcel_budget_action_inspect">調べる</string>
+    <string name="world_parcel_budget_action_return">返却</string>
+    <string name="world_parcel_budget_badge_cd">%1$s、%2$s、重要度 %3$s、タップして区画バジェットで調査</string>
+    <string name="world_parcel_budget_cap_land_resources_unavailable">このリージョンでは LandResources を利用できません — プリム数と常駐 GPU VRAM の推定値を表示しています。</string>
+    <string name="world_parcel_budget_cap_object_cost_unavailable">このリージョンでは GetObjectCost を利用できません — プリム数と常駐 GPU VRAM の推定値を表示しています。</string>
+    <string name="world_parcel_budget_empty">この区画にはまだ配置されたオブジェクトがありません。</string>
+    <string name="world_parcel_budget_metric_combined">総合</string>
+    <string name="world_parcel_budget_metric_land_impact">ランドインパクト</string>
+    <string name="world_parcel_budget_metric_script_kb">スクリプト KB</string>
+    <string name="world_parcel_budget_metric_texture_vram">テクスチャ VRAM</string>
+    <string name="world_parcel_budget_offline">ライブの区画オブジェクトバジェットを調査するには再接続してください。</string>
+    <string name="world_parcel_budget_open_button">区画バジェットインスペクター</string>
+    <string name="world_parcel_budget_refresh">更新</string>
+    <string name="world_parcel_budget_return_confirm_message">「%1$s」を所有者の遺失物フォルダに返却しますか？</string>
+    <string name="world_parcel_budget_return_confirm_title">オブジェクトを返却しますか？</string>
+    <string name="world_parcel_budget_row_li_prims">LI %1$s · %2$d プリム</string>
+    <string name="world_parcel_budget_row_scripts">スクリプト %1$s · URL %2$s</string>
+    <string name="world_parcel_budget_row_vram">VRAM %1$s（常駐 GPU 推定）</string>
+    <string name="world_parcel_budget_scan_progress">オブジェクトコストをスキャン中… %1$d/%2$d</string>
+    <string name="world_parcel_budget_scan_progress_cd">区画オブジェクトコストのスキャン進行状況</string>
+    <string name="world_parcel_budget_subtitle_vram_note">VRAM は重複排除された常駐 GPU テクスチャのみを反映します（常駐 GPU 推定）。</string>
+    <string name="world_parcel_budget_summary_li">ランドインパクト %1$s / %2$s</string>
+    <string name="world_parcel_budget_summary_objects">%1$d リンクセット</string>
+    <string name="world_parcel_budget_summary_scripts">スクリプト %1$s · %2$s URL</string>
+    <string name="world_parcel_budget_summary_vram">常駐 GPU 推定 %1$s</string>
+    <string name="world_parcel_budget_title">区画バジェットインスペクター</string>
+    <string name="world_parcel_budget_unnamed_object">無名のオブジェクト</string>
+    <string name="world_parcel_budget_xray_chip_cd">バジェット X線指標 %1$s、タップして指標を切り替え</string>
+    <string name="world_parcel_budget_xray_chip_label">バジェット: %1$s</string>
+    <string name="world_parcel_budget_xray_off_cd">バジェット X線を無効化</string>
+    <string name="world_parcel_budget_xray_toggle">3D バジェット X線</string>
     <string name="world_parcel_flag_allow_all_object_entry">オブジェクトの入場を許可</string>
     <string name="world_parcel_flag_allow_damage">ダメージを許可（戦闘）</string>
     <string name="world_parcel_flag_allow_fly">飛行を許可</string>
@@ -4586,6 +4629,7 @@
     <string name="world_tools_more_diagnostics">診断</string>
     <string name="world_tools_more_mcp_agent">MCP 代理店</string>
     <string name="world_tools_panic_stop">パニックストップ</string>
+    <string name="world_tools_parcel_budget">区画バジェット</string>
     <string name="world_tools_photo">プロフィール</string>
     <string name="world_tools_pip">ピクチャーインピクチャー</string>
     <string name="world_tools_pip_on">ピクチャーインピクチャー・オン</string>

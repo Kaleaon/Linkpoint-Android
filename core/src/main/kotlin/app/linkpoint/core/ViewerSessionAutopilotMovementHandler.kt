@@ -780,6 +780,7 @@ internal class ViewerSessionAutopilotMovementHandler(
             clearGroupSessionReadiness()
             synchronized(groupSessionOrder) { groupSessionOrder.clear() }
             _dialogs.value = emptyList()
+            clearDialogHistoryAndMacros(fromDisconnect = false)
             _scriptPermissions.value = emptyList()
             _scriptDebugState.value = scriptDebugStore.clearAll()
             _regionDebugConsoleState.value = regionDebugConsoleStore.reset()
@@ -840,6 +841,7 @@ internal class ViewerSessionAutopilotMovementHandler(
             _estateAccess.value = EstateAccessState()
             _estateSettings.value = EstateSettingsState()
             _telehubState.value = TelehubState()
+            pathfindingHandler.reset()
             clearLandStatState()
             resetAppearanceEditingDirty()
             resetMapStateCoalescing()

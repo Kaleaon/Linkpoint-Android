@@ -197,12 +197,16 @@ object InboundShareParser {
         return when {
             clean.startsWith(DIRECT_SHARE_IM_PREFIX) -> {
                 val rawUuid = clean.removePrefix(DIRECT_SHARE_IM_PREFIX)
-                runCatching { UUID.fromString(rawUuid) }.getOrNull()?.let { DirectShareTarget.PrivateIm(it) }
+                runCatching { UUID.fromString(rawUuid) }.getOrNull()
+                    ?.takeUnless { it.mostSignificantBits == 0L && it.leastSignificantBits == 0L }
+                    ?.let { DirectShareTarget.PrivateIm(it) }
             }
 
             clean.startsWith(DIRECT_SHARE_GROUP_PREFIX) -> {
                 val rawUuid = clean.removePrefix(DIRECT_SHARE_GROUP_PREFIX)
-                runCatching { UUID.fromString(rawUuid) }.getOrNull()?.let { DirectShareTarget.GroupChat(it) }
+                runCatching { UUID.fromString(rawUuid) }.getOrNull()
+                    ?.takeUnless { it.mostSignificantBits == 0L && it.leastSignificantBits == 0L }
+                    ?.let { DirectShareTarget.GroupChat(it) }
             }
 
             else -> null
