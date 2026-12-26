@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -103,8 +102,8 @@ internal fun TranscriptList(
     searchQuery: String = "",
     activeSearchMatch: TranscriptSearchMatch? = null,
     searchPausedAutoScroll: Boolean = false,
-    headerContent: (LazyListScope.() -> Unit)? = null,
-    footerContent: (LazyListScope.() -> Unit)? = null,
+    headerContent: (@Composable () -> Unit)? = null,
+    footerContent: (@Composable () -> Unit)? = null,
 ) {
     ChatDraftRecompositionHooks.onTranscriptListComposed?.invoke()
     val context = LocalContext.current
@@ -138,6 +137,7 @@ internal fun TranscriptList(
         conversationKey = conversationKey,
         paused = searchPausedAutoScroll,
         initialAtBottom = initialAtBottom,
+        extraLayoutItems = (if (headerContent != null) 1 else 0) + (if (footerContent != null) 1 else 0),
     )
 
     if (!readOnly) {
@@ -182,7 +182,7 @@ internal fun TranscriptList(
             state = listState,
             contentPadding = LocalLinkpointDensity.current.cardContentPadding,
         ) {
-            headerContent?.invoke(this)
+            if (headerContent != null) item(key = "transcript_header") { headerContent() }
             if (isEmptyTranscript) {
                 item(key = "transcript_empty_state") {
                     LinkpointStateBlock(
@@ -531,7 +531,7 @@ internal fun TranscriptList(
                     onDecline = { onDeclineLure?.invoke(item.lure) },
                 )
             }
-            footerContent?.invoke(this)
+            if (footerContent != null) item(key = "transcript_footer") { footerContent() }
         }
         TranscriptJumpToBottomOverlay(
             visible = !isEmptyTranscript && autoScroll.showJumpPill,

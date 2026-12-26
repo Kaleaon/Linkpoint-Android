@@ -45,6 +45,7 @@ import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -96,7 +97,8 @@ internal fun BuildStudioMaterialSwatchTray(
         ) {
             // Card Header: Title + Pick Face + Save
             AdaptiveCompactEntityHeader(
-                trailingSpacing = densityTokens.itemSpacing,
+                horizontalSpacing = densityTokens.itemSpacing,
+                verticalSpacing = densityTokens.itemSpacing,
                 title = {
                     Text(
                         text = stringResource(R.string.world_build_studio_swatch_tray_title),
@@ -107,33 +109,40 @@ internal fun BuildStudioMaterialSwatchTray(
                     )
                 },
                 trailing = {
-                    if (canPickFace) {
+                    ThemedFlowActionRow(
+                        horizontalSpacing = densityTokens.itemSpacing,
+                        verticalSpacing = densityTokens.itemSpacing,
+                        itemVerticalAlignment = Alignment.CenterVertically,
+                        fillMaxWidth = false,
+                    ) {
+                        if (canPickFace) {
+                            ThemedButton(
+                                onClick = onPickFace,
+                                variant = ThemedButtonVariant.OUTLINED,
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("build_swatch_pick_face"),
+                            ) {
+                                Icon(
+                                    imageVector = LinkpointIcons.System.GlassTint,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Text(
+                                    text = stringResource(R.string.world_build_studio_swatch_pick_face),
+                                    modifier = Modifier.padding(start = densityTokens.compactSpacing),
+                                )
+                            }
+                        }
                         ThemedButton(
-                            onClick = onPickFace,
-                            variant = ThemedButtonVariant.OUTLINED,
+                            onClick = onSaveCurrentFace,
+                            variant = ThemedButtonVariant.TONAL,
                             modifier = Modifier
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("build_swatch_pick_face"),
+                                .testTag("build_swatch_save_current"),
                         ) {
-                            Icon(
-                                imageVector = LinkpointIcons.System.GlassTint,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Text(
-                                text = stringResource(R.string.world_build_studio_swatch_pick_face),
-                                modifier = Modifier.padding(start = densityTokens.compactSpacing),
-                            )
+                            Text(text = stringResource(R.string.world_build_studio_swatch_save))
                         }
-                    }
-                    ThemedButton(
-                        onClick = onSaveCurrentFace,
-                        variant = ThemedButtonVariant.TONAL,
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("build_swatch_save_current"),
-                    ) {
-                        Text(text = stringResource(R.string.world_build_studio_swatch_save))
                     }
                 },
             )
