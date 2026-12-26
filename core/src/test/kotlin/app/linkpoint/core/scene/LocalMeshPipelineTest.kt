@@ -1,10 +1,10 @@
 package app.linkpoint.core.scene
 
 import app.linkpoint.core.DeviceTier
-import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.applyLocalMeshOverride
 import app.linkpoint.core.clearLocalMeshOverride
 import app.linkpoint.core.clearLocalMeshes
+import app.linkpoint.core.createTestViewerSession
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Messages
@@ -366,7 +366,7 @@ class LocalMeshPipelineTest {
     @Test
     fun viewerSessionApplyReloadClearAndPlaceholderStayClientOnly() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-        val session = ViewerSession(http = fakeHttp(), scope = scope)
+        val session = createTestViewerSession(http = fakeHttp(), scope = scope)
         val originalSculpt = SculptInfo(UUID.randomUUID(), LocalMeshRegistry.SCULPT_TYPE_MESH)
         val prim = SimObject(
             localId = 42L,
