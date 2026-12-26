@@ -25,6 +25,7 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.util.Locale
 import java.util.PriorityQueue
@@ -1217,6 +1218,35 @@ object InventoryActionLogic {
         queryChanged && hasPreviousResult -> 75L
         isCrawling && hasPreviousResult -> 100L
         else -> 0L
+    }
+
+    /**
+     * Resolves the bounded quick-recents strip off the main thread on [dispatcher]
+     * (defaults to [Dispatchers.Default]) with optional crawl coalescing delay.
+     */
+    suspend fun resolveQuickRecentItemsOffMainThread(
+        state: InventoryState,
+        minCreationDateSec: Int,
+        limit: Int = INVENTORY_QUICK_RECENTS_LIMIT,
+        isCrawling: Boolean = false,
+        hasPreviousResult: Boolean = false,
+        dispatcher: CoroutineDispatcher = Dispatchers.Default,
+    ): List<InventoryItem> {
+        val debounceMs = queryCoalescingDelayMs(
+            queryChanged = false,
+            isCrawling = isCrawling,
+            hasPreviousResult = hasPreviousResult,
+        )
+        if (debounceMs > 0L) {
+            delay(debounceMs)
+        }
+        return withContext(dispatcher) {
+            state.recentItems(
+                minCreationDateSec = minCreationDateSec,
+                sortOrder = InventorySortOrder.NEWEST_FIRST,
+                limit = limit,
+            )
+        }
     }
 
     /** Runs [resolveVisibleEntries] off the main thread on [dispatcher] (defaults to [Dispatchers.Default]). */
