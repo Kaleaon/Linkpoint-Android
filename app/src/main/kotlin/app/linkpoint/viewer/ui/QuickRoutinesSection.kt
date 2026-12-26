@@ -49,7 +49,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
@@ -202,7 +202,7 @@ fun QuickRoutinesSection(
                 )
                 ThemedSurface(
                     role = ThemedSurfaceRole.CARD,
-                    containerColor = cs.subtleContainerTint(ContainerTone.PRIMARY),
+                    containerColor = cs.themedSubtleContainerTint(ContainerTone.PRIMARY),
                     borderColor = cs.primary,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -255,7 +255,7 @@ fun QuickRoutinesSection(
                 val showUndo = canUndoQuickRoutine && st.stepsExecuted > 0
                 ThemedSurface(
                     role = ThemedSurfaceRole.CARD,
-                    containerColor = cs.subtleContainerTint(ContainerTone.SECONDARY),
+                    containerColor = cs.themedSubtleContainerTint(ContainerTone.SECONDARY),
                     borderColor = cs.secondary,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -329,7 +329,7 @@ fun QuickRoutinesSection(
                 val showUndo = canUndoQuickRoutine && st.completedSteps > 0
                 ThemedSurface(
                     role = ThemedSurfaceRole.CARD,
-                    containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
+                    containerColor = cs.themedSubtleContainerTint(ContainerTone.ERROR),
                     borderColor = cs.error,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -422,7 +422,7 @@ fun QuickRoutinesSection(
                 val showUndo = canUndoQuickRoutine && st.failedStepIndex > 1
                 ThemedSurface(
                     role = ThemedSurfaceRole.CARD,
-                    containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
+                    containerColor = cs.themedSubtleContainerTint(ContainerTone.ERROR),
                     borderColor = cs.error,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -623,7 +623,7 @@ private fun QuickRoutineCard(
 ) {
     val cs = MaterialTheme.colorScheme
     val containerColor = if (isRunning) {
-        cs.subtleContainerTint(ContainerTone.PRIMARY)
+        cs.themedSubtleContainerTint(ContainerTone.PRIMARY)
     } else {
         cs.surfaceContainerHigh
     }

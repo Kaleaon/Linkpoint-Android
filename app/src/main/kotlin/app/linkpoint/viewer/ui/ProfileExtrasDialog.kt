@@ -50,7 +50,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AsyncLoadState
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.ConfirmDiscardChangesDialog
@@ -1987,7 +1987,7 @@ private fun <T> ProfileSelectableEntryList(
                 ThemedSurface(
                     role = ThemedSurfaceRole.CARD,
                     containerColor = if (isSelected(item)) {
-                        cs.subtleContainerTint(ContainerTone.PRIMARY)
+                        cs.themedSubtleContainerTint(ContainerTone.PRIMARY)
                     } else {
                         cs.surfaceContainerLow
                     },

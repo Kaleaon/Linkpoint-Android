@@ -88,7 +88,7 @@ import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.resolveFrostedPrimaryInk
 import app.linkpoint.viewer.theme.resolveFrostedSecondaryInk
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
@@ -846,7 +846,7 @@ private fun PhototoolsVideoCaptureBarRow(
                 role = ThemedSurfaceRole.BADGE,
                 shape = LocalLinkpointLook.current.badgeShape,
                 containerColor = if (activeVideoState.isRecording) {
-                    cs.subtleContainerTint(ContainerTone.ERROR)
+                    cs.themedSubtleContainerTint(ContainerTone.ERROR)
                 } else {
                     cs.surfaceVariant.copy(alpha = 0.65f)
                 },
@@ -2078,7 +2078,7 @@ internal fun CustomSnapshotDimensionsRow(
                 role = ThemedSurfaceRole.TILE,
                 shape = look.chipShape,
                 containerColor = if (clamped.lockAspectRatio) {
-                    cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.20f)
+                    cs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.20f)
                 } else {
                     cs.surfaceContainerLow
                 },

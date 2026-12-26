@@ -121,7 +121,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.effectiveFontScale
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -2213,7 +2213,7 @@ private fun LslScriptEditorDialogContent(
                                     modifier = Modifier
                                         .size(48.dp)
                                         .clip(LocalLinkpointLook.current.badgeShape)
-                                        .background(cs.subtleContainerTint(ContainerTone.ERROR)),
+                                        .background(cs.themedSubtleContainerTint(ContainerTone.ERROR)),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Icon(

@@ -40,7 +40,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 
 @StringRes
 private fun PoseStandStance.labelRes(): Int = when (this) {
@@ -106,7 +106,7 @@ fun PoseStandControlCard(
                     ThemedSurface(
                         role = ThemedSurfaceRole.TILE,
                         shape = look.chipShape,
-                        containerColor = if (poseStand.active) cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f) else cs.surfaceContainer,
+                        containerColor = if (poseStand.active) cs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f) else cs.surfaceContainer,
                         contentColor = if (poseStand.active) cs.primary else cs.onSurface,
                         borderColor = if (poseStand.active) cs.primary else cs.outlineVariant,
                         modifier = Modifier
@@ -207,7 +207,7 @@ fun PoseStandControlCard(
                     ThemedSurface(
                         role = ThemedSurfaceRole.TILE,
                         shape = look.chipShape,
-                        containerColor = if (isSelected) cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f) else cs.surfaceContainer,
+                        containerColor = if (isSelected) cs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f) else cs.surfaceContainer,
                         contentColor = if (isSelected) cs.onSurface else cs.onSurfaceVariant,
                         borderColor = if (isSelected) cs.primary else cs.outlineVariant,
                         modifier = Modifier

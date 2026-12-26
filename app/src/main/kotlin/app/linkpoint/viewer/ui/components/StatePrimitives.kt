@@ -52,7 +52,7 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 
@@ -139,7 +139,7 @@ fun LinkpointStateBlock(
         StateBlockKind.STALE -> cs.onSurfaceVariant
     }
     val containerColor: Color? = when (kind) {
-        StateBlockKind.ERROR -> cs.subtleContainerTint(ContainerTone.ERROR)
+        StateBlockKind.ERROR -> cs.themedSubtleContainerTint(ContainerTone.ERROR)
         else -> null
     }
     val borderStroke: BorderStroke? = if (kind == StateBlockKind.ERROR && look.cardBorder != null) {

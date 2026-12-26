@@ -65,7 +65,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.SkeletonCardList
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
@@ -439,7 +439,7 @@ private fun MarketplaceErrorBanner(
 ) {
     val densityTokens = LocalLinkpointLook.current.densityTokens
     ThemedSurface(
-        containerColor = MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.ERROR),
+        containerColor = MaterialTheme.colorScheme.themedSubtleContainerTint(ContainerTone.ERROR),
         borderColor = MaterialTheme.colorScheme.error,
         modifier = Modifier
             .fillMaxWidth()
@@ -779,7 +779,7 @@ private fun MarketplaceStatusBadge(status: MarketplaceListingStatus) {
         )
 
         MarketplaceListingStatus.INACTIVE -> Triple(
-            MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.TERTIARY),
+            MaterialTheme.colorScheme.themedSubtleContainerTint(ContainerTone.TERTIARY),
             MaterialTheme.colorScheme.tertiary,
             R.string.inventory_marketplace_status_inactive,
         )

@@ -92,7 +92,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
@@ -1697,8 +1697,8 @@ private fun SavedAccountRow(
     ThemedSurface(
         shape = cardShape,
         containerColor = when {
-            isActive -> cs.subtleContainerTint(ContainerTone.PRIMARY)
-            isMonitored -> cs.subtleContainerTint(ContainerTone.SECONDARY)
+            isActive -> cs.themedSubtleContainerTint(ContainerTone.PRIMARY)
+            isMonitored -> cs.themedSubtleContainerTint(ContainerTone.SECONDARY)
             else -> null
         },
         border = LocalLinkpointLook.current.borderStroke(

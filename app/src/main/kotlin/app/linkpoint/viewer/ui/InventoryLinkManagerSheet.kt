@@ -68,7 +68,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -1581,9 +1581,9 @@ private fun LinkManagerResultBanner(
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         containerColor = if (isError) {
-            cs.subtleContainerTint(ContainerTone.ERROR)
+            cs.themedSubtleContainerTint(ContainerTone.ERROR)
         } else {
-            cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.2f)
+            cs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.2f)
         },
         border = LocalLinkpointLook.current.borderStroke(color = if (isError) cs.error else cs.primary),
         modifier = modifier.testTag("link_manager_result_banner"),
@@ -1768,8 +1768,8 @@ private fun LinkManagerItemCard(
                         .clip(MaterialTheme.shapes.small)
                         .background(
                             when {
-                                isBroken -> cs.subtleContainerTint(ContainerTone.ERROR)
-                                accentIcon -> cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.2f)
+                                isBroken -> cs.themedSubtleContainerTint(ContainerTone.ERROR)
+                                accentIcon -> cs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.2f)
                                 else -> cs.surfaceContainerHighest
                             },
                         ),

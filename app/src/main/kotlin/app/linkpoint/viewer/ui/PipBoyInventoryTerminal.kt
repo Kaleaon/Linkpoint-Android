@@ -83,7 +83,7 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointBadge
@@ -3047,7 +3047,7 @@ internal fun PipBoyFolderRow(
                         containerColor = if (isPipBoyInverted) {
                             cs.onPrimary.copy(alpha = 0.18f)
                         } else {
-                            cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f)
+                            cs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f)
                         },
                         borderColor = if (isPipBoyInverted) cs.onPrimary else contrastTokens.badgeBorder,
                         modifier = Modifier.testTag("inventory_suitcase_badge_${folder.id}"),
@@ -3246,7 +3246,7 @@ internal fun PipBoyItemRow(
                         ThemedSurface(
                             role = ThemedSurfaceRole.BADGE,
                             shape = LocalLinkpointLook.current.badgeShape,
-                            containerColor = if (isPipBoyInverted) cs.onPrimary.copy(alpha = 0.18f) else cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f),
+                            containerColor = if (isPipBoyInverted) cs.onPrimary.copy(alpha = 0.18f) else cs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f),
                             borderColor = if (isPipBoyInverted) cs.onPrimary else contrastTokens.badgeBorder,
                             modifier = Modifier.testTag("inventory_item_attached_badge"),
                         ) {

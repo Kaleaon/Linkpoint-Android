@@ -81,7 +81,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
@@ -2646,7 +2646,7 @@ private fun LocalTexturePromotionBanner(localName: String) {
     val cs = MaterialTheme.colorScheme
     ThemedSurface(
         shape = MaterialTheme.shapes.small,
-        containerColor = cs.subtleContainerTint(ContainerTone.TERTIARY),
+        containerColor = cs.themedSubtleContainerTint(ContainerTone.TERTIARY),
         border = LocalLinkpointLook.current.borderStroke(color = cs.tertiary),
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
@@ -2694,7 +2694,7 @@ private fun UploadStudioSharedSourceBanner(
     }
     ThemedSurface(
         shape = MaterialTheme.shapes.small,
-        containerColor = cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f),
+        containerColor = cs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f),
         border = LocalLinkpointLook.current.borderStroke(color = cs.primary),
         modifier = Modifier
             .fillMaxWidth()

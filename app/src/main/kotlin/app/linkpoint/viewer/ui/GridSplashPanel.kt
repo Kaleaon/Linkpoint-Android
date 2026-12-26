@@ -68,7 +68,7 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleModalOverlayHost
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -593,7 +593,7 @@ internal fun GridInfoDetails(
         if (error != null && !loading) {
             ThemedSurface(
                 role = ThemedSurfaceRole.CARD,
-                containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
+                containerColor = cs.themedSubtleContainerTint(ContainerTone.ERROR),
                 borderColor = cs.error,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -641,7 +641,7 @@ internal fun GridInfoDetails(
             for (incident in info.activeIncidents) {
                 ThemedSurface(
                     role = ThemedSurfaceRole.TILE,
-                    containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
+                    containerColor = cs.themedSubtleContainerTint(ContainerTone.ERROR),
                     useDefaultBorder = false,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
