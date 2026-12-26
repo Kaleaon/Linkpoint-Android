@@ -1709,6 +1709,7 @@ internal fun Main(
                         )
                         defaultDesktopDockButtons(activeIds = activeIds)
                     }
+                    val desktopChatScope = rememberCoroutineScope()
                     val desktopChrome = DesktopChromeState(
                         enabled = desktopModeEnabled,
                         floaters = desktopFloaters,
@@ -1721,11 +1722,12 @@ internal fun Main(
                         onFloaterPillClick = clickDesktopFloaterPill,
                         onMenuAction = dispatchDesktopMenuAction,
                         onSendNearbyChat = { message ->
-                            if (isConnected) {
-                                val _ = runConnectedSessionAction(session) {
-                                    session.sendChat(message)
-                                }
-                            }
+                            dispatchDesktopNearbyChat(
+                                host = host,
+                                raw = message,
+                                scope = desktopChatScope,
+                                context = rootContext,
+                            )
                         },
                         onToggleCamHud = {
                             host.toggleDesktopCameraHudVisible()

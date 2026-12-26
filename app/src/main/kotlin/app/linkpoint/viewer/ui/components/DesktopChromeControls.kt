@@ -54,6 +54,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -700,6 +701,7 @@ internal fun DesktopInlineChatInput(
     val lp = LocalLinkpoint.current
     val look = LocalLinkpointLook.current
     val layout = LocalLinkpointLayout.current
+    val focusManager = LocalFocusManager.current
     val glassEnabled = LocalGlassEffectsEnabled.current
     val useFrostedGlass = frameModifier == null &&
         look.surfaceTreatment == SurfaceTreatment.FROSTED &&
@@ -844,11 +846,20 @@ internal fun DesktopInlineChatInput(
                         onFocusChanged(focusState.isFocused)
                     }
                     .onPreviewKeyEvent { keyEvent ->
-                        if (keyEvent.type == KeyEventType.KeyDown &&
-                            (keyEvent.key == Key.Enter || keyEvent.key == Key.NumPadEnter)
-                        ) {
-                            onSubmit()
-                            true
+                        if (keyEvent.type == KeyEventType.KeyDown) {
+                            when (keyEvent.key) {
+                                Key.Enter, Key.NumPadEnter -> {
+                                    onSubmit()
+                                    true
+                                }
+
+                                Key.Escape -> {
+                                    focusManager.clearFocus()
+                                    true
+                                }
+
+                                else -> false
+                            }
                         } else {
                             false
                         }

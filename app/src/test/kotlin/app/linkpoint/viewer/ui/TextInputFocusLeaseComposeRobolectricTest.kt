@@ -1,20 +1,29 @@
 package app.linkpoint.viewer.ui
 
 import android.view.KeyEvent
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.TestLinkpointApp
@@ -25,6 +34,7 @@ import app.linkpoint.viewer.ui.components.LocalWorldInputController
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -234,6 +244,83 @@ class TextInputFocusLeaseComposeRobolectricTest {
         assertFalse(host.worldInput.textInputFocused)
         assertEquals(0, host.worldInput.activeTextInputFocusCount)
         assertTrue(host.worldInput.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = true))
+        host.worldInput.clearHeld()
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun escapeInDesktopInlineChatInputClearsFocusAndRestoresShortcutsAndMovement() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.worldInput.worldActive = true
+        host.worldInput.viewportFocused = true
+        host.worldInput.overlayOpen = false
+
+        var inlineDraft by mutableStateOf("")
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalWorldInputController provides host.worldInput) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Column {
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .focusable()
+                                .testTag("world_viewport_focus_host"),
+                        )
+                        DesktopInlineChatInput(
+                            value = inlineDraft,
+                            onValueChange = { inlineDraft = it },
+                            onSubmit = {},
+                            minWidth = 120.dp,
+                            maxWidth = 280.dp,
+                            height = 36.dp,
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val inlineInput = composeRule.onNodeWithTag("desktop_taskbar_chat_input")
+        val _ = inlineInput.performSemanticsAction(SemanticsActions.RequestFocus)
+        composeRule.waitForIdle()
+        val _ = inlineInput.assertIsFocused()
+        assertTrue(host.worldInput.textInputFocused)
+        assertEquals(1, host.worldInput.activeTextInputFocusCount)
+        assertFalse(host.worldInput.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = true))
+        assertNull(
+            resolveDesktopShortcutAction(
+                key = Key.I,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = true,
+                isShiftPressed = false,
+                isAltPressed = false,
+                textInputFocused = host.worldInput.textInputFocused,
+                hasOpenModal = false,
+            ),
+        )
+
+        // Pressing Escape clears focus, releases the textInputFocused lease, and restores Ctrl+I and WASD.
+        inlineInput.performKeyInput { pressKey(Key.Escape) }
+        composeRule.waitForIdle()
+        val _ = inlineInput.assertIsNotFocused()
+        assertFalse(host.worldInput.textInputFocused)
+        assertEquals(0, host.worldInput.activeTextInputFocusCount)
+        assertEquals(
+            DesktopMenuAction.ToggleFloater("inventory"),
+            resolveDesktopShortcutAction(
+                key = Key.I,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = true,
+                isShiftPressed = false,
+                isAltPressed = false,
+                textInputFocused = host.worldInput.textInputFocused,
+                hasOpenModal = false,
+            ),
+        )
+        assertTrue(host.worldInput.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = true))
+        assertTrue(host.worldInput.axes.value.moveForward > 0.5f)
         host.worldInput.clearHeld()
     }
 }

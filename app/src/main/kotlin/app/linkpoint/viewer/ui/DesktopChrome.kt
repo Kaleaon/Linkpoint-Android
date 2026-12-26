@@ -45,6 +45,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -117,6 +118,7 @@ import app.linkpoint.viewer.ui.components.DesktopTaskbarToggleButton
 import app.linkpoint.viewer.ui.components.DesktopTaskbarWindowPill
 import app.linkpoint.viewer.ui.components.FrostedBackdropScope
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
+import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocalWorldInputController
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
@@ -128,7 +130,9 @@ import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.desktopShadow
+import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
 import app.linkpoint.viewer.ui.components.macAquaPorcelainSurface
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
@@ -136,6 +140,7 @@ import app.linkpoint.viewer.ui.components.resolveDesktopBarForegroundColors
 import app.linkpoint.viewer.ui.components.roundedTactileBevel
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
+import kotlinx.coroutines.launch
 import java.util.Locale
 
 internal fun formatDesktopClockTime(timestampMs: Long = System.currentTimeMillis()): String = LocaleFormatters.formatLocalizedShortTime(timestampMs)
@@ -1192,12 +1197,52 @@ internal fun DesktopTaskbar(
     val cs = MaterialTheme.colorScheme
     val desktop = state.desktopChrome
     var chatDraft by rememberSaveable { mutableStateOf("") }
+    var slashStatusAnnouncement by rememberSaveable { mutableStateOf("") }
+    var slashErrorAnnouncement by rememberSaveable { mutableStateOf("") }
+    val snackbarHostState = LocalSnackbarHostState.current
+    val feedbackScope = rememberCoroutineScope()
 
     val submitNearbyChat: () -> Unit = {
         val trimmed = chatDraft.trim()
         if (trimmed.isNotEmpty()) {
-            desktop.onSendNearbyChat(trimmed)
-            chatDraft = ""
+            when (val result = desktop.onSendNearbyChat(trimmed)) {
+                SlashCommandDispatchResult.Ignored -> Unit
+
+                SlashCommandDispatchResult.ChatSent -> {
+                    slashErrorAnnouncement = ""
+                    if (result.clearInput) {
+                        chatDraft = ""
+                    }
+                }
+
+                is SlashCommandDispatchResult.Status -> {
+                    slashErrorAnnouncement = ""
+                    slashStatusAnnouncement = result.message
+                    if (result.clearInput) {
+                        chatDraft = ""
+                    }
+                    if (snackbarHostState != null) {
+                        feedbackScope.launch {
+                            snackbarHostState.currentSnackbarData?.dismiss()
+                            val _ = snackbarHostState.showSnackbar(result.message)
+                        }
+                    }
+                }
+
+                is SlashCommandDispatchResult.Error -> {
+                    slashStatusAnnouncement = ""
+                    slashErrorAnnouncement = result.message
+                    if (result.clearInput) {
+                        chatDraft = ""
+                    }
+                    if (snackbarHostState != null) {
+                        feedbackScope.launch {
+                            snackbarHostState.currentSnackbarData?.dismiss()
+                            val _ = snackbarHostState.showSnackbar(result.message)
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -1359,6 +1404,22 @@ internal fun DesktopTaskbar(
                 BoxWithConstraints(
                     modifier = innerContentModifier,
                 ) {
+                    if (slashStatusAnnouncement.isNotBlank()) {
+                        Box(
+                            modifier = Modifier
+                                .size(1.dp)
+                                .linkpointPoliteStatus(slashStatusAnnouncement)
+                                .testTag("desktop_taskbar_chat_status"),
+                        )
+                    }
+                    if (slashErrorAnnouncement.isNotBlank()) {
+                        Box(
+                            modifier = Modifier
+                                .size(1.dp)
+                                .linkpointAssertiveAlert(slashErrorAnnouncement)
+                                .testTag("desktop_taskbar_chat_error"),
+                        )
+                    }
                     val fontScale = currentEffectiveFontScale()
                     val widthCaps = resolveDesktopTaskbarWidthCaps(maxWidth, fontScale = fontScale)
                     val taskbarVerticalPadding = 2.dp

@@ -109,6 +109,7 @@ import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.desktopShadow
@@ -329,7 +330,10 @@ class DesktopChromeComposeRobolectricTest {
                                 enabled = true,
                                 floaters = floaters,
                                 camHudActive = camHudActive,
-                                onSendNearbyChat = { sentMessages += it },
+                                onSendNearbyChat = {
+                                    sentMessages += it
+                                    SlashCommandDispatchResult.ChatSent
+                                },
                                 onFloaterPillClick = { clickedPills += it },
                                 onToggleCamHud = { camHudActive = !camHudActive },
                                 onDockButtonClick = { clickedDockButtons += it },
@@ -824,7 +828,10 @@ class DesktopChromeComposeRobolectricTest {
                                 floaters = floaters,
                                 dockButtons = defaultDesktopDockButtons(activeIds = activeDockIds),
                                 camHudActive = camHudActive,
-                                onSendNearbyChat = { sentMessages += it },
+                                onSendNearbyChat = {
+                                    sentMessages += it
+                                    SlashCommandDispatchResult.ChatSent
+                                },
                                 onToggleCamHud = { camHudActive = !camHudActive },
                             ),
                         ),
@@ -1013,7 +1020,10 @@ class DesktopChromeComposeRobolectricTest {
                                 floaters = floaters,
                                 camHudActive = camHudActive,
                                 onToggleFloater = { toggledFloaters += it },
-                                onSendNearbyChat = { sentMessages += it },
+                                onSendNearbyChat = {
+                                    sentMessages += it
+                                    SlashCommandDispatchResult.ChatSent
+                                },
                                 onFloaterPillClick = { clickedPills += it },
                                 onToggleCamHud = { camHudActive = !camHudActive },
                                 onDockButtonClick = { clickedDockButtons += it },
@@ -3090,7 +3100,10 @@ class DesktopChromeComposeRobolectricTest {
                                 floaters = floaters,
                                 camHudActive = camHudActive,
                                 onToggleFloater = { toggledFloaters += it },
-                                onSendNearbyChat = { sentMessages += it },
+                                onSendNearbyChat = {
+                                    sentMessages += it
+                                    SlashCommandDispatchResult.ChatSent
+                                },
                                 onFloaterPillClick = { clickedPills += it },
                                 onToggleCamHud = { camHudActive = !camHudActive },
                                 onDockButtonClick = { clickedDockButtons += it },
@@ -4520,7 +4533,10 @@ class DesktopChromeComposeRobolectricTest {
                                     floaters = floaters,
                                     camHudActive = camHudActive,
                                     dockButtons = dockButtons,
-                                    onSendNearbyChat = { sentMessages += it },
+                                    onSendNearbyChat = {
+                                        sentMessages += it
+                                        SlashCommandDispatchResult.ChatSent
+                                    },
                                     onFloaterPillClick = { clickedPills += it },
                                     onToggleCamHud = { camHudActive = !camHudActive },
                                     onDockButtonClick = { clickedDockButtons += it },
@@ -5356,7 +5372,10 @@ class DesktopChromeComposeRobolectricTest {
                                     clockText = "14:25",
                                     floaters = floaters,
                                     camHudActive = true,
-                                    onSendNearbyChat = { sentMessages += it },
+                                    onSendNearbyChat = {
+                                        sentMessages += it
+                                        SlashCommandDispatchResult.ChatSent
+                                    },
                                     onFloaterPillClick = { floaterClicks += it },
                                     onToggleCamHud = { camHudClicks++ },
                                 ),
@@ -5486,7 +5505,10 @@ class DesktopChromeComposeRobolectricTest {
                         camHudActive = true,
                         onToggleCamHud = { camHudClicks++ },
                         onFloaterPillClick = { floaterClicks += it },
-                        onSendNearbyChat = { sentMessages += it },
+                        onSendNearbyChat = {
+                            sentMessages += it
+                            SlashCommandDispatchResult.ChatSent
+                        },
                     ),
                 )
                 Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
@@ -5592,7 +5614,10 @@ class DesktopChromeComposeRobolectricTest {
                                 enabled = true,
                                 clockText = "14:25",
                                 floaters = defaultDesktopFloaters(),
-                                onSendNearbyChat = { sentMessages += it },
+                                onSendNearbyChat = {
+                                    sentMessages += it
+                                    SlashCommandDispatchResult.ChatSent
+                                },
                             ),
                         ),
                     ) {
@@ -5961,6 +5986,70 @@ class DesktopChromeComposeRobolectricTest {
         composeRule.onNodeWithTag("desktop_menu_item_view_floater_inventory#2").assertDoesNotExist()
         composeRule.onNodeWithTag("desktop_menu_item_view_floater_inventory#3").assertDoesNotExist()
         composeRule.onNodeWithTag("desktop_menu_item_view_floater_inventory#4").assertDoesNotExist()
+    }
+
+    @Test
+    fun desktopTaskbarQuickChatPreservesDraftOnIgnoredOrErrorAndAnnouncesStatusAndErrors() {
+        var nextResult: SlashCommandDispatchResult = SlashCommandDispatchResult.Ignored
+        val dispatched = mutableListOf<String>()
+        val snackbarHostState = SnackbarHostState()
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalSnackbarHostState provides snackbarHostState) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = LayoutPacks.DEFAULT,
+                ) {
+                    Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                        DesktopTaskbar(
+                            state = makeDesktopState(
+                                desktopChrome = DesktopChromeState(
+                                    enabled = true,
+                                    onSendNearbyChat = { message ->
+                                        dispatched += message
+                                        nextResult
+                                    },
+                                ),
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val input = composeRule.onNodeWithTag("desktop_taskbar_chat_input")
+        val sayButton = composeRule.onNodeWithTag("desktop_taskbar_chat_say")
+
+        // 1. Disconnected / Ignored result preserves chatDraft and does not emit error/status.
+        input.performTextInput("/123 hello")
+        val _ = sayButton.performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf("/123 hello"), dispatched)
+        val _ = input.assertTextContains("/123 hello", substring = true)
+        composeRule.onNodeWithTag("desktop_taskbar_chat_status").assertDoesNotExist()
+        composeRule.onNodeWithTag("desktop_taskbar_chat_error").assertDoesNotExist()
+
+        // 2. Validation / dispatch Error with clearInput = false preserves draft and surfaces assertive error.
+        val errorMessage = "Usage: /tp x y [z] or /tp Region/x/y/z"
+        nextResult = SlashCommandDispatchResult.Error(errorMessage, clearInput = false)
+        val _ = sayButton.performClick()
+        composeRule.waitForIdle()
+        val _ = input.assertTextContains("/123 hello", substring = true)
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_chat_error")
+            .assertContentDescriptionEquals(errorMessage)
+        assertEquals(errorMessage, snackbarHostState.currentSnackbarData?.visuals?.message)
+
+        // 3. Status result clears draft, clears prior error announcement, and announces polite status.
+        val statusMessage = "Draw distance set to 128 m"
+        nextResult = SlashCommandDispatchResult.Status(statusMessage)
+        val _ = sayButton.performClick()
+        composeRule.waitForIdle()
+        assertEquals("", input.fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+        composeRule.onNodeWithTag("desktop_taskbar_chat_error").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_chat_status")
+            .assertContentDescriptionEquals(statusMessage)
+        assertEquals(statusMessage, snackbarHostState.currentSnackbarData?.visuals?.message)
     }
 
     private fun extractModifierShadowElevations(modifiers: List<Modifier>): List<Float> = modifiers.mapNotNull { modifier ->

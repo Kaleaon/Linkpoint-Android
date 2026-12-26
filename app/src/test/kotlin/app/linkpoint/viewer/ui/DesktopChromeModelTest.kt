@@ -5,6 +5,13 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.login.Grid
+import app.linkpoint.core.login.LoginClient
+import app.linkpoint.core.login.LoginRequest
+import app.linkpoint.core.net.EndpointPolicy
+import app.linkpoint.core.net.UrlConnectionHttp
+import app.linkpoint.core.sim.LocalGridServer
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.layout.LpViewport
@@ -26,6 +33,11 @@ import app.linkpoint.viewer.ui.components.resolveDesktopSurfaceForegroundColor
 import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarControlBorderWidth
 import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarFocusIndicatorShape
 import app.linkpoint.viewer.ui.components.resolveThemedSurfacePolicy
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -34,6 +46,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import java.nio.file.Files
 
 class DesktopChromeModelTest {
 
@@ -2237,5 +2250,91 @@ class DesktopChromeModelTest {
             destination = NavDestination.WORLD,
         )
         assertFalse(DesktopDockButtonId.INV in inactiveWhenAllMinimized)
+    }
+
+    @Test
+    fun dispatchDesktopNearbyChatRoutesSlashCommandsPreservesOfflineAndReturnsValidationErrors() = runBlocking {
+        val dir = Files.createTempDirectory("linkpoint-desktop-quick-chat-test").toFile()
+        val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val sentChats = mutableListOf<Triple<String, Int, Int>>()
+        val session = ViewerSession(
+            http = http,
+            scope = scope,
+            endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+        )
+        try {
+            // 1. Disconnected session returns Ignored (clearInput = false) without sending chat.
+            val offlineResult = dispatchDesktopNearbyChatResult(
+                session = session,
+                raw = "/123 hello",
+                onSendChat = { text, chatType, channel -> sentChats += Triple(text, chatType, channel) },
+            )
+            assertEquals(SlashCommandDispatchResult.Ignored, offlineResult)
+            assertFalse(offlineResult.clearInput)
+            assertTrue(sentChats.isEmpty())
+
+            // Even malformed slash input returns Ignored while disconnected.
+            val offlineInvalid = dispatchDesktopNearbyChatResult(
+                session = session,
+                raw = "/tp",
+                onSendChat = { text, chatType, channel -> sentChats += Triple(text, chatType, channel) },
+            )
+            assertEquals(SlashCommandDispatchResult.Ignored, offlineInvalid)
+            assertFalse(offlineInvalid.clearInput)
+
+            LocalGridServer(dir.resolve("residents.properties"), "127.0.0.1", httpPort = 0, udpPort = 0).use { server ->
+                server.start()
+                val grid = Grid("local", "Linkpoint Local", server.endpoint.loginUrl)
+                val login = LoginClient.login(http, LoginRequest(grid, "Desktop QuickChat", "local", deviceId = "dev-desktop-qc"))
+                session.connect(login)
+
+                // 2. Non-zero channel prefix routes to channel 123 rather than channel 0.
+                val channelResult = dispatchDesktopNearbyChatResult(
+                    session = session,
+                    raw = "/123 hello",
+                    onSendChat = { text, chatType, channel -> sentChats += Triple(text, chatType, channel) },
+                )
+                assertEquals(SlashCommandDispatchResult.ChatSent, channelResult)
+                assertTrue(channelResult.clearInput)
+                assertEquals(Triple("hello", 1, 123), sentChats.last())
+
+                // 3. /me emote routes through slash parser instead of leaking raw channel-0 say.
+                val emoteResult = dispatchDesktopNearbyChatResult(
+                    session = session,
+                    raw = "/me nods",
+                    onSendChat = { text, chatType, channel -> sentChats += Triple(text, chatType, channel) },
+                )
+                assertEquals(SlashCommandDispatchResult.ChatSent, emoteResult)
+                assertTrue(emoteResult.clearInput)
+                assertEquals(Triple("/me nods", 1, 0), sentChats.last())
+
+                // 4. Invalid slash command while connected returns Error with clearInput = false.
+                val invalidResult = dispatchDesktopNearbyChatResult(
+                    session = session,
+                    raw = "/tp",
+                    onSendChat = { text, chatType, channel -> sentChats += Triple(text, chatType, channel) },
+                )
+                assertTrue("Expected validation Error for /tp, got $invalidResult", invalidResult is SlashCommandDispatchResult.Error)
+                assertFalse("Invalid slash command must preserve draft", invalidResult.clearInput)
+                assertTrue((invalidResult as SlashCommandDispatchResult.Error).message.contains("/tp"))
+
+                // 5. Local viewer command returns Status with clearInput = true.
+                val statusResult = dispatchDesktopNearbyChatResult(
+                    session = session,
+                    raw = "/dd 128",
+                    onSendChat = { text, chatType, channel -> sentChats += Triple(text, chatType, channel) },
+                    onSetDrawDistance = { it },
+                )
+                assertTrue("Expected Status for /dd 128, got $statusResult", statusResult is SlashCommandDispatchResult.Status)
+                assertTrue(statusResult.clearInput)
+                assertTrue((statusResult as SlashCommandDispatchResult.Status).message.contains("128"))
+
+                session.logout()
+            }
+        } finally {
+            scope.cancel()
+            dir.deleteRecursively()
+        }
     }
 }
