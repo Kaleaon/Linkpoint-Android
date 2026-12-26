@@ -5144,6 +5144,7 @@ jobs:
                 "p95SoftThresholdPct": 30.0,
                 "p95HardThresholdPct": 60.0,
                 "minDeltaAbs": 0.05,
+                "minDeltaAbsByUnit": {"ops/s": 1.0},
                 "minSamples": 15,
             },
             "benchmarks": {
@@ -5736,6 +5737,7 @@ jobs:
                 "p95SoftThresholdPct": 30.0,
                 "p95HardThresholdPct": 60.0,
                 "minDeltaAbs": 0.05,
+                "minDeltaAbsByUnit": {"ops/s": 1.0},
                 "minSamples": 15,
             },
             "benchmarks": {
@@ -6271,6 +6273,225 @@ jobs:
             with open(summary_baselined_path, encoding="utf-8") as fh:
                 summary_baselined = fh.read()
             self.assertNotIn("Unbaselined renderer trace metrics (`STATUS_NEW`)", summary_baselined)
+
+    def test_discover_native_benchmark_suites_parses_comment_stripped_suite_name(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            cpp_path = os.path.join(tmp, "app", "src", "test", "cpp", "sample_native_benchmark.cpp")
+            os.makedirs(os.path.dirname(cpp_path), exist_ok=True)
+            with open(cpp_path, "w", encoding="utf-8") as fh:
+                fh.write(
+                    '#include "linkpoint_native_benchmark_json.h"\n'
+                    '// constexpr const char* kSuiteName = "CommentedOutLineSuite";\n'
+                    '/* constexpr const char* kSuiteName = "CommentedOutBlockSuite"; */\n'
+                    'constexpr const char* kSuiteName = "NativeSampleBenchmark";\n'
+                    'int main() { return 0; }\n'
+                )
+            jvm_path = os.path.join(tmp, "core", "src", "benchmarkTest", "kotlin", "SampleBenchmarkTest.kt")
+            os.makedirs(os.path.dirname(jvm_path), exist_ok=True)
+            with open(jvm_path, "w", encoding="utf-8") as fh:
+                fh.write("class SampleBenchmarkTest {}\n")
+
+            native_suites = report_benchmarks.discover_native_benchmark_suites(tmp)
+            self.assertEqual(
+                native_suites,
+                {"NativeSampleBenchmark": "app/src/test/cpp/sample_native_benchmark.cpp"},
+            )
+            # Existing JVM discovery remains unchanged and excludes native C++ suites.
+            jvm_suites = report_benchmarks.discover_jvm_benchmark_suites(tmp)
+            self.assertEqual(
+                jvm_suites,
+                {"SampleBenchmarkTest": "core/src/benchmarkTest/kotlin/SampleBenchmarkTest.kt"},
+            )
+
+        # Committed repo discovers all 3 native C++ benchmark suites.
+        repo_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        repo_native = report_benchmarks.discover_native_benchmark_suites(repo_root)
+        self.assertEqual(
+            set(repo_native.keys()),
+            {"NativeJ2kBenchmark", "NativeTexcompBenchmark", "NativeVorbisBenchmark"},
+        )
+
+    def test_validate_benchmark_suite_sources_detects_missing_native_blackhole_and_writer(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            no_bh_path = os.path.join(tmp, "app", "src", "test", "cpp", "no_blackhole_benchmark.cpp")
+            no_writer_path = os.path.join(tmp, "app", "src", "test", "cpp", "no_writer_benchmark.cpp")
+            valid_path = os.path.join(tmp, "app", "src", "test", "cpp", "valid_native_benchmark.cpp")
+            os.makedirs(os.path.dirname(no_bh_path), exist_ok=True)
+
+            with open(no_bh_path, "w", encoding="utf-8") as fh:
+                fh.write(
+                    'constexpr const char* kSuiteName = "NoBlackholeNativeBenchmark";\n'
+                    'int main() {\n'
+                    '    // linkpoint::bench::Blackhole bh;\n'
+                    '    auto res = linkpoint::bench::summarize_nanos(kSuiteName, "op", samples);\n'
+                    '    linkpoint::bench::write_suite_report_json("out.json", kSuiteName, {res});\n'
+                    '    return 0;\n'
+                    '}\n'
+                )
+            with open(no_writer_path, "w", encoding="utf-8") as fh:
+                fh.write(
+                    'constexpr const char* kSuiteName = "NoWriterNativeBenchmark";\n'
+                    'int main() {\n'
+                    '    linkpoint::bench::Blackhole bh;\n'
+                    '    bh.consume(1);\n'
+                    '    /* linkpoint::bench::write_suite_report_json("out.json", kSuiteName, {}); */\n'
+                    '    return 0;\n'
+                    '}\n'
+                )
+            with open(valid_path, "w", encoding="utf-8") as fh:
+                fh.write(
+                    'constexpr const char* kSuiteName = "ValidNativeBenchmark";\n'
+                    'int main() {\n'
+                    '    linkpoint::bench::Blackhole bh;\n'
+                    '    bh.consume(1);\n'
+                    '    auto res = linkpoint::bench::summarize_nanos(kSuiteName, "op", samples);\n'
+                    '    linkpoint::bench::write_suite_report_json("out.json", kSuiteName, {res});\n'
+                    '    return 0;\n'
+                    '}\n'
+                )
+
+            errors = report_benchmarks.validate_benchmark_suite_sources(tmp)
+            self.assertEqual(len(errors), 2)
+            by_file = {e["file"]: e["message"] for e in errors}
+            self.assertIn("linkpoint::bench::Blackhole", by_file["app/src/test/cpp/no_blackhole_benchmark.cpp"])
+            self.assertIn("write_suite_report_json", by_file["app/src/test/cpp/no_writer_benchmark.cpp"])
+            self.assertNotIn("app/src/test/cpp/valid_native_benchmark.cpp", by_file)
+
+    def test_validate_benchmark_suite_completeness_enforces_native_runtime_and_baseline_metrics(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            cpp_path = os.path.join(tmp, "app", "src", "test", "cpp", "codec_benchmark.cpp")
+            os.makedirs(os.path.dirname(cpp_path), exist_ok=True)
+            cpp_source = (
+                'constexpr const char* kSuiteName = "NativeCodecBenchmark";\n'
+                'int main() {\n'
+                '    linkpoint::bench::Blackhole bh;\n'
+                '    bh.consume(42);\n'
+                '    const std::vector<linkpoint::bench::BenchmarkCaseResult> results = {\n'
+                '        linkpoint::bench::summarize_nanos(kSuiteName, "decode_fast", ns1),\n'
+                '        linkpoint::bench::summarize_nanos("NativeCodecBenchmark", "decode_slow", ns2, 1000.0, "us"),\n'
+                '        // linkpoint::bench::summarize_nanos(kSuiteName, "commented_line_metric", ns3),\n'
+                '        /* linkpoint::bench::summarize_nanos(kSuiteName, "commented_block_metric", ns4), */\n'
+                '    };\n'
+                '    linkpoint::bench::write_suite_report_json("out.json", kSuiteName, results);\n'
+                '    return 0;\n'
+                '}\n'
+            )
+            with open(cpp_path, "w", encoding="utf-8") as fh:
+                fh.write(cpp_source)
+
+            extracted = report_benchmarks.extract_static_native_benchmark_metrics(cpp_source, "NativeCodecBenchmark")
+            self.assertEqual(
+                extracted,
+                [
+                    ("NativeCodecBenchmark", "decode_fast"),
+                    ("NativeCodecBenchmark", "decode_slow"),
+                ],
+            )
+
+            # Missing runtime report for native suite is detected.
+            runtime_errors = report_benchmarks.validate_benchmark_suite_completeness(
+                tmp,
+                reported_suites=set(),
+            )
+            self.assertEqual(len(runtime_errors), 1)
+            self.assertIn("NativeCodecBenchmark", runtime_errors[0]["message"])
+            self.assertIn("produced no JSON benchmark report", runtime_errors[0]["message"])
+
+            # Missing native metric from baseline is detected when require_static_metrics=True.
+            partial_baseline = {
+                "schemaVersion": 1,
+                "defaults": {
+                    "softThresholdPct": 35.0,
+                    "hardThresholdPct": 50.0,
+                    "minDeltaAbs": 0.05,
+                    "maxP95ToMedianRatio": 4.0,
+                },
+                "benchmarks": {
+                    "NativeCodecBenchmark::decode_fast": {
+                        "suite": "NativeCodecBenchmark",
+                        "metric": "decode_fast",
+                        "unit": "ms",
+                        "direction": "lower_is_better",
+                        "sampleCount": 30,
+                        "median": 5.0,
+                        "p95": 6.0,
+                    },
+                },
+            }
+            missing_metric_errors = report_benchmarks.validate_benchmark_suite_completeness(
+                tmp,
+                reported_suites={"NativeCodecBenchmark"},
+                baseline_doc=partial_baseline,
+                require_static_metrics=True,
+            )
+            self.assertEqual(len(missing_metric_errors), 1)
+            self.assertIn("NativeCodecBenchmark::decode_slow", missing_metric_errors[0]["message"])
+
+            # Complete baseline + runtime report passes cleanly.
+            partial_baseline["benchmarks"]["NativeCodecBenchmark::decode_slow"] = {
+                "suite": "NativeCodecBenchmark",
+                "metric": "decode_slow",
+                "unit": "us",
+                "direction": "lower_is_better",
+                "sampleCount": 30,
+                "median": 12.0,
+                "p95": 15.0,
+            }
+            ok_errors = report_benchmarks.validate_benchmark_suite_completeness(
+                tmp,
+                reported_suites={"NativeCodecBenchmark"},
+                baseline_doc=partial_baseline,
+                require_static_metrics=True,
+            )
+            self.assertEqual(ok_errors, [])
+
+    def test_resolve_noise_floor_explicit_us_and_bytes_floors(self) -> None:
+        self.assertEqual(report_benchmarks.DEFAULT_MIN_DELTA_ABS_BY_UNIT["us"], 0.5)
+        self.assertEqual(report_benchmarks.DEFAULT_MIN_DELTA_ABS_BY_UNIT["bytes"], 0.0)
+
+        # Non-zero `us` metrics resolve from the 0.5 us floor, capped at 15% of median.
+        self.assertAlmostEqual(
+            report_benchmarks.resolve_noise_floor(10.0, "us", default_min_abs=0.05),
+            0.5,
+        )
+        self.assertAlmostEqual(
+            report_benchmarks.resolve_noise_floor(1.0, "us", default_min_abs=0.05),
+            0.15,
+        )
+        # Zero-median `bytes` metrics resolve strictly to 0.0 (not default_min_abs=0.05).
+        self.assertEqual(
+            report_benchmarks.resolve_noise_floor(0.0, "bytes", default_min_abs=0.05),
+            0.0,
+        )
+
+    def test_validate_baseline_document_rejects_unmapped_unit_and_accepts_explicit_default(self) -> None:
+        baseline = {
+            "schemaVersion": 1,
+            "defaults": {
+                "softThresholdPct": 35.0,
+                "hardThresholdPct": 50.0,
+                "minDeltaAbs": 0.05,
+                "maxP95ToMedianRatio": 4.0,
+            },
+            "benchmarks": {
+                "CustomSuite::throughput": {
+                    "suite": "CustomSuite",
+                    "metric": "throughput",
+                    "unit": "frames/s",
+                    "direction": "higher_is_better",
+                    "sampleCount": 30,
+                    "median": 60.0,
+                    "p95": 62.0,
+                },
+            },
+        }
+        with self.assertRaisesRegex(ValueError, "uses unit 'frames/s' which is absent from effective minDeltaAbsByUnit"):
+            report_benchmarks.validate_baseline_document(baseline, source="custom_baseline.json")
+
+        # Declaring an explicit floor in defaults.minDeltaAbsByUnit makes validation succeed.
+        baseline["defaults"]["minDeltaAbsByUnit"] = {"frames/s": 0.5}
+        validated = report_benchmarks.validate_baseline_document(baseline, source="custom_baseline.json")
+        self.assertEqual(validated["benchmarks"]["CustomSuite::throughput"]["unit"], "frames/s")
 
 
 if __name__ == "__main__":

@@ -9,9 +9,11 @@
     "minDeltaRelCap": 0.15,
     "minDeltaAbsByUnit": {
       "ms": 0.05,
+      "us": 0.5,
       "us/pass": 2.0,
       "us/frame": 0.5,
       "us/upload": 0.05,
+      "bytes": 0.0,
       "MiB": 0.25,
       "ratio": 0.05,
       "percent": 0.5
