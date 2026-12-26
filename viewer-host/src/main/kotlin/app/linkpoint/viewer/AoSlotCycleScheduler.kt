@@ -7,6 +7,7 @@ import app.linkpoint.core.tools.AoProfile
 import app.linkpoint.core.tools.AoRuntimeState
 import app.linkpoint.core.tools.AoSitOverrideMode
 import app.linkpoint.core.tools.AoSlot
+import app.linkpoint.core.tools.AoSlotConfig
 import app.linkpoint.core.tools.ClientAoController
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -78,3 +79,50 @@ suspend fun runAoSlotCycleScheduler(
             }
         }
 }
+
+data class AoSlotCycleScheduleState(
+    val connected: Boolean,
+    val foregroundCycleEnabled: Boolean,
+    val aoEnabled: Boolean,
+    val activeSlot: AoSlot,
+    val yieldedToHudAo: Boolean = false,
+    val mouselookSuppressed: Boolean = false,
+    val sitSuppressed: Boolean = false,
+    val cycleEnabled: Boolean,
+    val slotAnimationCount: Int,
+    val cycleSeconds: Int,
+) {
+    val shouldCycle: Boolean
+        get() = connected &&
+            foregroundCycleEnabled &&
+            aoEnabled &&
+            !yieldedToHudAo &&
+            !mouselookSuppressed &&
+            !sitSuppressed &&
+            cycleEnabled &&
+            slotAnimationCount >= 2
+
+    val cycleIntervalMs: Long
+        get() = cycleSeconds.coerceIn(AoSlotConfig.MIN_CYCLE_SECONDS, AoSlotConfig.MAX_CYCLE_SECONDS) * 1_000L
+}
+
+/**
+ * Backward-compatible delegate to [runAoSlotCycleScheduler].
+ */
+suspend fun runAoStandCycleScheduler(
+    connectionState: StateFlow<ConnectionState>,
+    powerProfile: StateFlow<BackgroundPowerProfile>,
+    aoProfile: StateFlow<AoProfile>,
+    locomotion: StateFlow<AoLocomotionState>,
+    aoRuntime: StateFlow<AoRuntimeState> = MutableStateFlow(AoRuntimeState()),
+    remainingDelayMs: (cycleIntervalMs: Long) -> Long = { it },
+    onCycle: () -> Unit,
+) = runAoSlotCycleScheduler(
+    connectionState = connectionState,
+    powerProfile = powerProfile,
+    aoProfile = aoProfile,
+    locomotion = locomotion,
+    aoRuntime = aoRuntime,
+    remainingDelayMs = { _, intervalMs -> remainingDelayMs(intervalMs) },
+    onCycle = onCycle,
+)

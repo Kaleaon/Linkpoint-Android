@@ -5,7 +5,6 @@ import android.content.ContentValues
 import android.content.Context
 import android.os.Environment
 import android.provider.MediaStore
-import android.text.format.Formatter
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
@@ -71,10 +70,6 @@ import app.linkpoint.core.net.TelemetryEntry
 import app.linkpoint.core.sim.LocalGridAccountInfo
 import app.linkpoint.core.sim.LocalGridServer
 import app.linkpoint.core.sim.LocalScenePrim
-import app.linkpoint.core.sim.OarImportResult
-import app.linkpoint.core.sim.OarLimitExceededException
-import app.linkpoint.core.sim.OarLimitType
-import app.linkpoint.core.sim.OarReadLimits
 import app.linkpoint.viewer.CacheOperationState
 import app.linkpoint.viewer.LocalGridRuntime
 import app.linkpoint.viewer.LocalGridStatus
@@ -127,7 +122,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
-import java.io.InputStream
 import java.time.Instant
 import java.time.OffsetDateTime
 import java.time.ZoneId
@@ -2922,79 +2916,4 @@ private fun GridConsoleSeverityToggleChip(
             overflow = TextOverflow.Ellipsis,
         )
     }
-}
-
-internal fun importOarFromStream(
-    context: Context,
-    input: InputStream,
-    limits: OarReadLimits = LocalGridRuntime.resolveDeviceTierDefaults(context).oarReadLimits,
-    importer: (InputStream, OarReadLimits) -> OarImportResult = LocalGridRuntime::importOar,
-): OarImportResult = importer(input, limits)
-
-internal fun formatOarImportNotice(context: Context, result: OarImportResult): String {
-    val regionLabel = result.regionName?.takeIf { it.isNotBlank() } ?: LocalGridServer.REGION_NAME
-    return if (result.skippedAssetCount > 0) {
-        context.resources.getQuantityString(
-            R.plurals.shell_dest_oar_imported_with_skipped,
-            result.prims.size,
-            result.prims.size,
-            result.loadedAssetCount,
-            result.skippedAssetCount,
-            regionLabel,
-        )
-    } else {
-        context.resources.getQuantityString(
-            R.plurals.shell_dest_oar_imported,
-            result.prims.size,
-            result.prims.size,
-            result.loadedAssetCount,
-            regionLabel,
-        )
-    }
-}
-
-internal fun formatOarImportError(context: Context, error: Throwable): String {
-    val limitEx = findOarLimitExceededException(error)
-    val detail = if (limitEx != null) {
-        when (limitEx.limitType) {
-            OarLimitType.MAX_ENTRIES -> context.getString(
-                R.string.shell_dest_oar_limit_entries,
-                LocaleFormatters.formatInteger(limitEx.limitValue.toInt()),
-            )
-
-            OarLimitType.MAX_ENTRY_BYTES -> context.getString(
-                R.string.shell_dest_oar_limit_entry_size,
-                Formatter.formatShortFileSize(context, limitEx.limitValue),
-            )
-
-            OarLimitType.MAX_TOTAL_DECOMPRESSED_BYTES -> context.getString(
-                R.string.shell_dest_oar_limit_total_size,
-                Formatter.formatShortFileSize(context, limitEx.limitValue),
-            )
-
-            OarLimitType.MAX_PRIMS -> context.getString(
-                R.string.shell_dest_oar_limit_prims,
-                LocaleFormatters.formatInteger(limitEx.limitValue.toInt()),
-            )
-        }
-    } else {
-        error.toUserFacingError(
-            context = context,
-            fallbackResId = R.string.shell_dest_unknown_error,
-            logTag = "LocalGridOar",
-        )
-    }
-    return context.getString(R.string.shell_dest_oar_import_failed, detail)
-}
-
-private fun findOarLimitExceededException(error: Throwable): OarLimitExceededException? {
-    val visited = HashSet<Throwable>()
-    var current: Throwable? = error
-    var depth = 0
-    while (current != null && depth < 6 && visited.add(current)) {
-        if (current is OarLimitExceededException) return current
-        current = current.cause
-        depth++
-    }
-    return null
 }
