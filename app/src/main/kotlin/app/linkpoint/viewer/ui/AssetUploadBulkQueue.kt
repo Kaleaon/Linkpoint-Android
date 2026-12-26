@@ -36,7 +36,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -84,7 +83,6 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
-import app.linkpoint.viewer.ui.components.themedBorder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -1058,56 +1056,62 @@ private fun BulkQueueItemThumbnail(
         isFailed -> cs.subtleContainerTint(ContainerTone.ERROR)
         else -> cs.surfaceContainerHigh
     }
-    Box(
-        modifier = Modifier
-            .size(44.dp)
-            .clip(shape)
-            .background(boxBg)
-            .themedBorder(color = borderColor, shape = shape),
-        contentAlignment = Alignment.Center,
+    ThemedSurface(
+        role = ThemedSurfaceRole.TILE,
+        shape = shape,
+        containerColor = boxBg,
+        border = LocalLinkpointLook.current.borderStroke(borderColor, 1.dp),
+        useDefaultBorder = false,
+        applySurfaceTreatment = false,
+        modifier = Modifier.size(44.dp),
     ) {
-        when {
-            isSkipped -> Icon(
-                imageVector = LinkpointIcons.Status.Warning,
-                contentDescription = null,
-                tint = cs.tertiary,
-                modifier = Modifier.size(22.dp),
-            )
-
-            isFailed -> Icon(
-                imageVector = LinkpointIcons.Status.Warning,
-                contentDescription = null,
-                tint = cs.error,
-                modifier = Modifier.size(22.dp),
-            )
-
-            thumbnail != null && !thumbnail.isRecycled -> {
-                Image(
-                    bitmap = thumbnail.asImageBitmap(),
-                    contentDescription = item.assetName,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-                if (isUploaded) {
-                    Icon(
-                        imageVector = Icons.Filled.CheckCircle,
-                        contentDescription = stringResource(R.string.upload_bulk_status_uploaded),
-                        tint = lp.ok,
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(2.dp)
-                            .size(16.dp),
-                    )
-                }
-            }
-
-            else -> {
-                Icon(
-                    imageVector = if (isUploaded) Icons.Filled.CheckCircle else bulkIconForKind(item.kind),
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center,
+        ) {
+            when {
+                isSkipped -> Icon(
+                    imageVector = LinkpointIcons.Status.Warning,
                     contentDescription = null,
-                    tint = if (isUploaded) lp.ok else cs.primary,
+                    tint = cs.tertiary,
                     modifier = Modifier.size(22.dp),
                 )
+
+                isFailed -> Icon(
+                    imageVector = LinkpointIcons.Status.Warning,
+                    contentDescription = null,
+                    tint = cs.error,
+                    modifier = Modifier.size(22.dp),
+                )
+
+                thumbnail != null && !thumbnail.isRecycled -> {
+                    Image(
+                        bitmap = thumbnail.asImageBitmap(),
+                        contentDescription = item.assetName,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    if (isUploaded) {
+                        Icon(
+                            imageVector = Icons.Filled.CheckCircle,
+                            contentDescription = stringResource(R.string.upload_bulk_status_uploaded),
+                            tint = lp.ok,
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(2.dp)
+                                .size(16.dp),
+                        )
+                    }
+                }
+
+                else -> {
+                    Icon(
+                        imageVector = if (isUploaded) Icons.Filled.CheckCircle else bulkIconForKind(item.kind),
+                        contentDescription = null,
+                        tint = if (isUploaded) lp.ok else cs.primary,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
             }
         }
     }
