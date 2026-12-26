@@ -18,8 +18,11 @@ import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.login.Grid
+import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.StudioBuildConflictResolution
+import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.sim.PrimforgeProjectCodec
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
@@ -27,6 +30,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.OfflineOutboxPayload
 import app.linkpoint.viewer.data.OfflineOutboxStore
 import app.linkpoint.viewer.data.SavedAccountProfile
+import app.linkpoint.viewer.offlineBuildStudio
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertEquals
@@ -40,6 +44,7 @@ import org.robolectric.RobolectricTestRunner
 import java.io.File
 import java.nio.file.Files
 import java.security.KeyStoreException
+import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
 class OfflineStudioOutboxQueueComposeRobolectricTest {
@@ -299,6 +304,132 @@ class OfflineStudioOutboxQueueComposeRobolectricTest {
 
         val remainingPfs = stagedRoot.walkTopDown().filter { it.isFile && it.extension == "pfs" }.toList()
         assertTrue("Staged .pfs must be deleted when outbox enqueue fails, found: $remainingPfs", remainingPfs.isEmpty())
+    }
+
+    @Test
+    fun offlineBuildStudioRejectsStagingOnInsufficientFreeSpaceAndTierQuota() {
+        val aliceScope = host.prefs.canonicalAccountScope(Grid.AGNI.key, "Alice Resident")
+        val state = OfflineBuildStudioState()
+        val _ = state.createPrim(preset = OfflinePrimShapePreset.BOX)
+
+        // 1. Insufficient free disk space -> shows localized free-space error, queues nothing.
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
+                OfflineBuildStudioScreen(
+                    state = state,
+                    host = host,
+                    accountScope = aliceScope,
+                    outboxStagingFreeSpaceBytesProvider = { 1024L },
+                    outboxTierDefaults = DeviceTierDefaults.STANDARD.copy(
+                        offlineOutboxBuildsMinFreeDiskBytes = 10L * 1024L * 1024L,
+                    ),
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("offline_build_queue_outbox_button").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("offline_studio_outbox_confirm_button").performClick()
+
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodesWithTag("offline_build_status_banner").fetchSemanticsNodes().isNotEmpty()
+        }
+        val _ = composeRule.onNodeWithTag("offline_build_status_banner")
+            .performScrollTo()
+            .assertTextContains(
+                app.getString(R.string.world_build_rez_studio_plan_queue_insufficient_space),
+                substring = true,
+            )
+        assertTrue(host.offlineOutboxStore.loadItems(aliceScope).isEmpty())
+    }
+
+    @Test
+    fun offlineBuildStudioRejectsStagingWhenTierQuotaExceeded() {
+        val aliceScope = host.prefs.canonicalAccountScope(Grid.AGNI.key, "Alice Resident")
+        val state = OfflineBuildStudioState()
+        val _ = state.createPrim(preset = OfflinePrimShapePreset.BOX)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
+                OfflineBuildStudioScreen(
+                    state = state,
+                    host = host,
+                    accountScope = aliceScope,
+                    outboxStagingFreeSpaceBytesProvider = { 512L * 1024L * 1024L },
+                    outboxTierDefaults = DeviceTierDefaults.STANDARD.copy(
+                        offlineOutboxStagedBuildsMaxBytes = 16L,
+                        offlineOutboxBuildsMinFreeDiskBytes = 1024L,
+                    ),
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("offline_build_queue_outbox_button").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("offline_studio_outbox_confirm_button").performClick()
+
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodesWithTag("offline_build_status_banner").fetchSemanticsNodes().isNotEmpty()
+        }
+        val _ = composeRule.onNodeWithTag("offline_build_status_banner")
+            .performScrollTo()
+            .assertTextContains(
+                app.getString(R.string.world_build_rez_studio_plan_queue_quota_exceeded),
+                substring = true,
+            )
+        assertTrue(host.offlineOutboxStore.loadItems(aliceScope).isEmpty())
+    }
+
+    @Test
+    fun offlineBuildStudioStandaloneBundlesPbrMaterialsAndRefreshesPendingOutboxItems() {
+        host.prefs.gridKey = Grid.AGNI.key
+        host.prefs.rememberedName = "Alice Resident"
+        val aliceScope = host.activeAccountKey()
+        host.pendingOutboxItems.value = emptyList()
+
+        val state = OfflineBuildStudioState()
+        val created = state.createPrim(preset = OfflinePrimShapePreset.BOX)
+        val (localTex, _) = host.studioLocalAssetStore.register(
+            displayName = "PbrAlbedo",
+            width = 2,
+            height = 2,
+            rgbaBottomUp = ByteArray(16) { 0x55.toByte() },
+            hasAlpha = false,
+        )
+        val materialId = UUID.randomUUID()
+        val material = GltfMaterial(
+            baseColor = floatArrayOf(0.8f, 0.2f, 0.2f, 1.0f),
+            textures = mapOf(TextureSlot.BASE_COLOR to localTex.id),
+        )
+        state.replaceSceneObjects(
+            prims = listOf(created.copy(materialIds = listOf(materialId))),
+            clearHistory = false,
+            notifyMutation = false,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
+                OfflineBuildStudioScreen(
+                    state = state,
+                    host = host,
+                    accountScope = aliceScope,
+                    offlineBaseMaterialLookup = { id -> if (id == materialId) material else null },
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("offline_build_queue_outbox_button").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("offline_studio_outbox_confirm_button").performClick()
+
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            host.pendingOutboxItems.value.size == 1
+        }
+        val queuedItem = host.pendingOutboxItems.value.single()
+        val payload = queuedItem.payload as OfflineOutboxPayload.DeferredStudioBuildSync
+        val parsed = File(payload.pfsFilePath).inputStream().use { PrimforgeProjectCodec.read(it) }
+        assertTrue("Standalone staging must bundle referenced pbrMaterials", materialId in parsed.project.pbrMaterials)
+        assertTrue(
+            "Textures referenced inside pbrMaterials must be bundled in staged .pfs",
+            localTex.id in parsed.project.assets,
+        )
     }
 
     @Test

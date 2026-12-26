@@ -38,6 +38,7 @@ import java.util.TimeZone
 object LayoutPackVisualSnapshotSpec : VisualSnapshotSuiteSpec {
     override val suiteClassName: String = "LayoutPackMatrixVisualSnapshotTest"
 
+    const val BUCKET_PHONE_320DP = "phone_320dp"
     const val BUCKET_PHONE_360DP = "phone_360dp"
     const val BUCKET_TABLET_1024DP = "tablet_1024dp"
     const val BUCKET_PHONE_360DP_LIGHT = "phone_360dp_light"
@@ -54,17 +55,19 @@ object LayoutPackVisualSnapshotSpec : VisualSnapshotSuiteSpec {
     const val CANONICAL_SCREEN_ID = "settings"
 
     val REQUIRED_BUCKETS: List<String> = listOf(
+        BUCKET_PHONE_320DP,
         BUCKET_PHONE_360DP,
         BUCKET_TABLET_1024DP,
         BUCKET_PHONE_360DP_LIGHT,
         BUCKET_LANDSCAPE_640DP,
         BUCKET_FOLDABLE_BOOK_600DP,
         BUCKET_PHONE_360DP_RTL,
+        BUCKET_FONT_SCALE_2_0X,
     )
 
     /**
      * Representative packs spanning distinct [app.linkpoint.viewer.theme.NavChrome] archetypes
-     * verified under 2.0x font scale, foldable TABLETOP posture, and tablet light theme.
+     * verified under foldable TABLETOP posture and tablet light theme.
      */
     val REPRESENTATIVE_STRESS_PACK_KEYS: List<String> = listOf(
         "m3_expressive",
@@ -76,18 +79,19 @@ object LayoutPackVisualSnapshotSpec : VisualSnapshotSuiteSpec {
     )
 
     val REPRESENTATIVE_STRESS_BUCKETS: List<String> = listOf(
-        BUCKET_FONT_SCALE_2_0X,
         BUCKET_FOLDABLE_TABLETOP_600DP,
         BUCKET_TABLET_1024DP_LIGHT,
     )
 
     val ALL_INVARIANT_BUCKETS: List<String> = listOf(
+        BUCKET_PHONE_320DP,
         BUCKET_PHONE_360DP,
         BUCKET_TABLET_1024DP,
         BUCKET_PHONE_360DP_LIGHT,
         BUCKET_LANDSCAPE_640DP,
         BUCKET_FOLDABLE_BOOK_600DP,
         BUCKET_PHONE_360DP_RTL,
+        BUCKET_FONT_SCALE_2_0X,
     )
 
     fun invariantConfigName(bucket: String, packKey: String): String = "layout_pack_${bucket}_$packKey"
@@ -274,6 +278,7 @@ class LayoutPackMatrixVisualSnapshotTest {
         viewportHeightDp: Float,
         useSplitHost: Boolean,
         postureKind: DevicePostureKind = DevicePostureKind.FLAT,
+        fontScale: Float = 1.0f,
         palette: PaletteDef = Palettes.ALL.first(),
         layoutDirection: LayoutDirection = LayoutDirection.Ltr,
         captureSnapshots: Boolean,
@@ -287,9 +292,22 @@ class LayoutPackMatrixVisualSnapshotTest {
             viewportHeightDp = viewportHeightDp,
             useSplitHost = useSplitHost,
             postureKind = postureKind,
+            fontScale = fontScale,
             palette = palette,
             layoutDirection = layoutDirection,
             captureSnapshots = captureSnapshots,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h533dp")
+    fun compactPhone320dpAll21LayoutPacksSnapshots() {
+        runAll21LayoutPacks(
+            bucket = LayoutPackVisualSnapshotSpec.BUCKET_PHONE_320DP,
+            viewportWidthDp = 320f,
+            viewportHeightDp = 533f,
+            useSplitHost = false,
+            captureSnapshots = true,
         )
     }
 
@@ -384,9 +402,8 @@ class LayoutPackMatrixVisualSnapshotTest {
 
     @Test
     @Config(qualifiers = "w360dp-h800dp")
-    fun representativeLayoutPacksFontScale200PercentSnapshotsAndInvariants() {
-        runLayoutPackSweep(
-            packs = representativeStressPacks(),
+    fun all21LayoutPacksFontScale200PercentSnapshotsAndInvariants() {
+        runAll21LayoutPacks(
             bucket = LayoutPackVisualSnapshotSpec.BUCKET_FONT_SCALE_2_0X,
             viewportWidthDp = 360f,
             viewportHeightDp = 800f,

@@ -1,7 +1,12 @@
 package app.linkpoint.viewer.ui
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.view.View
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -11,7 +16,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
@@ -28,15 +35,20 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
+import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.layout.LpLayoutModel
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -46,7 +58,9 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /**
  * Behavioral Robolectric Compose UI tests for Compact Dock ([NavChrome.COMPACT_DOCK])
@@ -534,4 +548,164 @@ class CompactDockShellComposeRobolectricTest {
             boundaryWithDefaultFloor.requiresScroll,
         )
     }
+
+    @Test
+    @Config(qualifiers = "w320dp-h533dp")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun liquidGlassKeypadModeOnNarrowViewportPinsStandardOverflowGutterAndChevronContrast() {
+        val palette = Palettes.ALL.first { !it.light }
+        lateinit var rootView: View
+        lateinit var resolvedColorScheme: ColorScheme
+        lateinit var resolvedLook: ResolvedLook
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            CompositionLocalProvider(
+                LocalKeypadMode provides KeypadModeState(
+                    hasNoTouchscreen = true,
+                    hasDpadNavigation = true,
+                    has12KeyKeyboard = true,
+                ),
+                LocalGlassEffectsEnabled provides true,
+            ) {
+                LinkpointTheme(
+                    palette = palette,
+                    layout = LayoutPacks.LIQUID_GLASS,
+                ) {
+                    resolvedColorScheme = MaterialTheme.colorScheme
+                    resolvedLook = LocalLinkpointLook.current
+                    var selected by remember { mutableStateOf(NavDestination.WORLD) }
+                    val state = ShellChromeState(
+                        title = "Local Chat",
+                        subtitle = "Ahern · 128, 128",
+                        balance = "L$ 1,250",
+                        isWide = false,
+                        isCompactHeight = false,
+                        snack = remember { SnackbarHostState() },
+                        host = testHost(),
+                        destinationBadges = mapOf(NavDestination.CHAT to 3),
+                        onOpenBalance = {},
+                        onOpenMyProfile = {},
+                        onOpenAppearance = {},
+                        onLogout = {},
+                        selectedDestination = selected,
+                        onSelectDestination = { selected = it },
+                        layout = LocalLinkpointLayout.current,
+                        look = resolvedLook,
+                        packGeometry = LpLayoutModel.geometryFor(LayoutPacks.LIQUID_GLASS.key),
+                    )
+                    LinkpointNavChromeShell(
+                        navChrome = LayoutPacks.LIQUID_GLASS.navChrome,
+                        state = state,
+                    ) {
+                        Box(Modifier.fillMaxSize()) {
+                            Text("Liquid Glass Keypad Dock body")
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(
+            "Precondition: Liquid Glass look must inherit FROSTED surfaceTreatment",
+            SurfaceTreatment.FROSTED,
+            resolvedLook.surfaceTreatment,
+        )
+        val _ = composeRule.onNodeWithTag("shell_compact_bar").assertIsDisplayed()
+        composeRule.onNodeWithTag("shell_compact_rail").assertDoesNotExist()
+
+        val overflowEndNode = composeRule.onNodeWithTag("adaptive_nav_overflow_end")
+        val _ = overflowEndNode.assertIsDisplayed()
+        composeRule.onNodeWithTag("adaptive_nav_overflow_start").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("adaptive_nav_overflow_end_chevron").assertIsDisplayed()
+
+        // Standard surfaceTreatment renders the opaque horizontal fade gradient Background modifier
+        // on the overflow gutter rather than omitting it under frosted-mask mode.
+        val endGutterModifiers = overflowEndNode.fetchSemanticsNode().layoutInfo.getModifierInfo()
+        assertTrue(
+            "CompactDockShell end overflow gutter must apply opaque horizontal fade gradient " +
+                "even when Liquid Glass pack is active in keypad mode",
+            endGutterModifiers.any { it.modifier.javaClass.name.contains("Background") },
+        )
+
+        // Verify the rendered chevron tint resolves via standard WCAG AA contrast enforcement
+        // against the opaque surfaceContainerLow dock fill rather than liquidGlassForeground.
+        val expectedStandardTint = resolveAdaptiveNavOverflowChevronTint(
+            colorScheme = resolvedColorScheme,
+            look = resolvedLook,
+            surfaceTreatment = SurfaceTreatment.STANDARD,
+            fadeColor = resolvedColorScheme.surfaceContainerLow,
+            glassEnabled = true,
+        )
+        val expectedContrast = ColorContrast.contrastRatio(
+            expectedStandardTint,
+            resolvedColorScheme.surfaceContainerLow.copy(alpha = 1f),
+        )
+        assertTrue(
+            "Standard overflow chevron tint contrast (${"%.2f".format(expectedContrast)}:1) " +
+                "must meet WCAG AA non-text contrast (>= 3.0:1)",
+            expectedContrast >= ColorContrast.WCAG_AA_CHROME - 0.01,
+        )
+
+        val chevronBitmap = captureNodeBitmap(rootView, "adaptive_nav_overflow_end_chevron")
+        val dockBg = resolvedColorScheme.surfaceContainerLow.copy(alpha = 1f)
+        var strongestChevronPixel = dockBg
+        var maxDistFromBg = -1f
+        for (y in 0 until chevronBitmap.height) {
+            for (x in 0 until chevronBitmap.width) {
+                val pixel = Color(chevronBitmap.getPixel(x, y))
+                val dist = colorDistance(pixel, dockBg)
+                if (dist > maxDistFromBg) {
+                    maxDistFromBg = dist
+                    strongestChevronPixel = pixel
+                }
+            }
+        }
+        val renderedContrast = ColorContrast.contrastRatio(strongestChevronPixel, dockBg)
+        assertTrue(
+            "Rendered overflow chevron pixel ($strongestChevronPixel) contrast against " +
+                "surfaceContainerLow ($dockBg) was ${"%.2f".format(renderedContrast)}:1 (expected >= 3.0:1)",
+            renderedContrast >= ColorContrast.WCAG_AA_CHROME - 0.01,
+        )
+        val distToStandardTint = colorDistance(strongestChevronPixel, expectedStandardTint)
+        assertTrue(
+            "Rendered overflow chevron pixel ($strongestChevronPixel) should match standard " +
+                "WCAG-enforced tint ($expectedStandardTint, dist=$distToStandardTint)",
+            distToStandardTint <= 0.15f,
+        )
+
+        // Scrolling to the end destination reveals the start overflow gutter, which must also
+        // apply the opaque horizontal fade gradient.
+        val _ = composeRule.onNodeWithTag("nav_tab_${NavDestination.MORE.testTagKey}").performScrollTo()
+        composeRule.waitForIdle()
+        val overflowStartNode = composeRule.onNodeWithTag("adaptive_nav_overflow_start")
+        val _ = overflowStartNode.assertIsDisplayed()
+        val startGutterModifiers = overflowStartNode.fetchSemanticsNode().layoutInfo.getModifierInfo()
+        assertTrue(
+            "CompactDockShell start overflow gutter must apply opaque horizontal fade gradient " +
+                "after scrolling in keypad mode",
+            startGutterModifiers.any { it.modifier.javaClass.name.contains("Background") },
+        )
+    }
+
+    private fun captureNodeBitmap(rootView: View, tag: String): Bitmap {
+        composeRule.waitForIdle()
+        val bounds = composeRule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+        val fullBitmap = createBitmap(
+            width = rootView.width.coerceAtLeast(1),
+            height = rootView.height.coerceAtLeast(1),
+            config = Bitmap.Config.ARGB_8888,
+        )
+        composeRule.runOnIdle {
+            rootView.draw(Canvas(fullBitmap))
+        }
+        val left = bounds.left.roundToInt().coerceIn(0, fullBitmap.width - 1)
+        val top = bounds.top.roundToInt().coerceIn(0, fullBitmap.height - 1)
+        val width = bounds.width.roundToInt().coerceIn(1, fullBitmap.width - left)
+        val height = bounds.height.roundToInt().coerceIn(1, fullBitmap.height - top)
+        return Bitmap.createBitmap(fullBitmap, left, top, width, height)
+    }
+
+    private fun colorDistance(a: Color, b: Color): Float = abs(a.red - b.red) + abs(a.green - b.green) + abs(a.blue - b.blue)
 }

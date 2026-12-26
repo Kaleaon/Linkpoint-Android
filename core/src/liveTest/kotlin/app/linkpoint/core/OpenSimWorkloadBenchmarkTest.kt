@@ -1,5 +1,6 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.benchmark.CanonicalWorkloads
 import app.linkpoint.core.image.J2kEncoder
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.llsd.LlsdBinary
@@ -90,6 +91,7 @@ class OpenSimWorkloadBenchmarkTest {
         val childObjectsCount: Int,
         val animeshObjectsCount: Int,
         val pbrMaterialObjectsCount: Int,
+        val particleEmitterObjectsCount: Int = 0,
         val primGeometryBuildMs: Double,
         val primTriangles: Long,
         val primGeometryFailures: Int,
@@ -298,6 +300,7 @@ class OpenSimWorkloadBenchmarkTest {
         val childObjectsCount: Int,
         val animeshObjectsCount: Int,
         val pbrMaterialObjectsCount: Int,
+        val particleEmitterObjectsCount: Int,
         val primGeometryBuildMs: Double,
         val primTriangles: Long,
         val geoFailures: List<String>,
@@ -368,6 +371,7 @@ class OpenSimWorkloadBenchmarkTest {
                 childObjectsCount = 0,
                 animeshObjectsCount = 0,
                 pbrMaterialObjectsCount = 0,
+                particleEmitterObjectsCount = 0,
                 primGeometryBuildMs = 0.0,
                 primTriangles = 0L,
                 primGeometryFailures = 0,
@@ -533,6 +537,7 @@ class OpenSimWorkloadBenchmarkTest {
             val nonAvatars = allObjects.filter { !it.isAvatar }
             val animeshObjects = nonAvatars.filter { it.isAnimesh }
             val pbrObjects = nonAvatars.filter { it.materialIds.isNotEmpty() }
+            val particleEmitterObjects = nonAvatars.filter { it.particles != null }
 
             // Build prim geometry for all plain prims
             var primTriangles = 0L
@@ -1087,6 +1092,7 @@ class OpenSimWorkloadBenchmarkTest {
                 childObjectsCount = nonAvatars.count { it.parentId != 0L },
                 animeshObjectsCount = animeshObjects.size,
                 pbrMaterialObjectsCount = pbrObjects.size,
+                particleEmitterObjectsCount = particleEmitterObjects.size,
                 primGeometryBuildMs = primGeometryBuildMs,
                 primTriangles = primTriangles,
                 geoFailures = geoFailures.toList(),
@@ -1185,6 +1191,7 @@ class OpenSimWorkloadBenchmarkTest {
                     childObjectsCount = metrics.childObjectsCount,
                     animeshObjectsCount = metrics.animeshObjectsCount,
                     pbrMaterialObjectsCount = metrics.pbrMaterialObjectsCount,
+                    particleEmitterObjectsCount = metrics.particleEmitterObjectsCount,
                     primGeometryBuildMs = metrics.primGeometryBuildMs,
                     primTriangles = metrics.primTriangles,
                     primGeometryFailures = metrics.geoFailures.size,
@@ -1240,6 +1247,7 @@ class OpenSimWorkloadBenchmarkTest {
             println("LIVE_BENCHMARK_JSON ${compactJson.encodeToString(report)}")
             println(
                 "LIVE_BENCHMARK profile=$profile objects=${report.sceneObjectsTotal} avatars=${report.avatarObjectsCount} " +
+                    "particles=${report.particleEmitterObjectsCount} " +
                     "tex=${report.texturesDecoded}/${report.texturesRequested} mesh=${report.meshesDecoded}/${report.meshesRequested} " +
                     "sculpt=${report.sculptsDecoded}/${report.sculptsRequested} 404s=${report.totalAsset404Count} " +
                     "tpCycles=${report.teleportCyclesCompleted} tpEvictions=${report.teleportCacheEvictions}",
@@ -1248,12 +1256,18 @@ class OpenSimWorkloadBenchmarkTest {
             // Universal functional correctness assertions across all four canonical profiles.
             // Performance regression gating is delegated to tools/ci/report_benchmarks.py against
             // tools/ci/opensim_workload_baseline.json rather than duplicated hardcoded ceilings here.
+            val canonicalTier = CanonicalWorkloads.tierById(profile)
             assertTrue("Prim geometry failures: ${metrics.geoFailures.take(5)}", metrics.geoFailures.isEmpty())
             assertEquals("Expected zero HTTP 404 asset responses", 0, report.totalAsset404Count)
             assertEquals("Expected zero texture decode failures", 0, report.texturesFailed)
             assertEquals("Expected zero mesh decode failures", 0, report.meshesFailed)
             assertEquals("Expected zero sculpt decode failures", 0, report.sculptsFailed)
             assertTrue("Expected at least 1 avatar object in scene", report.avatarObjectsCount >= 1)
+            assertEquals(
+                "Expected particleEmitterObjectsCount to match canonical tier '$profile' particleEmitterCount",
+                canonicalTier.particleEmitterCount,
+                report.particleEmitterObjectsCount,
+            )
 
             // Profile-specific functional assertions
             when (profile) {

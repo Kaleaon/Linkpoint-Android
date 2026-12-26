@@ -462,6 +462,7 @@ class WaterPrimRenderer(
             .build(engine, entity)
         scene.addEntity(entity)
         val wall = WallWater(entity, gpuFace, mi, entry.walls.positions)
+        materials.registerAerialFogOnlyInstance(mi)
         updateWallUniforms(wall, entry, light)
         return wall
     }
@@ -483,6 +484,7 @@ class WaterPrimRenderer(
         val p = entry.plan.params
         val c = p.colour
         materials.applyLight(wall.mi, light)
+        materials.applyCachedAerialFog(wall.mi)
         applyWallDynamicParams(
             colorR = c.r,
             colorG = c.g,
@@ -508,6 +510,7 @@ class WaterPrimRenderer(
         engine.destroyEntity(wall.entity)
         EntityManager.get().destroy(wall.entity)
         wall.gpuFace.destroy(engine)
+        materials.unregisterAerialFogOnlyInstance(wall.mi)
         engine.destroyMaterialInstance(wall.mi)
     }
 

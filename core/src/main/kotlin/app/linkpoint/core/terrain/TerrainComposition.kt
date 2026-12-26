@@ -112,8 +112,21 @@ object TerrainComposition {
         return twiddle
     }
 
-    internal fun clearNoiseCache() {
+    /** Whether the height-independent Perlin/turbulence noise offset table is currently cached. */
+    val hasCachedNoiseTable: Boolean
+        get() = noiseCache != null
+
+    /**
+     * Releases the cached Perlin/turbulence noise offset table (~512 KiB at 256x256).
+     * Subsequent [compose] or [composeSubRect] calls transparently recompute identical offsets.
+     */
+    fun clearNoiseCache() {
         noiseCache = null
+    }
+
+    /** Releases the cached terrain noise table on memory pressure. */
+    fun trimMemory() {
+        clearNoiseCache()
     }
 
     /** Sample-space sub-rectangle within a square composition grid (`0 <= x, y` and `x + width <= size`). */

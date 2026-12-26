@@ -137,11 +137,84 @@ class CatalogVisualSnapshotCompletenessTest {
     }
 
     @Test
+    fun allAccessibilityAndDensityBucketsMapToFullCatalogMatrixConfigs() {
+        val unmapped = findAccessibilityBucketsMissingFromMatrixConfigs(
+            buckets = CatalogVisualSnapshotSpec.ACCESSIBILITY_AND_DENSITY_BUCKETS,
+            fullCatalogMatrixConfigNames = CatalogFormFactorMatrixComposeRobolectricTest.FULL_CATALOG_MATRIX_CONFIG_NAMES,
+        )
+        assertTrue(
+            "Snapshot bucket(s) in CatalogVisualSnapshotSpec.ACCESSIBILITY_AND_DENSITY_BUCKETS do not map to a " +
+                "45-screen matrix config in CatalogFormFactorMatrixComposeRobolectricTest.FULL_CATALOG_MATRIX_CONFIG_NAMES " +
+                "(${unmapped.size}):\n" +
+                unmapped.joinToString("\n") +
+                "\nAdd a 45-screen matrix test to CatalogFormFactorMatrixComposeRobolectricTest and map the bucket " +
+                "in CatalogVisualSnapshotSpec.invariantConfigNameForBucket.",
+            unmapped.isEmpty(),
+        )
+    }
+
+    @Test
+    fun bucketToMatrixParityValidatorDetectsMissingMatrixConfig() {
+        val reducedConfigs = CatalogFormFactorMatrixComposeRobolectricTest.FULL_CATALOG_MATRIX_CONFIG_NAMES -
+            "compact_phone_360dp_density_compact"
+        val unmapped = findAccessibilityBucketsMissingFromMatrixConfigs(
+            buckets = CatalogVisualSnapshotSpec.ACCESSIBILITY_AND_DENSITY_BUCKETS,
+            fullCatalogMatrixConfigNames = reducedConfigs,
+        )
+        assertEquals(
+            listOf("bucket=density_compact -> invariantConfig=compact_phone_360dp_density_compact"),
+            unmapped,
+        )
+    }
+
+    @Test
+    fun allNonProductionShellAndCommerceModalConcreteOverlaysAreSnapshotted() {
+        val missing = findTieredConcreteOverlaysMissingFromSnapshots(
+            concreteEntries = OverlayRegistry.CONCRETE_ENTRIES,
+            snapshottedSurfaceIds = CatalogOverlayVisualSnapshotSpec.ALL_SNAPSHOT_SURFACE_IDS.toSet(),
+        )
+        assertTrue(
+            "Tiered concrete overlay(s) (non-PRODUCTION_SHELL policy or COMMERCE_CONFIRMATION_MODAL archetype) " +
+                "are missing from CatalogOverlayVisualSnapshotSpec.ALL_SNAPSHOT_SURFACE_IDS (${missing.size}):\n" +
+                missing.joinToString("\n") +
+                "\nAdd them to CatalogOverlayVisualSnapshotSpec.TIERED_CONCRETE_OVERLAY_SURFACE_IDS and record " +
+                "golden PNGs with: " +
+                "./gradlew :app:recordRoborazziDebug --tests \"*CatalogOverlayVisualSnapshotTest\" --dependency-verification=strict",
+            missing.isEmpty(),
+        )
+    }
+
+    @Test
+    fun tieredOverlayCompletenessValidatorDetectsMissingNonProductionShellOrCommerceModal() {
+        val reducedSnapshotted = CatalogOverlayVisualSnapshotSpec.ALL_SNAPSHOT_SURFACE_IDS.toSet() -
+            setOf("friend_detail_sheet", "script_caution_modal")
+        val missing = findTieredConcreteOverlaysMissingFromSnapshots(
+            concreteEntries = OverlayRegistry.CONCRETE_ENTRIES,
+            snapshottedSurfaceIds = reducedSnapshotted,
+        )
+        assertEquals(2, missing.size)
+        assertTrue(
+            "Expected missing non-production shell overlay 'friend_detail_sheet'; got: $missing",
+            missing.any {
+                it.contains("friend_detail_sheet") &&
+                    it.contains("WRAPPED_CONTENT_IN_PRODUCTION_SHELL")
+            },
+        )
+        assertTrue(
+            "Expected missing commerce modal overlay 'script_caution_modal'; got: $missing",
+            missing.any {
+                it.contains("script_caution_modal") &&
+                    it.contains("COMMERCE_CONFIRMATION_MODAL")
+            },
+        )
+    }
+
+    @Test
     fun all23CanonicalScreensHaveCommittedGoldenPngsAcrossAllFormFactors() {
         val snapshotsDir = resolveSnapshotsDirectory()
-        val registeredIds = CatalogScreenRegistry.ALL_ENTRIES.map { it.id }
+        val registeredIds = CatalogScreenRegistry.CATALOG_ENTRIES.map { it.id }
         assertEquals(
-            "Expected 45 catalog screens (23 canonical + 22 extended) in CatalogScreenRegistry.ALL_ENTRIES",
+            "Expected 45 catalog screens (23 canonical + 22 extended) in CatalogScreenRegistry.CATALOG_ENTRIES",
             45,
             registeredIds.size,
         )
@@ -163,9 +236,9 @@ class CatalogVisualSnapshotCompletenessTest {
     @Test
     fun all23CanonicalScreensHaveCommittedLightThemeGoldenPngs() {
         val snapshotsDir = resolveSnapshotsDirectory()
-        val registeredIds = CatalogScreenRegistry.ALL_ENTRIES.map { it.id }
+        val registeredIds = CatalogScreenRegistry.CATALOG_ENTRIES.map { it.id }
         assertEquals(
-            "Expected 45 catalog screens (23 canonical + 22 extended) in CatalogScreenRegistry.ALL_ENTRIES",
+            "Expected 45 catalog screens (23 canonical + 22 extended) in CatalogScreenRegistry.CATALOG_ENTRIES",
             45,
             registeredIds.size,
         )
@@ -400,9 +473,9 @@ class CatalogVisualSnapshotCompletenessTest {
     @Test
     fun all23CanonicalScreensHaveCommittedPhoneCatalogGoldenPngs() {
         val snapshotsDir = resolveSnapshotsDirectory()
-        val registeredIds = CatalogScreenRegistry.ALL_ENTRIES.map { it.id }
+        val registeredIds = CatalogScreenRegistry.CATALOG_ENTRIES.map { it.id }
         assertEquals(
-            "Expected 45 catalog screens (23 canonical + 22 extended) in CatalogScreenRegistry.ALL_ENTRIES",
+            "Expected 45 catalog screens (23 canonical + 22 extended) in CatalogScreenRegistry.CATALOG_ENTRIES",
             45,
             registeredIds.size,
         )
@@ -435,7 +508,7 @@ class CatalogVisualSnapshotCompletenessTest {
         val representativeSet = CatalogVisualSnapshotSpec.REPRESENTATIVE_ACCESSIBILITY_SCREEN_IDS.toSet()
         val duplicateIssues = mutableListOf<String>()
 
-        for (entry in CatalogScreenRegistry.ALL_ENTRIES) {
+        for (entry in CatalogScreenRegistry.CATALOG_ENTRIES) {
             val bucketsForScreen = if (entry.id in representativeSet) {
                 CatalogVisualSnapshotSpec.ALL_FULL_CATALOG_BUCKETS +
                     CatalogVisualSnapshotSpec.ACCESSIBILITY_AND_DENSITY_BUCKETS
@@ -464,7 +537,7 @@ class CatalogVisualSnapshotCompletenessTest {
     @Test
     fun distinctScreensWithinSameBucketProduceDistinctPngHashes() {
         val snapshotsDir = resolveSnapshotsDirectory()
-        val screenIds = CatalogScreenRegistry.ALL_ENTRIES.map { it.id }
+        val screenIds = CatalogScreenRegistry.CATALOG_ENTRIES.map { it.id }
         val duplicateIssues = mutableListOf<String>()
 
         for (bucket in PhoneCatalogVisualSnapshotSpec.REQUIRED_BUCKETS) {
@@ -594,8 +667,50 @@ class CatalogVisualSnapshotCompletenessTest {
     }
 
     @Test
-    fun phoneCatalogAll21NavChromePacksHaveCommittedGoldenPngs() {
+    fun phoneCatalogAll23ScreenBucketsHaveCommittedGoldenPngs() {
         val snapshotsDir = resolveSnapshotsDirectory()
+        val registeredIds = CatalogScreenRegistry.ENTRIES.map { it.id }
+        val fullBucketFiles = PhoneCatalogVisualSnapshotSpec.ALL_23_SCREEN_BUCKETS.flatMap { bucket ->
+            registeredIds.map { screenId ->
+                "screen=$screenId bucket=$bucket" to
+                    PhoneCatalogVisualSnapshotSpec.snapshotFileName(bucket = bucket, screenId = screenId)
+            }
+        }
+        val fontScale150Files = PhoneCatalogVisualSnapshotSpec.nonOverlappingFontScale150ScreenIds().map { screenId ->
+            val bucket = PhoneCatalogVisualSnapshotSpec.BUCKET_FONT_SCALE_150_PHONE_360DP
+            "screen=$screenId bucket=$bucket" to
+                PhoneCatalogVisualSnapshotSpec.snapshotFileName(bucket = bucket, screenId = screenId)
+        }
+        val missing = findMissingOrInvalidFiles(
+            snapshotsDir = snapshotsDir,
+            labeledFiles = fullBucketFiles + fontScale150Files,
+        )
+        assertTrue(
+            "Missing or invalid PhoneCatalogVisualSnapshotTest 23-screen golden PNGs (${missing.size}):\n" +
+                missing.joinToString("\n") +
+                "\nRecord missing goldens with: " +
+                "./gradlew :app:recordRoborazziDebug --tests \"*PhoneCatalogVisualSnapshotTest\" --dependency-verification=strict",
+            missing.isEmpty(),
+        )
+    }
+
+    @Test
+    fun phoneCatalogExpandedBucketsAndAll21NavChromePacksHaveCommittedGoldenPngs() {
+        val snapshotsDir = resolveSnapshotsDirectory()
+        val representativeIds = PhoneCatalogVisualSnapshotSpec.REPRESENTATIVE_PHONE_SCREEN_IDS
+        for (id in representativeIds) {
+            assertTrue(
+                "Representative phone screen '$id' must exist in CatalogScreenRegistry.BY_ID",
+                id in CatalogScreenRegistry.BY_ID,
+            )
+        }
+
+        val expandedFiles = PhoneCatalogVisualSnapshotSpec.EXPANDED_REPRESENTATIVE_BUCKETS.flatMap { bucket ->
+            PhoneCatalogVisualSnapshotSpec.expectedScreenIdsForBucket(bucket).map { screenId ->
+                "screen=$screenId bucket=$bucket" to
+                    PhoneCatalogVisualSnapshotSpec.snapshotFileName(bucket = bucket, screenId = screenId)
+            }
+        }
         val navChromeFiles = LayoutPacks.ALL.map { pack ->
             "pack=${pack.key} (${pack.navChrome})" to
                 PhoneCatalogVisualSnapshotSpec.navChromePackSnapshotFileName(pack)
@@ -603,10 +718,10 @@ class CatalogVisualSnapshotCompletenessTest {
 
         val missing = findMissingOrInvalidFiles(
             snapshotsDir = snapshotsDir,
-            labeledFiles = navChromeFiles,
+            labeledFiles = expandedFiles + navChromeFiles,
         )
         assertTrue(
-            "Missing or invalid NavChrome Roborazzi golden PNGs (${missing.size}):\n" +
+            "Missing or invalid expanded phone/NavChrome Roborazzi golden PNGs (${missing.size}):\n" +
                 missing.joinToString("\n") +
                 "\nRecord missing goldens with: " +
                 "./gradlew :app:recordRoborazziDebug --tests \"*PhoneCatalogVisualSnapshotTest\" --dependency-verification=strict",
@@ -731,6 +846,32 @@ class CatalogVisualSnapshotCompletenessTest {
 
     private fun isShellChromeBaselineDescriptor(nodeDescriptor: String): Boolean = nodeDescriptor == SHELL_CHROME_REGION_SUBTITLE_DESCRIPTOR ||
         nodeDescriptor.startsWith("tag='shell_")
+
+    private fun findAccessibilityBucketsMissingFromMatrixConfigs(
+        buckets: List<String>,
+        fullCatalogMatrixConfigNames: Set<String>,
+    ): List<String> = buckets.mapNotNull { bucket ->
+        val configName = CatalogVisualSnapshotSpec.invariantConfigNameForBucket(bucket)
+        if (configName in fullCatalogMatrixConfigNames) {
+            null
+        } else {
+            "bucket=$bucket -> invariantConfig=$configName"
+        }
+    }
+
+    private fun findTieredConcreteOverlaysMissingFromSnapshots(
+        concreteEntries: List<ConcreteOverlayEntry>,
+        snapshottedSurfaceIds: Set<String>,
+    ): List<String> = concreteEntries
+        .filter { entry ->
+            entry.shellPolicy != OverlayShellPolicy.PRODUCTION_SHELL ||
+                entry.archetype == OverlayArchetype.COMMERCE_CONFIRMATION_MODAL
+        }
+        .filter { it.surfaceId !in snapshottedSurfaceIds }
+        .map { entry ->
+            "surfaceId=${entry.surfaceId} (shellPolicy=${entry.shellPolicy}, archetype=${entry.archetype})"
+        }
+        .sorted()
 
     private fun resolveSnapshotsDirectory(): File {
         val candidates = listOf(
@@ -912,7 +1053,8 @@ class CatalogVisualSnapshotCompletenessTest {
          * Canonical cross-suite anchors where `LayoutPackMatrixVisualSnapshotTest`'s default
          * `m3_expressive` pack on `settings` (at `360dp` dark/light/RTL and `1024dp` tablet light)
          * intentionally matches `CatalogFormFactorVisualSnapshotTest`'s corresponding `settings`
-         * captures.
+         * captures, and `PhoneCatalogVisualSnapshotTest`'s `flipPhone320dp_login` intentionally
+         * matches `CatalogFormFactorVisualSnapshotTest`'s `catalog_login_flip_phone_320dp` capture.
          */
         val ALLOWED_CROSS_SUITE_CANONICAL_ANCHORS: Set<Set<String>> = setOf(
             setOf(
@@ -930,6 +1072,14 @@ class CatalogVisualSnapshotCompletenessTest {
             setOf(
                 "catalog_settings_tablet_1024dp_light.png",
                 "layout_pack_m3_expressive_tablet_1024dp_light.png",
+            ),
+            setOf(
+                "app.linkpoint.viewer.ui.PhoneCatalogVisualSnapshotTest.flipPhone320dp_login.png",
+                "catalog_login_flip_phone_320dp.png",
+            ),
+            setOf(
+                "catalog_settings_font_scale_2.0x.png",
+                "layout_pack_m3_expressive_font_scale_2.0x.png",
             ),
         )
 

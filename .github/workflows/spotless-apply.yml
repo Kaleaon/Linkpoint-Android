@@ -1,0 +1,68 @@
+name: Spotless Apply
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: spotless-apply-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apply:
+    name: Spotless Apply
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK 37
+        uses: ./.github/actions/setup-android-sdk
+        with:
+          include-ndk: false
+
+      - name: Set up Filament matc
+        uses: ./.github/actions/setup-filament-matc
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-read-only: true
+          gradle-home-cache-excludes: caches/build-cache-1
+
+      - name: Run Spotless apply and capture patch
+        run: |
+          set -euo pipefail
+          ./gradlew \
+            --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
+            spotlessApply \
+            -Plinkpoint.enableSpotless=true \
+            -Plinkpoint.skipNativeBuild=true \
+            --dependency-verification=strict \
+            --continue \
+            --no-build-cache \
+            --no-configuration-cache \
+            --no-daemon \
+            --stacktrace
+          git diff --binary > spotless.patch
+          git diff --stat
+
+      - name: Upload Spotless patch
+        if: success()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: spotless-patch-${{ github.run_attempt }}
+          path: spotless.patch
+          if-no-files-found: error

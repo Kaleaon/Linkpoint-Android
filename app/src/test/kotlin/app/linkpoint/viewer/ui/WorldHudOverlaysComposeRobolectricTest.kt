@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.graphics.Bitmap
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,7 +15,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
@@ -215,7 +215,7 @@ class WorldHudOverlaysComposeRobolectricTest {
 
     @Test
     fun minimapOverlaySkipsTerrainSubscriptionWhenCollapsedToPillOrBackedByHttpMapServer() {
-        val terrainFlow = MutableStateFlow<ImageBitmap?>(null)
+        val terrainFlow = MutableStateFlow<Bitmap?>(null)
         val regionHandle = ((1000L * 256L) shl 32) or (1000L * 256L)
         val region = RegionInfo(name = "Sandbox", access = 13, handle = regionHandle, waterHeight = 20f)
         var collapsed by mutableStateOf(true)
@@ -507,6 +507,41 @@ class WorldHudOverlaysComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("world_perf_overlay_thermal_row")
             .assertIsDisplayed()
             .assertTextContains("—", substring = true)
+    }
+
+    @Test
+    fun performanceMonitorOverlayRendersDashForNullGpuDurationOnActiveFrames() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                WorldPerformanceMonitorOverlay(
+                    stats = WorldStats(
+                        fps = 60,
+                        targetFps = 60,
+                        frameTimeMs = 16.6f,
+                        p50FrameMs = 16.5f,
+                        p95FrameMs = 17.2f,
+                        p99FrameMs = 18.0f,
+                        cpuFrameMs = 5.4f,
+                        gpuFrameMs = 0f,
+                        frameSampleCount = 60,
+                        gpuDurationMeanMs = null,
+                    ),
+                    vramBudgetMb = 256,
+                    preloadTelemetry = PredictivePreloadTelemetry(),
+                    diagnosticHudEnabled = false,
+                    onDisableOverlay = {},
+                    maxWidth = 220.dp,
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_cpu_gpu_row")
+            .assertIsDisplayed()
+            .assertTextContains("5.4", substring = true)
+            .assertTextContains("GPU: —", substring = true)
+
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_gpu_sim_net_j2k_row")
+            .assertIsDisplayed()
     }
 
     @Test
@@ -2409,6 +2444,7 @@ class WorldHudOverlaysComposeRobolectricTest {
                             hapticsEnabled = false,
                             joystickHorizontalMode = horizontalMode,
                             isNarrowActionStack = false,
+                            isTabletViewport = true,
                             joystickDiameter = 128.dp,
                             dpadButtonSize = 48.dp,
                             movementButtonSize = 48.dp,

@@ -81,6 +81,8 @@ import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SyncDialogWindowSystemBars
 import app.linkpoint.viewer.ui.COMPACT_HEIGHT_MIN_DP
 import app.linkpoint.viewer.ui.ModalSoftKeyBar
+import app.linkpoint.viewer.ui.dispatchComposeKeyEvent
+import app.linkpoint.viewer.ui.rememberImeVisible
 import app.linkpoint.viewer.ui.safeAreaChromeInsets
 import app.linkpoint.viewer.ui.safeAreaChromePadding
 import app.linkpoint.viewer.ui.safeBottomBarOrImePadding
@@ -122,8 +124,10 @@ enum class AdaptiveSheetArchetype {
     CONTENT_READER,
 
     /**
-     * `creative-studio-sheet` (e.g. Theme Studio): bottom sheet `< 600.dp`, `720.dp` two-column
-     * trailing sheet `600..1023.dp`, `860.dp` centered wide modal `>= 1024.dp`.
+     * `creative-studio-sheet` (e.g. Theme Studio): bottom sheet `< 600.dp`, single-column
+     * centered modal capped at `min(640.dp, 85% viewport)` for `600..839.dp`, two-column trailing
+     * side sheet capped at `min(680.dp, 75% viewport)` for `840..1023.dp`, and `860.dp` two-column
+     * centered modal `>= 1024.dp`.
      */
     CREATIVE_STUDIO,
 }
@@ -143,6 +147,7 @@ data class AdaptiveSheetSpec(
 )
 
 internal val ADAPTIVE_SHEET_TABLET_MIN_WIDTH_DP: Dp = 600.dp
+internal val ADAPTIVE_SHEET_STUDIO_TWO_COLUMN_MIN_WIDTH_DP: Dp = 840.dp
 internal val ADAPTIVE_SHEET_DESKTOP_MIN_WIDTH_DP: Dp = 1024.dp
 
 /** Current [AdaptiveSheetSpec] exposed to [ThemedBottomSheet] content. */
@@ -234,9 +239,15 @@ fun resolveAdaptiveSheetSpec(
                 twoColumn = false,
             )
 
+            windowWidthDp < ADAPTIVE_SHEET_STUDIO_TWO_COLUMN_MIN_WIDTH_DP -> AdaptiveSheetSpec(
+                presentation = AdaptiveSheetPresentation.CENTERED_MODAL,
+                maxWidth = (windowWidthDp * 0.85f).coerceAtMost(640.dp),
+                twoColumn = false,
+            )
+
             windowWidthDp < ADAPTIVE_SHEET_DESKTOP_MIN_WIDTH_DP -> AdaptiveSheetSpec(
                 presentation = AdaptiveSheetPresentation.TRAILING_SIDE_SHEET,
-                maxWidth = 720.dp,
+                maxWidth = (windowWidthDp * 0.75f).coerceAtMost(680.dp),
                 twoColumn = true,
             )
 
@@ -389,7 +400,10 @@ internal fun ThemedSheetDragHandle(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(top = LocalLinkpointDensity.current.rowVerticalPadding, bottom = 6.dp),
+            .padding(
+                top = LocalLinkpointDensity.current.rowVerticalPadding,
+                bottom = LocalLinkpointDensity.current.compactSpacing,
+            ),
         contentAlignment = Alignment.Center,
     ) {
         when (style) {
@@ -565,6 +579,7 @@ fun ThemedDockedSheetSurface(
                     drawRim = tokens.border == null,
                     glassEnabled = glassEnabled,
                     cornerRadii = shaderCornerRadii,
+                    showChevronNotches = dragHandle == null && !showDragHandle,
                 )
                 .then(
                     when {
@@ -591,7 +606,7 @@ fun ThemedDockedSheetSurface(
                     color = tokens.dragHandleColor,
                     secondaryColor = cs.secondary,
                     modifier = Modifier.padding(
-                        top = (pack.spacingUnit * 0.25f).coerceIn(0.dp, 4.dp),
+                        top = (pack.spacingUnit * 0.25f).coerceIn(0.dp, LocalLinkpointDensity.current.microSpacing),
                     ),
                 )
             }
@@ -633,6 +648,7 @@ fun ThemedBottomSheet(
     scrollableBody: Boolean = true,
     compactHeightScrollAdaptive: Boolean = true,
     compactMinBodyHeight: Dp = COMPACT_CHROME_MIN_BODY_HEIGHT_DP,
+    compactBodyHeaderReserve: Dp = 0.dp,
     showDragHandle: Boolean = true,
     paneTitleText: String = title,
     playTransitionSound: Boolean = true,
@@ -661,6 +677,7 @@ fun ThemedBottomSheet(
         scrollableBody = scrollableBody,
         compactHeightScrollAdaptive = compactHeightScrollAdaptive,
         compactMinBodyHeight = compactMinBodyHeight,
+        compactBodyHeaderReserve = compactBodyHeaderReserve,
         showDragHandle = showDragHandle,
         paneTitleText = paneTitleText,
         playTransitionSound = playTransitionSound,
@@ -722,6 +739,7 @@ fun ThemedBottomSheet(
         scrollableBody = scrollableBody,
         compactHeightScrollAdaptive = compactHeightScrollAdaptive,
         compactMinBodyHeight = COMPACT_CHROME_MIN_BODY_HEIGHT_DP,
+        compactBodyHeaderReserve = 0.dp,
         showDragHandle = showDragHandle,
         paneTitleText = paneTitleText,
         playTransitionSound = playTransitionSound,
@@ -763,6 +781,7 @@ private fun ThemedBottomSheetImpl(
     scrollableBody: Boolean,
     compactHeightScrollAdaptive: Boolean,
     compactMinBodyHeight: Dp,
+    compactBodyHeaderReserve: Dp,
     showDragHandle: Boolean,
     paneTitleText: String,
     playTransitionSound: Boolean,
@@ -849,6 +868,7 @@ private fun ThemedBottomSheetImpl(
     val currentScrollableBody by rememberUpdatedState(scrollableBody)
     val currentCompactHeightScrollAdaptive by rememberUpdatedState(compactHeightScrollAdaptive)
     val currentCompactMinBodyHeight by rememberUpdatedState(compactMinBodyHeight)
+    val currentCompactBodyHeaderReserve by rememberUpdatedState(compactBodyHeaderReserve)
     val currentPaneTitleText by rememberUpdatedState(paneTitleText)
     val currentPlayHeaderCloseSound by rememberUpdatedState(playHeaderCloseSound)
     val currentDelegateHeaderFocus by rememberUpdatedState(delegateHeaderFocus)
@@ -887,9 +907,16 @@ private fun ThemedBottomSheetImpl(
 
                 val dpadCaptureCoordinator = LocalDpadCaptureCoordinator.current
                 val sheetView = LocalView.current
+                val imeVisible = rememberImeVisible()
                 ThemedDockedSheetSurface(
                     modifier = params.surfaceModifier.onPreviewKeyEvent { keyEvent ->
-                        if (currentSoftKeyRegistry?.dispatchComposeKeyEvent(keyEvent, focusedView = sheetView) == true) {
+                        if (
+                            currentSoftKeyRegistry?.dispatchComposeKeyEvent(
+                                keyEvent,
+                                focusedView = sheetView,
+                                isImeVisible = imeVisible,
+                            ) == true
+                        ) {
                             true
                         } else if (
                             isDpadCaptureExitKey(keyEvent.key, keyEvent.type) &&
@@ -942,6 +969,7 @@ private fun ThemedBottomSheetImpl(
                                 scrollableBody = currentScrollableBody,
                                 compactHeightScrollAdaptive = currentCompactHeightScrollAdaptive,
                                 compactMinBodyHeight = currentCompactMinBodyHeight,
+                                compactBodyHeaderReserve = currentCompactBodyHeaderReserve,
                                 embeddedInSheet = true,
                                 applyReadingMeasure = applyReadingMeasure,
                                 modifier = Modifier
@@ -980,7 +1008,13 @@ private fun ThemedBottomSheetImpl(
                                                 )
                                                 .fillMaxWidth()
                                                 .then(
-                                                    if (currentScrollableBody || useCompactUnifiedScroll) {
+                                                    // verticalScroll crashes under infinite max height
+                                                    // (unbounded dialog/bottom-sheet hosts in compact
+                                                    // landscape, tabletop and flip configs); only
+                                                    // scroll when the host bounds our height.
+                                                    if (constraints.hasBoundedHeight &&
+                                                        (currentScrollableBody || useCompactUnifiedScroll)
+                                                    ) {
                                                         Modifier.verticalScroll(bodyScrollState)
                                                     } else {
                                                         Modifier
@@ -1057,6 +1091,7 @@ private fun ThemedBottomSheetImpl(
                     }
                 }
         }
+        // ui-audio-primitive: ThemedBottomSheet wraps Material3 ModalBottomSheet with sheet open/close audio
         ModalBottomSheet(
             onDismissRequest = {
                 if (dpadCaptureCoordinator.tryExitActiveCapture()) {
@@ -1278,6 +1313,7 @@ private fun ThemedBottomSheetImpl(
                     ) {
                         Box(
                             modifier = innerBoxModifier.pointerInput(Unit) {
+                                // ui-audio-quiet: consumes interior sheet taps so backdrop scrim does not dismiss
                                 detectTapGestures {}
                             },
                         ) {

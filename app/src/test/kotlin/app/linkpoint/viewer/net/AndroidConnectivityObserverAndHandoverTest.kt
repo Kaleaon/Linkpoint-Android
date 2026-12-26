@@ -44,6 +44,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -1609,8 +1610,8 @@ class AndroidConnectivityObserverAndHandoverTest {
     }
 
     @Test
-    fun companionOnlyNetworkHandoverEvictsHttpAndProbesCompanionsWithoutPrimaryVoiceOrParcelAudio() = runBlocking {
-        val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    fun companionOnlyNetworkHandoverEvictsHttpAndProbesCompanionsWithoutPrimaryVoiceOrParcelAudio() = runTest {
+        val sc = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
         val monitor = BasicNetworkMonitor(initialOnline = true)
         val primaryState = ConnectionState.DISCONNECTED
         val companionState = ConnectionState.CONNECTED
@@ -1660,7 +1661,8 @@ class AndroidConnectivityObserverAndHandoverTest {
 
         try {
             monitor.notifyNetworkHandover()
-            withTimeout(2_000L) { handoverDone.await() }
+            runCurrent()
+            assertTrue("Expected companion recovery to complete", handoverDone.isCompleted)
             assertEquals(
                 listOf("wake_lock:network_handover", "evict_http", "companion_probe"),
                 events,
@@ -1668,6 +1670,7 @@ class AndroidConnectivityObserverAndHandoverTest {
         } finally {
             coordinator.stop()
             sc.cancel()
+            runCurrent()
         }
     }
 }

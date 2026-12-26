@@ -1,8 +1,18 @@
 package app.linkpoint.viewer.ui
 
+import android.content.ContentProvider
+import android.content.ContentValues
 import android.content.Context
+import android.content.Intent
 import android.content.res.Configuration
+import android.database.Cursor
+import android.database.MatrixCursor
+import android.net.Uri
+import android.provider.DocumentsContract
 import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.result.ActivityResultRegistry
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.contract.ActivityResultContract
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -15,6 +25,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.core.app.ActivityOptionsCompat
+import androidx.core.net.toUri
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.lsl.LslPreprocessorConfig
 import app.linkpoint.core.lsl.LslPreprocessorDiagnostic
@@ -30,11 +42,14 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.shadows.ShadowContentResolver
 import java.util.Locale
 import java.util.UUID
 
@@ -389,6 +404,224 @@ class LslScriptEditorPreprocessorRobolectricTest {
             val _ = composeRule.onNodeWithTag("lsl_compile_error_row_0").assertTextContains(esMessage, substring = true)
         } finally {
             setSessionConnectionState(app, ConnectionState.DISCONNECTED)
+        }
+    }
+
+    private fun clearAllPersistedUriPermissions(app: TestLinkpointApp) {
+        val cr = app.contentResolver
+        for (perm in cr.persistedUriPermissions.toList()) {
+            val _ = runCatching {
+                cr.releasePersistableUriPermission(perm.uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+        }
+    }
+
+    private fun fakeTreePickerRegistryOwner(nextUriProvider: () -> Uri?): ActivityResultRegistryOwner = object : ActivityResultRegistryOwner {
+        override val activityResultRegistry: ActivityResultRegistry = object : ActivityResultRegistry() {
+            override fun <I, O> onLaunch(
+                requestCode: Int,
+                contract: ActivityResultContract<I, O>,
+                input: I,
+                options: ActivityOptionsCompat?,
+            ) {
+                val _ = dispatchResult(requestCode, nextUriProvider())
+            }
+        }
+    }
+
+    @Test
+    fun safGrantLifecycleReplacesReleasesAndPreservesSameFolder() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val folderA = "content://com.android.externalstorage.documents/tree/primary%3ALslIncludesA".toUri()
+        val folderB = "content://com.android.externalstorage.documents/tree/primary%3ALslIncludesB".toUri()
+        clearAllPersistedUriPermissions(app)
+        app.host.updateLslPreprocessorConfig { LslPreprocessorConfig(enabled = true) }
+        try {
+            // Selecting folder A takes its persistable grant and saves it.
+            assertTrue(app.host.setLslLocalIncludeFolder(folderA).isSuccess)
+            assertEquals(folderA.toString(), app.host.lslPreprocessorConfig.value.localIncludeFolderUri)
+            assertTrue(app.host.hasPersistedLslIncludeFolderPermission(folderA.toString()))
+
+            // Re-selecting the exact same folder keeps its grant active.
+            assertTrue(app.host.setLslLocalIncludeFolder(folderA).isSuccess)
+            assertEquals(folderA.toString(), app.host.lslPreprocessorConfig.value.localIncludeFolderUri)
+            assertTrue(app.host.hasPersistedLslIncludeFolderPermission(folderA.toString()))
+
+            // Replacing with folder B takes folder B's grant and releases folder A's grant.
+            assertTrue(app.host.setLslLocalIncludeFolder(folderB).isSuccess)
+            assertEquals(folderB.toString(), app.host.lslPreprocessorConfig.value.localIncludeFolderUri)
+            assertTrue(app.host.hasPersistedLslIncludeFolderPermission(folderB.toString()))
+            assertFalse(app.host.hasPersistedLslIncludeFolderPermission(folderA.toString()))
+            assertEquals(listOf(folderB), app.contentResolver.persistedUriPermissions.map { it.uri })
+
+            // Clearing releases folder B's grant and resets the configured URI.
+            app.host.clearLslLocalIncludeFolder()
+            assertNull(app.host.lslPreprocessorConfig.value.localIncludeFolderUri)
+            assertFalse(app.host.hasPersistedLslIncludeFolderPermission(folderB.toString()))
+            assertTrue(app.contentResolver.persistedUriPermissions.isEmpty())
+        } finally {
+            app.host.clearLslLocalIncludeFolder()
+            clearAllPersistedUriPermissions(app)
+        }
+    }
+
+    @Test
+    fun settingsPanelPersistenceFailurePreservesPriorFolderAndShowsNotice() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val folderA = "content://com.android.externalstorage.documents/tree/primary%3ALslIncludesA".toUri()
+        val folderB = "content://com.android.externalstorage.documents/tree/primary%3ALslIncludesB".toUri()
+        val defaultTaker = app.host.takePersistableSafUriPermission
+        clearAllPersistedUriPermissions(app)
+        app.host.updateLslPreprocessorConfig { LslPreprocessorConfig(enabled = true) }
+        try {
+            assertTrue(app.host.setLslLocalIncludeFolder(folderA).isSuccess)
+            app.host.takePersistableSafUriPermission = { uri, flags ->
+                if (uri == folderB) {
+                    throw SecurityException("Persistable grant denied for $uri")
+                }
+                defaultTaker(uri, flags)
+            }
+
+            var nextUri: Uri? = folderB
+            val registryOwner = fakeTreePickerRegistryOwner { nextUri }
+
+            composeRule.setContent {
+                CompositionLocalProvider(LocalActivityResultRegistryOwner provides registryOwner) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        LslPreprocessorSettingsPanel(
+                            host = app.host,
+                            accentColor = androidx.compose.material3.MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("settings_lsl_preproc_pick_folder_button").performClick()
+            composeRule.waitForIdle()
+
+            // Prior folder and grant remain intact, and the localized persistence failure notice is displayed.
+            assertEquals(folderA.toString(), app.host.lslPreprocessorConfig.value.localIncludeFolderUri)
+            assertTrue(app.host.hasPersistedLslIncludeFolderPermission(folderA.toString()))
+            assertFalse(app.host.hasPersistedLslIncludeFolderPermission(folderB.toString()))
+            val expectedNotice = app.getString(R.string.settings_lsl_preproc_local_folder_persist_failed)
+            val _ = composeRule.onNodeWithTag("settings_lsl_preproc_folder_notice")
+                .assertIsDisplayed()
+                .assertTextContains(expectedNotice)
+
+            // Clear Folder button releases the grant and clears the notice.
+            val _ = composeRule.onNodeWithTag("settings_lsl_preproc_clear_folder_button").performClick()
+            composeRule.waitForIdle()
+
+            assertNull(app.host.lslPreprocessorConfig.value.localIncludeFolderUri)
+            assertFalse(app.host.hasPersistedLslIncludeFolderPermission(folderA.toString()))
+            composeRule.onNodeWithTag("settings_lsl_preproc_folder_notice").assertDoesNotExist()
+            nextUri = null
+        } finally {
+            app.host.takePersistableSafUriPermission = defaultTaker
+            app.host.clearLslLocalIncludeFolder()
+            clearAllPersistedUriPermissions(app)
+        }
+    }
+
+    @Test
+    fun settingsPanelShowsRevokedNoticeWhenGrantIsMissing() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val revokedFolder = "content://com.android.externalstorage.documents/tree/primary%3ARevokedIncludes".toUri()
+        clearAllPersistedUriPermissions(app)
+        app.host.updateLslPreprocessorConfig {
+            LslPreprocessorConfig(
+                enabled = true,
+                localIncludeFolderUri = revokedFolder.toString(),
+            )
+        }
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    LslPreprocessorSettingsPanel(
+                        host = app.host,
+                        accentColor = androidx.compose.material3.MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            val expectedRevokedNotice = app.getString(R.string.settings_lsl_preproc_local_folder_permission_revoked)
+            val _ = composeRule.onNodeWithTag("settings_lsl_preproc_folder_revoked_notice")
+                .assertIsDisplayed()
+                .assertTextContains(expectedRevokedNotice)
+        } finally {
+            app.host.clearLslLocalIncludeFolder()
+            clearAllPersistedUriPermissions(app)
+        }
+    }
+
+    @Test
+    fun readSafLslIncludeThrowsSecurityExceptionWhenRevokedAndReturnsNullWhenFileAbsent() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val authority = "app.linkpoint.test.saf.includes"
+        val treeUri = "content://$authority/tree/primary%3ALslIncludes".toUri()
+        clearAllPersistedUriPermissions(app)
+        try {
+            // Configured URI without an active persisted grant must throw SecurityException.
+            app.host.updateLslPreprocessorConfig {
+                LslPreprocessorConfig(
+                    enabled = true,
+                    localIncludeFolderUri = treeUri.toString(),
+                )
+            }
+            val _ = assertThrows(SecurityException::class.java) {
+                val _ = app.host.readSafLslInclude("missing.lsl")
+            }
+
+            // With an active persisted grant and a provider that throws SecurityException on query,
+            // readSafLslInclude rethrows SecurityException instead of returning null.
+            assertTrue(app.host.setLslLocalIncludeFolder(treeUri).isSuccess)
+            var throwOnQuery = true
+            val provider = object : ContentProvider() {
+                override fun onCreate(): Boolean = true
+                override fun query(
+                    uri: Uri,
+                    projection: Array<out String>?,
+                    selection: String?,
+                    selectionArgs: Array<out String>?,
+                    sortOrder: String?,
+                ): Cursor {
+                    if (throwOnQuery) {
+                        throw SecurityException("SAF provider revoked read access")
+                    }
+                    return MatrixCursor(
+                        arrayOf(
+                            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                            DocumentsContract.Document.COLUMN_MIME_TYPE,
+                        ),
+                    )
+                }
+
+                override fun getType(uri: Uri): String? = null
+                override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+                override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int = 0
+                override fun update(
+                    uri: Uri,
+                    values: ContentValues?,
+                    selection: String?,
+                    selectionArgs: Array<out String>?,
+                ): Int = 0
+            }
+            ShadowContentResolver.registerProviderInternal(authority, provider)
+
+            val _ = assertThrows(SecurityException::class.java) {
+                val _ = app.host.readSafLslInclude("missing.lsl")
+            }
+
+            // When the folder is readable and the file simply does not exist, readSafLslInclude
+            // returns null so InventoryLslIncludeResolver falls back to agent inventory.
+            throwOnQuery = false
+            assertNull(app.host.readSafLslInclude("missing.lsl"))
+        } finally {
+            app.host.clearLslLocalIncludeFolder()
+            clearAllPersistedUriPermissions(app)
         }
     }
 }

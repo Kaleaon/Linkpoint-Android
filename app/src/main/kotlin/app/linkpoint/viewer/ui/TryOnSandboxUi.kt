@@ -372,7 +372,7 @@ internal fun TryOnFloatingBar(
     val expandCd = stringResource(R.string.try_on_bar_expand_cd, state.activeDemoName)
 
     ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
+        role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
         shape = look.cardShape,
         containerColor = cs.surfaceContainer,
         modifier = modifier
@@ -819,7 +819,10 @@ private fun TryOnAttachmentDiffRow(
             .fillMaxWidth()
             .defaultMinSize(minHeight = 52.dp)
             .padding(
-                start = LocalLinkpointDensity.current.menuItemHorizontalPadding, end = 6.dp, top = LocalLinkpointDensity.current.menuItemVerticalPadding, bottom = LocalLinkpointDensity.current.menuItemVerticalPadding,
+                start = LocalLinkpointDensity.current.menuItemHorizontalPadding,
+                end = 6.dp,
+                top = LocalLinkpointDensity.current.menuItemVerticalPadding,
+                bottom = LocalLinkpointDensity.current.menuItemVerticalPadding,
             )
             .testTag("try_on_diff_attachment_row_${entry.pointId}"),
         verticalAlignment = Alignment.CenterVertically,
@@ -911,7 +914,10 @@ private fun TryOnWearableDiffRow(
             .fillMaxWidth()
             .defaultMinSize(minHeight = 52.dp)
             .padding(
-                start = LocalLinkpointDensity.current.menuItemHorizontalPadding, end = 6.dp, top = LocalLinkpointDensity.current.menuItemVerticalPadding, bottom = LocalLinkpointDensity.current.menuItemVerticalPadding,
+                start = LocalLinkpointDensity.current.menuItemHorizontalPadding,
+                end = 6.dp,
+                top = LocalLinkpointDensity.current.menuItemVerticalPadding,
+                bottom = LocalLinkpointDensity.current.menuItemVerticalPadding,
             )
             .testTag("try_on_diff_wearable_row_${entry.slot.code}"),
         verticalAlignment = Alignment.CenterVertically,

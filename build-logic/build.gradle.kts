@@ -54,5 +54,13 @@ gradlePlugin {
             id = "linkpoint.verification-dependencies"
             implementationClass = "app.linkpoint.buildlogic.VerificationDependenciesPlugin"
         }
+        register("linkpointAndroidSigning") {
+            id = "linkpoint.android-signing"
+            implementationClass = "app.linkpoint.buildlogic.AndroidSigningPlugin"
+        }
+        register("linkpointGitHooks") {
+            id = "linkpoint.git-hooks"
+            implementationClass = "app.linkpoint.buildlogic.GitHooksConventionPlugin"
+        }
     }
 }

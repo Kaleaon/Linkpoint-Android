@@ -387,4 +387,36 @@ class InventoryItemActionControllerTest {
         assertEquals(rootId, gateway.inventory.findItem(notecardItem.id)?.parentId)
         assertNull(undoCoordinator.state.value.peekUndo)
     }
+
+    @Test
+    fun undoLastMutationWithExpectedCommandSkipsWhenSupersededAndAppliesWhenTopMatches() = runBlocking {
+        val gateway = FakeGateway(inventory = baseState())
+        val undoCoordinator = InventoryUndoCoordinator()
+        val controller = InventoryItemActionController(gateway, undoCoordinator)
+
+        val firstRename = controller.renameItem(notecardItem, "Updated Note") as InventoryItemRenameResult.Renamed
+        val firstCommand = requireNotNull(firstRename.undoCommand)
+
+        val secondRename = controller.renameItem(crateObject, "Newer Crate") as InventoryItemRenameResult.Renamed
+        val secondCommand = requireNotNull(secondRename.undoCommand)
+
+        // Stale expectedCommand does not revert the newer mutation or pop the stack
+        val staleOutcome = controller.undoLastMutation(expectedCommand = firstCommand)
+        assertEquals(InventoryUndoOutcome.NothingToApply, staleOutcome)
+        assertEquals("Newer Crate", gateway.inventory.findItem(crateObject.id)?.name)
+        assertEquals("Updated Note", gateway.inventory.findItem(notecardItem.id)?.name)
+        assertEquals(secondCommand, undoCoordinator.state.value.peekUndo)
+
+        // Matching expectedCommand applies the inverse mutation
+        val matchingOutcome = controller.undoLastMutation(expectedCommand = secondCommand)
+        assertTrue(matchingOutcome is InventoryUndoOutcome.Applied)
+        assertEquals("Wooden Crate", gateway.inventory.findItem(crateObject.id)?.name)
+        assertEquals(firstCommand, undoCoordinator.state.value.peekUndo)
+
+        // Cleared undo stack returns NothingToApply for a previously recorded command
+        undoCoordinator.clear()
+        val clearedOutcome = controller.undoLastMutation(expectedCommand = firstCommand)
+        assertEquals(InventoryUndoOutcome.NothingToApply, clearedOutcome)
+        assertEquals("Updated Note", gateway.inventory.findItem(notecardItem.id)?.name)
+    }
 }

@@ -398,10 +398,17 @@ class LookCompareComposeTest {
         val prevBattery = host.batterySaverEnabled.value
         val prevStereo = host.stereoPreviewEnabled.value
         val prevBackend = host.renderBackendStatus.value
+        val prevTier = host.deviceTierState.value
+        val prevStats = host.latestWorldStats.value
 
         host.cinematicLookComparison.value = CinematicLookComparisonState.DEFAULT
         host.batterySaverEnabled.value = false
         host.stereoPreviewEnabled.value = false
+        // Pin every other live-split gate (device tier, GPU budget, thermal)
+        // so shared host state cannot disable Split on the GLES3 leg.
+        host.applyRuntimeDeviceTierReclassification(DeviceTier.STANDARD)
+        host.latestWorldStats.value = WorldStats(budgetTier = "FULL", gpuOverloaded = false)
+        host.displayPowerMonitor.setThermalOverrideForTesting(null)
         host.renderBackendStatus.value = RenderBackendStatus(
             requestedBackend = RenderEngineBackend.OPENGL_ES,
             activeBackend = RenderEngineBackend.OPENGL_ES,
@@ -448,10 +455,13 @@ class LookCompareComposeTest {
                 .performScrollTo()
                 .assertIsDisplayed()
         } finally {
+            host.displayPowerMonitor.setThermalOverrideForTesting(null)
             host.cinematicLookComparison.value = prevComp
             host.batterySaverEnabled.value = prevBattery
             host.stereoPreviewEnabled.value = prevStereo
             host.renderBackendStatus.value = prevBackend
+            host.applyRuntimeDeviceTierReclassification(prevTier)
+            host.latestWorldStats.value = prevStats
         }
     }
 

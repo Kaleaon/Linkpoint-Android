@@ -101,6 +101,7 @@
     <string name="dest_grid_console_empty_all_severities_off">所有严重级别筛选均已关闭。请启用某个级别或清除筛选以查看已缓冲的日志。</string>
     <string name="dest_grid_console_empty_filter_no_match">没有与当前严重级别和搜索筛选匹配的已缓冲日志。</string>
     <string name="dest_grid_console_empty_query_no_match">没有与\"%1$s\"匹配的已缓冲日志。</string>
+    <string name="dest_grid_console_empty_title">暂无遥测日志</string>
     <string name="dest_grid_console_errors_count">错误:%1$d</string>
     <string name="dest_grid_console_errors_empty">没有记录出错的遥测条目 。</string>
     <string name="dest_grid_console_export_create_failed">MediaStore 拒绝在“下载”中创建 %1$s。</string>
@@ -108,6 +109,7 @@
     <string name="dest_grid_console_export_unknown_error">未知错误</string>
     <string name="dest_grid_console_filter_label">过滤遥测日志</string>
     <string name="dest_grid_console_info_count">信息: %1$d</string>
+    <string name="dest_grid_console_no_match_title">无匹配的日志</string>
     <string name="dest_grid_console_pause">暂停</string>
     <string name="dest_grid_console_resume">继续</string>
     <plurals name="dest_grid_console_resume_buffered">
@@ -490,12 +492,17 @@
     <plurals name="offline_build_collada_warnings_suffix">
         <item quantity="other"> · %1$d 条警告</item>
     </plurals>
+    <plurals name="offline_build_delete_blocked_locked">
+        <item quantity="other">无法删除 %1$d 个已锁定的图元。请先在权限标签页中解锁。</item>
+    </plurals>
+    <plurals name="offline_build_delete_partial_locked">
+        <item quantity="other">已删除 %1$d 个图元 · 已保护 %2$d 个锁定项</item>
+    </plurals>
     <plurals name="offline_build_delete_snackbar_message">
         <item quantity="other">已删除 %1$d 个图元</item>
     </plurals>
     <string name="offline_build_edit_kind_create">创建图元</string>
     <string name="offline_build_edit_kind_delete">删除图元</string>
-    <string name="offline_build_edit_kind_nudge">微调</string>
     <string name="offline_build_edit_kind_position">位置</string>
     <string name="offline_build_edit_kind_prim_params">形状参数</string>
     <string name="offline_build_edit_kind_rotation">旋转</string>
@@ -702,7 +709,7 @@
     <string name="offline_outbox_banner_title">发件箱已就绪</string>
     <string name="offline_outbox_build_dialog_edit_title">编辑待同步工作室建筑</string>
     <string name="offline_outbox_build_fee_cap_label">已批准的上传费用上限 (L$)</string>
-    <string name="offline_outbox_build_overwrite_conflicts_label">发生冲突时覆盖远程世界内修改</string>
+    <string name="offline_outbox_build_quoted_fee_hint">上次估算上传费用：L$%1$d</string>
     <string name="offline_outbox_build_upload_assets_label">上传内嵌纹理和 PBR 材质</string>
     <string name="offline_outbox_compose_notecard">新建记事卡草稿</string>
     <string name="offline_outbox_discard_confirm_body">此排队项目将从离线发件箱中永久移除。</string>
@@ -751,10 +758,12 @@
     <string name="offline_outbox_status_failed">失败</string>
     <string name="offline_outbox_status_pending">待处理</string>
     <string name="offline_outbox_status_syncing">正在同步…</string>
-    <string name="offline_outbox_sync_error_build_conflict">远程世界内修改与此建筑冲突。</string>
+    <string name="offline_outbox_sync_error_build_conflict">世界内的远程编辑与此建筑发生冲突。请编辑该项目或手动协调。</string>
     <string name="offline_outbox_sync_error_build_fee_approval_required">上传费用超过已批准的 L$ 上限。请编辑条目以批准。</string>
+    <string name="offline_outbox_sync_error_build_fee_approval_required_quoted">上传费用（L$%1$d）超出你批准的 L$ 上限。请编辑队列项以批准。</string>
     <string name="offline_outbox_sync_error_build_file_unavailable">无法读取队列中的 .pfs 建筑文件。</string>
     <string name="offline_outbox_sync_error_build_interrupted">建筑同步已中断。重试可继续而不会重复创建图元。</string>
+    <string name="offline_outbox_sync_error_build_parcel_mismatch">你当前不在该排队建筑的目标地块上。</string>
     <string name="offline_outbox_sync_error_build_preflight_blocked">地块权限、土地影响或 RLVa 阻止了此建筑。</string>
     <string name="offline_outbox_sync_error_build_region_mismatch">您当前不在该待同步建筑的目标区域。</string>
     <string name="offline_outbox_sync_error_generic">同步失败。请在网络稳定后重试。</string>
@@ -1058,7 +1067,7 @@
     <string name="shell_bug_report_could_not_load_image">无法加载所选图片。</string>
     <string name="shell_bug_report_crash_announcement">检测到上次会话的崩溃：%1$s</string>
     <string name="shell_bug_report_crash_banner_title">检测到崩溃 — 发送错误报告</string>
-    <string name="shell_bug_report_custom_mat_shaders_compile_natively">自定义.mat 遮蔽器将本地的上接设备编译为可移动的 OpenGL ES .filamat 二进制并持续在缓存中.</string>
+    <string name="shell_bug_report_custom_mat_shaders_compile_natively">自定义 .mat 着色器会在设备上原生编译为移动端 OpenGL ES .filamat 二进制文件并保留在缓存中。</string>
     <string name="shell_bug_report_delete_report_cd">删除报告</string>
     <string name="shell_bug_report_detail_3d_scene_report">3D 场景报告</string>
     <string name="shell_bug_report_detail_stack_trace">堆栈跟踪</string>
@@ -1191,7 +1200,7 @@
     <string name="shell_bug_report_saved_title_fallback">已保存</string>
     <string name="shell_bug_report_saved_to">已保存到 %1$s</string>
     <string name="shell_bug_report_scan_loaded_meshes">扫描已加载的 3D 网格</string>
-    <string name="shell_bug_report_scans_loaded_3d_meshes_sculpt">扫描装入了3D meshes、雕塑地图、程序盘和钻机绑定形状矩阵,用于反向常态/风向、反向紫外线坐标和负缩放。</string>
+    <string name="shell_bug_report_scans_loaded_3d_meshes_sculpt">扫描已加载的 3D 网格、雕塑贴图、程序化图元和骨骼绑定形状矩阵，以检查反向法线/绕序、翻转的 UV 坐标和负缩放。</string>
     <plurals name="shell_bug_report_scene_snapshot_title">
         <item quantity="other">场景快照（%1$d 个对象）</item>
     </plurals>
@@ -1257,7 +1266,7 @@
     </plurals>
     <string name="shell_bug_report_upload_test_blocked">测试环境中已禁用远程错误报告上传。</string>
     <string name="shell_bug_report_viewer">查看器：%1$s %2$s (%3$s)</string>
-    <string name="shell_bug_report_what_were_you_doing_optional">你刚才在干嘛?</string>
+    <string name="shell_bug_report_what_were_you_doing_optional">您当时正在做什么？（可选）</string>
     <string name="shell_cancel_action">取消</string>
     <string name="shell_chrome_audio_off">音频关</string>
     <string name="shell_chrome_audio_on">音频开</string>
@@ -1399,6 +1408,7 @@
     <string name="shell_desktop_shortcut_cycle_side_pane">切换窗口与窗格</string>
     <string name="shell_desktop_shortcut_cycle_windows_panes_reverse">反向切换窗口与窗格</string>
     <string name="shell_desktop_shortcut_diagnostics_stats">诊断与统计</string>
+    <string name="shell_desktop_shortcut_focus_menu_bar">聚焦菜单栏</string>
     <string name="shell_desktop_shortcut_friends">好友</string>
     <string name="shell_desktop_shortcut_group_build_mode">建造模式</string>
     <string name="shell_desktop_shortcut_group_desktop_menu">桌面菜单</string>
@@ -1440,7 +1450,10 @@
     <string name="shell_dest_oar_import_failed">OAR 导入失败：%1$s</string>
     <string name="shell_dest_oar_import_open_failed">无法打开所选的 OAR 存档</string>
     <plurals name="shell_dest_oar_imported">
-        <item quantity="other">已从 %3$s 导入 %1$d 个图元（%2$d 个归档条目）。</item>
+        <item quantity="other">已从 %3$s 导入 %1$d 个图元（已加载 %2$d 个资产）。</item>
+    </plurals>
+    <plurals name="shell_dest_oar_imported_with_skipped">
+        <item quantity="other">已从 %4$s 导入 %1$d 个图元（已加载 %2$d 个资产，跳过 %3$d 个）。</item>
     </plurals>
     <string name="shell_dest_oar_limit_entries">归档超出了此设备的 %1$s 个条目上限。</string>
     <string name="shell_dest_oar_limit_entry_size">归档条目超出了此设备的 %1$s 单文件大小上限。</string>
@@ -1643,7 +1656,7 @@
     <string name="shell_login_mode_offline">离线</string>
     <string name="shell_login_need_help_logging_in">需要帮忙吗?</string>
     <string name="shell_login_offline_build_studio">离线建造工作室</string>
-    <string name="shell_login_orbital_cockpit_link">有机锁链</string>
+    <string name="shell_login_orbital_cockpit_link">轨道驾驶舱链路</string>
     <string name="shell_login_overlay_controls">控制与按键绑定</string>
     <string name="shell_login_overlay_developer_settings">开发者设置</string>
     <string name="shell_login_overlay_diagnostics">诊断与错误报告</string>
@@ -1784,7 +1797,9 @@
     <string name="shell_notification_badge_new">新消息</string>
     <string name="shell_notification_bell_do_not_disturb_cd">勿扰模式已开启</string>
     <string name="shell_notification_bell_security_warning_cd">安全警告待处理</string>
-    <string name="shell_notification_center_accept">接受</string>
+    <string name="shell_notification_center_accept_friend">接受好友</string>
+    <string name="shell_notification_center_accept_item">接收物品</string>
+    <string name="shell_notification_center_accept_teleport">接受传送</string>
     <string name="shell_notification_center_blocked_unsafe_link">被封锁的不安全链接: %1$s</string>
     <string name="shell_notification_center_call_back">回拨</string>
     <string name="shell_notification_center_clear_read">清除读取</string>
@@ -1798,17 +1813,22 @@
     <string name="shell_notification_center_do_not_disturb">不要烦恼</string>
     <string name="shell_notification_center_from">发讯人: %1$s</string>
     <string name="shell_notification_center_grant">赠款</string>
+    <string name="shell_notification_center_join_chat">加入聊天</string>
+    <string name="shell_notification_center_join_group">加入群组</string>
     <string name="shell_notification_center_mark_all_read">标记全部已读</string>
     <string name="shell_notification_center_no_notifications_in">%1$s中未通知</string>
     <string name="shell_notification_center_notifications">通知</string>
     <string name="shell_notification_center_ok">罢</string>
     <string name="shell_notification_center_open_external_web_link">打开外部网络链接吗 ?</string>
+    <string name="shell_notification_center_open_group_chat">打开群聊</string>
     <string name="shell_notification_center_open_link">打开链接</string>
     <string name="shell_notification_center_owner">%1$s 拥有者: %2$s</string>
     <string name="shell_notification_center_requested">要求:%1$s</string>
     <string name="shell_notification_center_response">回应</string>
+    <string name="shell_notification_center_send_teleport">发送传送</string>
     <string name="shell_notification_center_show_all">显示全部</string>
     <string name="shell_notification_center_submit">提交</string>
+    <string name="shell_notification_center_teleport_now">立即传送</string>
     <string name="shell_notification_center_this_link_will_open_in">此链接将在 Linkpoint 外的设备浏览器中打开。 在继续前验证主机 。</string>
     <string name="shell_notification_drawer_open_full_screen_cd">打开完整通知页面</string>
     <string name="shell_notification_hub_empty_im">没有社交或可操作通知</string>

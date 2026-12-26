@@ -12,10 +12,13 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.StateRestorationTester
@@ -28,11 +31,14 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.inventory.NotecardParser
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.OutfitActionResult
+import app.linkpoint.core.scene.StudioBuildConflictResolution
 import app.linkpoint.core.tools.Contact
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
@@ -51,6 +57,7 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
+import app.linkpoint.viewer.validateStudioBuildSyncTarget
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -770,6 +777,211 @@ class OfflineOutboxUiAndHostTest {
             host.offlineOutboxStore.loadItems(aliceScope).isEmpty() && !stagedFile.exists()
         }
         assertFalse(stagedFile.exists())
+    }
+
+    @Test
+    fun studioBuildEditDialogPreservesSkipConflictsShowsQuotedFeeAndUpdatesTargetRegion() {
+        val payload = OfflineOutboxPayload.DeferredStudioBuildSync(
+            projectId = "proj-skip-1",
+            projectName = "Sky Plaza",
+            pfsFilePath = "/tmp/sky_plaza.pfs",
+            targetRegionName = "Ahern",
+            targetRegionHandle = 99L,
+            targetParcelName = "Welcome Area",
+            uploadBundledAssets = true,
+            approvedUploadFeeLinden = 10,
+            conflictResolution = StudioBuildConflictResolution.SKIP_CONFLICTS,
+        )
+        var savedUpload: Boolean? = null
+        var savedFeeCap: Int? = null
+        var savedResolution: StudioBuildConflictResolution? = null
+        var savedRegion: String? = null
+
+        val palette = Palettes.byKey(host.palette.value)
+        composeRule.setContent {
+            LinkpointTheme(palette = palette) {
+                OfflineOutboxStudioBuildEditDialog(
+                    payload = payload,
+                    quotedUploadFeeLinden = 50,
+                    onDismiss = {},
+                    onSave = { upload, feeCap, resolution, regionName, _ ->
+                        savedUpload = upload
+                        savedFeeCap = feeCap
+                        savedResolution = resolution
+                        savedRegion = regionName
+                    },
+                )
+            }
+        }
+
+        // Quoted fee hint is shown and fee cap is pre-filled with the quoted amount.
+        val _ = composeRule.onNodeWithTag("offline_outbox_build_quoted_fee_hint")
+            .assertIsDisplayed()
+            .assertTextContains("50", substring = true)
+        val _ = composeRule.onNodeWithTag("offline_outbox_build_fee_cap_input")
+            .assertTextContains("50", substring = true)
+
+        // All 3 conflict policy chips are rendered with 48dp touch targets and SKIP_CONFLICTS selected.
+        for (policy in StudioBuildConflictResolution.entries) {
+            val _ = composeRule.onNodeWithTag("offline_outbox_build_conflict_${policy.name.lowercase()}")
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+        }
+        val _ = composeRule.onNodeWithTag("offline_outbox_build_conflict_skip_conflicts").assertIsSelected()
+
+        // Update targetRegionName and save without changing conflict policy -> preserves SKIP_CONFLICTS.
+        val regionInput = composeRule.onNodeWithTag("offline_outbox_build_target_region_input")
+        regionInput.performTextClearance()
+        regionInput.performTextInput("Morris")
+        val _ = composeRule.onNodeWithTag("offline_outbox_build_confirm").performClick()
+
+        assertEquals(true, savedUpload)
+        assertEquals(50, savedFeeCap)
+        assertEquals(StudioBuildConflictResolution.SKIP_CONFLICTS, savedResolution)
+        assertEquals("Morris", savedRegion)
+    }
+
+    @Test
+    fun outboxItemCardRendersQuotedFeeAndParcelMismatchErrors() {
+        val feeItem = OfflineOutboxItem(
+            id = "build-fee-1",
+            accountScope = "agni_builder",
+            createdAtMs = 1_700_000_000_000L,
+            updatedAtMs = 1_700_000_000_000L,
+            status = OfflineOutboxItemStatus.FAILED,
+            lastErrorCode = OfflineOutboxSyncFailureCode.BUILD_UPLOAD_FEE_APPROVAL_REQUIRED,
+            lastQuotedUploadFeeLinden = 80,
+            payload = OfflineOutboxPayload.DeferredStudioBuildSync(
+                projectId = "p1",
+                projectName = "Market Hall",
+                pfsFilePath = "/tmp/market.pfs",
+                targetRegionName = "Ahern",
+            ),
+        )
+        val parcelItem = OfflineOutboxItem(
+            id = "build-parcel-1",
+            accountScope = "agni_builder",
+            createdAtMs = 1_700_000_000_000L,
+            updatedAtMs = 1_700_000_000_000L,
+            status = OfflineOutboxItemStatus.FAILED,
+            lastErrorCode = OfflineOutboxSyncFailureCode.BUILD_PARCEL_MISMATCH,
+            payload = OfflineOutboxPayload.DeferredStudioBuildSync(
+                projectId = "p2",
+                projectName = "Garden Gazebo",
+                pfsFilePath = "/tmp/gazebo.pfs",
+                targetRegionName = "Ahern",
+                targetParcelName = "North Lawn",
+            ),
+        )
+        val palette = Palettes.byKey(host.palette.value)
+        composeRule.setContent {
+            LinkpointTheme(palette = palette) {
+                Column {
+                    OfflineOutboxItemCard(
+                        item = feeItem,
+                        selectable = false,
+                        selected = false,
+                        enabled = true,
+                        onToggleSelected = null,
+                        onEdit = {},
+                        onDiscard = {},
+                        onRetry = null,
+                    )
+                    OfflineOutboxItemCard(
+                        item = parcelItem,
+                        selectable = false,
+                        selected = false,
+                        enabled = true,
+                        onToggleSelected = null,
+                        onEdit = {},
+                        onDiscard = {},
+                        onRetry = null,
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("offline_outbox_error_build-fee-1")
+            .assertIsDisplayed()
+            .assertTextContains("80", substring = true)
+        val _ = composeRule.onNodeWithTag("offline_outbox_error_build-parcel-1")
+            .assertIsDisplayed()
+            .assertTextEquals(app.getString(R.string.offline_outbox_sync_error_build_parcel_mismatch))
+    }
+
+    @Test
+    fun validateStudioBuildSyncTargetEnforcesParcelNameAndHostUpdateClearsStaleTarget() {
+        val payload = OfflineOutboxPayload.DeferredStudioBuildSync(
+            projectId = "proj-parcel",
+            projectName = "Dock",
+            pfsFilePath = "/tmp/dock.pfs",
+            targetRegionName = "Ahern",
+            targetRegionHandle = 42L,
+            targetParcelName = "South Pier",
+        )
+
+        // Matching region + different parcel -> BUILD_PARCEL_MISMATCH
+        assertEquals(
+            OfflineOutboxSyncFailureCode.BUILD_PARCEL_MISMATCH,
+            validateStudioBuildSyncTarget(
+                payload = payload,
+                currentRegionHandle = 42L,
+                currentRegionName = "Ahern",
+                currentParcelName = "North Pier",
+            ),
+        )
+        // Matching region + matching parcel (case-insensitive) -> null (eligible)
+        assertEquals(
+            null,
+            validateStudioBuildSyncTarget(
+                payload = payload,
+                currentRegionHandle = 42L,
+                currentRegionName = "Ahern",
+                currentParcelName = "south pier",
+            ),
+        )
+        // Region mismatch takes precedence over parcel mismatch.
+        assertEquals(
+            OfflineOutboxSyncFailureCode.BUILD_REGION_MISMATCH,
+            validateStudioBuildSyncTarget(
+                payload = payload,
+                currentRegionHandle = 99L,
+                currentRegionName = "Morris",
+                currentParcelName = "North Pier",
+            ),
+        )
+
+        // ViewerHost.updatePendingOutboxStudioBuild updates region, clears handle & parcel, and refreshes pendingOutboxItems.
+        host.prefs.gridKey = Grid.AGNI.key
+        host.prefs.rememberedName = "Alice Resident"
+        val aliceScope = host.activeAccountKey()
+        val item = (
+            host.queueOfflineStudioBuildSync(
+                projectId = "proj-host-retarget",
+                projectName = "Dock",
+                pfsFilePath = "/tmp/dock.pfs",
+                targetRegionName = "Ahern",
+                targetRegionHandle = 42L,
+                targetParcelName = "South Pier",
+                conflictResolution = StudioBuildConflictResolution.SKIP_CONFLICTS,
+            ) as OfflineOutboxResult.Ok
+            ).value
+        val updated = host.updatePendingOutboxStudioBuild(
+            itemId = item.id,
+            uploadBundledAssets = true,
+            approvedUploadFeeLinden = 30,
+            conflictResolution = StudioBuildConflictResolution.SKIP_CONFLICTS,
+            targetRegionName = "Morris",
+            updateTargetRegion = true,
+        )
+        assertTrue(updated is OfflineOutboxResult.Ok)
+        val refreshed = host.pendingOutboxItems.value.single { it.id == item.id }
+        val refreshedPayload = refreshed.payload as OfflineOutboxPayload.DeferredStudioBuildSync
+        assertEquals("Morris", refreshedPayload.targetRegionName)
+        assertEquals(null, refreshedPayload.targetRegionHandle)
+        assertEquals(null, refreshedPayload.targetParcelName)
+        assertEquals(StudioBuildConflictResolution.SKIP_CONFLICTS, refreshedPayload.conflictResolution)
+        assertEquals(1, host.offlineOutboxStore.loadItems(aliceScope).size)
     }
 
     private fun awaitComposeCondition(

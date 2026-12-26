@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.key
@@ -52,6 +53,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -68,7 +71,6 @@ import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
-import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.model.TeleportHistoryState
@@ -110,6 +112,7 @@ import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
 import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
+import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.PipBoyMapTerrainScrimOverlay
 import app.linkpoint.viewer.ui.components.SkeletonCardList
 import app.linkpoint.viewer.ui.components.StateBlockKind
@@ -125,6 +128,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.drawPipBoyMapScopeOverlay
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
@@ -519,7 +523,6 @@ internal fun MapScreen(
     val resolvedLandmarks by host.session.resolvedLandmarks.collectAsStateWithLifecycle()
     val favoriteLandmarks by host.session.favoriteLandmarks.collectAsStateWithLifecycle()
     val allLandmarks by host.session.allLandmarks.collectAsStateWithLifecycle()
-    val inventoryState by host.session.inventory.collectAsStateWithLifecycle()
     val activeBeacon by host.activeBeacon.collectAsStateWithLifecycle()
     val trackedFriend by host.session.trackedFriendLocation.collectAsStateWithLifecycle()
     val teleportState by host.session.teleportSession.collectAsStateWithLifecycle()
@@ -638,7 +641,6 @@ internal fun MapScreen(
             resolvedLandmarks,
             favoriteLandmarks,
             allLandmarks,
-            inventoryState,
             activeLocaleTags,
             defaultLocale,
         ) {
@@ -646,7 +648,7 @@ internal fun MapScreen(
                 resolved = resolvedLandmarks,
                 favorites = favoriteLandmarks,
                 allLandmarks = allLandmarks,
-                inv = inventoryState,
+                inv = host.session.inventory.value,
                 locale = defaultLocale,
             )
         }
@@ -792,10 +794,13 @@ internal fun MapScreen(
                 )
             }
         }
-        val sharedTerrainTile: ImageBitmap? = if (mapServerUrl == null) {
+        val sharedTerrainBitmap = if (mapServerUrl == null) {
             host.terrainTileBitmap.collectAsStateWithLifecycle().value
         } else {
             null
+        }
+        val sharedTerrainTile: ImageBitmap? = remember(sharedTerrainBitmap) {
+            sharedTerrainBitmap?.asImageBitmap()
         }
         val localTerrainTile = remember(r.gridX, r.gridY, mapServerUrl, sharedTerrainTile) {
             if (mapServerUrl == null) {
@@ -989,7 +994,6 @@ internal fun MapScreen(
                     mapBlocks = mapBlocks,
                     mapBlocksFetchedAtMs = mapBlocksFetchedAtMs,
                     mapItems = mapItems,
-                    inventoryState = inventoryState,
                     activeBeacon = activeBeacon,
                     trackedFriend = trackedFriend,
                     scope = scope,
@@ -1060,7 +1064,7 @@ internal fun MapScreen(
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val availW = maxWidth
             val availH = maxHeight
-            val useTwoPaneMap = windowLayoutClass.canUseInternalTwoPaneSplit(availW, splitSelection)
+            val useTwoPaneMap = windowLayoutClass.canUseInternalTwoPaneSplitInPane(availW, splitSelection)
             if (isMiniMap) {
                 Box(Modifier.fillMaxSize()) {
                     worldMapCanvas(Modifier.fillMaxSize(), !useTwoPaneMap, false, 0f)
@@ -1463,7 +1467,6 @@ private fun MapInspectorSheet(
     mapBlocks: Map<Pair<Int, Int>, MapBlockInfo>,
     mapBlocksFetchedAtMs: Long,
     mapItems: Map<Long, Map<Int, List<MapItemInfo>>>,
-    inventoryState: InventoryState,
     activeBeacon: WorldBeacon?,
     trackedFriend: TrackedFriendLocation?,
     scope: CoroutineScope,
@@ -1644,7 +1647,6 @@ private fun MapInspectorSheet(
                             mapBlocks = mapBlocks,
                             mapBlocksFetchedAtMs = mapBlocksFetchedAtMs,
                             mapItems = mapItems,
-                            inventoryState = inventoryState,
                             activeBeacon = activeBeacon,
                             scope = scope,
                             snack = snack,
@@ -1841,6 +1843,7 @@ private fun WorldMapCanvasPanel(
         var selectedPhotoMemoryPin by remember { mutableStateOf<WorldMapPhotoMemoryPin?>(null) }
         val latestPhotoMemoryPins by rememberUpdatedState(photoMemoryPins)
         val latestShowPhotoMemories by rememberUpdatedState(overlayLayers.showPhotoMemories)
+        val latestPerformUiAudio by rememberUpdatedState(LocalUiAudioFeedback.current)
         val photoPinHitRadiusPx = with(LocalDensity.current) { 28.dp.toPx() }
         val mapClipboard = LocalClipboard.current
         val mapContext = LocalContext.current
@@ -1995,8 +1998,14 @@ private fun WorldMapCanvasPanel(
                             photoPinHitRadiusPx = photoPinHitRadiusPx,
                             blocks = latestMapBlocks,
                             currentRegion = latestRegion,
-                            onSelectPhotoPin = { selectedPhotoMemoryPin = it },
-                            onSelectTile = onSelectTile,
+                            onSelectPhotoPin = {
+                                latestPerformUiAudio(UiInteractionSound.BUTTON_TAP)
+                                selectedPhotoMemoryPin = it
+                            },
+                            onSelectTile = {
+                                latestPerformUiAudio(UiInteractionSound.BUTTON_TAP)
+                                onSelectTile(it)
+                            },
                         )
                     }
                 },
@@ -3432,6 +3441,9 @@ internal fun WorldMapTile(
         }
     }
 
+    val currentPerformUiAudio by rememberUpdatedState(LocalUiAudioFeedback.current)
+    val tileSelectActionLabel = stringResource(R.string.world_map_select_region_center_teleport_action)
+
     Box(
         modifier = Modifier
             .offset { IntOffset(spec.topLeftX, spec.topLeftY) }
@@ -3445,17 +3457,23 @@ internal fun WorldMapTile(
                         tileWidth = size.width.toFloat(),
                         tileHeight = size.height.toFloat(),
                     )
+                    currentPerformUiAudio(UiInteractionSound.BUTTON_TAP)
                     selectTileCoords(localX, localY)
                 }
             }
-            .semantics { contentDescription = tileDescription }
             .themedEnabledState(isOnline)
-            .audioClickable(
-                enabled = isOnline,
-                role = Role.Button,
-                onClickLabel = stringResource(R.string.world_map_select_region_center_teleport_action),
-            ) {
-                selectTileCoords(128f, 128f)
+            .semantics {
+                contentDescription = tileDescription
+                role = Role.Button
+                if (isOnline) {
+                    onClick(label = tileSelectActionLabel) {
+                        currentPerformUiAudio(UiInteractionSound.BUTTON_TAP)
+                        selectTileCoords(128f, 128f)
+                        true
+                    }
+                } else {
+                    disabled()
+                }
             }
             .testTag("map_tile_${gx}_$gy"),
     ) {

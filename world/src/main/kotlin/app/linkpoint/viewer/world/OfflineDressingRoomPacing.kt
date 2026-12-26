@@ -2,7 +2,9 @@ package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.scene.FilamentDithering
 import app.linkpoint.core.scene.FilamentQualityLevel
+import app.linkpoint.core.scene.FilamentRenderPolicy
 
 /**
  * User-configurable power and frame-pacing settings forwarded from [app.linkpoint.viewer.ViewerHost]
@@ -29,6 +31,9 @@ data class DressingRoomRenderProfile(
     val ssaoEnabled: Boolean = false,
     val ssaoResolution: Float = 0.5f,
     val ssaoQuality: FilamentQualityLevel = FilamentQualityLevel.LOW,
+    val screenSpaceRefractionEnabled: Boolean = false,
+    val hdrColorBufferQuality: FilamentQualityLevel = FilamentQualityLevel.HIGH,
+    val dithering: FilamentDithering = FilamentDithering.NONE,
 )
 
 fun resolveDressingRoomRenderProfile(
@@ -85,6 +90,19 @@ fun resolveDressingRoomRenderProfile(
         deviceTier == DeviceTier.HIGH_END && thermalTier != ThermalHeadroomTier.PRE_THROTTLE -> FilamentQualityLevel.HIGH
         else -> FilamentQualityLevel.MEDIUM
     }
+    val screenSpaceRefractionEnabled = FilamentRenderPolicy.resolveScreenSpaceRefractionEnabled(
+        postProcessingSupported = postProcessingSupported,
+        deviceTier = deviceTier,
+        batterySaverEnabled = effectiveBatteryEco,
+        thermalThrottling = thermalTier == ThermalHeadroomTier.THROTTLED,
+        conserveMode = false,
+        hasRefractiveMaterials = true,
+    )
+    val bufferAndDithering = FilamentRenderPolicy.resolveViewBufferAndDithering(
+        deviceTier = deviceTier,
+        postProcessingSupported = postProcessingSupported,
+        reducedQuality = reducedQuality,
+    )
     return DressingRoomRenderProfile(
         deviceTier = deviceTier,
         capTo30Fps = reducedQuality,
@@ -96,6 +114,9 @@ fun resolveDressingRoomRenderProfile(
         ssaoEnabled = ssaoEnabled,
         ssaoResolution = ssaoResolution,
         ssaoQuality = ssaoQuality,
+        screenSpaceRefractionEnabled = screenSpaceRefractionEnabled,
+        hdrColorBufferQuality = bufferAndDithering.hdrColorBufferQuality,
+        dithering = bufferAndDithering.dithering,
     )
 }
 

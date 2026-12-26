@@ -627,6 +627,7 @@ class PressQuietReadingScreensTest {
                 Triple(false, false, null),
                 Triple(true, false, null),
                 Triple(true, false, NotificationAlertSeverity.INFO),
+                Triple(true, false, NotificationAlertSeverity.SUCCESS),
                 Triple(true, false, NotificationAlertSeverity.WARNING),
                 Triple(true, false, NotificationAlertSeverity.CRITICAL),
                 Triple(true, true, NotificationAlertSeverity.CRITICAL),
@@ -639,6 +640,7 @@ class PressQuietReadingScreensTest {
                     isUnread = isUnread,
                     isCautionCard = isCaution,
                     alertSeverity = severity,
+                    successColor = pressExtra.ok,
                 )
                 assertEquals(Color.Transparent, style.containerColor)
                 assertNull("${palette.key}: Press notification card must omit 4-sided border", style.border)
@@ -739,6 +741,19 @@ class PressQuietReadingScreensTest {
             )
             assertEquals(m3Cs.subtleContainerTint(ContainerTone.TERTIARY), warning.containerColor)
             assertNull("${palette.key}: M3_EXPRESSIVE warning notification card must omit border", warning.border)
+
+            val success = resolveNotificationCardSurfaceStyle(
+                look = m3Look,
+                colorScheme = m3Cs,
+                isActive = true,
+                isUnread = true,
+                isCautionCard = false,
+                alertSeverity = NotificationAlertSeverity.SUCCESS,
+                successColor = m3Extra.ok,
+            )
+            assertNotEquals(Color.Transparent, success.containerColor)
+            assertNull("${palette.key}: M3_EXPRESSIVE success notification card must omit border", success.border)
+            assertNull(success.accentBarColor)
 
             val info = resolveNotificationCardSurfaceStyle(
                 look = m3Look,

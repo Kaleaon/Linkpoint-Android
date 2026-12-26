@@ -438,7 +438,7 @@ internal fun InviteResidentToGroupDialog(
                                         }
                                     },
                                 )
-                                .testTag("profile_group_invite_group_${group.id}"),
+                                .testTagForGroupId("profile_group_invite_group", group.id),
                         ) {
                             Row(
                                 modifier = Modifier
@@ -525,7 +525,7 @@ internal fun InviteResidentToGroupDialog(
                                         },
                                         modifier = Modifier
                                             .defaultMinSize(minHeight = 48.dp)
-                                            .testTag("profile_group_invite_role_${role.roleId}"),
+                                            .testTagForRoleId("profile_group_invite_role", role.roleId),
                                     )
                                 }
                             }

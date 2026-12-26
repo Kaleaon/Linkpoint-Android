@@ -28,6 +28,7 @@ class CanonicalWorkloadsTest {
         assertEquals(0, sparse.sculptCount)
         assertEquals(0, sparse.pbrMaterialCount)
         assertEquals(3, sparse.textureBudgetPerRegion)
+        assertEquals(0, sparse.particleEmitterCount)
         assertFalse(sparse.usesPbrMaterials)
 
         val dense = CanonicalWorkloads.tierById("dense-pbr")
@@ -40,6 +41,7 @@ class CanonicalWorkloadsTest {
         assertEquals(20, dense.sculptCount)
         assertEquals(6, dense.pbrMaterialCount)
         assertEquals(18, dense.textureBudgetPerRegion)
+        assertEquals(8, dense.particleEmitterCount)
         assertTrue(dense.usesPbrMaterials)
 
         val crowded = CanonicalWorkloads.tierById("crowded-avatars")
@@ -53,6 +55,7 @@ class CanonicalWorkloadsTest {
         assertEquals(6, crowded.opensimAccountCount)
         assertEquals(4, crowded.bomWearableCount)
         assertEquals(10, crowded.textureBudgetPerRegion)
+        assertEquals(4, crowded.particleEmitterCount)
         assertTrue(crowded.usesWearableBakedVisualParams)
 
         val churn = CanonicalWorkloads.tierById("teleport-churn")
@@ -62,6 +65,7 @@ class CanonicalWorkloadsTest {
         assertEquals(0, churn.linksetCount)
         assertEquals(4, churn.meshCount)
         assertEquals(28, churn.textureBudgetPerRegion)
+        assertEquals(4, churn.particleEmitterCount)
     }
 
     @Test

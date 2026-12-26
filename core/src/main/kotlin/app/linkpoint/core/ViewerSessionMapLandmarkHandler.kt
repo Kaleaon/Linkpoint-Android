@@ -40,6 +40,24 @@ internal class ViewerSessionMapLandmarkHandler(
     }
 
     /**
+     * Returns true when the current agent is allowed to terraform [parcel] in [region].
+     * Blocks edits when [RegionInfo.blockTerraform] is true and permits edits when
+     * [canManageParcel] or [ParcelFlags.ALLOW_TERRAFORM] is true.
+     */
+    fun canTerraformCurrentParcel(
+        parcel: ParcelInfo? = session._parcel.value,
+        region: RegionInfo? = session._region.value,
+    ): Boolean = with(session) {
+        app.linkpoint.core.model.canTerraformParcel(
+            region = region,
+            parcel = parcel,
+            selfId = selfId,
+            groups = _groups.value,
+            estateOwnerId = _estateCovenant.value?.estateOwnerId,
+        )
+    }
+
+    /**
      * Returns true when the current agent is authorized to list, edit, or cancel a sale on [parcel]
      * (direct owner or owning-group member with `GP_LAND_SET_SALE_INFO`).
      */
@@ -268,15 +286,31 @@ internal class ViewerSessionMapLandmarkHandler(
         }
     }
 
-    /** Apply a terraform brush centered on our avatar's current region position. */
-    fun terraformLand(action: TerraformAction, brushSize: Int = 1, seconds: Float = 0.25f, radiusMeters: Float = 4f) {
+    /**
+     * Apply a terraform brush centered on [target] (or our avatar's current region position when
+     * [target] is null). Uses [height] when provided (e.g. locked Flatten elevation), clamps
+     * bounds to the active region size (256m standard or OpenSim varregion), and checks
+     * [canTerraformCurrentParcel] before sending `ModifyLand`.
+     *
+     * Returns `true` if a `ModifyLand` packet was sent, or `false` if terraforming is blocked.
+     */
+    fun terraformLand(
+        action: TerraformAction,
+        brushSize: Int = 1,
+        seconds: Float = 0.25f,
+        radiusMeters: Float = 4f,
+        target: Vec3? = null,
+        height: Float? = null,
+    ): Boolean {
         with(session) {
+            if (!canTerraformCurrentParcel()) return false
             requireConnected()
             val localId = _parcel.value?.localId ?: -1
-            val pos = _agentPosition.value
-            val x = pos?.x ?: 128f
-            val y = pos?.y ?: 128f
-            val z = pos?.z ?: 25f
+            val pos = target ?: _agentPosition.value
+            val (regionMaxX, regionMaxY) = activeRegionBounds()
+            val x = (pos?.x ?: 128f).coerceIn(0f, regionMaxX)
+            val y = (pos?.y ?: 128f).coerceIn(0f, regionMaxY)
+            val z = (height ?: pos?.z ?: 25f).takeIf { it.isFinite() } ?: 25f
             val r = radiusMeters.coerceIn(1f, 16f)
             circuit!!.send(
                 Messages.modifyLand(
@@ -287,13 +321,14 @@ internal class ViewerSessionMapLandmarkHandler(
                     brushSize = brushSize.coerceIn(0, 2),
                     seconds = seconds.coerceIn(0.05f, 2.0f),
                     height = z,
-                    west = (x - r).coerceIn(0f, 256f),
-                    south = (y - r).coerceIn(0f, 256f),
-                    east = (x + r).coerceIn(0f, 256f),
-                    north = (y + r).coerceIn(0f, 256f),
+                    west = (x - r).coerceIn(0f, regionMaxX),
+                    south = (y - r).coerceIn(0f, regionMaxY),
+                    east = (x + r).coerceIn(0f, regionMaxX),
+                    north = (y + r).coerceIn(0f, regionMaxY),
                 ),
             )
             system("Terraformed land (${action.label})")
+            return true
         }
     }
 
@@ -1012,8 +1047,9 @@ internal class ViewerSessionMapLandmarkHandler(
         maxConcurrentBatches: Int = 2,
         batchDelayMs: Long = 50L,
         essentialOnly: Boolean? = null,
+        includeLibrary: Boolean = false,
     ) = with(session) {
-        inventoryFetchHandler.startInventoryCrawl(batchSize, maxConcurrentBatches, batchDelayMs, essentialOnly)
+        inventoryFetchHandler.startInventoryCrawl(batchSize, maxConcurrentBatches, batchDelayMs, essentialOnly, includeLibrary)
     }
 
     fun mergeLiveInventoryUpdate(
@@ -1054,6 +1090,17 @@ internal class ViewerSessionMapLandmarkHandler(
         }
     }
 
+    /** Claim the exact pending lure once, including against stale callbacks from prior sessions. */
+    private fun claimPendingLure(lure: PendingOffer.Lure): Boolean {
+        with(session) {
+            while (true) {
+                val current = _offers.value
+                if (lure !in current) return false
+                if (_offers.compareAndSet(current, current.filterNot { it == lure })) return true
+            }
+        }
+    }
+
     fun acceptOffer(offer: PendingOffer) {
         with(session) {
             requireConnected()
@@ -1064,12 +1111,19 @@ internal class ViewerSessionMapLandmarkHandler(
                         _notices.tryEmit(ViewerNotice.Error("Teleport lures are restricted by RLVa", typedReason = SessionNoticeReason.RlvaTeleportLureRestricted))
                         return
                     }
+                    val acceptedAgent = agentIdBacking ?: return
+                    val acceptedSession = sessionIdBacking ?: return
+                    if (!claimPendingLure(offer)) return
                     val lure = offer.id
                     recordDepartureForHistory()
-                    startTeleportSession(offer.fromName.ifBlank { "Destination" })
+                    val attempt = startTeleportSession(offer.fromName.ifBlank { "Destination" }).attemptId
                     scope.launch {
                         settleChildren()
-                        sendTeleportRequest(Messages.teleportLureRequest(agentId, sessionId, lure))
+                        if (_state.value != ConnectionState.CONNECTED ||
+                            agentIdBacking != acceptedAgent || sessionIdBacking != acceptedSession ||
+                            _teleportSession.value?.attemptId != attempt
+                        ) return@launch
+                        sendTeleportRequest(Messages.teleportLureRequest(acceptedAgent, acceptedSession, lure))
                     }
                 }
 
@@ -1160,7 +1214,9 @@ internal class ViewerSessionMapLandmarkHandler(
                     return
                 }
             }
-            _offers.update { list -> list.filterNot { it.id == offer.id } }
+            if (offer !is PendingOffer.Lure) {
+                _offers.update { list -> list.filterNot { it.id == offer.id } }
+            }
             if (offer is PendingOffer.Lure) {
                 recordResolvedLure(offer, LureResponseStatus.ACCEPTED)
             }
@@ -1173,7 +1229,8 @@ internal class ViewerSessionMapLandmarkHandler(
             requireConnected()
             when (offer) {
                 is PendingOffer.Lure -> {
-                    // Lure refusal requires no TeleportLureRequest; remove from banner cleanly.
+                    // Lure refusal requires no TeleportLureRequest; claim the pending offer once.
+                    if (!claimPendingLure(offer)) return
                 }
 
                 is PendingOffer.Friend -> {
@@ -1242,7 +1299,9 @@ internal class ViewerSessionMapLandmarkHandler(
                     return
                 }
             }
-            _offers.update { list -> list.filterNot { it.id == offer.id } }
+            if (offer !is PendingOffer.Lure) {
+                _offers.update { list -> list.filterNot { it.id == offer.id } }
+            }
             if (offer is PendingOffer.Lure) {
                 recordResolvedLure(offer, LureResponseStatus.DECLINED)
             }
@@ -1450,14 +1509,23 @@ internal class ViewerSessionMapLandmarkHandler(
      * text box (answer it with [answerDialogText]), or the label cannot travel in the
      * reply's Variable 1 field.
      */
-    fun answerDialog(dialog: ScriptDialog, buttonIndex: Int): Boolean {
+    fun answerDialog(
+        dialog: ScriptDialog,
+        buttonIndex: Int,
+        recordInMacro: Boolean = true,
+    ): Boolean {
         with(session) {
             requireConnected()
             if (dialog.isTextBox) return false
+            if (isMuted(dialog.objectId, dialog.objectName) || isMuted(dialog.ownerId, dialog.ownerName)) return false
             val label = dialog.effectiveButtons.getOrNull(buttonIndex) ?: return false
             if (label.toByteArray(Charsets.UTF_8).size > ScriptDialog.MAX_REPLY_BYTES) return false
             circuit!!.send(Messages.scriptDialogReply(agentId, sessionId, dialog.objectId, dialog.channel, buttonIndex, label))
             _dialogs.update { list -> list - dialog }
+            recordDialogHistory(dialog, ScriptDialogHistoryOutcome.SELECTED, selectedResponse = label)
+            if (recordInMacro) {
+                _scriptDialogRecording.value = scriptDialogMacroEngine.recordButtonStep(dialog, label)
+            }
             resolveNotificationsByReference(scriptDialogRefId(dialog), NotificationStatus.RESOLVED, "Selected: $label")
             return true
         }
@@ -1470,13 +1538,22 @@ internal class ViewerSessionMapLandmarkHandler(
      * hovertext, titles, or filters). Text past [ScriptDialog.MAX_REPLY_BYTES] UTF-8
      * bytes cannot travel in the reply field and returns false, leaving the dialog queued.
      */
-    fun answerDialogText(dialog: ScriptDialog, text: String): Boolean {
+    fun answerDialogText(
+        dialog: ScriptDialog,
+        text: String,
+        recordInMacro: Boolean = true,
+    ): Boolean {
         with(session) {
             requireConnected()
             if (!dialog.isTextBox) return false
+            if (isMuted(dialog.objectId, dialog.objectName) || isMuted(dialog.ownerId, dialog.ownerName)) return false
             if (text.toByteArray(Charsets.UTF_8).size > ScriptDialog.MAX_REPLY_BYTES) return false
             circuit!!.send(Messages.scriptDialogReply(agentId, sessionId, dialog.objectId, dialog.channel, dialog.textBoxIndex, text))
             _dialogs.update { list -> list - dialog }
+            recordDialogHistory(dialog, ScriptDialogHistoryOutcome.REPLIED, selectedResponse = text)
+            if (recordInMacro) {
+                _scriptDialogRecording.value = scriptDialogMacroEngine.recordTextStep(dialog, text)
+            }
             resolveNotificationsByReference(scriptDialogRefId(dialog), NotificationStatus.RESOLVED, "Replied")
             return true
         }
@@ -1486,6 +1563,7 @@ internal class ViewerSessionMapLandmarkHandler(
     fun dismissDialog(dialog: ScriptDialog) {
         with(session) {
             _dialogs.update { list -> list - dialog }
+            recordDialogHistory(dialog, ScriptDialogHistoryOutcome.DISMISSED)
             resolveNotificationsByReference(scriptDialogRefId(dialog), NotificationStatus.DISMISSED, "Dismissed")
         }
     }

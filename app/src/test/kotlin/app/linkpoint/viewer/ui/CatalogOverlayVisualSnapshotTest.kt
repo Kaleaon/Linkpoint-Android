@@ -80,10 +80,41 @@ object CatalogOverlayVisualSnapshotSpec : VisualSnapshotSuiteSpec {
         "world_camera_controls_sheet",
         "my_environments_picker_sheet",
         "estate_top_objects_sheet",
+        "teleport_rally_detail_sheet",
+        "world_target_picker_sheet",
     )
 
+    /**
+     * Dense concrete overlays from [OverlayRegistry.CONCRETE_ENTRIES] requiring full Roborazzi
+     * form-factor and stress-bucket snapshot coverage alongside [OverlayRegistry.SNAPSHOT_ENTRIES].
+     */
+    val DENSE_CONCRETE_OVERLAY_SURFACE_IDS: List<String> = listOf(
+        "alt_monitor_sheet",
+        "post_unpack_triage_sheet",
+    )
+
+    /**
+     * Risk-tiered concrete overlays from [OverlayRegistry.CONCRETE_ENTRIES] covering all
+     * remaining non-[OverlayShellPolicy.PRODUCTION_SHELL] wrappers/opt-outs and
+     * [OverlayArchetype.COMMERCE_CONFIRMATION_MODAL] dialogs requiring full Roborazzi form-factor
+     * and stress-bucket snapshot coverage alongside [OverlayRegistry.SNAPSHOT_ENTRIES].
+     */
+    val TIERED_CONCRETE_OVERLAY_SURFACE_IDS: List<String> = listOf(
+        "friend_detail_sheet",
+        "teleport_recovery_sheet",
+        "teleport_modal_sheet",
+        "parcel_moderation_dialogs",
+        "spend_guardrails_config_dialog",
+        "script_caution_modal",
+    )
+
+    val EXTRA_CONCRETE_OVERLAY_SURFACE_IDS: List<String> =
+        BASELINE_CONCRETE_OVERLAY_SURFACE_IDS +
+            DENSE_CONCRETE_OVERLAY_SURFACE_IDS +
+            TIERED_CONCRETE_OVERLAY_SURFACE_IDS
+
     val ALL_SNAPSHOT_SURFACE_IDS: List<String> by lazy {
-        OverlayRegistry.SNAPSHOT_ENTRIES.map { it.surfaceId } + BASELINE_CONCRETE_OVERLAY_SURFACE_IDS
+        OverlayRegistry.SNAPSHOT_ENTRIES.map { it.surfaceId } + EXTRA_CONCRETE_OVERLAY_SURFACE_IDS
     }
 
     /**
@@ -102,10 +133,7 @@ object CatalogOverlayVisualSnapshotSpec : VisualSnapshotSuiteSpec {
         "phototools_drawer",
         "sell_land_modal",
         "lsl_script_editor",
-        "estate_top_objects_sheet",
-        "teleport_rally_detail_sheet",
-        "world_target_picker_sheet",
-    ) + BASELINE_CONCRETE_OVERLAY_SURFACE_IDS
+    ) + EXTRA_CONCRETE_OVERLAY_SURFACE_IDS
 
     val STRESS_BUCKETS: List<String> = listOf(
         BUCKET_RTL_360DP,
@@ -233,9 +261,9 @@ class CatalogOverlayVisualSnapshotTest {
             )
         }
         val concreteBySurfaceId = OverlayRegistry.CONCRETE_ENTRIES.associateBy { it.surfaceId }
-        val concreteSurfaces = CatalogOverlayVisualSnapshotSpec.BASELINE_CONCRETE_OVERLAY_SURFACE_IDS.map { id ->
+        val concreteSurfaces = CatalogOverlayVisualSnapshotSpec.EXTRA_CONCRETE_OVERLAY_SURFACE_IDS.map { id ->
             val entry = requireNotNull(concreteBySurfaceId[id]) {
-                "Unknown baseline concrete overlay surfaceId '$id' in OverlayRegistry.CONCRETE_ENTRIES"
+                "Unknown concrete overlay surfaceId '$id' in OverlayRegistry.CONCRETE_ENTRIES"
             }
             SnapshotOverlaySurface(
                 surfaceId = entry.surfaceId,
@@ -302,6 +330,10 @@ class CatalogOverlayVisualSnapshotTest {
                 viewportWidthDp = config.viewportWidthDp,
                 viewportHeightDp = config.viewportHeightDp,
                 useDialogRootIfPresent = true,
+                fontScale = config.fontScale,
+                postureKind = config.postureKind,
+                layoutDirection = config.layoutDirection,
+                checkMidWordWrap = config.viewportWidthDp < 360f || config.fontScale >= 1.5f,
             )
         }
 

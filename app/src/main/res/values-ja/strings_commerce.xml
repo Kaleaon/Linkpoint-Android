@@ -650,6 +650,9 @@
     <string name="upload_bulk_edit_done">完了</string>
     <string name="upload_bulk_edit_name_label">アセット名</string>
     <string name="upload_bulk_empty_queue">アップロードキューにアセットがありません</string>
+    <string name="upload_bulk_error_fee_increased">見積りの有効期限切れ後にアップロード手数料が変更されました。再度見積りを取得して新しい手数料を確認してください。</string>
+    <string name="upload_bulk_error_insufficient_balance">更新されたアップロード手数料に対する L$ 残高が不足しています。</string>
+    <string name="upload_bulk_error_quote_missing">アップロード見積りがありません。アップロード前に見積りを取得してください。</string>
     <string name="upload_bulk_error_spool_missing">一時保存されたアップロードデータが見つかりません。ファイルを再追加してください。</string>
     <plurals name="upload_bulk_fee_subtext">
         <item quantity="other">%1$d件 · 残高 %2$s</item>

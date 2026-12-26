@@ -61,6 +61,7 @@ import app.linkpoint.core.scene.MocapProcessResult
 import app.linkpoint.core.scene.PoseAnimExportOptions
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.resolveLocaleCatalogFile
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.poser.LiveCameraCapturePreview
@@ -925,7 +926,7 @@ class PoserDrawerPublishAndCaptureComposeRobolectricTest {
         val factory = DocumentBuilderFactory.newInstance()
 
         for (localeDir in expectedLocaleDirs) {
-            val xmlFile = File(resRoot, "$localeDir/strings_world.xml")
+            val xmlFile = resolveLocaleCatalogFile(resRoot, localeDir, "strings_world.xml")
             assertTrue("Missing $xmlFile", xmlFile.isFile)
             val doc = factory.newDocumentBuilder().parse(xmlFile)
             val nodes = doc.getElementsByTagName("string")

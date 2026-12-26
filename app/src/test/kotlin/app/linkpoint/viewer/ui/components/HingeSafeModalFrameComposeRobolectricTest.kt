@@ -321,12 +321,12 @@ class HingeSafeModalFrameComposeRobolectricTest {
             DevicePostureKind.BOOK,
         )
 
-        // BOOK + CREATIVE_STUDIO
+        // BOOK + CREATIVE_STUDIO (600..839dp renders as CENTERED_MODAL clamped to safe pane)
         composeRule.runOnUiThread { archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO }
         composeRule.waitForIdle()
         assertDisjointFromHinge(
             "ThemedBottomSheet CREATIVE_STUDIO BOOK",
-            composeRule.onNodeWithTag("adaptive_trailing_side_sheet").getUnclippedBoundsInRoot(),
+            composeRule.onNodeWithTag("adaptive_centered_modal").getUnclippedBoundsInRoot(),
             density,
             bookHinge,
             DevicePostureKind.BOOK,
@@ -502,10 +502,10 @@ class HingeSafeModalFrameComposeRobolectricTest {
         val notecardBounds = composeRule.onNodeWithTag("adaptive_trailing_side_sheet").getUnclippedBoundsInRoot()
         assertDisjointFromHinge("NotecardReaderBottomSheet 600dp BOOK", notecardBounds, density, bookHinge, DevicePostureKind.BOOK)
 
-        // AppearanceBottomSheet (CREATIVE_STUDIO)
+        // AppearanceBottomSheet (CREATIVE_STUDIO -> CENTERED_MODAL at 600dp)
         composeRule.runOnUiThread { mode = 1 }
         composeRule.waitForIdle()
-        val appearanceBounds = composeRule.onNodeWithTag("adaptive_trailing_side_sheet").getUnclippedBoundsInRoot()
+        val appearanceBounds = composeRule.onNodeWithTag("adaptive_centered_modal").getUnclippedBoundsInRoot()
         assertDisjointFromHinge("AppearanceBottomSheet 600dp BOOK", appearanceBounds, density, bookHinge, DevicePostureKind.BOOK)
 
         // WorldModalToolSheet (WORLD_HUD_DRAWER -> TRAILING_SIDE_SHEET at 600dp)
@@ -2547,10 +2547,10 @@ class HingeSafeModalFrameComposeRobolectricTest {
 
     @OptIn(ExperimentalMaterial3Api::class)
     @Test
-    @Config(qualifiers = "w720dp-h900dp-port")
+    @Config(qualifiers = "w840dp-h1200dp-port")
     fun themedBottomSheetCreativeStudioWithoutTitlePreservesStateAndScrollWhenReadingMeasureToggles() {
         val measurePack = LayoutPacks.ALL.first { it.look.measure != null }
-        val bookHinge = HingeBoundsPx(left = 350, top = 0, right = 370, bottom = 900)
+        val bookHinge = HingeBoundsPx(left = 410, top = 0, right = 430, bottom = 1200)
         val bookPosture = WindowPostureState(
             kind = DevicePostureKind.BOOK,
             hingeBoundsPx = bookHinge,
@@ -2593,9 +2593,9 @@ class HingeSafeModalFrameComposeRobolectricTest {
             }
         }
 
-        // FLAT at 720dp: CREATIVE_STUDIO has twoColumn = true -> applyReadingMeasure = false (maxMeasure == null)
+        // FLAT at 840dp: CREATIVE_STUDIO has twoColumn = true -> applyReadingMeasure = false (maxMeasure == null)
         composeRule.waitForIdle()
-        assertEquals("Expected twoColumn=true in FLAT 720dp", true, observedTwoColumn)
+        assertEquals("Expected twoColumn=true in FLAT 840dp", true, observedTwoColumn)
         val _ = composeRule.onNodeWithTag("creative_increment_state").performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithText("CreativeCount=1").assertIsDisplayed()

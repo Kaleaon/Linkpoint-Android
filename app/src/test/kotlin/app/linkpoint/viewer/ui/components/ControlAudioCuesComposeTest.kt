@@ -49,6 +49,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
@@ -149,6 +150,14 @@ class ControlAudioCuesComposeTest {
                 File(file.parentFile, "GlesSceneDiagnostics.kt"),
                 File(file.parentFile, "GlesPresentationPacingPolicy.kt"),
                 File(file.parentFile, "GlesSpotProjector.kt"),
+                File(file.parentFile, "GlesWorldRendererLifecycle.kt"),
+                File(file.parentFile, "GlesWorldRendererSceneSync.kt"),
+                File(file.parentFile, "GlesWorldRendererGeometry.kt"),
+                File(file.parentFile, "GlesWorldRendererFramePass.kt"),
+                File(file.parentFile, "GlesWorldRendererDrawItems.kt"),
+                File(file.parentFile, "GlesWorldRendererDrawBuckets.kt"),
+                File(file.parentFile, "GlesRendererColorAndLightingHelpers.kt"),
+                File(file.parentFile, "GlesRendererSkinningAndScalingHelpers.kt"),
             )
 
             else -> listOf(file)
@@ -1788,13 +1797,16 @@ class ControlAudioCuesComposeTest {
         assertEquals(emptyList<UiInteractionSound>(), captured)
 
         // SoundScreen master mute emits TOGGLE_OFF then TOGGLE_ON with zero BUTTON_TAP.
+        // The master mixer is the second LazyColumn item, below the voice panel.
+        val _ = composeRule.onNodeWithTag("sound_mixer_list").performScrollToKey("master_mixer")
+        composeRule.waitForIdle()
         captured.clear()
-        val _ = composeRule.onNodeWithTag("sound_master_mute").performClick()
+        val _ = composeRule.onNodeWithTag("sound_master_mute", useUnmergedTree = true).performClick()
         composeRule.waitForIdle()
         assertEquals(listOf(UiInteractionSound.TOGGLE_OFF), captured)
 
         captured.clear()
-        val _ = composeRule.onNodeWithTag("sound_master_mute").performClick()
+        val _ = composeRule.onNodeWithTag("sound_master_mute", useUnmergedTree = true).performClick()
         composeRule.waitForIdle()
         assertEquals(listOf(UiInteractionSound.TOGGLE_ON), captured)
 

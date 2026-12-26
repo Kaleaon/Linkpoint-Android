@@ -140,6 +140,13 @@ internal fun ProtectedFoldersSheetContent(
         val availableMaxHeight = maxHeight
         val useUnifiedScroll =
             parentUnifiedScroll || (constraints.hasBoundedHeight && availableMaxHeight < 260.dp)
+        // Reserve header + search + helper caption space so the weighted list
+        // cannot push the caption below the fold at compact heights.
+        val listMaxHeight = if (constraints.hasBoundedHeight) {
+            minOf(360.dp, (availableMaxHeight - 220.dp).coerceAtLeast(48.dp))
+        } else {
+            360.dp
+        }
         val containerModifier = if (useUnifiedScroll && !parentUnifiedScroll) {
             Modifier
                 .fillMaxWidth()
@@ -294,7 +301,7 @@ internal fun ProtectedFoldersSheetContent(
                         .weight(1f, fill = false)
                         .viewportBoundedHeightIn(
                             availableMaxHeight = availableMaxHeight,
-                            maxHeight = 360.dp,
+                            maxHeight = listMaxHeight,
                         )
                         .testTag("protected_folders_list"),
                 ) {

@@ -100,9 +100,13 @@ fun HopItineraryHudPill(
     }
 
     val pillContainerColor = cs.hudOverlaySurface(look)
+    val effectiveMaxWidth = computeHopItineraryPillMaxWidth(
+        maxWidth = maxWidth,
+        scale = clampedScale,
+    )
     ThemedSurface(
         modifier = modifier
-            .widthIn(max = maxWidth * clampedScale)
+            .widthIn(max = effectiveMaxWidth)
             .fillMaxWidth()
             .testTag("hop_itinerary_hud_pill"),
         role = ThemedSurfaceRole.PANEL,

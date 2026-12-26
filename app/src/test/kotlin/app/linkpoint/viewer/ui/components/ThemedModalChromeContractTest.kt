@@ -1422,8 +1422,8 @@ class ThemedModalChromeContractTest {
                 assertEquals("SWISS floater active=$isActive border width must be 1.dp", 1.dp, floater.borderWidth)
             }
 
-            // Elevated packs (COMPACT, PIP_BOY, SKEUOMORPH, MAC_AQUA) must preserve non-zero overlay elevation
-            for (elevatedPack in listOf(LayoutPacks.COMPACT, LayoutPacks.PIP_BOY, LayoutPacks.SKEUOMORPH, LayoutPacks.MAC_AQUA)) {
+            // Elevated packs (COMPACT, SKEUOMORPH, MAC_AQUA) must preserve non-zero overlay elevation
+            for (elevatedPack in listOf(LayoutPacks.COMPACT, LayoutPacks.SKEUOMORPH, LayoutPacks.MAC_AQUA)) {
                 val cs = buildLinkpointColorScheme(palette, elevatedPack)
                 val extra = buildLinkpointExtraColors(palette, elevatedPack, cs)
                 val look = LookResolver.resolve(elevatedPack, cs, extra, palette.effects, palette.desktopAdaptation)

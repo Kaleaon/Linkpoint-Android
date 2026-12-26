@@ -16,6 +16,8 @@ class ShoppingSheetsAndUnpackTest {
         val candidates = listOf(
             File("src/main/kotlin/$relativePath"),
             File("app/src/main/kotlin/$relativePath"),
+            File("../viewer-host/src/main/kotlin/$relativePath"),
+            File("viewer-host/src/main/kotlin/$relativePath"),
         )
         val file = candidates.firstOrNull { it.exists() }
             ?: error("Could not locate $relativePath from ${File(".").absolutePath}")

@@ -70,6 +70,7 @@ fun Modifier.audioClickable(
 ): Modifier {
     val performUiAudio = LocalUiAudioFeedback.current
     val performHaptic = rememberHapticPerformer()
+    // ui-audio-primitive: Modifier.audioClickable delegates to Compose clickable with UI audio
     return this.clickable(
         enabled = enabled,
         onClickLabel = onClickLabel,
@@ -103,6 +104,7 @@ fun Modifier.audioClickable(
 ): Modifier {
     val performUiAudio = LocalUiAudioFeedback.current
     val performHaptic = rememberHapticPerformer()
+    // ui-audio-primitive: Modifier.audioClickable overload delegates to Compose clickable with UI audio
     return this.clickable(
         interactionSource = interactionSource,
         indication = indication,
@@ -168,6 +170,7 @@ fun Modifier.audioCombinedClickable(
             handler()
         }
     }
+    // ui-audio-primitive: Modifier.audioCombinedClickable delegates to Compose combinedClickable with UI audio
     val base = this.combinedClickable(
         enabled = enabled,
         onClickLabel = onClickLabel,
@@ -235,6 +238,7 @@ fun Modifier.audioToggleable(
     } else {
         this
     }
+    // ui-audio-primitive: Modifier.audioToggleable delegates to Compose toggleable with UI audio
     return base.toggleable(
         value = value,
         enabled = enabled,
@@ -277,6 +281,7 @@ fun Modifier.audioToggleable(
     } else {
         this
     }
+    // ui-audio-primitive: Modifier.audioToggleable overload delegates to Compose toggleable with UI audio
     return base.toggleable(
         value = value,
         interactionSource = interactionSource,
@@ -322,6 +327,7 @@ fun Modifier.audioSelectable(
     } else {
         this
     }
+    // ui-audio-primitive: Modifier.audioSelectable delegates to Compose selectable with UI audio
     return base.selectable(
         selected = selected,
         enabled = enabled,
@@ -365,6 +371,7 @@ fun Modifier.audioSelectable(
     } else {
         this
     }
+    // ui-audio-primitive: Modifier.audioSelectable overload delegates to Compose selectable with UI audio
     return base.selectable(
         selected = selected,
         interactionSource = interactionSource,
