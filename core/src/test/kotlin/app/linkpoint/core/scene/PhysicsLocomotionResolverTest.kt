@@ -248,6 +248,70 @@ class PhysicsLocomotionResolverTest {
     }
 
     @Test
+    fun flightAndPostureDebouncesRemainIndependentAcrossInterleavedTicks() {
+        val hysteresis = PhysicsLocomotionResolver.LocalLocomotionHysteresis()
+        val pos = Vec3(128f, 128f, 40f)
+        val velocity = Vec3(0f, 0f, -2.5f)
+        val acceleration = Vec3(0f, 0f, -5f)
+
+        fun flight(nowMs: Long, flying: Boolean) = PhysicsLocomotionResolver.resolveLocalFlight(
+            activeAnimations = listOf(customAoUuid),
+            collisionPlane = Vec4.ZERO,
+            avatarWorldPos = pos,
+            velocity = velocity,
+            acceleration = acceleration,
+            parentId = 0L,
+            parcelAllowsFly = !flying,
+            currentlyFlying = flying,
+            pendingFlyState = null,
+            pendingFlyExpired = false,
+            nowMs = nowMs,
+            hysteresis = hysteresis,
+        )
+
+        fun posture(nowMs: Long, flying: Boolean) = PhysicsLocomotionResolver.resolveLocalPosture(
+            activeAnimations = listOf(customAoUuid),
+            customTypingAnimationId = null,
+            collisionPlane = Vec4.ZERO,
+            avatarWorldPos = pos,
+            velocity = velocity,
+            acceleration = acceleration,
+            parentId = 0L,
+            isFlying = flying,
+            isSeated = false,
+            isGroundSitting = false,
+            forwardInput = 0,
+            strafeInput = 0,
+            upInput = 0,
+            nowMs = nowMs,
+            hysteresis = hysteresis,
+        )
+
+        // followOwnAvatar reconciles flight before posture every tick. Moderate
+        // falling requires debounce and must not be reset by the non-flying path.
+        val start = 1_000L
+        val debounce = PhysicsLocomotionResolver.FALL_DEBOUNCE_MS
+        assertNull(flight(start, flying = false))
+        assertFalse(posture(start, flying = false)!!.isFalling)
+        assertNull(flight(start + debounce - 1L, flying = false))
+        assertFalse(posture(start + debounce - 1L, flying = false)!!.isFalling)
+        assertNull(flight(start + debounce, flying = false))
+        assertTrue(posture(start + debounce, flying = false)!!.isFalling)
+
+        // Conversely a suppressed flying posture must not reset the flight-drop
+        // debounce when the simulator drops flight in a no-fly parcel.
+        hysteresis.reset()
+        val next = 2_000L
+        assertNull(flight(next, flying = true))
+        assertFalse(posture(next, flying = true)!!.isFalling)
+        assertNull(flight(next + debounce - 1L, flying = true))
+        assertFalse(posture(next + debounce - 1L, flying = true)!!.isFalling)
+        val resolution = flight(next + debounce, flying = true)
+        assertNotNull(resolution)
+        assertFalse(resolution!!.simFlying)
+    }
+
+    @Test
     fun resolveLocalPostureDerivesFallJumpAndCrouchAndClearsStaleFlags() {
         val hysteresis = PhysicsLocomotionResolver.LocalLocomotionHysteresis()
         val pos = Vec3(128f, 128f, 21.0f)
