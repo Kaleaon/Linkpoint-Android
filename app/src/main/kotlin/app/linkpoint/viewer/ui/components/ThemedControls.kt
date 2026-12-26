@@ -3002,7 +3002,6 @@ fun ThemedTabRow(
     tabs: @Composable () -> Unit,
 ) {
     val look = LocalLinkpointLook.current
-    val layout = LocalLinkpointLayout.current
     val cs = MaterialTheme.colorScheme
     val glassEnabled = LocalGlassEffectsEnabled.current
     val inFrostedHost = LocalFrostedBackdropHost.current
@@ -3074,11 +3073,7 @@ fun ThemedTabRow(
         )
         .then(
             if (isSkeuomorphBevel) {
-                Modifier.roundedTactileBevel(
-                    cornerRadius = layout.cornerSmall.coerceAtLeast(8.dp),
-                    raised = false,
-                    drawRim = false,
-                )
+                Modifier.roundedTactileBevel(cornerRadius = 0.dp, bottomCornerRadius = 0.dp, raised = false, drawRim = false, omitBottomEdgeWhenFlat = false)
             } else {
                 Modifier
             },
