@@ -204,6 +204,7 @@ internal val SHELL_TEXT_RAIL_MAX_BASE_WIDTH: Dp = 180.dp
 internal val SHELL_TEXT_RAIL_MAX_WIDTH: Dp = 220.dp
 
 private val LocalCompactNavBarScrollable = compositionLocalOf<Boolean?> { null }
+private val LocalCompactNavBarAvailableWidth = compositionLocalOf<Dp?> { null }
 
 /**
  * Measured chrome insets for floating overlay shells (such as [LiquidGlassShell] and the floating
@@ -343,12 +344,12 @@ internal fun rememberCompactNavBarAvailableWidthDp(
 
 @Composable
 internal fun rememberShouldScrollCompactNavBar(
-    viewportWidthDp: Dp = rememberWindowWidthDp(),
+    availableWidthDp: Dp? = null,
 ): Boolean {
     val effectiveScale = currentEffectiveFontScale()
-    val availableWidthDp = rememberCompactNavBarAvailableWidthDp(viewportWidthDp = viewportWidthDp)
+    val widthDp = availableWidthDp ?: LocalCompactNavBarAvailableWidth.current ?: rememberCompactNavBarAvailableWidthDp()
     return shouldScrollCompactNavBar(
-        windowWidthDp = availableWidthDp,
+        windowWidthDp = widthDp,
         fontScale = effectiveScale,
     )
 }
@@ -520,13 +521,14 @@ internal fun AdaptiveCompactNavBar(
     ),
     verticalAlignment: Alignment.Vertical = Alignment.CenterVertically,
     forceScroll: Boolean = false,
+    availableWidthDp: Dp? = null,
     overflowFadeColor: Color = MaterialTheme.colorScheme.surface,
     overflowChevronInset: Dp = 0.dp,
     surfaceTreatment: SurfaceTreatment = LocalLinkpointLook.current.surfaceTreatment,
     overflowChevronTint: Color = Color.Unspecified,
     content: @Composable AdaptiveCompactNavBarScope.() -> Unit,
 ) {
-    val isScrollable = forceScroll || rememberShouldScrollCompactNavBar()
+    val isScrollable = forceScroll || rememberShouldScrollCompactNavBar(availableWidthDp = availableWidthDp)
     val scrollState = rememberScrollState()
     val scope = rememberCoroutineScope()
     val showStartOverflow by remember(scrollState, isScrollable) {
@@ -600,7 +602,10 @@ internal fun AdaptiveCompactNavBar(
                     }
                 }
             }
-            CompositionLocalProvider(LocalCompactNavBarScrollable provides isScrollable) {
+            CompositionLocalProvider(
+                LocalCompactNavBarScrollable provides isScrollable,
+                LocalCompactNavBarAvailableWidth provides availableWidthDp,
+            ) {
                 navScope.content()
             }
         }
@@ -643,6 +648,7 @@ internal fun <T> AdaptiveCompactNavBar(
     verticalAlignment: Alignment.Vertical = Alignment.CenterVertically,
     minScrollItemWidth: Dp = 48.dp,
     forceScroll: Boolean = false,
+    availableWidthDp: Dp? = null,
     overflowFadeColor: Color = MaterialTheme.colorScheme.surface,
     overflowChevronInset: Dp = 0.dp,
     surfaceTreatment: SurfaceTreatment = LocalLinkpointLook.current.surfaceTreatment,
@@ -650,7 +656,7 @@ internal fun <T> AdaptiveCompactNavBar(
     leadingContent: (@Composable RowScope.() -> Unit)? = null,
     itemContent: @Composable RowScope.(item: T, itemModifier: Modifier, isScrollable: Boolean) -> Unit,
 ) {
-    val isScrollable = forceScroll || rememberShouldScrollCompactNavBar()
+    val isScrollable = forceScroll || rememberShouldScrollCompactNavBar(availableWidthDp = availableWidthDp)
     val scrollState = rememberScrollState()
     val scope = rememberCoroutineScope()
     val showStartOverflow by remember(scrollState, isScrollable) {
@@ -694,7 +700,10 @@ internal fun <T> AdaptiveCompactNavBar(
             horizontalArrangement = if (isScrollable) scrollHorizontalArrangement else horizontalArrangement,
             verticalAlignment = verticalAlignment,
         ) {
-            CompositionLocalProvider(LocalCompactNavBarScrollable provides isScrollable) {
+            CompositionLocalProvider(
+                LocalCompactNavBarScrollable provides isScrollable,
+                LocalCompactNavBarAvailableWidth provides availableWidthDp,
+            ) {
                 leadingContent?.invoke(this)
                 items.forEach { item ->
                     val isSelected = item == selectedItem
@@ -1163,6 +1172,10 @@ internal data class ShellCompactHeightPolicy(
  * - Separating tabletop foldables (`posture.isTabletop = true`) always suppress start rails and
  *   header-into-rail merging so vertical chrome never crosses the horizontal hinge, keeping bottom
  *   navigation visible while still collapsing the top header in compact height.
+ * - Separating narrow book foldables (`posture.isBook = true && windowWidthDp < 840.dp`) suppress
+ *   start rails and header-into-rail merging (matching [shouldUseWideNavChrome]) so the leading
+ *   split pane keeps the full left half beside the physical vertical hinge, keeping bottom
+ *   navigation visible while still collapsing the top header in compact height.
  */
 internal fun resolveShellCompactHeightPolicy(
     isWide: Boolean,
@@ -1171,7 +1184,9 @@ internal fun resolveShellCompactHeightPolicy(
     keypadActive: Boolean = false,
     posture: WindowPostureState = WindowPostureState.FLAT,
 ): ShellCompactHeightPolicy {
-    val suppressStartRail = keypadActive || posture.isTabletop
+    val suppressStartRail = keypadActive ||
+        posture.isTabletop ||
+        (posture.isBook && windowWidthDp < BOOK_WIDE_NAV_CHROME_MIN_WIDTH_DP.dp)
     val compactLandscapeRail = !suppressStartRail && isCompactHeight && windowWidthDp >= SHELL_COMPACT_HEIGHT_RAIL_MIN_WIDTH
     val useStartRail = !suppressStartRail && (isWide || compactLandscapeRail)
     val mergeHeaderIntoRail = !suppressStartRail && isWide && isCompactHeight
@@ -1690,7 +1705,7 @@ internal fun rememberCompactNavBarNeedsOverflowScroll(
     interTabSpacing: Dp,
     tabHorizontalPadding: Dp,
     activePrefix: String = "",
-    availableWidthDp: Dp = rememberCompactNavBarAvailableWidthDp(),
+    availableWidthDp: Dp = LocalCompactNavBarAvailableWidth.current ?: rememberCompactNavBarAvailableWidthDp(),
     useMonospaceShortLabelThreshold: Boolean = LocalLinkpointLayout.current.usesMonospaceCompactNavLabels(),
 ): Boolean {
     if (items.isEmpty() || availableWidthDp <= 0.dp) return false
@@ -1764,7 +1779,7 @@ internal fun Modifier.compactTabFullLabelSemantics(
     isScrollable: Boolean = LocalCompactNavBarScrollable.current ?: rememberShouldScrollCompactNavBar(),
     useMonospaceShortLabelThreshold: Boolean = LocalLinkpointLayout.current.usesMonospaceCompactNavLabels(),
 ): Modifier {
-    val windowWidthDp = rememberCompactNavBarAvailableWidthDp()
+    val windowWidthDp = LocalCompactNavBarAvailableWidth.current ?: rememberCompactNavBarAvailableWidthDp()
     if (destination.compactShortLabelRes == destination.labelRes ||
         !shouldUseCompactShortTabLabel(
             windowWidthDp = windowWidthDp,
@@ -1831,7 +1846,7 @@ internal fun localizedTabLabel(
     useRailLabel: Boolean = false,
     useMonospaceShortLabelThreshold: Boolean = LocalLinkpointLayout.current.usesMonospaceCompactNavLabels(),
 ): String {
-    val windowWidthDp = rememberCompactNavBarAvailableWidthDp()
+    val windowWidthDp = LocalCompactNavBarAvailableWidth.current ?: rememberCompactNavBarAvailableWidthDp()
     val isScrollable = LocalCompactNavBarScrollable.current ?: rememberShouldScrollCompactNavBar()
     val useCompactShortLabel = shouldUseCompactShortTabLabel(
         windowWidthDp = windowWidthDp,
@@ -2243,8 +2258,11 @@ private fun DecoratedChromeSurface(
         contentColor = contentColor,
         shape = shape,
         border = border,
+        useDefaultBorder = false,
         tonalElevation = surfaceStyle.tonalElevation,
         shadowElevation = surfaceStyle.shadowElevation,
+        applySurfaceTreatment = false,
+        allowSurfaceTreatment = false,
         modifier = decoratedModifier,
     ) {
         FrostedBackdropScope(

@@ -721,9 +721,11 @@
     <string name="settings_cache_shared_offline_outbox_label">오프라인 보낼 편지함 대기열</string>
     <string name="settings_cache_shared_offline_studio_project_label">오프라인 스튜디오 프로젝트</string>
     <string name="settings_cache_shared_outfit_lookbook_label">의상 룩북 썸네일</string>
+    <string name="settings_cache_shared_performance_deck_label">퍼포먼스 데크</string>
     <string name="settings_cache_shared_rent_leases_label">임대 계약</string>
     <string name="settings_cache_shared_snapshot_journal_index_label">여행 일지 색인</string>
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">여행 일지 썸네일</string>
+    <string name="settings_cache_shared_spatial_pins_label">공간 핀</string>
     <string name="settings_cache_shared_storage_subtitle">모든 그리드에서 %1$s 공유</string>
     <string name="settings_cache_shared_storage_title">공유 앱 저장 공간</string>
     <string name="settings_cache_shared_studio_build_sync_label">빌드 스튜디오 동기화 매니페스트</string>
@@ -1712,6 +1714,8 @@
     <string name="settings_lsl_preproc_lazy_lists_summary">list[index] 읽기 및 대입을 표준 LSL 리스트 호출로 변환합니다.</string>
     <string name="settings_lsl_preproc_lazy_lists_title">지연 리스트</string>
     <string name="settings_lsl_preproc_local_folder_not_set">설정 안 됨(인벤토리에서만 확인)</string>
+    <string name="settings_lsl_preproc_local_folder_permission_revoked">이 폴더에 대한 액세스 권한이 철회되었습니다. 폴더를 다시 선택하거나 지워 주세요.</string>
+    <string name="settings_lsl_preproc_local_folder_persist_failed">선택한 폴더에 대한 액세스 권한을 유지하지 못했습니다. 이전 폴더 설정이 유지되었습니다.</string>
     <string name="settings_lsl_preproc_local_folder_title">로컬 #include 폴더</string>
     <string name="settings_lsl_preproc_optimizer_summary">업로드 전에 사용하지 않는 전역 변수와 사용자 함수를 제거합니다.</string>
     <string name="settings_lsl_preproc_optimizer_title">사용하지 않는 코드 최적화기</string>
@@ -2124,6 +2128,7 @@
     <string name="settings_parcel_admin_auto_return_confirmed">토지 자동 반환 타이머가 업데이트되었습니다(시뮬레이터 확인 완료).</string>
     <string name="settings_parcel_admin_auto_return_invalid">0 또는 양의 분 수를 입력하세요.</string>
     <string name="settings_parcel_admin_auto_return_label">자동 반환 시간(분, 0 = 끔)</string>
+    <string name="settings_parcel_admin_avatar_privacy_title">아바타 개인정보 보호</string>
     <string name="settings_parcel_admin_ban_duration_always">영구</string>
     <string name="settings_parcel_admin_ban_duration_always_summary">수동으로 해제할 때까지 영구 차단</string>
     <string name="settings_parcel_admin_ban_duration_expired">만료됨</string>
@@ -2238,6 +2243,10 @@
     <string name="settings_parcel_admin_search_show_directory">검색에 장소 표시</string>
     <string name="settings_parcel_admin_search_snapshot">장소 스냅샷</string>
     <string name="settings_parcel_admin_search_snapshot_picker_title">장소 스냅샷 선택</string>
+    <string name="settings_parcel_admin_see_avatars_private_caption">비공개 구획: 이웃 구획에서 숨겨짐</string>
+    <string name="settings_parcel_admin_see_avatars_summary">끄면 인접 구획에서 아바타와 로컬 채팅이 숨겨집니다</string>
+    <string name="settings_parcel_admin_see_avatars_title">다른 구획의 아바타가 이 구획의 아바타를 보고 채팅할 수 있음</string>
+    <string name="settings_parcel_admin_see_avatars_unsupported">이 리전은 구획 아바타 개인정보 보호를 지원하지 않습니다.</string>
     <string name="settings_parcel_admin_selected_resident">선택: %1$s</string>
     <string name="settings_parcel_admin_sound_local_summary">제스처 및 오브젝트 소리를 토지 경계 내로 제한합니다</string>
     <string name="settings_parcel_admin_sound_local_title">이 토지로 소리 제한</string>
