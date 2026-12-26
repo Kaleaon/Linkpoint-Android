@@ -1330,12 +1330,13 @@ class LookTokenAndControlContractTest {
             "src/main/kotlin/app/linkpoint/viewer/ui/ClassicAppShells.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/Root.kt",
         )
-        val tabEntriesPattern = Regex("""\bTab\.entries\b""")
+        val legacyOrStaticNavPattern =
+            Regex("""\b(Tab\.entries|NavDestination\.(ALL_ITEMS|COMPACT_ITEMS|COMPACT_PIVOT_ITEMS))\b""")
         for (path in shellFiles) {
             val src = readAppSource(path)
             assertFalse(
-                "$path must not iterate over legacy 5-item Tab.entries; use NavDestination.ALL_ITEMS / COMPACT_ITEMS",
-                tabEntriesPattern.containsMatchIn(src),
+                "$path must not iterate over legacy Tab.entries or hardcoded static NavDestination lists; read state.navLayout projections",
+                legacyOrStaticNavPattern.containsMatchIn(src),
             )
             assertFalse(
                 "$path must not reference removed LocalTabBadges; read state.badgeCount(dest)",
@@ -1345,19 +1346,19 @@ class LookTokenAndControlContractTest {
 
         val canonical = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/CanonicalPackShells.kt")
         assertEquals(
-            "CanonicalPackShells must iterate NavDestination.ALL_ITEMS across all 4 rails",
+            "CanonicalPackShells must iterate state.navLayout.wideItems across all 4 rails",
             4,
-            Regex("""NavDestination\.ALL_ITEMS\.forEach""").findAll(canonical).count(),
+            Regex("""state\.navLayout\.wideItems\.forEach""").findAll(canonical).count(),
         )
         assertEquals(
-            "CanonicalPackShells must iterate NavDestination.COMPACT_ITEMS across both compact bottom bars",
+            "CanonicalPackShells must iterate state.navLayout.compactItems across both compact bottom bars",
             2,
-            Regex("""NavDestination\.COMPACT_ITEMS\.forEach""").findAll(canonical).count(),
+            Regex("""state\.navLayout\.compactItems\.forEach""").findAll(canonical).count(),
         )
         assertEquals(
-            "All 4 compact bottom bars must highlight More via compactSelection()",
+            "All 4 compact bottom bars must resolve active selection via state.navLayout.compactSelectionFor",
             4,
-            Regex("""state\.selectedDestination\.compactSelection\(\)\s*==\s*dest""").findAll(canonical).count(),
+            Regex("""state\.navLayout\.compactSelectionFor\(state\.selectedDestination\)\s*==\s*dest""").findAll(canonical).count(),
         )
         assertEquals(
             "All 8 canonical shell nav loops must invoke state.onSelectDestination(dest)",
@@ -1701,6 +1702,36 @@ class LookTokenAndControlContractTest {
                     "${pack.key} positive-gap pack cardStackSpacing must equal listSpacing",
                     LookResolver.listSpacingFor(pack),
                     LookResolver.cardStackSpacingFor(pack),
+                )
+            }
+        }
+    }
+
+    @Test
+    fun pressCompactAndSectionCardStacksPreserveLegacySpacingForEveryOtherPack() {
+        assertEquals(4.dp, LookResolver.densityTokensFor(DensityProfile.COMPACT).compactSpacing)
+        assertEquals(12.dp, LookResolver.densityTokensFor(DensityProfile.COMPACT).sectionSpacing)
+        assertEquals(6.dp, LookResolver.densityTokensFor(DensityProfile.STANDARD).compactSpacing)
+        assertEquals(16.dp, LookResolver.densityTokensFor(DensityProfile.STANDARD).sectionSpacing)
+        assertEquals(8.dp, LookResolver.densityTokensFor(DensityProfile.COMFORTABLE).compactSpacing)
+        assertEquals(20.dp, LookResolver.densityTokensFor(DensityProfile.COMFORTABLE).sectionSpacing)
+        val palette = Palettes.ALL.first()
+        for (pack in LayoutPacks.ALL) {
+            val scheme = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            for (compactDensityEnabled in listOf(false, true)) {
+                val resolved = LookResolver.resolve(pack, scheme, extra, compactDensityEnabled = compactDensityEnabled)
+                val original = LookResolver.densityTokensFor(pack, compactDensityEnabled)
+                val press = pack.key == LayoutPacks.PRESS.key
+                assertEquals(
+                    "${pack.key} compact card stack (compact override=$compactDensityEnabled)",
+                    if (press) 0.dp else original.compactSpacing,
+                    resolved.compactCardStackSpacing,
+                )
+                assertEquals(
+                    "${pack.key} section card stack (compact override=$compactDensityEnabled)",
+                    if (press) 0.dp else original.sectionSpacing,
+                    resolved.sectionCardStackSpacing,
                 )
             }
         }

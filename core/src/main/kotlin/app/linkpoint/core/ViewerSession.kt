@@ -550,7 +550,7 @@ class ViewerSession(
 
     /** Incoming `ACCEPT_LURE` and `DENY_LURE` responses to outgoing teleport offers. */
     val lureReplyEvents: SharedFlow<LureReplyEvent> = _lureReplyEvents.asSharedFlow()
-    internal val recentPeopleTracker = RecentPeopleTracker()
+    internal val recentPeopleTracker = RecentPeopleTracker { _region.value?.name to _parcel.value?.name }
     internal val _recentPeople = MutableStateFlow<List<RecentPerson>>(emptyList())
 
     /** Bounded, newest-first list of residents recently encountered via chat, IM, or radar presence. */
@@ -989,7 +989,7 @@ class ViewerSession(
         },
         onCofVersionStale = { appearanceBakeCoordinator.markCofVersionStale() },
     )
-    internal val appearanceBakeJob = java.util.concurrent.atomic.AtomicReference<Job?>(null)
+    internal val legacyBakeTracker = LegacyBakeTracker()
     internal val legacyBakeMutex = kotlinx.coroutines.sync.Mutex()
     internal val appearanceSaveJob = java.util.concurrent.atomic.AtomicReference<Job?>(null)
     internal val uiAppearanceSaveJob = java.util.concurrent.atomic.AtomicReference<Job?>(null)
@@ -1032,7 +1032,7 @@ class ViewerSession(
             }
         },
         awaitCofBeforeLegacySync = { !_capabilities.value["InventoryAPIv3"].isNullOrBlank() },
-        onCancelLegacyBake = { appearanceBakeJob.getAndSet(null)?.cancel() },
+        onCancelLegacyBake = { legacyBakeTracker.clearAndTakeJob()?.cancel() },
     )
 
     @Volatile internal var rlvaSharedEffectsChannel: Channel<RlvaEffect>? = null
@@ -3694,6 +3694,15 @@ class ViewerSession(
     internal fun resolveWorldObjectTarget(localId: Long, actionLabel: String): ResolvedWorldObjectTarget? = inventoryRlvaHandler.resolveWorldObjectTarget(localId, actionLabel)
     fun deleteObject(localId: Long) = inventoryRlvaHandler.deleteObject(localId)
     fun takeObject(localId: Long) = inventoryRlvaHandler.takeObject(localId)
+
+    /** Requests a non-destructive take only for the exact in-world box still bound to this session/region. */
+    fun takeObjectIfCurrent(
+        localId: Long,
+        expectedFullId: UUID,
+        expectedAgentId: UUID,
+        expectedSessionId: UUID,
+        expectedRegionHandle: Long,
+    ): Boolean = inventoryRlvaHandler.takeObjectIfCurrent(localId, expectedFullId, expectedAgentId, expectedSessionId, expectedRegionHandle)
     fun takeCopyObject(localId: Long) = inventoryRlvaHandler.takeCopyObject(localId)
     fun returnObject(localId: Long) = inventoryRlvaHandler.returnObject(localId)
     fun trashObject(localId: Long) = inventoryRlvaHandler.trashObject(localId)
@@ -3709,12 +3718,6 @@ class ViewerSession(
         objectName: String = "",
         objectId: UUID? = null,
     ): BuyObjectResult = inventoryRlvaHandler.buyObjectAsync(localId, saleType, salePrice, objectName, objectId)
-
-    @Deprecated(
-        message = "Use buyObjectAsync so Contents subfolder creation runs asynchronously without blocking.",
-        replaceWith = ReplaceWith("buyObjectAsync(localId, saleType, salePrice, objectName, objectId)"),
-    )
-    fun buyObject(localId: Long, saleType: Int, salePrice: Int, objectName: String = "", objectId: UUID? = null): BuyObjectResult = inventoryRlvaHandler.buyObject(localId, saleType, salePrice, objectName, objectId)
     fun renameObject(localId: Long, name: String, description: String) = inventoryRlvaHandler.renameObject(localId, name, description)
     // ---- Outfits (COF), Shape Sync, Notecards, & Groups ---------------------------------------
 
@@ -3768,7 +3771,7 @@ class ViewerSession(
     fun clearAppearanceSyncStatus() = outfitAppearanceHandler.clearAppearanceSyncStatus()
     internal fun hasActiveAppearanceSaveOrLegacyBake(): Boolean = uiAppearanceSaveJob.get() != null ||
         appearanceSaveJob.get() != null ||
-        appearanceBakeJob.get() != null
+        legacyBakeTracker.currentJob() != null
 
     fun launchAppearanceSave(
         context: kotlin.coroutines.CoroutineContext = kotlin.coroutines.EmptyCoroutineContext,
@@ -4104,10 +4107,10 @@ class ViewerSession(
     val hasPendingHoverHeightOverride: Boolean
         get() = synchronized(hoverOverrideLock) { localHoverHeightOverride != null }
 
+    internal val hoverHeightSync = ViewerSessionHoverHeightSync(this)
+    val hoverSyncRegionGeneration: StateFlow<Long> get() = hoverHeightSync.regionGeneration
     internal fun clearLocalHoverHeightOverride() = shapeAppearanceHandler.clearLocalHoverHeightOverride()
-    internal fun activeAvatarHoverZ(
-        appearance: app.linkpoint.core.scene.AvatarAppearanceState? = scene.avatarAppearance(selfId),
-    ): Float = shapeAppearanceHandler.activeAvatarHoverZ(appearance)
+    internal fun activeAvatarHoverZ(appearance: app.linkpoint.core.scene.AvatarAppearanceState? = scene.avatarAppearance(selfId)): Float = shapeAppearanceHandler.activeAvatarHoverZ(appearance)
     internal val udpAssetUploader = UdpAssetUploader(
         scope = scope,
         sendPacket = { packet -> circuit?.send(packet) },
@@ -4124,6 +4127,11 @@ class ViewerSession(
     )
 
     @Volatile internal var hoverPreferencesJob: Job? = null
+
+    internal data class AgentLanguageRequest(val generation: Long, val capUrl: String, val payload: ByteArray)
+
+    internal val agentLanguageLock = Any()
+    internal var agentLanguagePending: AgentLanguageRequest? = null
 
     @Volatile internal var agentLanguageJob: Job? = null
 
@@ -4738,6 +4746,10 @@ class ViewerSession(
         targetFolderId: UUID? = null,
         nextOwnerMask: Int? = null,
     ): UUID = notificationMuteHandler.uploadWearableAsset(name, wearable, description, targetFolderId, nextOwnerMask)
+    /** Whether a one-time quote still belongs to this connected session/circuit. */
+    fun isAssetUploadQuoteCurrent(quote: AssetUploadQuote): Boolean =
+        notificationMuteHandler.isAssetUploadQuoteCurrent(quote)
+
     suspend fun confirmAssetUpload(
         quote: AssetUploadQuote,
         payload: ByteArray,
@@ -5065,7 +5077,7 @@ class ViewerSession(
      * when a local include folder is configured.
      */
     @Volatile
-    var lslLocalIncludeReader: (suspend (String) -> String?)? = null
+    var lslLocalIncludeReader: (suspend (folderUri: String, includeName: String) -> String?)? = null
 
     suspend fun preprocessLslScript(
         source: String,
@@ -6492,7 +6504,11 @@ class ViewerSession(
     fun appendSystemMessage(text: String) = messageSyncHandler.appendSystemMessage(text)
     internal fun requireConnected() = check(_state.value == ConnectionState.CONNECTED) { "Not connected to Second Life" }
     internal fun nextId() = ids.getAndIncrement()
-    internal fun system(text: String) = addChat(ChatEntry(nextId(), ChatKind.SYSTEM, null, "System", text, 1, null, false, clock()), trackUnread = false)
+    internal fun system(text: String) {
+        val _ = appendLiveChat(trackUnread = false) { id ->
+            ChatEntry(id, ChatKind.SYSTEM, null, "System", text, 1, null, false, clock())
+        }
+    }
     internal class BudgetEviction {
         var removedGroupSessions: MutableList<UUID>? = null
         var removedConferenceSessions: MutableList<UUID>? = null
@@ -6534,6 +6550,9 @@ class ViewerSession(
         protectedConferenceId: UUID? = null,
     ): BudgetEviction? = messageSyncHandler.enforceGlobalGroupAndConferenceChatBudget(protectedGroupId, protectedConferenceId)
     internal fun addChat(e: ChatEntry, trackUnread: Boolean = true) = messageSyncHandler.addChat(e, trackUnread)
+
+    internal fun appendLiveChat(trackUnread: Boolean = true, create: (Long) -> ChatEntry): Long =
+        messageSyncHandler.appendLiveChat(trackUnread, create)
 }
 
 internal enum class AutoPilotFlightSuppressionReason {

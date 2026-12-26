@@ -868,6 +868,8 @@
     <string name="social_chat_emoji_recent_empty">Nenhum emoji recente ainda</string>
     <string name="social_chat_emoji_search_clear_cd">Limpar busca de emojis</string>
     <string name="social_chat_emoji_search_placeholder">Buscar emojis…</string>
+    <string name="social_chat_gesture_chip_cd">Inserir gatilho de gesto %1$s (%2$s)</string>
+    <string name="social_chat_gesture_play_cd">Reproduzir gesto %1$s agora</string>
     <string name="social_chat_group_moderation_capability_unavailable">A moderação de grupo não está disponível nesta região.</string>
     <string name="social_chat_group_moderation_invalid_target">Grupo ou participante inválido.</string>
     <string name="social_chat_group_moderation_not_connected">Não conectado à grade.</string>
@@ -1970,13 +1972,6 @@
     <string name="social_voice_captions_model_download_low_storage">Espaço livre insuficiente para baixar este pacote de idioma offline.</string>
     <string name="social_voice_captions_model_download_metered">Downloads apenas por Wi-Fi estão ativados em uma conexão medida.</string>
     <string name="social_voice_captions_model_download_title">Pacote offline necessário (%1$s → %2$s, ~%3$d MB)</string>
-    <string name="social_voice_captions_move_down">Mover legendas para baixo</string>
-    <string name="social_voice_captions_move_up">Mover legendas para cima</string>
-    <string name="social_voice_captions_position_bottom">Posição inferior</string>
-    <string name="social_voice_captions_position_default">Posição padrão</string>
-    <string name="social_voice_captions_position_middle">Posição intermediária</string>
-    <string name="social_voice_captions_position_top">Posição superior</string>
-    <string name="social_voice_captions_reset_position">Redefinir posição das legendas</string>
     <string name="social_voice_captions_save_action">Salvar transcrição</string>
     <string name="social_voice_captions_save_cd">Salvar transcrição de voz</string>
     <string name="social_voice_captions_save_failed">Não foi possível salvar a transcrição</string>

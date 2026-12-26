@@ -205,6 +205,44 @@ class LocalTextureRegistryTest {
     }
 
     @Test
+    fun `sanitizeForSimulator never reintroduces a disallowed recorded fallback`() {
+        val registry = LocalTextureRegistry()
+        val (entry, _) = registry.register("Preview", 16, 16, solidRgba(16, 16), false, byteArrayOf(1))
+        val blocked = UUID.fromString("33333333-4444-4555-8666-777777777777")
+        val blockedFallback = UUID.fromString("33333333-4444-4555-8666-777777777778")
+        val safeFallback = UUID.fromString("33333333-4444-4555-8666-777777777779")
+        val genuine = UUID.fromString("33333333-4444-4555-8666-777777777780")
+        val disallowed = setOf(blocked, blockedFallback)
+        val face = FaceAppearance(blocked, floatArrayOf(1f, 1f, 1f, 1f), 2f, 3f, 0.25f)
+        val te = TextureEntry(face, mapOf(0 to face, 1 to face.copy(textureId = entry.id), 2 to face.copy(textureId = genuine)))
+
+        // Original server IDs are not synthetic but are now known to the caller as bundled/local.
+        // Skip a forbidden default/explicit fallback, while retaining the next valid candidate.
+        assertTrue(registry.bindFace(100L, -1, entry.id, blockedFallback))
+        assertTrue(registry.bindFace(100L, 0, entry.id, safeFallback))
+        assertTrue(registry.bindFace(100L, 1, entry.id, blockedFallback))
+        val safe = registry.sanitizeForSimulator(100L, te, disallowed)
+        assertEquals(safeFallback, safe.default.textureId)
+        assertEquals(safeFallback, safe.face(0).textureId)
+        assertEquals(safeFallback, safe.face(1).textureId)
+        assertEquals(genuine, safe.face(2).textureId)
+        assertEquals(3f, safe.face(1).repeatV, 0.001f)
+        assertEquals(0.25f, safe.face(1).glow, 0.001f)
+
+        // No permitted fallback anywhere: never substitute another disallowed ID.
+        assertTrue(registry.bindFace(101L, -1, entry.id, blockedFallback))
+        assertTrue(registry.bindFace(101L, 0, entry.id, blocked))
+        assertTrue(registry.bindFace(101L, 1, entry.id, blockedFallback))
+        val nil = registry.sanitizeForSimulator(101L, te, disallowed)
+        assertEquals(Llsd.NIL_UUID, nil.default.textureId)
+        assertEquals(Llsd.NIL_UUID, nil.face(0).textureId)
+        assertEquals(Llsd.NIL_UUID, nil.face(1).textureId)
+        assertEquals(genuine, nil.face(2).textureId)
+        assertTrue(nil.explicitFaces.none { nil.face(it).textureId in disallowed })
+        assertFalse(LocalTextureRegistry.containsSyntheticUuid(nil))
+    }
+
+    @Test
     fun `MaterialWriter rejects synthetic local texture UUIDs in ModifyMaterialParams`() {
         val registry = LocalTextureRegistry()
         val (localEntry, _) = registry.register(

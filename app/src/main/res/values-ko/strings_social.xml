@@ -792,6 +792,8 @@
     <string name="social_chat_emoji_recent_empty">최근 사용한 이모지가 아직 없습니다</string>
     <string name="social_chat_emoji_search_clear_cd">이모지 검색 지우기</string>
     <string name="social_chat_emoji_search_placeholder">이모지 검색…</string>
+    <string name="social_chat_gesture_chip_cd">제스처 트리거 %1$s (%2$s) 삽입</string>
+    <string name="social_chat_gesture_play_cd">제스처 %1$s 지금 재생</string>
     <string name="social_chat_group_moderation_capability_unavailable">이 리전에서는 그룹 관리 기능을 사용할 수 없습니다.</string>
     <string name="social_chat_group_moderation_invalid_target">잘못된 그룹 또는 참가자입니다.</string>
     <string name="social_chat_group_moderation_not_connected">그리드에 연결되어 있지 않습니다.</string>
@@ -1828,13 +1830,6 @@
     <string name="social_voice_captions_model_download_low_storage">이 오프라인 언어 팩을 다운로드할 여유 저장 공간이 부족합니다.</string>
     <string name="social_voice_captions_model_download_metered">데이터 요금제 연결에서 Wi-Fi 전용 다운로드가 켜져 있습니다.</string>
     <string name="social_voice_captions_model_download_title">오프라인 언어 팩 필요 (%1$s → %2$s, 약 %3$d MB)</string>
-    <string name="social_voice_captions_move_down">자막 아래로 이동</string>
-    <string name="social_voice_captions_move_up">자막 위로 이동</string>
-    <string name="social_voice_captions_position_bottom">하단 위치</string>
-    <string name="social_voice_captions_position_default">기본 위치</string>
-    <string name="social_voice_captions_position_middle">중간 위치</string>
-    <string name="social_voice_captions_position_top">상단 위치</string>
-    <string name="social_voice_captions_reset_position">자막 위치 초기화</string>
     <string name="social_voice_captions_save_action">대화 기록 저장</string>
     <string name="social_voice_captions_save_cd">음성 대화 기록 저장</string>
     <string name="social_voice_captions_save_failed">대화 기록을 저장할 수 없습니다</string>

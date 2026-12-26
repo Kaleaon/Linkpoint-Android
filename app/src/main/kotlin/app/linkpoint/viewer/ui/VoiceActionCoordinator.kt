@@ -42,7 +42,6 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.chat.SupportedTranslationLanguages
@@ -84,7 +83,6 @@ import app.linkpoint.viewer.voice.setVoiceLiveCaptionsEnabled
 import app.linkpoint.viewer.voice.setVoiceLiveCaptionsLayoutMode
 import app.linkpoint.viewer.voice.setVoiceLiveCaptionsSpokenLanguageTag
 import app.linkpoint.viewer.voice.setVoiceLiveCaptionsTranslationEnabled
-import app.linkpoint.viewer.voice.setVoiceLiveCaptionsVerticalOffset
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -585,7 +583,7 @@ private fun VoiceCaptionLineItem(
 }
 
 /**
- * Compact, draggable 2-line live captions overlay anchored above `WorldChatBar`.
+ * Compact 2-line live captions overlay anchored above `WorldChatBar`.
  * Displays speaker-attributed finalized and partial captions with quick copy, save, and hide actions.
  */
 @Composable
@@ -594,10 +592,6 @@ fun VoiceLiveCaptionOverlay(
     modifier: Modifier = Modifier,
     scale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
     positionedSpeakerIds: Set<UUID> = emptySet(),
-    verticalBounds: VoiceCaptionVerticalBounds = VoiceCaptionVerticalBounds(
-        minOffsetDp = VOICE_CAPTION_MIN_OFFSET_DP,
-        maxOffsetDp = VOICE_CAPTION_MAX_OFFSET_DP,
-    ),
     onOffsetYPxChanged: ((Int) -> Unit)? = null,
     recessed: Boolean = false,
 ) {
@@ -668,125 +662,11 @@ fun VoiceLiveCaptionOverlay(
         onConfirmModelDownload = { host.voiceLiveCaptions.confirmPendingModelDownload() },
         onDismissModelDownload = { host.voiceLiveCaptions.dismissPendingModelDownload() },
         positionedSpeakerIds = positionedSpeakerIds,
-        verticalBounds = verticalBounds,
-        onVerticalOffsetFractionChange = { host.setVoiceLiveCaptionsVerticalOffset(it) },
         onOffsetYPxChanged = onOffsetYPxChanged,
         scale = scale,
         recessed = recessed,
         modifier = modifier,
     )
-}
-
-internal enum class VoiceCaptionPositionDetent(val offsetDp: Float) {
-    DEFAULT(0f),
-    MIDDLE(-130f),
-    TOP(-260f),
-    BOTTOM(24f),
-}
-
-internal const val VOICE_CAPTION_MIN_OFFSET_DP = -260f
-internal const val VOICE_CAPTION_MAX_OFFSET_DP = 24f
-internal const val VOICE_CAPTION_KEY_STEP_DP = 48f
-internal const val VOICE_CAPTION_FALLBACK_HEIGHT_DP = 60f
-
-/**
- * Dynamic vertical offset limits (in dp) for the live caption rail, guaranteed to satisfy
- * `minOffsetDp <= 0f <= maxOffsetDp`.
- */
-data class VoiceCaptionVerticalBounds(
-    val minOffsetDp: Float,
-    val maxOffsetDp: Float,
-) {
-    val safeMinOffsetDp: Float
-        get() = if (minOffsetDp.isFinite()) minOffsetDp.coerceAtMost(0f) else 0f
-
-    val safeMaxOffsetDp: Float
-        get() = if (maxOffsetDp.isFinite()) maxOffsetDp.coerceAtLeast(0f) else 0f
-}
-
-/**
- * Computes viewport-aware vertical travel limits for [VoiceLiveCaptionOverlay] so upward drags and
- * detents never cross top chrome or an active top banner, and downward drags stay within the bottom
- * viewport edge. Always returns non-inverted bounds (`minOffsetDp <= 0f <= maxOffsetDp`).
- */
-internal fun computeVoiceCaptionVerticalBounds(
-    viewportHeightDp: Dp,
-    topChromeClearanceDp: Dp,
-    topBannerHeightDp: Dp,
-    bottomChatBarHeightDp: Dp,
-    captionHeightDp: Dp,
-    bottomPaddingDp: Dp = 6.dp,
-    interItemSpacingDp: Dp = 4.dp,
-    topBannerGutterDp: Dp = HUD_SLOT_VERTICAL_GUTTER,
-    maxUpwardTravelDp: Float = -VOICE_CAPTION_MIN_OFFSET_DP,
-    maxDownwardTravelDp: Float = VOICE_CAPTION_MAX_OFFSET_DP,
-): VoiceCaptionVerticalBounds {
-    val viewportH = viewportHeightDp.value.coerceAtLeast(0f)
-    val topChrome = topChromeClearanceDp.value.coerceAtLeast(0f)
-    val bannerH = topBannerHeightDp.value.coerceAtLeast(0f)
-    val topSafeBoundary = topChrome + if (bannerH > 0f) bannerH + topBannerGutterDp.value.coerceAtLeast(0f) else 0f
-    val chatBarH = bottomChatBarHeightDp.value.coerceAtLeast(0f)
-    val bottomPad = bottomPaddingDp.value.coerceAtLeast(0f)
-    val spacing = if (chatBarH > 0f) interItemSpacingDp.value.coerceAtLeast(0f) else 0f
-    val bottomAnchorFromBottom = bottomPad + chatBarH + spacing
-    val cardH = captionHeightDp.value.coerceAtLeast(0f)
-    val availableUpwardTravel = (viewportH - topSafeBoundary - bottomAnchorFromBottom - cardH)
-        .coerceIn(0f, maxUpwardTravelDp.coerceAtLeast(0f))
-    val availableDownwardTravel = bottomAnchorFromBottom
-        .coerceIn(0f, maxDownwardTravelDp.coerceAtLeast(0f))
-    return VoiceCaptionVerticalBounds(
-        minOffsetDp = -availableUpwardTravel,
-        maxOffsetDp = availableDownwardTravel,
-    )
-}
-
-internal fun sanitizeVoiceCaptionNormalizedOffset(value: Float): Float = if (value.isFinite() && value in -1f..1f) value else 0f
-
-internal fun normalizeVoiceCaptionOffset(
-    offsetPx: Float,
-    minOffsetPx: Float,
-    maxOffsetPx: Float,
-): Float {
-    if (!offsetPx.isFinite()) return 0f
-    val safeMin = minOffsetPx.coerceAtMost(0f)
-    val safeMax = maxOffsetPx.coerceAtLeast(0f)
-    val clamped = offsetPx.coerceIn(safeMin, safeMax)
-    return when {
-        clamped < 0f && safeMin < 0f -> -(clamped / safeMin).coerceIn(0f, 1f)
-        clamped > 0f && safeMax > 0f -> (clamped / safeMax).coerceIn(0f, 1f)
-        else -> 0f
-    }
-}
-
-internal fun denormalizeVoiceCaptionOffset(
-    normalizedOffset: Float,
-    minOffsetPx: Float,
-    maxOffsetPx: Float,
-): Float {
-    val safeMin = minOffsetPx.coerceAtMost(0f)
-    val safeMax = maxOffsetPx.coerceAtLeast(0f)
-    val sanitized = sanitizeVoiceCaptionNormalizedOffset(normalizedOffset)
-    return when {
-        sanitized < 0f -> (-sanitized * safeMin).coerceIn(safeMin, safeMax)
-        sanitized > 0f -> (sanitized * safeMax).coerceIn(safeMin, safeMax)
-        else -> 0f.coerceIn(safeMin, safeMax)
-    }
-}
-
-internal fun resolveVoiceCaptionDetentsPx(
-    minOffsetPx: Float,
-    maxOffsetPx: Float,
-): FloatArray {
-    val safeMin = minOffsetPx.coerceAtMost(0f)
-    val safeMax = maxOffsetPx.coerceAtLeast(0f)
-    return FloatArray(VoiceCaptionPositionDetent.entries.size) { index ->
-        when (VoiceCaptionPositionDetent.entries[index]) {
-            VoiceCaptionPositionDetent.DEFAULT -> 0f.coerceIn(safeMin, safeMax)
-            VoiceCaptionPositionDetent.MIDDLE -> (safeMin / 2f).coerceIn(safeMin, safeMax)
-            VoiceCaptionPositionDetent.TOP -> safeMin
-            VoiceCaptionPositionDetent.BOTTOM -> safeMax
-        }
-    }
 }
 
 /**
@@ -802,51 +682,6 @@ internal fun computeEffectiveLiveCaptionBottomClearancePx(
     return (captionHeightPx - abs(offsetYPx)).coerceAtLeast(0)
 }
 
-internal fun nextVoiceCaptionDetentOffsetPx(
-    currentOffsetPx: Float,
-    detentsPx: FloatArray,
-    minOffsetPx: Float,
-    maxOffsetPx: Float,
-): Float {
-    if (detentsPx.isEmpty()) return currentOffsetPx.coerceIn(minOffsetPx, maxOffsetPx)
-    var nearestIndex = 0
-    var nearestDistance = Float.MAX_VALUE
-    for (i in detentsPx.indices) {
-        val distance = abs(detentsPx[i] - currentOffsetPx)
-        if (distance < nearestDistance) {
-            nearestDistance = distance
-            nearestIndex = i
-        }
-    }
-    val nextIndex = (nearestIndex + 1) % detentsPx.size
-    return detentsPx[nextIndex].coerceIn(minOffsetPx, maxOffsetPx)
-}
-
-internal fun stepVoiceCaptionOffsetPx(
-    currentOffsetPx: Float,
-    deltaPx: Float,
-    minOffsetPx: Float,
-    maxOffsetPx: Float,
-): Float = (currentOffsetPx + deltaPx).coerceIn(minOffsetPx, maxOffsetPx)
-
-internal fun nearestVoiceCaptionDetent(
-    currentOffsetPx: Float,
-    detentsPx: FloatArray,
-): VoiceCaptionPositionDetent {
-    val entries = VoiceCaptionPositionDetent.entries
-    var nearestIndex = 0
-    var nearestDistance = Float.MAX_VALUE
-    for (i in entries.indices) {
-        val distance = abs(detentsPx[i] - currentOffsetPx)
-        if (distance < nearestDistance) {
-            nearestDistance = distance
-            nearestIndex = i
-        }
-    }
-    return entries[nearestIndex]
-}
-
-@Suppress("UNUSED_PARAMETER")
 @Composable
 internal fun VoiceLiveCaptionOverlayContent(
     state: VoiceCaptionState,
@@ -863,11 +698,6 @@ internal fun VoiceLiveCaptionOverlayContent(
     onConfirmModelDownload: (() -> Unit)? = null,
     onDismissModelDownload: (() -> Unit)? = null,
     positionedSpeakerIds: Set<UUID> = emptySet(),
-    verticalBounds: VoiceCaptionVerticalBounds = VoiceCaptionVerticalBounds(
-        minOffsetDp = VOICE_CAPTION_MIN_OFFSET_DP,
-        maxOffsetDp = VOICE_CAPTION_MAX_OFFSET_DP,
-    ),
-    onVerticalOffsetFractionChange: ((Float) -> Unit)? = null,
     onOffsetYPxChanged: ((Int) -> Unit)? = null,
     recessed: Boolean = false,
 ) {

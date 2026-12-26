@@ -906,6 +906,8 @@
     <string name="social_chat_emoji_recent_empty">Недавних эмодзи пока нет</string>
     <string name="social_chat_emoji_search_clear_cd">Очистить поиск эмодзи</string>
     <string name="social_chat_emoji_search_placeholder">Поиск эмодзи…</string>
+    <string name="social_chat_gesture_chip_cd">Вставить триггер жеста %1$s (%2$s)</string>
+    <string name="social_chat_gesture_play_cd">Воспроизвести жест %1$s сейчас</string>
     <string name="social_chat_group_moderation_capability_unavailable">Модерация группы недоступна в этом регионе.</string>
     <string name="social_chat_group_moderation_invalid_target">Недопустимая группа или участник.</string>
     <string name="social_chat_group_moderation_not_connected">Нет подключения к гриду.</string>
@@ -2041,13 +2043,6 @@
     <string name="social_voice_captions_model_download_low_storage">Недостаточно свободного места для загрузки этого офлайн-пакета языка.</string>
     <string name="social_voice_captions_model_download_metered">Загрузка только по Wi-Fi включена при лимитном подключении.</string>
     <string name="social_voice_captions_model_download_title">Требуется офлайн-пакет (%1$s → %2$s, ~%3$d МБ)</string>
-    <string name="social_voice_captions_move_down">Переместить субтитры вниз</string>
-    <string name="social_voice_captions_move_up">Переместить субтитры вверх</string>
-    <string name="social_voice_captions_position_bottom">Нижнее положение</string>
-    <string name="social_voice_captions_position_default">Положение по умолчанию</string>
-    <string name="social_voice_captions_position_middle">Среднее положение</string>
-    <string name="social_voice_captions_position_top">Верхнее положение</string>
-    <string name="social_voice_captions_reset_position">Сбросить положение субтитров</string>
     <string name="social_voice_captions_save_action">Сохранить стенограмму</string>
     <string name="social_voice_captions_save_cd">Сохранить голосовую стенограмму</string>
     <string name="social_voice_captions_save_failed">Не удалось сохранить стенограмму</string>

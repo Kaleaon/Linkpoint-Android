@@ -404,13 +404,13 @@ class FilamentAtmosphereMaterialsTest {
             "prim_mirror.mat must expose aerial-fogged reflected RGB above water, while alpha remains fogFactor",
             Regex(
                 """if\s*\(fragPos\.z > materialParams\.uWaterHeight\)\s*\{\s*material\.postLightingColor\s*=\s*vec4\(\(postAdd \* \(1\.0 - fogFactor\) \+ fogColor \* fogFactor\) \* exposure, fogFactor\);""",
-            ).containsMatchIn(mirrorFragment),
+            ).find(mirrorFragment) != null,
         )
         assertTrue(
             "prim_mirror.mat must expose underwater reflected RGB, while alpha remains clamped water transmittance",
             Regex(
                 """material\.postLightingColor\s*=\s*vec4\(\s*\(postAdd \* D \+ srgbToLinear\(materialParams\.uWaterFogColor\) \* L\) \* exposure,\s*clamp\(1\.0 - D, 0\.0, 1\.0\)\s*\);""",
-            ).containsMatchIn(mirrorFragment),
+            ).find(mirrorFragment) != null,
         )
         val aerialFog = readCanonicalMat("include/pbr_aerial_fog.glsl")
         assertTrue(

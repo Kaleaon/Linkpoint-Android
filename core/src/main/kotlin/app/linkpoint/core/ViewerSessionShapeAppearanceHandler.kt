@@ -2154,7 +2154,7 @@ internal class ViewerSessionShapeAppearanceHandler(
                 } finally {
                     if (!terminalStateEmitted) {
                         val activeSave = appearanceSaveJob.get()
-                        val activeBake = appearanceBakeJob.get()
+                        val activeBake = legacyBakeTracker.currentJob()
                         val replacedByNewer = (activeSave != null && activeSave != ssaJob) ||
                             (activeBake != null && activeBake != ssaJob)
                         if (!replacedByNewer && _appearanceSyncState.value.isActive) {
@@ -2181,7 +2181,7 @@ internal class ViewerSessionShapeAppearanceHandler(
                 )
                 try {
                     bakeJob.join()
-                    if (bakeJob.isCancelled && appearanceBakeJob.get() == null && _appearanceSyncState.value.isActive) {
+                    if (bakeJob.isCancelled && legacyBakeTracker.currentJob() == null && _appearanceSyncState.value.isActive) {
                         _appearanceSyncState.value = AppearanceSyncState.Idle
                     }
                 } catch (e: kotlinx.coroutines.CancellationException) {
@@ -2858,42 +2858,7 @@ internal class ViewerSessionShapeAppearanceHandler(
      * - When `AgentPreferences` is absent (e.g. legacy OpenSimulator regions), falls back to
      *   sending `AgentSetAppearance` with the trailing `AppearanceHover` block.
      */
-    fun setLocalHoverHeight(zMeters: Float, syncToGrid: Boolean = true) {
-        with(session) {
-            val clamped = clampAvatarHoverZ(zMeters)
-            synchronized(hoverOverrideLock) {
-                localHoverHeightOverride = clamped
-                localHoverHeightOverrideSetAtMs = hoverClockMs()
-            }
-            val myId = selfId ?: return
-            scene.setAvatarHoverHeight(myId, clamped)
-            if (!syncToGrid || _state.value != ConnectionState.CONNECTED) return
-            val capUrl = _capabilities.value["AgentPreferences"]?.takeIf { it.isNotBlank() }
-            if (capUrl == null) {
-                hoverPreferencesJob?.cancel()
-                hoverPreferencesJob = null
-                sendAgentSetAppearance()
-                return
-            }
-            val payload = Llsd.toXml(mapOf("hover_height" to clamped.toDouble())).toByteArray()
-            hoverPreferencesJob?.cancel()
-            hoverPreferencesJob = scope.launch(Dispatchers.IO) {
-                try {
-                    http.post(
-                        url = capUrl,
-                        body = payload,
-                        contentType = "application/llsd+xml",
-                        headers = mapOf("Accept" to "application/llsd+xml"),
-                        timeoutMs = 15_000,
-                    )
-                } catch (e: kotlinx.coroutines.CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    // Best-effort AgentPreferences sync; local scene hover offset remains active.
-                }
-            }
-        }
-    }
+    fun setLocalHoverHeight(zMeters: Float, syncToGrid: Boolean = true) = session.hoverHeightSync.setLocalHoverHeight(zMeters, syncToGrid)
 
     /**
      * Best-effort sync of the active viewer language and script-visibility flag to the simulator
@@ -2908,6 +2873,7 @@ internal class ViewerSessionShapeAppearanceHandler(
             if (_state.value != ConnectionState.CONNECTED) return
             val normalizedLanguage = language.trim()
             if (normalizedLanguage.isEmpty()) return
+            val generation = capsGeneration.get()
             val capUrl = _capabilities.value["UpdateAgentLanguage"]?.takeIf { it.isNotBlank() } ?: return
             val payload = Llsd.toXml(
                 mapOf(
@@ -2915,21 +2881,49 @@ internal class ViewerSessionShapeAppearanceHandler(
                     "language_is_public" to isPublic,
                 ),
             ).toByteArray()
-            agentLanguageJob?.cancel()
-            agentLanguageJob = scope.launch(Dispatchers.IO) {
-                try {
-                    val _ = http.post(
-                        url = capUrl,
-                        body = payload,
-                        contentType = "application/llsd+xml",
-                        headers = mapOf("Accept" to "application/llsd+xml"),
-                        timeoutMs = 15_000,
-                    )
-                } catch (e: kotlinx.coroutines.CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    // Best-effort UpdateAgentLanguage sync; never block login, teleport, or local locale switching.
+            synchronized(agentLanguageLock) {
+                if (_state.value != ConnectionState.CONNECTED || capsGeneration.get() != generation) return
+                agentLanguagePending = ViewerSession.AgentLanguageRequest(generation, capUrl, payload)
+                if (agentLanguageJob != null) return
+                // One in-flight POST and one latest pending choice. Cancelling a transmitted
+                // public=true cannot retract it; wait for the response before sending false.
+                val worker = scope.launch(Dispatchers.IO, start = CoroutineStart.LAZY) {
+                    val self = currentCoroutineContext()[Job]
+                    try {
+                        while (true) {
+                            val next = synchronized(agentLanguageLock) {
+                                if (agentLanguageJob !== self) return@launch
+                                val request = agentLanguagePending
+                                agentLanguagePending = null
+                                if (request == null) agentLanguageJob = null
+                                request
+                            } ?: break
+                            if (_state.value != ConnectionState.CONNECTED ||
+                                capsGeneration.get() != next.generation ||
+                                _capabilities.value["UpdateAgentLanguage"] != next.capUrl
+                            ) continue
+                            try {
+                                val _ = http.post(
+                                    url = next.capUrl,
+                                    body = next.payload,
+                                    contentType = "application/llsd+xml",
+                                    headers = mapOf("Accept" to "application/llsd+xml"),
+                                    timeoutMs = 15_000,
+                                )
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: Exception) {
+                                // Best effort; a newer pending choice still gets its chance to sync.
+                            }
+                        }
+                    } finally {
+                        synchronized(agentLanguageLock) {
+                            if (agentLanguageJob === self) agentLanguageJob = null
+                        }
+                    }
                 }
+                agentLanguageJob = worker
+                val _ = worker.start()
             }
         }
     }
@@ -3330,9 +3324,9 @@ internal class ViewerSessionShapeAppearanceHandler(
                 ),
             )
             if (addLocalEcho) {
-                addChat(
+                val _ = appendLiveChat { id ->
                     ChatEntry(
-                        nextId(),
+                        id,
                         ChatKind.IM,
                         from,
                         selfName ?: presenceNoticeFormatter.fallbackSelfSenderName(),
@@ -3342,8 +3336,8 @@ internal class ViewerSessionShapeAppearanceHandler(
                         true,
                         clock(),
                         peerName = m.fromName.takeIf { it.isNotBlank() },
-                    ),
-                )
+                    )
+                }
             }
         }
     }

@@ -868,6 +868,8 @@
     <string name="social_chat_emoji_recent_empty">Aucun émoji récent pour le moment</string>
     <string name="social_chat_emoji_search_clear_cd">Effacer la recherche d\'émojis</string>
     <string name="social_chat_emoji_search_placeholder">Rechercher des émojis…</string>
+    <string name="social_chat_gesture_chip_cd">Insérer le déclencheur de geste %1$s (%2$s)</string>
+    <string name="social_chat_gesture_play_cd">Jouer le geste %1$s maintenant</string>
     <string name="social_chat_group_moderation_capability_unavailable">La modération de groupe n’est pas disponible dans cette région.</string>
     <string name="social_chat_group_moderation_invalid_target">Groupe ou participant invalide.</string>
     <string name="social_chat_group_moderation_not_connected">Non connecté à la grille.</string>
@@ -1970,13 +1972,6 @@
     <string name="social_voice_captions_model_download_low_storage">Espace libre insuffisant pour télécharger ce pack de langue hors ligne.</string>
     <string name="social_voice_captions_model_download_metered">Le téléchargement Wi-Fi uniquement est activé sur une connexion limitée.</string>
     <string name="social_voice_captions_model_download_title">Pack hors ligne requis (%1$s → %2$s, ~%3$d Mo)</string>
-    <string name="social_voice_captions_move_down">Déplacer les sous-titres vers le bas</string>
-    <string name="social_voice_captions_move_up">Déplacer les sous-titres vers le haut</string>
-    <string name="social_voice_captions_position_bottom">Position basse</string>
-    <string name="social_voice_captions_position_default">Position par défaut</string>
-    <string name="social_voice_captions_position_middle">Position intermédiaire</string>
-    <string name="social_voice_captions_position_top">Position haute</string>
-    <string name="social_voice_captions_reset_position">Réinitialiser la position des sous-titres</string>
     <string name="social_voice_captions_save_action">Enregistrer la transcription</string>
     <string name="social_voice_captions_save_cd">Enregistrer la transcription vocale</string>
     <string name="social_voice_captions_save_failed">Impossible d’enregistrer la transcription</string>

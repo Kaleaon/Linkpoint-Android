@@ -544,16 +544,8 @@ internal fun PostDisconnectChatSheet(
                         copiedAnnouncement = copiedText
                     },
                     selfId = selfId,
-                    headerContent = {
-                        item(key = "post_disconnect_header") {
-                            headerChrome()
-                        }
-                    },
-                    footerContent = {
-                        item(key = "post_disconnect_footer") {
-                            footerChrome()
-                        }
-                    },
+                    headerContent = headerChrome,
+                    footerContent = footerChrome,
                     modifier = Modifier.fillMaxSize(),
                 )
             } else {
