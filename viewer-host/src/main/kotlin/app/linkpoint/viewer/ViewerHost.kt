@@ -446,6 +446,7 @@ import app.linkpoint.viewer.voice.VoiceLiveCaptionController
 import app.linkpoint.viewer.voice.VoiceTelecomCoordinator
 import app.linkpoint.viewer.voice.createVoiceLiveCaptionController
 import app.linkpoint.viewer.voice.dispatchHardwarePttMediaButtonEvent
+import app.linkpoint.viewer.wear.WearCompanionPrivacyPolicy
 import app.linkpoint.viewer.wear.WearCompanionPublisher
 import app.linkpoint.viewer.wear.WearCompanionSnapshotMapper
 import app.linkpoint.viewer.world.ActiveRenderEngineRegistry
@@ -1094,6 +1095,12 @@ class ViewerHost(
     @Volatile
     private var uiSoundsRef: LocalUiSounds? = null
 
+    @Volatile
+    private var spatialPinStoreRef: SpatialPinStore? = null
+
+    @Volatile
+    private var performanceDeckStoreRef: PerformanceDeckStore? = null
+
     private fun queryFreeDiskBytesFor(dir: File): Long {
         var target: File? = dir
         while (target != null && !target.exists()) target = target.parentFile
@@ -1460,6 +1467,18 @@ class ViewerHost(
                 reclaimer = { bytesToFree ->
                     studioBuildSyncManifestStoreRef?.reclaimBytes(bytesToFree) ?: PurgeResult()
                 },
+                clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+            ),
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_SPATIAL_PINS,
+                purgePriority = 19,
+                perGridBytesProvider = { spatialPinStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
+                clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+            ),
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_PERFORMANCE_DECK,
+                purgePriority = 20,
+                perGridBytesProvider = { performanceDeckStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
                 clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
             ),
         ),
@@ -2877,7 +2896,7 @@ class ViewerHost(
     ).also { lindenLedgerStoreRef = it }
     val performanceDeckStore = PerformanceDeckStore(
         rootDir = PerformanceDeckStore.defaultRootDir(app),
-    )
+    ).also { performanceDeckStoreRef = it }
     private val performanceDeckController = ViewerHostPerformanceDeckController(
         store = performanceDeckStore,
         scope = scope,
@@ -3006,7 +3025,7 @@ class ViewerHost(
     ).also { snapshotJournalStoreRef = it }
     val spatialPinStore = SpatialPinStore(
         rootDir = File(app.filesDir, "spatial_pins"),
-    )
+    ).also { spatialPinStoreRef = it }
     val pendingSpatialPinImport = MutableStateFlow<PendingSpatialPinImport?>(null)
     var offlineOutboxStore = OfflineOutboxStore(
         rootDir = File(app.filesDir, "offline_outbox"),
@@ -5101,6 +5120,12 @@ class ViewerHost(
         canShowLocation = !rlvaEnabled.value || session.rlva.canShowLocation(),
     )
 
+    fun currentWearCompanionPrivacyPolicy(): WearCompanionPrivacyPolicy = WearCompanionPrivacyPolicy.resolve(
+        privacyShieldActive = privacyShieldState.value.isActive,
+        canShowNames = !rlvaEnabled.value || session.rlva.canShowNames(),
+        canShowLocation = !rlvaEnabled.value || session.rlva.canShowLocation(),
+    )
+
     private fun stopSessionForegroundService() {
         if (companionSessionManager.hasActiveCompanionSessions()) {
             syncForegroundService()
@@ -5705,12 +5730,70 @@ class ViewerHost(
         lslPreprocessorConfig.value = next
     }
 
-    private fun readSafLslInclude(includeName: String): String? {
+    @androidx.annotation.VisibleForTesting
+    var takePersistableSafUriPermission: (android.net.Uri, Int) -> Unit = { uri, flags ->
+        app.contentResolver.takePersistableUriPermission(uri, flags)
+    }
+
+    fun setLslLocalIncludeFolder(treeUri: android.net.Uri): Result<Unit> {
+        try {
+            takePersistableSafUriPermission(treeUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        } catch (se: SecurityException) {
+            return Result.failure(se)
+        }
+        val previousUriStr = lslPreprocessorConfig.value.localIncludeFolderUri?.takeIf(String::isNotBlank)
+        val nextUriStr = treeUri.toString()
+        updateLslPreprocessorConfig { it.copy(localIncludeFolderUri = nextUriStr) }
+        if (previousUriStr != null && previousUriStr != nextUriStr) {
+            val previousUri = runCatching { previousUriStr.toUri() }.getOrNull()
+            if (previousUri != null && previousUri != treeUri) {
+                val _ = runCatching {
+                    app.contentResolver.releasePersistableUriPermission(
+                        previousUri,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                    )
+                }
+            }
+        }
+        return Result.success(Unit)
+    }
+
+    fun clearLslLocalIncludeFolder() {
+        val previousUriStr = lslPreprocessorConfig.value.localIncludeFolderUri?.takeIf(String::isNotBlank)
+        if (previousUriStr != null) {
+            val previousUri = runCatching { previousUriStr.toUri() }.getOrNull()
+            if (previousUri != null) {
+                val _ = runCatching {
+                    app.contentResolver.releasePersistableUriPermission(
+                        previousUri,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                    )
+                }
+            }
+        }
+        updateLslPreprocessorConfig { it.copy(localIncludeFolderUri = null) }
+    }
+
+    fun hasPersistedLslIncludeFolderPermission(
+        uriString: String? = lslPreprocessorConfig.value.localIncludeFolderUri,
+    ): Boolean {
+        val cleanUri = uriString?.takeIf(String::isNotBlank) ?: return false
+        val treeUri = runCatching { cleanUri.toUri() }.getOrNull() ?: return false
+        return app.contentResolver.persistedUriPermissions.any { permission ->
+            permission.uri == treeUri && permission.isReadPermission
+        }
+    }
+
+    @androidx.annotation.VisibleForTesting
+    fun readSafLslInclude(includeName: String): String? {
         val treeUriStr = lslPreprocessorConfig.value.localIncludeFolderUri?.takeIf(String::isNotBlank) ?: return null
         val treeUri = runCatching { treeUriStr.toUri() }.getOrNull() ?: return null
         val segments = includeName.trim().replace('\\', '/').trimStart('/').split('/').filter(String::isNotEmpty)
         if (segments.isEmpty()) return null
         val cr = app.contentResolver
+        if (!hasPersistedLslIncludeFolderPermission(treeUriStr)) {
+            throw SecurityException("Persisted read permission missing or revoked for local #include folder: $treeUriStr")
+        }
         var currentDocId = runCatching {
             android.provider.DocumentsContract.getTreeDocumentId(treeUri)
         }.getOrNull() ?: return null
@@ -5734,7 +5817,7 @@ class ViewerHost(
                 android.provider.DocumentsContract.Document.COLUMN_MIME_TYPE,
             )
             var matchedDocId: String? = null
-            val _ = runCatching {
+            try {
                 cr.query(childrenUri, projection, null, null, null)?.use { cursor ->
                     while (cursor.moveToNext()) {
                         val docId = cursor.getString(0) ?: continue
@@ -5757,16 +5840,24 @@ class ViewerHost(
                         }
                     }
                 }
+            } catch (se: SecurityException) {
+                throw se
+            } catch (_: Exception) {
+                // Non-security query errors fall through to return null.
             }
             currentDocId = matchedDocId ?: return null
         }
 
         val docUri = android.provider.DocumentsContract.buildDocumentUriUsingTree(treeUri, currentDocId)
-        return runCatching {
+        return try {
             cr.openInputStream(docUri)?.use { stream ->
                 stream.bufferedReader(Charsets.UTF_8).readText()
             }
-        }.getOrNull()
+        } catch (se: SecurityException) {
+            throw se
+        } catch (_: Exception) {
+            null
+        }
     }
 
     /** Session-scoped inventory clipboard (Copy/Paste/Paste as Link); never persisted. */
@@ -8216,34 +8307,65 @@ class ViewerHost(
                 )
             }
         }
+        val wearPrivacyPolicyFlow = kotlinx.coroutines.flow.combine(
+            privacyShieldState.map { it.isActive }.distinctUntilChanged(),
+            rlvaEnabled,
+            session.rlvaRestrictions,
+        ) { shieldActive, rlvaOn, _ ->
+            WearCompanionPrivacyPolicy.resolve(
+                privacyShieldActive = shieldActive,
+                canShowNames = !rlvaOn || session.rlva.canShowNames(),
+                canShowLocation = !rlvaOn || session.rlva.canShowLocation(),
+            )
+        }.distinctUntilChanged()
         scope.launch {
+            var lastPrivacyPolicy: WearCompanionPrivacyPolicy? = null
             kotlinx.coroutines.flow.combine(
                 session.state,
                 session.chat,
                 session.unreadImCounts,
-            ) { state, chat, unreadCounts ->
-                WearCompanionSnapshotMapper.mapUnreadIms(
+                wearPrivacyPolicyFlow,
+            ) { state, chat, unreadCounts, privacyPolicy ->
+                val privacyChanged = lastPrivacyPolicy != null && lastPrivacyPolicy != privacyPolicy
+                lastPrivacyPolicy = privacyPolicy
+                val snapshot = WearCompanionSnapshotMapper.mapUnreadIms(
                     connectionState = state,
                     chatEntries = chat,
                     unreadImCounts = unreadCounts,
                     knownNameLookup = { id -> session.knownName(id) },
+                    privacyPolicy = privacyPolicy,
                 )
-            }.collect { snapshot ->
-                val _ = WearCompanionPublisher.publishUnreadIms(app, snapshot)
+                snapshot to privacyChanged
+            }.collect { (snapshot, forceImmediate) ->
+                val _ = WearCompanionPublisher.publishUnreadIms(
+                    context = app,
+                    snapshot = snapshot,
+                    forceImmediate = forceImmediate,
+                )
             }
         }
         scope.launch {
+            var lastPrivacyPolicy: WearCompanionPrivacyPolicy? = null
             kotlinx.coroutines.flow.combine(
                 session.state,
                 session.nearby,
-            ) { state, nearby ->
-                WearCompanionSnapshotMapper.mapNearbyRadar(
+                wearPrivacyPolicyFlow,
+            ) { state, nearby, privacyPolicy ->
+                val privacyChanged = lastPrivacyPolicy != null && lastPrivacyPolicy != privacyPolicy
+                lastPrivacyPolicy = privacyPolicy
+                val snapshot = WearCompanionSnapshotMapper.mapNearbyRadar(
                     connectionState = state,
                     nearby = nearby,
                     knownNameLookup = { id -> session.knownName(id) },
+                    privacyPolicy = privacyPolicy,
                 )
-            }.collect { snapshot ->
-                val _ = WearCompanionPublisher.publishNearbyRadar(app, snapshot)
+                snapshot to privacyChanged
+            }.collect { (snapshot, forceImmediate) ->
+                val _ = WearCompanionPublisher.publishNearbyRadar(
+                    context = app,
+                    snapshot = snapshot,
+                    forceImmediate = forceImmediate,
+                )
             }
         }
         scope.launch {
@@ -8276,16 +8398,26 @@ class ViewerHost(
             }
         }
         scope.launch {
+            var lastPrivacyPolicy: WearCompanionPrivacyPolicy? = null
             kotlinx.coroutines.flow.combine(
                 session.state,
                 session.offers,
-            ) { state, offers ->
-                WearCompanionSnapshotMapper.mapPendingOffers(
+                wearPrivacyPolicyFlow,
+            ) { state, offers, privacyPolicy ->
+                val privacyChanged = lastPrivacyPolicy != null && lastPrivacyPolicy != privacyPolicy
+                lastPrivacyPolicy = privacyPolicy
+                val snapshot = WearCompanionSnapshotMapper.mapPendingOffers(
                     connectionState = state,
                     offers = offers,
+                    privacyPolicy = privacyPolicy,
                 )
-            }.collect { snapshot ->
-                val _ = WearCompanionPublisher.publishPendingOffers(app, snapshot)
+                snapshot to privacyChanged
+            }.collect { (snapshot, forceImmediate) ->
+                val _ = WearCompanionPublisher.publishPendingOffers(
+                    context = app,
+                    snapshot = snapshot,
+                    forceImmediate = forceImmediate,
+                )
             }
         }
         scope.launch {
