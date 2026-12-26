@@ -30,7 +30,6 @@ import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.SortByAlpha
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
@@ -2710,7 +2709,6 @@ internal fun PipBoyInventoryTerminalBody(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun InventorySearchInputAndUtilityRow(
     host: ViewerHost,
@@ -2782,7 +2780,6 @@ internal fun InventorySearchInputAndUtilityRow(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun InventoryUtilityChipRow(
     uiState: InventoryUiState,

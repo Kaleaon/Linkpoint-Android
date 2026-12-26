@@ -327,7 +327,6 @@ fun RoutinesAndRulesDialog(
  * segmented `Routines` / `Auto Rules` bar, toggleable rule cards, custom routine CRUD & reorder,
  * parameterized step builder sheet, rule editor sheet, and pinned Stop/Undo banner.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RoutinesAndRulesContent(
     allRoutines: List<QuickRoutine>,

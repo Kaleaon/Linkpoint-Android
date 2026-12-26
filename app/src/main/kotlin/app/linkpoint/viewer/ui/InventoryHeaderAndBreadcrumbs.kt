@@ -63,7 +63,6 @@ import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.UUID
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun InventoryHeaderAndBreadcrumbs(
     uiState: InventoryUiState,
@@ -686,7 +685,6 @@ private fun InventoryHeaderToolbarActions(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun InventoryMultiSelectToolbar(
     uiState: InventoryUiState,
@@ -856,7 +854,6 @@ internal fun InventoryInlineTabStrip(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ClassicInventoryStickyToolbar(
     host: ViewerHost,
