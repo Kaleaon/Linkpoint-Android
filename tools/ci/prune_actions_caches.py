@@ -8,9 +8,9 @@ Prunes superseded caches so active repository cache usage stays well below the
    entry per canonical scope (``core``, ``app-debug``, ``app-build``,
    ``wear-test``) and delete all legacy/non-canonical scopes.
 2. ``gradle-home-v2`` on ``refs/heads/main``: retain only the single newest
-   snapshot across the canonical ``setup-gradle`` writers
-   (``app-compile-debug``, ``app-checks`` and ``app-build``) and delete
-   older canonical snapshots plus all non-canonical/legacy pre-PR #2513 job scopes (such as ``app-test-and-lint``,
+   snapshot from the canonical ``setup-gradle`` writer (``app-checks``) and
+   delete older canonical snapshots plus all non-canonical/legacy job scopes
+   (such as ``app-compile-debug``, ``app-build``, ``app-test-and-lint``,
    ``app-lint-debug``, ``app-macrobenchmark``, ``core-and-mockgrid``,
    ``wear-test-and-lint``, and ``opensim-live-gate``).
 3. ``setup-gradle`` sub-caches on ``refs/heads/main``
@@ -23,8 +23,7 @@ Prunes superseded caches so active repository cache usage stays well below the
      window;
    - post-anchor orphan entries created more than ``save_window_minutes`` after
      ``latest_canonical_home.created_at`` (respecting an in-flight safety buffer
-     so active canonical ``app-compile-debug`` / ``app-checks`` / ``app-build`` runs are not
-     interrupted);
+     so active canonical ``app-checks`` runs are not interrupted);
    - older-accessed duplicate entries sharing a sub-cache prefix when created
      outside the canonical save window (retaining the entry with the newest
      ``last_activity_at``).
@@ -32,11 +31,12 @@ Prunes superseded caches so active repository cache usage stays well below the
    copies whenever a ``refs/heads/main`` baseline exists for the same key (and
    keep only the newest ``refs/heads/main`` copy if duplicates exist).
 5. Gradle configuration caches:
-   - Self-repairing ``gradle-config-cache-v3-Linux-<scope>-<hash>-<sha>-<attempt>``
+   - Content-addressed ``gradle-config-cache-v3-Linux-<scope>-<hash>`` and
+     legacy suffixed ``gradle-config-cache-v3-Linux-<scope>-<hash>-<sha>-<attempt>``
      caches on ``refs/heads/main``: group by ``<scope>``, retain only the newest
      entry per scope, and delete older entries.
-   - PR-branch ``gradle-config-cache-v3-Linux-<scope>-<hash>-<sha>-<attempt>``
-     caches on ``refs/pull/*/merge``: delete unconditionally now that all
+   - PR-branch ``gradle-config-cache-v3-Linux-<scope>-*`` caches on
+     ``refs/pull/*/merge``: delete unconditionally now that all
      configuration-cache saves are restricted to non-PR runs.
    - Legacy ``gradle-config-cache-v2-Linux-*`` entries on
      ``refs/heads/main``: delete unconditionally (all workflows now use
@@ -80,8 +80,8 @@ CANONICAL_BUILD_CACHE_PREFIXES: dict[str, str] = {
     "gradle-build-cache-v2-Linux-wear-test-": "wear-test",
 }
 
-CANONICAL_SETUP_GRADLE_JOBS: tuple[str, ...] = ("app-compile-debug", "app-checks", "app-build")
-CANONICAL_SETUP_GRADLE_JOB = "app-build"
+CANONICAL_SETUP_GRADLE_JOBS: tuple[str, ...] = ("app-checks",)
+CANONICAL_SETUP_GRADLE_JOB = "app-checks"
 
 SETUP_GRADLE_SUBCACHE_PREFIXES: tuple[str, ...] = (
     "gradle-dependencies-v2-",
@@ -233,10 +233,20 @@ def _extract_v3_config_cache_scope(key: str) -> str | None:
     if not key.startswith(CONFIG_CACHE_V3_PREFIX):
         return None
     suffix = key[len(CONFIG_CACHE_V3_PREFIX) :]
-    parts = suffix.rsplit("-", 3)
-    if len(parts) != 4 or any(not part for part in parts):
-        return None
-    return parts[0]
+    # Support legacy per-SHA suffixed keys (<scope>-<hash>-<sha>-<attempt>) during rollout
+    # alongside content-addressed unsuffixed keys (<scope>-<hash>).
+    legacy_parts = suffix.rsplit("-", 3)
+    if (
+        len(legacy_parts) == 4
+        and all(legacy_parts)
+        and legacy_parts[3].isdigit()
+        and len(legacy_parts[3]) <= 4
+    ):
+        return legacy_parts[0]
+    unsuffixed_parts = suffix.rsplit("-", 1)
+    if len(unsuffixed_parts) == 2 and all(unsuffixed_parts):
+        return unsuffixed_parts[0]
+    return None
 
 
 def _extract_ccache_v2_scope(key: str) -> str | None:

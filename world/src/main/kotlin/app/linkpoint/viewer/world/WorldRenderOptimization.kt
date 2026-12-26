@@ -7,6 +7,7 @@ import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.AlphaResolver
 import app.linkpoint.core.scene.AvatarComplexity
+import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.FilamentDithering
 import app.linkpoint.core.scene.FilamentQualityLevel
 import app.linkpoint.core.scene.FilamentRenderPolicy
@@ -855,6 +856,7 @@ object WorldRenderOptimization {
         directionalContactShadowsActive: Boolean = presetLevel.coerceIn(0, GraphicsPreset.ULTRA.level) >= GraphicsPreset.HIGH.level,
         conserveMode: Boolean = false,
         hasRefractiveMaterials: Boolean = true,
+        cubemapCaptureActive: Boolean = false,
     ): QualityPostOptionsProfile {
         val tierPolicy = RenderTierPolicy.forTier(deviceTier)
         // Publish #646: on software OpenGL ES renderers Filament's post-processing
@@ -868,10 +870,10 @@ object WorldRenderOptimization {
             !tierPolicy.allowHeavyPostAndAa ||
             !postProcessingSupported
         val clampedPresetLevel = presetLevel.coerceIn(0, GraphicsPreset.ULTRA.level)
-        val effectiveSsao = if (throttled) SsaoQuality.OFF else ssaoQuality
+        val effectiveSsao = if (throttled || cubemapCaptureActive) SsaoQuality.OFF else ssaoQuality
         val ssrPlan = FilamentRenderPolicy.resolveSsrQuality(
             presetLevel = clampedPresetLevel,
-            ssrRequested = ssrEnabled && postProcessingSupported,
+            ssrRequested = ssrEnabled && postProcessingSupported && !cubemapCaptureActive,
             dynamicSkyIbl = dynamicSkyIbl,
             batterySaver = batterySaverEnabled,
             gpuOverloaded = gpuOverloaded,
@@ -890,7 +892,7 @@ object WorldRenderOptimization {
             FilamentQualityLevel.MEDIUM
         }
 
-        val wantTaa = !throttled && antiAliasingMode == AntiAliasingMode.TAA
+        val wantTaa = !throttled && !cubemapCaptureActive && antiAliasingMode == AntiAliasingMode.TAA
         val requiresPost = wantTaa || effectiveSsr
 
         val taaMotionVectorsEnabled = wantTaa && postProcessingActive && motionVectorsSupported && !stereoActive
@@ -925,7 +927,7 @@ object WorldRenderOptimization {
         }
 
         val ssaoEnabled = effectiveSsao != SsaoQuality.OFF
-        val guardBandEnabled = !throttled && postProcessingActive && (bloomEnabled || ssaoEnabled || effectiveSsr)
+        val guardBandEnabled = !throttled && !cubemapCaptureActive && postProcessingActive && (bloomEnabled || ssaoEnabled || effectiveSsr)
         val ssaoResolution = when (effectiveSsao) {
             SsaoQuality.HIGH -> 1.0f
             SsaoQuality.OFF, SsaoQuality.LOW, SsaoQuality.MEDIUM -> 0.5f
@@ -1033,13 +1035,26 @@ object WorldRenderOptimization {
     fun resolveViewDithering(
         viewQualityDithering: FilamentDithering,
         colorGradingTemporalDitheringEnabled: Boolean,
+        cubemapCaptureActive: Boolean = false,
     ): FilamentDithering = if (
-        viewQualityDithering == FilamentDithering.TEMPORAL && colorGradingTemporalDitheringEnabled
+        !cubemapCaptureActive &&
+        viewQualityDithering == FilamentDithering.TEMPORAL &&
+        colorGradingTemporalDitheringEnabled
     ) {
         FilamentDithering.TEMPORAL
     } else {
         FilamentDithering.NONE
     }
+
+    /**
+     * Return `true` when [cubemapPoseOverride] transitions across the null/non-null boundary
+     * (entering or leaving 360-degree cubemap panorama capture) so quality post-processing options
+     * are immediately re-evaluated on the main Filament `View`.
+     */
+    fun shouldMarkQualityPostDirtyOnCubemapTransition(
+        previousPose: CameraPose?,
+        nextPose: CameraPose?,
+    ): Boolean = (previousPose == null) != (nextPose == null)
 
     /**
      * Resolve whether Filament's main View post-processing stage should be enabled for the active
