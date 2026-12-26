@@ -139,11 +139,11 @@ jobs:
             --require-run-provenance
 
       - name: Upload candidate OpenSim live latency baseline and raw reports
-        if: ${{ success() }}
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: opensim-live-latency-baseline-candidate-${{ github.run_attempt }}
           path: |
             build/reports/opensim_live_latency_baseline_candidate.json
             build/opensim-live-latency-samples/**/*.json
-          if-no-files-found: error
+          if-no-files-found: ignore

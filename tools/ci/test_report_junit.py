@@ -1862,6 +1862,102 @@ class SharedReportJunitTest(unittest.TestCase):
             self.assertIn("### Thermal Stability Gradle Console Log (tail)", summary_text)
             self.assertIn("Emulator crashed with exit code 1", summary_text)
 
+    def test_fail_rows_emit_warning_without_fail_flag_and_error_with_fail_flag(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            results_dir = os.path.join(tmp, "results")
+            latency_dir = os.path.join(tmp, "latency")
+            os.makedirs(results_dir)
+            os.makedirs(latency_dir)
+
+            with open(os.path.join(latency_dir, "OpenSimLiveTest-streams.json"), "w", encoding="utf-8") as f:
+                f.write(
+                    '{\n'
+                    '  "suite": "OpenSimLiveTest",\n'
+                    '  "testName": "streamsAndDecodesRegionContent",\n'
+                    '  "packetLossRatio": 0.02,\n'
+                    '  "operations": [\n'
+                    '    {"name": "capabilities", "elapsedMs": 13.0}\n'
+                    '  ]\n'
+                    '}\n'
+                )
+
+            baseline_path = os.path.join(tmp, "latency_baseline.json")
+            with open(baseline_path, "w", encoding="utf-8") as f:
+                f.write(
+                    '{\n'
+                    '  "schemaVersion": 1,\n'
+                    '  "defaults": {\n'
+                    '    "softThresholdPct": 50.0,\n'
+                    '    "hardThresholdPct": 150.0,\n'
+                    '    "minDeltaMs": 200.0,\n'
+                    '    "packetLossWarnDelta": 0.005,\n'
+                    '    "packetLossFailDelta": 0.01\n'
+                    '  },\n'
+                    '  "telemetry": {\n'
+                    '    "OpenSimLiveTest.streamsAndDecodesRegionContent": {"packetLossRatio": 0.0}\n'
+                    '  },\n'
+                    '  "metrics": {\n'
+                    '    "OpenSimLiveTest.streamsAndDecodesRegionContent::capabilities": {"elapsedMs": 0.0}\n'
+                    '  }\n'
+                    '}\n'
+                )
+
+            summary_warn_path = os.path.join(tmp, "summary_warn.md")
+            out_warn = io.StringIO()
+            with contextlib.redirect_stdout(out_warn):
+                rc_warn = report_junit.main([
+                    "--title", "Nightly OpenSim Live Latency Baseline Candidate",
+                    "--results-dir", results_dir,
+                    "--latency-dir", latency_dir,
+                    "--latency-baseline", baseline_path,
+                    "--summary-file", summary_warn_path,
+                ])
+            self.assertEqual(rc_warn, 0)
+            warn_text = out_warn.getvalue()
+            self.assertIn(
+                "::warning title=Live Latency Regression%3A OpenSimLiveTest.streamsAndDecodesRegionContent%3A%3Acapabilities::",
+                warn_text,
+            )
+            self.assertIn(
+                "::warning title=Live Latency Regression%3A OpenSimLiveTest.streamsAndDecodesRegionContent%3A%3ApacketLossRatio::",
+                warn_text,
+            )
+            self.assertNotIn("::error ", warn_text)
+
+            summary_err_path = os.path.join(tmp, "summary_err.md")
+            out_err = io.StringIO()
+            with contextlib.redirect_stdout(out_err):
+                rc_err = report_junit.main([
+                    "--title", "OpenSim Live Protocol Tests",
+                    "--results-dir", results_dir,
+                    "--latency-dir", latency_dir,
+                    "--latency-baseline", baseline_path,
+                    "--fail-on-latency-regression",
+                    "--summary-file", summary_err_path,
+                ])
+            self.assertEqual(rc_err, 1)
+            err_text = out_err.getvalue()
+            self.assertIn(
+                "::error title=Live Latency Regression%3A OpenSimLiveTest.streamsAndDecodesRegionContent%3A%3Acapabilities::",
+                err_text,
+            )
+            self.assertIn(
+                "::error title=Live Latency Regression%3A OpenSimLiveTest.streamsAndDecodesRegionContent%3A%3ApacketLossRatio::",
+                err_text,
+            )
+
+    def test_opensim_refresh_workflow_uploads_artifacts_unless_cancelled(self):
+        repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+        workflow_path = os.path.join(
+            repo_root, ".github", "workflows", "opensim-live-latency-baseline-refresh.yml"
+        )
+        with open(workflow_path, encoding="utf-8") as f:
+            wf_text = f.read()
+        self.assertIn("if: ${{ !cancelled() }}", wf_text)
+        self.assertIn("if-no-files-found: ignore", wf_text)
+        self.assertNotIn("if: ${{ success() }}", wf_text)
+        self.assertNotIn("if-no-files-found: error", wf_text)
+
 
 if __name__ == "__main__":
     unittest.main()
