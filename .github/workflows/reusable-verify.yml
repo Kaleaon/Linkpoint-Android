@@ -446,6 +446,7 @@ jobs:
             :media-audio:compileDebugKotlin \
             :viewer-host:compileDebugKotlin \
             :app:compileDebugKotlin \
+            :app:compileDebugUnitTestKotlin \
             -Plinkpoint.enableSpotless=false \
             -Plinkpoint.skipNativeBuild=true \
             --dependency-verification=strict \
@@ -499,7 +500,7 @@ jobs:
 
       - name: Prune local Gradle build cache (app-debug)
         if: always() && !cancelled() && github.event_name != 'pull_request' && steps.restore-build-cache.outcome == 'success' && steps.restore-build-cache.outputs.cache-hit != 'true'
-        run: python3 tools/ci/prune_gradle_build_cache.py --cache-dir ~/.gradle/caches/build-cache-1 --max-age-days 3 --max-size-mb 450
+        run: python3 tools/ci/prune_gradle_build_cache.py --cache-dir ~/.gradle/caches/build-cache-1 --max-age-days 3 --max-size-mb 750
 
       - name: Save shared Gradle build cache (app-debug)
         if: always() && !cancelled() && github.event_name != 'pull_request' && steps.restore-build-cache.outcome == 'success' && steps.restore-build-cache.outputs.cache-hit != 'true'
