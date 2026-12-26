@@ -2385,6 +2385,101 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
 
     @Test
     @Config(qualifiers = "w360dp-h800dp")
+    fun layoutInvariantCheckerRetainsCrossScrollSiblingOverlapCoverage() {
+        val syntheticEntry = CatalogScreenEntry(
+            id = "synthetic_cross_scroll",
+            displayName = "Synthetic Cross Scroll",
+            tier = "tooling",
+            composableName = "SyntheticCrossScroll",
+            primaryRootTag = "synthetic_cross_scroll_root",
+            content = {
+                Box(
+                    modifier = Modifier.fillMaxSize().testTag("synthetic_cross_scroll_root"),
+                ) {
+                    for ((index, siblingX) in listOf(48.dp, 160.dp).withIndex()) {
+                        val y = (16 + index * 100).dp
+                        Row(
+                            modifier = Modifier
+                                .offset(x = 0.dp, y = y)
+                                .size(width = 120.dp, height = 64.dp)
+                                .horizontalScroll(rememberScrollState())
+                                .testTag("scroll_branch_$index"),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(width = 240.dp, height = 64.dp)
+                                    .testTag("scroll_wrapper_$index"),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(width = 200.dp, height = 48.dp)
+                                        .clickable(onClick = {})
+                                        .testTag("scroll_child_$index"),
+                                )
+                            }
+                        }
+                        Box(
+                            modifier = Modifier
+                                .offset(x = siblingX, y = y)
+                                .size(width = 96.dp, height = 48.dp)
+                                .clickable(onClick = {})
+                                .testTag("sibling_control_$index"),
+                        )
+                    }
+                }
+            },
+        )
+        val config = FormFactorMatrixConfig(
+            name = "synthetic_cross_scroll_360dp",
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+        )
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CatalogScreenRegistry.MatrixScreenHost(
+                host = app.host,
+                entry = syntheticEntry,
+                config = config,
+            )
+        }
+        advanceDeterministicFrames()
+
+        val clippedChild = composeRule.onNodeWithTag("scroll_child_1", useUnmergedTree = true)
+        val disjointSibling = composeRule.onNodeWithTag("sibling_control_1", useUnmergedTree = true)
+        assertTrue(
+            "The negative control must overlap before viewport clipping",
+            clippedChild.getUnclippedBoundsInRoot().right > disjointSibling.getUnclippedBoundsInRoot().left,
+        )
+        assertTrue(
+            "The visible child must end before the sibling",
+            clippedChild.fetchSemanticsNode().boundsInRoot.right <
+                disjointSibling.fetchSemanticsNode().boundsInRoot.left,
+        )
+
+        val violations = CatalogScreenRegistry.collectInvariantViolations(
+            composeRule = composeRule,
+            entry = syntheticEntry,
+            config = config,
+        ).filter { it.rule == LayoutInvariantRule.SIBLING_OVERLAP }
+        assertTrue(
+            "Expected cross-scroll overlap; got:\n" + violations.joinToString("\n") { it.formatMessage() },
+            violations.any {
+                it.nodeDescriptor.contains("scroll_child_0") &&
+                    it.nodeDescriptor.contains("sibling_control_0")
+            },
+        )
+        assertTrue(
+            "Disjoint scroll child and sibling must not be reported as overlapping",
+            violations.none {
+                it.nodeDescriptor.contains("scroll_child_1") &&
+                    it.nodeDescriptor.contains("sibling_control_1")
+            },
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
     fun layoutInvariantCheckerCatchesInnerHorizontalScrollClippingCousinOverlapsAndCriticalEllipsis() {
         val syntheticEntry = CatalogScreenEntry(
             id = "synthetic_tightened_rules",
