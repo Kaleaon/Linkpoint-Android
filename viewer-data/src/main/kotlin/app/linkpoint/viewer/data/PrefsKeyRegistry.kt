@@ -208,10 +208,14 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec(Prefs.KEY_INVENTORY_SORT_SYSTEM_FOLDERS_TO_TOP, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_INVENTORY_ALWAYS_SORT_FOLDERS_BY_NAME, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("layout_pack_overrides_v1", SettingsCategory.APPEARANCE_UI, PrefValueType.STRING))
+        add(ExactPrefKeySpec(KEY_NAV_LAYOUT_ORDER, SettingsCategory.APPEARANCE_UI, PrefValueType.STRING))
+        add(ExactPrefKeySpec(KEY_NAV_LAYOUT_HIDDEN, SettingsCategory.APPEARANCE_UI, PrefValueType.STRING))
+        add(ExactPrefKeySpec(KEY_NAV_LAYOUT_COMPACT_SLOTS, SettingsCategory.APPEARANCE_UI, PrefValueType.INT))
         add(ExactPrefKeySpec("crt_effects_enabled", SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("glass_effects_enabled", SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("large_type_enabled", SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_COMPACT_DENSITY_ENABLED, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec(KEY_COMPACT_GROUPS_SLOT, SettingsCategory.APPEARANCE_UI, PrefValueType.STRING))
         add(ExactPrefKeySpec(Prefs.KEY_DESKTOP_FLOATERS_ENABLED, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_GESTURES_ENABLED, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("reduce_motion_enabled", SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
@@ -705,6 +709,38 @@ fun Prefs.loadLslPreprocessorConfig(): LslPreprocessorConfig = LslPreprocessorCo
     lazyListsEnabled = sp.getBoolean(Prefs.KEY_LSL_PREPROC_LAZY_LISTS, false),
     localIncludeFolderUri = sp.getString(Prefs.KEY_LSL_PREPROC_LOCAL_INCLUDE_URI, null),
 ).sanitized()
+
+enum class LslFolderCommit { SAVED, RESTORED, UNCERTAIN }
+
+class LslFolderPersistenceUncertainException : IllegalStateException("Could not confirm local include folder setting on disk")
+
+/**
+ * Local folder selection must be durable before an old app-wide URI grant can be released.
+ * A failed commit also updates SharedPreferences' in-memory map, so restore the prior entry.
+ */
+fun Prefs.commitLslLocalIncludeFolderUri(uri: String?): LslFolderCommit {
+    val key = Prefs.KEY_LSL_PREPROC_LOCAL_INCLUDE_URI
+    val previous = sp.getString(key, null)
+    val committed = runCatching {
+        sp.edit().putString(key, uri.orEmpty()).commit()
+    }.getOrDefault(false)
+    if (committed) return LslFolderCommit.SAVED
+    val restored = runCatching {
+        val editor = sp.edit()
+        if (previous == null) {
+            val _ = editor.remove(key)
+        } else {
+            val _ = editor.putString(key, previous)
+        }
+        editor.commit()
+    }.getOrDefault(false)
+    return if (restored) LslFolderCommit.RESTORED else LslFolderCommit.UNCERTAIN
+}
+
+/** Other persisted consumers may reference the same content URI (including restored settings). */
+fun Prefs.hasNotificationToneReference(uri: String): Boolean = sp.all.any { (key, value) ->
+    key.startsWith(Prefs.KEY_NOTIFY_TONE_PREFIX) && value is String && Prefs.normalizeNotificationToneUri(value) == uri
+}
 
 fun Prefs.saveLslPreprocessorConfig(config: LslPreprocessorConfig) {
     val clean = config.sanitized()

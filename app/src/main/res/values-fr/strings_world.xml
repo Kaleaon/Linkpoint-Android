@@ -516,7 +516,7 @@
     <string name="hud_layout_padding_top_label">Marge supérieure</string>
     <string name="hud_layout_panel_subtitle">Échelle %1$d%% · Marge H %2$d%% · Ht %3$d%% · Bs %4$d%%</string>
     <string name="hud_layout_panel_summary">Redimensionnez globalement les HUD portés et ajustez les marges des bords de la vue pour éviter les encoches, bords incurvés et commandes inférieures.</string>
-    <string name="hud_layout_preview_cd">Aperçu de la disposition des superpositions HUD (%1$s, %2$d/%7$d visibles) affichant une échelle de %3$d%% et des marges horizontale %4$d%%, supérieure %5$d%% et inférieure %6$d%%</string>
+    <string name="hud_layout_preview_cd">Aperçu de la disposition des superpositions HUD (%1$s, visibles : %2$d/%7$d) affichant une échelle de %3$d%% et des marges horizontale %4$d%%, supérieure %5$d%% et inférieure %6$d%%</string>
     <string name="hud_layout_reset_button">Réinitialiser toutes les échelles, marges et positions</string>
     <string name="hud_layout_reset_undo">Toutes les échelles, marges et positions portrait et paysage du HUD réinitialisées par défaut</string>
     <string name="hud_layout_section_title">Superpositions HUD et marges</string>
@@ -2037,6 +2037,7 @@
     <string name="world_build_studio_custom_uuid">Personnalisé UUID</string>
     <string name="world_build_studio_delink">Déconnecter</string>
     <string name="world_build_studio_description">Désignation des marchandises</string>
+    <string name="world_build_studio_discard_body">Vous avez des modifications d\'objet non enregistrées. Les ignorer et fermer le studio ?</string>
     <string name="world_build_studio_edit">Modifier</string>
     <string name="world_build_studio_edit_linked">Modifier les parties liées</string>
     <string name="world_build_studio_edit_permissions">Modifier les autorisations</string>
@@ -2876,6 +2877,7 @@
     <string name="world_eep_editor_confirm_region_body">Remplacer l\'environnement EEP de la région «%1$s»? Tous les résidents de cette région verront immédiatement ce changement.</string>
     <string name="world_eep_editor_confirm_region_title">Faire une demande pour la Région?</string>
     <string name="world_eep_editor_default_asset_name">Environnement Linkpoint</string>
+    <string name="world_eep_editor_discard_body">Vous avez des modifications d\'environnement non enregistrées. Les ignorer et fermer le studio ?</string>
     <string name="world_eep_editor_eep_environment_studio">Studio Environnement EEP</string>
     <string name="world_eep_editor_fixed_sky_water">Ciel fixe + eau</string>
     <string name="world_eep_editor_peek_collapse">Réduire EEP Editor pour inspecter la scène 3D</string>
@@ -3703,6 +3705,7 @@
     <string name="world_map_canvas_cd">Carte du monde</string>
     <string name="world_map_canvas_state">Zoom %1$s · %2$d%%</string>
     <string name="world_map_center_badge_you">VOUS</string>
+    <string name="world_map_clear_search_cd">Effacer la recherche</string>
     <string name="world_map_coord_x">X</string>
     <string name="world_map_coord_y">Y</string>
     <string name="world_map_coord_z">Z</string>
@@ -5067,6 +5070,8 @@
     <string name="world_stats_simple_fps_summary">%1$s (%2$d ips)%3$s</string>
     <string name="world_stats_simple_loading">Chargement des détails de la scène…</string>
     <string name="world_stats_simple_shadows_suffix">" · Ombres activées"</string>
+    <string name="world_studio_discard_edits_title">Ignorer les modifications non enregistrées ?</string>
+    <string name="world_studio_unsaved_edits">Modifications non enregistrées</string>
     <string name="world_target_picker_close_cd">Fermer le sélecteur de cible</string>
     <string name="world_target_picker_empty_all">Aucun avatar ni objet proche dans un rayon de %1$s.</string>
     <string name="world_target_picker_empty_avatars">Aucun avatar proche dans un rayon de %1$s.</string>

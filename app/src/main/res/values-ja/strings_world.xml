@@ -504,7 +504,7 @@
     <string name="hud_layout_padding_top_label">上の余白</string>
     <string name="hud_layout_panel_subtitle">倍率 %1$d%% · 余白 左右 %2$d%% · 上 %3$d%% · 下 %4$d%%</string>
     <string name="hud_layout_panel_summary">装着中のHUDを一括で拡大縮小し、ノッチや曲面ベゼル、下部コントロールと重ならないよう画面端の余白を調整します。</string>
-    <string name="hud_layout_preview_cd">%1$sのHUDオーバーレイ配置プレビュー（%2$d/%7$d表示中）、倍率 %3$d%%、左右の余白 %4$d%%、上の余白 %5$d%%、下の余白 %6$d%%</string>
+    <string name="hud_layout_preview_cd">%1$sのHUDオーバーレイ配置プレビュー（表示中：%2$d/%7$d）、倍率 %3$d%%、左右の余白 %4$d%%、上の余白 %5$d%%、下の余白 %6$d%%</string>
     <string name="hud_layout_reset_button">すべての倍率・余白・位置をリセット</string>
     <string name="hud_layout_reset_undo">すべてのHUD倍率、余白、縦横の位置をデフォルトにリセットしました</string>
     <string name="hud_layout_section_title">HUDオーバーレイと余白</string>
@@ -1841,6 +1841,7 @@
     <string name="world_build_studio_custom_uuid">注文 UUID</string>
     <string name="world_build_studio_delink">デリンク</string>
     <string name="world_build_studio_description">説明:</string>
+    <string name="world_build_studio_discard_body">保存されていないオブジェクトの変更があります。変更を破棄してスタジオを閉じますか？</string>
     <string name="world_build_studio_edit">編集する</string>
     <string name="world_build_studio_edit_linked">リンク部分を編集</string>
     <string name="world_build_studio_edit_permissions">権限の編集</string>
@@ -2644,6 +2645,7 @@
     <string name="world_eep_editor_confirm_region_body">地域「%1$s」のEEP環境を上書きしますか?この地域の全ての住民はすぐにこの変化を見ていきます。</string>
     <string name="world_eep_editor_confirm_region_title">地域に申し込む?</string>
     <string name="world_eep_editor_default_asset_name">Linkpoint 環境</string>
+    <string name="world_eep_editor_discard_body">保存されていない環境の変更があります。変更を破棄してスタジオを閉じますか？</string>
     <string name="world_eep_editor_eep_environment_studio">EEP環境スタジオ</string>
     <string name="world_eep_editor_fixed_sky_water">固定空+水</string>
     <string name="world_eep_editor_peek_collapse">Collapse EEP エディタで3Dシーンを検査</string>
@@ -3417,6 +3419,7 @@
     <string name="world_map_canvas_cd">ワールドマップ</string>
     <string name="world_map_canvas_state">%1$s・%2$d%%ズーム</string>
     <string name="world_map_center_badge_you">あなた</string>
+    <string name="world_map_clear_search_cd">検索をクリア</string>
     <string name="world_map_coord_x">X</string>
     <string name="world_map_coord_y">Y</string>
     <string name="world_map_coord_z">Z</string>
@@ -4711,6 +4714,8 @@
     <string name="world_stats_simple_fps_summary">%1$s（%2$d フレーム/秒）%3$s</string>
     <string name="world_stats_simple_loading">シーンの詳細を読み込み中…</string>
     <string name="world_stats_simple_shadows_suffix">" · 影オン"</string>
+    <string name="world_studio_discard_edits_title">未保存の変更を破棄しますか？</string>
+    <string name="world_studio_unsaved_edits">未保存の変更</string>
     <string name="world_target_picker_close_cd">ターゲット選択を閉じる</string>
     <string name="world_target_picker_empty_all">%1$s以内に近くのアバターやオブジェクトはありません。</string>
     <string name="world_target_picker_empty_avatars">%1$s以内に近くのアバターはいません。</string>

@@ -516,7 +516,7 @@
     <string name="hud_layout_padding_top_label">Relleno superior</string>
     <string name="hud_layout_panel_subtitle">Escala %1$d%% · Relleno H %2$d%% · Sup %3$d%% · Inf %4$d%%</string>
     <string name="hud_layout_panel_summary">Cambia el tamaño global de los HUD puestos y ajusta el relleno de los bordes de la vista para que las superposiciones no queden cubiertas por muescas, biseles curvos ni controles inferiores.</string>
-    <string name="hud_layout_preview_cd">Vista previa del diseño de superposición HUD (%1$s, %2$d/%7$d visibles) con escala %3$d%% y relleno horizontal %4$d%%, superior %5$d%% e inferior %6$d%%</string>
+    <string name="hud_layout_preview_cd">Vista previa del diseño de superposición HUD (%1$s, visibles: %2$d/%7$d) con escala %3$d%% y relleno horizontal %4$d%%, superior %5$d%% e inferior %6$d%%</string>
     <string name="hud_layout_reset_button">Restablecer todas las escalas, rellenos y posiciones</string>
     <string name="hud_layout_reset_undo">Escalas, rellenos y posiciones verticales y horizontales del HUD restablecidos a valores predeterminados</string>
     <string name="hud_layout_section_title">Superposiciones HUD y relleno</string>
@@ -1681,7 +1681,7 @@
     <string name="world_build_default_perms_category_gestures">Gestos</string>
     <string name="world_build_default_perms_category_notecards">Tarjetas de notas</string>
     <string name="world_build_default_perms_category_objects">Objetos</string>
-    <string name="world_build_default_perms_category_scripts">Guiones</string>
+    <string name="world_build_default_perms_category_scripts">Scripts de programación</string>
     <string name="world_build_default_perms_category_uploads">Subidas</string>
     <string name="world_build_default_perms_category_wearables">Prendas</string>
     <string name="world_build_default_perms_chip">Permisos predeterminados</string>
@@ -2037,6 +2037,7 @@
     <string name="world_build_studio_custom_uuid">UUID personalizado</string>
     <string name="world_build_studio_delink">Desvincular</string>
     <string name="world_build_studio_description">Descripción</string>
+    <string name="world_build_studio_discard_body">Tienes cambios sin guardar en el objeto. ¿Descartarlos y cerrar el estudio?</string>
     <string name="world_build_studio_edit">Editar</string>
     <string name="world_build_studio_edit_linked">Editar partes enlazadas</string>
     <string name="world_build_studio_edit_permissions">Editar permisos</string>
@@ -2876,6 +2877,7 @@
     <string name="world_eep_editor_confirm_region_body">Sobreescribir el entorno EEP para la región \"%1$s\"? Todos los residentes en esta región verán inmediatamente este cambio.</string>
     <string name="world_eep_editor_confirm_region_title">¿Aplicar a la Región?</string>
     <string name="world_eep_editor_default_asset_name">Entorno de Linkpoint</string>
+    <string name="world_eep_editor_discard_body">Tienes cambios sin guardar en el entorno. ¿Descartarlos y cerrar el estudio?</string>
     <string name="world_eep_editor_eep_environment_studio">Estudio de entorno EEP</string>
     <string name="world_eep_editor_fixed_sky_water">Cielo fijo + Agua</string>
     <string name="world_eep_editor_peek_collapse">Collapse EEP Editor para inspeccionar escena 3D</string>
@@ -3703,6 +3705,7 @@
     <string name="world_map_canvas_cd">Mapa del mundo</string>
     <string name="world_map_canvas_state">%1$s · zoom %2$d%%</string>
     <string name="world_map_center_badge_you">TÚ</string>
+    <string name="world_map_clear_search_cd">Borrar búsqueda</string>
     <string name="world_map_coord_x">X</string>
     <string name="world_map_coord_y">Y</string>
     <string name="world_map_coord_z">Z</string>
@@ -5067,6 +5070,8 @@
     <string name="world_stats_simple_fps_summary">%1$s (%2$d f/s)%3$s</string>
     <string name="world_stats_simple_loading">Cargando detalles de la escena…</string>
     <string name="world_stats_simple_shadows_suffix">" · Sombras activas"</string>
+    <string name="world_studio_discard_edits_title">¿Descartar cambios sin guardar?</string>
+    <string name="world_studio_unsaved_edits">Cambios sin guardar</string>
     <string name="world_target_picker_close_cd">Cerrar selector de objetivos</string>
     <string name="world_target_picker_empty_all">No hay avatares ni objetos cercanos a menos de %1$s.</string>
     <string name="world_target_picker_empty_avatars">No hay avatares cercanos a menos de %1$s.</string>

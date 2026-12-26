@@ -39,6 +39,7 @@ import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.DEFAULT_FOCUS_HALO_WIDTH
 import app.linkpoint.viewer.theme.DEFAULT_FOCUS_RING_WIDTH
+import app.linkpoint.viewer.theme.FocusRingStyle
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
@@ -1195,6 +1196,10 @@ class AccessibleControlsTest {
         val migratedScreens =
             listOf(
                 "src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/LoginHeaderAndBanners.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/LoginFormSections.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/LoginAuthAndLayoutHelpers.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/LoginCardShell.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/LoginTopBar.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/LoginFailedErrorCard.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/LoginModalDialogs.kt",
@@ -1740,7 +1745,8 @@ class AccessibleControlsTest {
         // (GridSearchScreen's category tabs now live in Root.kt's unified shell bar.)
         val groupFiles =
             listOf(
-                "src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/LoginFormSections.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/LoginAuthAndLayoutHelpers.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/InventoryShoppingToolsUi.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/PresenceAndLogsUi.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/MeshUploadDialog.kt",
@@ -2103,7 +2109,7 @@ class AccessibleControlsTest {
 
     @Test
     fun formAndDialogPanelsEnforce48DpMinimumButtonTargets() {
-        val loginSource = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt").readText()
+        val loginSource = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/LoginFormSections.kt").readText()
         assertTrue(
             "LoginScreen custom grid delete IconButton should be 48dp",
             loginSource.contains("""Modifier.size(48.dp).testTag("login_delete_grid_${'$'}{g.key}")"""),
@@ -3160,7 +3166,7 @@ class AccessibleControlsTest {
             texturePreview.contains(".linkpointDpadCapture("),
         )
 
-        val people = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/PeopleScreens.kt").readText()
+        val people = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/PeopleRadarPlotCanvas.kt").readText()
         assertTrue(
             "radar_canvas must use linkpointFocusable",
             people.contains(".linkpointFocusable(shape = radarShape)"),
@@ -4058,8 +4064,8 @@ class AccessibleControlsTest {
                 AccessibleControlsDefaults.FOCUSABLE_HEADER_HORIZONTAL_PADDING >= totalFocusStroke,
         )
         assertTrue(
-            "Vertical header padding must be between 2.dp and 4.dp and clear the inset focus ring",
-            AccessibleControlsDefaults.FOCUSABLE_HEADER_VERTICAL_PADDING in 2.dp..4.dp,
+            "Solid header vertical padding must clear the full inward halo stroke",
+            AccessibleControlsDefaults.FOCUSABLE_HEADER_VERTICAL_PADDING >= totalFocusStroke,
         )
 
         val padding = AccessibleControlsDefaults.FOCUSABLE_HEADER_CONTENT_PADDING
@@ -4081,6 +4087,32 @@ class AccessibleControlsTest {
                 padding.calculateBottomPadding(),
             )
         }
+    }
+
+    @Test
+    fun focusableHeaderPaddingClearsDottedHaloInAllLayoutPacks() {
+        val totalStroke = DEFAULT_FOCUS_RING_WIDTH + DEFAULT_FOCUS_HALO_WIDTH * 2
+        assertEquals(4.dp, totalStroke)
+        for (pack in LayoutPacks.ALL) {
+            val style = LookResolver.focusRingStyleFor(pack)
+            val extraInset = LookResolver.focusRingExtraInsetFor(pack)
+            val padding = AccessibleControlsDefaults.focusableHeaderContentPadding(style, extraInset)
+            val expectedClearance = totalStroke + if (style == FocusRingStyle.DOTTED) extraInset else 0.dp
+            for (direction in listOf(LayoutDirection.Ltr, LayoutDirection.Rtl)) {
+                assertEquals("${pack.key} left", maxOf(6.dp, expectedClearance), padding.calculateLeftPadding(direction))
+                assertEquals("${pack.key} right", maxOf(6.dp, expectedClearance), padding.calculateRightPadding(direction))
+            }
+            assertEquals("${pack.key} top", maxOf(4.dp, expectedClearance), padding.calculateTopPadding())
+            assertEquals("${pack.key} bottom", maxOf(4.dp, expectedClearance), padding.calculateBottomPadding())
+        }
+        assertEquals(FocusRingStyle.DOTTED, LookResolver.focusRingStyleFor(LayoutPacks.RETRO_OS))
+        assertEquals(2.dp, LookResolver.focusRingExtraInsetFor(LayoutPacks.RETRO_OS))
+        val retroPadding = AccessibleControlsDefaults.focusableHeaderContentPadding(FocusRingStyle.DOTTED, 2.dp)
+        assertEquals(6.dp, retroPadding.calculateTopPadding())
+        assertEquals(6.dp, retroPadding.calculateBottomPadding())
+        val solidPadding = AccessibleControlsDefaults.focusableHeaderContentPadding(FocusRingStyle.SOLID, 2.dp)
+        assertEquals(4.dp, solidPadding.calculateTopPadding())
+        assertEquals(4.dp, solidPadding.calculateBottomPadding())
     }
 }
 

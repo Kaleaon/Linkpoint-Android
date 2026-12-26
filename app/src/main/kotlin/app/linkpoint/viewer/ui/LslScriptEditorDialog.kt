@@ -41,9 +41,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.FindReplace
-import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -121,7 +119,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.effectiveFontScale
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -1072,6 +1070,11 @@ private fun LslScriptEditorDialogContent(
             sessionDraft = host.scriptEditorDrafts.get(itemId),
         )
     }
+    // Only a failed initial restoration is missing source. Once this editor owns live text,
+    // the bounded draft cache is a backup, not authority over the loaded/dirty state.
+    var missingRestoredDraft by remember(itemId) {
+        mutableStateOf(hasLoadedSource && !initialDraftResolution.hasLoadedSource)
+    }
     var source by remember(itemId) { mutableStateOf(initialDraftResolution.source) }
     val updateSource: (String) -> Unit = { nextSource ->
         source = nextSource
@@ -1483,8 +1486,7 @@ private fun LslScriptEditorDialogContent(
         }
     }
 
-    val effectiveHasLoadedSource = hasLoadedSource &&
-        (savedDraftToken == null || host.scriptEditorDrafts.get(itemId) != null)
+    val effectiveHasLoadedSource = hasLoadedSource && !missingRestoredDraft
     val isDirty = !readOnly && LslScriptEditorLogic.isDirty(
         hasLoadedSource = effectiveHasLoadedSource,
         loadError = loadError,
@@ -1543,9 +1545,10 @@ private fun LslScriptEditorDialogContent(
             loading = false
             return@LaunchedEffect
         }
-        if (hasLoadedSource && savedDraftToken != null && host.scriptEditorDrafts.get(itemId) == null) {
+        if (missingRestoredDraft) {
             hasLoadedSource = false
             savedDraftToken = null
+            missingRestoredDraft = false
         }
         if (!LslScriptEditorLogic.shouldFetchSource(hasLoadedSource = hasLoadedSource, loadAttempt = loadAttempt)) {
             loading = false
@@ -1926,7 +1929,7 @@ private fun LslScriptEditorDialogContent(
                     },
                     leadingIcon = {
                         Icon(
-                            imageVector = if (running) LinkpointIcons.Media.Play else Icons.Filled.Stop,
+                            imageVector = if (running) LinkpointIcons.Media.Play else LinkpointIcons.Media.Stop,
                             contentDescription = if (running) {
                                 stringResource(R.string.world_lsl_script_editor_running)
                             } else {
@@ -2208,7 +2211,7 @@ private fun LslScriptEditorDialogContent(
                                     modifier = Modifier
                                         .size(48.dp)
                                         .clip(LocalLinkpointLook.current.badgeShape)
-                                        .background(cs.subtleContainerTint(ContainerTone.ERROR)),
+                                        .background(cs.themedSubtleContainerTint(ContainerTone.ERROR)),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Icon(
@@ -2517,7 +2520,7 @@ private fun LslScriptEditorDialogContent(
                             ) {
                                 if (hasErrorStatus) {
                                     Icon(
-                                        imageVector = Icons.Filled.ErrorOutline,
+                                        imageVector = LinkpointIcons.Status.ErrorOutline,
                                         contentDescription = null,
                                         tint = cs.error,
                                         modifier = Modifier.size(16.dp),
@@ -4384,20 +4387,10 @@ internal fun formatLslPreprocessorDiagnostic(
         LslPreprocessorDiagnosticCode.OUTPUT_SIZE_LIMIT_EXCEEDED -> {
             val count = arg0.toIntOrNull() ?: 0
             val limit = arg1.toIntOrNull() ?: 0
-            context.resources.getQuantityString(
-                R.plurals.world_lsl_preproc_diag_output_size_limit_exceeded,
-                count,
-                count,
-                limit,
-            )
+            context.resources.getQuantityString(R.plurals.world_lsl_preproc_diag_output_size_limit_exceeded, count, count, limit)
         }
     }
     val fileSuffix = diagnostic.file?.takeIf(String::isNotBlank)?.let { " [$it]" }.orEmpty()
     val line = diagnostic.line
-    return if (line != null && line > 0) {
-        val safeCol = (diagnostic.col ?: 1).coerceAtLeast(1)
-        "($line, $safeCol) : $prefix$fileSuffix: $message"
-    } else {
-        "$prefix$fileSuffix: $message"
-    }
+    return if (line != null && line > 0) "($line, ${(diagnostic.col ?: 1).coerceAtLeast(1)}) : $prefix$fileSuffix: $message" else "$prefix$fileSuffix: $message"
 }

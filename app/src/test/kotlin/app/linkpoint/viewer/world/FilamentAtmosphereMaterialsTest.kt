@@ -65,19 +65,7 @@ class FilamentAtmosphereMaterialsTest {
         val file = candidates.firstOrNull { it.isFile }
             ?: throw AssertionError("$relPath missing; tried: ${candidates.joinToString()}")
         val files = when (file.name) {
-            "WorldRenderer.kt" -> listOf(
-                file,
-                File(file.parentFile, "WorldRendererPolicies.kt"),
-                File(file.parentFile, "WorldRendererHelpers.kt"),
-                File(file.parentFile, "WorldRendererHudDelegate.kt"),
-                File(file.parentFile, "WorldRendererFrameLoopDelegate.kt"),
-                File(file.parentFile, "WorldRendererSceneSyncDelegate.kt"),
-                File(file.parentFile, "WorldRendererAvatarEffectsDelegate.kt"),
-                File(file.parentFile, "WorldRendererMaterialTextureDelegate.kt"),
-                File(file.parentFile, "WorldRendererEnvironmentDelegate.kt"),
-                File(file.parentFile, "WorldRendererParticleDelegate.kt"),
-                File(file.parentFile, "WorldRendererDiagnosticsDelegate.kt"),
-            )
+            "WorldRenderer.kt" -> file.parentFile?.listFiles { it.name.startsWith("WorldRenderer") && it.name.endsWith(".kt") }?.sortedBy { it.name } ?: listOf(file)
 
             "Materials.kt" -> listOf(
                 file,
@@ -404,13 +392,13 @@ class FilamentAtmosphereMaterialsTest {
             "prim_mirror.mat must expose aerial-fogged reflected RGB above water, while alpha remains fogFactor",
             Regex(
                 """if\s*\(fragPos\.z > materialParams\.uWaterHeight\)\s*\{\s*material\.postLightingColor\s*=\s*vec4\(\(postAdd \* \(1\.0 - fogFactor\) \+ fogColor \* fogFactor\) \* exposure, fogFactor\);""",
-            ).containsMatchIn(mirrorFragment),
+            ).find(mirrorFragment) != null,
         )
         assertTrue(
             "prim_mirror.mat must expose underwater reflected RGB, while alpha remains clamped water transmittance",
             Regex(
                 """material\.postLightingColor\s*=\s*vec4\(\s*\(postAdd \* D \+ srgbToLinear\(materialParams\.uWaterFogColor\) \* L\) \* exposure,\s*clamp\(1\.0 - D, 0\.0, 1\.0\)\s*\);""",
-            ).containsMatchIn(mirrorFragment),
+            ).find(mirrorFragment) != null,
         )
         val aerialFog = readCanonicalMat("include/pbr_aerial_fog.glsl")
         assertTrue(

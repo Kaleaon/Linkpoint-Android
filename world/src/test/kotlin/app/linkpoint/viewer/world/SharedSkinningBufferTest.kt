@@ -19,7 +19,7 @@ import java.nio.ByteOrder
 import java.util.UUID
 
 /**
- * Behavioral unit tests for shared Filament [SkinningBuffer] allocation on [WorldRenderer.Drawn],
+ * Behavioral unit tests for shared Filament [SkinningBuffer] allocation on [Drawn],
  * single-upload matrix-mode palette writes in [AvatarRenderer], and entity-before-buffer teardown
  * ordering in [WorldRenderOptimization.SplitRenderableLifecycle].
  */
@@ -27,7 +27,7 @@ class SharedSkinningBufferTest {
 
     @Test
     fun drawnDeclaresSharedSkinningBufferField() {
-        val field = WorldRenderer.Drawn::class.java.getDeclaredField("skinningBuffer")
+        val field = Drawn::class.java.getDeclaredField("skinningBuffer")
         assertEquals(SkinningBuffer::class.java, field.type)
     }
 

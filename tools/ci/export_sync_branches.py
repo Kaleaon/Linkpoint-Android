@@ -75,6 +75,7 @@ REQUIRED_IMPORT_BUILD_FILES: tuple[str, ...] = (
     "media-audio/build.gradle.kts",
     "viewer-host/build.gradle.kts",
     "app/build.gradle.kts",
+    "app/google-services.json",
     "tools/compile_materials.sh",
     "tools/ci/filament_matc.sha256",
     "tools/ci/setup_filament_matc.sh",
@@ -126,6 +127,7 @@ TESTS_ONLY_EXACT_FILES: frozenset[str] = frozenset(
         "tools/ci/source_scraping_test_allowlist.txt",
         "tools/ci/strict_json.py",
         "tools/ci/thermal_stability_baseline.json",
+        "tools/ci/ui_token_exemption_manifest.json",
         "tools/ci/wall_clock_polling_baseline.txt",
     }
 )

@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Colorize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -1618,7 +1617,7 @@ private fun BuildStudioReflectionProbeCard(
                 val nearClipLabel = stringResource(R.string.world_build_studio_features_probe_near_clip)
                 val applyLabel = stringResource(R.string.world_build_studio_features_probe_apply)
                 BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                    if (maxWidth >= 320.dp) {
+                    if (rememberShouldUseExpandedInlineRow(containerWidth = maxWidth, minInlineWidth = 320.dp)) {
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             verticalAlignment = Alignment.CenterVertically,
@@ -1793,7 +1792,7 @@ private fun FeaturesNumericFieldsRow(
     host: ViewerHost?,
 ) {
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-        if (maxWidth >= wideBreakpoint) {
+        if (rememberShouldUseExpandedInlineRow(containerWidth = maxWidth, minInlineWidth = wideBreakpoint)) {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(wideSpacing),
                 modifier = Modifier.fillMaxWidth(),
@@ -2083,7 +2082,7 @@ private fun PbrColorEyedropperActionRow(
                     .testTag("${testTagPrefix}_camera_eyedropper"),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.CameraAlt,
+                    imageVector = LinkpointIcons.Media.CameraSnapshot,
                     contentDescription = null,
                     modifier = Modifier.size(16.dp),
                 )
@@ -2157,9 +2156,7 @@ internal fun rememberBuildStudioColorSamplerState(
     val viewportUnavailableMsg = stringResource(R.string.world_build_studio_viewport_eyedropper_unavailable)
     val hasCameraHardware = remember(ctx) { hasCameraHardware(ctx) }
 
-    var cameraPermissionGranted by remember(ctx) {
-        mutableStateOf(hasCameraPermission(ctx))
-    }
+    var cameraPermissionGranted by remember(ctx) { mutableStateOf(hasCameraPermission(ctx)) }
     var cameraPermissionDenied by remember { mutableStateOf(false) }
     var localCameraPermissionRequested by remember { mutableStateOf(false) }
     var activeViewportBitmap by remember { mutableStateOf<Bitmap?>(null) }
@@ -2167,9 +2164,7 @@ internal fun rememberBuildStudioColorSamplerState(
     var activeCameraRequest by remember { mutableStateOf<ActiveColorSampleRequest?>(null) }
     var captureInFlight by remember { mutableStateOf(false) }
 
-    val hasRequestedCameraPermission: () -> Boolean = {
-        host?.hasRequestedCameraPermission() ?: localCameraPermissionRequested
-    }
+    val hasRequestedCameraPermission: () -> Boolean = { host?.hasRequestedCameraPermission() ?: localCameraPermissionRequested }
     val markCameraPermissionRequested: () -> Unit = {
         localCameraPermissionRequested = true
         host?.markCameraPermissionRequested()
@@ -2191,22 +2186,27 @@ internal fun rememberBuildStudioColorSamplerState(
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
-        }
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    fun requestCameraPermissionForEyedropper() {
+    fun requestCameraPermissionForEyedropper(pendingRequest: ActiveColorSampleRequest? = null) {
         cameraPermissionRequester.request(
             onGranted = {
                 cameraPermissionGranted = true
                 cameraPermissionDenied = false
+                pendingRequest?.let { activeCameraRequest = it }
             },
             onDenied = {
                 cameraPermissionGranted = false
                 cameraPermissionDenied = true
+                pendingRequest?.let { activeCameraRequest = it }
             },
         )
+    }
+
+    fun closeCameraEyedropper() {
+        cameraPermissionRequester.dismissRecovery()
+        activeCameraRequest = null
     }
 
     fun launchViewportCapture(onPicked: (SampledSrgbColor) -> Unit) {
@@ -2241,12 +2241,14 @@ internal fun rememberBuildStudioColorSamplerState(
     fun launchCameraEyedropper(onPicked: (SampledSrgbColor) -> Unit) {
         val currentlyGranted = cameraPermissionRequester.hasPermission()
         cameraPermissionGranted = currentlyGranted
-        if (currentlyGranted) {
-            cameraPermissionDenied = false
-        }
-        activeCameraRequest = ActiveColorSampleRequest(onPicked = onPicked)
-        if (hasCameraHardware && !currentlyGranted) {
-            requestCameraPermissionForEyedropper()
+        val request = ActiveColorSampleRequest(onPicked = onPicked)
+        if (!hasCameraHardware || currentlyGranted) {
+            if (currentlyGranted) {
+                cameraPermissionDenied = false
+            }
+            activeCameraRequest = request
+        } else {
+            requestCameraPermissionForEyedropper(request)
         }
     }
 
@@ -2280,27 +2282,24 @@ internal fun rememberBuildStudioColorSamplerState(
             hasCameraHardware = hasCameraHardware,
             cameraPermissionGranted = cameraPermissionGranted,
             cameraPermissionDenied = cameraPermissionDenied,
-            onRequestCameraPermission = ::requestCameraPermissionForEyedropper,
+            onRequestCameraPermission = { requestCameraPermissionForEyedropper() },
             onColorSelected = { srgb ->
                 BuildStudioRecentSwatchSession.record(srgb)
                 cameraReq.onPicked(srgb)
-                activeCameraRequest = null
+                closeCameraEyedropper()
             },
-            onDismiss = {
-                activeCameraRequest = null
-            },
-            onFallbackToViewport = if (onCaptureViewportBitmap != null) {
+            onDismiss = ::closeCameraEyedropper,
+            onFallbackToViewport = onCaptureViewportBitmap?.let {
                 {
                     val callback = cameraReq.onPicked
-                    activeCameraRequest = null
+                    closeCameraEyedropper()
                     launchViewportCapture(callback)
                 }
-            } else {
-                null
             },
             cameraSessionBinder = cameraSessionBinder,
             isCameraPermissionPermanentlyDenied = isCameraPermissionPermanentlyDenied,
             onOpenAppSettings = {
+                cameraPermissionRequester.dismissRecovery()
                 val _ = launchAppDetailsSettings(ctx)
             },
         )

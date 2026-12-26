@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -57,7 +56,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.BuildStudioExtendedFields
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -119,6 +118,7 @@ internal fun BuildStudioTextureTab(
     onClearLocalTextureOverride: ((localId: Long, faceIdx: Int) -> Unit)? = null,
     offlineBaseMaterialLookup: (suspend (UUID) -> GltfMaterial?)? = null,
     onSceneVersionRefresh: (() -> Unit)? = null,
+    swatchSession: BuildStudioMaterialSwatchSession = remember(backend) { BuildStudioMaterialSwatchSession() },
 ) {
     val cs = MaterialTheme.colorScheme
     val resources = LocalContext.current.resources
@@ -390,8 +390,8 @@ internal fun BuildStudioTextureTab(
         stringResource(R.string.world_build_studio_fix_invalid_numbers_status)
     val faceCopiedStatus = stringResource(R.string.world_build_studio_face_copied_status)
     val facePastedStatus = stringResource(R.string.world_build_studio_face_pasted_status)
-    val materialSwatches by BuildStudioMaterialSwatchSession.swatches.collectAsStateWithLifecycle()
-    var selectedSwatchId by remember { mutableStateOf<UUID?>(null) }
+    val materialSwatches by swatchSession.swatches.collectAsStateWithLifecycle()
+    var selectedSwatchId by remember(swatchSession) { mutableStateOf<UUID?>(null) }
     var swatchChannels by remember { mutableStateOf(MaterialSwatchApplyChannels()) }
     var swatchApplyInFlight by remember(liveObject.localId) { mutableStateOf(false) }
 
@@ -434,6 +434,13 @@ internal fun BuildStudioTextureTab(
             applyEnabled = canMutate && canModifyObject && !swatchApplyInFlight,
             onPickFace = { onStartFaceDropper?.invoke() },
             onSaveCurrentFace = {
+                if (backend.isLiveSession &&
+                    (host?.liveBuildStudioSwatches() !== swatchSession ||
+                        BuildStudioMaterialSwatchLogic.resolveCurrentSwatchPick(backend.scene, liveObject) == null)
+                ) {
+                    onStatus(resources.getString(R.string.world_build_studio_status_object_uuid_unavailable), true)
+                    return@BuildStudioMaterialSwatchTray
+                }
                 val sampleFaceIdx = faceIdx.coerceAtLeast(0)
                 val basePbrId = BuildStudioTextureLogic.resolveFaceMaterialId(liveObject.materialIds, sampleFaceIdx)
                 val label = basePbrId?.let { assetDisplayNames[it] }?.takeIf { it.isNotBlank() }
@@ -447,7 +454,7 @@ internal fun BuildStudioTextureTab(
                     baseMaterialLookup = { id -> host?.materials?.peek(id) },
                     legacyMaterialLookup = { id -> host?.legacyMaterials?.peek(id) },
                 )
-                when (val result = BuildStudioMaterialSwatchSession.add(sampled)) {
+                when (val result = swatchSession.add(sampled)) {
                     is SwatchAddResult.Added -> {
                         selectedSwatchId = result.added.id
                         val addedLabel = result.added.label.ifBlank {
@@ -471,6 +478,13 @@ internal fun BuildStudioTextureTab(
                 }
             },
             onApplySwatch = { swatch ->
+                if (backend.isLiveSession &&
+                    (host?.liveBuildStudioSwatches() !== swatchSession ||
+                        BuildStudioMaterialSwatchLogic.resolveCurrentSwatchPick(backend.scene, liveObject) == null)
+                ) {
+                    onStatus(resources.getString(R.string.world_build_studio_status_object_uuid_unavailable), true)
+                    return@BuildStudioMaterialSwatchTray
+                }
                 selectedSwatchId = swatch.id
                 if (!canModifyObject) {
                     onStatus(readOnlyMsg, true)
@@ -546,16 +560,24 @@ internal fun BuildStudioTextureTab(
                                 }
                                 sceneVersion = backend.sceneVersion
                                 onSceneVersionRefresh?.invoke()
-                                val appliedLabel = swatch.label.ifBlank {
-                                    resources.getString(
-                                        R.string.world_build_studio_swatch_default_face_label,
-                                        (swatch.sourceFaceIndex ?: 0).coerceAtLeast(0),
+                                if (outcome.partialFailure) {
+                                    onStatus(
+                                        outcome.errorMessage?.takeIf { it.isNotBlank() }
+                                            ?: resources.getString(R.string.world_build_studio_swatch_apply_failed),
+                                        true,
+                                    )
+                                } else {
+                                    val appliedLabel = swatch.label.ifBlank {
+                                        resources.getString(
+                                            R.string.world_build_studio_swatch_default_face_label,
+                                            (swatch.sourceFaceIndex ?: 0).coerceAtLeast(0),
+                                        )
+                                    }
+                                    onStatus(
+                                        resources.getString(R.string.world_build_studio_swatch_applied_status, appliedLabel),
+                                        false,
                                     )
                                 }
-                                onStatus(
-                                    resources.getString(R.string.world_build_studio_swatch_applied_status, appliedLabel),
-                                    false,
-                                )
                             }
                         }
                     } finally {
@@ -563,13 +585,13 @@ internal fun BuildStudioTextureTab(
                     }
                 }
             },
-            onTogglePin = { id -> BuildStudioMaterialSwatchSession.togglePin(id) },
+            onTogglePin = { id -> swatchSession.togglePin(id) },
             onRemoveSwatch = { id ->
-                BuildStudioMaterialSwatchSession.remove(id)
+                swatchSession.remove(id)
                 if (selectedSwatchId == id) selectedSwatchId = null
             },
             onClearUnpinned = {
-                BuildStudioMaterialSwatchSession.clearUnpinned()
+                swatchSession.clearUnpinned()
                 selectedSwatchId = null
             },
             onChannelsChange = { swatchChannels = it },
@@ -1685,7 +1707,7 @@ private fun BuildStudioLegacyTextureCard(
             if (isLocalLegacyTexture && parsedLegacyUuid != null) {
                 ThemedSurface(
                     role = ThemedSurfaceRole.TILE,
-                    containerColor = cs.subtleContainerTint(ContainerTone.TERTIARY),
+                    containerColor = cs.themedSubtleContainerTint(ContainerTone.TERTIARY),
                     shape = MaterialTheme.shapes.small,
                     borderColor = cs.tertiary,
                     modifier = Modifier.fillMaxWidth().testTag("build_local_tex_banner"),
@@ -1715,7 +1737,7 @@ private fun BuildStudioLegacyTextureCard(
                                             .testTag("build_local_tex_upload"),
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Filled.CloudUpload,
+                                            imageVector = LinkpointIcons.System.CloudUpload,
                                             contentDescription = null,
                                             modifier = Modifier.size(16.dp),
                                         )

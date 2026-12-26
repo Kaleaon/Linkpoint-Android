@@ -76,6 +76,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
             "gradlew": ("#!/usr/bin/env sh\necho gradlew\n", True),
             "gradlew.bat": ("@echo off\n", False),
             "app/build.gradle.kts": ("// app build\n", False),
+            "app/google-services.json": ('{"project_info": {"project_id": "demo"}}\n', False),
             "viewer-contracts/build.gradle.kts": ("// viewer-contracts build\n", False),
             "world/build.gradle.kts": ("// world build\n", False),
             "viewer-data/build.gradle.kts": ("// viewer-data build\n", False),
@@ -129,6 +130,8 @@ class ExportSyncBranchesTest(unittest.TestCase):
             "tools/j2k/make-fixtures.sh": ("#!/usr/bin/env sh\n", True),
             # non-build tooling/docs excluded from both
             "README.md": ("# Demo\n", False),
+            "app/service-account.json": ("{}\n", False),
+            ".env": ("# test fixture, no secrets\n", False),
             "docs/guide.md": ("# Guide\n", False),
             "tools/ci/helper.py": ("print('hi')\n", False),
             ".github/workflows/ci.yml": ("name: CI\n", False),
@@ -177,7 +180,11 @@ class ExportSyncBranchesTest(unittest.TestCase):
         import_files = sorted(
             p.relative_to(import_dir).as_posix() for p in import_dir.rglob("*") if p.is_file()
         )
-        self.assertEqual(len(import_files), 32)
+        self.assertEqual(len(import_files), 33)
+        self.assertIn("app/google-services.json", import_files)
+        self.assertEqual((import_dir / "app/google-services.json").read_bytes(), (work / "app/google-services.json").read_bytes())
+        self.assertNotIn("app/service-account.json", import_files)
+        self.assertNotIn(".env", import_files)
         self.assertIn("compose_stability.conf", import_files)
         self.assertIn("app/src/main/kotlin/App.kt", import_files)
         self.assertIn("app/src/debug/AndroidManifest.xml", import_files)
@@ -266,7 +273,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
         manifest = json.loads((tests_dir / "SYNC_MANIFEST.json").read_text(encoding="utf-8"))
         self.assertEqual(manifest["source_sha"], sha)
         self.assertEqual(manifest["branch"], "tests-only")
-        self.assertEqual(manifest["import_build_file_count"], 32)
+        self.assertEqual(manifest["import_build_file_count"], 33)
         self.assertEqual(manifest["tests_only_file_count"], 22)
         self.assertEqual(manifest["tests_only_total_files"], 23)
         self.assertIn("wear-contract/src/test/", manifest["included_prefixes"])
@@ -301,7 +308,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
 
         # Verify remote branches exist and contain expected trees.
         remote_import_files = self._git(remote, "ls-tree", "-r", "--name-only", "import-build").splitlines()
-        self.assertEqual(len(remote_import_files), 32)
+        self.assertEqual(len(remote_import_files), 33)
         self.assertIn("compose_stability.conf", remote_import_files)
         self.assertIn("core/src/mcpSchema/kotlin/McpSchema.kt", remote_import_files)
         self.assertIn("gradlew", remote_import_files)
@@ -876,6 +883,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
     def test_missing_required_build_file_fails_export(self) -> None:
         for req_file in (
             "app/build.gradle.kts",
+            "app/google-services.json",
             "compose_stability.conf",
             "tools/compile_materials.sh",
             "tools/ci/filament_matc.sha256",
@@ -2096,6 +2104,9 @@ class ExportSyncBranchesTest(unittest.TestCase):
         (work / "tools/ci/source_scraping_test_allowlist.txt").write_text(
             "# allowlist\n", encoding="utf-8"
         )
+        (work / "tools/ci/ui_token_exemption_manifest.json").write_text(
+            '{"schema_version": 1}\n', encoding="utf-8"
+        )
         self._git(
             work,
             "add",
@@ -2105,6 +2116,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
             "tools/ci/report_junit.py",
             "tools/ci/strict_json.py",
             "tools/ci/source_scraping_test_allowlist.txt",
+            "tools/ci/ui_token_exemption_manifest.json",
         )
         self._git(work, "commit", "-m", "add ci test suite and baselines")
 
@@ -2117,18 +2129,20 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertIn("tools/ci/report_junit.py", result.tests_only_files)
         self.assertIn("tools/ci/strict_json.py", result.tests_only_files)
         self.assertIn("tools/ci/source_scraping_test_allowlist.txt", result.tests_only_files)
+        self.assertIn("tools/ci/ui_token_exemption_manifest.json", result.tests_only_files)
         self.assertNotIn("tools/ci/helper.py", result.tests_only_files)
         self.assertNotIn("tools/ci/setup_filament_matc.sh", result.tests_only_files)
         self.assertNotIn("tools/ci/filament_matc.sha256", result.tests_only_files)
 
         # Ensure import-build file set stays untouched by CI tests and baselines.
-        self.assertEqual(result.import_build_count, 32)
+        self.assertEqual(result.import_build_count, 33)
         self.assertNotIn("tools/ci/test_sample_guardrail.py", result.import_build_files)
         self.assertNotIn("tools/ci/benchmark_baseline.json", result.import_build_files)
         self.assertNotIn("tools/ci/canonical_workloads.json", result.import_build_files)
         self.assertNotIn("tools/ci/report_junit.py", result.import_build_files)
         self.assertNotIn("tools/ci/strict_json.py", result.import_build_files)
         self.assertNotIn("tools/ci/source_scraping_test_allowlist.txt", result.import_build_files)
+        self.assertNotIn("tools/ci/ui_token_exemption_manifest.json", result.import_build_files)
 
         manifest = json.loads(result.manifest_path.read_text(encoding="utf-8"))
         self.assertIn("tools/ci/raw_material_icons_allowlist/", manifest["included_prefixes"])
@@ -2137,9 +2151,9 @@ class ExportSyncBranchesTest(unittest.TestCase):
             manifest["included_exact_files"],
             sorted(export_sync_branches.TESTS_ONLY_EXACT_FILES),
         )
-        self.assertEqual(len(export_sync_branches.TESTS_ONLY_EXACT_FILES), 15)
+        self.assertEqual(len(export_sync_branches.TESTS_ONLY_EXACT_FILES), 16)
 
-        # Verify against the real repository: all 15 exact baseline/allowlist/runtime files and all
+        # Verify against the real repository: all 16 exact baseline/allowlist/runtime files and all
         # raw_material_icons_allowlist shards export into tests-only, while orphaned
         # tools/ci/test_*.py suites and non-test CI scripts do not.
         repo_result = self._repo_export_result

@@ -55,7 +55,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -684,33 +684,29 @@ internal fun ParcelBudgetInspectorContent(
         }
 
         // 3D Budget X-Ray toggle + Refresh
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(spacing),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            ThemedButton(
-                onClick = { onToggleXRay(!xrayEnabled) },
-                variant = if (xrayEnabled) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.OUTLINED,
-                checked = xrayEnabled,
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("parcel_budget_xray_toggle"),
-            ) {
-                Text(stringResource(R.string.world_parcel_budget_xray_toggle))
-            }
-            ThemedButton(
-                onClick = onRefresh,
-                enabled = isConnected,
-                variant = ThemedButtonVariant.OUTLINED,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("parcel_budget_refresh_button"),
-            ) {
-                Text(stringResource(R.string.world_parcel_budget_refresh))
-            }
-        }
+        AdaptiveCompactActionRow(
+            spacing = spacing,
+            primaryAction = { buttonModifier ->
+                ThemedButton(
+                    onClick = { onToggleXRay(!xrayEnabled) },
+                    variant = if (xrayEnabled) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.OUTLINED,
+                    checked = xrayEnabled,
+                    modifier = buttonModifier.testTag("parcel_budget_xray_toggle"),
+                ) {
+                    Text(stringResource(R.string.world_parcel_budget_xray_toggle))
+                }
+            },
+            secondaryAction = { buttonModifier ->
+                ThemedButton(
+                    onClick = onRefresh,
+                    enabled = isConnected,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = buttonModifier.testTag("parcel_budget_refresh_button"),
+                ) {
+                    Text(stringResource(R.string.world_parcel_budget_refresh))
+                }
+            },
+        )
 
         // Metric sort tabs
         FlowRow(
@@ -790,7 +786,7 @@ private fun ParcelBudgetObjectRowCard(
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         shape = MaterialTheme.shapes.medium,
-        containerColor = if (isHighlighted) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
+        containerColor = if (isHighlighted) cs.themedSubtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
         borderColor = if (isHighlighted) cs.primary else cs.outlineVariant,
         modifier = Modifier
             .fillMaxWidth()

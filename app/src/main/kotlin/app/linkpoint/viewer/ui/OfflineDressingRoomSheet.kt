@@ -26,7 +26,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -592,11 +591,12 @@ private fun DressingRoomStatusBanners(
         }
 
         audit != null && audit.hasMissingAssets -> {
+            val missingGeometryCount = audit.missingMeshes + audit.missingSculpts
             val missingTexturesCount = audit.missingTextures + audit.missingMaterials
             val missingMeshesLabel = pluralStringResource(
                 R.plurals.offline_dressing_room_missing_meshes,
-                audit.missingMeshes,
-                audit.missingMeshes,
+                missingGeometryCount,
+                missingGeometryCount,
             )
             val missingTexturesLabel = pluralStringResource(
                 R.plurals.offline_dressing_room_missing_textures,
@@ -882,7 +882,7 @@ private fun DressingRoomActionBar(
                 .testTag("offline_dressing_room_save_portrait"),
         ) {
             Icon(
-                imageVector = Icons.Filled.CameraAlt,
+                imageVector = LinkpointIcons.Media.CameraSnapshot,
                 contentDescription = null,
                 modifier = Modifier.size(16.dp),
             )

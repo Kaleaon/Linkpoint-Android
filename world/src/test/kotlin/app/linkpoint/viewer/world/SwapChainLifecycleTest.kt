@@ -29,20 +29,7 @@ class SwapChainLifecycleTest {
         val file = candidates.firstOrNull { it.isFile }
             ?: throw AssertionError("$name not found; tried: ${candidates.joinToString()}")
         val files = when (file.name) {
-            "WorldRenderer.kt" -> listOf(
-                file,
-                File(file.parentFile, "WorldRendererPolicies.kt"),
-                File(file.parentFile, "WorldRendererHelpers.kt"),
-                File(file.parentFile, "WorldRendererHudDelegate.kt"),
-                File(file.parentFile, "WorldRendererFrameLoopDelegate.kt"),
-                File(file.parentFile, "WorldRendererSceneSyncDelegate.kt"),
-                File(file.parentFile, "WorldRendererAvatarEffectsDelegate.kt"),
-                File(file.parentFile, "WorldRendererMaterialTextureDelegate.kt"),
-                File(file.parentFile, "WorldRendererEnvironmentDelegate.kt"),
-                File(file.parentFile, "WorldRendererParticleDelegate.kt"),
-                File(file.parentFile, "WorldRendererDiagnosticsDelegate.kt"),
-            )
-
+            "WorldRenderer.kt" -> file.parentFile?.listFiles { it.name.startsWith("WorldRenderer") && it.name.endsWith(".kt") }?.sortedBy { it.name } ?: listOf(file)
             else -> listOf(file)
         }
         return files.joinToString("\n") { it.readText() }
@@ -2197,6 +2184,62 @@ class SwapChainLifecycleTest {
         assertEquals(2560, externalViewportWidth)
         assertEquals(1440, externalViewportHeight)
         assertEquals(2, readyEvents.size)
+    }
+
+    @Test
+    fun `external resize cannot resurrect readiness after immediate or deferred native creation failure`() {
+        var flushSucceeds = true
+        var failures = 0
+        val coordinator = SwapChainLifecycleCoordinator<FakeSwapChain>(
+            flushAndWait = { flushSucceeds },
+            destroySwapChain = {},
+        )
+
+        val _ = coordinator.onExternalSurfaceCreated {
+            createSwapChainGuarded<FakeSwapChain>(
+                isDestroyed = false,
+                isSurfaceValid = true,
+                create = { throw IllegalStateException("external surface disconnected") },
+                onFailure = { failures++ },
+            )
+        }
+        assertNull(coordinator.externalSwapChain)
+        assertFalse(coordinator.hasPendingExternalCreate)
+        assertEquals(1, failures)
+        // Android may report valid surface dimensions after the failed creation.
+        assertFalse(coordinator.canAcceptExternalViewport(true, 1920, 1080))
+
+        val active = coordinator.onExternalSurfaceCreated { FakeSwapChain("reconnected") }
+        assertNotNull(active)
+        assertTrue(coordinator.canAcceptExternalViewport(true, 1920, 1080))
+        assertFalse(coordinator.canAcceptExternalViewport(false, 1920, 1080))
+        assertFalse(coordinator.canAcceptExternalViewport(true, 0, 1080))
+
+        flushSucceeds = false
+        val _ = coordinator.onExternalSurfaceCreated {
+            createSwapChainGuarded<FakeSwapChain>(
+                isDestroyed = false,
+                isSurfaceValid = true,
+                create = { throw IllegalStateException("deferred surface disconnected") },
+                onFailure = { failures++ },
+            )
+        }
+        assertTrue(coordinator.hasPendingExternalCreate)
+        assertNull(coordinator.externalSwapChain)
+        // Pending creation must still accept dimensions for a later successful drain.
+        assertTrue(coordinator.canAcceptExternalViewport(true, 2560, 1440))
+
+        flushSucceeds = true
+        val _ = coordinator.drainPending()
+        assertFalse(coordinator.hasPendingExternalCreate)
+        assertNull(coordinator.externalSwapChain)
+        assertEquals(2, failures)
+        assertFalse(coordinator.canAcceptExternalViewport(true, 2560, 1440))
+
+        val _ = coordinator.onExternalSurfaceCreated { FakeSwapChain("fresh-display") }
+        assertTrue(coordinator.canAcceptExternalViewport(true, 2560, 1440))
+        val _ = coordinator.onExternalSurfaceDestroyed()
+        assertFalse(coordinator.canAcceptExternalViewport(true, 2560, 1440))
     }
 
     @Test

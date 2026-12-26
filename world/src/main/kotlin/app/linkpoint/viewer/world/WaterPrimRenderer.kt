@@ -182,6 +182,26 @@ class WaterPrimRenderer(
             return tris
         }
 
+    /**
+     * Resident GPU vertex/index buffer bytes for all live custom water prim surfaces
+     * (12 B position + 8 B tangents + 2 B ushort index per vertex/index) and finite-box walls.
+     */
+    val estimatedGeometryBytes: Long
+        get() {
+            var total = 0L
+            for (i in 0 until activePrims.size) {
+                val pw = activePrims[i]
+                if (pw.vb != null && pw.ib != null && pw.indexCount > 0) {
+                    total += pw.indexCount.toLong() * SURFACE_BYTES_PER_VERTEX_INDEX
+                }
+                val w = pw.wall
+                if (w != null) {
+                    total += w.gpuFace.estimatedGpuBytes()
+                }
+            }
+            return total.coerceAtLeast(0L)
+        }
+
     /** Lightweight world-space AABBs for all currently synced water prims (zero per-frame allocation). */
     val activeWaterPrimBounds: List<WaterAabb> get() = cachedWaterPrimBounds
 
@@ -859,5 +879,8 @@ class WaterPrimRenderer(
             val fogKS = 1f / maxOf(lightDirZ, 0.3f)
             applyPrimWaterFog(colorR, colorG, colorB, modifiedDensity, fogKS, waterLevel)
         }
+
+        /** Position (12 B) + tangents (8 B) + ushort index (2 B) per water prim surface vertex/index. */
+        internal const val SURFACE_BYTES_PER_VERTEX_INDEX: Long = 22L
     }
 }

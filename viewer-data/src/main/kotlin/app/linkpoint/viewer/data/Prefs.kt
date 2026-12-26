@@ -1523,7 +1523,7 @@ class Prefs(
         if (parts.size < 3) {
             return RlvaTrustPolicy.forPreset(preset)
         }
-        val allowNonOwner = parts[1].trim() == "1" || parts[1].trim().equals("true", ignoreCase = true)
+        val allowNonOwner = preset == RlvaTrustPreset.FURNITURE_SAFE && (parts[1].trim() == "1" || parts[1].trim().equals("true", ignoreCase = true))
         val categoriesPart = parts[2].trim()
         val categories = if (categoriesPart.isEmpty()) {
             emptySet()
@@ -2498,6 +2498,7 @@ class Prefs(
      */
     fun setNotificationToneUri(channelId: String, uri: String?) {
         val clean = normalizeNotificationToneUri(uri)
+        if (clean != null) SafReadGrantOwnership.process.retainForOtherConsumer(clean)
         sp.edit {
             if (clean == null) {
                 remove("$KEY_NOTIFY_TONE_PREFIX$channelId")
@@ -4850,15 +4851,7 @@ class Prefs(
         }
     }
 
-    fun registerOnSharedPreferenceChangeListener(
-        listener: SharedPreferences.OnSharedPreferenceChangeListener,
-    ) {
-        sp.registerOnSharedPreferenceChangeListener(listener)
-    }
+    fun registerOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener) = sp.registerOnSharedPreferenceChangeListener(listener)
 
-    fun unregisterOnSharedPreferenceChangeListener(
-        listener: SharedPreferences.OnSharedPreferenceChangeListener,
-    ) {
-        sp.unregisterOnSharedPreferenceChangeListener(listener)
-    }
+    fun unregisterOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener) = sp.unregisterOnSharedPreferenceChangeListener(listener)
 }

@@ -96,55 +96,56 @@ internal fun BuildStudioMaterialSwatchTray(
             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
         ) {
             // Card Header: Title + Pick Face + Save
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = stringResource(R.string.world_build_studio_swatch_tray_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = cs.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                ThemedFlowActionRow(
-                    horizontalSpacing = densityTokens.itemSpacing,
-                    verticalSpacing = densityTokens.itemSpacing,
-                    itemVerticalAlignment = Alignment.CenterVertically,
-                    fillMaxWidth = false,
-                ) {
-                    if (canPickFace) {
+            AdaptiveCompactEntityHeader(
+                horizontalSpacing = densityTokens.itemSpacing,
+                verticalSpacing = densityTokens.itemSpacing,
+                title = {
+                    Text(
+                        text = stringResource(R.string.world_build_studio_swatch_tray_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = cs.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                trailing = {
+                    ThemedFlowActionRow(
+                        horizontalSpacing = densityTokens.itemSpacing,
+                        verticalSpacing = densityTokens.itemSpacing,
+                        itemVerticalAlignment = Alignment.CenterVertically,
+                        fillMaxWidth = false,
+                    ) {
+                        if (canPickFace) {
+                            ThemedButton(
+                                onClick = onPickFace,
+                                variant = ThemedButtonVariant.OUTLINED,
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("build_swatch_pick_face"),
+                            ) {
+                                Icon(
+                                    imageVector = LinkpointIcons.System.GlassTint,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Text(
+                                    text = stringResource(R.string.world_build_studio_swatch_pick_face),
+                                    modifier = Modifier.padding(start = densityTokens.compactSpacing),
+                                )
+                            }
+                        }
                         ThemedButton(
-                            onClick = onPickFace,
-                            variant = ThemedButtonVariant.OUTLINED,
+                            onClick = onSaveCurrentFace,
+                            variant = ThemedButtonVariant.TONAL,
                             modifier = Modifier
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("build_swatch_pick_face"),
+                                .testTag("build_swatch_save_current"),
                         ) {
-                            Icon(
-                                imageVector = LinkpointIcons.System.GlassTint,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Text(
-                                text = stringResource(R.string.world_build_studio_swatch_pick_face),
-                                modifier = Modifier.padding(start = densityTokens.compactSpacing),
-                            )
+                            Text(text = stringResource(R.string.world_build_studio_swatch_save))
                         }
                     }
-                    ThemedButton(
-                        onClick = onSaveCurrentFace,
-                        variant = ThemedButtonVariant.TONAL,
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("build_swatch_save_current"),
-                    ) {
-                        Text(text = stringResource(R.string.world_build_studio_swatch_save))
-                    }
-                }
-            }
+                },
+            )
 
             // Horizontal Swatch Strip (or empty state hint)
             if (swatches.isEmpty()) {
@@ -176,76 +177,81 @@ internal fun BuildStudioMaterialSwatchTray(
                 // Active swatch management row (Pin, Delete, Clear unpinned) with 48dp touch targets
                 if (activeSwatch != null) {
                     val hasUnpinned = swatches.any { !it.pinned }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = pluralStringResource(
-                                R.plurals.world_build_studio_swatch_count_format,
-                                swatches.size,
-                                swatches.size,
-                                BuildStudioMaterialSwatchLogic.MAX_SWATCHES,
-                            ),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = cs.onSurfaceVariant,
-                            modifier = Modifier.testTag("build_swatch_count"),
-                        )
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            ThemedIconButton(
-                                onClick = { onTogglePin(activeSwatch.id) },
-                                checked = activeSwatch.pinned,
-                                modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .testTag("build_swatch_pin"),
+                    AdaptiveCompactEntityHeader(
+                        trailingSpacing = densityTokens.microSpacing,
+                        title = {
+                            Text(
+                                text = pluralStringResource(
+                                    R.plurals.world_build_studio_swatch_count_format,
+                                    swatches.size,
+                                    swatches.size,
+                                    BuildStudioMaterialSwatchLogic.MAX_SWATCHES,
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.onSurfaceVariant,
+                                modifier = Modifier.testTag("build_swatch_count"),
+                            )
+                        },
+                        trailing = {
+                            ThemedFlowActionRow(
+                                horizontalSpacing = densityTokens.microSpacing,
+                                verticalSpacing = densityTokens.compactSpacing,
+                                itemVerticalAlignment = Alignment.CenterVertically,
+                                fillMaxWidth = false,
                             ) {
-                                Icon(
-                                    imageVector = LinkpointIcons.Action.Pin,
-                                    contentDescription = stringResource(
-                                        if (activeSwatch.pinned) {
-                                            R.string.world_build_studio_swatch_unpin_cd
-                                        } else {
-                                            R.string.world_build_studio_swatch_pin_cd
-                                        },
-                                    ),
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                            ThemedIconButton(
-                                onClick = { onRemoveSwatch(activeSwatch.id) },
-                                modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .testTag("build_swatch_delete"),
-                            ) {
-                                Icon(
-                                    imageVector = LinkpointIcons.Action.Trash,
-                                    contentDescription = stringResource(R.string.world_build_studio_swatch_delete_cd),
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                            if (hasUnpinned) {
-                                ThemedButton(
-                                    onClick = onClearUnpinned,
-                                    variant = ThemedButtonVariant.TEXT,
+                                ThemedIconButton(
+                                    onClick = { onTogglePin(activeSwatch.id) },
+                                    checked = activeSwatch.pinned,
                                     modifier = Modifier
                                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                        .testTag("build_swatch_clear"),
+                                        .testTag("build_swatch_pin"),
                                 ) {
-                                    Text(text = stringResource(R.string.world_build_studio_swatch_clear))
+                                    Icon(
+                                        imageVector = LinkpointIcons.Action.Pin,
+                                        contentDescription = stringResource(
+                                            if (activeSwatch.pinned) {
+                                                R.string.world_build_studio_swatch_unpin_cd
+                                            } else {
+                                                R.string.world_build_studio_swatch_pin_cd
+                                            },
+                                        ),
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                                ThemedIconButton(
+                                    onClick = { onRemoveSwatch(activeSwatch.id) },
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .testTag("build_swatch_delete"),
+                                ) {
+                                    Icon(
+                                        imageVector = LinkpointIcons.Action.Trash,
+                                        contentDescription = stringResource(R.string.world_build_studio_swatch_delete_cd),
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                                if (hasUnpinned) {
+                                    ThemedButton(
+                                        onClick = onClearUnpinned,
+                                        variant = ThemedButtonVariant.TEXT,
+                                        modifier = Modifier
+                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                            .testTag("build_swatch_clear"),
+                                    ) {
+                                        Text(text = stringResource(R.string.world_build_studio_swatch_clear))
+                                    }
                                 }
                             }
-                        }
-                    }
+                        },
+                    )
                 }
             }
 
             // Selective Apply Filter Chips (horizontal scroll, >= 48dp touch target height)
             LinkpointHorizontalScrollStrip(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("build_swatch_channel_strip"),
                 horizontalArrangement = Arrangement.spacedBy(densityTokens.itemSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -538,6 +544,7 @@ internal fun BuildStudioFaceDropperBar(
                 color = cs.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
             )
             ThemedIconButton(
                 onClick = onCancel,

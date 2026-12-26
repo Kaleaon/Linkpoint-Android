@@ -1127,6 +1127,7 @@
     <string name="shell_bug_report_clear_all">Cancella tutto</string>
     <string name="shell_bug_report_clear_mobile_filamat_shader_cache">Svuota cache shader mobile .filamat</string>
     <string name="shell_bug_report_clear_snapshot_cd">Rimuovi immagine istantanea selezionata</string>
+    <string name="shell_bug_report_clear_staging_failed">Impossibile cancellare i rapporti in modo sicuro. I file di diagnostica recuperabili sono stati conservati.</string>
     <plurals name="shell_bug_report_cleared_filamat_cache">
         <item quantity="one">Cancellato %1$d file .filamat mobile in cache. Verrà ricompilato al prossimo caricamento della vista 3D.</item>
         <item quantity="many">Cancellati %1$d file .filamat mobili in cache. Verranno ricompilati al prossimo caricamento della vista 3D.</item>
@@ -1269,6 +1270,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_replace_snapshot">Sostituisci istantanea</string>
     <string name="shell_bug_report_reporting">Segnalazione: %1$s</string>
     <string name="shell_bug_report_rescan_3d_assets">Riscansiona risorse 3D</string>
+    <string name="shell_bug_report_restore_staging_failed">Impossibile ripristinare tutti i file. I file di diagnostica esistenti e temporaneamente archiviati sono stati conservati.</string>
     <string name="shell_bug_report_save">Salva</string>
     <string name="shell_bug_report_save_all">Salva tutto</string>
     <string name="shell_bug_report_save_all_downloads_cd">Salva tutte le segnalazioni acquisite nella cartella Download</string>
@@ -1986,6 +1988,11 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_pipboy_telemetry_unavailable">Non disponibile</string>
     <string name="shell_rail_scroll_down">Scorri la barra di navigazione verso il basso</string>
     <string name="shell_rail_scroll_up">Scorri la barra di navigazione verso l\'alto</string>
+    <string name="shell_reader_typography_large">Aa GRANDE</string>
+    <string name="shell_reader_typography_normal">Aa NORMALE</string>
+    <string name="shell_reader_typography_state_large">Testo grande</string>
+    <string name="shell_reader_typography_state_normal">Testo normale</string>
+    <string name="shell_reader_typography_toggle_cd">Dimensione testo del lettore</string>
     <string name="shell_reconnecting_action_unavailable">Riconnessione al simulatore. Attendi il completamento della connessione.</string>
     <string name="shell_reconnecting_simulator_notice">Riconnessione al simulatore. Le azioni del simulatore sono in pausa fino alla connessione.</string>
     <string name="shell_redo_action">Ripeti</string>
@@ -2161,6 +2168,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_undo_action">Annulla</string>
     <string name="shell_update_available_body">Stai usando la v%1$s. La nuova build viene scaricata dalle release GitHub del progetto e installata sopra questa — le tue impostazioni vengono mantenute.</string>
     <string name="shell_update_available_title">Aggiornamento disponibile</string>
+    <string name="shell_update_cancel_download">Annulla download</string>
     <string name="shell_update_check_for_updates">Controlla aggiornamenti</string>
     <string name="shell_update_checking">Ricerca aggiornamenti…</string>
     <string name="shell_update_dismiss">Chiudi</string>
@@ -2202,7 +2210,6 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_update_open_settings">Apri Impostazioni</string>
     <string name="shell_update_permission_body">L\'aggiornamento è stato scaricato, ma Android richiede la tua conferma prima che Linkpoint possa installarlo. Apri Impostazioni, attiva \"Consenti da questa origine\" per Linkpoint, poi torna qui e tocca Installa.</string>
     <string name="shell_update_permission_title">Consenti a Linkpoint di installare aggiornamenti</string>
-    <string name="shell_update_please_wait">Attendere prego</string>
     <string name="shell_update_ready_body">L\'aggiornamento è stato scaricato e verificato. Tocca Installa per aprire il programma di installazione Android.</string>
     <string name="shell_update_ready_title">Aggiornamento pronto</string>
     <string name="shell_update_ready_to_install">Linkpoint %1$s è pronto per l\'installazione.</string>
@@ -2258,7 +2265,12 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="split_detail_object_sat_notice">Seduto su \"%1$s\"</string>
     <string name="split_detail_object_sit_failed">Impossibile sedersi su \"%1$s\"</string>
     <string name="split_detail_object_take_failed">Impossibile prendere \"%1$s\"</string>
+    <string name="split_detail_object_take_requested_notice">Richiesta inviata per prendere \"%1$s\" nell\'inventario</string>
     <string name="split_detail_object_taken_notice">\"%1$s\" spostato nell’inventario</string>
+    <string name="split_detail_object_task_inventory_empty">Nessun contenuto in questo oggetto.</string>
+    <string name="split_detail_object_task_inventory_loading">Caricamento contenuto dell\'oggetto…</string>
+    <string name="split_detail_object_task_inventory_refresh">Aggiorna</string>
+    <string name="split_detail_object_task_inventory_title">Inventario oggetto</string>
     <string name="split_detail_object_touch_failed">Impossibile toccare \"%1$s\"</string>
     <string name="split_detail_object_touched_notice">\"%1$s\" toccato</string>
     <string name="split_detail_object_unmute_failed">Impossibile riattivare \"%1$s\"</string>
@@ -2281,6 +2293,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="tab_chat">Chat</string>
     <string name="tab_chat_compact">Chat</string>
     <string name="tab_friends">Amici</string>
+    <string name="tab_groups">Gruppi</string>
     <string name="tab_inventory">Inventario</string>
     <string name="tab_inventory_rail">Inv</string>
     <string name="tab_map">Mappa</string>

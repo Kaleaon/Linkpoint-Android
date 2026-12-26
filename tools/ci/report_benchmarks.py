@@ -43,14 +43,45 @@ DEFAULT_MIN_SAMPLES = 15
 DEFAULT_MAX_P95_TO_MEDIAN_RATIO = 4.0
 DEFAULT_MIN_DELTA_ABS_BY_UNIT: dict[str, float] = {
     "ms": 0.05,
+    "us": 0.5,
     "us/pass": 2.0,
     "us/frame": 0.5,
     "us/upload": 0.05,
+    "bytes": 0.0,
     "MiB": 0.25,
     "ratio": 0.05,
     "percent": 0.5,
 }
 SCHEMA_VERSION = 1
+EXECUTION_MODE_HEADLESS_JVM_PROTOCOL = "headless-jvm-protocol"
+EXECUTION_MODE_ANDROID_DEVICE_FRAME_TIMING = "android-device-frame-timing"
+_CANONICAL_WORKLOADS_PATH = os.path.join(_CI_DIR, "canonical_workloads.json")
+_MACROBENCHMARK_TIER_PATTERNS: tuple[tuple[str, str], ...] = (
+    ("sparsebaseline", "sparse-baseline"),
+    ("densepbr", "dense-pbr"),
+    ("crowdedavatars", "crowded-avatars"),
+    ("teleportchurn", "teleport-churn"),
+)
+
+
+def _load_canonical_manifest_version() -> int:
+    try:
+        with open(_CANONICAL_WORKLOADS_PATH, encoding="utf-8") as fh:
+            data = json.load(fh)
+        version = data.get("schemaVersion")
+        if isinstance(version, int) and not isinstance(version, bool) and version >= 1:
+            return version
+    except (OSError, json.JSONDecodeError, AttributeError):
+        pass
+    return SCHEMA_VERSION
+
+
+def _infer_macrobenchmark_tier_id(test_name: str) -> str | None:
+    lowered = str(test_name or "").lower()
+    for token, tier_id in _MACROBENCHMARK_TIER_PATTERNS:
+        if token in lowered:
+            return tier_id
+    return None
 
 STATUS_OK = "OK"
 STATUS_IMPROVED = "IMPROVED"
@@ -265,20 +296,24 @@ def _aggregate_opensim_workload_samples(
         bucket = grouped[key]
         values: list[float] = bucket["values"]
         commit = bucket["commit"] or _default_env_commit()
+        case_payload: dict[str, Any] = {
+            "suite": bucket["suite"],
+            "metric": bucket["metric"],
+            "unit": bucket["unit"],
+            "direction": bucket["direction"],
+            "sampleCount": len(values),
+            "median": _percentile(values, 50.0),
+            "p05": _percentile(values, 5.0),
+            "p95": _percentile(values, 95.0),
+            "min": min(values),
+            "max": max(values),
+            "manifestVersion": bucket.get("manifestVersion", _load_canonical_manifest_version()),
+            "tierId": bucket.get("tierId") or bucket["suite"],
+            "executionMode": bucket.get("executionMode") or EXECUTION_MODE_HEADLESS_JVM_PROTOCOL,
+        }
         cases.append(
             _normalize_case(
-                {
-                    "suite": bucket["suite"],
-                    "metric": bucket["metric"],
-                    "unit": bucket["unit"],
-                    "direction": bucket["direction"],
-                    "sampleCount": len(values),
-                    "median": _percentile(values, 50.0),
-                    "p05": _percentile(values, 5.0),
-                    "p95": _percentile(values, 95.0),
-                    "min": min(values),
-                    "max": max(values),
-                },
+                case_payload,
                 fallback_suite=bucket["suite"],
                 fallback_commit=commit,
             )
@@ -401,6 +436,12 @@ def _normalize_case(raw: Any, fallback_suite: str = "", fallback_commit: dict[st
     }
     if p05 is not None:
         normalized["p05"] = p05
+    if isinstance(raw.get("manifestVersion"), int) and not isinstance(raw.get("manifestVersion"), bool):
+        normalized["manifestVersion"] = int(raw["manifestVersion"])
+    if isinstance(raw.get("tierId"), str) and raw["tierId"].strip():
+        normalized["tierId"] = raw["tierId"].strip()
+    if isinstance(raw.get("executionMode"), str) and raw["executionMode"].strip():
+        normalized["executionMode"] = raw["executionMode"].strip()
     return normalized
 
 
@@ -479,6 +520,7 @@ def _parse_macrobenchmark_payload(payload: dict[str, Any]) -> list[dict[str, Any
         "ref": os.environ.get("GITHUB_REF_NAME", "unknown") or "unknown",
         "timestampUtc": "",
     }
+    manifest_version = _load_canonical_manifest_version()
     records: list[dict[str, Any]] = []
 
     for idx, entry in enumerate(raw_benchmarks):
@@ -564,7 +606,8 @@ def _parse_macrobenchmark_payload(payload: dict[str, Any]) -> list[dict[str, Any
                 p95_val = _percentile(runs, 95.0) if runs else max_val
                 sample_count = len(runs) if runs else fallback_samples
                 full_metric = f"{test_name}.{metric_name}"
-                records.append({
+                tier_id = _infer_macrobenchmark_tier_id(test_name)
+                timing_record: dict[str, Any] = {
                     "key": f"{suite}::{full_metric}",
                     "suite": suite,
                     "metric": full_metric,
@@ -576,7 +619,12 @@ def _parse_macrobenchmark_payload(payload: dict[str, Any]) -> list[dict[str, Any
                     "min": min_val,
                     "max": max_val,
                     "commit": dict(commit_meta),
-                })
+                    "manifestVersion": manifest_version,
+                    "executionMode": EXECUTION_MODE_ANDROID_DEVICE_FRAME_TIMING,
+                }
+                if tier_id is not None:
+                    timing_record["tierId"] = tier_id
+                records.append(timing_record)
 
         sampled_map = entry.get("sampledMetrics")
         if isinstance(sampled_map, dict):
@@ -609,6 +657,7 @@ def _parse_macrobenchmark_payload(payload: dict[str, Any]) -> list[dict[str, Any
                         f"{suite}::{test_name}.{metric_name}.{pct_key}",
                     )
                     full_metric = f"{test_name}.{metric_name}.{pct_key}"
+                    tier_id = _infer_macrobenchmark_tier_id(test_name)
                     record: dict[str, Any] = {
                         "key": f"{suite}::{full_metric}",
                         "suite": suite,
@@ -621,7 +670,11 @@ def _parse_macrobenchmark_payload(payload: dict[str, Any]) -> list[dict[str, Any
                         "min": min_val,
                         "max": max_val,
                         "commit": dict(commit_meta),
+                        "manifestVersion": manifest_version,
+                        "executionMode": EXECUTION_MODE_ANDROID_DEVICE_FRAME_TIMING,
                     }
+                    if tier_id is not None:
+                        record["tierId"] = tier_id
                     if timing_mode is not None:
                         record["timingMode"] = timing_mode
                     if timing_source is not None:
@@ -668,6 +721,14 @@ def parse_benchmark_reports(results_paths: Any) -> tuple[dict[str, dict[str, Any
                 extracted.append(_normalize_case(payload))
             elif _is_opensim_workload_report(payload):
                 is_opensim = True
+                raw_manifest_ver = payload.get("manifestVersion")
+                report_manifest_ver = (
+                    int(raw_manifest_ver)
+                    if isinstance(raw_manifest_ver, int) and not isinstance(raw_manifest_ver, bool) and raw_manifest_ver >= 1
+                    else _load_canonical_manifest_version()
+                )
+                report_tier_id = str(payload.get("tierId") or payload.get("profile") or "").strip()
+                report_exec_mode = str(payload.get("executionMode") or EXECUTION_MODE_HEADLESS_JVM_PROTOCOL).strip()
                 for profile, metric_name, unit, direction, val, commit in _extract_opensim_workload_samples(payload):
                     key = f"{profile}::{metric_name}"
                     bucket = opensim_grouped.get(key)
@@ -679,6 +740,9 @@ def parse_benchmark_reports(results_paths: Any) -> tuple[dict[str, dict[str, Any
                             "direction": direction,
                             "values": [val],
                             "commit": commit,
+                            "manifestVersion": report_manifest_ver,
+                            "tierId": report_tier_id or profile,
+                            "executionMode": report_exec_mode or EXECUTION_MODE_HEADLESS_JVM_PROTOCOL,
                         }
                     else:
                         bucket["values"].append(val)
@@ -707,6 +771,10 @@ def parse_benchmark_reports(results_paths: Any) -> tuple[dict[str, dict[str, Any
 
 _BENCHMARK_REPORTER_RECORD_RE = re.compile(r"\bBenchmarkReporter\.record\w*\s*\(")
 _BENCHMARK_BLACKHOLE_RE = re.compile(r"\bBenchmarkBlackhole\b")
+_CPP_SUITE_NAME_RE = re.compile(r'\bkSuiteName\b[^=;\n]*=\s*"((?:\\.|[^"\\])*)"')
+_CPP_BLACKHOLE_RE = re.compile(r"\blinkpoint::bench::Blackhole\b")
+_CPP_WRITE_REPORT_RE = re.compile(r"\bwrite_suite_report_json\s*\(")
+_CPP_SUMMARIZE_NANOS_RE = re.compile(r"(?:linkpoint::bench::)?\bsummarize_nanos\s*\(")
 _NAMED_STRING_ARG_RE = re.compile(r'^([A-Za-z_][A-Za-z0-9_]*)\s*=\s*"((?:\\.|[^"\\])*)"$')
 _PLAIN_STRING_LITERAL_RE = re.compile(r'^"((?:\\.|[^"\\])*)"$')
 _KOTLIN_FUN_DECL_RE = re.compile(
@@ -940,6 +1008,202 @@ def discover_jvm_benchmark_suites(repo_root: str) -> dict[str, str]:
     return suites
 
 
+def _strip_cpp_comments(source: str) -> str:
+    """Strip C/C++ // line comments and /* ... */ block comments while preserving string/char literals."""
+    out: list[str] = []
+    i = 0
+    n = len(source)
+    in_string = False
+    in_char = False
+    escaped = False
+    in_block_comment = False
+    while i < n:
+        if in_block_comment:
+            if source[i : i + 2] == "*/":
+                in_block_comment = False
+                i += 2
+            else:
+                if source[i] == "\n":
+                    out.append("\n")
+                i += 1
+            continue
+        if in_string:
+            ch = source[i]
+            out.append(ch)
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == '"':
+                in_string = False
+            i += 1
+            continue
+        if in_char:
+            ch = source[i]
+            out.append(ch)
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == "'":
+                in_char = False
+            i += 1
+            continue
+        if source[i : i + 2] == "//":
+            i += 2
+            while i < n and source[i] != "\n":
+                i += 1
+            continue
+        if source[i : i + 2] == "/*":
+            in_block_comment = True
+            i += 2
+            continue
+        # Handle C++ raw string literals: R"delim(...)delim"
+        if source[i : i + 2] == 'R"' and (i == 0 or not (source[i - 1].isalnum() or source[i - 1] == "_")):
+            paren_idx = source.find("(", i + 2)
+            if paren_idx != -1:
+                delim = source[i + 2 : paren_idx]
+                if len(delim) <= 16 and not any(c in " ()\\\t\r\n" for c in delim):
+                    close_seq = f"){delim}\""
+                    end_idx = source.find(close_seq, paren_idx + 1)
+                    if end_idx != -1:
+                        out.append(source[i : end_idx + len(close_seq)])
+                        i = end_idx + len(close_seq)
+                        continue
+        ch = source[i]
+        if ch == '"':
+            in_string = True
+        elif ch == "'":
+            in_char = True
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+def _unescape_static_cpp_string(raw_inner: str) -> str | None:
+    """Return unescaped C++ string literal contents, or None if empty."""
+    i = 0
+    n = len(raw_inner)
+    chars: list[str] = []
+    while i < n:
+        ch = raw_inner[i]
+        if ch == "\\":
+            if i + 1 >= n:
+                return None
+            chars.append(raw_inner[i + 1])
+            i += 2
+        else:
+            chars.append(ch)
+            i += 1
+    value = "".join(chars).strip()
+    return value if value else None
+
+
+def _parse_cpp_suite_name(cleaned_cpp: str) -> str | None:
+    """Parse `kSuiteName` string literal from comment-stripped C++ source."""
+    match = _CPP_SUITE_NAME_RE.search(cleaned_cpp)
+    if not match:
+        return None
+    return _unescape_static_cpp_string(match.group(1))
+
+
+def discover_native_benchmark_suites(repo_root: str) -> dict[str, str]:
+    """Discover all `*/src/test/cpp/*_benchmark.cpp` native suites under repo_root.
+
+    Parses `kSuiteName` from comment-stripped C++ source (falling back to the file
+    stem if `kSuiteName` is absent so broken suites are still surfaced for validation).
+    Returns a sorted mapping of `{suite_name: relative_posix_path}`.
+    """
+    root = os.path.abspath(repo_root)
+    pattern = os.path.join(root, "*", "src", "test", "cpp", "*_benchmark.cpp")
+    matches = sorted(glob.glob(pattern))
+    suites: dict[str, str] = {}
+    for path in matches:
+        if not os.path.isfile(path):
+            continue
+        rel = os.path.relpath(path, root).replace(os.sep, "/")
+        fallback_name = os.path.splitext(os.path.basename(path))[0]
+        suite_name = fallback_name
+        try:
+            with open(path, encoding="utf-8") as fh:
+                cleaned = _strip_cpp_comments(fh.read())
+            parsed = _parse_cpp_suite_name(cleaned)
+            if parsed:
+                suite_name = parsed
+        except OSError:
+            pass
+        suites[suite_name] = rel
+    return dict(sorted(suites.items()))
+
+
+def extract_static_native_benchmark_metrics(source: str, default_suite: str) -> list[tuple[str, str]]:
+    """Extract statically resolvable `(suite, metric)` pairs from C++ `summarize_nanos()` calls."""
+    cleaned = _strip_cpp_comments(source)
+    seen: set[tuple[str, str]] = set()
+    results: list[tuple[str, str]] = []
+
+    for match in _CPP_SUMMARIZE_NANOS_RE.finditer(cleaned):
+        start = match.end()
+        depth = 1
+        i = start
+        n = len(cleaned)
+        in_string = False
+        in_char = False
+        escaped = False
+        while i < n and depth > 0:
+            ch = cleaned[i]
+            if in_string:
+                if escaped:
+                    escaped = False
+                elif ch == "\\":
+                    escaped = True
+                elif ch == '"':
+                    in_string = False
+            elif in_char:
+                if escaped:
+                    escaped = False
+                elif ch == "\\":
+                    escaped = True
+                elif ch == "'":
+                    in_char = False
+            else:
+                if ch == '"':
+                    in_string = True
+                elif ch == "'":
+                    in_char = True
+                elif ch == "(":
+                    depth += 1
+                elif ch == ")":
+                    depth -= 1
+            i += 1
+        if depth != 0:
+            continue
+
+        args = _split_top_level_args(cleaned[start : i - 1])
+        if len(args) < 2:
+            continue
+
+        suite_val = default_suite
+        first_lit = _PLAIN_STRING_LITERAL_RE.match(args[0])
+        if first_lit:
+            resolved_suite = _unescape_static_cpp_string(first_lit.group(1))
+            if resolved_suite:
+                suite_val = resolved_suite
+
+        metric_val: str | None = None
+        second_lit = _PLAIN_STRING_LITERAL_RE.match(args[1])
+        if second_lit:
+            metric_val = _unescape_static_cpp_string(second_lit.group(1))
+
+        if metric_val:
+            pair = (suite_val, metric_val)
+            if pair not in seen:
+                seen.add(pair)
+                results.append(pair)
+
+    return results
+
+
 def _mask_kotlin_strings(cleaned: str) -> str:
     """Replace Kotlin string and char literal contents with spaces while preserving length and newlines."""
     out: list[str] = []
@@ -1145,8 +1409,8 @@ def _test_body_records_metrics(body: str, helper_bodies: dict[str, list[str]]) -
 
 
 def validate_benchmark_suite_sources(repo_root: str) -> list[dict[str, str]]:
-    """Verify every discovered `*BenchmarkTest.kt` records structured metrics via `BenchmarkReporter`
-    in every `@Test` method (directly or via same-file helpers) and uses `BenchmarkBlackhole`."""
+    """Verify every discovered JVM (`*BenchmarkTest.kt`) and native C++ (`*_benchmark.cpp`) suite
+    records structured metrics and consumes outputs via a Blackhole."""
     root = os.path.abspath(repo_root)
     errors: list[dict[str, str]] = []
     for suite_name, rel_path in discover_jvm_benchmark_suites(root).items():
@@ -1188,6 +1452,39 @@ def validate_benchmark_suite_sources(repo_root: str) -> list[dict[str, str]]:
                     f"JIT dead-code elimination; consume timed outputs with BenchmarkBlackhole"
                 ),
             })
+
+    for suite_name, rel_path in discover_native_benchmark_suites(root).items():
+        abs_path = os.path.join(root, rel_path)
+        try:
+            with open(abs_path, encoding="utf-8") as fh:
+                content = fh.read()
+        except OSError as exc:
+            errors.append({"file": rel_path, "message": f"Unable to read native benchmark suite '{suite_name}': {exc}"})
+            continue
+        cleaned = _strip_cpp_comments(content)
+        if _parse_cpp_suite_name(cleaned) is None:
+            errors.append({
+                "file": rel_path,
+                "message": (
+                    f"Native benchmark suite '{suite_name}' does not define a string literal kSuiteName"
+                ),
+            })
+        if not _CPP_BLACKHOLE_RE.search(cleaned):
+            errors.append({
+                "file": rel_path,
+                "message": (
+                    f"Native benchmark suite '{suite_name}' does not use linkpoint::bench::Blackhole to prevent "
+                    f"compiler dead-code elimination; consume timed outputs with linkpoint::bench::Blackhole"
+                ),
+            })
+        if not _CPP_WRITE_REPORT_RE.search(cleaned):
+            errors.append({
+                "file": rel_path,
+                "message": (
+                    f"Native benchmark suite '{suite_name}' does not emit JSON reports via "
+                    f"write_suite_report_json()"
+                ),
+            })
     return errors
 
 
@@ -1198,18 +1495,26 @@ def validate_benchmark_suite_completeness(
     baseline_doc: dict[str, Any] | None = None,
     require_static_metrics: bool = False,
 ) -> list[dict[str, str]]:
-    """Validate that all discovered `*BenchmarkTest.kt` suites emit BenchmarkReporter metrics and reports."""
-    suites = discover_jvm_benchmark_suites(repo_root)
+    """Validate that all discovered JVM and native C++ benchmark suites emit metrics and reports."""
+    jvm_suites = discover_jvm_benchmark_suites(repo_root)
+    native_suites = discover_native_benchmark_suites(repo_root)
+    suites = dict(sorted({**jvm_suites, **native_suites}.items()))
     errors = validate_benchmark_suite_sources(repo_root)
 
     if reported_suites is not None:
         for suite_name, rel_path in suites.items():
             if suite_name not in reported_suites:
+                is_native = suite_name in native_suites
+                runner_hint = (
+                    "ensure its native host benchmark binary runs and emits write_suite_report_json JSON"
+                    if is_native
+                    else "ensure its module benchmarkTest task runs and emits BenchmarkReporter JSON"
+                )
                 errors.append({
                     "file": rel_path,
                     "message": (
                         f"Benchmark suite '{suite_name}' produced no JSON benchmark report "
-                        f"(ensure its module benchmarkTest task runs and emits BenchmarkReporter JSON)"
+                        f"({runner_hint})"
                     ),
                 })
 
@@ -1246,7 +1551,12 @@ def validate_benchmark_suite_completeness(
                     content = fh.read()
             except OSError:
                 continue
-            for metric_suite, metric_name in extract_static_benchmark_metrics(content, suite_name):
+            extracted_metrics = (
+                extract_static_native_benchmark_metrics(content, suite_name)
+                if suite_name in native_suites
+                else extract_static_benchmark_metrics(content, suite_name)
+            )
+            for metric_suite, metric_name in extracted_metrics:
                 metric_key = f"{metric_suite}::{metric_name}"
                 if metric_key not in baseline_keys:
                     errors.append({
@@ -1446,6 +1756,12 @@ def validate_baseline_document(
             )
         if not isinstance(unit, str) or not unit.strip():
             raise ValueError(f"Baseline entry {key!r} missing required non-empty string 'unit'")
+        if unit not in unit_floors:
+            raise ValueError(
+                f"Baseline entry {key!r} uses unit {unit!r} which is absent from effective "
+                f"minDeltaAbsByUnit ({', '.join(sorted(unit_floors))}); "
+                f"add an explicit floor to defaults.minDeltaAbsByUnit or DEFAULT_MIN_DELTA_ABS_BY_UNIT."
+            )
         if not isinstance(direction, str) or direction not in ("lower_is_better", "higher_is_better"):
             raise ValueError(
                 f"Baseline entry {key!r} has invalid direction {direction!r} "
@@ -2608,6 +2924,33 @@ def apply_p95_confirmation(
 
         unit = str(row.get("unit") or base.get("unit") or "")
         direction = str(row.get("direction") or base.get("direction") or "lower_is_better")
+        # A healthy-looking number is not evidence that the failed metric recovered
+        # unless its measurement contract and sample reliability match the baseline.
+        if isinstance(confirm_rec, dict):
+            if (
+                confirm_rec.get("unit") != unit
+                or confirm_rec.get("direction") != direction
+                or base.get("unit") != unit
+                or base.get("direction") != direction
+            ):
+                remaining_failures.append({
+                    "key": key,
+                    "kind": failure_kind,
+                    "message": f"{item['message']} Confirmation metric metadata does not match baseline/pass 1 for {key}; keeping FAIL.",
+                })
+                continue
+            min_samples = int(base.get("minSamples", defaults.get("minSamples", DEFAULT_MIN_SAMPLES)))
+            sample_count = confirm_rec.get("sampleCount")
+            if not isinstance(sample_count, int) or isinstance(sample_count, bool) or sample_count < min_samples:
+                remaining_failures.append({
+                    "key": key,
+                    "kind": failure_kind,
+                    "message": (
+                        f"{item['message']} Confirmation sample count {sample_count!r} is below the required "
+                        f"minimum {min_samples} for {key}; keeping FAIL."
+                    ),
+                })
+                continue
         base_median = _optional_finite_float(base.get("median"))
         if base_median is None:
             remaining_failures.append(item)

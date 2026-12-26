@@ -14,8 +14,10 @@ import app.linkpoint.viewer.data.SettingsBackupDocument
 import app.linkpoint.viewer.data.SettingsCategory
 import app.linkpoint.viewer.data.SettingsImportResult
 import app.linkpoint.viewer.data.SettingsRollbackSnapshot
+import app.linkpoint.viewer.data.compactGroupsSlot
 import app.linkpoint.viewer.data.musicBeatHapticsEnabled
 import app.linkpoint.viewer.data.musicBeatHapticsIntensity
+import app.linkpoint.viewer.data.navigationLayoutSettings
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.locale.AppLocaleController
@@ -63,6 +65,7 @@ class ViewerHostSettingsBackupController(
         host.glassEffectsEnabled.value = prefs.glassEffectsEnabled
         host.largeTypeEnabled.value = prefs.largeTypeEnabled
         host.compactDensityEnabled.value = prefs.compactDensityEnabled
+        host.compactGroupsSlot.value = prefs.compactGroupsSlot
         host.desktopFloatersEnabled.value = prefs.desktopFloatersEnabled
         host.reduceMotionEnabled.value = prefs.reduceMotionEnabled
         host.showFavoritesBar.value = prefs.showFavoritesBar
@@ -197,6 +200,7 @@ class ViewerHostSettingsBackupController(
         host.doubleTapLandAction.value = prefs.doubleTapLandAction
         val reloadedHudLayout = prefs.hudOverlayLayoutSettings
         host.hudOverlayLayoutSettings.value = reloadedHudLayout
+        host.navigationLayoutSettings.value = prefs.navigationLayoutSettings
         val _ = host.multiHudState.setGlobalLayout(
             globalScale = reloadedHudLayout.globalScale,
             paddingH = reloadedHudLayout.horizontalPadding,
@@ -305,6 +309,7 @@ class ViewerHostSettingsBackupController(
         val reloadedLovenseConfig = prefs.loadLovenseConfig(activeGridScope)
         host.lovenseConfig.value = reloadedLovenseConfig
         host.session.configureLovense(reloadedLovenseConfig)
+        host.reloadLslPreprocessorConfigFromPrefs()
         val reloadedLslBridgeConfig = prefs.loadLslBridgeConfig()
         host.lslBridgeConfig.value = reloadedLslBridgeConfig
         host.session.configureLslBridge(reloadedLslBridgeConfig)

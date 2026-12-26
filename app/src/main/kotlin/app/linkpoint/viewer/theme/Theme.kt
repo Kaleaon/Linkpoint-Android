@@ -208,23 +208,18 @@ internal fun resolveFrostedAccentInk(
     }
     val baseTint = colorScheme.surfaceContainerHigh.copy(alpha = 1f)
     val highlight = ColorContrast.defaultLiquidGlassHighlight(colorScheme.onSurface, isLight)
-    val frostedTint = ColorContrast.resolveLiquidGlassTint(
-        baseTint = baseTint,
+    val envelope = ColorContrast.frostedControlCompositeEnvelope(
+        baseSurface = baseTint,
         alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
         highlight = highlight,
         isLight = isLight,
         refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
-    )
-    val envelope = listOf(baseTint) + ColorContrast.liquidGlassCompositeEnvelope(
-        tint = frostedTint,
-        highlight = highlight,
-        isLight = isLight,
-        refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+        minTextContrast = look.textFloor,
     )
     return ColorContrast.ensureMinContrastAgainstAll(
         fg = preferred,
         backgrounds = envelope,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
+        minRatio = look.textFloor,
     )
 }
 
@@ -368,60 +363,6 @@ fun ColorScheme.opaqueContainerColors(tone: ContainerTone): ContrastSafeContaine
         container = errorContainer.copy(alpha = 1f),
         content = onErrorContainer.copy(alpha = 1f),
     )
-}
-
-/**
- * Returns a subtle translucent container tint capped at [MAX_SUBTLE_CONTAINER_TINT_ALPHA] (`0.22f`)
- * and verified via Porter-Duff SrcOver compositing over both [ColorScheme.surface] and
- * [ColorScheme.surfaceContainerHigh] to maintain >= 4.5:1 WCAG 2.1 AA contrast against
- * [ColorScheme.onSurface], [ColorScheme.onSurfaceVariant], [ColorScheme.primary], and the
- * tone-matching accent foreground ([ColorScheme.secondary], [ColorScheme.tertiary], or
- * [ColorScheme.error]).
- */
-fun ColorScheme.subtleContainerTint(
-    tone: ContainerTone,
-    alpha: Float = MAX_SUBTLE_CONTAINER_TINT_ALPHA,
-): Color {
-    val baseContainer = when (tone) {
-        ContainerTone.PRIMARY -> primaryContainer
-        ContainerTone.SECONDARY -> secondaryContainer
-        ContainerTone.TERTIARY -> tertiaryContainer
-        ContainerTone.ERROR -> errorContainer
-    }.copy(alpha = 1f)
-    val cappedAlpha = alpha.coerceIn(0f, MAX_SUBTLE_CONTAINER_TINT_ALPHA)
-    if (cappedAlpha <= 0f) return baseContainer.copy(alpha = 0f)
-
-    val backdrops = listOf(surface, surfaceContainerHigh)
-    val foregrounds = when (tone) {
-        ContainerTone.PRIMARY -> listOf(onSurface, onSurfaceVariant, primary)
-        ContainerTone.SECONDARY -> listOf(onSurface, onSurfaceVariant, primary, secondary)
-        ContainerTone.TERTIARY -> listOf(onSurface, onSurfaceVariant, primary, tertiary)
-        ContainerTone.ERROR -> listOf(onSurface, onSurfaceVariant, primary, error)
-    }
-    fun meetsAa(candidateAlpha: Float): Boolean {
-        val tint = baseContainer.copy(alpha = candidateAlpha)
-        for (bg in backdrops) {
-            val composited = ColorContrast.compositeOver(tint, bg)
-            for (fg in foregrounds) {
-                if (ColorContrast.contrastRatio(fg, composited) < ColorContrast.WCAG_AA_TEXT) {
-                    return false
-                }
-            }
-        }
-        return true
-    }
-
-    if (meetsAa(cappedAlpha)) {
-        return baseContainer.copy(alpha = cappedAlpha)
-    }
-
-    var lo = 0f
-    var hi = cappedAlpha
-    repeat(10) {
-        val mid = (lo + hi) * 0.5f
-        if (meetsAa(mid)) lo = mid else hi = mid
-    }
-    return baseContainer.copy(alpha = lo)
 }
 
 /**
@@ -1030,7 +971,7 @@ fun buildLinkpointExtraColors(
         minRatio = textFloor,
     )
     val subtleTintedSurfaces = ContainerTone.entries.flatMap { tone ->
-        val tint = resolvedScheme.subtleContainerTint(tone)
+        val tint = resolvedScheme.subtleContainerTint(tone, highContrast = highContrast)
         listOf(
             ColorContrast.compositeOver(tint, resolvedScheme.surface),
             ColorContrast.compositeOver(tint, resolvedScheme.surfaceContainerHigh),
@@ -1551,7 +1492,7 @@ fun buildLinkpointExtraColors(
         minRatio = textFloor,
     )
     val subtleTintedSurfaces = ContainerTone.entries.flatMap { tone ->
-        val tint = resolvedScheme.subtleContainerTint(tone)
+        val tint = resolvedScheme.subtleContainerTint(tone, highContrast = highContrast)
         listOf(
             ColorContrast.compositeOver(tint, resolvedScheme.surface),
             ColorContrast.compositeOver(tint, resolvedScheme.surfaceContainerHigh),

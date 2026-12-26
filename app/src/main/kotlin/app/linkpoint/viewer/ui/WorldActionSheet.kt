@@ -12,20 +12,14 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.AttachMoney
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.EventSeat
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.OndemandVideo
-import androidx.compose.material.icons.filled.Public
-import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.TravelExplore
@@ -49,7 +43,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -85,12 +78,11 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
@@ -158,7 +150,7 @@ private fun WorldActionSharedMediaBanner(
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Icon(
-                imageVector = Icons.Filled.Public,
+                imageVector = LinkpointIcons.World.PublicGlobe,
                 contentDescription = null,
                 tint = cs.primary,
                 modifier = Modifier.size(18.dp),
@@ -198,7 +190,7 @@ internal fun WorldActionAccordionSection(
     val cs = MaterialTheme.colorScheme
     val expandedStateDesc = stringResource(R.string.world_action_accordion_expanded)
     val collapsedStateDesc = stringResource(R.string.world_action_accordion_collapsed)
-    val headerBg = if (isDanger) cs.subtleContainerTint(ContainerTone.ERROR) else cs.surfaceContainerHigh
+    val headerBg = if (isDanger) cs.themedSubtleContainerTint(ContainerTone.ERROR) else cs.surfaceContainerHigh
     val headerBorder = if (isDanger) cs.error else cs.outlineVariant
     val accentTint = if (isDanger) cs.error else cs.primary
     val titleColor = if (isDanger) cs.error else cs.onSurface
@@ -258,7 +250,7 @@ internal fun WorldActionAccordionSection(
                     }
                 }
                 Icon(
-                    imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                    imageVector = if (expanded) LinkpointIcons.Nav.ExpandLess else LinkpointIcons.Nav.ExpandMore,
                     contentDescription = null,
                     tint = if (isDanger) cs.error else cs.onSurfaceVariant,
                     modifier = Modifier.size(20.dp),
@@ -732,7 +724,7 @@ fun WorldActionSheet(
                         add {
                             ThemedHudChip(
                                 label = stringResource(R.string.world_minimap_callout_im),
-                                icon = Icons.AutoMirrored.Filled.Chat,
+                                icon = LinkpointIcons.Comms.ChatThread,
                                 onClick = {
                                     host.imTarget.value = targetId to displayName
                                     onDismiss()
@@ -953,7 +945,6 @@ fun WorldActionSheet(
 
                 if (targetId != null) {
                     WorldActionAvatarComplexitySection(
-                        targetId = targetId,
                         isSelf = targetId == session.selfId,
                         avatarComplexity = avatarComplexity,
                         maxAvatarComplexity = maxAvatarComplexity,
@@ -1373,7 +1364,7 @@ fun WorldActionSheet(
                         if (isWornAttachment) {
                             ThemedHudChip(
                                 label = stringResource(R.string.world_hud_action_detach),
-                                icon = Icons.Filled.RemoveCircleOutline,
+                                icon = LinkpointIcons.Action.RemoveCircle,
                                 accent = cs.secondary,
                                 onClick = {
                                     var ok = false
@@ -2182,26 +2173,43 @@ internal fun rememberLinksetInspectorParts(
     }
 }
 
+/** Reject a delayed batch's stale local-ID mapping before selecting the simulator object. */
+internal fun currentLinksetPartRequestIdentity(
+    part: LinksetPartInspectorItem,
+    currentFullId: UUID?,
+): Pair<Long, UUID>? {
+    val expected = part.fullId ?: return null
+    if (expected != currentFullId || expected == UUID(0L, 0L)) return null
+    return part.localId to expected
+}
+
 @Composable
 internal fun rememberLinksetPartsPropertyLoader(
     session: ViewerSession,
     isConnected: Boolean,
     objectKey: Any,
 ): suspend (List<LinksetPartInspectorItem>) -> Unit {
-    val requestedLocalIds = remember(objectKey) { mutableSetOf<Long>() }
-    val requestedAgentIds = remember(objectKey) { mutableSetOf<UUID>() }
+    val requestedParts = remember(session, isConnected, objectKey) { mutableSetOf<Pair<Long, UUID>>() }
+    val requestedAgentIds = remember(session, isConnected, objectKey) { mutableSetOf<UUID>() }
     return remember(session, isConnected, objectKey) {
         { parts ->
             if (isConnected) {
                 val pending = parts.filter { part ->
-                    (!part.propertiesLoaded || part.creationDate == 0L) && part.localId !in requestedLocalIds
+                    val identity = currentLinksetPartRequestIdentity(part, session.scene.get(part.localId)?.fullId)
+                    (!part.propertiesLoaded || part.creationDate == 0L) && identity != null && identity !in requestedParts
                 }
                 val batches = pending.chunked(LINKSET_PARTS_PROPS_BATCH_SIZE)
                 for ((batchIndex, batch) in batches.withIndex()) {
                     for (part in batch) {
-                        val _ = requestedLocalIds.add(part.localId)
-                        val _ = runConnectedSessionAction(session) {
-                            session.requestObjectProperties(part.localId, part.fullId)
+                        // A child can disappear or recycle its local ID during the inter-batch delay.
+                        val identity = currentLinksetPartRequestIdentity(part, session.scene.get(part.localId)?.fullId)
+                            ?: continue
+                        if (identity in requestedParts) continue
+                        val sent = runConnectedSessionAction(session) {
+                            session.requestObjectProperties(identity.first, identity.second, force = true)
+                        }
+                        if (sent) {
+                            val _ = requestedParts.add(identity)
                         }
                     }
                     if (batchIndex < batches.lastIndex) {
@@ -2209,6 +2217,7 @@ internal fun rememberLinksetPartsPropertyLoader(
                     }
                 }
                 for (part in parts) {
+                    if (currentLinksetPartRequestIdentity(part, session.scene.get(part.localId)?.fullId) == null) continue
                     val cid = part.creatorId
                     if (cid != null && part.creatorName == "—" && requestedAgentIds.add(cid)) {
                         val _ = runConnectedSessionAction(session) {
@@ -2775,72 +2784,6 @@ private fun WorldDetailsProfileButtons(
                 variant = ThemedButtonVariant.OUTLINED,
             ) {
                 Text(stringResource(R.string.world_world_action_creator_profile))
-            }
-        }
-    }
-}
-
-@Composable
-private fun WorldActionAvatarComplexitySection(
-    targetId: UUID,
-    isSelf: Boolean,
-    avatarComplexity: AvatarComplexityReport?,
-    maxAvatarComplexity: Int,
-    currentOverride: AvatarRenderOverride,
-    showRenderOverride: Boolean,
-    onToggleRenderOverride: () -> Unit,
-    onSelectOverride: (AvatarRenderOverride) -> Unit,
-    onDerenderTemporary: () -> Unit,
-) {
-    if (!isSelf && avatarComplexity != null) {
-        AvatarComplexityTriageSection(
-            report = avatarComplexity,
-            maxAvatarComplexity = maxAvatarComplexity,
-            currentOverride = currentOverride,
-            onSelectOverride = onSelectOverride,
-            onTempDerender = onDerenderTemporary,
-        )
-        return
-    }
-    val arcLabel =
-        avatarComplexity?.let {
-            pluralStringResource(
-                if (it.isJellyDoll) {
-                    R.plurals.world_action_arc_label_jellydoll
-                } else {
-                    R.plurals.world_action_arc_label
-                },
-                it.attachmentCount,
-                it.score,
-                it.attachmentCount,
-            )
-        } ?: stringResource(R.string.world_action_section_render_override)
-    WorldActionAccordionSection(
-        title = arcLabel,
-        icon = LinkpointIcons.System.SlidersHorizontal,
-        count = 3,
-        expanded = showRenderOverride,
-        onToggle = onToggleRenderOverride,
-        modifier = Modifier.testTag("world_action_accordion_render_override"),
-    ) {
-        ThemedFlowActionRow(
-            modifier = Modifier.selectableGroup(),
-            horizontalSpacing = 6.dp,
-            verticalSpacing = 6.dp,
-        ) {
-            for ((ov, lblRes) in listOf(
-                AvatarRenderOverride.AUTO to R.string.world_action_render_override_auto,
-                AvatarRenderOverride.ALWAYS_RENDER to R.string.world_action_render_override_always_render,
-                AvatarRenderOverride.ALWAYS_JELLYDOLL to R.string.world_action_render_override_jellydoll,
-            )) {
-                ThemedChip(
-                    selected = currentOverride == ov,
-                    onClick = { onSelectOverride(ov) },
-                    label = { Text(stringResource(lblRes)) },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("avatar_override_${ov.name.lowercase()}"),
-                )
             }
         }
     }

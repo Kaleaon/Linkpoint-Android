@@ -93,16 +93,6 @@ jobs:
             gradle-build-cache-v2-${{ runner.os }}-app-debug-
             gradle-build-cache-v2-${{ runner.os }}-core-
 
-      - name: Restore Gradle configuration cache (macrobenchmark-refresh)
-        id: restore-config-cache
-        uses: ./.github/actions/setup-gradle-config-cache
-        with:
-          scope: app-macrobenchmark-full
-          key-version: v3
-          path: |
-            .gradle/configuration-cache
-            ~/.gradle/caches/*/dependencies-accessors
-
       - name: Set up and restore ccache (macrobenchmark-refresh)
         id: restore-ccache
         uses: ./.github/actions/setup-ccache
@@ -117,18 +107,10 @@ jobs:
           MIN_SAMPLES: ${{ inputs.min_samples || '5' }}
         run: |
           set -euo pipefail
-          snapshot_config_cache() {
-            if [ -d .gradle/configuration-cache ]; then
-              find .gradle/configuration-cache -type f ! -name '*.lock' ! -name 'gc.properties' -printf '%P:%s:%T@\n' | LC_ALL=C sort
-            fi
-          }
-          CONFIG_CACHE_BEFORE="$(snapshot_config_cache)"
-          GRADLE_RC=0
           ./gradlew \
             :macrobenchmark:assembleBenchmark \
             :macrobenchmark:pixel6Api34AtdBenchmarkAndroidTest \
             -Plinkpoint.benchmarkAbis=x86_64 \
-            "-Plinkpoint.ccachePath=$(command -v ccache)" \
             -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect \
             -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.suppressErrors=EMULATOR \
             -Pandroid.testInstrumentationRunnerArguments.notClass=app.linkpoint.macrobenchmark.BaselineProfileGenerator \
@@ -137,15 +119,9 @@ jobs:
             -Plinkpoint.enableSpotless=false \
             --dependency-verification=strict \
             --build-cache \
+            --no-configuration-cache \
             --no-daemon \
-            --stacktrace || GRADLE_RC=$?
-          CONFIG_CACHE_AFTER="$(snapshot_config_cache)"
-          if [ -n "$CONFIG_CACHE_AFTER" ] && [ "$CONFIG_CACHE_BEFORE" != "$CONFIG_CACHE_AFTER" ]; then
-            echo "save_config_cache=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "save_config_cache=false" >> "$GITHUB_OUTPUT"
-          fi
-          exit "$GRADLE_RC"
+            --stacktrace
 
       - name: Print ccache statistics
         if: always() && !cancelled() && steps.restore-ccache.outcome != 'skipped'
@@ -194,15 +170,6 @@ jobs:
             macrobenchmark/build/outputs/managed_device_android_test_additional_output/**/*.json
             macrobenchmark/build/outputs/androidTest-results/managedDevice/benchmark/pixel6Api34Atd/**/*.xml
           if-no-files-found: ignore
-
-      - name: Save Gradle configuration cache (macrobenchmark-refresh)
-        if: always() && !cancelled() && steps.macrobenchmark-refresh-tests.outcome != 'skipped' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true' && steps.macrobenchmark-refresh-tests.outputs.save_config_cache == 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            .gradle/configuration-cache
-            ~/.gradle/caches/*/dependencies-accessors
-          key: ${{ steps.restore-config-cache.outputs.cache-key }}
 
       - name: Check local ccache (macrobenchmark-refresh)
         id: check-ccache

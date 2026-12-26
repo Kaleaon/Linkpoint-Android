@@ -2583,11 +2583,18 @@ class PruneMergedBranchesTest(unittest.TestCase):
         self.assertIn('MIN_COMMITS_BEHIND="${INPUT_MIN_COMMITS_BEHIND:-250}"', hygiene_wf)
         self.assertIn('CLEAN_GRACE_DAYS="${INPUT_CLEAN_GRACE_DAYS:-2}"', hygiene_wf)
         self.assertIn('ARCHIVE_REF_PREFIX="${INPUT_ARCHIVE_REF_PREFIX:-archive/post-merge/}"', hygiene_wf)
-        self.assertIn("actions/create-github-app-token@", hygiene_wf)
-        self.assertIn(
-            "PR_CREATE_TOKEN: ${{ steps.app-token.outputs.token || secrets.PR_AUTOMATION_TOKEN }}",
-            hygiene_wf,
-        )
+        self.assertIn("APP_PR_CREATE_TOKEN: ${{ steps.app-token.outputs.token }}", hygiene_wf)
+        self.assertIn("SECRET_PR_AUTOMATION_TOKEN: ${{ secrets.PR_AUTOMATION_TOKEN }}", hygiene_wf)
+        self.assertIn("Configured GitHub App did not mint a recovery token", hygiene_wf)
+        self.assertNotIn("continue-on-error: true", hygiene_wf)
+        self.assertIn("github.ref == format('refs/heads/{0}', github.event.repository.default_branch)", hygiene_wf)
+        self.assertIn("ref: ${{ github.event.repository.default_branch }}", hygiene_wf)
+        self.assertIn("persist-credentials: false", hygiene_wf)
+        self.assertRegex(hygiene_wf, r"actions/create-github-app-token@[0-9a-f]{40}")
+        self.assertIn("--verify-refresh-token", hygiene_wf)
+        self.assertIn("refusing branch reconciliation", hygiene_wf)
+        self.assertIn('GIT_ASKPASS="${ASKPASS_FILE}"', hygiene_wf)
+        self.assertIn("GIT_TERMINAL_PROMPT=0", hygiene_wf)
         self.assertNotIn("secrets.PR_AUTOMATION_TOKEN || github.token", hygiene_wf)
 
     def test_lowered_commit_threshold_and_age_based_expiry(self) -> None:
@@ -4134,7 +4141,7 @@ class PruneMergedBranchesTest(unittest.TestCase):
         finally:
             os.chdir(orig_cwd)
 
-    def test_git_auth_config_args_resets_inherited_extraheader_before_token_auth(self) -> None:
+    def test_git_auth_environment_resets_inherited_extraheader_without_token_in_argv(self) -> None:
         base = Path(self.enterContext(tempfile.TemporaryDirectory()))
         work = base / "work"
         work.mkdir()
@@ -4144,34 +4151,43 @@ class PruneMergedBranchesTest(unittest.TestCase):
         self._git(work, "remote", "add", "ssh-origin", "git@github.com:Kaleaon/Linkpoint-Android.git")
         self._git(work, "remote", "add", "local-origin", str(base / "local.git"))
 
-        expected_basic = base64.b64encode(b"x-access-token:ghs_secret_token").decode("ascii")
-        self.assertEqual(
-            prune_merged_branches._git_auth_config_args("origin", "ghs_secret_token", cwd=work),
-            [
-                "-c",
-                "http.https://github.com/.extraheader=",
-                "-c",
-                f"http.https://github.com/.extraheader=AUTHORIZATION: basic {expected_basic}",
-            ],
-        )
-        self.assertEqual(
-            prune_merged_branches._git_auth_config_args("ghe", "ghs_secret_token", cwd=work),
-            [
-                "-c",
-                "http.https://ghe.example.com:8443/.extraheader=",
-                "-c",
-                f"http.https://ghe.example.com:8443/.extraheader=AUTHORIZATION: basic {expected_basic}",
-            ],
-        )
+        dummy = "dummy-token"
+        expected_basic = base64.b64encode(b"x-access-token:dummy-token").decode("ascii")
+        inherited = {
+            "GIT_CONFIG_COUNT": "1",
+            "GIT_CONFIG_KEY_0": "credential.helper",
+            "GIT_CONFIG_VALUE_0": "",
+            "GIT_TRACE_CURL": "1",
+        }
+        with mock.patch.dict(os.environ, inherited):
+            for remote, host in (("origin", "github.com"), ("ghe", "ghe.example.com:8443")):
+                env = prune_merged_branches._git_auth_environment(remote, dummy, cwd=work)
+                self.assertIsNotNone(env)
+                self.assertEqual(env["GIT_CONFIG_COUNT"], "3")
+                self.assertEqual(env["GIT_CONFIG_KEY_0"], "credential.helper")
+                self.assertEqual(env["GIT_CONFIG_KEY_1"], f"http.https://{host}/.extraheader")
+                self.assertEqual(env["GIT_CONFIG_VALUE_1"], "")
+                self.assertEqual(env["GIT_CONFIG_KEY_2"], f"http.https://{host}/.extraheader")
+                self.assertEqual(env["GIT_CONFIG_VALUE_2"], f"AUTHORIZATION: basic {expected_basic}")
+                self.assertNotIn("GIT_TRACE_CURL", env)
+            self.assertEqual(os.environ["GIT_CONFIG_COUNT"], "1")
+            self.assertEqual(os.environ["GIT_TRACE_CURL"], "1")
 
-        # Empty or None tokens preserve inherited checkout credentials.
-        self.assertEqual(prune_merged_branches._git_auth_config_args("origin", None, cwd=work), [])
-        self.assertEqual(prune_merged_branches._git_auth_config_args("origin", "", cwd=work), [])
+        for remote, token in (("origin", None), ("origin", ""), ("ssh-origin", dummy), ("local-origin", dummy), ("missing", dummy)):
+            self.assertIsNone(prune_merged_branches._git_auth_environment(remote, token, cwd=work))
 
-        # Non-HTTPS remotes and missing remotes return no extraheader config overrides.
-        self.assertEqual(prune_merged_branches._git_auth_config_args("ssh-origin", "ghs_secret_token", cwd=work), [])
-        self.assertEqual(prune_merged_branches._git_auth_config_args("local-origin", "ghs_secret_token", cwd=work), [])
-        self.assertEqual(prune_merged_branches._git_auth_config_args("missing", "ghs_secret_token", cwd=work), [])
+        result = subprocess.CompletedProcess([], 0, "", "")
+        with (
+            mock.patch.object(prune_merged_branches, "_git_auth_environment", return_value={"DUMMY": "credential"}) as auth,
+            mock.patch.object(prune_merged_branches, "run_git", return_value=result) as run,
+        ):
+            prune_merged_branches.push_recovery_branch("origin", "a" * 40, "follow-up/test", token=dummy, cwd=work)
+            auth.assert_called_once_with("origin", dummy, cwd=work)
+            run.assert_called_once_with(
+                ["push", "origin", f"{'a' * 40}:refs/heads/follow-up/test"],
+                cwd=work,
+                env={"DUMMY": "credential"},
+            )
 
     def test_classify_draft_expiry_enforces_prefix_fork_protected_keep_draft_and_three_conditions(self) -> None:
         sha = "a" * 40
@@ -4186,7 +4202,6 @@ class PruneMergedBranchesTest(unittest.TestCase):
             "min_commits_behind": 250,
             "inactivity_days": 10.0,
             "ttl_days": 7,
-            "grace_hours": 48.0,
         }
 
         def make_draft(**overrides: object) -> prune_merged_branches.PullRequestInfo:
@@ -4251,13 +4266,13 @@ class PruneMergedBranchesTest(unittest.TestCase):
             ).action,
             "skip_not_conflicting_or_stale",
         )
-        # 8. Clean draft AT min_commits_behind and past TTL qualifies for warning.
+        # 8. Clean draft AT min_commits_behind and past TTL qualifies for manual review.
         self.assertEqual(
             prune_merged_branches.classify_draft_expiry(
                 pr=make_draft(),
                 **{**base_kwargs, "tree_eval": clean_eval, "commits_behind": 250},  # type: ignore[arg-type]
             ).action,
-            "warn_draft_expiry",
+            "review_stale_draft",
         )
         # 9. Conflicting draft within TTL skipped.
         self.assertEqual(
@@ -4267,36 +4282,14 @@ class PruneMergedBranchesTest(unittest.TestCase):
             ).action,
             "skip_within_ttl",
         )
-        # 10. Two-step grace window enforcement: no warning -> warn; young warning -> skip; old warning -> close.
-        self.assertEqual(
-            prune_merged_branches.classify_draft_expiry(
-                pr=make_draft(),
-                **{**base_kwargs, "warning_info": prune_merged_branches.DraftExpiryWarningInfo(exists=False)},  # type: ignore[arg-type]
-            ).action,
-            "warn_draft_expiry",
-        )
-        self.assertEqual(
-            prune_merged_branches.classify_draft_expiry(
-                pr=make_draft(),
-                **{
-                    **base_kwargs,
-                    "warning_info": prune_merged_branches.DraftExpiryWarningInfo(exists=True, age_hours=47.5),
-                },  # type: ignore[arg-type]
-            ).action,
-            "skip_within_grace",
-        )
-        self.assertEqual(
-            prune_merged_branches.classify_draft_expiry(
-                pr=make_draft(),
-                **{
-                    **base_kwargs,
-                    "warning_info": prune_merged_branches.DraftExpiryWarningInfo(exists=True, age_hours=48.1),
-                },  # type: ignore[arg-type]
-            ).action,
-            "close_expired_draft",
-        )
+        # 10. Open state and verified base are required even for a read-only preview.
+        for overrides, expected in (({"state": "closed"}, "skip_not_open"), ({"base_ref": ""}, "skip_other_base")):
+            self.assertEqual(
+                prune_merged_branches.classify_draft_expiry(pr=make_draft(**overrides), **base_kwargs).action,  # type: ignore[arg-type]
+                expected,
+            )
 
-    def test_run_draft_expiry_two_step_grace_archive_cap_and_dry_run(self) -> None:
+    def test_run_draft_preview_never_mutates_even_without_dry_run(self) -> None:
         _, work = self._setup_repo_with_remote()
         old_commit_env = {
             **os.environ,
@@ -4392,23 +4385,10 @@ class PruneMergedBranchesTest(unittest.TestCase):
             },
         ]
 
-        comments_by_pr: dict[int, list[dict[str, str]]] = {
-            5001: [],
-            5002: [
-                {
-                    "body": f"<!-- {prune_merged_branches.DRAFT_EXPIRY_WARNING_MARKER_PREFIX}:dot/close-1:{sha_close_1} -->\nwarn",
-                    "created_at": "2026-12-20T00:00:00Z",
-                }
-            ],
-            5003: [
-                {
-                    "body": f"<!-- {prune_merged_branches.DRAFT_EXPIRY_WARNING_MARKER_PREFIX}:stitch/close-2:{sha_close_2} -->\nwarn",
-                    "created_at": "2026-12-20T00:00:00Z",
-                }
-            ],
-        }
-        posted_comments: list[tuple[int, str]] = []
-        closed_prs: list[int] = []
+        # An attacker could plant an old warning marker. The preview must never query
+        # comments (including this hypothetical forged warning) or use them to authorize action.
+        observed_requests: list[tuple[str, str]] = []
+        forged_warning = f"<!-- draft-pr-expiry-warning:dot/close-1:{sha_close_1} -->"
 
         class _FakeResp:
             def __init__(self, payload: object, headers: dict[str, str] | None = None) -> None:
@@ -4428,91 +4408,76 @@ class PruneMergedBranchesTest(unittest.TestCase):
         def fake_urlopen(req: urllib.request.Request, timeout: int = 30) -> _FakeResp:
             url = req.full_url
             method = req.get_method()
+            observed_requests.append((method, url))
             if method == "GET" and "/pulls?state=open" in url:
                 return _FakeResp(open_prs_payload)
-            if method == "GET" and "/issues/" in url and "/comments" in url:
-                pr_num = int(url.split("/issues/")[1].split("/")[0])
-                return _FakeResp(comments_by_pr.get(pr_num, []))
-            if method == "POST" and "/issues/" in url and "/comments" in url:
-                pr_num = int(url.split("/issues/")[1].split("/")[0])
-                body = json.loads((req.data or b"{}").decode("utf-8"))["body"]
-                posted_comments.append((pr_num, body))
-                return _FakeResp({"id": 1})
-            if method == "PATCH" and "/pulls/" in url:
-                pr_num = int(url.split("/pulls/")[1].split("?")[0])
-                closed_prs.append(pr_num)
-                return _FakeResp({"state": "closed"})
+            if method == "GET" and "/comments" in url:
+                raise AssertionError(f"Preview must never read a forged comment marker: {forged_warning}")
             raise AssertionError(f"Unexpected HTTP request: {method} {url}")
 
-        # 1. Dry-run preview with max_closures=1 lists eligible drafts + 40-char SHAs and makes zero mutations.
-        with (
-            mock.patch("urllib.request.urlopen", side_effect=fake_urlopen),
-            contextlib.redirect_stdout(io.StringIO()) as dry_out,
-        ):
-            rc_dry = prune_merged_branches.run_draft_expiry(
-                repo="Kaleaon/Linkpoint-Android",
-                remote="origin",
-                base_branch="main",
-                automated_prefixes=("dot/", "stitch/"),
-                min_commits_behind=250,
-                ttl_days=7,
-                grace_hours=48.0,
-                max_closures=1,
-                archive_ref_prefix="archive/expired-draft/",
-                token="gh-tok",
-                dry_run=True,
-                now=now_ts,
-                cwd=work,
-            )
-        self.assertEqual(rc_dry, 0)
-        self.assertEqual(posted_comments, [])
-        self.assertEqual(closed_prs, [])
-        dry_text = dry_out.getvalue()
-        self.assertIn(sha_warn, dry_text)
-        self.assertIn(sha_close_1, dry_text)
-        self.assertIn("1 deferred by --draft-max-closures=1", dry_text)
-        self.assertNotIn("fix/human-draft", dry_text)
-        self.assertNotIn("dot/keep-me", dry_text)
+        refs_before = self._git(work, "ls-remote", "origin")
+        for dry_run in (True, False):
+            with self.subTest(dry_run=dry_run):
+                report_path = work / "draft-preview.json"
+                with (
+                    mock.patch("urllib.request.urlopen", side_effect=fake_urlopen),
+                    contextlib.redirect_stdout(io.StringIO()) as output,
+                ):
+                    rc = prune_merged_branches.run_draft_expiry(
+                        repo="Kaleaon/Linkpoint-Android",
+                        remote="origin",
+                        base_branch="main",
+                        automated_prefixes=("dot/", "stitch/"),
+                        min_commits_behind=250,
+                        ttl_days=7,
+                        max_candidates=2,
+                        report_json=report_path,
+                        token="gh-tok",
+                        dry_run=dry_run,
+                        now=now_ts,
+                        cwd=work,
+                    )
+                self.assertEqual(rc, 0)
+                self.assertEqual(refs_before, self._git(work, "ls-remote", "origin"))
+                report = json.loads(report_path.read_text(encoding="utf-8"))
+                self.assertTrue(report["report_only"])
+                self.assertTrue(report["dry_run"])
+                self.assertEqual(report["closed"], 0)
+                self.assertEqual(report["warned"], 0)
+                self.assertEqual(report["deleted_branches"], 0)
+                self.assertEqual(report["eligible_count"], 3)
+                self.assertEqual(report["deferred_by_cap"], 1)
+                self.assertEqual([d["pr_number"] for d in report["review_candidates"]], [5002, 5003])
+                self.assertEqual([d["sha"] for d in report["review_candidates"]], [sha_close_1, sha_close_2])
+                self.assertEqual(report["skipped_counts"]["skip_keep_draft"], 1)
+                self.assertEqual(report["skipped_counts"]["skip_non_automated_prefix"], 1)
+                self.assertNotIn(sha_warn, output.getvalue())
+                self.assertIn("All PRs and refs retained", output.getvalue())
+        self.assertEqual(len(observed_requests), 2)
+        self.assertTrue(all(method == "GET" and "/pulls?state=open" in url for method, url in observed_requests))
 
-        # 2. Live run with max_closures=1 warns #5001, archives+comments+closes+deletes #5002, defers #5003.
-        with (
-            mock.patch("urllib.request.urlopen", side_effect=fake_urlopen),
-            contextlib.redirect_stdout(io.StringIO()) as live_out,
-        ):
-            rc_live = prune_merged_branches.run_draft_expiry(
-                repo="Kaleaon/Linkpoint-Android",
-                remote="origin",
-                base_branch="main",
-                automated_prefixes=("dot/", "stitch/"),
-                min_commits_behind=250,
-                ttl_days=7,
-                grace_hours=48.0,
-                max_closures=1,
-                archive_ref_prefix="archive/expired-draft/",
-                token="gh-tok",
-                dry_run=False,
-                now=now_ts,
-                cwd=work,
-            )
-        self.assertEqual(rc_live, 0)
-        self.assertEqual(closed_prs, [5002])
-        # Warning posted on #5001 and closure recovery comment posted on #5002.
-        self.assertEqual([num for num, _ in posted_comments], [5001, 5002])
-        self.assertIn(sha_warn, posted_comments[0][1])
-        self.assertIn(sha_close_1, posted_comments[1][1])
-        self.assertIn(f"git push origin {sha_close_1}:refs/heads/dot/close-1", posted_comments[1][1])
-        self.assertIn("refs/tags/archive/expired-draft/dot/close-1", posted_comments[1][1])
-        # Verify archive tag pushed and remote branch deleted for #5002, while #5003/#5004/#5005 remain intact.
-        tag_ls = self._git(work, "ls-remote", "origin", "refs/tags/archive/expired-draft/dot/close-1")
-        self.assertTrue(tag_ls.startswith(sha_close_1))
-        self._git(work, "fetch", "--prune", "origin")
-        remote_branches = self._git(work, "branch", "-r")
-        self.assertNotIn("origin/dot/close-1", remote_branches)
-        self.assertIn("origin/dot/warn-me", remote_branches)
-        self.assertIn("origin/stitch/close-2", remote_branches)
-        self.assertIn("origin/fix/human-draft", remote_branches)
-        self.assertIn("origin/dot/keep-me", remote_branches)
-        self.assertIn(f"recover with: git push origin {sha_close_1}:refs/heads/dot/close-1", live_out.getvalue())
+        # Exercise the public CLI, including the old expiry/max-closures option
+        # aliases and an archive prefix that must not produce an archive.
+        input_file = work / "open-prs.json"
+        input_file.write_text(json.dumps(open_prs_payload), encoding="utf-8")
+        cli_report = work / "draft-cli-preview.json"
+        cli = subprocess.run(
+            [
+                sys.executable, str(REPO_ROOT / "tools/ci/prune_merged_branches.py"),
+                "--expire-stale-drafts", "--draft-max-closures", "2",
+                "--archive-ref-prefix", "archive/expired-draft/",
+                "--repo", "Kaleaon/Linkpoint-Android",
+                "--open-prs-file", str(input_file),
+                "--report-json", str(cli_report),
+            ],
+            cwd=work,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(cli.returncode, 0, cli.stderr)
+        self.assertTrue(json.loads(cli_report.read_text(encoding="utf-8"))["report_only"])
+        self.assertEqual(refs_before, self._git(work, "ls-remote", "origin"))
 
     def test_draft_expiry_fails_closed_on_api_error_incomplete_pagination_and_merge_tree_error(self) -> None:
         _, work = self._setup_repo_with_remote()
@@ -4598,18 +4563,25 @@ class PruneMergedBranchesTest(unittest.TestCase):
                 )
         self.assertIn("git merge-tree failed", str(mt_ctx.exception))
 
-    def test_branch_hygiene_workflow_configures_opt_in_draft_expiry_pass(self) -> None:
+    def test_draft_preview_is_separate_manual_read_only_workflow(self) -> None:
         hygiene_wf = (REPO_ROOT / ".github/workflows/branch-hygiene.yml").read_text(encoding="utf-8")
-        self.assertIn("expire_stale_drafts:", hygiene_wf)
-        self.assertIn("draft_ttl_days:", hygiene_wf)
-        self.assertIn("draft_grace_hours:", hygiene_wf)
-        self.assertIn("draft_max_closures:", hygiene_wf)
-        self.assertIn("--expire-stale-drafts", hygiene_wf)
-        self.assertIn("--draft-prefix dot/", hygiene_wf)
-        self.assertIn("--draft-prefix stitch/", hygiene_wf)
-        self.assertIn('--draft-ttl-days "${DRAFT_TTL_DAYS}"', hygiene_wf)
-        self.assertIn('--draft-grace-hours "${DRAFT_GRACE_HOURS}"', hygiene_wf)
-        self.assertIn('--draft-max-closures "${DRAFT_MAX_CLOSURES}"', hygiene_wf)
+        self.assertNotIn("--expire-stale-drafts", hygiene_wf)
+        self.assertNotIn("--preview-stale-drafts", hygiene_wf)
+        preview_wf = (REPO_ROOT / ".github/workflows/draft-staleness-preview.yml").read_text(encoding="utf-8")
+        self.assertIn("workflow_dispatch:", preview_wf)
+        self.assertNotIn("schedule:", preview_wf)
+        self.assertIn("contents: read", preview_wf)
+        self.assertIn("pull-requests: read", preview_wf)
+        self.assertNotIn(": write", preview_wf)
+        self.assertIn("persist-credentials: false", preview_wf)
+        self.assertIn("--preview-stale-drafts", preview_wf)
+        self.assertIn("--dry-run", preview_wf)
+        self.assertNotIn("secrets.", preview_wf)
+        self.assertNotIn("git push", preview_wf)
+        self.assertNotIn("archive-ref-prefix", preview_wf)
+        self.assertIn("github.event.repository.default_branch", preview_wf)
+        self.assertIn('--draft-ttl-days "${TTL_DAYS}"', preview_wf)
+        self.assertIn('--draft-max-candidates "${MAX_CANDIDATES}"', preview_wf)
 
 
 if __name__ == "__main__":

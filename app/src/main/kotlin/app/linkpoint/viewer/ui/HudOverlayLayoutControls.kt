@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import android.content.Context
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -10,11 +9,11 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -28,7 +27,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -38,6 +36,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -72,7 +71,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
-import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.Hud2dClusterPosition
 import app.linkpoint.viewer.data.Hud2dLayoutOrientation
@@ -105,9 +103,6 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
-import app.linkpoint.viewer.ui.components.showUndoSnackbar
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 private const val SCALE_STEP = 0.05f
@@ -2107,7 +2102,8 @@ internal fun BoxScope.Hud2dClusterSlotBox(
     val clusterCenterXDp = displayXDp + actualContentWidthDp * 0.5f
     val safeAreaCenterXDp = safeArea.left + safeArea.width * 0.5f
     val isRightHalf = clusterCenterXDp > safeAreaCenterXDp
-    val handleAlignment = if (isRightHalf) Alignment.TopEnd else Alignment.TopStart
+    // Solver coordinates are physical viewport coordinates, including in RTL locales.
+    val handleAlignment = if (isRightHalf) AbsoluteAlignment.TopRight else AbsoluteAlignment.TopLeft
     val clusterRightDp = (displayXDp + actualContentWidthDp).coerceAtMost(safeArea.right)
     val maxHandleWidthDp = if (isRightHalf) {
         (clusterRightDp - safeArea.left).coerceAtMost(safeArea.width).coerceAtLeast(48f)
@@ -2117,8 +2113,8 @@ internal fun BoxScope.Hud2dClusterSlotBox(
 
     Box(
         modifier = Modifier
-            .align(Alignment.TopStart)
-            .offset {
+            .align(AbsoluteAlignment.TopLeft)
+            .absoluteOffset {
                 IntOffset(
                     x = (displayXDp * density.density).roundToInt(),
                     y = (displayYDp * density.density).roundToInt(),
@@ -2213,8 +2209,25 @@ internal fun BoxScope.Hud2dClusterSlotBox(
             val handleCd = stringResource(R.string.hud_layout_edit_2d_handle_cd, clusterLabel, gridCol, gridRow)
             val dragSurfaceSemantics = Modifier.semantics { contentDescription = handleCd }
             val dragModifier = Modifier.pointerInput(clusterId, density) {
-                var lastCandidate: Hud2dClusterPosition? = null
-                var lastPreview: WorldHudSlotLayout.Hud2dDragPreviewResult? = null
+                data class PreviewInputs(
+                    val candidate: Hud2dClusterPosition,
+                    val context: WorldHudSlotLayout.Hud2dDragPreviewContext?,
+                    val widthDp: Float,
+                    val heightDp: Float,
+                    val safeArea: HudRect,
+                    val protectedTopEndBounds: HudRect?,
+                )
+
+                fun previewInputs(candidate: Hud2dClusterPosition): PreviewInputs = PreviewInputs(
+                    candidate = candidate,
+                    context = latestDragPreviewContext,
+                    widthDp = latestWidthDp,
+                    heightDp = latestHeightDp,
+                    safeArea = latestSafeArea,
+                    protectedTopEndBounds = latestProtectedTopEndBounds,
+                )
+
+                var lastInputs: PreviewInputs? = null
                 detectDragGestures(
                     onDragStart = {
                         isDragging = true
@@ -2229,8 +2242,7 @@ internal fun BoxScope.Hud2dClusterSlotBox(
                             snapToGrid = true,
                         )
                         val preview = resolveCandidatePreview(candidate)
-                        lastCandidate = candidate
-                        lastPreview = preview
+                        lastInputs = previewInputs(candidate)
                         latestOnDragGuide(
                             Hud2dActiveDragGuide(
                                 clusterId = clusterId,
@@ -2255,10 +2267,10 @@ internal fun BoxScope.Hud2dClusterSlotBox(
                             safeArea = latestSafeArea,
                             snapToGrid = true,
                         )
-                        if (candidate != lastCandidate || lastPreview == null) {
+                        val inputs = previewInputs(candidate)
+                        if (inputs != lastInputs) {
                             val preview = resolveCandidatePreview(candidate)
-                            lastCandidate = candidate
-                            lastPreview = preview
+                            lastInputs = inputs
                             latestOnDragGuide(
                                 Hud2dActiveDragGuide(
                                     clusterId = clusterId,
@@ -2281,20 +2293,15 @@ internal fun BoxScope.Hud2dClusterSlotBox(
                             safeArea = latestSafeArea,
                             snapToGrid = true,
                         )
-                        val preview = if (candidate == lastCandidate && lastPreview != null) {
-                            lastPreview!!
-                        } else {
-                            resolveCandidatePreview(candidate)
-                        }
-                        lastCandidate = null
-                        lastPreview = null
+                        // Obstacles and measured geometry can change even within the same grid cell.
+                        val preview = resolveCandidatePreview(candidate)
+                        lastInputs = null
                         isDragging = false
                         latestOnDragGuide(null)
                         latestOnCommit(clusterId, preview.placement.snappedPosition)
                     },
                     onDragCancel = {
-                        lastCandidate = null
-                        lastPreview = null
+                        lastInputs = null
                         isDragging = false
                         latestOnDragGuide(null)
                     },
@@ -2440,55 +2447,6 @@ internal fun BoxScope.Hud2dClusterSlotBox(
                     }
                 }
             }
-        }
-    }
-}
-
-/**
- * Snapshots custom 2D HUD cluster positions, resets them to defaults, and presents an
- * accessibility-aware Undo snackbar that restores the prior cluster positions while
- * preserving scale and padding settings.
- */
-internal fun resetHud2dClusterPositionsWithUndo(
-    host: ViewerHost,
-    ctx: Context,
-    scope: CoroutineScope,
-    snackbarHost: SnackbarHostState?,
-    orientation: Hud2dLayoutOrientation = Hud2dLayoutOrientation.PORTRAIT,
-) {
-    val previousPositions = host.hudOverlayLayoutSettings.value.clusterPositionsFor(orientation).toMap()
-    if (previousPositions.isEmpty()) return
-    host.resetHud2dClusterPositions(orientation)
-    if (snackbarHost == null) return
-    val orientationLabel = ctx.getString(hud2dOrientationLabelRes(orientation))
-    val msg = ctx.getString(R.string.hud_layout_edit_2d_reset_undo, orientationLabel)
-    val undoLabel = ctx.getString(R.string.shell_undo_action)
-    scope.launch {
-        val _ = showUndoSnackbar(snackbarHost, msg, undoLabel) {
-            host.updateHudOverlayLayoutSettings { it.withClusterPositions(previousPositions, orientation) }
-        }
-    }
-}
-
-/**
- * Snapshots all [HudOverlayLayoutSettings] fields, resets them to defaults, and presents an
- * accessibility-aware Undo snackbar that restores the full prior snapshot.
- */
-internal fun resetHudOverlayLayoutSettingsWithUndo(
-    host: ViewerHost,
-    ctx: Context,
-    scope: CoroutineScope,
-    snackbarHost: SnackbarHostState?,
-) {
-    val previousLayout = host.hudOverlayLayoutSettings.value
-    if (previousLayout.isDefault) return
-    host.resetHudOverlayLayoutSettings()
-    if (snackbarHost == null) return
-    val msg = ctx.getString(R.string.hud_layout_reset_undo)
-    val undoLabel = ctx.getString(R.string.shell_undo_action)
-    scope.launch {
-        val _ = showUndoSnackbar(snackbarHost, msg, undoLabel) {
-            host.updateHudOverlayLayoutSettings { previousLayout }
         }
     }
 }

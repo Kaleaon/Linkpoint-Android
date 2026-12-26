@@ -510,6 +510,26 @@ object ColorContrast {
     }
 
     /**
+     * High-contrast-aware overload helper for [resolveLiquidGlassTint] that propagates
+     * [textFloor] (`7.0:1` when [highContrast] is `true`, `4.5:1` otherwise).
+     */
+    fun resolveLiquidGlassTintForContrast(
+        baseTint: Color,
+        alpha: Float,
+        highlight: Color,
+        isLight: Boolean,
+        highContrast: Boolean,
+        refractionStrength: Float = 1.0f,
+    ): Color = resolveLiquidGlassTint(
+        baseTint = baseTint,
+        alpha = alpha,
+        highlight = highlight,
+        isLight = isLight,
+        refractionStrength = refractionStrength,
+        minTextContrast = textFloor(highContrast),
+    )
+
+    /**
      * Composites a palette-level [OverlayEffect] tint onto [tint] (preserving [tint]'s alpha)
      * using the declared [overlayBlendMode] (`"screen"`, `"multiply"`, or linear alpha blend).
      * Returns [tint] unchanged when no overlay is active.
@@ -590,6 +610,32 @@ object ColorContrast {
             refractionStrength = refractionStrength,
         )
     }
+
+    /**
+     * High-contrast-aware helper for [frostedControlCompositeEnvelope] that propagates
+     * [textFloor] (`7.0:1` when [highContrast] is `true`, `4.5:1` otherwise).
+     */
+    fun frostedControlCompositeEnvelopeForContrast(
+        baseSurface: Color,
+        alpha: Float,
+        highlight: Color,
+        isLight: Boolean,
+        highContrast: Boolean,
+        refractionStrength: Float = LIQUID_GLASS_CARD_REFRACTION,
+        overlayColor: Color = Color.Unspecified,
+        overlayOpacity: Float = 0f,
+        overlayBlendMode: String? = null,
+    ): List<Color> = frostedControlCompositeEnvelope(
+        baseSurface = baseSurface,
+        alpha = alpha,
+        highlight = highlight,
+        isLight = isLight,
+        refractionStrength = refractionStrength,
+        overlayColor = overlayColor,
+        overlayOpacity = overlayOpacity,
+        overlayBlendMode = overlayBlendMode,
+        minTextContrast = textFloor(highContrast),
+    )
 
     /**
      * Adjusts [fg] in lightness (blending toward white or black to preserve hue)
@@ -999,10 +1045,12 @@ object KeywordAlertStyleResolver {
         colorScheme: ColorScheme,
         linkpointColors: LinkpointColors,
         baseSurface: Color = colorScheme.surfaceContainer,
+        highContrast: Boolean = false,
     ): ResolvedKeywordAlertStyle = resolveFromAccent(
         rawAccent = rawAccent(style, colorScheme, linkpointColors),
         baseSurface = baseSurface,
         onSurface = colorScheme.onSurface,
+        highContrast = highContrast,
     )
 
     /**
@@ -1013,7 +1061,10 @@ object KeywordAlertStyleResolver {
         rawAccent: Color,
         baseSurface: Color,
         onSurface: Color,
+        highContrast: Boolean = false,
     ): ResolvedKeywordAlertStyle {
+        val textFloor = ColorContrast.textFloor(highContrast)
+        val chromeFloor = ColorContrast.chromeFloor(highContrast)
         val opaqueAccent = rawAccent.copy(alpha = 1f)
         val opaqueBase = baseSurface.copy(alpha = 1f)
         val opaqueOnSurface = onSurface.copy(alpha = 1f)
@@ -1023,61 +1074,61 @@ object KeywordAlertStyleResolver {
             Color.Black
         }
 
-        val bubbleSurface = ColorContrast.blend(opaqueBase, opaqueAccent, BUBBLE_TINT_ALPHA)
-        val historicalBubbleSurface = ColorContrast.blend(opaqueBase, opaqueAccent, HISTORICAL_BUBBLE_TINT_ALPHA)
-        val spanBackground = ColorContrast.blend(bubbleSurface, opaqueAccent, SPAN_TINT_ALPHA)
-        val badgeContainer = ColorContrast.blend(bubbleSurface, opaqueAccent, BADGE_TINT_ALPHA)
+        val bubbleSurface = blendAlertSurface(opaqueBase, opaqueAccent, BUBBLE_TINT_ALPHA, textFloor, highContrast)
+        val historicalBubbleSurface = blendAlertSurface(opaqueBase, opaqueAccent, HISTORICAL_BUBBLE_TINT_ALPHA, textFloor, highContrast)
+        val spanBackground = blendAlertSurface(bubbleSurface, opaqueAccent, SPAN_TINT_ALPHA, textFloor, highContrast)
+        val badgeContainer = blendAlertSurface(bubbleSurface, opaqueAccent, BADGE_TINT_ALPHA, textFloor, highContrast)
 
         val bodyText = ColorContrast.bestOnColor(
             container = bubbleSurface,
             preferred = opaqueOnSurface,
             alternate = fallbackInk,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
+            minRatio = textFloor,
         )
         val historicalBodyText = ColorContrast.bestOnColor(
             container = historicalBubbleSurface,
             preferred = opaqueOnSurface,
             alternate = fallbackInk,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
+            minRatio = textFloor,
         )
         val spanForeground = ColorContrast.ensureMinContrast(
             fg = opaqueAccent,
             bg = spanBackground,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
+            minRatio = textFloor,
         )
         val bubbleBorder = ColorContrast.ensureMinContrastAgainstBoth(
             fg = opaqueAccent,
             bg1 = opaqueBase,
             bg2 = bubbleSurface,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = chromeFloor,
         )
         val historicalBubbleBorder = ColorContrast.ensureMinContrastAgainstBoth(
             fg = opaqueAccent,
             bg1 = opaqueBase,
             bg2 = historicalBubbleSurface,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = chromeFloor,
         )
         val badgeBorder = ColorContrast.ensureMinContrastAgainstBoth(
             fg = opaqueAccent,
             bg1 = bubbleSurface,
             bg2 = badgeContainer,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = chromeFloor,
         )
         val badgeContent = ColorContrast.ensureMinContrast(
             fg = opaqueAccent,
             bg = badgeContainer,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
+            minRatio = textFloor,
         )
         val accentIcon = ColorContrast.ensureMinContrastAgainstBoth(
             fg = opaqueAccent,
             bg1 = badgeContainer,
             bg2 = bubbleSurface,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = chromeFloor,
         )
         val chipAccent = ColorContrast.ensureMinContrast(
             fg = opaqueAccent,
             bg = opaqueBase,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = chromeFloor,
         )
 
         return ResolvedKeywordAlertStyle(
@@ -1096,5 +1147,32 @@ object KeywordAlertStyleResolver {
             accentIcon = accentIcon,
             chipAccent = chipAccent,
         )
+    }
+
+    private fun blendAlertSurface(
+        base: Color,
+        accent: Color,
+        targetAlpha: Float,
+        minTextFloor: Double,
+        highContrast: Boolean,
+    ): Color {
+        val candidate = ColorContrast.blend(base, accent, targetAlpha)
+        if (!highContrast) return candidate
+        fun maxContrast(surface: Color): Double = maxOf(
+            ColorContrast.contrastRatio(Color.White, surface),
+            ColorContrast.contrastRatio(Color.Black, surface),
+        )
+        if (maxContrast(candidate) >= minTextFloor) return candidate
+        var lo = 0f
+        var hi = targetAlpha
+        repeat(12) {
+            val mid = (lo + hi) * 0.5f
+            if (maxContrast(ColorContrast.blend(base, accent, mid)) >= minTextFloor) {
+                lo = mid
+            } else {
+                hi = mid
+            }
+        }
+        return ColorContrast.blend(base, accent, lo)
     }
 }

@@ -1127,6 +1127,7 @@
     <string name="shell_bug_report_clear_all">Tout effacer</string>
     <string name="shell_bug_report_clear_mobile_filamat_shader_cache">Effacer Mobile .filamat Shader Cache</string>
     <string name="shell_bug_report_clear_snapshot_cd">Effacer l’image de capture sélectionnée</string>
+    <string name="shell_bug_report_clear_staging_failed">Impossible de supprimer les rapports en toute sécurité. Les fichiers de diagnostic récupérables ont été conservés.</string>
     <plurals name="shell_bug_report_cleared_filamat_cache">
         <item quantity="one">%1$d fichier .filamat mobile en cache effacé. Il sera recompilé au prochain chargement de la vue 3D.</item>
         <item quantity="many">%1$d fichiers .filamat mobiles en cache effacés. Ils seront recompilés au prochain chargement de la vue 3D.</item>
@@ -1269,6 +1270,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_bug_report_replace_snapshot">Remplacer la capture</string>
     <string name="shell_bug_report_reporting">Rapports: %1$s</string>
     <string name="shell_bug_report_rescan_3d_assets">Rescanner les ressources 3D</string>
+    <string name="shell_bug_report_restore_staging_failed">Impossible de restaurer tous les fichiers. Les fichiers de diagnostic existants et mis en attente ont été conservés.</string>
     <string name="shell_bug_report_save">Enregistrer</string>
     <string name="shell_bug_report_save_all">Enregistrer tout</string>
     <string name="shell_bug_report_save_all_downloads_cd">Enregistrer tous les rapports capturés dans Téléchargements</string>
@@ -1986,6 +1988,11 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_pipboy_telemetry_unavailable">Indisponible</string>
     <string name="shell_rail_scroll_down">Faire défiler la barre de navigation vers le bas</string>
     <string name="shell_rail_scroll_up">Faire défiler la barre de navigation vers le haut</string>
+    <string name="shell_reader_typography_large">Aa GRAND</string>
+    <string name="shell_reader_typography_normal">Aa STANDARD</string>
+    <string name="shell_reader_typography_state_large">Grand texte</string>
+    <string name="shell_reader_typography_state_normal">Texte standard</string>
+    <string name="shell_reader_typography_toggle_cd">Taille du texte du lecteur</string>
     <string name="shell_reconnecting_action_unavailable">Reconnecter au simulateur. Veuillez patienter jusqu\'à ce qu\'il soit connecté.</string>
     <string name="shell_reconnecting_simulator_notice">Reconnecter au simulateur. Les actions du simulateur s\'arrêtent jusqu\'à ce qu\'elles soient connectées.</string>
     <string name="shell_redo_action">Rétablir</string>
@@ -2161,6 +2168,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_undo_action">Annuler</string>
     <string name="shell_update_available_body">Vous êtes sur v%1$s. Les téléchargements de la nouvelle compilation à partir des versions et des installations de GitHub du projet sont conservés.</string>
     <string name="shell_update_available_title">Mise à jour disponible</string>
+    <string name="shell_update_cancel_download">Annuler le téléchargement</string>
     <string name="shell_update_check_for_updates">Vérifier les mises à jour</string>
     <string name="shell_update_checking">Vérification des mises à jour…</string>
     <string name="shell_update_dismiss">Rejeter</string>
@@ -2202,7 +2210,6 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_update_open_settings">Ouvrir les paramètres</string>
     <string name="shell_update_permission_body">La mise à jour est téléchargée, mais Android a besoin de votre OK avant que Linkpoint puisse l\'installer. Ouvrez Paramètres, allumez \"Autoriser à partir de cette source\" pour Linkpoint, puis revenir ici et appuyez sur Installer.</string>
     <string name="shell_update_permission_title">Permettre à Linkpoint d\'installer des mises à jour</string>
-    <string name="shell_update_please_wait">Attendez, s\'il vous plaît</string>
     <string name="shell_update_ready_body">La mise à jour est téléchargée et vérifiée. Appuyez sur Installer pour ouvrir le programme d\'installation Android.</string>
     <string name="shell_update_ready_title">Mise à jour prête</string>
     <string name="shell_update_ready_to_install">Linkpoint %1$s est prêt à être installé.</string>
@@ -2258,7 +2265,12 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="split_detail_object_sat_notice">Assis sur « %1$s »</string>
     <string name="split_detail_object_sit_failed">Impossible de s’asseoir sur « %1$s »</string>
     <string name="split_detail_object_take_failed">Impossible de prendre « %1$s »</string>
+    <string name="split_detail_object_take_requested_notice">Demande envoyée pour prendre \"%1$s\" dans l\'inventaire</string>
     <string name="split_detail_object_taken_notice">« %1$s » pris dans l’inventaire</string>
+    <string name="split_detail_object_task_inventory_empty">Aucun contenu dans cet objet.</string>
+    <string name="split_detail_object_task_inventory_loading">Chargement du contenu de l\'objet…</string>
+    <string name="split_detail_object_task_inventory_refresh">Actualiser</string>
+    <string name="split_detail_object_task_inventory_title">Inventaire de l\'objet</string>
     <string name="split_detail_object_touch_failed">Impossible de toucher « %1$s »</string>
     <string name="split_detail_object_touched_notice">« %1$s » touché</string>
     <string name="split_detail_object_unmute_failed">Impossible de réactiver le son de « %1$s »</string>
@@ -2281,6 +2293,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="tab_chat">Discussion</string>
     <string name="tab_chat_compact">Chat</string>
     <string name="tab_friends">Amis</string>
+    <string name="tab_groups">Groupes</string>
     <string name="tab_inventory">Inventaire</string>
     <string name="tab_inventory_rail">Inv.</string>
     <string name="tab_map">Carte</string>

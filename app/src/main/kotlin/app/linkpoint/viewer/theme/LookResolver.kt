@@ -358,62 +358,6 @@ data class WorldChatChromeTokens(
 )
 
 /**
- * Exhaustive tactical perimeter style for the People radar scope, resolved per [NavChrome]
- * by [LookResolver.radarChromeProfileFor].
- */
-enum class RadarPerimeterStyle {
-    PIP_BOY_SCOPE,
-    STARGATE_CHEVRONS,
-    LIQUID_GLASS_HALO,
-    ORBITAL_DUAL_RING,
-    M3_SUBTLE_FILL,
-    RETRO_BEVEL_RING,
-    GLOSS_SPECULAR_RING,
-    XMB_SILK_RING,
-    CYBERPUNK_CHAMFER,
-    TOP_PIVOT_TICKS,
-    ART_DECO_PERIMETER,
-    STANDARD,
-}
-
-/**
- * Exhaustive peripheral reticle style for SoundRadarOverlay, resolved per [NavChrome]
- * by [LookResolver.radarChromeProfileFor].
- */
-enum class SoundRadarReticleStyle {
-    STARGATE_CHEVRONS,
-    PIP_BOY_COMPASS,
-    CYBERPUNK_OCTAGON,
-    FRUTIGER_AERO_ORB,
-    ART_DECO_PERIMETER,
-    CARDINAL_TICKS,
-}
-
-/**
- * Exhaustive crosshair color policy for the People radar scope, resolved per [NavChrome]
- * by [LookResolver.radarChromeProfileFor].
- */
-enum class RadarCrosshairStyle {
-    STARGATE_RETICLE,
-    CYBERPUNK,
-    TOP_PIVOT_PRIMARY,
-    ART_DECO,
-    PIP_BOY_DELEGATED,
-    STANDARD_OUTLINE,
-}
-
-/**
- * Exhaustive concentric ring color policy for the People radar scope, resolved per [NavChrome]
- * by [LookResolver.radarChromeProfileFor].
- */
-enum class RadarRingStyle {
-    CYBERPUNK,
-    ART_DECO,
-    PIP_BOY,
-    STANDARD,
-}
-
-/**
  * Immutable shared tool panel chrome tokens resolved exhaustively for every [NavChrome] pack.
  */
 @Immutable
@@ -521,17 +465,6 @@ data class SectionTitleChromeTokens(
     val leadingIndicator: SectionTitleLeadingIndicator,
     val titleColorRole: SectionTitleColorRole,
 )
-
-/**
- * Semantic surface treatment descriptor resolved from [NavChrome] per `skin-contracts.v1.json`.
- */
-enum class SurfaceTreatment {
-    STANDARD,
-    BEVEL,
-    GLOSS,
-    FROSTED,
-    AQUA_PORCELAIN,
-}
 
 /**
  * Semantic box/terminal chrome treatment resolved from [NavChrome] by [LookResolver.chromeProfileFor].
@@ -1062,6 +995,16 @@ data class ResolvedLook(
      */
     val cardElevation: Dp
         get() = cardShadowElevation
+
+    /**
+     * Press uses flush cards even in stacks whose non-Press rhythm is compact or section spacing.
+     * Preserve the caller-specific density token in every other layout, including Rule Rail.
+     */
+    val compactCardStackSpacing: Dp
+        get() = if (layoutKey == LayoutPacks.PRESS.key) cardStackSpacing else densityTokens.compactSpacing
+
+    val sectionCardStackSpacing: Dp
+        get() = if (layoutKey == LayoutPacks.PRESS.key) cardStackSpacing else densityTokens.sectionSpacing
 
     /**
      * Whether this look uses command-prompt terminal chrome (`>` prefixes, wireframe log rows,
@@ -3790,6 +3733,7 @@ object LookResolver {
                     overlayColor = paletteOverlayColor,
                     overlayOpacity = paletteOverlayOpacity,
                     overlayBlendMode = paletteOverlayBlendMode,
+                    minTextContrast = textFloor,
                 )
                 val envelope = buildList(frostedEnvelope.size + 2) {
                     add(opaqueTitleBarBackground)
@@ -4230,10 +4174,19 @@ object LookResolver {
             CardStyle.RULE, CardStyle.QUIET -> colorScheme.surfaceContainer.copy(alpha = 0.96f)
         }
         val panelSurface = if (highContrast) rawPanelSurface.copy(alpha = 1f) else rawPanelSurface
-        val surfaceTreatment = surfaceTreatmentFor(layout)
+        val requestedSurfaceTreatment = surfaceTreatmentFor(layout)
+        // The renderer consumes this same treatment token: do not draw gloss or frosted
+        // chrome after calculating contrast against their opaque, unglossed surfaces.
+        val surfaceTreatment = if (
+            highContrast && (requestedSurfaceTreatment == SurfaceTreatment.FROSTED || requestedSurfaceTreatment == SurfaceTreatment.GLOSS)
+        ) {
+            SurfaceTreatment.STANDARD
+        } else {
+            requestedSurfaceTreatment
+        }
         val chromeProfile = chromeProfileFor(layout)
-        val isFrosted = surfaceTreatment == SurfaceTreatment.FROSTED && !highContrast
-        val isGloss = surfaceTreatment == SurfaceTreatment.GLOSS && !highContrast
+        val isFrosted = surfaceTreatment == SurfaceTreatment.FROSTED
+        val isGloss = surfaceTreatment == SurfaceTreatment.GLOSS
         val glossHighlight = ColorContrast.specularHighlightFor(colorScheme, extra)
         val glossCardSurface = if (isGloss) {
             ColorContrast.aeroGlossCompositedSurface(cardContrastSurface, glossHighlight)
@@ -4260,6 +4213,7 @@ object LookResolver {
                 overlayColor = paletteOverlayColor,
                 overlayOpacity = paletteOverlayOpacity,
                 overlayBlendMode = paletteOverlayBlendMode,
+                minTextContrast = textFloor,
             )
         } else {
             emptyList()
@@ -4439,6 +4393,7 @@ object LookResolver {
                 highlight = extra.specularHighlight,
                 isLight = extra.isLight,
                 refractionStrength = ColorContrast.LIQUID_GLASS_OUTLINED_BUTTON_REFRACTION,
+                minTextContrast = textFloor,
             )
             listOf(cardContrastSurface) + ColorContrast.liquidGlassCompositeEnvelope(
                 tint = frostedButtonTint,
@@ -4515,103 +4470,21 @@ object LookResolver {
         }
 
         // Liquid Glass shell chrome translucent + damped AGSL contrast envelope
-        val liquidGlassChromeBaseTint = withPaletteOverlay(colorScheme.surfaceContainerHigh)
-        val liquidGlassChromeEnvelope = buildList {
-            add(colorScheme.surfaceContainerHigh.copy(alpha = 1f))
-            if (isFrosted) {
-                addAll(frostedCardEnvelope)
-                val sectionTint = ColorContrast.resolveLiquidGlassTint(
-                    baseTint = liquidGlassChromeBaseTint,
-                    alpha = 0.78f,
-                    highlight = extra.specularHighlight,
-                    isLight = extra.isLight,
-                    refractionStrength = 0.85f,
-                )
-                val sectionEnvelope = ColorContrast.liquidGlassCompositeEnvelope(
-                    tint = sectionTint,
-                    highlight = extra.specularHighlight,
-                    isLight = extra.isLight,
-                    refractionStrength = 0.85f,
-                )
-                addAll(sectionEnvelope)
-                val insetOverlay = resolveFrostedInsetContainerColor(
-                    colorScheme = colorScheme,
-                    isLight = extra.isLight,
-                )
-                addAll(sectionEnvelope.map { ColorContrast.compositeOver(insetOverlay, it) })
-                addAll(frostedCardEnvelope.map { ColorContrast.compositeOver(insetOverlay, it) })
-            }
-            val railTint = ColorContrast.resolveLiquidGlassTint(
-                baseTint = liquidGlassChromeBaseTint,
-                alpha = ColorContrast.LIQUID_GLASS_RAIL_ALPHA,
-                highlight = extra.specularHighlight,
-                isLight = extra.isLight,
-                refractionStrength = ColorContrast.LIQUID_GLASS_RAIL_REFRACTION,
-            )
-            addAll(
-                ColorContrast.liquidGlassCompositeEnvelope(
-                    tint = railTint,
-                    highlight = extra.specularHighlight,
-                    isLight = extra.isLight,
-                    refractionStrength = ColorContrast.LIQUID_GLASS_RAIL_REFRACTION,
-                ),
-            )
-            val topBarTint = ColorContrast.resolveLiquidGlassTint(
-                baseTint = liquidGlassChromeBaseTint,
-                alpha = ColorContrast.LIQUID_GLASS_TOPBAR_ALPHA,
-                highlight = extra.specularHighlight,
-                isLight = extra.isLight,
-                refractionStrength = ColorContrast.LIQUID_GLASS_TOPBAR_REFRACTION,
-            )
-            addAll(
-                ColorContrast.liquidGlassCompositeEnvelope(
-                    tint = topBarTint,
-                    highlight = extra.specularHighlight,
-                    isLight = extra.isLight,
-                    refractionStrength = ColorContrast.LIQUID_GLASS_TOPBAR_REFRACTION,
-                ),
-            )
-            val dockTint = ColorContrast.resolveLiquidGlassTint(
-                baseTint = liquidGlassChromeBaseTint,
-                alpha = ColorContrast.LIQUID_GLASS_DOCK_ALPHA,
-                highlight = extra.specularHighlight,
-                isLight = extra.isLight,
-                refractionStrength = ColorContrast.LIQUID_GLASS_DOCK_REFRACTION,
-            )
-            addAll(
-                ColorContrast.liquidGlassCompositeEnvelope(
-                    tint = dockTint,
-                    highlight = extra.specularHighlight,
-                    isLight = extra.isLight,
-                    refractionStrength = ColorContrast.LIQUID_GLASS_DOCK_REFRACTION,
-                ),
-            )
-        }
-        val liquidGlassForeground = ColorContrast.ensureMinContrastAgainstAll(
-            colorScheme.onSurface,
-            liquidGlassChromeEnvelope,
-            ColorContrast.WCAG_AA_TEXT,
+        val liquidGlassTokens = resolveLiquidGlassChromeTokens(
+            colorScheme = colorScheme,
+            extra = extra,
+            isFrosted = isFrosted,
+            highContrast = highContrast,
+            textFloor = textFloor,
+            chromeFloor = chromeFloor,
+            frostedCardEnvelope = frostedCardEnvelope,
+            withPaletteOverlay = ::withPaletteOverlay,
         )
-        val liquidGlassSecondaryForeground = ColorContrast.ensureMinContrastAgainstAll(
-            colorScheme.onSurfaceVariant,
-            liquidGlassChromeEnvelope,
-            ColorContrast.WCAG_AA_TEXT,
-        )
-        val liquidGlassAccentForeground = ColorContrast.ensureMinContrastAgainstAll(
-            colorScheme.primary,
-            liquidGlassChromeEnvelope,
-            ColorContrast.WCAG_AA_TEXT,
-        )
-        val liquidGlassRimBorder = ColorContrast.ensureMinContrastAgainstAll(
-            colorScheme.outlineVariant,
-            liquidGlassChromeEnvelope,
-            ColorContrast.WCAG_AA_CHROME,
-        )
-        val liquidGlassActivePillBorder = ColorContrast.ensureMinContrast(
-            colorScheme.outlineVariant,
-            colorScheme.primaryContainer.copy(alpha = 1f),
-            ColorContrast.WCAG_AA_CHROME,
-        )
+        val liquidGlassForeground = liquidGlassTokens.foreground
+        val liquidGlassSecondaryForeground = liquidGlassTokens.secondaryForeground
+        val liquidGlassAccentForeground = liquidGlassTokens.accentForeground
+        val liquidGlassRimBorder = liquidGlassTokens.rimBorder
+        val liquidGlassActivePillBorder = liquidGlassTokens.activePillBorder
 
         // Chip / segmented colors (WCAG 2.2 AA verified, including peak gloss compositing on GLOSS skins)
         val chipActiveBg = colorScheme.primary
@@ -4640,6 +4513,7 @@ object LookResolver {
                 highlight = extra.specularHighlight,
                 isLight = extra.isLight,
                 refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+                minTextContrast = textFloor,
             )
             val frostedCompactChipTint = ColorContrast.resolveLiquidGlassTint(
                 baseTint = overlaidChipBg,
@@ -4647,6 +4521,7 @@ object LookResolver {
                 highlight = extra.specularHighlight,
                 isLight = extra.isLight,
                 refractionStrength = 0.80f,
+                minTextContrast = textFloor,
             )
             listOf(chipInactiveBg) + frostedCardEnvelope + ColorContrast.liquidGlassCompositeEnvelope(
                 tint = frostedChipTint,
@@ -4724,11 +4599,12 @@ object LookResolver {
                     overlayColor = paletteOverlayColor,
                     overlayOpacity = paletteOverlayOpacity,
                     overlayBlendMode = paletteOverlayBlendMode,
+                    minTextContrast = textFloor,
                 )
                 ColorContrast.ensureMinContrastAgainstAll(
                     chipActiveFg,
                     segActiveEnvelope,
-                    ColorContrast.WCAG_AA_TEXT,
+                    textFloor,
                 )
             } else {
                 chipActiveFg
@@ -4738,20 +4614,20 @@ object LookResolver {
                 isFrosted -> ColorContrast.ensureMinContrastAgainstAll(
                     colorScheme.primary,
                     listOf(colorScheme.surface) + frostedCardEnvelope,
-                    ColorContrast.WCAG_AA_TEXT,
+                    textFloor,
                 )
 
                 isGloss -> ColorContrast.ensureMinContrastAgainstBoth(
                     colorScheme.primary,
                     colorScheme.surface,
                     ColorContrast.aeroGlossCompositedSurface(colorScheme.surface, glossHighlight),
-                    ColorContrast.WCAG_AA_TEXT,
+                    textFloor,
                 )
 
                 else -> ColorContrast.ensureMinContrast(
                     colorScheme.primary,
                     colorScheme.surface,
-                    ColorContrast.WCAG_AA_TEXT,
+                    textFloor,
                 )
             }
         }
@@ -4771,6 +4647,7 @@ object LookResolver {
                     overlayColor = paletteOverlayColor,
                     overlayOpacity = paletteOverlayOpacity,
                     overlayBlendMode = paletteOverlayBlendMode,
+                    minTextContrast = textFloor,
                 ) + ColorContrast.frostedControlCompositeEnvelope(
                     baseSurface = segInactiveRefBg,
                     alpha = ColorContrast.LIQUID_GLASS_SEGMENTED_INACTIVE_ALPHA,
@@ -4780,11 +4657,12 @@ object LookResolver {
                     overlayColor = paletteOverlayColor,
                     overlayOpacity = paletteOverlayOpacity,
                     overlayBlendMode = paletteOverlayBlendMode,
+                    minTextContrast = textFloor,
                 ) + frostedCardEnvelope
                 ColorContrast.ensureMinContrastAgainstAll(
                     colorScheme.onSurfaceVariant,
                     segInactiveEnvelope,
-                    ColorContrast.WCAG_AA_TEXT,
+                    textFloor,
                 )
             }
 
@@ -4792,13 +4670,13 @@ object LookResolver {
                 colorScheme.onSurfaceVariant,
                 segInactiveRefBg,
                 ColorContrast.aeroGlossCompositedSurface(segInactiveRefBg, glossHighlight),
-                ColorContrast.WCAG_AA_TEXT,
+                textFloor,
             )
 
             else -> ColorContrast.ensureMinContrast(
                 colorScheme.onSurfaceVariant,
                 segInactiveRefBg,
-                ColorContrast.WCAG_AA_TEXT,
+                textFloor,
             )
         }
 
@@ -4820,6 +4698,7 @@ object LookResolver {
                 overlayColor = paletteOverlayColor,
                 overlayOpacity = paletteOverlayOpacity,
                 overlayBlendMode = paletteOverlayBlendMode,
+                minTextContrast = textFloor,
             ) + frostedCardEnvelope
         } else {
             emptyList()

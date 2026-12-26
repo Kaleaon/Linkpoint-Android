@@ -1905,7 +1905,9 @@ class CameraRig {
         val obj = current.localId
             ?.let { scene.get(it) }
             ?.takeIf { candidate ->
-                current.fullId == null || candidate.fullId == null || candidate.fullId == current.fullId
+                // A recycled local ID can arrive in a terse update with no full UUID yet.
+                // When the target has a known UUID, do not track an unverified object.
+                current.fullId == null || candidate.fullId == current.fullId
             }
             ?: current.fullId?.let { scene.findByFullId(it) }
             ?: return current.fallbackPosition
@@ -2677,10 +2679,7 @@ class CameraRig {
             val coupledDragStarted = coupledYawChanged && autoPilotIdle && !hasMovementInput && !cameraTurnPulseActive
             val continuousYawDue = ((coupledYawChanged && autoPilotIdle) || decoupledYawChanged) && moveRefreshDue
             val shouldDispatch = (stateChanged && (autoPilotIdle || hasMovementInput)) ||
-                (hasMovementInput && moveRefreshDue) ||
-                coupledDragStarted ||
-                continuousYawDue ||
-                turnSettled
+                (hasMovementInput && moveRefreshDue) || coupledDragStarted || continuousYawDue || turnSettled
 
             return CameraMovementStep(
                 shouldDispatch = shouldDispatch,

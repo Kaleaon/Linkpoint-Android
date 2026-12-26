@@ -33,6 +33,7 @@ import app.linkpoint.core.scene.VisualParams
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
@@ -41,6 +42,8 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -3630,5 +3633,303 @@ class AppearanceBakeCoordinatorTest {
         assertEquals(2, cancelStates.size)
         assertTrue(cancelStates[0] is AppearanceSyncState.Baking)
         assertTrue(cancelStates[1] is AppearanceSyncState.Idle)
+    }
+
+    @Test
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun requestSyncDuringRegionResolutionDefersAndTriggersSsaBakeOnConfigureRegion(): Unit = runTest {
+        val legacyCalls = CopyOnWriteArrayList<Pair<Boolean, Set<Int>>>()
+        val ssaPosts = AtomicInteger(0)
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                val _ = ssaPosts.incrementAndGet()
+                return HttpResponse(200, Llsd.toXml(mapOf("success" to true, "cof_version" to 2)).toByteArray())
+            }
+        }
+        val coordinator = AppearanceBakeCoordinator(
+            http = http,
+            scope = this,
+            cofVersionProvider = { 2 },
+            refreshCof = { 2 },
+            sendLegacyAppearance = {},
+            isConnected = { true },
+            debounceMs = 20L,
+            retryBaseDelayMs = 5L,
+            onLegacyAppearanceWithIndices = { isRebake, indices ->
+                legacyCalls += isRebake to indices
+            },
+            awaitCofBeforeLegacySync = { false },
+        )
+        try {
+            val _ = coordinator.configureRegion("https://sim.test/caps/old-region", centralBakeVersion = 1)
+            val _ = coordinator.onRegionChanging()
+
+            coordinator.requestSync(immediate = true)
+            coordinator.requestSync(isRebake = true, immediate = true, forcedRebakeIndices = setOf(0, 2))
+            advanceUntilIdle()
+            assertTrue("Legacy bake must not fire while region resolution is pending", legacyCalls.isEmpty())
+            assertEquals("SSA bake must not fire before configureRegion", 0, ssaPosts.get())
+
+            val _ = coordinator.configureRegion("https://sim.test/caps/new-region", centralBakeVersion = 1)
+            advanceUntilIdle()
+            assertTrue("Legacy bake must not fire when configureRegion enables SSA", legacyCalls.isEmpty())
+            assertEquals(1, ssaPosts.get())
+        } finally {
+            coordinator.onDisconnected()
+        }
+    }
+
+    @Test
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun cofMutationsDuringRegionResolutionSerializeAndTriggerSsaBakeOnConfigureRegion(): Unit = runTest {
+        val legacyCalls = CopyOnWriteArrayList<Pair<Boolean, Set<Int>>>()
+        val events = CopyOnWriteArrayList<String>()
+        val ssaPosts = AtomicInteger(0)
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                events += "SSA_POST"
+                val _ = ssaPosts.incrementAndGet()
+                return HttpResponse(200, Llsd.toXml(mapOf("success" to true, "cof_version" to 5)).toByteArray())
+            }
+        }
+        val coordinator = AppearanceBakeCoordinator(
+            http = http,
+            scope = this,
+            cofVersionProvider = { 5 },
+            refreshCof = { 5 },
+            sendLegacyAppearance = {},
+            isConnected = { true },
+            debounceMs = 15L,
+            retryBaseDelayMs = 5L,
+            onLegacyAppearanceWithIndices = { isRebake, indices ->
+                legacyCalls += isRebake to indices
+            },
+            awaitCofBeforeLegacySync = { false },
+        )
+        try {
+            // 1. enqueueConditionalCofMutationAndSync returning false must not trigger SSA bake.
+            val noOpDone = CompletableDeferred<Unit>()
+            coordinator.enqueueConditionalCofMutationAndSync {
+                val _ = noOpDone.complete(Unit)
+                false
+            }
+            advanceUntilIdle()
+            assertTrue(noOpDone.isCompleted)
+            val _ = coordinator.configureRegion("https://sim.test/caps/region-1", centralBakeVersion = 1)
+            advanceUntilIdle()
+            assertEquals(0, ssaPosts.get())
+            assertTrue(legacyCalls.isEmpty())
+
+            // 2. Mutations started during region resolution stay serialized and trigger SSA bake once caps resolve.
+            val _ = coordinator.onRegionChanging()
+            val enqueueDone = CompletableDeferred<Unit>()
+            val conditionalStarted = CompletableDeferred<Unit>()
+            val releaseConditional = CompletableDeferred<Unit>()
+
+            coordinator.enqueueCofMutationAndSync(triggerSync = true) {
+                events += "ENQUEUE_DONE"
+                val _ = enqueueDone.complete(Unit)
+            }
+            coordinator.enqueueConditionalCofMutationAndSync {
+                val _ = conditionalStarted.complete(Unit)
+                releaseConditional.await()
+                events += "CONDITIONAL_DONE"
+                true
+            }
+            advanceUntilIdle()
+            assertTrue(enqueueDone.isCompleted)
+            assertTrue(conditionalStarted.isCompleted)
+            assertTrue("Legacy bake must not fire while region resolution is pending", legacyCalls.isEmpty())
+            assertEquals(0, ssaPosts.get())
+
+            // Configure SSA while conditional mutation is still in flight; bake must wait for it.
+            val _ = coordinator.configureRegion("https://sim.test/caps/region-2", centralBakeVersion = 1)
+            advanceUntilIdle()
+            assertEquals("SSA bake must wait for in-flight COF mutation", 0, ssaPosts.get())
+
+            val _ = releaseConditional.complete(Unit)
+            advanceUntilIdle()
+            assertTrue(legacyCalls.isEmpty())
+            assertEquals(1, ssaPosts.get())
+            assertEquals(listOf("ENQUEUE_DONE", "CONDITIONAL_DONE", "SSA_POST"), events.toList())
+
+            // 3. runCofMutationAndSync finishing before configureRegion triggers SSA bake on configureRegion.
+            val runSsaPosts = AtomicInteger(0)
+            val runCoordinator = AppearanceBakeCoordinator(
+                http = object : Http {
+                    override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+
+                    override suspend fun post(
+                        url: String,
+                        body: ByteArray,
+                        contentType: String,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ): HttpResponse {
+                        val _ = runSsaPosts.incrementAndGet()
+                        return HttpResponse(200, Llsd.toXml(mapOf("success" to true, "cof_version" to 6)).toByteArray())
+                    }
+                },
+                scope = this,
+                cofVersionProvider = { 6 },
+                refreshCof = { 6 },
+                sendLegacyAppearance = {},
+                isConnected = { true },
+                debounceMs = 15L,
+                retryBaseDelayMs = 5L,
+                onLegacyAppearanceWithIndices = { isRebake, indices ->
+                    legacyCalls += isRebake to indices
+                },
+                awaitCofBeforeLegacySync = { false },
+            )
+            try {
+                val result = runCoordinator.runCofMutationAndSync(triggerSync = true) { "applied" }
+                assertEquals("applied", result)
+                advanceUntilIdle()
+                assertTrue(legacyCalls.isEmpty())
+                assertEquals(0, runSsaPosts.get())
+
+                val _ = runCoordinator.configureRegion("https://sim.test/caps/region-3", centralBakeVersion = 1)
+                advanceUntilIdle()
+                assertTrue(legacyCalls.isEmpty())
+                assertEquals(1, runSsaPosts.get())
+            } finally {
+                runCoordinator.onDisconnected()
+            }
+        } finally {
+            coordinator.onDisconnected()
+        }
+    }
+
+    @Test
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun syncAndCofMutationsDuringRegionResolutionFlushSingleCoalescedLegacyBakeOnNonSsa(): Unit = runTest {
+        val legacyCalls = CopyOnWriteArrayList<Pair<Boolean, Set<Int>>>()
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ) = HttpResponse(404, ByteArray(0))
+        }
+        val coordinator = AppearanceBakeCoordinator(
+            http = http,
+            scope = this,
+            cofVersionProvider = { 1 },
+            refreshCof = { 1 },
+            sendLegacyAppearance = {},
+            isConnected = { true },
+            debounceMs = 15L,
+            onLegacyAppearanceWithIndices = { isRebake, indices ->
+                legacyCalls += isRebake to indices
+            },
+            awaitCofBeforeLegacySync = { false },
+        )
+        try {
+            val enqueueDone = CompletableDeferred<Unit>()
+            val conditionalDone = CompletableDeferred<Unit>()
+
+            coordinator.enqueueCofMutationAndSync(triggerSync = true) {
+                val _ = enqueueDone.complete(Unit)
+            }
+            coordinator.enqueueConditionalCofMutationAndSync {
+                val _ = conditionalDone.complete(Unit)
+                true
+            }
+            coordinator.runCofMutationAndSync(triggerSync = true) { Unit }
+            advanceUntilIdle()
+            assertTrue(enqueueDone.isCompleted)
+            assertTrue(conditionalDone.isCompleted)
+
+            coordinator.requestSync(isRebake = true, immediate = true, forcedRebakeIndices = setOf(2))
+            coordinator.requestLegacySyncIfNotSsa(isRebake = false, forcedRebakeIndices = setOf(4))
+            advanceUntilIdle()
+            assertTrue("No legacy bake should dispatch before configureRegion(null)", legacyCalls.isEmpty())
+
+            val _ = coordinator.configureRegion(updateAvatarAppearanceUrl = null)
+            advanceUntilIdle()
+            assertEquals(
+                "Non-SSA configureRegion must flush a single coalesced legacy bake with merged flags and indices",
+                listOf(true to setOf(2, 4)),
+                legacyCalls.toList(),
+            )
+        } finally {
+            coordinator.onDisconnected()
+        }
+    }
+
+    @Test
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun regionChangingAndDisconnectDiscardPendingDeferredGeneralSync(): Unit = runTest {
+        val legacyCalls = CopyOnWriteArrayList<Pair<Boolean, Set<Int>>>()
+        val ssaPosts = AtomicInteger(0)
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                val _ = ssaPosts.incrementAndGet()
+                return HttpResponse(200, Llsd.toXml(mapOf("success" to true, "cof_version" to 1)).toByteArray())
+            }
+        }
+        val coordinator = AppearanceBakeCoordinator(
+            http = http,
+            scope = this,
+            cofVersionProvider = { 1 },
+            refreshCof = { 1 },
+            sendLegacyAppearance = {},
+            isConnected = { true },
+            debounceMs = 15L,
+            onLegacyAppearanceWithIndices = { isRebake, indices ->
+                legacyCalls += isRebake to indices
+            },
+        )
+        try {
+            coordinator.requestSync(isRebake = true, immediate = true, forcedRebakeIndices = setOf(1))
+            val _ = coordinator.onRegionChanging()
+            val _ = coordinator.configureRegion("https://sim.test/caps/region", centralBakeVersion = 1)
+            advanceUntilIdle()
+            assertEquals("onRegionChanging must clear deferred general sync", 0, ssaPosts.get())
+            assertTrue(legacyCalls.isEmpty())
+
+            val _ = coordinator.onRegionChanging()
+            coordinator.requestSync(isRebake = true, immediate = true, forcedRebakeIndices = setOf(3))
+            coordinator.onDisconnected()
+            val _ = coordinator.configureRegion(updateAvatarAppearanceUrl = null)
+            advanceUntilIdle()
+            assertTrue("onDisconnected must clear deferred general sync", legacyCalls.isEmpty())
+        } finally {
+            coordinator.onDisconnected()
+        }
     }
 }

@@ -509,7 +509,7 @@
     <string name="hud_layout_padding_top_label">Top Padding</string>
     <string name="hud_layout_panel_subtitle">Scale %1$d%% · Padding H %2$d%% · T %3$d%% · B %4$d%%</string>
     <string name="hud_layout_panel_summary">Resize worn HUDs globally and adjust viewport edge padding so overlays stay clear of notches, curved bezels, and bottom controls.</string>
-    <string name="hud_layout_preview_cd" tools:ignore="PluralsCandidate">%1$s HUD overlay layout preview (%2$d/%7$d visible), scale %3$d%%, padding horizontal %4$d%%, top %5$d%%, bottom %6$d%%</string>
+    <string name="hud_layout_preview_cd">%1$s HUD overlay layout preview (visible: %2$d/%7$d), scale %3$d%%, padding horizontal %4$d%%, top %5$d%%, bottom %6$d%%</string>
     <string name="hud_layout_reset_button">Reset All Scales, Padding &amp; Positions</string>
     <string name="hud_layout_reset_undo">Reset all HUD scales, padding, and portrait &amp; landscape positions to defaults</string>
     <string name="hud_layout_section_title">HUD Overlays &amp; Padding</string>
@@ -1947,6 +1947,7 @@
     <string name="world_build_studio_custom_uuid">Custom UUID</string>
     <string name="world_build_studio_delink">Delink</string>
     <string name="world_build_studio_description">Description</string>
+    <string name="world_build_studio_discard_body">You have unsaved object changes. Discard them and close the studio?</string>
     <string name="world_build_studio_edit">Edit</string>
     <string name="world_build_studio_edit_linked">Edit linked</string>
     <string name="world_build_studio_edit_permissions">Edit Permissions</string>
@@ -2771,6 +2772,7 @@
     <string name="world_eep_editor_confirm_region_body">Overwrite the EEP environment for region \"%1$s\"? All residents in this region will immediately see this change.</string>
     <string name="world_eep_editor_confirm_region_title">Apply to Region?</string>
     <string name="world_eep_editor_default_asset_name">Linkpoint Environment</string>
+    <string name="world_eep_editor_discard_body">You have unsaved environment changes. Discard them and close the studio?</string>
     <string name="world_eep_editor_eep_environment_studio">EEP Environment Studio</string>
     <string name="world_eep_editor_fixed_sky_water">Fixed Sky + Water</string>
     <string name="world_eep_editor_peek_collapse">Collapse EEP Editor to inspect 3D scene</string>
@@ -3574,6 +3576,7 @@
     <string name="world_map_canvas_cd">World map</string>
     <string name="world_map_canvas_state">%1$s · %2$d%% zoom</string>
     <string name="world_map_center_badge_you">YOU</string>
+    <string name="world_map_clear_search_cd">Clear search</string>
     <string name="world_map_coord_x">X</string>
     <string name="world_map_coord_y">Y</string>
     <string name="world_map_coord_z">Z</string>
@@ -4917,6 +4920,8 @@
     <string name="world_stats_simple_fps_summary">%1$s (%2$d fps)%3$s</string>
     <string name="world_stats_simple_loading">Loading scene details…</string>
     <string name="world_stats_simple_shadows_suffix">" · Shadows on"</string>
+    <string name="world_studio_discard_edits_title">Discard unsaved edits?</string>
+    <string name="world_studio_unsaved_edits">Unsaved edits</string>
     <string name="world_target_picker_close_cd">Close target picker</string>
     <string name="world_target_picker_empty_all">No nearby avatars or objects within %1$s.</string>
     <string name="world_target_picker_empty_avatars">No nearby avatars within %1$s.</string>
