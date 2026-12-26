@@ -989,7 +989,7 @@ class ViewerSession(
         },
         onCofVersionStale = { appearanceBakeCoordinator.markCofVersionStale() },
     )
-    internal val appearanceBakeJob = java.util.concurrent.atomic.AtomicReference<Job?>(null)
+    internal val legacyBakeTracker = LegacyBakeTracker()
     internal val legacyBakeMutex = kotlinx.coroutines.sync.Mutex()
     internal val appearanceSaveJob = java.util.concurrent.atomic.AtomicReference<Job?>(null)
     internal val uiAppearanceSaveJob = java.util.concurrent.atomic.AtomicReference<Job?>(null)
@@ -1032,7 +1032,7 @@ class ViewerSession(
             }
         },
         awaitCofBeforeLegacySync = { !_capabilities.value["InventoryAPIv3"].isNullOrBlank() },
-        onCancelLegacyBake = { appearanceBakeJob.getAndSet(null)?.cancel() },
+        onCancelLegacyBake = { legacyBakeTracker.clearAndTakeJob()?.cancel() },
     )
 
     @Volatile internal var rlvaSharedEffectsChannel: Channel<RlvaEffect>? = null
@@ -3768,7 +3768,7 @@ class ViewerSession(
     fun clearAppearanceSyncStatus() = outfitAppearanceHandler.clearAppearanceSyncStatus()
     internal fun hasActiveAppearanceSaveOrLegacyBake(): Boolean = uiAppearanceSaveJob.get() != null ||
         appearanceSaveJob.get() != null ||
-        appearanceBakeJob.get() != null
+        legacyBakeTracker.currentJob() != null
 
     fun launchAppearanceSave(
         context: kotlin.coroutines.CoroutineContext = kotlin.coroutines.EmptyCoroutineContext,
