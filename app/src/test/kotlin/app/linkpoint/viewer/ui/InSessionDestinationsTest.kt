@@ -143,7 +143,7 @@ class InSessionDestinationsTest {
     @Test
     fun slurlWebViewSecurityAndInSessionWiringGuardrailsHold() {
         val splashSrc = readRepoFile("app/src/main/kotlin/app/linkpoint/viewer/ui/GridSplashPanel.kt")
-        val hostSrc = readRepoFile("app/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt")
+        val hostSrc = readRepoFile("viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt")
         val placesSrc = readRepoFile("app/src/main/kotlin/app/linkpoint/viewer/ui/PlacesDrawer.kt")
         val moreSrc = readRepoFile("app/src/main/kotlin/app/linkpoint/viewer/ui/MoreScreens.kt")
         val rootSrc = readRepoFile("app/src/main/kotlin/app/linkpoint/viewer/ui/ExternalTeleportConfirmDialog.kt") +

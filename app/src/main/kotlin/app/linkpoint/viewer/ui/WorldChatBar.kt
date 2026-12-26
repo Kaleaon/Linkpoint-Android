@@ -172,26 +172,6 @@ import kotlin.math.abs
 import kotlin.math.pow
 import kotlin.math.roundToLong
 
-/** Second Life local chat transmission range modes (`ChatFromViewer` type byte). */
-enum class LocalChatRange(
-    val chatType: Int,
-    val shortLabel: String,
-    val placeholder: String,
-    @param:StringRes val shortLabelRes: Int,
-    @param:StringRes val placeholderRes: Int,
-) {
-    SAY(chatType = 1, shortLabel = "Say", placeholder = "Say in local chat…", shortLabelRes = R.string.enum_local_chat_range_say_short_label, placeholderRes = R.string.enum_local_chat_range_say_placeholder),
-    SHOUT(chatType = 2, shortLabel = "Shout", placeholder = "Shout in local chat…", shortLabelRes = R.string.enum_local_chat_range_shout_short_label, placeholderRes = R.string.enum_local_chat_range_shout_placeholder),
-    WHISPER(chatType = 0, shortLabel = "Whisper", placeholder = "Whisper in local chat…", shortLabelRes = R.string.enum_local_chat_range_whisper_short_label, placeholderRes = R.string.enum_local_chat_range_whisper_placeholder),
-    ;
-
-    fun next(): LocalChatRange = when (this) {
-        SAY -> SHOUT
-        SHOUT -> WHISPER
-        WHISPER -> SAY
-    }
-}
-
 /**
  * Parses a raw 3D local chat bar string into a simulator-ready message, chat type, and channel.
  * Standard SL `/<int> <text>` sends `<text>` on `<int>` (positive or negative channels).
