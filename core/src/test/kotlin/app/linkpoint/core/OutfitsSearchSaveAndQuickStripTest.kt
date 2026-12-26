@@ -28,6 +28,7 @@ import app.linkpoint.core.scene.SimObject
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
@@ -1861,7 +1862,7 @@ class OutfitsSearchSaveAndQuickStripTest {
     @Test
     fun detachAllAttachmentsResultSkipsUnknownCofItemsOnBodyOnlyAndDetachesAllWhenIncludeHudsTrue(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = CoroutineScope(coroutineContext + SupervisorJob(coroutineContext[Job]))
             try {
                 val calls = CopyOnWriteArrayList<RecordedCall>()
                 val unknownCofTargetId = UUID.randomUUID()
@@ -2996,7 +2997,7 @@ class OutfitsSearchSaveAndQuickStripTest {
     @Test
     fun detachAllHudsResultReportsUnresolvedAttachmentsInsteadOfNoHudsWorn(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = CoroutineScope(coroutineContext + SupervisorJob(coroutineContext[Job]))
             try {
                 val calls = CopyOnWriteArrayList<RecordedCall>()
                 val unknownCofTargetId = UUID.randomUUID()
