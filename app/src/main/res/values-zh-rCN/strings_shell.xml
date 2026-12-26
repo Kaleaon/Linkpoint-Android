@@ -2024,6 +2024,7 @@
     <string name="shell_undo_action">撤销</string>
     <string name="shell_update_available_body">您正在使用 v%1$s。 从项目 GitHub 的版本中新建的下载, 并安装在这个版本上 —— 您的设置被保存 。</string>
     <string name="shell_update_available_title">更新可用</string>
+    <string name="shell_update_cancel_download">取消下载</string>
     <string name="shell_update_check_for_updates">检查更新</string>
     <string name="shell_update_checking">正在检查更新…</string>
     <string name="shell_update_dismiss">开除</string>
@@ -2059,7 +2060,6 @@
     <string name="shell_update_open_settings">打开设置</string>
     <string name="shell_update_permission_body">更新已下载，但 Android 需要您的确认才能安装 Linkpoint。请打开“设置”，为 Linkpoint 开启“允许来自此来源的应用”，然后返回此处点击“安装”。</string>
     <string name="shell_update_permission_title">允许 Linkpoint 安装更新</string>
-    <string name="shell_update_please_wait">请等一下</string>
     <string name="shell_update_ready_body">更新已下载完成并通过验证。点按“安装”以打开 Android 安装程序。</string>
     <string name="shell_update_ready_title">更新已就绪</string>
     <string name="shell_update_ready_to_install">Linkpoint %1$s准备安装.</string>
@@ -2115,7 +2115,12 @@
     <string name="split_detail_object_sat_notice">正在坐到“%1$s”上</string>
     <string name="split_detail_object_sit_failed">无法坐到“%1$s”上</string>
     <string name="split_detail_object_take_failed">无法收取“%1$s”</string>
+    <string name="split_detail_object_take_requested_notice">已请求将“%1$s”收入库存</string>
     <string name="split_detail_object_taken_notice">已将“%1$s”收到物品栏</string>
+    <string name="split_detail_object_task_inventory_empty">此对象中没有内容。</string>
+    <string name="split_detail_object_task_inventory_loading">正在加载对象内容…</string>
+    <string name="split_detail_object_task_inventory_refresh">刷新</string>
+    <string name="split_detail_object_task_inventory_title">对象库存</string>
     <string name="split_detail_object_touch_failed">无法触碰“%1$s”</string>
     <string name="split_detail_object_touched_notice">已触碰“%1$s”</string>
     <string name="split_detail_object_unmute_failed">无法取消静音“%1$s”</string>

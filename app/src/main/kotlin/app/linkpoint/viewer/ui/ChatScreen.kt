@@ -2571,6 +2571,7 @@ private fun ImChatComposerSection(
             onDismiss = { showReplyLanguagePicker = false },
         )
     }
+    val rlvaImRestrictedMsg = stringResource(R.string.core_notice_rlva_im_restricted)
     Composer(
         host = host,
         text = text,
@@ -2639,26 +2640,18 @@ private fun ImChatComposerSection(
             null
         },
     ) { outgoingText ->
-        host.session.setImTyping(id, false)
         val payload = resolveTranslatedOutgoingPayload(outgoingText, text, replyTranslateEnabled, outgoingPreview)
-        if (host.canQueueOutboundChat()) {
-            val enqueued = host.enqueuePrivateIm(peerId = id, text = payload, peerName = openName)
-            if (enqueued != null) {
-                onImErrorChange(null)
-                recordSentAndClearDraft(host, imDraftKey, outgoingText)
-            } else {
-                onImErrorChange(queueFullMsg)
-            }
-        } else if (runConnectedSessionAction(
-                session = host.session,
-                disconnectedMessage = disconnectedMsg,
-                onDisconnected = onImErrorChange,
-            ) {
-                host.session.sendInstantMessage(id, payload, peerName = openName)
-            }
-        ) {
-            onImErrorChange(null)
-            recordSentAndClearDraft(host, imDraftKey, outgoingText)
-        }
+        val _ = dispatchPrivateImWithRlvaGuard(
+            host = host,
+            peerId = id,
+            peerName = openName,
+            outgoingText = outgoingText,
+            payload = payload,
+            draftKey = imDraftKey,
+            disconnectedMsg = disconnectedMsg,
+            queueFullMsg = queueFullMsg,
+            rlvaImRestrictedMsg = rlvaImRestrictedMsg,
+            onError = onImErrorChange,
+        )
     }
 }

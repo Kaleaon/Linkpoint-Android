@@ -1,0 +1,1515 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.model.AutoPilotState
+import app.linkpoint.core.model.Friend
+import app.linkpoint.core.model.NearbyAvatar
+import app.linkpoint.core.scene.AreaSearchItem
+import app.linkpoint.core.scene.AssetBlacklistType
+import app.linkpoint.core.scene.AvatarComplexityReport
+import app.linkpoint.core.scene.AvatarRenderOverride
+import app.linkpoint.core.scene.CameraFocusTarget
+import app.linkpoint.core.scene.MiniMapMarkColor
+import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.WorldBeacon
+import app.linkpoint.core.tools.ContactSetState
+import app.linkpoint.core.tools.ContactSets
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.CardStyle
+import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
+import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
+import app.linkpoint.viewer.ui.components.SafeListItem
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedStatusBadge
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.audioCombinedClickable
+import java.util.UUID
+import kotlin.math.hypot
+
+@Immutable
+internal data class RadarCardBorderStyle(
+    val border: BorderStroke?,
+    val borderColor: Color?,
+    val accentBarColor: Color?,
+)
+
+internal fun resolveRadarCardBorderStyle(
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    isSelected: Boolean,
+    isConferenceSelected: Boolean = false,
+    selectedAccentColor: Color = colorScheme.primary,
+): RadarCardBorderStyle {
+    val selectedColor = when {
+        isConferenceSelected -> colorScheme.primary
+        isSelected -> selectedAccentColor
+        else -> null
+    }
+    if (look.look.card == CardStyle.QUIET) {
+        return RadarCardBorderStyle(
+            border = null,
+            borderColor = colorScheme.outlineVariant,
+            accentBarColor = selectedColor,
+        )
+    }
+    if (look.look.card == CardStyle.FLAT) {
+        val accentBarColor = if (selectedColor != null) {
+            ColorContrast.ensureMinContrastAgainstBoth(
+                fg = selectedColor,
+                bg1 = colorScheme.background,
+                bg2 = ColorContrast.compositeOver(look.cardSurface, colorScheme.background),
+                minRatio = ColorContrast.WCAG_AA_CHROME,
+            )
+        } else {
+            Color.Transparent
+        }
+        return RadarCardBorderStyle(
+            border = null,
+            borderColor = null,
+            accentBarColor = accentBarColor,
+        )
+    }
+    return RadarCardBorderStyle(
+        border = look.borderStroke(
+            color = selectedColor ?: colorScheme.outlineVariant,
+            width = if (isSelected) 1.5.dp else 1.dp,
+        ),
+        borderColor = null,
+        accentBarColor = null,
+    )
+}
+
+@Composable
+internal fun ColumnScope.RadarObjectListSection(
+    host: ViewerHost,
+    uiState: RadarUiState,
+    refPos: Vec3,
+    isConnected: Boolean,
+    activeBeacon: WorldBeacon?,
+    canModerateLand: Boolean,
+    hideLocation: Boolean,
+    searchQuery: String,
+    onSearchQueryChange: (String) -> Unit,
+    objectFilter: RadarObjectFilter,
+    onObjectFilterChange: (RadarObjectFilter) -> Unit,
+    objectListState: LazyListState,
+    hasActiveObjectFilter: Boolean,
+    displayedObjects: List<AreaSearchItem>,
+    headerContent: (@Composable () -> Unit)? = null,
+) {
+    val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    fun bandColorFor(band: RadarDistanceBand): Color = radarBandColor(band, cs, lp)
+    with(uiState) {
+        if (displayedObjects.isEmpty() && headerContent == null) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(LocalLinkpointDensity.current.sectionSpacing),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (hasActiveObjectFilter) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                        modifier = Modifier.testTag("radar_objects_filtered_empty"),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.radar_objects_filtered_empty),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                        )
+                        ThemedButton(
+                            onClick = {
+                                onSearchQueryChange("")
+                                onObjectFilterChange(RadarObjectFilter.ALL)
+                            },
+                            variant = ThemedButtonVariant.OUTLINED,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("radar_objects_clear_filters_button"),
+                        ) {
+                            Text(stringResource(R.string.radar_clear_filters))
+                        }
+                    }
+                } else {
+                    Text(
+                        text = stringResource(R.string.radar_objects_empty),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                        modifier = Modifier.testTag("radar_objects_empty"),
+                    )
+                }
+            }
+        } else {
+            val toggleObjModLabel = stringResource(R.string.radar_toggle_moderation_action)
+            val look = LocalLinkpointLook.current
+            ResponsiveLazyColumn(
+                state = objectListState,
+                modifier = Modifier.weight(1f),
+                listModifier = Modifier.testTag("radar_object_list"),
+                contentPadding = PaddingValues(
+                    start = LocalLinkpointDensity.current.screenPadding,
+                    top = if (headerContent != null) 0.dp else LocalLinkpointDensity.current.compactSpacing,
+                    end = LocalLinkpointDensity.current.screenPadding,
+                    bottom = LocalLinkpointDensity.current.compactSpacing,
+                ).withAddedBottom(
+                    LocalShellOverlayInsets.current.calculateBottomPadding(),
+                ),
+            ) {
+                if (headerContent != null) {
+                    item(key = "radar_filter_header") {
+                        Box(
+                            modifier = if (look.cardStackSpacing == 0.dp) {
+                                Modifier.padding(bottom = look.listSpacing)
+                            } else {
+                                Modifier
+                            },
+                        ) {
+                            headerContent()
+                        }
+                    }
+                }
+                if (displayedObjects.isEmpty()) {
+                    item(key = "radar_objects_empty_state") {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(LocalLinkpointDensity.current.sectionSpacing),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (hasActiveObjectFilter) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(
+                                        LocalLinkpointLook.current.densityTokens.listSpacing,
+                                    ),
+                                    modifier = Modifier.testTag("radar_objects_filtered_empty"),
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.radar_objects_filtered_empty),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = cs.onSurfaceVariant,
+                                    )
+                                    ThemedButton(
+                                        onClick = {
+                                            onSearchQueryChange("")
+                                            onObjectFilterChange(RadarObjectFilter.ALL)
+                                        },
+                                        variant = ThemedButtonVariant.OUTLINED,
+                                        modifier = Modifier
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("radar_objects_clear_filters_button"),
+                                    ) {
+                                        Text(stringResource(R.string.radar_clear_filters))
+                                    }
+                                }
+                            } else {
+                                Text(
+                                    text = stringResource(R.string.radar_objects_empty),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.onSurfaceVariant,
+                                    modifier = Modifier.testTag("radar_objects_empty"),
+                                )
+                            }
+                        }
+                    }
+                }
+                items(displayedObjects, key = { it.localId }) { obj ->
+                    val isSelectedObj = selectedObjectLocalId == obj.localId
+                    val isObjModerationOpen = moderationObjectLocalId == obj.localId
+                    val band = RadarAccessibility.classifyDistanceBand(obj.distanceMeters)
+                    val bandColor = bandColorFor(band)
+                    val zDelta = RadarElevationLogic.computeElevationDeltaMeters(obj.worldPos.z, refPos.z)
+                    val bearing = RadarElevationLogic.computeCompassBearing(
+                        obj.worldPos.x - refPos.x,
+                        obj.worldPos.y - refPos.y,
+                    )?.let { stringResource(it) }
+                    val attrLabel = when {
+                        obj.isScripted -> stringResource(R.string.radar_object_scripted)
+                        obj.isLight -> stringResource(R.string.radar_object_light)
+                        obj.isAttachment -> stringResource(R.string.radar_object_attachment)
+                        else -> stringResource(R.string.radar_object_static)
+                    }
+                    val displayName = obj.name.takeIf { it.isNotBlank() }
+                        ?: stringResource(R.string.radar_object_unnamed)
+                    val isTrackingObj = activeBeacon?.localId == obj.localId
+                    val sceneObj = host.session.scene.get(obj.localId)
+                    val objOwnerId = sceneObj?.ownerId?.takeIf { it != UUID(0L, 0L) }
+                    val objOwnerName = obj.ownerName
+                        ?: objOwnerId?.let { host.session.knownName(it) }
+                        ?: stringResource(R.string.social_people_resident_fallback)
+
+                    val objectBorderStyle = resolveRadarCardBorderStyle(
+                        look = LocalLinkpointLook.current,
+                        colorScheme = cs,
+                        isSelected = isSelectedObj,
+                        selectedAccentColor = bandColor,
+                    )
+                    ThemedCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        border = objectBorderStyle.border,
+                        borderColor = objectBorderStyle.borderColor,
+                        accentBarColor = objectBorderStyle.accentBarColor,
+                        contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: SafeListItem applies densityTokens row padding
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            SafeListItem(
+                                leadingContent = {
+                                    ThemedSurface(
+                                        role = ThemedSurfaceRole.BADGE,
+                                        shape = MaterialTheme.shapes.small,
+                                        containerColor = bandColor.copy(alpha = 0.14f),
+                                        borderColor = bandColor.copy(alpha = 0.45f),
+                                        modifier = Modifier.size(36.dp),
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = LinkpointIcons.World.Object3d,
+                                                contentDescription = null,
+                                                tint = bandColor,
+                                                modifier = Modifier.size(20.dp),
+                                            )
+                                        }
+                                    }
+                                },
+                                headlineContent = {
+                                    Text(
+                                        text = displayName,
+                                        fontWeight = if (isSelectedObj) FontWeight.Bold else FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
+                                supportingContent = {
+                                    Text(
+                                        text = if (hideLocation || bearing == null) attrLabel else "$bearing · $attrLabel",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = cs.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
+                                trailingContent = {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                                    ) {
+                                        RadarElevationBadge(
+                                            deltaMeters = zDelta,
+                                            hideLocation = hideLocation,
+                                        )
+                                        RadarDistanceChip(
+                                            distanceMeters = obj.distanceMeters,
+                                            distanceBand = band,
+                                        )
+                                    }
+                                },
+                                containerColor = Color.Transparent,
+                                modifier = Modifier
+                                    .testTag("radar_object_row_${obj.localId}")
+                                    .semantics { selected = isSelectedObj }
+                                    .audioCombinedClickable(
+                                        role = Role.Button,
+                                        onClickLabel = stringResource(
+                                            R.string.social_radar_action_select_target,
+                                            displayName,
+                                        ),
+                                        onLongClickLabel = toggleObjModLabel,
+                                        onClick = {
+                                            if (selectedObjectLocalId == obj.localId) {
+                                                selectedObjectLocalId = null
+                                                if (moderationObjectLocalId == obj.localId) moderationObjectLocalId = null
+                                            } else {
+                                                selectedObjectLocalId = obj.localId
+                                            }
+                                        },
+                                        onLongClick = {
+                                            selectedObjectLocalId = obj.localId
+                                            moderationObjectLocalId = if (isObjModerationOpen) null else obj.localId
+                                        },
+                                    ),
+                            )
+                            if (isSelectedObj) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = LocalLinkpointDensity.current.screenPadding, end = LocalLinkpointDensity.current.screenPadding, bottom = LocalLinkpointDensity.current.rowVerticalPadding),
+                                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                                ) {
+                                    ThemedFlowActionRow(
+                                        horizontalSpacing = 6.dp,
+                                        verticalSpacing = 6.dp,
+                                    ) {
+                                        val inspectLabel = stringResource(R.string.world_world_diagnostics_inspect)
+                                        ThemedHudChip(
+                                            label = inspectLabel,
+                                            icon = LinkpointIcons.Action.Search,
+                                            enabled = isConnected,
+                                            accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                                                inspectLabel,
+                                                displayName,
+                                                "object",
+                                            ),
+                                            onClick = {
+                                                val _ = runConnectedSessionAction(host.session) {
+                                                    host.session.inspectObject(obj.localId)
+                                                }
+                                            },
+                                            modifier = Modifier.testTag("radar_object_inspect_${obj.localId}"),
+                                        )
+                                        val touchLabel = stringResource(R.string.world_area_search_action_touch)
+                                        ThemedHudChip(
+                                            label = touchLabel,
+                                            icon = LinkpointIcons.Action.TouchInteract,
+                                            enabled = isConnected,
+                                            accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                                                touchLabel,
+                                                displayName,
+                                                "object",
+                                            ),
+                                            onClick = {
+                                                val _ = runConnectedSessionAction(host.session) {
+                                                    val _ = host.session.touchObject(
+                                                        obj.localId,
+                                                        0,
+                                                        obj.worldPos,
+                                                        Vec3.ZERO,
+                                                        Vec3.ZERO,
+                                                    )
+                                                }
+                                            },
+                                            modifier = Modifier.testTag("radar_object_touch_${obj.localId}"),
+                                        )
+                                        val derenderLabel = stringResource(R.string.radar_action_derender)
+                                        ThemedHudChip(
+                                            label = derenderLabel,
+                                            icon = LinkpointIcons.Action.VisibilityOff,
+                                            enabled = obj.fullId != null,
+                                            accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                                                derenderLabel,
+                                                displayName,
+                                                "object",
+                                            ),
+                                            onClick = {
+                                                obj.fullId?.let { id ->
+                                                    val _ = host.derenderTemporary(
+                                                        id = id,
+                                                        name = displayName,
+                                                        type = AssetBlacklistType.OBJECT,
+                                                    )
+                                                }
+                                            },
+                                            modifier = Modifier.testTag("radar_object_derender_${obj.localId}"),
+                                        )
+                                        val trackLabel = stringResource(R.string.radar_object_beacon)
+                                        ThemedHudChip(
+                                            label = trackLabel,
+                                            icon = LinkpointIcons.World.LocationPlace,
+                                            checked = isTrackingObj,
+                                            accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                                                trackLabel,
+                                                displayName,
+                                                "object",
+                                            ),
+                                            onClick = {
+                                                if (isTrackingObj) {
+                                                    host.setActiveBeacon(null)
+                                                } else {
+                                                    host.setActiveBeacon(
+                                                        WorldBeacon(
+                                                            label = displayName,
+                                                            position = obj.worldPos,
+                                                            localId = obj.localId,
+                                                        ),
+                                                    )
+                                                }
+                                            },
+                                            modifier = Modifier.testTag("radar_object_track_${obj.localId}"),
+                                        )
+                                        val focusLabel = stringResource(R.string.radar_object_focus)
+                                        ThemedHudChip(
+                                            label = focusLabel,
+                                            icon = LinkpointIcons.World.FocusCamera,
+                                            accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                                                focusLabel,
+                                                displayName,
+                                                "object",
+                                            ),
+                                            onClick = {
+                                                host.focusCameraTarget.value = CameraFocusTarget(
+                                                    fallbackPosition = obj.worldPos,
+                                                    localId = obj.localId,
+                                                    fullId = obj.fullId,
+                                                    displayName = displayName,
+                                                )
+                                            },
+                                            modifier = Modifier.testTag("radar_object_focus_${obj.localId}"),
+                                        )
+                                        val modToggleLabel = stringResource(R.string.radar_action_moderation)
+                                        ThemedHudChip(
+                                            label = modToggleLabel,
+                                            icon = LinkpointIcons.System.Moderation,
+                                            checked = isObjModerationOpen,
+                                            accent = cs.error,
+                                            accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                                                toggleObjModLabel,
+                                                displayName,
+                                                "object",
+                                            ),
+                                            onClick = {
+                                                moderationObjectLocalId = if (isObjModerationOpen) null else obj.localId
+                                            },
+                                            modifier = Modifier.testTag("radar_object_moderation_toggle_${obj.localId}"),
+                                        )
+                                    }
+                                    if (isObjModerationOpen) {
+                                        RadarModerationBar(
+                                            headerText = stringResource(R.string.radar_moderation_object_header),
+                                            permissionHint = if (!canModerateLand) {
+                                                stringResource(R.string.radar_moderation_no_land_permission)
+                                            } else {
+                                                null
+                                            },
+                                            modifier = Modifier.testTag("radar_object_moderation_bar_${obj.localId}"),
+                                        ) {
+                                            val returnLabel = stringResource(R.string.world_confirm_return_action)
+                                            ThemedHudChip(
+                                                label = returnLabel,
+                                                icon = LinkpointIcons.Action.Undo,
+                                                accent = cs.error,
+                                                enabled = isConnected && canModerateLand,
+                                                accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                                                    returnLabel,
+                                                    displayName,
+                                                    "object",
+                                                ),
+                                                onClick = {
+                                                    val _ = runConnectedSessionAction(host.session) {
+                                                        host.session.returnObject(obj.localId)
+                                                    }
+                                                },
+                                                modifier = Modifier.testTag("radar_object_return_${obj.localId}"),
+                                            )
+                                            val muteOwnerLabel = stringResource(R.string.radar_action_mute_owner)
+                                            ThemedHudChip(
+                                                label = muteOwnerLabel,
+                                                icon = LinkpointIcons.Media.VolumeMuted,
+                                                accent = cs.error,
+                                                enabled = isConnected && objOwnerId != null,
+                                                accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                                                    muteOwnerLabel,
+                                                    displayName,
+                                                    "object",
+                                                ),
+                                                onClick = {
+                                                    objOwnerId?.let { ownerId ->
+                                                        val _ = runConnectedSessionAction(host.session) {
+                                                            host.session.muteEntity(ownerId, objOwnerName, isObject = false)
+                                                        }
+                                                    }
+                                                },
+                                                modifier = Modifier.testTag("radar_object_mute_owner_${obj.localId}"),
+                                            )
+                                            val blockObjLabel = stringResource(R.string.chat_action_block)
+                                            ThemedHudChip(
+                                                label = blockObjLabel,
+                                                icon = LinkpointIcons.Action.BlockBan,
+                                                accent = cs.error,
+                                                enabled = isConnected && obj.fullId != null,
+                                                accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                                                    blockObjLabel,
+                                                    displayName,
+                                                    "object",
+                                                ),
+                                                onClick = {
+                                                    obj.fullId?.let { id ->
+                                                        val _ = runConnectedSessionAction(host.session) {
+                                                            host.session.muteEntity(id, displayName, isObject = true)
+                                                        }
+                                                    }
+                                                },
+                                                modifier = Modifier.testTag("radar_object_block_${obj.localId}"),
+                                            )
+                                            val reportObjLabel = stringResource(R.string.report_abuse_title)
+                                            ThemedHudChip(
+                                                label = reportObjLabel,
+                                                icon = LinkpointIcons.Status.ReportAbuse,
+                                                accent = cs.error,
+                                                accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                                                    reportObjLabel,
+                                                    displayName,
+                                                    "object",
+                                                ),
+                                                onClick = {
+                                                    host.openAbuseReport(
+                                                        ViewerHost.AbuseReportTarget(
+                                                            abuserId = objOwnerId ?: obj.fullId,
+                                                            abuserName = objOwnerName,
+                                                            objectId = obj.fullId,
+                                                            objectName = displayName,
+                                                            position = obj.worldPos,
+                                                        ),
+                                                    )
+                                                },
+                                                modifier = Modifier.testTag("radar_object_report_${obj.localId}"),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ColumnScope.RadarAvatarListSection(
+    host: ViewerHost,
+    uiState: RadarUiState,
+    friends: List<Friend>,
+    contactSetState: ContactSetState,
+    avatarMarkColors: Map<UUID, MiniMapMarkColor>,
+    refPos: Vec3,
+    mutedIds: Set<UUID>,
+    isConnected: Boolean,
+    autoPilot: AutoPilotState,
+    activeBeacon: WorldBeacon?,
+    canModerateLand: Boolean,
+    canModerateParcelAvatars: Boolean,
+    canManageEstate: Boolean,
+    hideNames: Boolean,
+    hideLocation: Boolean,
+    searchQuery: String,
+    onSearchQueryChange: (String) -> Unit,
+    avatarFilter: RadarAvatarFilter,
+    onAvatarFilterChange: (RadarAvatarFilter) -> Unit,
+    listState: LazyListState,
+    friendIdSet: Set<UUID>,
+    hasActiveAvatarFilter: Boolean,
+    displayedNearby: List<NearbyAvatar>,
+    selectedAvatar: NearbyAvatar?,
+    nearbyComplexity: Map<UUID, AvatarComplexityReport>,
+    avatarOverrides: Map<UUID, AvatarRenderOverride>,
+    maxAvatarComplexity: Int,
+    headerContent: (@Composable () -> Unit)? = null,
+) {
+    val cs = MaterialTheme.colorScheme
+    with(uiState) {
+        if (hasActiveAvatarFilter && displayedNearby.isEmpty() && headerContent == null) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(LocalLinkpointDensity.current.sectionSpacing),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    modifier = Modifier.testTag("radar_avatars_filtered_empty"),
+                ) {
+                    Text(
+                        text = stringResource(R.string.radar_avatars_filtered_empty),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                    )
+                    ThemedButton(
+                        onClick = {
+                            onSearchQueryChange("")
+                            onAvatarFilterChange(RadarAvatarFilter.ALL)
+                        },
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("radar_avatars_clear_filters_button"),
+                    ) {
+                        Text(stringResource(R.string.radar_clear_filters))
+                    }
+                }
+            }
+        } else {
+            val toggleAvatarModLabel = stringResource(R.string.radar_toggle_moderation_action)
+            val look = LocalLinkpointLook.current
+            ResponsiveLazyColumn(
+                state = listState,
+                modifier = Modifier.weight(1f),
+                listModifier = Modifier.onFocusChanged { focusState -> listHasFocus = focusState.hasFocus },
+                contentPadding = PaddingValues(
+                    start = LocalLinkpointDensity.current.screenPadding,
+                    top = if (headerContent != null) 0.dp else LocalLinkpointDensity.current.compactSpacing,
+                    end = LocalLinkpointDensity.current.screenPadding,
+                    bottom = LocalLinkpointDensity.current.compactSpacing,
+                ).withAddedBottom(
+                    LocalShellOverlayInsets.current.calculateBottomPadding(),
+                ),
+            ) {
+                if (headerContent != null) {
+                    item(key = "radar_filter_header") {
+                        Box(
+                            modifier = if (look.cardStackSpacing == 0.dp) {
+                                Modifier.padding(bottom = look.listSpacing)
+                            } else {
+                                Modifier
+                            },
+                        ) {
+                            headerContent()
+                        }
+                    }
+                }
+                if (hasActiveAvatarFilter && displayedNearby.isEmpty()) {
+                    item(key = "radar_filtered_empty_state") {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(LocalLinkpointDensity.current.sectionSpacing),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(
+                                    LocalLinkpointLook.current.densityTokens.listSpacing,
+                                ),
+                                modifier = Modifier.testTag("radar_avatars_filtered_empty"),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.radar_avatars_filtered_empty),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.onSurfaceVariant,
+                                )
+                                ThemedButton(
+                                    onClick = {
+                                        onSearchQueryChange("")
+                                        onAvatarFilterChange(RadarAvatarFilter.ALL)
+                                    },
+                                    variant = ThemedButtonVariant.OUTLINED,
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("radar_avatars_clear_filters_button"),
+                                ) {
+                                    Text(stringResource(R.string.radar_clear_filters))
+                                }
+                            }
+                        }
+                    }
+                }
+                items(displayedNearby, key = { it.id }) { a ->
+                    RadarAvatarCard(
+                        host = host,
+                        uiState = uiState,
+                        a = a,
+                        toggleAvatarModLabel = toggleAvatarModLabel,
+                        friends = friends,
+                        contactSetState = contactSetState,
+                        avatarMarkColors = avatarMarkColors,
+                        refPos = refPos,
+                        mutedIds = mutedIds,
+                        isConnected = isConnected,
+                        autoPilot = autoPilot,
+                        activeBeacon = activeBeacon,
+                        canModerateLand = canModerateLand,
+                        canModerateParcelAvatars = canModerateParcelAvatars,
+                        canManageEstate = canManageEstate,
+                        hideNames = hideNames,
+                        hideLocation = hideLocation,
+                        friendIdSet = friendIdSet,
+                        selectedAvatar = selectedAvatar,
+                        complexityReport = nearbyComplexity[a.id],
+                        avatarOverride = avatarOverrides[a.id] ?: AvatarRenderOverride.AUTO,
+                        maxAvatarComplexity = maxAvatarComplexity,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RadarAvatarCard(
+    host: ViewerHost,
+    uiState: RadarUiState,
+    a: NearbyAvatar,
+    toggleAvatarModLabel: String,
+    friends: List<Friend>,
+    contactSetState: ContactSetState,
+    avatarMarkColors: Map<UUID, MiniMapMarkColor>,
+    refPos: Vec3,
+    mutedIds: Set<UUID>,
+    isConnected: Boolean,
+    autoPilot: AutoPilotState,
+    activeBeacon: WorldBeacon?,
+    canModerateLand: Boolean,
+    canModerateParcelAvatars: Boolean,
+    canManageEstate: Boolean,
+    hideNames: Boolean,
+    hideLocation: Boolean,
+    friendIdSet: Set<UUID>,
+    selectedAvatar: NearbyAvatar?,
+    complexityReport: AvatarComplexityReport?,
+    avatarOverride: AvatarRenderOverride,
+    maxAvatarComplexity: Int,
+) {
+    val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    fun bandColorFor(band: RadarDistanceBand): Color = radarBandColor(band, cs, lp)
+    with(uiState) {
+        val blocked = a.id in mutedIds
+        val isFriend = friends.any { it.id == a.id }
+        val resolvedSet = ContactSets.resolve(contactSetState, a.id, isBlocked = blocked)
+        val isConferenceSelected = conferenceSelectMode && a.id in selectedConferenceIds
+        val isSelected = if (conferenceSelectMode) isConferenceSelected else selectedAvatar?.id == a.id
+        val isModerationOpen = !conferenceSelectMode && moderationAvatarId == a.id
+        val isFollowingThis = (autoPilot as? AutoPilotState.Following)?.targetId == a.id
+        val distMeters = a.distance?.toFloat()
+            ?: hypot((a.x - refPos.x).toDouble(), (a.y - refPos.y).toDouble()).toFloat()
+        val band = RadarAccessibility.classifyDistanceBand(distMeters)
+        val bandColor = bandColorFor(band)
+        val activeMarkColor = avatarMarkColors[a.id]
+        val markerTint = when {
+            blocked -> cs.error
+
+            activeMarkColor != null -> rememberContrastSafeContactColor(
+                colorArgb = activeMarkColor.argb,
+                surface = cs.surfaceContainerHigh,
+                minRatio = ColorContrast.WCAG_AA_CHROME,
+            )
+
+            resolvedSet.colorArgb != null -> rememberContrastSafeContactColor(
+                colorArgb = resolvedSet.colorArgb!!,
+                surface = cs.surfaceContainerHigh,
+                minRatio = ColorContrast.WCAG_AA_CHROME,
+            )
+
+            else -> bandColor
+        }
+        val bearing = RadarElevationLogic.computeCompassBearing(
+            a.x - refPos.x,
+            a.y - refPos.y,
+        )?.let { stringResource(it) }
+        val roleLabel = when {
+            blocked -> stringResource(R.string.social_people_radar_legend_blocked)
+            isFriend -> stringResource(R.string.social_people_radar_legend_friend)
+            else -> stringResource(R.string.social_people_radar_legend_resident)
+        }
+        val baseDetail = if (hideLocation || bearing == null) roleLabel else "$bearing · $roleLabel"
+        val detail = if (!hideNames && resolvedSet.hasAlias && !a.name.isNullOrBlank()) {
+            "${a.name} · $baseDetail"
+        } else {
+            baseDetail
+        }
+        val residentFallback = stringResource(R.string.social_people_resident_fallback)
+        val residentDisplayName = if (hideNames) {
+            stringResource(R.string.social_people_a_resident_fallback)
+        } else {
+            resolvedSet.displayName(a.name)
+        }
+        val markerKind = RadarAccessibility.resolveMarkerKind(a.id, friendIdSet, mutedIds)
+        val avatarZDelta = RadarElevationLogic.computeElevationDeltaMeters(a.z.toFloat(), refPos.z)
+        val isTrackingThis = activeBeacon?.label == residentDisplayName &&
+            activeBeacon.localId == null
+
+        val avatarBorderStyle = resolveRadarCardBorderStyle(
+            look = LocalLinkpointLook.current,
+            colorScheme = cs,
+            isSelected = isSelected,
+            isConferenceSelected = isConferenceSelected,
+            selectedAccentColor = bandColor,
+        )
+        ThemedCard(
+            modifier = Modifier.fillMaxWidth(),
+            border = avatarBorderStyle.border,
+            borderColor = avatarBorderStyle.borderColor,
+            accentBarColor = avatarBorderStyle.accentBarColor,
+            contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: SafeListItem applies densityTokens row padding
+        ) {
+            val fontScale = currentEffectiveFontScale()
+            val showComplexityControls = complexityReport != null && a.id != host.session.selfId
+            val hasStatusBadges = isFriend || blocked || resolvedSet.sets.isNotEmpty() || showComplexityControls || (!hideNames && (resolvedSet.hasLinkedAlts || resolvedSet.hasPrivateNote))
+            val statusBadgesRow: @Composable () -> Unit = {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                ) {
+                    if (isFriend) {
+                        val friendLabel = stringResource(R.string.social_people_badge_friend)
+                        ThemedStatusBadge(label = friendLabel, icon = LinkpointIcons.Status.Confirm, tone = StatusBadgeTone.POSITIVE, stateDescriptionText = friendLabel)
+                    }
+                    if (blocked) {
+                        val blockedLabel = stringResource(R.string.social_people_badge_blocked)
+                        ThemedStatusBadge(label = blockedLabel, icon = LinkpointIcons.Action.BlockBan, tone = StatusBadgeTone.ERROR, stateDescriptionText = blockedLabel)
+                    } else {
+                        for (set in resolvedSet.sets.take(2)) {
+                            ContactSetBadge(set = set, modifier = Modifier.testTagForPersonId("radar_set_badge", a.id, set.id))
+                        }
+                    }
+                    if (!hideNames) {
+                        val radarKnownNames by host.session.knownNames.collectAsStateWithLifecycle()
+                        LinkedAltBadge(residentId = a.id, resolved = resolvedSet, contactSetState = contactSetState, knownNames = radarKnownNames)
+                        PrivateNotePreview(residentId = a.id, note = resolvedSet.privateNote)
+                    }
+                    if (showComplexityControls) {
+                        RadarAvatarComplexityControls(
+                            avatarId = a.id,
+                            residentDisplayName = residentDisplayName,
+                            report = complexityReport,
+                            avatarOverride = avatarOverride,
+                            maxAvatarComplexity = maxAvatarComplexity,
+                            onSetOverride = {
+                                host.setAvatarOverride(
+                                    avatarId = a.id,
+                                    override = it,
+                                    displayName = residentDisplayName,
+                                )
+                            },
+                        )
+                    }
+                }
+            }
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val stackStatusBadgesBelow = maxWidth < SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT &&
+                    fontScale >= COMPACT_FONT_SCALE_BREAKPOINT
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    SafeListItem(
+                        leadingContent = {
+                            if (conferenceSelectMode) {
+                                Icon(
+                                    imageVector = if (isConferenceSelected) {
+                                        LinkpointIcons.Status.CheckCircle
+                                    } else {
+                                        Icons.Filled.RadioButtonUnchecked
+                                    },
+                                    contentDescription = null,
+                                    tint = if (isConferenceSelected) cs.primary else cs.onSurfaceVariant,
+                                )
+                            } else {
+                                ThemedSurface(
+                                    role = ThemedSurfaceRole.BADGE,
+                                    shape = LocalLinkpointLook.current.badgeShape,
+                                    containerColor = markerTint.copy(alpha = 0.14f),
+                                    borderColor = markerTint.copy(alpha = 0.45f),
+                                    modifier = Modifier.size(36.dp),
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        RadarMarkerIcon(
+                                            kind = markerKind,
+                                            color = markerTint,
+                                            outlineColor = if (blocked) cs.error else cs.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                            }
+                        },
+                        headlineContent = {
+                            Text(
+                                text = residentDisplayName,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        supportingContent = {
+                            Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
+                                Text(
+                                    text = detail,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (hasStatusBadges && !stackStatusBadgesBelow) {
+                                    statusBadgesRow()
+                                }
+                            }
+                        },
+                        trailingContent = {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                            ) {
+                                RadarElevationBadge(
+                                    deltaMeters = avatarZDelta,
+                                    hideLocation = hideLocation,
+                                )
+                                RadarDistanceChip(
+                                    distanceMeters = distMeters,
+                                    distanceBand = band,
+                                )
+                            }
+                        },
+                        containerColor = Color.Transparent,
+                        modifier = Modifier
+                            .testTagForPersonId("radar_row", a.id)
+                            .semantics { selected = isSelected }
+                            .audioCombinedClickable(
+                                role = Role.Button,
+                                onClickLabel = stringResource(
+                                    R.string.social_radar_action_select_target,
+                                    residentDisplayName,
+                                ),
+                                onLongClickLabel = if (!conferenceSelectMode) toggleAvatarModLabel else null,
+                                onClick = {
+                                    if (conferenceSelectMode) {
+                                        if (a.id != host.session.selfId) {
+                                            selectedConferenceIds = if (a.id in selectedConferenceIds) {
+                                                selectedConferenceIds - a.id
+                                            } else {
+                                                selectedConferenceIds + a.id
+                                            }
+                                        }
+                                    } else if (selectedAvatarId == a.id) {
+                                        selectedAvatarId = null
+                                        if (moderationAvatarId == a.id) moderationAvatarId = null
+                                    } else {
+                                        selectedAvatarId = a.id
+                                    }
+                                },
+                                onLongClick = if (!conferenceSelectMode) {
+                                    {
+                                        selectedAvatarId = a.id
+                                        moderationAvatarId = if (isModerationOpen) null else a.id
+                                    }
+                                } else {
+                                    null
+                                },
+                            ),
+                    )
+                    if (hasStatusBadges && stackStatusBadgesBelow) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(
+                                    start = LocalLinkpointDensity.current.screenPadding,
+                                    end = LocalLinkpointDensity.current.screenPadding,
+                                    bottom = LocalLinkpointDensity.current.rowVerticalPadding,
+                                ),
+                        ) {
+                            statusBadgesRow()
+                        }
+                    }
+                    if (!conferenceSelectMode && isSelected) {
+                        var moreActionsExpanded by remember(a.id) { mutableStateOf(false) }
+                        var markPickerExpanded by remember(a.id) { mutableStateOf(false) }
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = LocalLinkpointDensity.current.screenPadding, end = LocalLinkpointDensity.current.screenPadding, bottom = LocalLinkpointDensity.current.rowVerticalPadding)
+                                .testTag("radar_selected_action_bar"),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                        ) {
+                            ThemedFlowActionRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalSpacing = 6.dp,
+                                verticalSpacing = 6.dp,
+                            ) {
+                                val profileRadarLabel = stringResource(R.string.social_people_profile)
+                                ThemedHudChip(
+                                    label = profileRadarLabel,
+                                    icon = LinkpointIcons.Status.Info,
+                                    accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                                        profileRadarLabel,
+                                        residentDisplayName,
+                                        stringResource(R.string.social_people_resident_fallback),
+                                    ),
+                                    onClick = { host.openProfile(a.id, a.name ?: "—") },
+                                    modifier = Modifier.testTag("radar_action_profile"),
+                                )
+                                val imLabel = stringResource(R.string.login_disconnect_chat_tab_im)
+                                ThemedHudChip(
+                                    label = imLabel,
+                                    icon = LinkpointIcons.Comms.ChatThread,
+                                    accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                                        imLabel,
+                                        residentDisplayName,
+                                        stringResource(R.string.social_people_resident_fallback),
+                                    ),
+                                    onClick = { host.imTarget.value = a.id to (a.name ?: "—") },
+                                    modifier = Modifier.testTag("radar_action_im"),
+                                )
+                                val trackLabel = stringResource(R.string.radar_object_beacon)
+                                ThemedHudChip(
+                                    label = trackLabel,
+                                    icon = LinkpointIcons.World.LocationPlace,
+                                    checked = isTrackingThis,
+                                    accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                                        trackLabel,
+                                        residentDisplayName,
+                                        stringResource(R.string.social_people_resident_fallback),
+                                    ),
+                                    onClick = {
+                                        if (isTrackingThis) {
+                                            host.setActiveBeacon(null)
+                                        } else {
+                                            host.setActiveBeacon(
+                                                WorldBeacon(
+                                                    label = residentDisplayName,
+                                                    position = Vec3(a.x.toFloat(), a.y.toFloat(), a.z.toFloat()),
+                                                    localId = null,
+                                                ),
+                                            )
+                                        }
+                                    },
+                                    modifier = Modifier.testTag("radar_action_track"),
+                                )
+                                val teleportLabel = stringResource(R.string.social_info_teleport)
+                                ThemedHudChip(
+                                    label = teleportLabel,
+                                    icon = LinkpointIcons.World.LocationPlace,
+                                    enabled = isConnected,
+                                    accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                                        teleportLabel,
+                                        residentDisplayName,
+                                        stringResource(R.string.social_people_resident_fallback),
+                                    ),
+                                    onClick = {
+                                        val _ = runConnectedSessionAction(host.session) {
+                                            host.session.teleportToAvatar(a.id)
+                                        }
+                                    },
+                                    modifier = Modifier.testTag("radar_action_teleport"),
+                                )
+                                val offerLabel = stringResource(R.string.social_people_offer_teleport)
+                                ThemedHudChip(
+                                    label = offerLabel,
+                                    icon = LinkpointIcons.Comms.Send,
+                                    enabled = isConnected,
+                                    accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                                        offerLabel,
+                                        residentDisplayName,
+                                        stringResource(R.string.social_people_resident_fallback),
+                                    ),
+                                    onClick = {
+                                        pendingTeleportPrompt = PendingTeleportPrompt(
+                                            targetId = a.id,
+                                            recipientName = residentDisplayName,
+                                            mode = TeleportMessageMode.OFFER,
+                                            isFriend = isFriend,
+                                        )
+                                    },
+                                    modifier = Modifier.testTag("radar_action_offer"),
+                                )
+                                val moreActionsLabel = stringResource(R.string.tab_more)
+                                ThemedHudChip(
+                                    label = moreActionsLabel,
+                                    icon = if (moreActionsExpanded) LinkpointIcons.Nav.ChevronUp else LinkpointIcons.Nav.ChevronDown,
+                                    checked = moreActionsExpanded,
+                                    accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                                        moreActionsLabel,
+                                        residentDisplayName,
+                                        stringResource(R.string.social_people_resident_fallback),
+                                    ),
+                                    onClick = {
+                                        moreActionsExpanded = !moreActionsExpanded
+                                        if (!moreActionsExpanded) {
+                                            markPickerExpanded = false
+                                        }
+                                    },
+                                    modifier = Modifier.testTagForPersonId("radar_action_more", a.id),
+                                )
+                                val modToggleLabel = stringResource(R.string.radar_action_moderation)
+                                ThemedHudChip(
+                                    label = modToggleLabel,
+                                    icon = LinkpointIcons.System.Moderation,
+                                    checked = isModerationOpen,
+                                    accent = cs.error,
+                                    accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                                        toggleAvatarModLabel,
+                                        residentDisplayName,
+                                        stringResource(R.string.social_people_resident_fallback),
+                                    ),
+                                    onClick = {
+                                        moderationAvatarId = if (isModerationOpen) null else a.id
+                                    },
+                                    modifier = Modifier.testTagForPersonId("radar_moderation_toggle", a.id),
+                                )
+                            }
+                            if (moreActionsExpanded) {
+                                ThemedFlowActionRow(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalSpacing = 6.dp,
+                                    verticalSpacing = 6.dp,
+                                ) {
+                                    val requestLabel = stringResource(R.string.social_people_request)
+                                    ThemedHudChip(
+                                        label = requestLabel,
+                                        icon = LinkpointIcons.Comms.Send,
+                                        enabled = isConnected,
+                                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                                            requestLabel,
+                                            residentDisplayName,
+                                            stringResource(R.string.social_people_resident_fallback),
+                                        ),
+                                        onClick = {
+                                            pendingTeleportPrompt = PendingTeleportPrompt(
+                                                targetId = a.id,
+                                                recipientName = residentDisplayName,
+                                                mode = TeleportMessageMode.REQUEST,
+                                                isFriend = isFriend,
+                                            )
+                                        },
+                                        modifier = Modifier.testTag("radar_action_request"),
+                                    )
+                                    val followLabel =
+                                        if (isFollowingThis) {
+                                            stringResource(R.string.social_people_stop)
+                                        } else {
+                                            stringResource(R.string.social_people_follow)
+                                        }
+                                    val stoppedFollowingMessage =
+                                        stringResource(R.string.social_people_stopped_following)
+                                    ThemedHudChip(
+                                        label = followLabel,
+                                        icon = if (isFollowingThis) LinkpointIcons.Media.Stop else LinkpointIcons.Avatar.Walk,
+                                        checked = isFollowingThis,
+                                        enabled = isConnected || isFollowingThis,
+                                        accent = if (isFollowingThis) cs.error else cs.primary,
+                                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                                            followLabel,
+                                            residentDisplayName,
+                                            stringResource(R.string.social_people_resident_fallback),
+                                        ),
+                                        onClick = {
+                                            if (isFollowingThis) {
+                                                host.session.stopAutoPilot(stoppedFollowingMessage)
+                                            } else {
+                                                val _ = runConnectedSessionAction(host.session) {
+                                                    host.session.startFollowAvatar(a.id, a.name)
+                                                }
+                                            }
+                                        },
+                                        modifier = Modifier.testTag("radar_action_follow"),
+                                    )
+                                    val lookAtLabel = stringResource(R.string.social_people_look_at)
+                                    ThemedHudChip(
+                                        label = lookAtLabel,
+                                        icon = LinkpointIcons.World.FocusCamera,
+                                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                                            lookAtLabel,
+                                            residentDisplayName,
+                                            stringResource(R.string.social_people_resident_fallback),
+                                        ),
+                                        onClick = {
+                                            host.focusCameraTarget.value = buildResidentCameraFocusTarget(
+                                                scene = host.session.scene,
+                                                residentId = a.id,
+                                                fallbackX = a.x.toFloat(),
+                                                fallbackY = a.y.toFloat(),
+                                                fallbackZ = a.z.toFloat(),
+                                                displayName = residentDisplayName,
+                                            )
+                                        },
+                                        modifier = Modifier.testTag("radar_action_lookat"),
+                                    )
+                                    val walkToLabel = stringResource(R.string.social_people_walk_to)
+                                    ThemedHudChip(
+                                        label = walkToLabel,
+                                        icon = LinkpointIcons.Avatar.Walk,
+                                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                                            walkToLabel,
+                                            residentDisplayName,
+                                            stringResource(R.string.social_people_resident_fallback),
+                                        ),
+                                        onClick = {
+                                            host.session.startAutoPilotTo(
+                                                a.x.toFloat(),
+                                                a.y.toFloat(),
+                                                a.z.toFloat(),
+                                                label = a.name ?: residentFallback,
+                                            )
+                                        },
+                                        modifier = Modifier.testTag("radar_action_walk"),
+                                    )
+                                    val friendActionLabel = if (isFriend) {
+                                        stringResource(R.string.social_people_unfriend)
+                                    } else {
+                                        stringResource(R.string.social_profile_extras_add_friend)
+                                    }
+                                    ThemedHudChip(
+                                        label = friendActionLabel,
+                                        icon = if (isFriend) LinkpointIcons.Avatar.RemoveBlock else LinkpointIcons.Avatar.AddFriend,
+                                        enabled = isConnected,
+                                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                                            friendActionLabel,
+                                            residentDisplayName,
+                                            stringResource(R.string.social_people_resident_fallback),
+                                        ),
+                                        onClick = {
+                                            if (isFriend) {
+                                                confirmRemoveFriendId = a.id to (a.name ?: residentFallback)
+                                            } else {
+                                                val _ = runConnectedSessionAction(host.session) {
+                                                    host.session.sendFriendRequest(a.id)
+                                                }
+                                            }
+                                        },
+                                        modifier = Modifier.testTag("radar_action_friend"),
+                                    )
+                                    val payRadarLabel = stringResource(R.string.social_people_pay_l)
+                                    ThemedHudChip(
+                                        label = payRadarLabel,
+                                        icon = LinkpointIcons.World.PayLinden,
+                                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                                            payRadarLabel,
+                                            residentDisplayName,
+                                            stringResource(R.string.social_people_resident_fallback),
+                                        ),
+                                        onClick = {
+                                            host.openPaymentModal(PaymentTarget.Resident(a.id, a.name ?: "—"))
+                                        },
+                                        modifier = Modifier.testTag("radar_action_pay"),
+                                    )
+                                    val markLabel = stringResource(R.string.world_minimap_mark)
+                                    ThemedHudChip(
+                                        label = markLabel,
+                                        icon = LinkpointIcons.System.ThemeStudio,
+                                        active = markPickerExpanded || activeMarkColor != null,
+                                        checked = markPickerExpanded,
+                                        accent = cs.primary,
+                                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                                            markLabel,
+                                            residentDisplayName,
+                                            stringResource(R.string.social_people_resident_fallback),
+                                        ),
+                                        onClick = { markPickerExpanded = !markPickerExpanded },
+                                        modifier = Modifier.testTag("radar_action_mark"),
+                                    )
+                                }
+                            }
+                            if (markPickerExpanded) {
+                                AvatarMarkColorPickerStrip(
+                                    selectedColor = activeMarkColor,
+                                    onSelectColor = { color -> host.setAvatarMarkColor(a.id, color) },
+                                    onClearColor = { host.clearAvatarMarkColor(a.id) },
+                                    testTagPrefix = "radar_mark",
+                                )
+                            }
+
+                            RadarAvatarModerationPanel(
+                                host = host,
+                                uiState = uiState,
+                                a = a,
+                                blocked = blocked,
+                                isModerationOpen = isModerationOpen,
+                                residentDisplayName = residentDisplayName,
+                                isConnected = isConnected,
+                                canModerateLand = canModerateLand,
+                                canModerateParcelAvatars = canModerateParcelAvatars,
+                                canManageEstate = canManageEstate,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RadarAvatarModerationPanel(
+    host: ViewerHost,
+    uiState: RadarUiState,
+    a: NearbyAvatar,
+    blocked: Boolean,
+    isModerationOpen: Boolean,
+    residentDisplayName: String,
+    isConnected: Boolean,
+    canModerateLand: Boolean,
+    canModerateParcelAvatars: Boolean,
+    canManageEstate: Boolean,
+) {
+    val cs = MaterialTheme.colorScheme
+    val primary = cs.primary
+    with(uiState) {
+        if (isModerationOpen) {
+            RadarModerationBar(
+                headerText = stringResource(R.string.radar_moderation_avatar_header),
+                permissionHint = if (!canModerateLand || !canModerateParcelAvatars) {
+                    stringResource(R.string.radar_moderation_no_land_permission)
+                } else {
+                    null
+                },
+                modifier = Modifier.testTagForPersonId("radar_moderation_bar", a.id),
+            ) {
+                val muteLabel = stringResource(
+                    if (blocked) R.string.chat_action_unblock else R.string.voice_action_mute,
+                )
+                ThemedHudChip(
+                    label = muteLabel,
+                    icon = LinkpointIcons.Media.VolumeMuted,
+                    accent = if (blocked) cs.primary else cs.error,
+                    checked = blocked,
+                    enabled = isConnected,
+                    accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                        muteLabel,
+                        residentDisplayName,
+                        stringResource(R.string.social_people_resident_fallback),
+                    ),
+                    onClick = {
+                        val label = a.name.orEmpty()
+                        val _ = runConnectedSessionAction(host.session) {
+                            if (blocked) {
+                                host.session.unmuteEntity(a.id, label)
+                            } else {
+                                host.session.muteEntity(a.id, label, isObject = false)
+                            }
+                        }
+                    },
+                    modifier = Modifier.testTag("radar_action_block"),
+                )
+                val derenderLabel = stringResource(R.string.radar_action_derender)
+                ThemedHudChip(
+                    label = derenderLabel,
+                    icon = LinkpointIcons.Action.VisibilityOff,
+                    accent = cs.error,
+                    accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                        derenderLabel,
+                        residentDisplayName,
+                        stringResource(R.string.social_people_resident_fallback),
+                    ),
+                    onClick = {
+                        val _ = host.derenderTemporary(
+                            id = a.id,
+                            name = a.name ?: "—",
+                            type = AssetBlacklistType.AVATAR,
+                        )
+                    },
+                    modifier = Modifier.testTag("radar_action_derender"),
+                )
+                val freezeLabel = stringResource(R.string.radar_action_freeze)
+                ThemedHudChip(
+                    label = freezeLabel,
+                    icon = LinkpointIcons.Action.ScrollFreeze,
+                    accent = cs.error,
+                    enabled = isConnected && canModerateParcelAvatars && a.id != host.session.selfId,
+                    accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                        freezeLabel,
+                        residentDisplayName,
+                        stringResource(R.string.social_people_resident_fallback),
+                    ),
+                    onClick = {
+                        confirmFreezeTarget = a.id to residentDisplayName
+                    },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("radar_action_freeze"),
+                )
+                val ejectLabel = stringResource(R.string.group_action_eject)
+                ThemedHudChip(
+                    label = ejectLabel,
+                    icon = LinkpointIcons.System.Logout,
+                    accent = cs.error,
+                    enabled = isConnected && canModerateParcelAvatars && a.id != host.session.selfId,
+                    accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                        ejectLabel,
+                        residentDisplayName,
+                        stringResource(R.string.social_people_resident_fallback),
+                    ),
+                    onClick = {
+                        confirmEjectTarget = a.id to residentDisplayName
+                    },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("radar_action_eject"),
+                )
+                val banLabel = stringResource(R.string.group_action_ban)
+                ThemedHudChip(
+                    label = banLabel,
+                    icon = LinkpointIcons.Action.BlockBan,
+                    accent = cs.error,
+                    enabled = isConnected && canModerateLand,
+                    accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                        banLabel,
+                        residentDisplayName,
+                        stringResource(R.string.social_people_resident_fallback),
+                    ),
+                    onClick = {
+                        pendingParcelBanTarget = PendingParcelBanTarget(
+                            agentId = a.id,
+                            displayName = residentDisplayName,
+                            entryName = a.name.orEmpty(),
+                        )
+                    },
+                    modifier = Modifier.testTag("radar_action_ban"),
+                )
+                if (canManageEstate) {
+                    val estateBanLabel = stringResource(R.string.radar_action_estate_ban)
+                    ThemedHudChip(
+                        label = estateBanLabel,
+                        icon = LinkpointIcons.System.Moderation,
+                        accent = cs.error,
+                        enabled = isConnected,
+                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                            estateBanLabel,
+                            residentDisplayName,
+                            stringResource(R.string.social_people_resident_fallback),
+                        ),
+                        onClick = {
+                            confirmEstateBanTarget = a.id to residentDisplayName
+                        },
+                        modifier = Modifier.testTag("radar_action_estate_ban"),
+                    )
+                }
+                val reportRadarLabel = stringResource(R.string.report_abuse_title)
+                ThemedHudChip(
+                    label = reportRadarLabel,
+                    icon = LinkpointIcons.Status.ReportAbuse,
+                    accent = cs.error,
+                    accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                        reportRadarLabel,
+                        residentDisplayName,
+                        stringResource(R.string.social_people_resident_fallback),
+                    ),
+                    onClick = {
+                        host.openAbuseReport(
+                            ViewerHost.AbuseReportTarget(
+                                abuserId = a.id,
+                                abuserName = a.name,
+                                position = Vec3(a.x.toFloat(), a.y.toFloat(), a.z.toFloat()),
+                            ),
+                        )
+                    },
+                    modifier = Modifier.testTag("radar_action_report_abuse"),
+                )
+            }
+        }
+    }
+}

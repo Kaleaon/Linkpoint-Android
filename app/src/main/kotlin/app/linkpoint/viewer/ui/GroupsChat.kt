@@ -1060,6 +1060,7 @@ private fun GroupChatComposerSection(
         )
     }
 
+    val rlvaImRestrictedMsg = stringResource(R.string.core_notice_rlva_im_restricted)
     Composer(
         host = host,
         text = text,
@@ -1091,24 +1092,17 @@ private fun GroupChatComposerSection(
         },
     ) { outgoingText ->
         val payload = resolveTranslatedOutgoingPayload(outgoingText, text, replyTranslateEnabled, outgoingPreview)
-        if (host.canQueueOutboundChat()) {
-            val enqueued = host.enqueueGroupChat(groupId = gid, text = payload, groupName = resolvedGroupName)
-            if (enqueued != null) {
-                onGroupErrorChange(null)
-                recordSentAndClearDraft(host, groupDraftKey, outgoingText)
-            } else {
-                onGroupErrorChange(queueFullMsg)
-            }
-        } else if (runConnectedSessionAction(
-                session = host.session,
-                disconnectedMessage = disconnectedMsg,
-                onDisconnected = onGroupErrorChange,
-            ) {
-                host.session.sendGroupChat(gid, payload)
-            }
-        ) {
-            onGroupErrorChange(null)
-            recordSentAndClearDraft(host, groupDraftKey, outgoingText)
-        }
+        val _ = dispatchGroupChatWithRlvaGuard(
+            host = host,
+            groupId = gid,
+            groupName = resolvedGroupName,
+            outgoingText = outgoingText,
+            payload = payload,
+            draftKey = groupDraftKey,
+            disconnectedMsg = disconnectedMsg,
+            queueFullMsg = queueFullMsg,
+            rlvaImRestrictedMsg = rlvaImRestrictedMsg,
+            onError = onGroupErrorChange,
+        )
     }
 }

@@ -8,9 +8,9 @@ Before migrating a screen from the shrinking `tools/ci/raw_material_icons_allowl
 2. **Keep LTR-locked spatial controls** (`LayoutDirection.Ltr` strafe/axis controls that must never mirror in RTL).
 3. **Propose an upstream addition to `linkpoint-design/docs/icon-registry.v1.json`** and re-sync `app/src/main/design-tokens/icon-registry.v1.json` + `./gradlew :app:generateDesignTokens`.
 
-- **Remaining raw Material `Icons.*` sites in UI**: 292 across 130 allowlist shards (130 unique icons: 3 LTR-locked spatial icons [13 sites], 127 non-LTR icons [279 sites]; 2,795 `LinkpointIcons` references, 90.54% adoption, 0 allowlist slack)
+- **Remaining raw Material `Icons.*` sites in UI**: 292 across 132 allowlist shards (130 unique icons: 3 LTR-locked spatial icons [13 sites], 127 non-LTR icons [279 sites]; 2,796 `LinkpointIcons` references, 90.54% adoption, 0 allowlist slack)
 - **Wave 1 (Completed)**: Registered top 15 non-LTR icons (`Clear`, `Place`, `Stop`, `ExpandMore`, `ErrorOutline`, `ExpandLess`, `CloudUpload`, `Chat`, `CameraAlt`, `OpenInNew`, `CheckCircle`, `DeleteSweep`, `RemoveCircleOutline`, `QrCode2`, `Public`), migrating 342 sites, retiring 38 allowlist shards, and clearing the 2-site slack in `AssetUploadPreviewCards.kt`.
-- **Wave 2 (Completed)**: Registered 25 triaged non-LTR icons (`Animation`, `ArrowDownward`, `ArrowDropDown`, `BugReport`, `RestartAlt`, `CenterFocusStrong`, `DeleteOutline`, `Security`, `TouchApp`, `ViewInAr`, `MicOff`, `AttachMoney`, `Call`, `PhotoLibrary`, `RecordVoiceOver`, `Gamepad`, `ArrowForward` [`AutoMirrored.Filled`, `mirrorInRtl: true`], `ArrowUpward`, `GraphicEq`, `LockOpen`, `QrCodeScanner`, `BookmarkAdd`, `EventSeat`, `Gavel`, `Pause`), migrating 228 sites across 109 UI files and retiring 37 allowlist shards (520 -> 292 raw sites, 167 -> 130 shards, 0 slack).
+- **Wave 2 (Completed)**: Registered 25 triaged non-LTR icons (`Animation`, `ArrowDownward`, `ArrowDropDown`, `BugReport`, `RestartAlt`, `CenterFocusStrong`, `DeleteOutline`, `Security`, `TouchApp`, `ViewInAr`, `MicOff`, `AttachMoney`, `Call`, `PhotoLibrary`, `RecordVoiceOver`, `Gamepad`, `ArrowForward` [`AutoMirrored.Filled`, `mirrorInRtl: true`], `ArrowUpward`, `GraphicEq`, `LockOpen`, `QrCodeScanner`, `BookmarkAdd`, `EventSeat`, `Gavel`, `Pause`), migrating 228 sites across 111 UI files and retiring 38 allowlist shards (520 -> 292 raw sites, 170 -> 132 shards, 0 slack).
 - **Highest remaining single-file concentrations**: `WorldToolsMenuSheet.kt` (8), `WorldTouchCockpit.kt` (8), `PlacesDrawer.kt` (7), `InventoryHeaderAndBreadcrumbs.kt` (6), `McpControlCenterScreen.kt` (6), `MoreScreens.kt` (6), `ProfileExtrasDialog.kt` (6), `VoiceUi.kt` (6), `WorldMovementPadOverlay.kt` (6).
 
 ## 1. Synonyms & Non-Filled Variants (Consolidate Immediately)
@@ -35,9 +35,9 @@ Final disposition: keep these three spatial controls unmirrored in RTL locales (
 | `KeyboardDoubleArrowRight` | 2 | Preserve explicit `LayoutDirection.Ltr` spatial semantics (do not RTL-mirror) |
 | `SwapHoriz` | 9 | Preserve explicit `LayoutDirection.Ltr` spatial semantics (do not RTL-mirror) |
 
-## 3. Wave 2 — 25 Non-LTR Icons Migrated (Completed; 228 sites migrated, 37 shards retired)
+## 3. Wave 2 — 25 Non-LTR Icons Migrated (Completed; 228 sites migrated, 38 shards retired)
 
-All 25 triaged Wave 2 icons are now registered in `app/src/main/design-tokens/icon-registry.v1.json` (178 -> 203 canonical semantic keys) and migrated to `LinkpointIcons` (0 remaining raw UI sites), expanding cumulative burn-down coverage to 570 of 862 baseline sites (66.1%) and 75 retired allowlist shards (38 in Wave 1 + 37 in Wave 2).
+All 25 triaged Wave 2 icons are now registered in `app/src/main/design-tokens/icon-registry.v1.json` (178 -> 203 canonical semantic keys) and migrated to `LinkpointIcons` (0 remaining raw UI sites), expanding cumulative burn-down coverage to 570 of 862 baseline sites (66.1%) and 76 retired allowlist shards (38 in Wave 1 + 38 in Wave 2).
 
 | Material Icon | Remaining Call Sites | Canonical `LinkpointIcons` Mapping |
 | --- | ---: | --- |
