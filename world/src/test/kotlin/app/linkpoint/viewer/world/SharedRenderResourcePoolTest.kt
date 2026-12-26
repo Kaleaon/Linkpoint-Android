@@ -725,7 +725,8 @@ class SharedRenderResourcePoolTest {
         val gpuTex = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/GpuTextures.kt")
         val gles = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
         val glesTex = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesTextureCache.kt")
-        val glesEnv = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesEnvironmentPasses.kt")
+        val glesEnv = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesTerrainAndWeatherPasses.kt")
+        val glesHud = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesHudPass.kt")
         val preloadCoordinator =
             readAppSource("src/main/kotlin/app/linkpoint/viewer/world/shared/SharedPredictivePreloadCoordinator.kt")
 
@@ -804,8 +805,8 @@ class SharedRenderResourcePoolTest {
                 ),
         )
 
-        val hudPreIdx = glesEnv.indexOf("// Pre-upload HUD textures")
-        val hudClearIdx = glesEnv.indexOf("GLES20.glClear(GLES20.GL_DEPTH_BUFFER_BIT)")
+        val hudPreIdx = glesHud.indexOf("// Pre-upload HUD textures")
+        val hudClearIdx = glesHud.indexOf("GLES20.glClear(GLES20.GL_DEPTH_BUFFER_BIT)")
         assertTrue("GLES HUD pass must pre-upload HUD textures before drawing", hudPreIdx in 1 until hudClearIdx)
     }
 
