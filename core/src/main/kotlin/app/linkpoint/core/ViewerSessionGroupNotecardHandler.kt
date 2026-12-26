@@ -1443,7 +1443,7 @@ internal class ViewerSessionGroupNotecardHandler(
         }
     }
 
-    private fun detachSceneObjectInternal(localId: Long, attachmentPointName: String): OutfitActionResult {
+    internal fun detachSceneObjectInternal(localId: Long, attachmentPointName: String): OutfitActionResult {
         with(session) {
             if (!isConnectedForOutfitAction()) {
                 _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life", typedReason = SessionNoticeReason.NotConnected))
