@@ -1052,6 +1052,7 @@ data class ResolvedLook(
     val lcars: LcarsChromeTokens = LcarsChromeTokens(),
     val desktopAdaptation: DesktopAdaptation = DesktopAdaptation.DEFAULT,
     val floaterChromeStates: ResolvedFloaterChromeStates? = null,
+    val highContrast: Boolean = false,
 ) {
     /**
      * Alias for [cardShadowElevation] for shell/chrome callers that read drop-shadow elevation.
@@ -1105,11 +1106,12 @@ data class ResolvedLook(
         enforceContrast: Boolean = true,
         containerColor: Color? = null,
         extraBackgrounds: List<Color> = emptyList(),
-        clampOpaque: Boolean = containerColor != null || extraBackgrounds.isNotEmpty(),
+        clampOpaque: Boolean = highContrast || containerColor != null || extraBackgrounds.isNotEmpty(),
     ): Color {
         if (!enforceContrast || color == Color.Transparent || color == Color.Unspecified) {
             return color
         }
+        val minRatio = if (highContrast) LookResolver.HIGH_CONTRAST_CHROME_FLOOR else ColorContrast.WCAG_AA_CHROME
         fun normalizeExtraBackground(candidate: Color): Color? = candidate
             .takeIf {
                 it != Color.Transparent &&
@@ -1141,7 +1143,7 @@ data class ResolvedLook(
         val resolved = ColorContrast.resolveInteractiveBorderColor(
             borderColor = color,
             backgrounds = backgrounds,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = minRatio,
             clampOpaque = clampOpaque,
         )
         if (
@@ -1149,13 +1151,13 @@ data class ResolvedLook(
             (clampOpaque || color.alpha < 1f) &&
             color.alpha > 0f &&
             resolvedExtras.any { bg ->
-                ColorContrast.compositedContrastRatio(resolved, bg) < ColorContrast.WCAG_AA_CHROME
+                ColorContrast.compositedContrastRatio(resolved, bg) < minRatio
             }
         ) {
             return ColorContrast.resolveInteractiveBorderColor(
                 borderColor = color,
                 backgrounds = resolvedExtras,
-                minRatio = ColorContrast.WCAG_AA_CHROME,
+                minRatio = minRatio,
                 clampOpaque = clampOpaque,
             )
         }
@@ -1165,9 +1167,9 @@ data class ResolvedLook(
     /**
      * Constructs a semantic [BorderStroke] using this look's [controlBorderWidth] (or an optional
      * [width] override) and [color], avoiding raw `BorderStroke(1.dp, ...)` literals at call sites.
-     * Active border colors are clamped to at least `3.0:1` against [cardContrastSurface],
-     * [panelSurface], an optional [containerColor], and any [extraBackgrounds] unless
-     * [enforceContrast] is `false`.
+     * Active border colors are clamped to at least `3.0:1` (or `4.5:1` when [highContrast] is
+     * `true`) against [cardContrastSurface], [panelSurface], an optional [containerColor], and any
+     * [extraBackgrounds] unless [enforceContrast] is `false`.
      */
     fun borderStroke(
         color: Color = controlBorder,
@@ -1175,7 +1177,7 @@ data class ResolvedLook(
         enforceContrast: Boolean = true,
         containerColor: Color? = null,
         extraBackgrounds: List<Color> = emptyList(),
-        clampOpaque: Boolean = containerColor != null || extraBackgrounds.isNotEmpty(),
+        clampOpaque: Boolean = highContrast || containerColor != null || extraBackgrounds.isNotEmpty(),
     ): BorderStroke = BorderStroke(
         width,
         resolveInteractiveBorderColor(
@@ -3941,7 +3943,7 @@ object LookResolver {
     }
 
     private const val HIGH_CONTRAST_TEXT_FLOOR = 7.0
-    private const val HIGH_CONTRAST_CHROME_FLOOR = 4.5
+    internal const val HIGH_CONTRAST_CHROME_FLOOR = 4.5
 
     /** Pure, exhaustive resolver producing a WCAG-verified [ResolvedLook] for any palette × layout pair. */
     fun resolve(
@@ -5062,6 +5064,7 @@ object LookResolver {
             lcars = lcarsTokens,
             desktopAdaptation = resolvedDesktopAdaptation,
             floaterChromeStates = floaterChromeStates,
+            highContrast = highContrast,
         )
     }
 
