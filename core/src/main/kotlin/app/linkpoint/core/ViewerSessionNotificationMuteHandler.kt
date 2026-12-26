@@ -1402,14 +1402,16 @@ internal class ViewerSessionNotificationMuteHandler(
                 isMuted(speakerId, speakerName, MuteFlags.TEXT_CHAT) ||
                     (ownerId != null && isMuted(ownerId, "", MuteFlags.TEXT_CHAT))
             }
-            val mutedLocalTypers = _localTypingPeers.value
-                .filter { (peerId, peerName) ->
-                    !MuteListCodec.isLinden(peerName) && isMuted(peerId, peerName, MuteFlags.TEXT_CHAT)
+            synchronized(localTypingLock) {
+                val mutedLocalTypers = _localTypingPeers.value
+                    .filter { (peerId, peerName) ->
+                        !MuteListCodec.isLinden(peerName) && isMuted(peerId, peerName, MuteFlags.TEXT_CHAT)
+                    }
+                    .keys
+                if (mutedLocalTypers.isNotEmpty()) {
+                    mutedLocalTypers.forEach { localTypingPeerTracker.noteStop(it) }
+                    _localTypingPeers.update { it - mutedLocalTypers }
                 }
-                .keys
-            if (mutedLocalTypers.isNotEmpty()) {
-                mutedLocalTypers.forEach { localTypingPeerTracker.noteStop(it) }
-                _localTypingPeers.update { it - mutedLocalTypers }
             }
         }
     }

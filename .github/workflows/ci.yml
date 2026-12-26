@@ -4,7 +4,9 @@ on:
   push:
     branches: [main]
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled, closed]
+    # Labels are evaluated by Sensitive Path Gate and OpenSim Live Gate only.
+    # They must not generate a skipped required Verify Gate or cancel code-event CI.
+    types: [opened, synchronize, reopened, ready_for_review, closed]
   merge_group:
   workflow_dispatch:
 
@@ -12,12 +14,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ format('ci-{0}-{1}', github.workflow, github.event.pull_request.number || github.ref) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}  # cancel superseded PR runs immediately; serialize main push, merge_group, and workflow_dispatch runs with latest-wins coalescing
 
 jobs:
   verify:
-    if: github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.event.action != 'closed' && github.event.pull_request.state != 'closed' && !github.event.pull_request.merged && !contains(github.event.pull_request.labels.*.name, 'duplicate-pr'))
+    if: github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.event.action != 'closed' && github.event.pull_request.state != 'closed' && !github.event.pull_request.merged)
     uses: ./.github/workflows/reusable-verify.yml
     with:
       assemble_apks: ${{ github.event_name != 'pull_request' }}

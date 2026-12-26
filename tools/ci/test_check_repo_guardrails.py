@@ -1715,6 +1715,49 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertNotEqual(res_pub.returncode, 0)
         self.assertIn("actions/checkout must check out ref: ${{ needs.verify.outputs.target_sha }}", res_pub.stderr)
 
+    def test_fails_when_core_workflows_drop_scoped_label_concurrency_or_job_guards(self) -> None:
+        cases = (
+            (
+                "ci_label_event",
+                ".github/workflows/ci.yml",
+                "types: [opened, synchronize, reopened, ready_for_review, closed]",
+                "types: [opened, synchronize, reopened, ready_for_review, labeled, closed]",
+                "ci.yml: pull_request must subscribe only to code/lifecycle events, not label events",
+            ),
+            (
+                "ci_verify_label_skip",
+                ".github/workflows/ci.yml",
+                "&& !github.event.pull_request.merged)",
+                "&& !github.event.pull_request.merged && !contains(github.event.pull_request.labels.*.name, 'duplicate-pr'))",
+                "ci.yml (job verify): open non-draft code events must run required verification independently of labels",
+            ),
+            (
+                "opensim_noop_concurrency",
+                ".github/workflows/opensim-live.yml",
+                "format('opensim-live-noop-{0}', github.run_id)",
+                "format('opensim-live-shared-{0}', github.event.pull_request.number)",
+                "opensim-live.yml: concurrency.group must route unrelated pull_request labeled/unlabeled events",
+            ),
+            (
+                "sensitive_noop_concurrency",
+                ".github/workflows/sensitive-path-gate.yml",
+                "format('sensitive-path-gate-noop-{0}', github.run_id)",
+                "format('sensitive-path-gate-shared-{0}', github.event.pull_request.number)",
+                "sensitive-path-gate.yml: concurrency.group must route non-duplicate-pr pull_request labeled/unlabeled events",
+            ),
+        )
+        for case_name, rel_path, target, replacement, expected_msg in cases:
+            with self.subTest(case=case_name):
+                fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                wf_path = fixture / rel_path
+                content = wf_path.read_text(encoding="utf-8")
+                self.assertIn(target, content)
+                wf_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(expected_msg, result.stderr)
+
     def test_fails_when_actions_cache_pins_diverge(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
         action_path = fixture / ".github/actions/setup-android-sdk/action.yml"
