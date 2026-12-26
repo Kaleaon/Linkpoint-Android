@@ -115,6 +115,21 @@ data class LLWearable(
     fun withSliderNormalized(spec: ShapeSliderSpec, normalized: Float): LLWearable = withParameter(spec.wearableParamId, VisualParams.normalizedToWearableFloat(spec, normalized))
 
     /**
+     * Atomically update all three RGB tint parameters for this wearable's [WearableTintSpec],
+     * clamping finite values to `0f..1f` and defaulting non-finite channels to `1f` (white).
+     * Returns this wearable unchanged if its [wearableType] is not tintable.
+     */
+    fun withTint(red: Float, green: Float, blue: Float): LLWearable {
+        val spec = wearableType?.let(VisualParams::tintSpecFor) ?: return this
+        fun clampChannel(value: Float): Float = if (value.isFinite()) value.coerceIn(0f, 1f) else 1f
+        val next = LinkedHashMap(parameters)
+        next[spec.redParamId] = clampChannel(red)
+        next[spec.greenParamId] = clampChannel(green)
+        next[spec.blueParamId] = clampChannel(blue)
+        return copy(parameters = next)
+    }
+
+    /**
      * Return a copy representing a newly saved owned wearable copy with full-modify permissions,
      * clean sale info, and [newName] (keeping [name] when [newName] is null or blank).
      */
@@ -282,6 +297,21 @@ data class LLWearable(
                     spec.defaultNormalized
                 }
                 params[spec.wearableParamId] = VisualParams.normalizedToWearableFloat(spec, normalized)
+            }
+            val tintSpec = VisualParams.tintSpecFor(wearableType)
+            if (tintSpec != null) {
+                fun readTintChannel(wireIndex: Int): Float = if (
+                    tintSpec.hasWireParams &&
+                    seedVisualParams != null &&
+                    wireIndex in seedVisualParams.indices
+                ) {
+                    ((seedVisualParams[wireIndex].toInt() and 0xFF) / 255f).coerceIn(0f, 1f)
+                } else {
+                    1.0f
+                }
+                params[tintSpec.redParamId] = readTintChannel(tintSpec.redWireIndex)
+                params[tintSpec.greenParamId] = readTintChannel(tintSpec.greenWireIndex)
+                params[tintSpec.blueParamId] = readTintChannel(tintSpec.blueWireIndex)
             }
             return LLWearable(
                 version = FORMAT_VERSION,

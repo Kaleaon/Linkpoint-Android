@@ -584,6 +584,27 @@ class DesktopChromeModelTest {
                 app.linkpoint.viewer.input.KeyChord(android.view.KeyEvent.KEYCODE_TAB, shift = true, ctrl = true),
             )?.labelRes,
         )
+        assertEquals(
+            R.string.shell_desktop_menu_item_file_logout,
+            DesktopShortcutCatalog.findConflict(
+                app.linkpoint.viewer.input.WorldAction.OPEN_QUICK_MENU,
+                app.linkpoint.viewer.input.KeyChord(android.view.KeyEvent.KEYCODE_Q, ctrl = true),
+            )?.labelRes,
+        )
+        assertEquals(
+            R.string.shell_desktop_menu_item_edit_undo,
+            DesktopShortcutCatalog.findConflict(
+                app.linkpoint.viewer.input.WorldAction.OPEN_QUICK_MENU,
+                app.linkpoint.viewer.input.KeyChord(android.view.KeyEvent.KEYCODE_Z, ctrl = true),
+            )?.labelRes,
+        )
+        assertEquals(
+            R.string.shell_desktop_menu_item_edit_gestures,
+            DesktopShortcutCatalog.findConflict(
+                app.linkpoint.viewer.input.WorldAction.OPEN_QUICK_MENU,
+                app.linkpoint.viewer.input.KeyChord(android.view.KeyEvent.KEYCODE_G, ctrl = true),
+            )?.labelRes,
+        )
     }
 
     @Test

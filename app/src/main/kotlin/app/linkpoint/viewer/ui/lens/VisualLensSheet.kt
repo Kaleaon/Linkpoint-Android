@@ -48,7 +48,6 @@ import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -140,7 +139,7 @@ fun VisualLensSheet(
                     )
                     val copyableUri = statusNotice.copyableUri
                     if (!copyableUri.isNullOrBlank()) {
-                        ThemedHudChip(
+                        ThemedChip(
                             label = stringResource(R.string.visual_lens_action_copy_link),
                             icon = LinkpointIcons.Action.Copy,
                             onClick = { onCopyText(copyableUri) },
@@ -206,7 +205,7 @@ fun VisualLensSheet(
                                     .linkpointPoliteStatus()
                                     .testTag("visual_lens_empty_notice"),
                             )
-                            ThemedHudChip(
+                            ThemedChip(
                                 label = stringResource(
                                     if (sourceKind == VisualLensSourceKind.PRIM_TEXTURE) {
                                         R.string.visual_lens_try_viewport_crop
@@ -310,7 +309,7 @@ private fun VisualLensErrorCard(
                 verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(R.string.visual_lens_action_retry),
                     icon = LinkpointIcons.Action.Refresh,
                     active = true,
@@ -320,7 +319,7 @@ private fun VisualLensErrorCard(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("visual_lens_error_retry"),
                 )
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(R.string.visual_lens_adjust_crop),
                     icon = Icons.Filled.Crop,
                     onClick = onAdjustCrop,
@@ -328,7 +327,7 @@ private fun VisualLensErrorCard(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("visual_lens_error_adjust_crop"),
                 )
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(R.string.visual_lens_crop_recapture),
                     icon = LinkpointIcons.Media.CameraSnapshot,
                     onClick = onRecaptureViewport,
@@ -572,7 +571,7 @@ private fun VisualLensActionChip(
         )
     }
 
-    ThemedHudChip(
+    ThemedChip(
         label = label,
         icon = icon,
         active = true,
@@ -653,7 +652,7 @@ private fun VisualLensExtractedTextSection(
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             modifier = Modifier.fillMaxWidth(),
         ) {
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.visual_lens_action_copy),
                 icon = LinkpointIcons.Action.Copy,
                 onClick = { onCopyText(activeText) },
@@ -661,7 +660,7 @@ private fun VisualLensExtractedTextSection(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("visual_lens_copy"),
             )
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.visual_lens_action_share),
                 icon = LinkpointIcons.Action.Share,
                 onClick = { onShareText(activeText) },
@@ -671,7 +670,7 @@ private fun VisualLensExtractedTextSection(
             )
             when (translationState) {
                 is VisualLensTranslationState.Translating -> {
-                    ThemedHudChip(
+                    ThemedChip(
                         label = stringResource(R.string.visual_lens_action_translating),
                         icon = LinkpointIcons.System.Locale,
                         enabled = false,
@@ -683,7 +682,7 @@ private fun VisualLensExtractedTextSection(
                 }
 
                 is VisualLensTranslationState.Translated -> {
-                    ThemedHudChip(
+                    ThemedChip(
                         label = stringResource(
                             if (translationState.showingOriginal) {
                                 R.string.visual_lens_action_show_translation
@@ -702,7 +701,7 @@ private fun VisualLensExtractedTextSection(
                 }
 
                 else -> {
-                    ThemedHudChip(
+                    ThemedChip(
                         label = stringResource(R.string.visual_lens_action_translate),
                         icon = LinkpointIcons.System.Locale,
                         onClick = onTranslate,
@@ -772,7 +771,7 @@ private fun VisualLensTranslationFeedback(
                         )
                     }
                     if (!translationState.isLowStorage) {
-                        ThemedHudChip(
+                        ThemedChip(
                             label = stringResource(R.string.visual_lens_model_download_confirm),
                             icon = LinkpointIcons.Action.Download,
                             active = true,
@@ -821,7 +820,7 @@ private fun VisualLensTranslationFeedback(
                         .linkpointAssertiveAlert()
                         .testTag("visual_lens_translation_error"),
                 )
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(R.string.visual_lens_action_retry),
                     icon = LinkpointIcons.Action.Refresh,
                     onClick = onRetryTranslation,
