@@ -1247,6 +1247,9 @@ object InventoryActionLogic {
         else -> 0L
     }
 
+    /** Default maximum item count for the quick-recents strip. */
+    const val DEFAULT_QUICK_RECENTS_LIMIT: Int = 12
+
     /**
      * Resolves the bounded quick-recents strip off the main thread on [dispatcher]
      * (defaults to [Dispatchers.Default]) with optional crawl coalescing delay.
@@ -1254,7 +1257,7 @@ object InventoryActionLogic {
     suspend fun resolveQuickRecentItemsOffMainThread(
         state: InventoryState,
         minCreationDateSec: Int,
-        limit: Int = INVENTORY_QUICK_RECENTS_LIMIT,
+        limit: Int = DEFAULT_QUICK_RECENTS_LIMIT,
         isCrawling: Boolean = false,
         hasPreviousResult: Boolean = false,
         dispatcher: CoroutineDispatcher = Dispatchers.Default,
