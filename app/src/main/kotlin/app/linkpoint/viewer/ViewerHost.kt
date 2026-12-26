@@ -318,6 +318,7 @@ import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.LindenLedgerStore
 import app.linkpoint.viewer.data.LindenSpendGuardrailConfig
 import app.linkpoint.viewer.data.LslFolderCommit
+import app.linkpoint.viewer.data.LslFolderPersistenceUncertainException
 import app.linkpoint.viewer.data.MapTileLoader
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.data.NotecardDraftStore
@@ -5750,7 +5751,12 @@ class ViewerHost(
                 if (commit == LslFolderCommit.RESTORED && acquisition == SafReadGrantOwnership.Acquisition.NEW_EXCLUSIVE) {
                     releaseExclusiveLslReadGrant(nextUriStr)
                 }
-                return@synchronized Result.failure(IllegalStateException("Could not save the local include folder setting"))
+                val error = if (commit == LslFolderCommit.UNCERTAIN) {
+                    LslFolderPersistenceUncertainException()
+                } else {
+                    IllegalStateException("Could not save the local include folder setting")
+                }
+                return@synchronized Result.failure(error)
             }
             lslPreprocessorConfig.value = previous.copy(localIncludeFolderUri = nextUriStr)
             previousUriStr?.let(::releaseExclusiveLslReadGrant)
@@ -5763,8 +5769,14 @@ class ViewerHost(
         val previous = lslPreprocessorConfig.value
         val previousUriStr = previous.localIncludeFolderUri
         if (previousUriStr != null) {
-            if (commitLslIncludeFolderUri(null) != LslFolderCommit.SAVED) {
-                return@synchronized Result.failure(IllegalStateException("Could not clear the local include folder setting"))
+            val commit = commitLslIncludeFolderUri(null)
+            if (commit != LslFolderCommit.SAVED) {
+                val error = if (commit == LslFolderCommit.UNCERTAIN) {
+                    LslFolderPersistenceUncertainException()
+                } else {
+                    IllegalStateException("Could not clear the local include folder setting")
+                }
+                return@synchronized Result.failure(error)
             }
             lslPreprocessorConfig.value = previous.copy(localIncludeFolderUri = null)
             releaseExclusiveLslReadGrant(previousUriStr)

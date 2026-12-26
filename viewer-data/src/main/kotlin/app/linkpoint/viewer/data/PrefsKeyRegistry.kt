@@ -706,6 +706,8 @@ fun Prefs.loadLslPreprocessorConfig(): LslPreprocessorConfig = LslPreprocessorCo
 
 enum class LslFolderCommit { SAVED, RESTORED, UNCERTAIN }
 
+class LslFolderPersistenceUncertainException : IllegalStateException("Could not confirm local include folder setting on disk")
+
 /**
  * Local folder selection must be durable before an old app-wide URI grant can be released.
  * A failed commit also updates SharedPreferences' in-memory map, so restore the prior entry.

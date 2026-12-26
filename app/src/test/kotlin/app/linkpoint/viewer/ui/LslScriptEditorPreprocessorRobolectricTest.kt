@@ -37,6 +37,7 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.LslFolderCommit
+import app.linkpoint.viewer.data.LslFolderPersistenceUncertainException
 import app.linkpoint.viewer.data.NotificationToneUriValidator
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -677,7 +678,7 @@ class LslScriptEditorPreprocessorRobolectricTest {
             assertTrue(app.host.hasPersistedLslIncludeFolderPermission(first.toString()))
 
             app.host.commitLslIncludeFolderUri = { LslFolderCommit.UNCERTAIN }
-            assertTrue(app.host.setLslLocalIncludeFolder(ambiguous).isFailure)
+            assertTrue(app.host.setLslLocalIncludeFolder(ambiguous).exceptionOrNull() is LslFolderPersistenceUncertainException)
             assertTrue(app.host.hasPersistedLslIncludeFolderPermission(ambiguous.toString()))
             assertEquals(first.toString(), app.host.lslPreprocessorConfig.value.localIncludeFolderUri)
         } finally {

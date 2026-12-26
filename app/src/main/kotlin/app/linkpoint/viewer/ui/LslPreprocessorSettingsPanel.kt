@@ -30,6 +30,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.LslFolderPersistenceUncertainException
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -87,10 +88,10 @@ internal fun LslPreprocessorSettingsPanel(
             } else {
                 Result.failure(IllegalStateException("Local include folder picker was superseded"))
             }
-            folderNotice = if (result.isSuccess) {
-                null
-            } else {
-                context.getString(R.string.settings_lsl_preproc_local_folder_persist_failed)
+            folderNotice = when {
+                result.isSuccess -> null
+                result.exceptionOrNull() is LslFolderPersistenceUncertainException -> context.getString(R.string.world_lsl_script_editor_status_save_failed)
+                else -> context.getString(R.string.settings_lsl_preproc_local_folder_persist_failed)
             }
         }
     }
@@ -208,10 +209,10 @@ internal fun LslPreprocessorSettingsPanel(
                             pendingFolderUri = null
                             val result = host.clearLslLocalIncludeFolder()
                             permissionRevision++
-                            folderNotice = if (result.isSuccess) {
-                                null
-                            } else {
-                                context.getString(R.string.settings_lsl_preproc_local_folder_persist_failed)
+                            folderNotice = when {
+                                result.isSuccess -> null
+                                result.exceptionOrNull() is LslFolderPersistenceUncertainException -> context.getString(R.string.world_lsl_script_editor_status_save_failed)
+                                else -> context.getString(R.string.settings_lsl_preproc_local_folder_persist_failed)
                             }
                         },
                         variant = ThemedButtonVariant.TEXT,
