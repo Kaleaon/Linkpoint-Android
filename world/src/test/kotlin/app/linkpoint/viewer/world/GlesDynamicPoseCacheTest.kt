@@ -2346,4 +2346,105 @@ class GlesDynamicPoseCacheTest {
         )
         assertEquals("Fallback path must upload all faces via updateStaticVertices", compacted.faces.size, legacyUploadCalls)
     }
+
+    @Test
+    fun riggedTransparentAttachmentSignalsSortDirtyOnlyWhenPosedCenterMovesBeyondThreshold() {
+        val scene = SceneStore()
+        val tracker = SharedAvatarPoseCoordinator(animFetcher = null)
+        val av = makeAvatarObject(localId = 9001L, pos = Vec3(0f, 0f, 25f))
+        val transAtt = SimObject(
+            localId = 9002L,
+            fullId = UUID(0x9000L, 9002L),
+            parentId = av.localId,
+            pcode = PCode.PRIM,
+            attachmentPoint = 1,
+        )
+        val opaqueAtt = SimObject(
+            localId = 9003L,
+            fullId = UUID(0x9000L, 9003L),
+            parentId = av.localId,
+            pcode = PCode.PRIM,
+            attachmentPoint = 2,
+        )
+        scene.putForTest(av)
+        scene.putForTest(transAtt)
+        scene.putForTest(opaqueAtt)
+        tracker.updatePoses(
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = 1_000_000_000L,
+            ownAvatarId = null,
+            cameraPos = Vec3(0f, 0f, 25f),
+        )
+
+        val dTrans = GlesDrawnObject(
+            localId = transAtt.localId,
+            signature = 1,
+            faces = listOf(makeBuffer(isRigged = true)),
+            apps = listOf(null),
+            ownerAvatarLocalId = av.localId,
+            isBodyAttachment = true,
+            isRiggedAttachment = true,
+            isGpuSkinned = true,
+            riggedSkin = AvatarBodyMesh.SKIN,
+        ).apply {
+            hasTransparentFace = true
+            hasLocalPosedCenter = true
+            localPosedCenter[0] = 0f
+            localPosedCenter[1] = 0f
+            localPosedCenter[2] = 1.6f
+        }
+        val dOpaque = GlesDrawnObject(
+            localId = opaqueAtt.localId,
+            signature = 1,
+            faces = listOf(makeBuffer(isRigged = true)),
+            apps = listOf(null),
+            ownerAvatarLocalId = av.localId,
+            isBodyAttachment = true,
+            isRiggedAttachment = true,
+            isGpuSkinned = true,
+            riggedSkin = AvatarBodyMesh.SKIN,
+        ).apply {
+            hasTransparentFace = false
+            hasLocalPosedCenter = true
+            localPosedCenter[0] = 0f
+            localPosedCenter[1] = 0f
+            localPosedCenter[2] = 1.0f
+        }
+        val drawn = mapOf(transAtt.localId to dTrans, opaqueAtt.localId to dOpaque)
+        var transparentSortDirtyCalls = 0
+        var nextCenterOffsetX = 0.03f // <= 0.05m threshold
+
+        fun stepOnce(nowNanos: Long) {
+            tracker.stateFor(av.localId)!!.poseRevision += 1L
+            val _ = GlesWorldRenderer.GlesDynamicGeometryStepper.step(
+                drawn = drawn,
+                animatedDrawnIds = drawn.keys,
+                flexDrawnIds = emptySet(),
+                scene = scene,
+                avatarTracker = tracker,
+                dt = 0.016f,
+                nowNanos = nowNanos,
+                elapsedSeconds = 0.016f,
+                updateObjectTransform = { _, _, _, _, _, _ -> },
+                updateRiggedPose = { d, _, _, _ ->
+                    d.localPosedCenter[0] += nextCenterOffsetX
+                    d.hasLocalPosedCenter = true
+                    false
+                },
+                updateStaticVertices = { _, _ -> },
+                camPos = floatArrayOf(0f, 0f, 25f),
+                onTransparentSortDirty = { transparentSortDirtyCalls++ },
+            )
+        }
+
+        // Sub-threshold movement (0.03m <= 0.05m) must not dirty transparent sort.
+        stepOnce(1_016_000_000L)
+        assertEquals(0, transparentSortDirtyCalls)
+
+        // Above-threshold movement (0.08m > 0.05m) must dirty transparent sort once (only for transparent item).
+        nextCenterOffsetX = 0.08f
+        stepOnce(1_032_000_000L)
+        assertEquals(1, transparentSortDirtyCalls)
+    }
 }

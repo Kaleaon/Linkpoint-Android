@@ -1042,6 +1042,7 @@ internal fun AppearanceStudioLauncherCard(
     crtEffectsEnabled: Boolean,
     onOpenStudio: () -> Unit,
     modifier: Modifier = Modifier,
+    crtPausedByPowerPolicy: Boolean = false,
     collapsible: Boolean = false,
     expanded: Boolean = true,
     onToggleExpanded: (() -> Unit)? = null,
@@ -1054,6 +1055,7 @@ internal fun AppearanceStudioLauncherCard(
     val activeGroup = activePalette.family()
     val panelAccent = SettingsThemeStyle.sectionAccent(SettingsSectionRole.APPEARANCE, activeGroup, cs, lp)
     val buttonShape = SettingsThemeStyle.buttonShape(activeLayout)
+    val isPipBoy = activeLayout.navChrome == NavChrome.PIP_BOY
     val isEffectiveLight = if (activePalette.isDynamicPalette()) lp.isLight else activePalette.light
     val modeLabel = stringResource(
         if (isEffectiveLight) {
@@ -1062,17 +1064,26 @@ internal fun AppearanceStudioLauncherCard(
             R.string.settings_appearance_mode_dark
         },
     )
-    val crtLabel = stringResource(
-        if (crtEffectsEnabled) {
-            R.string.settings_appearance_crt_on
-        } else {
-            R.string.settings_appearance_crt_off
-        },
-    )
+    val crtLabel = if (isPipBoy) {
+        stringResource(
+            when {
+                crtPausedByPowerPolicy -> R.string.settings_appearance_badge_crt_paused
+                crtEffectsEnabled -> R.string.settings_appearance_badge_crt_on
+                else -> R.string.settings_appearance_badge_crt_off
+            },
+        )
+    } else {
+        null
+    }
+    val subtitle = if (crtLabel != null) {
+        "${activeLayout.name} · ${activePalette.name} ($modeLabel) · $crtLabel"
+    } else {
+        "${activeLayout.name} · ${activePalette.name} ($modeLabel)"
+    }
 
     ThemedToolPanel(
         title = stringResource(R.string.settings_appearance_panel_title),
-        subtitle = "${activeLayout.name} · ${activePalette.name} ($modeLabel) · $crtLabel",
+        subtitle = subtitle,
         accentColor = panelAccent,
         collapsible = collapsible,
         expanded = expanded,
@@ -1108,10 +1119,17 @@ internal fun AppearanceStudioLauncherCard(
                     itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
                     SettingsAccentBadge(text = stringResource(activeGroup.labelRes), accent = cs.secondary)
-                    SettingsAccentBadge(
-                        text = crtLabel,
-                        accent = if (crtEffectsEnabled) lp.ok else cs.onSurfaceVariant,
-                    )
+                    if (crtLabel != null) {
+                        SettingsAccentBadge(
+                            text = crtLabel,
+                            accent = when {
+                                crtPausedByPowerPolicy -> lp.warn
+                                crtEffectsEnabled -> lp.ok
+                                else -> cs.onSurfaceVariant
+                            },
+                            modifier = Modifier.testTag("settings_appearance_crt_badge"),
+                        )
+                    }
                 }
             }
         }
@@ -2554,6 +2572,31 @@ internal fun macAquaWireframeTrafficLightColors(
     linkpointColors: LinkpointColors,
 ): List<Color> = listOf(colorScheme.error, linkpointColors.warn, linkpointColors.ok)
 
+internal data class LcarsWireframeElbowColors(
+    val topElbow: Color,
+    val lowerElbow: Color,
+)
+
+internal fun lcarsWireframeElbowColors(
+    colorScheme: ColorScheme,
+    selected: Boolean,
+    frameBg: Color = colorScheme.scrim,
+): LcarsWireframeElbowColors {
+    val rawTopElbow = if (selected) colorScheme.primary else colorScheme.secondary
+    return LcarsWireframeElbowColors(
+        topElbow = ColorContrast.ensureMinContrast(
+            rawTopElbow,
+            frameBg,
+            ColorContrast.WCAG_AA_CHROME,
+        ),
+        lowerElbow = ColorContrast.ensureMinContrast(
+            colorScheme.tertiary,
+            frameBg,
+            ColorContrast.WCAG_AA_CHROME,
+        ),
+    )
+}
+
 /** Populates [this] [Path] with a closed 45-degree chamfered rectangle polygon. */
 internal fun Path.setChamferedRect(
     left: Float,
@@ -2870,6 +2913,11 @@ internal fun LayoutWireframePreview(
 
             NavChrome.LCARS_SPLIT_FRAME -> {
                 val isRtl = layoutDirection == LayoutDirection.Rtl
+                val elbowColors = lcarsWireframeElbowColors(
+                    colorScheme = cs,
+                    selected = selected,
+                    frameBg = frameBg,
+                )
                 val pad = 2f
                 val elbowW = (w - pad * 2f).coerceAtLeast(0f)
                 val elbowH = (h * 0.48f).coerceAtLeast(0f)
@@ -2887,7 +2935,7 @@ internal fun LayoutWireframePreview(
                     mirrorHorizontal = isRtl,
                 )
                 translate(left = pad, top = pad) {
-                    drawPath(topElbow, color = accent)
+                    drawPath(topElbow, color = elbowColors.topElbow)
                 }
                 val lowerTop = pad + elbowH + 2f
                 val lowerH = (h - lowerTop - pad).coerceAtLeast(0f)
@@ -2905,7 +2953,7 @@ internal fun LayoutWireframePreview(
                     )
                     val lowerLeft = if (isRtl) (w - pad - lowerW).coerceAtLeast(pad) else pad
                     translate(left = lowerLeft, top = lowerTop) {
-                        drawPath(lowerElbow, color = cs.tertiary)
+                        drawPath(lowerElbow, color = elbowColors.lowerElbow)
                     }
                 }
                 val surfaceWidth = (w - pad * 2f - spineW - 3f).coerceAtLeast(0f)
@@ -3127,10 +3175,9 @@ internal fun LayoutWireframePreview(
                 val segW = ((w - 9f - segGap * 2f) / 3f).coerceAtLeast(0f)
                 for (i in 0..2) {
                     drawRoundRect(
-                        color = if (i == 0) accent else surface.copy(alpha = 0.85f),
+                        color = if (i == 0) accent else surface,
                         topLeft = Offset(4.5f + i * (segW + segGap), h - 6.5f),
                         size = Size(segW, 3.5f),
-                        cornerRadius = CornerRadius(2.5f, 2.5f),
                     )
                 }
             }

@@ -662,7 +662,7 @@ class ViewerHostSettingsBackupController(
         val result = host.prefs.importSettingsBackup(
             document = document,
             selectedCategories = selectedCategories,
-            syncActiveGridCacheKey = !host.isAnySessionActiveOrReconnecting(),
+            syncActiveGridCacheKey = !host.isPrimarySessionActiveOrReconnecting(),
         )
         reloadPreferencesFromStore(
             syncActiveGrid = SettingsCategory.GRIDS_NAVIGATION in result.appliedCategories,
@@ -678,7 +678,7 @@ class ViewerHostSettingsBackupController(
         host.advanceAllToneRequestSeqs()
         val rollback = host.prefs.resetSettingsCategories(
             categories = categories,
-            syncActiveGridCacheKey = !host.isAnySessionActiveOrReconnecting(),
+            syncActiveGridCacheKey = !host.isPrimarySessionActiveOrReconnecting(),
         )
         reloadPreferencesFromStore(
             syncActiveGrid = SettingsCategory.GRIDS_NAVIGATION in categories,
@@ -694,7 +694,7 @@ class ViewerHostSettingsBackupController(
         host.advanceAllToneRequestSeqs()
         host.prefs.restoreSettingsRollback(
             snapshot = snapshot,
-            syncActiveGridCacheKey = !host.isAnySessionActiveOrReconnecting(),
+            syncActiveGridCacheKey = !host.isPrimarySessionActiveOrReconnecting(),
         )
         reloadPreferencesFromStore(
             syncActiveGrid = SettingsCategory.GRIDS_NAVIGATION in snapshot.categories,
