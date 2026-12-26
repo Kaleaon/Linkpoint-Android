@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui.components
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
@@ -1087,6 +1088,58 @@ class ThemedModalChromeComposeRobolectricTest {
                 heightDelta.value,
                 1f,
             )
+        }
+    }
+
+    @Test
+    fun retroOsFocusableHeaderKeepsTextOutsideDottedHaloAtLargeFontInLtrAndRtl() {
+        var layoutDirection by mutableStateOf(LayoutDirection.Ltr)
+        var layoutPack by mutableStateOf(LayoutPacks.RETRO_OS)
+        val headerFocusRequester = FocusRequester()
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalLayoutDirection provides layoutDirection,
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 2f),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = layoutPack) {
+                    Box(
+                        modifier = Modifier
+                            .testTag("focus_header_outer")
+                            .linkpointFocusableHeader(headerFocusRequester),
+                    ) {
+                        Text(
+                            text = "Ág",
+                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.testTag("focus_header_content"),
+                        )
+                    }
+                }
+            }
+        }
+
+        for (pack in listOf(LayoutPacks.RETRO_OS, LayoutPacks.LCARS)) {
+            for (direction in listOf(LayoutDirection.Ltr, LayoutDirection.Rtl)) {
+                composeRule.runOnIdle {
+                    layoutPack = pack
+                    layoutDirection = direction
+                }
+                composeRule.waitForIdle()
+                composeRule.runOnIdle { headerFocusRequester.requestFocus() }
+                composeRule.waitForIdle()
+                val outerNode = composeRule.onNodeWithTag("focus_header_outer", useUnmergedTree = true)
+                val _ = outerNode.assertIsFocused()
+                val outer = outerNode.getUnclippedBoundsInRoot()
+                val text = composeRule.onNodeWithTag("focus_header_content", useUnmergedTree = true)
+                    .assertIsDisplayed()
+                    .getUnclippedBoundsInRoot()
+                val expectedVertical = if (pack == LayoutPacks.RETRO_OS) 6f else 4f
+                assertEquals("${pack.key} $direction clear left", 6f, (text.left - outer.left).value, 0.5f)
+                assertEquals("${pack.key} $direction clear right", 6f, (outer.right - text.right).value, 0.5f)
+                assertEquals("${pack.key} $direction clear top", expectedVertical, (text.top - outer.top).value, 0.5f)
+                assertEquals("${pack.key} $direction clear bottom", expectedVertical, (outer.bottom - text.bottom).value, 0.5f)
+            }
         }
     }
 }

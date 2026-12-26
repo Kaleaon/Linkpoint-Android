@@ -149,6 +149,9 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.DEFAULT_FOCUS_HALO_WIDTH
+import app.linkpoint.viewer.theme.DEFAULT_FOCUS_RING_WIDTH
+import app.linkpoint.viewer.theme.FocusRingStyle
 import app.linkpoint.viewer.theme.HUD_OVERLAY_SURFACE_ALPHA
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalFocusRingShape
@@ -302,8 +305,8 @@ object AccessibleControlsDefaults {
     val FOCUSABLE_HEADER_HORIZONTAL_PADDING: Dp = 6.dp
 
     /**
-     * Default vertical inset padding inside [Modifier.linkpointFocusableHeader] so the inset focus
-     * ring frames single-line and wrapped header text without intersecting glyphs.
+     * Default vertical inset padding for a solid focus ring. Dotted rings with an additional
+     * inset use [focusableHeaderContentPadding] to reserve their full inward stroke instead.
      */
     val FOCUSABLE_HEADER_VERTICAL_PADDING: Dp = 4.dp
 
@@ -312,6 +315,23 @@ object AccessibleControlsDefaults {
         horizontal = FOCUSABLE_HEADER_HORIZONTAL_PADDING,
         vertical = FOCUSABLE_HEADER_VERTICAL_PADDING,
     )
+
+    /**
+     * The halo reaches its full stroke width plus the dotted extra inset inward from the edge
+     * (see drawInsetFocusRing). Reserve that distance on all four sides without changing the
+     * normal solid-ring padding or smaller explicit caller overrides.
+     */
+    fun focusableHeaderContentPadding(
+        focusRingStyle: FocusRingStyle,
+        extraInset: Dp,
+    ): PaddingValues {
+        val inwardClearance = DEFAULT_FOCUS_RING_WIDTH + DEFAULT_FOCUS_HALO_WIDTH * 2 +
+            if (focusRingStyle == FocusRingStyle.DOTTED) extraInset.coerceAtLeast(0.dp) else 0.dp
+        return PaddingValues(
+            horizontal = FOCUSABLE_HEADER_HORIZONTAL_PADDING.coerceAtLeast(inwardClearance),
+            vertical = FOCUSABLE_HEADER_VERTICAL_PADDING.coerceAtLeast(inwardClearance),
+        )
+    }
 
     fun formatPercent(normalizedValue: Float): String = "${(normalizedValue * 100f).roundToInt()}%"
 
@@ -2032,7 +2052,10 @@ fun Modifier.linkpointFocusableHeader(
     focusRequester: FocusRequester,
     shape: Shape? = null,
     enabled: Boolean = true,
-    contentPadding: PaddingValues = AccessibleControlsDefaults.FOCUSABLE_HEADER_CONTENT_PADDING,
+    contentPadding: PaddingValues = AccessibleControlsDefaults.focusableHeaderContentPadding(
+        focusRingStyle = LocalLinkpointLook.current.focusRingStyle,
+        extraInset = LocalLinkpointLook.current.focusRingExtraInset,
+    ),
 ): Modifier = this
     .focusRequester(focusRequester)
     .linkpointFocusable(
