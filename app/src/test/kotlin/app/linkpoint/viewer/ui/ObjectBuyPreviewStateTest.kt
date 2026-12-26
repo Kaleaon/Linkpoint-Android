@@ -200,7 +200,7 @@ class ObjectBuyPreviewStateTest {
         // Fresh Loaded state unlocks confirmation and displays fresh contents
         taskInventoryStatesFlow(session).value = mapOf(rootId to TaskInventoryLoadState.Loaded(listOf(freshItem)))
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithText("Fresh Vendor Outfit").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Fresh Vendor Outfit").performScrollTo().assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("object_buy_confirm").performScrollTo().assertIsEnabled()
     }
 
@@ -261,7 +261,9 @@ class ObjectBuyPreviewStateTest {
         val _ = composeRule.onNodeWithTag("object_buy_contents_error")
             .performScrollTo()
             .assertIsDisplayed()
-            .assertTextContains(abortReason, substring = true)
+        val _ = composeRule.onNodeWithText(abortReason, substring = true)
+            .performScrollTo()
+            .assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("object_buy_confirm").performScrollTo().assertIsNotEnabled()
 
         // Clicking Retry issues a fresh request and unlocks confirmation once Loaded arrives
@@ -273,7 +275,7 @@ class ObjectBuyPreviewStateTest {
         taskInventoryStatesFlow(session).value = mapOf(rootId to TaskInventoryLoadState.Loaded(listOf(recoveredItem)))
         composeRule.waitForIdle()
 
-        val _ = composeRule.onNodeWithText("Recovered Item").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Recovered Item").performScrollTo().assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("object_buy_confirm").performScrollTo().assertIsEnabled()
         assertTrue(requestedLocalIds.all { it == rootObj.localId })
     }

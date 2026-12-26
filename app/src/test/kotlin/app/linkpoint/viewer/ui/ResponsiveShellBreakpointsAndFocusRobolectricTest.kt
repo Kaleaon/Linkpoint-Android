@@ -23,11 +23,14 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -52,6 +55,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -1135,6 +1139,8 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
             SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading) and
                 hasAnyAncestor(hasTestTag("shell_header_title_slot")),
         )
+        assertEquals("Art Deco shell title must be uppercase", "LOCAL CHAT", wideTitleLayout.layoutInput.text.text)
+        assertEquals("Art Deco shell title must be centered", TextAlign.Center, wideTitleLayout.layoutInput.style.textAlign)
         assertEquals("Art Deco shell title color must be primary gold", decoCs.primary, wideTitleLayout.layoutInput.style.color)
         assertEquals("Art Deco shell title weight must be SemiBold", FontWeight.SemiBold, wideTitleLayout.layoutInput.style.fontWeight)
         assertEquals("Art Deco shell title tracking must be 0.35.em", 0.35.em, wideTitleLayout.layoutInput.style.letterSpacing)
@@ -1204,6 +1210,8 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
             SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading) and
                 hasAnyAncestor(hasTestTag("shell_header_title_slot")),
         )
+        assertEquals("Art Deco compact shell title must be uppercase", "LOCAL CHAT", compactTitleLayout.layoutInput.text.text)
+        assertEquals("Art Deco compact shell title must be centered", TextAlign.Center, compactTitleLayout.layoutInput.style.textAlign)
         assertEquals(decoCs.primary, compactTitleLayout.layoutInput.style.color)
         assertEquals(0.35.em, compactTitleLayout.layoutInput.style.letterSpacing)
         val compactHeaderRowBounds = composeRule.onNodeWithTag("shell_rule_rail_header_row").getUnclippedBoundsInRoot()
@@ -1244,6 +1252,20 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
         composeRule.onAllNodesWithTag("shell_rule_rail_subtitle").assertCountEquals(0)
         composeRule.onNodeWithTag("shell_rule_rail_header_row").assertIsDisplayed()
         composeRule.onNodeWithTag("shell_rule_rail_bottom_header_divider").assertIsDisplayed()
+        val compactHeightTitleLayout = textLayoutFor(
+            SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading) and
+                hasAnyAncestor(hasTestTag("shell_header_title_slot")),
+        )
+        assertEquals(
+            "Art Deco compact-height shell title must be uppercase",
+            "LOCAL CHAT",
+            compactHeightTitleLayout.layoutInput.text.text,
+        )
+        assertEquals(
+            "Art Deco compact-height shell title must be centered",
+            TextAlign.Center,
+            compactHeightTitleLayout.layoutInput.style.textAlign,
+        )
     }
 
     @Test
@@ -3028,6 +3050,30 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
                 reservedLeadingWidthDp = 81.4f,
             ),
         )
+        assertTrue(
+            "Wide 840dp viewport with 360dp effective canopy width at 1.0x must keep balance pill inline",
+            !shouldFoldBalanceIntoOverflow(
+                screenWidthDp = 840,
+                fontScale = 1.0f,
+                reservedLeadingWidthDp = 480f,
+            ),
+        )
+        assertTrue(
+            "Wide 840dp viewport with 360dp effective canopy width at 1.5x must fold balance pill",
+            shouldFoldBalanceIntoOverflow(
+                screenWidthDp = 840,
+                fontScale = 1.5f,
+                reservedLeadingWidthDp = 480f,
+            ),
+        )
+        assertTrue(
+            "Wide 840dp viewport with 360dp effective canopy width at 2.0x must fold balance pill",
+            shouldFoldBalanceIntoOverflow(
+                screenWidthDp = 840,
+                fontScale = 2.0f,
+                reservedLeadingWidthDp = 480f,
+            ),
+        )
 
         val cases = listOf(NavChrome.LCARS_SPLIT_FRAME, NavChrome.WINAMP_CLASSIC)
         var activeChrome by mutableStateOf(cases.first())
@@ -4773,5 +4819,98 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
                 badgedFriendsNode.config.getOrNull(SemanticsProperties.ContentDescription),
             )
         }
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun overflowingWideRail_attachesFocusRingToOverflowButtonsAndGroupsRailFocus() {
+        var focusManager: FocusManager? = null
+        var selected by mutableStateOf(NavDestination.WORLD)
+
+        composeRule.setContent {
+            focusManager = LocalFocusManager.current
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(baseDensity.density, fontScale = 1.5f),
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.requireByKey("cyberv"),
+                    layout = LayoutPacks.CYBERPUNK,
+                ) {
+                    Box(Modifier.size(width = 1024.dp, height = 420.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.CYBERPUNK,
+                            state = makeState(
+                                isWide = true,
+                                selected = selected,
+                                onSelect = { selected = it },
+                            ),
+                        ) {
+                            Text("Overflowing rail focus body")
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Bottom overflow button is visible, >= 48dp tall, accepts focus, and attaches LinkpointFocusRingElement.
+        val bottomOverflow = composeRule.onNodeWithTag("adaptive_rail_overflow_bottom")
+        val _ = bottomOverflow.assertExists()
+        val bottomBounds = bottomOverflow.getUnclippedBoundsInRoot()
+        assertTrue(
+            "adaptive_rail_overflow_bottom height ${bottomBounds.height} must be >= 48.dp",
+            bottomBounds.height >= 47.5.dp,
+        )
+        val _ = bottomOverflow.requestFocus().assertIsFocused()
+        assertTrue(
+            "adaptive_rail_overflow_bottom must attach linkpointFocusRingIndicator",
+            bottomOverflow.fetchSemanticsNode().layoutInfo.getModifierInfo()
+                .any { it.modifier.toString().contains("LinkpointFocusRingElement") },
+        )
+
+        // ScrollableShellRail scrollable Column attaches focusGroup() and traverses cohesively across rail tabs.
+        val firstTab = composeRule.onNodeWithTag("nav_tab_${NavDestination.ALL_ITEMS[0].testTagKey}")
+        val secondTab = composeRule.onNodeWithTag("nav_tab_${NavDestination.ALL_ITEMS[1].testTagKey}")
+        var ancestor = firstTab.fetchSemanticsNode().layoutInfo.parentInfo
+        var hasFocusGroupAncestor = false
+        while (ancestor != null) {
+            if (ancestor.getModifierInfo().any { it.modifier.toString().contains("FocusGroup") }) {
+                hasFocusGroupAncestor = true
+                break
+            }
+            ancestor = ancestor.parentInfo
+        }
+        assertTrue(
+            "ScrollableShellRail scrollable Column must attach Modifier.focusGroup()",
+            hasFocusGroupAncestor,
+        )
+
+        val _ = firstTab.requestFocus().assertIsFocused()
+        val fm = requireNotNull(focusManager) { "FocusManager must be initialized" }
+        var movedDown = false
+        composeRule.runOnUiThread {
+            movedDown = fm.moveFocus(FocusDirection.Down)
+        }
+        composeRule.waitForIdle()
+        assertTrue("Directional FocusDirection.Down must succeed inside grouped rail", movedDown)
+        val _ = secondTab.assertIsFocused()
+
+        // Scroll down via bottom overflow control until adaptive_rail_overflow_top appears, then verify focus ring on it.
+        val _ = bottomOverflow.performClick()
+        composeRule.waitForIdle()
+        val topOverflow = composeRule.onNodeWithTag("adaptive_rail_overflow_top")
+        val _ = topOverflow.assertExists()
+        val topBounds = topOverflow.getUnclippedBoundsInRoot()
+        assertTrue(
+            "adaptive_rail_overflow_top height ${topBounds.height} must be >= 48.dp",
+            topBounds.height >= 47.5.dp,
+        )
+        val _ = topOverflow.requestFocus().assertIsFocused()
+        assertTrue(
+            "adaptive_rail_overflow_top must attach linkpointFocusRingIndicator",
+            topOverflow.fetchSemanticsNode().layoutInfo.getModifierInfo()
+                .any { it.modifier.toString().contains("LinkpointFocusRingElement") },
+        )
     }
 }

@@ -2936,7 +2936,7 @@ jobs:
     def test_committed_opensim_workload_baseline_is_valid_and_aligned_with_refresh_workflow(self) -> None:
         repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
         baseline_path = os.path.join(repo_root, "tools", "ci", "opensim_workload_baseline.json")
-        workflow_path = os.path.join(repo_root, ".github", "workflows", "benchmark-baseline-refresh.yml")
+        workflow_path = os.path.join(repo_root, ".github", "workflows", "opensim-workload-baseline-refresh.yml")
         baseline = report_benchmarks.load_baseline(
             baseline_path,
             require_commit=True,
@@ -4740,6 +4740,11 @@ jobs:
         self.assertIn("--require-commit", wf_text)
         self.assertIn("--require-run-provenance", wf_text)
         self.assertIn("--warn-on-spread", wf_text)
+        self.assertIn("-Plinkpoint.enableSpotless=false", wf_text)
+        self.assertIn("--rerun", wf_text)
+        self.assertNotIn("--rerun-tasks", wf_text)
+        self.assertIn("MAX_SPREAD_RERUN_SECONDS=", wf_text)
+        self.assertIn("timeout-minutes: 75", wf_text)
 
     def test_no_fail_on_regression_exempts_p05_regression_and_downgrades_annotations(self) -> None:
         baseline = {
