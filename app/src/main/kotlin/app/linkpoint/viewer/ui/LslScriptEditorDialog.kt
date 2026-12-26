@@ -4387,20 +4387,10 @@ internal fun formatLslPreprocessorDiagnostic(
         LslPreprocessorDiagnosticCode.OUTPUT_SIZE_LIMIT_EXCEEDED -> {
             val count = arg0.toIntOrNull() ?: 0
             val limit = arg1.toIntOrNull() ?: 0
-            context.resources.getQuantityString(
-                R.plurals.world_lsl_preproc_diag_output_size_limit_exceeded,
-                count,
-                count,
-                limit,
-            )
+            context.resources.getQuantityString(R.plurals.world_lsl_preproc_diag_output_size_limit_exceeded, count, count, limit)
         }
     }
     val fileSuffix = diagnostic.file?.takeIf(String::isNotBlank)?.let { " [$it]" }.orEmpty()
     val line = diagnostic.line
-    return if (line != null && line > 0) {
-        val safeCol = (diagnostic.col ?: 1).coerceAtLeast(1)
-        "($line, $safeCol) : $prefix$fileSuffix: $message"
-    } else {
-        "$prefix$fileSuffix: $message"
-    }
+    return if (line != null && line > 0) "($line, ${(diagnostic.col ?: 1).coerceAtLeast(1)}) : $prefix$fileSuffix: $message" else "$prefix$fileSuffix: $message"
 }

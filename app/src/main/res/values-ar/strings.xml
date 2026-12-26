@@ -3104,6 +3104,10 @@
     <string name="transactions_receipt_copy">نسخ الإيصال</string>
     <string name="transactions_receipt_counterparty">الطرف المقابل: %1$s</string>
     <string name="transactions_receipt_details">التفاصيل: %1$s</string>
+    <string name="transactions_receipt_label_balance_after">الرصيد بعد المعاملة</string>
+    <string name="transactions_receipt_label_details">التفاصيل</string>
+    <string name="transactions_receipt_label_status">الحالة</string>
+    <string name="transactions_receipt_label_timestamp">الطابع الزمني</string>
     <string name="transactions_receipt_status">الحالة: %1$s</string>
     <string name="transactions_receipt_timestamp">الطابع الزمني: %1$s</string>
     <string name="transactions_receipt_title">إيصال المعاملة</string>
