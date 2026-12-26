@@ -618,7 +618,7 @@ internal fun Win95ClassicShell(
                             fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
                             color = cs.onSurface,
                             softWrap = true,
-                            maxLines = 2,
+                            maxLines = if (isCompressed) 1 else 2,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false),
                         )
@@ -1812,7 +1812,7 @@ internal fun PspXmbShell(
                                     color = if (active) chromeColors.primaryForeground else chromeColors.secondaryForeground,
                                     textAlign = TextAlign.Center,
                                     softWrap = true,
-                                    maxLines = 2,
+                                    maxLines = if (isCompressed) 1 else 2,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.testTag("nav_tab_label_${dest.testTagKey}"),
                                 )

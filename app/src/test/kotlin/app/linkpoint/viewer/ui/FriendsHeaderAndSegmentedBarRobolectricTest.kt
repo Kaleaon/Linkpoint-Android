@@ -1,7 +1,10 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -31,6 +34,7 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.SegStyle
 import app.linkpoint.viewer.ui.components.SEGMENTED_SUBVIEW_PANEL_SCROLL_THRESHOLD_DP
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
+import app.linkpoint.viewer.ui.components.computeSegmentedBarWidthsPx
 import app.linkpoint.viewer.ui.components.segmentedSubViewLetterSpacing
 import app.linkpoint.viewer.ui.components.shouldScrollSegmentedSubViewBar
 import org.junit.Assert.assertEquals
@@ -42,6 +46,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import kotlin.math.abs
 
 /**
  * Behavioral regression tests for GitHub issue #853:
@@ -383,6 +388,166 @@ class FriendsHeaderAndSegmentedBarRobolectricTest {
             )
             assertEquals(
                 "Art Deco segmented tab '$expectedLabel' must render all characters without clipping",
+                expectedLabel.length,
+                layout.getLineEnd(0, visibleEnd = true),
+            )
+        }
+    }
+
+    @Test
+    fun computeSegmentedBarWidthsPxHandlesEqualFitUnevenFitExactFitAndOverflow() {
+        // Equal-fit (evenly divisible): all segments fit equal share and fill availableWidthPx.
+        assertEquals(
+            listOf(100, 100, 100),
+            computeSegmentedBarWidthsPx(
+                intrinsicWidthsPx = listOf(64, 64, 64),
+                availableWidthPx = 310,
+                spacingPx = 5,
+            ),
+        )
+
+        // Equal-fit with remainder: distributes +1px to leading slots so total + spacing == availableWidthPx.
+        val equalWithRemainder = computeSegmentedBarWidthsPx(
+            intrinsicWidthsPx = listOf(64, 70, 80),
+            availableWidthPx = 310,
+            spacingPx = 4,
+        )
+        assertEquals(listOf(101, 101, 100), equalWithRemainder)
+        assertEquals(310, equalWithRemainder.sum() + 4 * 2)
+
+        // Uneven-fit: widest segment exceeds equal share, but combined intrinsics fit; leftover is distributed.
+        val unevenFit = computeSegmentedBarWidthsPx(
+            intrinsicWidthsPx = listOf(64, 64, 180),
+            availableWidthPx = 358,
+            spacingPx = 4,
+        )
+        assertEquals(listOf(78, 78, 194), unevenFit)
+        assertEquals(358, unevenFit.sum() + 4 * 2)
+
+        // Exact-fit: intrinsic widths + spacing already equal availableWidthPx.
+        assertEquals(
+            listOf(100, 120, 80),
+            computeSegmentedBarWidthsPx(
+                intrinsicWidthsPx = listOf(100, 120, 80),
+                availableWidthPx = 308,
+                spacingPx = 4,
+            ),
+        )
+
+        // Overflow: total exceeds availableWidthPx -> return original intrinsic widths unchanged for scrolling.
+        assertEquals(
+            listOf(140, 140, 140),
+            computeSegmentedBarWidthsPx(
+                intrinsicWidthsPx = listOf(140, 140, 140),
+                availableWidthPx = 300,
+                spacingPx = 4,
+            ),
+        )
+
+        // Edge cases: empty list and non-positive available width.
+        assertEquals(
+            emptyList<Int>(),
+            computeSegmentedBarWidthsPx(
+                intrinsicWidthsPx = emptyList(),
+                availableWidthPx = 300,
+                spacingPx = 4,
+            ),
+        )
+        assertEquals(
+            listOf(80, 90),
+            computeSegmentedBarWidthsPx(
+                intrinsicWidthsPx = listOf(80, 90),
+                availableWidthPx = 0,
+                spacingPx = 4,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun winampSegmentedBarsOn360dpPhoneFillTrayWidthWithoutEllipsizing() {
+        val galleryEntries = listOf(
+            SubViewEntry(id = "eq", label = "EQ"),
+            SubViewEntry(id = "deck", label = "Deck"),
+            SubViewEntry(id = "list", label = "Playlist"),
+        )
+        val winampPack = LayoutPacks.WINAMP
+        val winampPalette = Palettes.byKey("winamp_classic")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = winampPalette, layout = winampPack) {
+                Column(
+                    modifier = Modifier
+                        .width(360.dp)
+                        .padding(8.dp),
+                ) {
+                    ThemedSegmentedSubViewBar(
+                        entries = galleryEntries,
+                        selectedId = "eq",
+                        onSelect = {},
+                        modifier = Modifier.fillMaxWidth(),
+                        rowTestTag = "winamp_gallery_row",
+                        testTagProvider = { "winamp_gallery_${it.id}" },
+                    )
+                    LoginModeToggleBar(
+                        isOfflineMode = false,
+                        onSelectLoginMode = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Both bars still have horizontal scroll attached under 360.dp panel width.
+        val horizontalScrollMatcher = SemanticsMatcher.keyIsDefined(SemanticsProperties.HorizontalScrollAxisRange)
+        val _ = composeRule.onAllNodes(horizontalScrollMatcher).assertCountEquals(2)
+
+        // EQ | DECK | PLAYLIST fills its sunken tray width instead of packing left.
+        val galleryRowBounds = composeRule.onNodeWithTag("winamp_gallery_row").getUnclippedBoundsInRoot()
+        val eqBounds = composeRule.onNodeWithTag("winamp_gallery_eq").getUnclippedBoundsInRoot()
+        val deckBounds = composeRule.onNodeWithTag("winamp_gallery_deck").getUnclippedBoundsInRoot()
+        val listBounds = composeRule.onNodeWithTag("winamp_gallery_list").getUnclippedBoundsInRoot()
+        val galleryRightGap = galleryRowBounds.right - listBounds.right
+        assertTrue(
+            "Expected EQ | DECK | PLAYLIST to fill tray width (right gap=$galleryRightGap, row=$galleryRowBounds, last=$listBounds)",
+            galleryRightGap <= 8.dp,
+        )
+        assertTrue(
+            "Expected equal-width Winamp gallery segments (eq=${eqBounds.width}, deck=${deckBounds.width}, list=${listBounds.width})",
+            abs(eqBounds.width.value - deckBounds.width.value) <= 2f &&
+                abs(deckBounds.width.value - listBounds.width.value) <= 2f,
+        )
+
+        // GRID LOGIN | OFFLINE fills its tray width evenly.
+        val gridBounds = composeRule.onNodeWithTag("login_mode_grid").getUnclippedBoundsInRoot()
+        val offlineBounds = composeRule.onNodeWithTag("login_mode_offline").getUnclippedBoundsInRoot()
+        val loginSpanWidth = offlineBounds.right - gridBounds.left
+        assertTrue(
+            "Expected GRID LOGIN | OFFLINE to fill tray width (span=$loginSpanWidth, grid=$gridBounds, offline=$offlineBounds)",
+            loginSpanWidth >= galleryRowBounds.width - 16.dp,
+        )
+        assertTrue(
+            "Expected equal-width LoginModeToggleBar segments (grid=${gridBounds.width}, offline=${offlineBounds.width})",
+            abs(gridBounds.width.value - offlineBounds.width.value) <= 2f,
+        )
+
+        // Verify none of the labels ellipsize or clip.
+        for (expectedLabel in listOf("EQ", "DECK", "PLAYLIST", "GRID LOGIN", "OFFLINE")) {
+            val labelNode = composeRule.onNodeWithText(expectedLabel, useUnmergedTree = true)
+            val _ = labelNode.assertIsDisplayed()
+            val layouts = mutableListOf<TextLayoutResult>()
+            val action = labelNode.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult]
+            assertTrue(action.action?.invoke(layouts) == true)
+            assertTrue(layouts.isNotEmpty())
+            val layout = layouts.first()
+            assertEquals(1, layout.lineCount)
+            assertFalse(
+                "Winamp segmented tab '$expectedLabel' must not ellipsize",
+                layout.isLineEllipsized(0),
+            )
+            assertEquals(
+                "Winamp segmented tab '$expectedLabel' must render all characters without clipping",
                 expectedLabel.length,
                 layout.getLineEnd(0, visibleEnd = true),
             )

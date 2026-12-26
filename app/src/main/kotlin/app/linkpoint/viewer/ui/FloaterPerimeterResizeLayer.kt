@@ -1,0 +1,523 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.systemGestureExclusion
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.layout.LayoutPackStateController
+import app.linkpoint.viewer.layout.LpRect
+import app.linkpoint.viewer.layout.LpViewport
+import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.ResolvedFloaterChrome
+import app.linkpoint.viewer.ui.components.linkpointDpadCapture
+import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
+import app.linkpoint.viewer.ui.components.themedInteractiveStateOverlay
+import app.linkpoint.viewer.ui.components.themedPointerHoverIcon
+import kotlin.math.roundToInt
+
+internal val FLOATER_RESIZE_EDGE_THICKNESS = 8.dp
+internal val FLOATER_RESIZE_CORNER_SIZE = 16.dp
+
+/**
+ * Perimeter edge or corner resize zone for a desktop floating window.
+ */
+internal enum class FloaterResizeEdge(
+    val left: Boolean = false,
+    val top: Boolean = false,
+    val right: Boolean = false,
+    val bottom: Boolean = false,
+    val testTagPrefix: String,
+) {
+    LEFT(left = true, testTagPrefix = "floater_resize_left_"),
+    RIGHT(right = true, testTagPrefix = "floater_resize_right_"),
+    TOP(top = true, testTagPrefix = "floater_resize_top_"),
+    BOTTOM(bottom = true, testTagPrefix = "floater_resize_bottom_"),
+    TOP_LEFT(left = true, top = true, testTagPrefix = "floater_resize_top_left_"),
+    TOP_RIGHT(right = true, top = true, testTagPrefix = "floater_resize_top_right_"),
+    BOTTOM_LEFT(left = true, bottom = true, testTagPrefix = "floater_resize_bottom_left_"),
+    BOTTOM_RIGHT(right = true, bottom = true, testTagPrefix = "floater_resize_"),
+}
+
+/**
+ * Pure translation step for titlebar dragging, clamping the resulting rectangle inside [viewport].
+ */
+internal fun translateFloaterRect(
+    rect: LpRect,
+    dxDp: Int,
+    dyDp: Int,
+    viewport: LpViewport,
+    shaded: Boolean = false,
+    headerHeightDp: Int = LayoutPackStateController.DEFAULT_SHADED_HEADER_HEIGHT_DP,
+): LpRect = LayoutPackStateController.enforceFloaterRect(
+    rect = rect.copy(
+        xDp = rect.xDp + dxDp,
+        yDp = rect.yDp + dyDp,
+    ),
+    viewport = viewport,
+    shaded = shaded,
+    headerHeightDp = headerHeightDp,
+)
+
+/**
+ * Pure edge/corner resize step for desktop floating windows.
+ *
+ * Anchors the opposite edge on west (`left`) and north (`top`) resizes so shrinking to
+ * [LayoutPackStateController.MIN_FLOATER_WIDTH_DP] or [LayoutPackStateController.MIN_FLOATER_HEIGHT_DP]
+ * (or expanding to the viewport boundary) never drifts the right or bottom edge.
+ */
+internal fun resizeFloaterRect(
+    rect: LpRect,
+    edge: FloaterResizeEdge,
+    dxDp: Int,
+    dyDp: Int,
+    viewport: LpViewport,
+): LpRect {
+    val minW = LayoutPackStateController.MIN_FLOATER_WIDTH_DP.coerceAtMost(viewport.width)
+    val minH = LayoutPackStateController.MIN_FLOATER_HEIGHT_DP.coerceAtMost(viewport.height)
+    val rightEdge = rect.xDp + rect.widthDp
+    val bottomEdge = rect.yDp + rect.heightDp
+
+    val (newX, newWidth) = when {
+        edge.left -> {
+            val maxX = (rightEdge - minW).coerceAtLeast(0)
+            val clampedX = (rect.xDp + dxDp).coerceIn(0, maxX)
+            clampedX to (rightEdge - clampedX)
+        }
+
+        edge.right -> {
+            val maxW = (viewport.width - rect.xDp).coerceAtLeast(minW)
+            rect.xDp to (rect.widthDp + dxDp).coerceIn(minW, maxW)
+        }
+
+        else -> rect.xDp to rect.widthDp
+    }
+
+    val (newY, newHeight) = when {
+        edge.top -> {
+            val maxY = (bottomEdge - minH).coerceAtLeast(0)
+            val clampedY = (rect.yDp + dyDp).coerceIn(0, maxY)
+            clampedY to (bottomEdge - clampedY)
+        }
+
+        edge.bottom -> {
+            val maxH = (viewport.height - rect.yDp).coerceAtLeast(minH)
+            rect.yDp to (rect.heightDp + dyDp).coerceIn(minH, maxH)
+        }
+
+        else -> rect.yDp to rect.heightDp
+    }
+
+    return LayoutPackStateController.enforceFloaterRect(
+        rect = LpRect(
+            xDp = newX,
+            yDp = newY,
+            widthDp = newWidth,
+            heightDp = newHeight,
+        ),
+        viewport = viewport,
+    )
+}
+
+@Composable
+internal fun BoxScope.FloaterPerimeterResizeLayer(
+    panelId: String,
+    chrome: ResolvedFloaterChrome,
+    canClose: Boolean,
+    resizeCd: String,
+    resizeCustomActions: List<CustomAccessibilityAction>,
+    activeResizeEdge: FloaterResizeEdge?,
+    onActiveResizeEdgeChange: (FloaterResizeEdge?) -> Unit,
+    currentRect: () -> LpRect,
+    currentViewport: () -> LpViewport,
+    currentShaded: () -> Boolean,
+    currentHeaderHeightDp: () -> Int,
+    onFocus: () -> Unit,
+    onRectChange: (LpRect) -> Unit,
+    onTransientRectChange: (LpRect) -> Unit,
+    onRectCommit: () -> Unit,
+    onClose: () -> Unit,
+) {
+    val edgeThickness = FLOATER_RESIZE_EDGE_THICKNESS
+    val cornerSize = FLOATER_RESIZE_CORNER_SIZE
+
+    FloaterResizeHandle(
+        panelId = panelId,
+        edge = FloaterResizeEdge.TOP,
+        chrome = chrome,
+        canClose = canClose,
+        resizeCd = resizeCd,
+        resizeCustomActions = resizeCustomActions,
+        isResizing = activeResizeEdge == FloaterResizeEdge.TOP,
+        onResizingChange = { resizing ->
+            onActiveResizeEdgeChange(if (resizing) FloaterResizeEdge.TOP else null)
+        },
+        currentRect = currentRect,
+        currentViewport = currentViewport,
+        currentShaded = currentShaded,
+        currentHeaderHeightDp = currentHeaderHeightDp,
+        onFocus = onFocus,
+        onRectChange = onRectChange,
+        onTransientRectChange = onTransientRectChange,
+        onRectCommit = onRectCommit,
+        onClose = onClose,
+        modifier = Modifier
+            .align(Alignment.TopCenter)
+            .fillMaxWidth()
+            .padding(horizontal = cornerSize)
+            .height(edgeThickness),
+    )
+    FloaterResizeHandle(
+        panelId = panelId,
+        edge = FloaterResizeEdge.BOTTOM,
+        chrome = chrome,
+        canClose = canClose,
+        resizeCd = resizeCd,
+        resizeCustomActions = resizeCustomActions,
+        isResizing = activeResizeEdge == FloaterResizeEdge.BOTTOM,
+        onResizingChange = { resizing ->
+            onActiveResizeEdgeChange(if (resizing) FloaterResizeEdge.BOTTOM else null)
+        },
+        currentRect = currentRect,
+        currentViewport = currentViewport,
+        currentShaded = currentShaded,
+        currentHeaderHeightDp = currentHeaderHeightDp,
+        onFocus = onFocus,
+        onRectChange = onRectChange,
+        onTransientRectChange = onTransientRectChange,
+        onRectCommit = onRectCommit,
+        onClose = onClose,
+        modifier = Modifier
+            .align(Alignment.BottomCenter)
+            .fillMaxWidth()
+            .padding(horizontal = cornerSize)
+            .height(edgeThickness),
+    )
+    FloaterResizeHandle(
+        panelId = panelId,
+        edge = FloaterResizeEdge.LEFT,
+        chrome = chrome,
+        canClose = canClose,
+        resizeCd = resizeCd,
+        resizeCustomActions = resizeCustomActions,
+        isResizing = activeResizeEdge == FloaterResizeEdge.LEFT,
+        onResizingChange = { resizing ->
+            onActiveResizeEdgeChange(if (resizing) FloaterResizeEdge.LEFT else null)
+        },
+        currentRect = currentRect,
+        currentViewport = currentViewport,
+        currentShaded = currentShaded,
+        currentHeaderHeightDp = currentHeaderHeightDp,
+        onFocus = onFocus,
+        onRectChange = onRectChange,
+        onTransientRectChange = onTransientRectChange,
+        onRectCommit = onRectCommit,
+        onClose = onClose,
+        modifier = Modifier
+            .align(Alignment.CenterStart)
+            .fillMaxHeight()
+            .padding(vertical = cornerSize)
+            .width(edgeThickness),
+    )
+    FloaterResizeHandle(
+        panelId = panelId,
+        edge = FloaterResizeEdge.RIGHT,
+        chrome = chrome,
+        canClose = canClose,
+        resizeCd = resizeCd,
+        resizeCustomActions = resizeCustomActions,
+        isResizing = activeResizeEdge == FloaterResizeEdge.RIGHT,
+        onResizingChange = { resizing ->
+            onActiveResizeEdgeChange(if (resizing) FloaterResizeEdge.RIGHT else null)
+        },
+        currentRect = currentRect,
+        currentViewport = currentViewport,
+        currentShaded = currentShaded,
+        currentHeaderHeightDp = currentHeaderHeightDp,
+        onFocus = onFocus,
+        onRectChange = onRectChange,
+        onTransientRectChange = onTransientRectChange,
+        onRectCommit = onRectCommit,
+        onClose = onClose,
+        modifier = Modifier
+            .align(Alignment.CenterEnd)
+            .fillMaxHeight()
+            .padding(vertical = cornerSize)
+            .width(edgeThickness),
+    )
+    FloaterResizeHandle(
+        panelId = panelId,
+        edge = FloaterResizeEdge.TOP_LEFT,
+        chrome = chrome,
+        canClose = canClose,
+        resizeCd = resizeCd,
+        resizeCustomActions = resizeCustomActions,
+        isResizing = activeResizeEdge == FloaterResizeEdge.TOP_LEFT,
+        onResizingChange = { resizing ->
+            onActiveResizeEdgeChange(if (resizing) FloaterResizeEdge.TOP_LEFT else null)
+        },
+        currentRect = currentRect,
+        currentViewport = currentViewport,
+        currentShaded = currentShaded,
+        currentHeaderHeightDp = currentHeaderHeightDp,
+        onFocus = onFocus,
+        onRectChange = onRectChange,
+        onTransientRectChange = onTransientRectChange,
+        onRectCommit = onRectCommit,
+        onClose = onClose,
+        modifier = Modifier
+            .align(Alignment.TopStart)
+            .size(cornerSize),
+    )
+    FloaterResizeHandle(
+        panelId = panelId,
+        edge = FloaterResizeEdge.TOP_RIGHT,
+        chrome = chrome,
+        canClose = canClose,
+        resizeCd = resizeCd,
+        resizeCustomActions = resizeCustomActions,
+        isResizing = activeResizeEdge == FloaterResizeEdge.TOP_RIGHT,
+        onResizingChange = { resizing ->
+            onActiveResizeEdgeChange(if (resizing) FloaterResizeEdge.TOP_RIGHT else null)
+        },
+        currentRect = currentRect,
+        currentViewport = currentViewport,
+        currentShaded = currentShaded,
+        currentHeaderHeightDp = currentHeaderHeightDp,
+        onFocus = onFocus,
+        onRectChange = onRectChange,
+        onTransientRectChange = onTransientRectChange,
+        onRectCommit = onRectCommit,
+        onClose = onClose,
+        modifier = Modifier
+            .align(Alignment.TopEnd)
+            .size(cornerSize),
+    )
+    FloaterResizeHandle(
+        panelId = panelId,
+        edge = FloaterResizeEdge.BOTTOM_LEFT,
+        chrome = chrome,
+        canClose = canClose,
+        resizeCd = resizeCd,
+        resizeCustomActions = resizeCustomActions,
+        isResizing = activeResizeEdge == FloaterResizeEdge.BOTTOM_LEFT,
+        onResizingChange = { resizing ->
+            onActiveResizeEdgeChange(if (resizing) FloaterResizeEdge.BOTTOM_LEFT else null)
+        },
+        currentRect = currentRect,
+        currentViewport = currentViewport,
+        currentShaded = currentShaded,
+        currentHeaderHeightDp = currentHeaderHeightDp,
+        onFocus = onFocus,
+        onRectChange = onRectChange,
+        onTransientRectChange = onTransientRectChange,
+        onRectCommit = onRectCommit,
+        onClose = onClose,
+        modifier = Modifier
+            .align(Alignment.BottomStart)
+            .size(cornerSize),
+    )
+    FloaterResizeHandle(
+        panelId = panelId,
+        edge = FloaterResizeEdge.BOTTOM_RIGHT,
+        chrome = chrome,
+        canClose = canClose,
+        resizeCd = resizeCd,
+        resizeCustomActions = resizeCustomActions,
+        isResizing = activeResizeEdge == FloaterResizeEdge.BOTTOM_RIGHT,
+        onResizingChange = { resizing ->
+            onActiveResizeEdgeChange(if (resizing) FloaterResizeEdge.BOTTOM_RIGHT else null)
+        },
+        currentRect = currentRect,
+        currentViewport = currentViewport,
+        currentShaded = currentShaded,
+        currentHeaderHeightDp = currentHeaderHeightDp,
+        onFocus = onFocus,
+        onRectChange = onRectChange,
+        onTransientRectChange = onTransientRectChange,
+        onRectCommit = onRectCommit,
+        onClose = onClose,
+        modifier = Modifier
+            .align(Alignment.BottomEnd)
+            .size(cornerSize),
+    )
+}
+
+@Composable
+private fun FloaterResizeHandle(
+    panelId: String,
+    edge: FloaterResizeEdge,
+    chrome: ResolvedFloaterChrome,
+    canClose: Boolean,
+    resizeCd: String,
+    resizeCustomActions: List<CustomAccessibilityAction>,
+    isResizing: Boolean,
+    onResizingChange: (Boolean) -> Unit,
+    currentRect: () -> LpRect,
+    currentViewport: () -> LpViewport,
+    currentShaded: () -> Boolean,
+    currentHeaderHeightDp: () -> Int,
+    onFocus: () -> Unit,
+    onRectChange: (LpRect) -> Unit,
+    onTransientRectChange: (LpRect) -> Unit,
+    onRectCommit: () -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val look = LocalLinkpointLook.current
+    val cs = MaterialTheme.colorScheme
+    val density = LocalDensity.current
+    val stateTokens = rememberThemedControlStateTokens()
+    val interactionSource = remember(panelId, edge) { MutableInteractionSource() }
+    val isHovered by interactionSource.collectIsHoveredAsState()
+    val isPrimaryHandle = edge == FloaterResizeEdge.BOTTOM_RIGHT
+
+    val latestCurrentRect by rememberUpdatedState(currentRect)
+    val latestCurrentViewport by rememberUpdatedState(currentViewport)
+    val latestOnFocus by rememberUpdatedState(onFocus)
+    val latestOnTransientRectChange by rememberUpdatedState(onTransientRectChange)
+    val latestOnRectCommit by rememberUpdatedState(onRectCommit)
+    val latestOnResizingChange by rememberUpdatedState(onResizingChange)
+
+    Box(
+        modifier = modifier
+            .hoverable(interactionSource = interactionSource, enabled = true)
+            .themedPointerHoverIcon(enabled = true, icon = PointerIcon.Hand)
+            .themedInteractiveStateOverlay(
+                tokens = stateTokens,
+                shape = if (isPrimaryHandle) chrome.actionButtonShape else RectangleShape,
+                enabled = true,
+                hovered = isHovered,
+                dragged = isResizing,
+                borderWidth = look.controlBorderWidth,
+            )
+            .then(
+                if (isPrimaryHandle) {
+                    Modifier
+                        .systemGestureExclusion()
+                        .linkpointDpadCapture(
+                            shape = chrome.actionButtonShape,
+                            onCapturedKeyEvent = { event ->
+                                handleFloaterKeyEvent(
+                                    event = event,
+                                    rect = latestCurrentRect(),
+                                    viewport = latestCurrentViewport(),
+                                    canClose = canClose,
+                                    resizeOnly = true,
+                                    isCaptured = true,
+                                    shaded = currentShaded(),
+                                    headerHeightDp = currentHeaderHeightDp(),
+                                    onRectChange = onRectChange,
+                                    onClose = onClose,
+                                )
+                            },
+                        )
+                        .semantics {
+                            contentDescription = resizeCd
+                            customActions = resizeCustomActions
+                        }
+                } else {
+                    Modifier
+                },
+            )
+            .pointerInput(panelId, edge) {
+                var emittedResizeUpdate = false
+                var resizeAccumX = 0f
+                var resizeAccumY = 0f
+                var runningRect = latestCurrentRect()
+                try {
+                    detectDragGestures(
+                        onDragStart = {
+                            latestOnFocus()
+                            latestOnResizingChange(true)
+                            resizeAccumX = 0f
+                            resizeAccumY = 0f
+                            runningRect = latestCurrentRect()
+                            emittedResizeUpdate = false
+                        },
+                        onDragEnd = {
+                            latestOnResizingChange(false)
+                            if (emittedResizeUpdate) {
+                                emittedResizeUpdate = false
+                                latestOnRectCommit()
+                            }
+                        },
+                        onDragCancel = {
+                            latestOnResizingChange(false)
+                            if (emittedResizeUpdate) {
+                                emittedResizeUpdate = false
+                                latestOnRectCommit()
+                            }
+                        },
+                        onDrag = { change, dragAmount ->
+                            change.consume()
+                            resizeAccumX += with(density) { dragAmount.x.toDp().value }
+                            resizeAccumY += with(density) { dragAmount.y.toDp().value }
+                            val dx = resizeAccumX.roundToInt()
+                            val dy = resizeAccumY.roundToInt()
+                            if (dx != 0 || dy != 0) {
+                                resizeAccumX -= dx
+                                resizeAccumY -= dy
+                                val clamped = resizeFloaterRect(
+                                    rect = runningRect,
+                                    edge = edge,
+                                    dxDp = dx,
+                                    dyDp = dy,
+                                    viewport = latestCurrentViewport(),
+                                )
+                                runningRect = clamped
+                                latestOnTransientRectChange(clamped)
+                                emittedResizeUpdate = true
+                            }
+                        },
+                    )
+                } finally {
+                    latestOnResizingChange(false)
+                    if (emittedResizeUpdate) {
+                        emittedResizeUpdate = false
+                        latestOnRectCommit()
+                    }
+                }
+            }
+            .testTag("${edge.testTagPrefix}$panelId"),
+        contentAlignment = Alignment.BottomEnd,
+    ) {
+        if (isPrimaryHandle) {
+            Icon(
+                imageVector = LinkpointIcons.Layout.DragHandle,
+                contentDescription = null,
+                tint = cs.onSurfaceVariant,
+                modifier = Modifier
+                    .padding(2.dp)
+                    .size(12.dp),
+            )
+        }
+    }
+}

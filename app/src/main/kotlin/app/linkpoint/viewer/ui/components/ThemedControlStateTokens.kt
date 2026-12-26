@@ -139,7 +139,9 @@ data class ThemedControlStateTokens(
         /** Subtle elevation lift applied to floating windows while moving or resizing. */
         val DRAG_ELEVATION_DELTA: Dp = 6.dp
 
-        private const val DISABLED_BORDER_MIN_CONTRAST: Double = 2.0
+        internal const val HIGH_CONTRAST_TEXT_FLOOR: Double = 7.0
+        internal const val HIGH_CONTRAST_CHROME_FLOOR: Double = 4.5
+        internal const val DISABLED_BORDER_MIN_CONTRAST: Double = 2.0
         private const val DROPDOWN_SELECTED_MIN_CONTRAST: Double = 1.15
 
         private fun opaqueOverSurface(color: Color, surfaceOpaque: Color): Color = if (color.alpha < 1f) {
@@ -2108,46 +2110,5 @@ internal fun resolveThemedDropdownMenuItemColors(
         disabledTextColor = disabledColor,
         disabledLeadingIconColor = disabledColor,
         disabledTrailingIconColor = disabledColor,
-    )
-}
-
-internal data class ThemedClickableSurfaceColors(
-    val containerColor: Color,
-    val contentColor: Color,
-    val border: BorderStroke?,
-)
-
-internal fun resolveThemedClickableSurfaceColors(
-    enabled: Boolean,
-    color: Color,
-    contentColor: Color,
-    border: BorderStroke?,
-): ThemedClickableSurfaceColors {
-    if (enabled) {
-        return ThemedClickableSurfaceColors(
-            containerColor = color,
-            contentColor = contentColor,
-            border = border,
-        )
-    }
-    val disabledAlpha = ThemedControlStateTokens.DISABLED_ALPHA
-    val dimmedContainer = if (color == Color.Transparent) {
-        Color.Transparent
-    } else {
-        color.copy(alpha = color.alpha * disabledAlpha)
-    }
-    val dimmedContent = contentColor.copy(alpha = contentColor.alpha * disabledAlpha)
-    val dimmedBorder = border?.let { stroke ->
-        val solidColor = (stroke.brush as? SolidColor)?.value
-        if (solidColor != null) {
-            LookResolver.borderStroke(color = solidColor.copy(alpha = solidColor.alpha * disabledAlpha), width = stroke.width)
-        } else {
-            stroke
-        }
-    }
-    return ThemedClickableSurfaceColors(
-        containerColor = dimmedContainer,
-        contentColor = dimmedContent,
-        border = dimmedBorder,
     )
 }

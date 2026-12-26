@@ -21,20 +21,23 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
 class ParcelBudgetInspectorTest {
@@ -110,7 +113,8 @@ class ParcelBudgetInspectorTest {
         }
 
         FakeSim().use { sim ->
-            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val dispatcher = Executors.newFixedThreadPool(2).asCoroutineDispatcher()
+            val sc = CoroutineScope(SupervisorJob() + dispatcher)
             val session = createTestViewerSession(fakeHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, seedCap = seedCapUrl))
@@ -170,6 +174,7 @@ class ParcelBudgetInspectorTest {
             } finally {
                 session.logout()
                 sc.cancel()
+                dispatcher.close()
             }
         }
     }
@@ -184,7 +189,8 @@ class ParcelBudgetInspectorTest {
             }
         }
         FakeSim().use { sim ->
-            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val dispatcher = Executors.newFixedThreadPool(2).asCoroutineDispatcher()
+            val sc = CoroutineScope(SupervisorJob() + dispatcher)
             val session = createTestViewerSession(fakeHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, seedCap = seedCapUrl))
@@ -196,6 +202,7 @@ class ParcelBudgetInspectorTest {
             } finally {
                 session.logout()
                 sc.cancel()
+                dispatcher.close()
             }
         }
 
@@ -203,6 +210,8 @@ class ParcelBudgetInspectorTest {
         val slowSeedUrl = "http://127.0.0.1:9203/cap/seed"
         val slowCostUrl = "http://127.0.0.1:9203/cap/GetObjectCost"
         val requestCount = AtomicInteger(0)
+        val firstChunkStarted = CompletableDeferred<Unit>()
+        val allowChunkFinish = CompletableDeferred<Unit>()
         val slowHttp = FakeHttp { url, _ ->
             when (url) {
                 slowSeedUrl -> HttpResponse(
@@ -212,7 +221,8 @@ class ParcelBudgetInspectorTest {
 
                 slowCostUrl -> {
                     requestCount.incrementAndGet()
-                    delay(200L)
+                    val _ = firstChunkStarted.complete(Unit)
+                    allowChunkFinish.await()
                     HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray(Charsets.UTF_8))
                 }
 
@@ -220,7 +230,8 @@ class ParcelBudgetInspectorTest {
             }
         }
         FakeSim().use { sim ->
-            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val dispatcher = Executors.newFixedThreadPool(2).asCoroutineDispatcher()
+            val sc = CoroutineScope(SupervisorJob() + dispatcher)
             val session = createTestViewerSession(slowHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, seedCap = slowSeedUrl))
@@ -236,7 +247,7 @@ class ParcelBudgetInspectorTest {
                         interChunkDelayMs = 100L,
                     )
                 }
-                delay(50L)
+                withTimeout(5_000L) { firstChunkStarted.await() }
                 deferred.cancel()
                 var cancelled = false
                 try {
@@ -247,8 +258,10 @@ class ParcelBudgetInspectorTest {
                 assertTrue("Batch scan must propagate CancellationException", cancelled)
                 assertTrue("Cancelled batch must stop issuing remaining chunks", requestCount.get() < 6)
             } finally {
+                allowChunkFinish.cancel()
                 session.logout()
                 sc.cancel()
+                dispatcher.close()
             }
         }
     }
@@ -386,5 +399,53 @@ class ParcelBudgetInspectorTest {
         assertEquals(512L, searchResults.first().scriptMemoryKb)
         assertEquals(6, searchResults.first().scriptUrls)
         assertEquals(4L * 1024L * 1024L, searchResults.first().estimatedTextureVramBytes)
+    }
+
+    @Test
+    fun unnamedObjectsReturnBlankNameAndFormattersRespectExplicitLocale() {
+        val scene = SceneStore()
+        scene.putForTest(
+            SimObject(
+                localId = 77L,
+                fullId = UUID.randomUUID(),
+                pcode = PCode.PRIM,
+                position = Vec3(10f, 10f, 25f),
+            ),
+        )
+
+        val snapshot = ParcelBudgetAggregator.buildSnapshot(
+            scene = scene,
+            referencePos = Vec3(10f, 10f, 25f),
+        )
+        assertEquals(1, snapshot.rows.size)
+        assertEquals("", snapshot.rows.first().name)
+
+        val oneAndHalfMb = (1.5 * 1024.0 * 1024.0).toLong()
+        assertEquals("1,5 MB", ParcelBudgetAggregator.formatBytesCompact(oneAndHalfMb, Locale.GERMANY))
+        assertEquals("0 KB", ParcelBudgetAggregator.formatBytesCompact(0L, Locale.GERMANY))
+        assertEquals(
+            "1,5 MB",
+            ParcelBudgetAggregator.formatMetricValue(
+                metric = ParcelBudgetMetric.TEXTURE_VRAM,
+                landImpact = 10,
+                primCount = 2,
+                scriptMemoryKb = 64L,
+                textureVramBytes = oneAndHalfMb,
+                combinedScore = 2.5,
+                locale = Locale.GERMANY,
+            ),
+        )
+        assertEquals(
+            "2,5x",
+            ParcelBudgetAggregator.formatMetricValue(
+                metric = ParcelBudgetMetric.COMBINED,
+                landImpact = 10,
+                primCount = 2,
+                scriptMemoryKb = 64L,
+                textureVramBytes = oneAndHalfMb,
+                combinedScore = 2.5,
+                locale = Locale.GERMANY,
+            ),
+        )
     }
 }

@@ -249,4 +249,66 @@ class PerformanceDeckStoreTest {
         assertEquals(1, store.clearGrid("osgrid"))
         assertEquals(emptyMap<String, Long>(), store.perGridBytesOnDisk())
     }
+
+    @Test
+    fun codecNormalizesLegacyEnglishDefaultsWhilePreservingUserEditedTemplatesAndCues() {
+        val legacyJson = """
+            {
+              "schemaVersion": 1,
+              "announceChannel": 4,
+              "autoAnnounceEnabled": true,
+              "cooldownSeconds": 75,
+              "trackTemplate": "Now Playing: {track} — {station}",
+              "thankYouTemplate": "Thank you {supporter} for the L$ {amount} tip!",
+              "cueMacros": [
+                {
+                  "id": "cue_welcome",
+                  "label": "Welcome to the club!",
+                  "message": "Welcome to the club! Grab a spot on the dance floor and enjoy the set!"
+                },
+                {
+                  "id": "cue_requests",
+                  "label": "My Custom Requests",
+                  "message": "DM me for requests!"
+                },
+                {
+                  "id": "cue_custom",
+                  "label": "VIP Shoutout",
+                  "message": "Shoutout to all VIPs!"
+                }
+              ],
+              "showNotificationSummary": true
+            }
+        """.trimIndent()
+
+        val decoded = PerformanceDeckCodec.decode(legacyJson)
+        requireNotNull(decoded)
+        assertEquals(4, decoded.announceChannel)
+        assertTrue(decoded.autoAnnounceEnabled)
+        assertEquals(75, decoded.cooldownSeconds)
+        assertTrue(decoded.usesDefaultTrackTemplate)
+        assertTrue(decoded.usesDefaultThankYouTemplate)
+        assertEquals(3, decoded.cueMacros.size)
+
+        val welcome = decoded.cueMacros[0]
+        assertEquals(BuiltInHostCuePreset.WELCOME, welcome.preset)
+        assertTrue(welcome.usesDefaultLabel)
+        assertTrue(welcome.usesDefaultMessage)
+
+        val requests = decoded.cueMacros[1]
+        assertEquals(BuiltInHostCuePreset.REQUESTS, requests.preset)
+        assertFalse(requests.usesDefaultLabel)
+        assertFalse(requests.usesDefaultMessage)
+        assertEquals("My Custom Requests", requests.label)
+        assertEquals("DM me for requests!", requests.message)
+
+        val custom = decoded.cueMacros[2]
+        assertNull(custom.preset)
+        assertEquals("VIP Shoutout", custom.label)
+        assertEquals("Shoutout to all VIPs!", custom.message)
+
+        // Round-trip re-encoding preserves default and custom entries cleanly.
+        val redecoded = PerformanceDeckCodec.decode(PerformanceDeckCodec.encode(decoded))
+        assertEquals(decoded, redecoded)
+    }
 }

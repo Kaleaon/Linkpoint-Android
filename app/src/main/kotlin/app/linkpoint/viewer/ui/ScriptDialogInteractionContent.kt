@@ -1,7 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,7 +10,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -44,12 +41,15 @@ import app.linkpoint.viewer.data.ScriptDialogMacro
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.audioCombinedClickable
+import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 
 internal data class ScriptDialogButtonItem(
@@ -308,6 +308,7 @@ internal fun ScriptDialogInteractionContent(
                         row.forEach { item ->
                             val isPinned = item.label in pinnedSet
                             if (onTogglePin != null) {
+                                val selectButtonCd = stringResource(R.string.script_dialog_select_button_cd, item.label)
                                 val longClickLabel = if (isPinned) {
                                     stringResource(R.string.script_dialog_unpin_action_cd, item.label)
                                 } else {
@@ -337,9 +338,10 @@ internal fun ScriptDialogInteractionContent(
                                         .weight(1f)
                                         .defaultMinSize(minHeight = 48.dp)
                                         .clip(look.buttonShape)
-                                        .combinedClickable(
+                                        .audioCombinedClickable(
                                             enabled = isConnected,
                                             role = Role.Button,
+                                            onClickLabel = selectButtonCd,
                                             onLongClickLabel = longClickLabel,
                                             onClick = { onSelectButton(item.wireIndex) },
                                             onLongClick = { onTogglePin(item.label) },
@@ -426,14 +428,14 @@ private fun ScriptDialogShortcutDeck(
             color = cs.onSurfaceVariant,
         )
         if (macros.isNotEmpty()) {
-            Row(
+            LinkpointHorizontalScrollStrip(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
                     .testTag("script_dialog_macro_row"),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 macros.forEachIndexed { index, macro ->
+                    val runMacroCd = stringResource(R.string.script_dialog_run_macro_cd, macro.name)
                     val deleteCd = stringResource(R.string.script_dialog_delete_macro_cd, macro.name)
                     val chipEnabled = isConnected && !isReplayRunning && onRunMacro != null
                     ThemedSurface(
@@ -445,10 +447,12 @@ private fun ScriptDialogShortcutDeck(
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .clip(look.chipShape)
-                            .combinedClickable(
+                            .linkpointBringIntoViewOnFocus()
+                            .audioCombinedClickable(
                                 enabled = chipEnabled,
                                 role = Role.Button,
-                                onLongClickLabel = deleteCd,
+                                onClickLabel = runMacroCd,
+                                onLongClickLabel = if (onDeleteMacro != null) deleteCd else null,
                                 onClick = { onRunMacro?.invoke(macro) },
                                 onLongClick = onDeleteMacro?.let { { it(macro) } },
                             )
@@ -484,14 +488,14 @@ private fun ScriptDialogShortcutDeck(
             }
         }
         if (pinnedItems.isNotEmpty()) {
-            Row(
+            LinkpointHorizontalScrollStrip(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
                     .testTag("script_dialog_pinned_row"),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 pinnedItems.forEach { item ->
+                    val selectButtonCd = stringResource(R.string.script_dialog_select_button_cd, item.label)
                     val unpinCd = stringResource(R.string.script_dialog_unpin_action_cd, item.label)
                     ThemedSurface(
                         shape = look.chipShape,
@@ -502,10 +506,12 @@ private fun ScriptDialogShortcutDeck(
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .clip(look.chipShape)
-                            .combinedClickable(
+                            .linkpointBringIntoViewOnFocus()
+                            .audioCombinedClickable(
                                 enabled = isConnected,
                                 role = Role.Button,
-                                onLongClickLabel = unpinCd,
+                                onClickLabel = selectButtonCd,
+                                onLongClickLabel = if (onUnpinLabel != null) unpinCd else null,
                                 onClick = { onSelectButton(item.wireIndex) },
                                 onLongClick = onUnpinLabel?.let { { it(item.label) } },
                             )
@@ -560,8 +566,9 @@ internal fun ScriptDialogMacroReplayBanner(
             replayState.totalSteps,
         )
 
-        is ScriptDialogMacroReplayState.Completed -> stringResource(
-            R.string.script_dialog_macro_completed,
+        is ScriptDialogMacroReplayState.Completed -> pluralStringResource(
+            R.plurals.script_dialog_macro_completed,
+            replayState.stepsExecuted,
             replayState.macroName,
             replayState.stepsExecuted,
         )

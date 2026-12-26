@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -239,6 +238,8 @@ fun RegionDebugConsoleSheet(
     val monoStyle = MaterialTheme.typography.bodySmall.copy(
         fontFamily = look.monoFontFamily,
     )
+    val isUltraCompactWidth = rememberIsUltraCompactWidth()
+    val isCompactViewport = rememberIsCompactViewport()
 
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
@@ -248,7 +249,7 @@ fun RegionDebugConsoleSheet(
         onClose = onDismiss,
         closeTestTag = "region_debug_console_close_button",
         scrollableBody = false,
-        compactMinBodyHeight = 260.dp,
+        compactMinBodyHeight = 220.dp,
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
         modifier = modifier.testTag("region_debug_console_sheet"),
         headerActions = {
@@ -283,15 +284,9 @@ fun RegionDebugConsoleSheet(
         },
         footer = {
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = density.listSpacing, vertical = density.compactSpacing),
-                horizontalArrangement = Arrangement.spacedBy(density.microSpacing),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                val hasHistory = canSubmit && state.commandHistory.isNotEmpty()
-                val stateTokens = rememberThemedControlStateTokens()
+            val hasHistory = canSubmit && state.commandHistory.isNotEmpty()
+            val stateTokens = rememberThemedControlStateTokens()
+            val historyPrevButton: @Composable () -> Unit = {
                 ThemedIconButton(
                     onClick = {
                         if (state.commandHistory.isNotEmpty()) {
@@ -311,6 +306,8 @@ fun RegionDebugConsoleSheet(
                         tint = if (hasHistory) cs.onSurfaceVariant else stateTokens.iconButtonDisabledContentColor,
                     )
                 }
+            }
+            val historyNextButton: @Composable () -> Unit = {
                 ThemedIconButton(
                     onClick = {
                         if (state.commandHistory.isNotEmpty()) {
@@ -334,6 +331,8 @@ fun RegionDebugConsoleSheet(
                         tint = if (hasHistory) cs.onSurfaceVariant else stateTokens.iconButtonDisabledContentColor,
                     )
                 }
+            }
+            val commandTextField: @Composable (Modifier) -> Unit = { fieldModifier ->
                 ThemedTextField(
                     value = commandInput,
                     onValueChange = { commandInput = it },
@@ -357,11 +356,12 @@ fun RegionDebugConsoleSheet(
                         onSend = { submitCommand() },
                     ),
                     accessibilityLabel = stringResource(R.string.region_debug_console_input_cd),
-                    modifier = Modifier
-                        .weight(1f)
+                    modifier = fieldModifier
                         .heightIn(min = 48.dp)
                         .testTag("region_debug_console_input"),
                 )
+            }
+            val sendButton: @Composable () -> Unit = {
                 ThemedButton(
                     onClick = submitCommand,
                     enabled = canSubmit && commandInput.isNotBlank(),
@@ -371,6 +371,44 @@ fun RegionDebugConsoleSheet(
                         .testTag("region_debug_console_send_button"),
                 ) {
                     Text(stringResource(R.string.region_debug_console_send))
+                }
+            }
+            if (isUltraCompactWidth) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = density.listSpacing, vertical = density.microSpacing),
+                    verticalArrangement = Arrangement.spacedBy(density.microSpacing),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(density.microSpacing),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        historyPrevButton()
+                        historyNextButton()
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(density.microSpacing),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        commandTextField(Modifier.weight(1f))
+                        sendButton()
+                    }
+                }
+            } else {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = density.listSpacing, vertical = density.compactSpacing),
+                    horizontalArrangement = Arrangement.spacedBy(density.microSpacing),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    historyPrevButton()
+                    historyNextButton()
+                    commandTextField(Modifier.weight(1f))
+                    sendButton()
                 }
             }
         },
@@ -447,8 +485,8 @@ fun RegionDebugConsoleSheet(
                     .fillMaxWidth()
                     .adaptiveSheetListHeight(
                         columnScope = this,
-                        phoneMaxHeight = 360.dp,
-                        phoneMinHeight = 160.dp,
+                        phoneMinHeight = if (isCompactViewport) 112.dp else 220.dp,
+                        phoneMaxHeight = if (isCompactViewport) 200.dp else 420.dp,
                         useWeightOnBottomSheet = true,
                     )
                     .testTag("region_debug_console_transcript"),
@@ -456,7 +494,7 @@ fun RegionDebugConsoleSheet(
                 SelectionContainer {
                     LazyColumn(
                         state = listState,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.fillMaxWidth(),
                         contentPadding = PaddingValues(density.cardPadding),
                         verticalArrangement = Arrangement.spacedBy(density.microSpacing),
                     ) {

@@ -1,9 +1,7 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,11 +16,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -32,6 +27,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -43,6 +39,9 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.hudOverlayBorderColor
+import app.linkpoint.viewer.theme.hudOverlaySurface
+import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -77,14 +76,14 @@ internal fun BuildStudioMaterialSwatchTray(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
-    val densityTokens = LocalLinkpointLook.current.densityTokens
+    val look = LocalLinkpointLook.current
+    val densityTokens = look.densityTokens
     val activeSwatch = swatches.firstOrNull { it.id == selectedSwatchId } ?: swatches.firstOrNull()
 
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainer,
-        shape = MaterialTheme.shapes.large,
-        borderColor = cs.outlineVariant.copy(alpha = 0.5f),
+        shape = look.cardShape,
         modifier = modifier
             .fillMaxWidth()
             .testTag("build_material_swatch_tray"),
@@ -180,8 +179,9 @@ internal fun BuildStudioMaterialSwatchTray(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = stringResource(
-                                R.string.world_build_studio_swatch_count_format,
+                            text = pluralStringResource(
+                                R.plurals.world_build_studio_swatch_count_format,
+                                swatches.size,
                                 swatches.size,
                                 BuildStudioMaterialSwatchLogic.MAX_SWATCHES,
                             ),
@@ -241,10 +241,8 @@ internal fun BuildStudioMaterialSwatchTray(
             }
 
             // Selective Apply Filter Chips (horizontal scroll, >= 48dp touch target height)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
+            LinkpointHorizontalScrollStrip(
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -321,10 +319,18 @@ private fun MaterialSwatchTile(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     val border = if (isSelected) {
-        BorderStroke(2.dp, cs.primaryContainer)
+        look.borderStroke(
+            color = cs.primaryContainer,
+            width = look.emphasisBorderWidth(),
+            containerColor = cs.surfaceContainerLow,
+        )
     } else {
-        BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.5f))
+        look.borderStroke(
+            color = cs.outlineVariant.copy(alpha = look.hudOverlayBorderAlpha),
+            containerColor = cs.surfaceContainerLow,
+        )
     }
     val modeBadgeText = stringResource(
         if (swatch.hasPbr) {
@@ -333,20 +339,28 @@ private fun MaterialSwatchTile(
             R.string.world_build_studio_mode_legacy
         },
     )
+    val displayLabel = swatch.label.ifBlank {
+        stringResource(
+            R.string.world_build_studio_swatch_default_face_label,
+            (swatch.sourceFaceIndex ?: 0).coerceAtLeast(0),
+        )
+    }
     val tileCd = stringResource(
         R.string.world_build_studio_swatch_tile_cd,
-        swatch.label,
+        displayLabel,
         modeBadgeText,
     )
 
-    Surface(
-        shape = MaterialTheme.shapes.medium,
-        color = cs.surfaceContainerLow,
+    ThemedSurface(
+        role = ThemedSurfaceRole.TILE,
+        shape = look.tileShape,
+        containerColor = cs.surfaceContainerLow,
         border = border,
+        enabled = enabled,
         modifier = modifier
             .width(96.dp)
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-            .clip(MaterialTheme.shapes.medium)
+            .clip(look.tileShape)
             .semantics {
                 selected = isSelected
                 contentDescription = tileCd
@@ -361,7 +375,7 @@ private fun MaterialSwatchTile(
                 modifier = Modifier
                     .fillMaxWidth()
                     .aspectRatio(1f)
-                    .clip(MaterialTheme.shapes.small)
+                    .clip(look.tileShape)
                     .background(cs.surfaceContainerLowest),
             ) {
                 MaterialPreviewSphere(
@@ -371,30 +385,35 @@ private fun MaterialSwatchTile(
                     modifier = Modifier.fillMaxSize(),
                 )
                 if (swatch.pinned) {
-                    Box(
-                        contentAlignment = Alignment.Center,
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.BADGE,
+                        shape = look.badgeShape,
+                        containerColor = cs.hudOverlaySurface(look, baseColor = cs.surface),
                         modifier = Modifier
                             .align(Alignment.TopEnd)
                             .padding(4.dp)
-                            .size(20.dp)
-                            .clip(CircleShape)
-                            .background(cs.surface.copy(alpha = 0.85f)),
+                            .size(20.dp),
                     ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Action.Pin,
-                            contentDescription = null,
-                            tint = cs.primaryContainer,
-                            modifier = Modifier.size(12.dp),
-                        )
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.fillMaxSize(),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Action.Pin,
+                                contentDescription = null,
+                                tint = cs.primaryContainer,
+                                modifier = Modifier.size(12.dp),
+                            )
+                        }
                     }
                 }
-                Box(
+                ThemedSurface(
+                    role = ThemedSurfaceRole.BADGE,
+                    shape = look.badgeShape,
+                    containerColor = cs.hudOverlaySurface(look, baseColor = cs.surface),
                     modifier = Modifier
                         .align(Alignment.BottomStart)
-                        .padding(4.dp)
-                        .clip(MaterialTheme.shapes.extraSmall)
-                        .background(cs.surface.copy(alpha = 0.85f))
-                        .padding(horizontal = 5.dp, vertical = 1.dp),
+                        .padding(4.dp),
                 ) {
                     Text(
                         text = modeBadgeText,
@@ -402,11 +421,12 @@ private fun MaterialSwatchTile(
                         fontWeight = FontWeight.Medium,
                         color = if (swatch.hasPbr) cs.primary else cs.onSurfaceVariant,
                         maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
                     )
                 }
             }
             Text(
-                text = swatch.label,
+                text = displayLabel,
                 style = MaterialTheme.typography.labelMedium,
                 color = if (isSelected) cs.onSurface else cs.onSurfaceVariant,
                 maxLines = 1,
@@ -479,11 +499,16 @@ internal fun BuildStudioFaceDropperBar(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
-    Surface(
-        shape = CircleShape,
-        color = cs.surfaceContainer.copy(alpha = 0.90f),
-        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.5f)),
-        shadowElevation = 6.dp,
+    val look = LocalLinkpointLook.current
+    val containerColor = cs.hudOverlaySurface(look)
+    ThemedSurface(
+        role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
+        shape = look.chipShape,
+        containerColor = containerColor,
+        borderColor = cs.hudOverlayBorderColor(
+            look = look,
+            surfaceBackground = containerColor,
+        ),
         modifier = modifier
             .heightIn(min = 48.dp)
             .testTag("build_face_dropper_bar"),
