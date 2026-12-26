@@ -4,12 +4,9 @@ import android.graphics.Bitmap
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageCapture
-import androidx.camera.core.ImageCaptureException
-import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
 import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.core.resolutionselector.ResolutionStrategy
-import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -235,98 +232,55 @@ private fun defaultCameraSessionBinder(
     val ctx = previewView.context
     val mainExecutor = ctx.mainExecutor
     val clampedCap = maxDimension.coerceIn(1, LocalTextureRegistry.MAX_DIMENSION)
-    var effectDisposed = false
-    var resolvedProvider: ProcessCameraProvider? = null
-    val providerFuture = ProcessCameraProvider.getInstance(ctx)
-    providerFuture.addListener(
-        {
-            runCatching {
-                val provider = providerFuture.get()
-                if (effectDisposed || dialogDisposed.get()) {
-                    provider.unbindAll()
-                    return@runCatching
-                }
-                resolvedProvider = provider
-                val preview = Preview.Builder().build().apply {
-                    surfaceProvider = previewView.surfaceProvider
-                }
-                val capture = ImageCapture.Builder()
-                    .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
-                    .setResolutionSelector(buildCameraCaptureResolutionSelector(clampedCap))
-                    .build()
-                provider.unbindAll()
-                val preferred = if (useFrontCamera) {
-                    CameraSelector.DEFAULT_FRONT_CAMERA
-                } else {
-                    CameraSelector.DEFAULT_BACK_CAMERA
-                }
-                val fallback = if (useFrontCamera) {
-                    CameraSelector.DEFAULT_BACK_CAMERA
-                } else {
-                    CameraSelector.DEFAULT_FRONT_CAMERA
-                }
-                val selector = when {
-                    provider.hasCamera(preferred) -> preferred
-                    provider.hasCamera(fallback) -> fallback
-                    else -> error(ctx.getString(R.string.upload_camera_unavailable))
-                }
-                val _ = provider.bindToLifecycle(lifecycleOwner, selector, preview, capture)
-                onBound(
-                    object : CameraCaptureHandle {
-                        override fun takePicture(
-                            onSuccess: (Bitmap) -> Unit,
-                            onError: (Throwable) -> Unit,
-                        ) {
-                            if (dialogDisposed.get() || captureExecutor.isShutdown) return
-                            capture.takePicture(
-                                captureExecutor,
-                                object : ImageCapture.OnImageCapturedCallback() {
-                                    override fun onCaptureSuccess(image: ImageProxy) {
-                                        if (dialogDisposed.get()) {
-                                            image.close()
-                                            return
-                                        }
-                                        val result = runCatching {
-                                            val rotation = image.imageInfo.rotationDegrees
-                                            val buffer = image.planes[0].buffer
-                                            val bytes = ByteArray(buffer.remaining())
-                                            val _ = buffer.get(bytes)
-                                            decodeAndCropCapturedJpeg(
-                                                bytes = bytes,
-                                                rotationDegrees = rotation,
-                                                maxDimension = clampedCap,
-                                                decodeFailureMessage =
-                                                ctx.getString(R.string.upload_camera_decode_failed),
-                                            )
-                                        }
-                                        image.close()
-                                        mainExecutor.execute {
-                                            result.onSuccess(onSuccess).onFailure(onError)
-                                        }
-                                    }
-
-                                    override fun onError(exception: ImageCaptureException) {
-                                        mainExecutor.execute {
-                                            onError(exception)
-                                        }
-                                    }
-                                },
-                            )
-                        }
-                    },
-                )
-            }.onFailure { err ->
-                if (!effectDisposed && !dialogDisposed.get()) {
-                    onError(err)
-                }
+    return bindCameraXSession(
+        context = ctx,
+        lifecycleOwner = lifecycleOwner,
+        useFrontCamera = useFrontCamera,
+        unbindPolicy = CameraXUnbindPolicy.UNBIND_ALL,
+        fallbackPolicy = CameraXLensFallbackPolicy.STRICT,
+        externalDisposed = dialogDisposed::get,
+        mainExecutor = mainExecutor,
+        buildUseCases = { _ ->
+            val preview = Preview.Builder().build().apply {
+                surfaceProvider = previewView.surfaceProvider
             }
+            val capture = ImageCapture.Builder()
+                .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
+                .setResolutionSelector(buildCameraCaptureResolutionSelector(clampedCap))
+                .build()
+            listOf(preview, capture)
         },
-        mainExecutor,
+        onBound = { session ->
+            val capture = session.useCases.filterIsInstance<ImageCapture>().first()
+            onBound(
+                object : CameraCaptureHandle {
+                    override fun takePicture(
+                        onSuccess: (Bitmap) -> Unit,
+                        onError: (Throwable) -> Unit,
+                    ) {
+                        captureJpegBytes(
+                            imageCapture = capture,
+                            captureExecutor = captureExecutor,
+                            mainExecutor = mainExecutor,
+                            isDisposed = dialogDisposed::get,
+                            decode = { bytes, rotation ->
+                                decodeAndCropCapturedJpeg(
+                                    bytes = bytes,
+                                    rotationDegrees = rotation,
+                                    maxDimension = clampedCap,
+                                    decodeFailureMessage =
+                                    ctx.getString(R.string.upload_camera_decode_failed),
+                                )
+                            },
+                            onSuccess = onSuccess,
+                            onError = onError,
+                        )
+                    }
+                },
+            )
+        },
+        onError = onError,
     )
-    return {
-        effectDisposed = true
-        val _ = runCatching { resolvedProvider?.unbindAll() }
-    }
 }
 
 /** Snapshot of resident PBR preview buffers in [CameraTextureCaptureDialog] for diagnostics and tests. */
@@ -577,41 +531,24 @@ internal fun CameraTextureCaptureDialog(
                                                         { errMsg -> onError(IllegalStateException(errMsg)) },
                                                     )
                                                 } else {
-                                                    imageCapture.takePicture(
-                                                        executor,
-                                                        object : ImageCapture.OnImageCapturedCallback() {
-                                                            override fun onCaptureSuccess(image: ImageProxy) {
-                                                                if (disposed.get()) {
-                                                                    image.close()
-                                                                    return
-                                                                }
-                                                                val result = runCatching {
-                                                                    val rotation = image.imageInfo.rotationDegrees
-                                                                    val buffer = image.planes[0].buffer
-                                                                    val bytes = ByteArray(buffer.remaining())
-                                                                    val _ = buffer.get(bytes)
-                                                                    decodeAndCropCapturedJpeg(
-                                                                        bytes = bytes,
-                                                                        rotationDegrees = rotation,
-                                                                        maxDimension = clampedCap,
-                                                                        decodeFailureMessage =
-                                                                        ctx.getString(
-                                                                            R.string.upload_camera_decode_failed,
-                                                                        ),
-                                                                    )
-                                                                }
-                                                                image.close()
-                                                                mainExecutor.execute {
-                                                                    result.onSuccess(onSuccess).onFailure(onError)
-                                                                }
-                                                            }
-
-                                                            override fun onError(exception: ImageCaptureException) {
-                                                                mainExecutor.execute {
-                                                                    onError(exception)
-                                                                }
-                                                            }
+                                                    captureJpegBytes(
+                                                        imageCapture = imageCapture,
+                                                        captureExecutor = executor,
+                                                        mainExecutor = mainExecutor,
+                                                        isDisposed = disposed::get,
+                                                        decode = { bytes, rotation ->
+                                                            decodeAndCropCapturedJpeg(
+                                                                bytes = bytes,
+                                                                rotationDegrees = rotation,
+                                                                maxDimension = clampedCap,
+                                                                decodeFailureMessage =
+                                                                ctx.getString(
+                                                                    R.string.upload_camera_decode_failed,
+                                                                ),
+                                                            )
                                                         },
+                                                        onSuccess = onSuccess,
+                                                        onError = onError,
                                                     )
                                                 }
                                             }
@@ -1132,81 +1069,58 @@ private fun defaultCameraColorSessionBinder(
 ): () -> Unit {
     val ctx = previewView.context
     val mainExecutor = ctx.mainExecutor
-    var effectDisposed = false
-    var resolvedProvider: ProcessCameraProvider? = null
-    val providerFuture = ProcessCameraProvider.getInstance(ctx)
-    providerFuture.addListener(
-        {
-            runCatching {
-                val provider = providerFuture.get()
-                if (effectDisposed || dialogDisposed.get()) {
-                    provider.unbindAll()
-                    return@runCatching
-                }
-                resolvedProvider = provider
-                val preview = Preview.Builder().build().apply {
-                    surfaceProvider = previewView.surfaceProvider
-                }
-                val analysis = ImageAnalysis.Builder()
-                    .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-                    .setResolutionSelector(buildColorAnalysisResolutionSelector())
-                    .build()
-                analysis.setAnalyzer(analysisExecutor) { image ->
-                    try {
-                        if (effectDisposed || dialogDisposed.get() || isFrozen.get()) {
-                            return@setAnalyzer
-                        }
-                        val sample = BuildStudioColorSamplerLogic.analyzeImageProxy(image)
-                            ?: return@setAnalyzer
-                        mainExecutor.execute {
-                            if (!effectDisposed && !dialogDisposed.get() && !isFrozen.get()) {
-                                onSample(sample)
-                            }
-                        }
-                    } finally {
-                        image.close()
+    return bindCameraXSession(
+        context = ctx,
+        lifecycleOwner = lifecycleOwner,
+        useFrontCamera = useFrontCamera,
+        unbindPolicy = CameraXUnbindPolicy.UNBIND_ALL,
+        fallbackPolicy = CameraXLensFallbackPolicy.STRICT,
+        externalDisposed = dialogDisposed::get,
+        mainExecutor = mainExecutor,
+        buildUseCases = { isDisposed ->
+            val preview = Preview.Builder().build().apply {
+                surfaceProvider = previewView.surfaceProvider
+            }
+            val analysis = ImageAnalysis.Builder()
+                .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                .setResolutionSelector(buildColorAnalysisResolutionSelector())
+                .build()
+            analysis.setAnalyzer(analysisExecutor) { image ->
+                try {
+                    if (isDisposed() || isFrozen.get()) {
+                        return@setAnalyzer
                     }
-                }
-                provider.unbindAll()
-                val preferred = if (useFrontCamera) {
-                    CameraSelector.DEFAULT_FRONT_CAMERA
-                } else {
-                    CameraSelector.DEFAULT_BACK_CAMERA
-                }
-                val fallback = if (useFrontCamera) {
-                    CameraSelector.DEFAULT_BACK_CAMERA
-                } else {
-                    CameraSelector.DEFAULT_FRONT_CAMERA
-                }
-                val selector = when {
-                    provider.hasCamera(preferred) -> preferred
-                    provider.hasCamera(fallback) -> fallback
-                    else -> error(ctx.getString(R.string.upload_camera_unavailable))
-                }
-                val camera = provider.bindToLifecycle(lifecycleOwner, selector, preview, analysis)
-                val hasFlash = camera.cameraInfo.hasFlashUnit() && selector == CameraSelector.DEFAULT_BACK_CAMERA
-                onBound(
-                    object : CameraColorSessionHandle {
-                        override val hasTorch: Boolean = hasFlash
-                        override fun setTorchEnabled(enabled: Boolean) {
-                            if (hasFlash && !effectDisposed && !dialogDisposed.get()) {
-                                val _ = runCatching { camera.cameraControl.enableTorch(enabled) }
-                            }
+                    val sample = BuildStudioColorSamplerLogic.analyzeImageProxy(image)
+                        ?: return@setAnalyzer
+                    mainExecutor.execute {
+                        if (!isDisposed() && !isFrozen.get()) {
+                            onSample(sample)
                         }
-                    },
-                )
-            }.onFailure { err ->
-                if (!effectDisposed && !dialogDisposed.get()) {
-                    onError(err)
+                    }
+                } finally {
+                    image.close()
                 }
             }
+            listOf(preview, analysis)
         },
-        mainExecutor,
+        onBound = { session ->
+            val camera = session.camera
+            val hasFlash = camera != null &&
+                camera.cameraInfo.hasFlashUnit() &&
+                session.selector == CameraSelector.DEFAULT_BACK_CAMERA
+            onBound(
+                object : CameraColorSessionHandle {
+                    override val hasTorch: Boolean = hasFlash
+                    override fun setTorchEnabled(enabled: Boolean) {
+                        if (hasFlash && !session.isDisposed()) {
+                            val _ = runCatching { camera.cameraControl.enableTorch(enabled) }
+                        }
+                    }
+                },
+            )
+        },
+        onError = onError,
     )
-    return {
-        effectDisposed = true
-        val _ = runCatching { resolvedProvider?.unbindAll() }
-    }
 }
 
 @Composable
