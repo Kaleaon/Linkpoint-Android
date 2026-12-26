@@ -8084,7 +8084,9 @@
     <string name="settings_rlva_mode_owner_only_desc">アバターが所有するオブジェクトのみRLVa @commandsを実行できます。</string>
     <string name="settings_rlva_mode_trusted_owners">信頼できる所有者</string>
     <string name="settings_rlva_mode_trusted_owners_desc">RLVa@commands は、独自のオブジェクトから、以下の信頼できる所有者の UUID から許可します。</string>
-    <string name="settings_rlva_open_safety_hub">RLVa セーフティハブを開く（%1$d件有効）</string>
+    <plurals name="settings_rlva_open_safety_hub">
+        <item quantity="other">RLVa セーフティハブを開く（%1$d件有効）</item>
+    </plurals>
     <string name="settings_rlva_owner_verification_title">コマンド オーナー 検証</string>
     <string name="settings_rlva_remove_trusted_owner_cd">信頼できる所有者%1$sを削除します</string>
     <string name="settings_rlva_trust_policy_summary">信頼ポリシー: %1$s</string>
@@ -13456,7 +13458,6 @@
     <string name="world_command_palette_category_routines">ルーティン</string>
     <string name="world_command_palette_category_settings">設定</string>
     <string name="world_command_palette_category_social">ソーシャル</string>
-    <string name="world_command_palette_chip_cd">コマンドパレットを開く</string>
     <string name="world_command_palette_chip_label">コマンド</string>
     <string name="world_command_palette_clear_cd">検索をクリア</string>
     <string name="world_command_palette_confirm_title">確認が必要: %1$s</string>

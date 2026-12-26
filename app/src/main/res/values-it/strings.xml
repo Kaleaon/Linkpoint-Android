@@ -8574,7 +8574,11 @@
     <string name="settings_rlva_mode_owner_only_desc">Solo gli oggetti di proprietà del tuo avatar possono eseguire comandi RLVa @.</string>
     <string name="settings_rlva_mode_trusted_owners">Proprietari attendibili</string>
     <string name="settings_rlva_mode_trusted_owners_desc">Consente comandi RLVa @ dai tuoi oggetti e dagli UUID proprietari attendibili elencati sotto.</string>
-    <string name="settings_rlva_open_safety_hub">Apri Hub sicurezza RLVa (%1$d attivi)</string>
+    <plurals name="settings_rlva_open_safety_hub">
+        <item quantity="one">Apri Hub sicurezza RLVa (%1$d attivo)</item>
+        <item quantity="many">Apri Hub sicurezza RLVa (%1$d attivi)</item>
+        <item quantity="other">Apri Hub sicurezza RLVa (%1$d attivi)</item>
+    </plurals>
     <string name="settings_rlva_owner_verification_title">Verifica proprietario comandi</string>
     <string name="settings_rlva_remove_trusted_owner_cd">Rimuovi proprietario attendibile %1$s</string>
     <string name="settings_rlva_trust_policy_summary">Criterio di fiducia: %1$s</string>
@@ -14370,7 +14374,6 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_command_palette_category_routines">Routine</string>
     <string name="world_command_palette_category_settings">Impostazioni</string>
     <string name="world_command_palette_category_social">Social</string>
-    <string name="world_command_palette_chip_cd">Apri tavolozza comandi</string>
     <string name="world_command_palette_chip_label">Comandi</string>
     <string name="world_command_palette_clear_cd">Cancella ricerca</string>
     <string name="world_command_palette_confirm_title">Conferma richiesta: %1$s</string>
