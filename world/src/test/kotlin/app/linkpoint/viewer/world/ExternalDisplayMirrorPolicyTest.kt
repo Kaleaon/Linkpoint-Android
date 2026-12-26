@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.diagnostics.FramePerformanceTelemetry
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.FramePacingTelemetry
 import app.linkpoint.viewer.world.shared.GpuTimingMode
@@ -218,7 +219,7 @@ class ExternalDisplayMirrorPolicyTest {
     }
 
     @Test
-    fun `executeSecondaryExternalMirrorPass notifies beginFrameBackoff on failed external beginFrame`() {
+    fun `executeSecondaryExternalMirrorPass backs off only the mirror after failed external beginFrame`() {
         val backoff = FilamentBeginFrameBackoff()
         val pacer = ExternalDisplayMirrorPacer()
         assertTrue(pacer.shouldRenderFrame(ExternalDisplayMirrorMode.PACED))
@@ -226,24 +227,39 @@ class ExternalDisplayMirrorPolicyTest {
 
         var renderCalled = false
         var endFrameCalled = false
-        var reportedSkips = -1L
 
         val swapNs = executeSecondaryExternalMirrorPass(
-            beginFrameBackoff = backoff,
             mirrorPacer = pacer,
             beginFrame = { false },
             renderPass = { renderCalled = true },
             endFrame = { endFrameCalled = true },
-            onConsecutiveSkipsUpdated = { reportedSkips = it },
         )
 
         assertEquals(0L, swapNs)
         assertFalse(renderCalled)
         assertFalse(endFrameCalled)
-        assertEquals(1L, backoff.consecutiveSkippedFrames)
-        assertEquals(1L, reportedSkips)
-        assertTrue(backoff.shouldDeferOptionalWork(gpuFallenBehind = false))
+        assertEquals(0L, backoff.consecutiveSkippedFrames)
+        assertFalse(backoff.shouldDeferOptionalWork(gpuFallenBehind = false))
         assertEquals(0, pacer.pacedFrameCounter)
+
+        assertTrue(pacer.shouldRenderFrame(ExternalDisplayMirrorMode.FULL))
+        val _ = executeSecondaryExternalMirrorPass(
+            mirrorPacer = pacer,
+            beginFrame = { false },
+            renderPass = { error("Rejected mirror frame cannot render") },
+            endFrame = { error("Rejected mirror frame cannot end") },
+        )
+        assertFalse(pacer.shouldRenderFrame(ExternalDisplayMirrorMode.FULL))
+        assertTrue(backoff.shouldAttemptBeginFrame())
+        assertTrue(pacer.shouldRenderFrame(ExternalDisplayMirrorMode.FULL))
+        val _ = executeSecondaryExternalMirrorPass(
+            mirrorPacer = pacer,
+            beginFrame = { true },
+            renderPass = {},
+            endFrame = {},
+        )
+        assertTrue(pacer.shouldRenderFrame(ExternalDisplayMirrorMode.FULL))
+        assertEquals(0L, backoff.consecutiveSkippedFrames)
     }
 
     @Test
@@ -255,7 +271,6 @@ class ExternalDisplayMirrorPolicyTest {
         var endFrameCalled = false
 
         val swapNs = executeSecondaryExternalMirrorPass(
-            beginFrameBackoff = backoff,
             mirrorPacer = pacer,
             nanoTime = { clockNs },
             beginFrame = { true },
@@ -276,7 +291,7 @@ class ExternalDisplayMirrorPolicyTest {
     }
 
     @Test
-    fun `secondary mirror swap duration is accounted in frameSwapPhaseNs and measuredGpuDurationNanos instead of cpuWorkNanos`() {
+    fun `secondary swap wall time stays separate from native completion duration and CPU work`() {
         val primarySwapNs = 4_000_000L
         val secondarySwapNs = 3_500_000L
         val combinedSwapNs = primarySwapNs + secondarySwapNs
@@ -284,7 +299,7 @@ class ExternalDisplayMirrorPolicyTest {
         val cpuWorkNs = (totalWorkNs - combinedSwapNs).coerceAtLeast(0L)
         assertEquals(6_000_000L, cpuWorkNs)
 
-        // Native callback mode: primary completion sample + secondary mirror swap phase.
+        // Native callback mode: only the primary completion sample.
         val nativeScratch = LongArray(FilamentGpuCompletionTracker.DEFAULT_MAX_SLOTS)
         nativeScratch[0] = 5_000_000L
         val nativeMeasuredGpuNs = resolveFilamentMeasuredGpuDurationNanos(
@@ -292,19 +307,17 @@ class ExternalDisplayMirrorPolicyTest {
             drainedGpuCount = 1,
             drainedGpuDurationsScratch = nativeScratch,
             swapPhaseNanos = combinedSwapNs,
-            secondarySwapPhaseNanos = secondarySwapNs,
         )
-        assertEquals(8_500_000L, nativeMeasuredGpuNs)
+        assertEquals(5_000_000L, nativeMeasuredGpuNs)
 
-        // Native callback mode before any primary callback drains: falls back to secondary swap phase.
+        // Pending native callback: swap wait must not impersonate completion.
         val nativePendingMeasuredGpuNs = resolveFilamentMeasuredGpuDurationNanos(
             useNativeCompletionCallback = true,
             drainedGpuCount = 0,
             drainedGpuDurationsScratch = nativeScratch,
             swapPhaseNanos = combinedSwapNs,
-            secondarySwapPhaseNanos = secondarySwapNs,
         )
-        assertEquals(secondarySwapNs, nativePendingMeasuredGpuNs)
+        assertEquals(SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS, nativePendingMeasuredGpuNs)
 
         // Software GLES fallback mode: uses combined frameSwapPhaseNs without double-counting.
         val fallbackMeasuredGpuNs = resolveFilamentMeasuredGpuDurationNanos(
@@ -312,9 +325,20 @@ class ExternalDisplayMirrorPolicyTest {
             drainedGpuCount = 0,
             drainedGpuDurationsScratch = nativeScratch,
             swapPhaseNanos = combinedSwapNs,
-            secondarySwapPhaseNanos = secondarySwapNs,
         )
         assertEquals(combinedSwapNs, fallbackMeasuredGpuNs)
+        assertEquals(
+            nativeMeasuredGpuNs,
+            resolveFilamentPacingGpuDurationNanos(true, 1, nativeMeasuredGpuNs) {
+                error("Fresh completion must not request stale pacing sample")
+            },
+        )
+        assertEquals(
+            fallbackMeasuredGpuNs,
+            resolveFilamentPacingGpuDurationNanos(false, 0, fallbackMeasuredGpuNs) {
+                error("Software fallback must not consult native tracking")
+            },
+        )
 
         // End-to-end SharedFramePacingCoordinator + FramePacingTelemetry accounting.
         val coordinator = SharedFramePacingCoordinator(
@@ -322,8 +346,11 @@ class ExternalDisplayMirrorPolicyTest {
             vsyncController = AdaptiveVSyncController(),
             frameGovernor = AdaptiveFrameGovernor(deviceTier = DeviceTier.HIGH_END),
         )
-        val telemetry = FramePacingTelemetry(windowSize = 16)
-        nativeScratch[0] += secondarySwapNs
+        val telemetry = FramePacingTelemetry(
+            windowSize = 16,
+            gpuDurationSource = resolveFilamentGpuDurationSource(useNativeCompletionCallback = true),
+        )
+        assertEquals(5_000_000L, nativeScratch[0])
 
         val frameResult = coordinator.recordRenderedFrame(
             frameTimeNanos = 1_000_000_000L,
@@ -358,8 +385,66 @@ class ExternalDisplayMirrorPolicyTest {
         assertEquals(nativeMeasuredGpuNs, frameResult.measuredGpuDurationNanos)
         val snap = telemetry.snapshot(nowNanos = 1_000_000_000L)
         assertEquals(1, snap.gpuDurationSampleCount)
-        assertEquals(8.5f, snap.gpuDurationMeanMs!!, 0.01f)
+        assertEquals(FramePerformanceTelemetry.GPU_SOURCE_FILAMENT_SWAPCHAIN_COMPLETION_WALL_TIME, snap.gpuDurationSource)
+        assertEquals(5.0f, snap.gpuDurationMeanMs!!, 0.01f)
         assertEquals(7.5f, snap.swapPhaseMs, 0.01f)
         assertEquals(6.0f, snap.cpuFrameMs, 0.01f)
+    }
+
+    @Test
+    fun `mirror swap without native completion leaves measured telemetry empty`() {
+        val scratch = longArrayOf(9_000_000L)
+        val swapWaitNs = 7_500_000L
+        val measuredNs = resolveFilamentMeasuredGpuDurationNanos(true, 0, scratch, swapWaitNs)
+        val tracker = FilamentGpuCompletionTracker()
+        assertTrue(tracker.recordSubmission(970_000_000L))
+        val _ = tracker.onFrameCompleted(975_000_000L)
+        val completed = LongArray(FilamentGpuCompletionTracker.DEFAULT_MAX_SLOTS)
+        assertEquals(1, tracker.drainCompletedGpuExecutionsNanos(980_000_000L, completed))
+        assertEquals(5_000_000L, completed[0])
+        val pacingNs = resolveFilamentPacingGpuDurationNanos(true, 0, measuredNs) {
+            tracker.latestGpuExecutionNanos(1_000_000_000L)
+        }
+        assertEquals(5_000_000L, pacingNs)
+        assertEquals(SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS, measuredNs)
+        val coordinator = SharedFramePacingCoordinator(deviceTier = DeviceTier.HIGH_END)
+        val telemetry = FramePacingTelemetry(
+            windowSize = 16,
+            gpuDurationSource = resolveFilamentGpuDurationSource(useNativeCompletionCallback = true),
+        )
+        val frameResult = coordinator.recordRenderedFrame(
+            frameTimeNanos = 1_000_000_000L,
+            workNanos = 6_000_000L,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.NONE,
+            explicitGpuFallenBehind = false,
+            targetFps = 60f,
+            displayRefreshHz = 60f,
+            gpuExecutionNanos = pacingNs,
+            swapWaitNanos = swapWaitNs,
+            freshGpuExecutionNanos = measuredNs,
+            gpuTimingMode = GpuTimingMode.SWAP_COMPLETION_WALL_TIME,
+        )
+        PostFrameGovernorReconciliation.recordRenderedTelemetry(
+            frameTelemetry = telemetry,
+            frameResult = frameResult,
+            syncNanos = 0L,
+            avatarSkinNanos = 0L,
+            uiNanos = 0L,
+            swapNanos = swapWaitNs,
+            drawCalls = 0,
+            triangleCount = 0,
+            textureBytes = 0L,
+            geometryBytes = 0L,
+            shadowBufferBytes = 0L,
+            drainedGpuDurationsNanos = scratch,
+            drainedGpuDurationCount = 0,
+        )
+        val snap = telemetry.snapshot(nowNanos = 1_000_000_000L)
+        assertEquals(0, snap.gpuDurationSampleCount)
+        assertEquals(null, snap.gpuDurationSource)
+        assertEquals(null, snap.gpuDurationMeanMs)
+        assertEquals(7.5f, snap.swapPhaseMs, 0.01f)
+        assertEquals(9_000_000L, scratch[0])
     }
 }

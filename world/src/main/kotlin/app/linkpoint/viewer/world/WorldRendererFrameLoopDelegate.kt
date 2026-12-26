@@ -485,13 +485,12 @@ internal class WorldRendererFrameLoopDelegate(
                     drainedGpuDurationsScratch = drainedGpuDurationsScratch,
                     swapPhaseNanos = frameSwapPhaseNs,
                 )
-                val externalPacingGpuNanos = if (externalDrainedGpuCount > 0) {
-                    externalFreshGpuNanos
-                } else if (useNativeCompletionCallback) {
-                    gpuCompletionTracker.latestGpuExecutionNanos(externalSubmitEndNs)
-                } else {
-                    externalFreshGpuNanos
-                }
+                val externalPacingGpuNanos = resolveFilamentPacingGpuDurationNanos(
+                    useNativeCompletionCallback = useNativeCompletionCallback,
+                    drainedGpuCount = externalDrainedGpuCount,
+                    freshGpuDurationNanos = externalFreshGpuNanos,
+                    latestNativeGpuDurationNanos = { gpuCompletionTracker.latestGpuExecutionNanos(externalSubmitEndNs) },
+                )
                 if (!firstFrameGate.hasCompleted && !useNativeCompletionCallback) {
                     val _ = mainHandler.post(firstFrameCompletedRunnable)
                 }
@@ -1449,7 +1448,6 @@ internal class WorldRendererFrameLoopDelegate(
                     Camera.Fov.VERTICAL,
                 )
                 executeSecondaryExternalMirrorPass(
-                    beginFrameBackoff = beginFrameBackoff,
                     mirrorPacer = externalDisplayMirrorPacer,
                     beginFrame = { renderer.beginFrame(extSc, frameTimeNanos) },
                     renderPass = {
@@ -1463,9 +1461,6 @@ internal class WorldRendererFrameLoopDelegate(
                         WorldFrameTrace.swapAndSubmit {
                             renderer.endFrame()
                         }
-                    },
-                    onConsecutiveSkipsUpdated = { skips ->
-                        consecutiveSkippedBeginFrames = skips
                     },
                 )
             } finally {
@@ -2340,6 +2335,7 @@ internal class WorldRendererFrameLoopDelegate(
                     )
                     if (externalDisplayMirrorPacer.shouldRenderFrame(mirrorMode)) {
                         secondaryMirrorSwapPhaseNs = renderSecondaryExternalFrame(extSc, frameTimeNanos)
+                        // Account secondary endFrame wall time in swap wait, never in native samples.
                         frameSwapPhaseNs += secondaryMirrorSwapPhaseNs
                     }
                 }
@@ -2359,23 +2355,13 @@ internal class WorldRendererFrameLoopDelegate(
                     drainedGpuCount = drainedGpuCount,
                     drainedGpuDurationsScratch = drainedGpuDurationsScratch,
                     swapPhaseNanos = frameSwapPhaseNs,
-                    secondarySwapPhaseNanos = secondaryMirrorSwapPhaseNs,
                 )
-                if (useNativeCompletionCallback && drainedGpuCount > 0 && secondaryMirrorSwapPhaseNs > 0L) {
-                    drainedGpuDurationsScratch[drainedGpuCount - 1] += secondaryMirrorSwapPhaseNs
-                }
-                val pacingGpuDurationNanos = if (drainedGpuCount > 0) {
-                    freshTelemetryGpuDurationNanos
-                } else if (useNativeCompletionCallback) {
-                    val latestGpuNanos = gpuCompletionTracker.latestGpuExecutionNanos(submitEndNs)
-                    if (latestGpuNanos > 0L) {
-                        latestGpuNanos + secondaryMirrorSwapPhaseNs
-                    } else {
-                        freshTelemetryGpuDurationNanos
-                    }
-                } else {
-                    freshTelemetryGpuDurationNanos
-                }
+                val pacingGpuDurationNanos = resolveFilamentPacingGpuDurationNanos(
+                    useNativeCompletionCallback = useNativeCompletionCallback,
+                    drainedGpuCount = drainedGpuCount,
+                    freshGpuDurationNanos = freshTelemetryGpuDurationNanos,
+                    latestNativeGpuDurationNanos = { gpuCompletionTracker.latestGpuExecutionNanos(submitEndNs) },
+                )
                 if (!firstFrameGate.hasCompleted && !useNativeCompletionCallback) {
                     val _ = mainHandler.post(firstFrameCompletedRunnable)
                 }
