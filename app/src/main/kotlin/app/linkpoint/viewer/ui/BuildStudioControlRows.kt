@@ -12,9 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -44,7 +41,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -585,7 +582,7 @@ internal fun TextureModeToggle(
                         .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
                         .clip(shape)
-                        .background(if (active) cs.subtleContainerTint(ContainerTone.PRIMARY) else Color.Transparent)
+                        .background(if (active) cs.themedSubtleContainerTint(ContainerTone.PRIMARY) else Color.Transparent)
                         .then(
                             if (active) {
                                 Modifier.themedBorder(color = cs.primaryContainer.copy(alpha = 0.65f), shape = shape)
@@ -662,7 +659,7 @@ internal fun BuildStudioStatusBanner(
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Icon(
-                imageVector = if (status.isError) Icons.Filled.ErrorOutline else Icons.Filled.CheckCircle,
+                imageVector = if (status.isError) LinkpointIcons.Status.ErrorOutline else LinkpointIcons.Status.CheckCircle,
                 contentDescription = null,
                 tint = contentColor,
             )

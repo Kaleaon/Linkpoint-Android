@@ -2598,6 +2598,7 @@ fun ThemedOverflowActionMenu(
     menuTestTag: String? = null,
     playInteractionSound: Boolean = true,
     triggerMinSize: Dp = 48.dp,
+    stateDescription: String? = null,
 ) {
     if (actions.isEmpty()) return
     val cs = MaterialTheme.colorScheme
@@ -2607,6 +2608,7 @@ fun ThemedOverflowActionMenu(
         ThemedIconButton(
             onClick = { expanded = true },
             minSize = triggerMinSize,
+            stateDescription = stateDescription,
             modifier = Modifier
                 .defaultMinSize(minWidth = triggerMinSize, minHeight = triggerMinSize)
                 .minimumInteractiveComponentSize()
@@ -2942,6 +2944,12 @@ fun ThemedExpandableRow(
         modifier = modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
+            .themedEnabledState(enabled)
+            .themedInteractiveState(
+                interactionSource = resolvedInteractionSource,
+                enabled = enabled,
+                shape = rowShape,
+            )
             .linkpointFocusRingIndicator(resolvedInteractionSource, shape = rowShape)
             .semantics(mergeDescendants = true) {
                 if (!contentDescription.isNullOrBlank()) {

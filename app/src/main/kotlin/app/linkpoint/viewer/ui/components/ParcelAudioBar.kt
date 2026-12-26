@@ -11,8 +11,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.Vibration
@@ -612,7 +610,7 @@ fun ParcelAudioBarContent(
                         )
                     }
                     ParcelAudioBarActionButton(
-                        icon = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                        icon = if (expanded) LinkpointIcons.Nav.ExpandLess else LinkpointIcons.Nav.ExpandMore,
                         contentDescriptionText = expandContentDescription,
                         stateDescriptionText = expandStateDescription,
                         enabled = true,

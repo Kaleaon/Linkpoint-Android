@@ -39,7 +39,7 @@ import app.linkpoint.viewer.setContactNote
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
@@ -122,7 +122,7 @@ internal fun LinkedAltBadge(
     }
 
     ThemedSurface(
-        containerColor = cs.subtleContainerTint(ContainerTone.SECONDARY, alpha = 0.16f),
+        containerColor = cs.themedSubtleContainerTint(ContainerTone.SECONDARY, alpha = 0.16f),
         shape = look.chipShape,
         border = look.borderStroke(color = cs.secondary),
         modifier = modifier.testTagForPersonId("linked_alt_badge", residentId),
@@ -396,7 +396,7 @@ internal fun ResidentIdentityLinksAndNotesSection(
         if (resolved.isSharedPrivateNote && !resolved.privateNote.isNullOrBlank()) {
             val sharedText = resolved.privateNote.orEmpty()
             ThemedSurface(
-                containerColor = cs.subtleContainerTint(ContainerTone.SECONDARY, alpha = 0.12f),
+                containerColor = cs.themedSubtleContainerTint(ContainerTone.SECONDARY, alpha = 0.12f),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("identity_shared_note_banner"),

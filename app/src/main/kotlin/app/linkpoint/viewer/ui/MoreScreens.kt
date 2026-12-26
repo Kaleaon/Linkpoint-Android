@@ -22,12 +22,10 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.filled.BugReport
-import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.Gamepad
 import androidx.compose.material.icons.filled.Landscape
 import androidx.compose.material.icons.filled.Outbox
-import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.SmartToy
@@ -294,7 +292,7 @@ internal enum class MoreScreen(
     ASSET_UPLOAD(
         labelRes = R.string.more_asset_upload_label,
         subtitleRes = R.string.more_asset_upload_subtitle,
-        icon = Icons.Filled.CloudUpload,
+        icon = LinkpointIcons.System.CloudUpload,
         section = MoreSection.WORLD_AND_ASSETS,
     ),
     CONTROLS(
@@ -306,7 +304,7 @@ internal enum class MoreScreen(
     DESTINATIONS(
         labelRes = R.string.more_destinations_label,
         subtitleRes = R.string.more_destinations_subtitle,
-        icon = Icons.Filled.Public,
+        icon = LinkpointIcons.World.PublicGlobe,
         section = MoreSection.WORLD_AND_ASSETS,
     ),
     SOUND(
@@ -475,6 +473,8 @@ fun MoreScreen(
     host: ViewerHost,
     returnDestination: NavDestination? = null,
     onReturnToDestination: (NavDestination) -> Unit = {},
+    visibleNavDestinations: List<NavDestination> = NavDestination.COMPACT_ITEMS,
+    onSelectNavDestination: (NavDestination) -> Unit = {},
 ) {
     var backStack by rememberSaveable(
         stateSaver = listSaver<List<String>, String>(save = { it }, restore = { it }),
@@ -688,9 +688,10 @@ fun MoreScreen(
                 }
 
                 MoreSection.entries.forEachIndexed { sectionIndex, section ->
-                    val sectionItems = MoreScreen.entries.filter { it.section == section }
+                    val sectionItems = resolveMoreSectionScreens(section, visibleNavDestinations)
+                    val hiddenPrimaryItems = resolveHiddenPrimaryDestinationsForSection(section, visibleNavDestinations)
                     val hasPendingOutbox = section == MoreSection.SYSTEM_AND_ACCOUNT && pendingOutbox.isNotEmpty()
-                    val visibleItemCount = sectionItems.size + if (hasPendingOutbox) 1 else 0
+                    val visibleItemCount = sectionItems.size + hiddenPrimaryItems.size + if (hasPendingOutbox) 1 else 0
                     val sectionExpanded = section !in collapsedSections
                     item(key = "section_${section.name}") {
                         Column(
@@ -727,6 +728,9 @@ fun MoreScreen(
                                         )
                                     }
                                     if (sectionExpanded) {
+                                        hiddenPrimaryItems.forEach { dest ->
+                                            add(buildHiddenPrimaryMetroTileModel(dest) { onSelectNavDestination(dest) })
+                                        }
                                         sectionItems.forEach { m ->
                                             add(
                                                 buildMetroMoreTileModel(
@@ -776,23 +780,16 @@ fun MoreScreen(
                                         )
                                     }
                                     if (sectionExpanded) {
+                                        hiddenPrimaryItems.forEach { dest ->
+                                            add(buildHiddenPrimaryHubTileModel(dest, layout) { onSelectNavDestination(dest) })
+                                        }
                                         sectionItems.forEach { m ->
-                                            val (badgeCount, badgeTag) = when (m) {
-                                                MoreScreen.NOTICES -> unreadNotifications to "more_item_notices_badge"
-                                                MoreScreen.GROUPS -> unreadGroupNotices to "more_item_groups_badge"
-                                                else -> 0 to null
-                                            }
                                             add(
-                                                MoreHubTileModel(
-                                                    testTag = "more_item_${m.name.lowercase()}",
-                                                    title = SettingsThemeStyle.formatTitle(
-                                                        stringResource(m.shortTitleRes),
-                                                        layout,
-                                                    ),
-                                                    subtitle = stringResource(m.subtitleRes),
-                                                    icon = m.icon,
-                                                    badgeCount = badgeCount,
-                                                    badgeTag = badgeTag,
+                                                buildMoreHubTileModel(
+                                                    screen = m,
+                                                    layout = layout,
+                                                    unreadNotifications = unreadNotifications,
+                                                    unreadGroupNotices = unreadGroupNotices,
                                                     onClick = { openItem(m) },
                                                 ),
                                             )
@@ -930,7 +927,7 @@ fun MoreScreen(
     }
 }
 
-private data class MoreHubTileModel(
+internal data class MoreHubTileModel(
     val testTag: String,
     val title: String,
     val subtitle: String,

@@ -5,12 +5,14 @@ package app.linkpoint.viewer.theme
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Backspace
+import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
 import androidx.compose.material.icons.automirrored.filled.DriveFileMove
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Login
 import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.automirrored.filled.ShowChart
@@ -33,16 +35,20 @@ import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Chair
 import androidx.compose.material.icons.filled.ChatBubble
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckBox
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Checkroom
 import androidx.compose.material.icons.filled.CleaningServices
+import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ContentCut
@@ -50,6 +56,7 @@ import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteForever
+import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.DoneAll
@@ -59,6 +66,9 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Error
+import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.FlashOff
@@ -115,15 +125,19 @@ import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PersonOff
 import androidx.compose.material.icons.filled.PersonRemove
 import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Power
 import androidx.compose.material.icons.filled.PowerSettingsNew
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Radar
 import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material.icons.filled.RadioButtonChecked
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.RemoveShoppingCart
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Save
@@ -140,6 +154,7 @@ import androidx.compose.material.icons.filled.SmartDisplay
 import androidx.compose.material.icons.filled.SouthWest
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.TableRows
@@ -163,7 +178,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 
 /** Immutable canonical icon registry generated from linkpoint-design icon-registry.v1.json. */
 object LinkpointIcons {
-    const val ICON_COUNT: Int = 163
+    const val ICON_COUNT: Int = 178
 
     object Action {
         val Add: ImageVector
@@ -176,6 +191,10 @@ object LinkpointIcons {
             get() = Icons.Filled.Build
         val ClearCache: ImageVector
             get() = Icons.Filled.CleaningServices
+        val ClearInput: ImageVector
+            get() = Icons.Filled.Clear
+        val ClearList: ImageVector
+            get() = Icons.Filled.DeleteSweep
         val Close: ImageVector
             get() = Icons.Filled.Close
         val CodeScript: ImageVector
@@ -202,10 +221,16 @@ object LinkpointIcons {
             get() = Icons.Filled.MoreVert
         val MoveObject: ImageVector
             get() = Icons.Filled.OpenWith
+        val OpenExternal: ImageVector
+            get() = Icons.AutoMirrored.Filled.OpenInNew
         val Pin: ImageVector
             get() = Icons.Filled.PushPin
+        val QrCode: ImageVector
+            get() = Icons.Filled.QrCode2
         val Refresh: ImageVector
             get() = Icons.Filled.Refresh
+        val RemoveCircle: ImageVector
+            get() = Icons.Filled.RemoveCircleOutline
         val RenameAnnotate: ImageVector
             get() = Icons.Filled.EditNote
         val ResetUndo: ImageVector
@@ -278,6 +303,8 @@ object LinkpointIcons {
             get() = Icons.Filled.AttachFile
         val Chat: ImageVector
             get() = Icons.Filled.ChatBubble
+        val ChatThread: ImageVector
+            get() = Icons.AutoMirrored.Filled.Chat
         val EmojiGesture: ImageVector
             get() = Icons.Filled.SentimentSatisfied
         val GroupNotice: ImageVector
@@ -351,10 +378,14 @@ object LinkpointIcons {
             get() = Icons.Filled.Radio
         val Camera: ImageVector
             get() = Icons.Filled.PhotoCamera
+        val CameraSnapshot: ImageVector
+            get() = Icons.Filled.CameraAlt
         val ParcelStream: ImageVector
             get() = Icons.Filled.SmartDisplay
         val Play: ImageVector
             get() = Icons.Filled.PlayArrow
+        val Stop: ImageVector
+            get() = Icons.Filled.Stop
         val Video: ImageVector
             get() = Icons.Filled.Videocam
         val VoiceMic: ImageVector
@@ -376,6 +407,10 @@ object LinkpointIcons {
             get() = Icons.AutoMirrored.Filled.KeyboardArrowRight
         val ChevronUp: ImageVector
             get() = Icons.Filled.KeyboardArrowUp
+        val ExpandLess: ImageVector
+            get() = Icons.Filled.ExpandLess
+        val ExpandMore: ImageVector
+            get() = Icons.Filled.ExpandMore
         val FriendsGroups: ImageVector
             get() = Icons.Filled.Group
         val History: ImageVector
@@ -401,10 +436,14 @@ object LinkpointIcons {
             get() = Icons.AutoMirrored.Filled.ShowChart
         val BadgeAlert: ImageVector
             get() = Icons.Filled.Error
+        val CheckCircle: ImageVector
+            get() = Icons.Filled.CheckCircle
         val CloudOffline: ImageVector
             get() = Icons.Filled.CloudOff
         val Confirm: ImageVector
             get() = Icons.Filled.Check
+        val ErrorOutline: ImageVector
+            get() = Icons.Filled.ErrorOutline
         val Info: ImageVector
             get() = Icons.Filled.Info
         val Loading: ImageVector
@@ -438,6 +477,8 @@ object LinkpointIcons {
             get() = Icons.Filled.Power
         val CloudDownload: ImageVector
             get() = Icons.Filled.CloudDownload
+        val CloudUpload: ImageVector
+            get() = Icons.Filled.CloudUpload
         val Database: ImageVector
             get() = Icons.Filled.Dns
         val DebugConsole: ImageVector
@@ -503,12 +544,16 @@ object LinkpointIcons {
             get() = Icons.Filled.LocationOff
         val LocateSelf: ImageVector
             get() = Icons.Filled.GpsFixed
+        val LocationPlace: ImageVector
+            get() = Icons.Filled.Place
         val Navigation: ImageVector
             get() = Icons.Filled.Navigation
         val ParcelAccess: ImageVector
             get() = Icons.Filled.MeetingRoom
         val ParcelHome: ImageVector
             get() = Icons.Filled.House
+        val PublicGlobe: ImageVector
+            get() = Icons.Filled.Public
         val TargetCrosshair: ImageVector
             get() = Icons.Filled.MyLocation
         val TeleportZap: ImageVector

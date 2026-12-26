@@ -1029,6 +1029,91 @@ print(
 )
 PY
 
+# Non-blocking status line making uncalibrated device baseline ratchets visible on every CI run.
+EMULATOR_MACROBENCHMARK_STRICT="$EMULATOR_MACROBENCHMARK_STRICT" \
+PHYSICAL_MACROBENCHMARK_STRICT="$PHYSICAL_MACROBENCHMARK_STRICT" \
+PSS_SOAK_STRICT="$PSS_SOAK_STRICT" \
+THERMAL_STABILITY_STRICT="$THERMAL_STABILITY_STRICT" \
+STRICT_BASELINE_PROFILE="$STRICT_BASELINE_PROFILE" \
+python3 - "$REPO_ROOT" <<'PY'
+import json
+import os
+from pathlib import Path
+import sys
+
+repo_root = Path(sys.argv[1])
+core_ratchets = (
+    "EMULATOR_MACROBENCHMARK_STRICT",
+    "PHYSICAL_MACROBENCHMARK_STRICT",
+    "PSS_SOAK_STRICT",
+    "THERMAL_STABILITY_STRICT",
+    "STRICT_BASELINE_PROFILE",
+)
+disabled_ratchets = [
+    name
+    for name in core_ratchets
+    if os.environ.get(name, "0").strip().lower() not in ("1", "true", "yes")
+]
+
+disabled_fail_on_new: list[str] = []
+ratchet_json_path = repo_root / "tools" / "ci" / "device_baseline_ratchet.json"
+if ratchet_json_path.is_file():
+    try:
+        ratchet_data = json.loads(ratchet_json_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        ratchet_data = {}
+    if isinstance(ratchet_data, dict):
+        for key in ("emulatorMacrobenchmarkFailOnNew", "physicalMacrobenchmarkFailOnNew"):
+            if ratchet_data.get(key) is False:
+                disabled_fail_on_new.append(key)
+
+if disabled_ratchets or disabled_fail_on_new:
+    fail_on_new_note = (
+        f"; fail-on-new disabled: {', '.join(disabled_fail_on_new)}"
+        if disabled_fail_on_new
+        else ""
+    )
+    ratchet_list = ", ".join(disabled_ratchets) if disabled_ratchets else "none"
+    status_line = (
+        f"[check_repo_guardrails] STATUS: uncalibrated device baseline ratchets remaining at 0 "
+        f"({len(disabled_ratchets)}/{len(core_ratchets)}): {ratchet_list}{fail_on_new_note}."
+    )
+    print(status_line)
+else:
+    status_line = (
+        f"[check_repo_guardrails] OK: all {len(core_ratchets)} device baseline ratchets are enabled (1) "
+        f"and macrobenchmark fail-on-new ratchets are active."
+    )
+    print(status_line)
+
+summary_env = os.environ.get("GITHUB_STEP_SUMMARY", "").strip()
+if summary_env:
+    try:
+        summary_path = Path(summary_env)
+        if summary_path.parent.is_dir():
+            with summary_path.open("a", encoding="utf-8") as fh:
+                fh.write("\n### Device Baseline Ratchet Status\n")
+                if disabled_ratchets:
+                    fh.write(
+                        f"- Uncalibrated strict ratchets remaining at `0` "
+                        f"({len(disabled_ratchets)}/{len(core_ratchets)}): "
+                        + ", ".join(f"`{name}`" for name in disabled_ratchets)
+                        + "\n"
+                    )
+                else:
+                    fh.write(
+                        f"- All {len(core_ratchets)} core device baseline strict ratchets are enabled (`1`).\n"
+                    )
+                if disabled_fail_on_new:
+                    fh.write(
+                        "- Macrobenchmark `--fail-on-new` ratchets disabled in `tools/ci/device_baseline_ratchet.json`: "
+                        + ", ".join(f"`{key}`" for key in disabled_fail_on_new)
+                        + "\n"
+                    )
+    except OSError:
+        pass
+PY
+
 # Verify .gitattributes declares the XML merge drivers for string catalogs and verification metadata.
 python3 -c 'import sys
 from pathlib import Path
@@ -2440,6 +2525,7 @@ required_ci_baseline_tasks = %w[
   :mockgrid:runOar
   :app:verifyDesignTokensParity
   :app:testNativeTexcomp
+  :app:testNativeOcclusion
   :app:testNativeJ2k
   :app:testNativeVorbis
   :viewer-contracts:testDebugUnitTest

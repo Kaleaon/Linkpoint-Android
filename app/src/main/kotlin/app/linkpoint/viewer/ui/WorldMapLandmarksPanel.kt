@@ -13,8 +13,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -381,7 +379,7 @@ internal fun WorldMapLandmarksPanel(
                                                         },
                                                         leadingIcon = {
                                                             Icon(
-                                                                imageVector = Icons.Filled.QrCode2,
+                                                                imageVector = LinkpointIcons.Action.QrCode,
                                                                 contentDescription = null,
                                                                 modifier = Modifier.size(18.dp),
                                                             )

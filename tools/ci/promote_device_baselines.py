@@ -38,6 +38,7 @@ import verify_thermal_stability_report
 
 VALID_SCOPES: tuple[str, ...] = (
     "jvm",
+    "macrobenchmark",
     "emulator-macrobenchmark",
     "pss-soak",
     "thermal-stability",
@@ -55,6 +56,7 @@ VALID_SCOPES: tuple[str, ...] = (
 
 SCOPE_TO_ARTIFACTS: dict[str, tuple[str, ...]] = {
     "jvm": ("jvm_benchmark",),
+    "macrobenchmark": ("macrobenchmark",),
     "emulator-macrobenchmark": ("macrobenchmark",),
     "pss-soak": ("pss_soak",),
     "thermal-stability": ("thermal_stability",),

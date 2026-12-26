@@ -3338,9 +3338,11 @@ jobs:
             baseline_source=baseline_path,
         )
         self.assertEqual(baseline["defaults"]["softThresholdPct"], 35.0)
-        self.assertEqual(baseline["defaults"]["hardThresholdPct"], 100.0)
+        self.assertEqual(baseline["defaults"]["hardThresholdPct"], 75.0)
         self.assertEqual(baseline["defaults"]["p95SoftThresholdPct"], 50.0)
-        self.assertEqual(baseline["defaults"]["p95HardThresholdPct"], 125.0)
+        self.assertEqual(baseline["defaults"]["p95HardThresholdPct"], 100.0)
+        self.assertEqual(baseline["defaults"]["minDeltaAbs"], 50.0)
+        self.assertEqual(baseline["defaults"]["minDeltaAbsByUnit"]["ms"], 50.0)
         self.assertEqual(baseline["defaults"]["minDeltaAbsByUnit"]["MiB"], 2.0)
         self.assertEqual(baseline["defaults"]["minSamples"], 5)
         self.assertEqual(baseline["defaults"]["maxP95ToMedianRatio"], 4.0)
