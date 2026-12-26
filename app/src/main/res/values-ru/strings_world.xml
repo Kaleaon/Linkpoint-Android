@@ -2198,6 +2198,15 @@
     <string name="world_build_studio_max_select_distance_label">Макс. дистанция выбора (м)</string>
     <string name="world_build_studio_max_select_distance_range_error">Введите значение от 1 до 256</string>
     <string name="world_build_studio_max_select_distance_range_hint">Диапазон: от 1 до 256 м от аватара</string>
+    <string name="world_build_studio_measure_avatar_height_cd">Высота прохода для стоящего аватара</string>
+    <string name="world_build_studio_measure_avatar_low_clearance">Недостаточная высота: %1$s &lt; %2$s</string>
+    <string name="world_build_studio_measure_avatar_toggle">Аватар</string>
+    <string name="world_build_studio_measure_clearance_badge">%1$s %2$s</string>
+    <string name="world_build_studio_measure_deltas">ΔX %1$s · ΔY %2$s · ΔZ %3$s</string>
+    <string name="world_build_studio_measure_mode">Измерить</string>
+    <string name="world_build_studio_measure_pin_a_hint">Точка A закреплена — коснитесь точки B</string>
+    <string name="world_build_studio_measure_reset">Сбросить</string>
+    <string name="world_build_studio_measure_swap">Поменять</string>
     <string name="world_build_studio_media_active_title">Активное медиа · %1$d × %2$d px</string>
     <string name="world_build_studio_media_active_title_auto">Активное медиа · Авторазмер</string>
     <string name="world_build_studio_media_align_uv">Выровнять UV</string>
@@ -3337,6 +3346,7 @@
     <string name="world_lag_meter_hidden_state">Индикатор лага скрыт</string>
     <string name="world_lag_meter_network_chip">Сеть %1$s</string>
     <string name="world_lag_meter_network_chip_simple">Соединение %1$s</string>
+    <string name="world_lag_meter_network_simple_summary">Соединение: %1$s</string>
     <string name="world_lag_meter_network_summary">Пинг %1$s · Потери %2$s</string>
     <string name="world_lag_meter_region_fallback">этом регионе</string>
     <string name="world_lag_meter_section_causes">Причина лага</string>
@@ -3350,6 +3360,8 @@
     <string name="world_lag_meter_severity_unknown">Неизвестно</string>
     <string name="world_lag_meter_severity_warning">Предупреждение</string>
     <string name="world_lag_meter_sim_counts">Агенты %1$s · Скрипты %2$s</string>
+    <string name="world_lag_meter_sim_simple_bottleneck">Основное замедление: %1$s</string>
+    <string name="world_lag_meter_sim_simple_summary">Состояние региона: %1$s</string>
     <string name="world_lag_meter_sim_summary">Сим к/с %1$s · Замедление %2$s · Физика %3$s</string>
     <string name="world_lag_meter_status_healthy">Все системы в норме.</string>
     <string name="world_lag_meter_status_live_label">Актуально (%1$s)</string>

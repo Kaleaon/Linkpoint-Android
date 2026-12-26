@@ -1617,9 +1617,13 @@
     <string name="social_voice_call_decline">팟캐스트</string>
     <string name="social_voice_call_silence">무음</string>
     <string name="social_voice_captions_clear_action">지우기</string>
+    <string name="social_voice_captions_clear_confirm_message">현재 음성 자막 대화 기록을 지울까요? 필요하면 바로 실행 취소할 수 있습니다.</string>
+    <string name="social_voice_captions_clear_confirm_title">대화 기록을 지울까요?</string>
+    <string name="social_voice_captions_cleared">대화 기록을 지웠습니다</string>
     <string name="social_voice_captions_copied">대화 기록이 복사되었습니다</string>
     <string name="social_voice_captions_copy_action">대화 기록 복사</string>
     <string name="social_voice_captions_copy_cd">음성 대화 기록 복사</string>
+    <string name="social_voice_captions_copy_failed">대화 기록을 복사하지 못했습니다</string>
     <string name="social_voice_captions_display_bilingual">이중 언어</string>
     <string name="social_voice_captions_display_translated_only">번역만 표시</string>
     <string name="social_voice_captions_error_audio_interrupted">음성 자막 오디오 스트림이 중단되었습니다.</string>

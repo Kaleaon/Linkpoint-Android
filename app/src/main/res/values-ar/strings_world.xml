@@ -2370,6 +2370,15 @@
     <string name="world_build_studio_max_select_distance_label">أقصى مسافة للتحديد (م)</string>
     <string name="world_build_studio_max_select_distance_range_error">أدخل قيمة بين 1 و256</string>
     <string name="world_build_studio_max_select_distance_range_hint">النطاق: من 1 إلى 256 م من الأفاتار</string>
+    <string name="world_build_studio_measure_avatar_height_cd">ارتفاع خلوص الأفاتار الواقف</string>
+    <string name="world_build_studio_measure_avatar_low_clearance">خلوص منخفض: %1$s &lt; %2$s</string>
+    <string name="world_build_studio_measure_avatar_toggle">أفاتار</string>
+    <string name="world_build_studio_measure_clearance_badge">%1$s %2$s</string>
+    <string name="world_build_studio_measure_deltas">ΔX %1$s · ΔY %2$s · ΔZ %3$s</string>
+    <string name="world_build_studio_measure_mode">قياس</string>
+    <string name="world_build_studio_measure_pin_a_hint">تم تثبيت النقطة A — انقر على النقطة B</string>
+    <string name="world_build_studio_measure_reset">إعادة تعيين</string>
+    <string name="world_build_studio_measure_swap">تبديل</string>
     <string name="world_build_studio_media_active_title">وسائط نشطة · %1$d × %2$d بكسل</string>
     <string name="world_build_studio_media_active_title_auto">وسائط نشطة · حجم تلقائي</string>
     <string name="world_build_studio_media_align_uv">محاذاة UV</string>
@@ -3579,6 +3588,7 @@
     <string name="world_lag_meter_hidden_state">مقياس التأخير مخفي</string>
     <string name="world_lag_meter_network_chip">الشبكة %1$s</string>
     <string name="world_lag_meter_network_chip_simple">الاتصال %1$s</string>
+    <string name="world_lag_meter_network_simple_summary">الاتصال: %1$s</string>
     <string name="world_lag_meter_network_summary">الاستجابة %1$s · فقدان الحزم %2$s</string>
     <string name="world_lag_meter_region_fallback">هذه المنطقة</string>
     <string name="world_lag_meter_section_causes">سبب التأخير</string>
@@ -3592,6 +3602,8 @@
     <string name="world_lag_meter_severity_unknown">غير معروف</string>
     <string name="world_lag_meter_severity_warning">تحذير</string>
     <string name="world_lag_meter_sim_counts">العملاء %1$s · السكربتات %2$s</string>
+    <string name="world_lag_meter_sim_simple_bottleneck">سبب البطء الرئيسي: %1$s</string>
+    <string name="world_lag_meter_sim_simple_summary">حالة المنطقة: %1$s</string>
     <string name="world_lag_meter_sim_summary">إطارات المحاكي %1$s · التمدد %2$s · الفيزياء %3$s</string>
     <string name="world_lag_meter_status_healthy">جميع الأنظمة طبيعية.</string>
     <string name="world_lag_meter_status_live_label">مباشر (%1$s)</string>
