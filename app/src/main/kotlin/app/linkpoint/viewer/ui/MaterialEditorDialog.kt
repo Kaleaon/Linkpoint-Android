@@ -398,19 +398,17 @@ fun MaterialEditorDialog(
                 draft = nextDraft
                 loadError = null
             } else {
-                loadError = result?.exceptionOrNull()?.toUserFacingError(
+                loadError = result?.exceptionOrNull()?.formatLocalizedMaterialError(
                     context = ctx,
                     fallbackResId = R.string.material_editor_load_failed,
-                    logTag = "MaterialEditor",
                 ) ?: loadFailedFallback
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            loadError = e.toUserFacingError(
+            loadError = e.formatLocalizedMaterialError(
                 context = ctx,
                 fallbackResId = R.string.material_editor_load_failed,
-                logTag = "MaterialEditor",
             )
         } finally {
             loading = false
@@ -464,7 +462,7 @@ fun MaterialEditorDialog(
                         is MaterialEditMode.Create -> {
                             val created = host.session.createMaterialAsync(
                                 folderId = mode.folderId,
-                                name = materialName.ifBlank { defaultNewName },
+                                name = materialName.trim().ifBlank { defaultNewName },
                                 material = updatedMaterial,
                                 materialFetcher = host.materials,
                             )
@@ -477,16 +475,15 @@ fun MaterialEditorDialog(
                                 material = updatedMaterial,
                                 materialFetcher = host.materials,
                             )
-                            onSaved(mode.item.name.ifBlank { defaultNewName }, false)
+                            onSaved(mode.item.name.trim().ifBlank { defaultNewName }, false)
                         }
                     }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    saveError = e.toUserFacingError(
+                    saveError = e.formatLocalizedMaterialError(
                         context = ctx,
-                        fallbackResId = R.string.material_editor_load_failed,
-                        logTag = "MaterialEditor",
+                        fallbackResId = R.string.material_editor_save_failed,
                     )
                 } finally {
                     saving = false
@@ -508,7 +505,7 @@ fun MaterialEditorDialog(
                     val updatedMaterial = draft.toGltfMaterial(baseMaterial)
                     val created = host.session.createMaterialAsync(
                         folderId = targetFolder,
-                        name = copyName.ifBlank { defaultNewName },
+                        name = copyName.trim().ifBlank { defaultNewName },
                         material = updatedMaterial,
                         materialFetcher = host.materials,
                     )
@@ -516,10 +513,9 @@ fun MaterialEditorDialog(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    saveError = e.toUserFacingError(
+                    saveError = e.formatLocalizedMaterialError(
                         context = ctx,
-                        fallbackResId = R.string.material_editor_load_failed,
-                        logTag = "MaterialEditor",
+                        fallbackResId = R.string.material_editor_save_failed,
                     )
                 } finally {
                     saving = false

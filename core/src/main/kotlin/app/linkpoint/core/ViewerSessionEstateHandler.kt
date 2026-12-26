@@ -3,6 +3,7 @@ package app.linkpoint.core
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.RegionDebugConsoleCapability
+import app.linkpoint.core.model.RegionDebugConsoleError
 import app.linkpoint.core.model.RegionFlags
 import app.linkpoint.core.model.SimWideDeletesFlags
 import app.linkpoint.core.model.TelehubState
@@ -181,6 +182,7 @@ internal suspend fun ViewerSession.sendRegionDebugConsoleCommandInternal(command
             errorText = "Not connected to a simulator.",
             timestampMs = nowMs,
             regionName = regionName,
+            errorReason = RegionDebugConsoleError.NotConnected,
         )
         return false
     }
@@ -189,6 +191,7 @@ internal suspend fun ViewerSession.sendRegionDebugConsoleCommandInternal(command
             errorText = "Estate manager or region owner permissions are required.",
             timestampMs = nowMs,
             regionName = regionName,
+            errorReason = RegionDebugConsoleError.PermissionDenied,
         )
         return false
     }
@@ -202,6 +205,7 @@ internal suspend fun ViewerSession.sendRegionDebugConsoleCommandInternal(command
             errorText = "Simulator does not advertise SimConsoleAsync or SimConsole.",
             timestampMs = nowMs,
             regionName = regionName,
+            errorReason = RegionDebugConsoleError.CapabilityUnavailable,
         )
         return false
     }
@@ -228,6 +232,10 @@ internal suspend fun ViewerSession.sendRegionDebugConsoleCommandInternal(command
                 errorText = "$capName failed (HTTP ${resp.status}).",
                 timestampMs = clock(),
                 regionName = _region.value?.name,
+                errorReason = RegionDebugConsoleError.HttpError(
+                    capabilityName = capName,
+                    statusCode = resp.status,
+                ),
             )
             return false
         }
@@ -253,11 +261,18 @@ internal suspend fun ViewerSession.sendRegionDebugConsoleCommandInternal(command
         _regionDebugConsoleState.value = regionDebugConsoleStore.setPending(false)
         throw ce
     } catch (t: Throwable) {
-        val detail = t.message?.takeIf { it.isNotBlank() } ?: t::class.simpleName ?: "Unknown error"
+        val rawDetail = t.message?.takeIf { it.isNotBlank() }
+        val errorReason = if (rawDetail != null) {
+            RegionDebugConsoleError.RequestFailed(rawDetail)
+        } else {
+            RegionDebugConsoleError.Unknown
+        }
+        val detail = rawDetail ?: t::class.simpleName ?: "Unknown error"
         _regionDebugConsoleState.value = regionDebugConsoleStore.appendError(
             errorText = "Console request failed: $detail",
             timestampMs = clock(),
             regionName = _region.value?.name,
+            errorReason = errorReason,
         )
         false
     }
