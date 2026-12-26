@@ -45,11 +45,19 @@ import app.linkpoint.core.audio.SoundSourceOverrides
 import app.linkpoint.viewer.audio.SoundRadarBlip
 import app.linkpoint.viewer.audio.SoundRadarBlipKind
 import app.linkpoint.viewer.audio.SoundRadarMode
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.buildLinkpointColorScheme
+import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.ui.components.resolveMacAquaGelStyle
+import app.linkpoint.viewer.ui.components.resolveMacAquaPorcelainEnvelope
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -893,5 +901,151 @@ class SoundRadarOverlayComposeRobolectricTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag(SOUND_RADAR_QUICK_MUTE_POPOVER_TEST_TAG).assertDoesNotExist()
         val _ = blipTarget.assertIsFocused()
+    }
+
+    @Test
+    fun macAquaCaptionPillsMeetWcagContrastAcrossAllPalettesAndGlassModes() {
+        val aquaPacks = LayoutPacks.ALL.filter {
+            LookResolver.surfaceTreatmentFor(it) == SurfaceTreatment.AQUA_PORCELAIN
+        }
+        assertTrue("Expected at least one AQUA_PORCELAIN layout pack", aquaPacks.isNotEmpty())
+        val failures = mutableListOf<String>()
+
+        for (pack in aquaPacks) {
+            for (palette in Palettes.ALL) {
+                val cs = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack)
+                val look = LookResolver.resolve(pack, cs, extra)
+
+                for (glassEnabled in listOf(true, false)) {
+                    val tag = "${pack.key}/${palette.key}(glass=$glassEnabled)"
+                    val pillColors = resolveSoundRadarCaptionPillContrastColors(
+                        colorScheme = cs,
+                        extra = extra,
+                        look = look,
+                        glassEnabled = glassEnabled,
+                    )
+                    if (!glassEnabled && pillColors.fill.alpha != 1f) {
+                        failures += "$tag: expected opaque alpha 1.0f, got ${pillColors.fill.alpha}"
+                    }
+                    val porcelainHighlight = if (extra.isLight) cs.surfaceContainerLowest else extra.specularHighlight
+                    val gel = resolveMacAquaGelStyle(
+                        containerColor = pillColors.fill,
+                        primary = cs.primary,
+                        scrim = cs.scrim,
+                        specularHighlight = extra.specularHighlight,
+                        foreground = cs.onSurface,
+                        alternateForeground = cs.onPrimaryContainer,
+                        minContrastRatio = ColorContrast.WCAG_AA_TEXT,
+                    )
+                    val envelope = resolveMacAquaPorcelainEnvelope(
+                        fill = pillColors.fill,
+                        highlight = porcelainHighlight,
+                        shadow = cs.scrim,
+                        specularPeak = gel.specularPeakSurface,
+                        isLight = extra.isLight,
+                        glassEnabled = glassEnabled,
+                    )
+                    for ((idx, bg) in envelope.withIndex()) {
+                        val liveRatio = ColorContrast.contrastRatio(pillColors.borderLive, bg)
+                        if (liveRatio < ColorContrast.WCAG_AA_CHROME - 0.01) {
+                            failures += "$tag/env[$idx]: borderLive=${"%.2f".format(liveRatio)}:1 < 3.0:1"
+                        }
+                        val recentRatio = ColorContrast.contrastRatio(pillColors.borderRecent, bg)
+                        if (recentRatio < ColorContrast.WCAG_AA_CHROME - 0.01) {
+                            failures += "$tag/env[$idx]: borderRecent=${"%.2f".format(recentRatio)}:1 < 3.0:1"
+                        }
+                        val speakerRatio = ColorContrast.contrastRatio(pillColors.speakerText, bg)
+                        if (speakerRatio < ColorContrast.WCAG_AA_TEXT - 0.01) {
+                            failures += "$tag/env[$idx]: speakerText=${"%.2f".format(speakerRatio)}:1 < 4.5:1"
+                        }
+                        val distanceRatio = ColorContrast.contrastRatio(pillColors.distanceText, bg)
+                        if (distanceRatio < ColorContrast.WCAG_AA_TEXT - 0.01) {
+                            failures += "$tag/env[$idx]: distanceText=${"%.2f".format(distanceRatio)}:1 < 4.5:1"
+                        }
+                        val captionRatio = ColorContrast.contrastRatio(pillColors.captionText, bg)
+                        if (captionRatio < ColorContrast.WCAG_AA_TEXT - 0.01) {
+                            failures += "$tag/env[$idx]: captionText=${"%.2f".format(captionRatio)}:1 < 4.5:1"
+                        }
+                        val chevronRatio = ColorContrast.contrastRatio(pillColors.chevron, bg)
+                        if (chevronRatio < ColorContrast.WCAG_AA_CHROME - 0.01) {
+                            failures += "$tag/env[$idx]: chevron=${"%.2f".format(chevronRatio)}:1 < 3.0:1"
+                        }
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "Mac Aqua sound radar caption pill contrast failures (${failures.size}):\n" +
+                failures.take(20).joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun macAquaSoundRadarRendersCaptionPillsWithGlassEnabledAndDisabled() {
+        val blipsFlow = MutableStateFlow(
+            listOf(
+                SoundRadarBlip(
+                    id = "voice:aqua-live",
+                    kind = SoundRadarBlipKind.VOICE,
+                    sourceId = UUID.randomUUID(),
+                    azimuthRad = (PI / 2.0).toFloat(),
+                    elevationRad = 0f,
+                    distanceMeters = 9f,
+                    intensity = 0.9f,
+                    label = "Aqua Speaker",
+                    captionText = "Testing Mac OS Aqua porcelain caption pill",
+                    captionIsLive = true,
+                    captionTimestampMs = 1_000L,
+                ),
+                SoundRadarBlip(
+                    id = "voice:aqua-recent",
+                    kind = SoundRadarBlipKind.VOICE,
+                    sourceId = UUID.randomUUID(),
+                    azimuthRad = -(PI / 2.0).toFloat(),
+                    elevationRad = 0f,
+                    distanceMeters = 14f,
+                    intensity = 0.4f,
+                    label = "Recent Speaker",
+                    captionText = "Recent caption over 3D viewport",
+                    captionIsLive = false,
+                    captionTimestampMs = 900L,
+                ),
+            ),
+        )
+        var glassEnabled by mutableStateOf(true)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.MAC_AQUA,
+            ) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                    Box(modifier = Modifier.size(400.dp, 800.dp)) {
+                        SoundRadarOverlay(
+                            blipsFlow = blipsFlow,
+                            visible = true,
+                            hudTopClearance = 80.dp,
+                            hudBottomClearance = 120.dp,
+                            extraHudPadH = 12.dp,
+                            showEdgeVoiceCaptionPills = true,
+                            allowVoiceSpeakerNames = true,
+                            allowVoiceCaptions = true,
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag(SOUND_RADAR_OVERLAY_TEST_TAG).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag(SOUND_RADAR_CAPTION_PILLS_CANVAS_TEST_TAG).assertIsDisplayed()
+
+        glassEnabled = false
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag(SOUND_RADAR_OVERLAY_TEST_TAG).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag(SOUND_RADAR_CAPTION_PILLS_CANVAS_TEST_TAG).assertIsDisplayed()
     }
 }

@@ -457,6 +457,10 @@
     <string name="notif_channel_vip_friend_im_name">VIP 친구 IM</string>
     <string name="notif_channel_world_alerts_desc">Linkpoint가 백그라운드에 있을 때의 텔레포트 초대, 친구 요청, 그룹 초대, 스크립트 대화상자 및 시뮬레이터 알림</string>
     <string name="notif_channel_world_alerts_name">월드 알림</string>
+    <string name="notif_companion_disconnected_kicked">시뮬레이터에 의해 세션 연결이 끊어졌습니다.</string>
+    <string name="notif_companion_reconnect_auth_refused">로그인 일시 중지됨: 계정 자격 증명 또는 그리드 약관 확인이 필요합니다.</string>
+    <string name="notif_companion_reconnect_exhausted">재연결 시도 후 세션 연결이 끊어졌습니다. 탭하여 다시 연결하세요.</string>
+    <string name="notif_companion_reconnect_mfa_required">로그인 일시 중지됨: 다단계 인증이 필요합니다.</string>
     <plurals name="notif_conversations_count">
         <item quantity="other">대화 %1$d개</item>
     </plurals>
@@ -1617,9 +1621,13 @@
     <string name="social_voice_call_decline">팟캐스트</string>
     <string name="social_voice_call_silence">무음</string>
     <string name="social_voice_captions_clear_action">지우기</string>
+    <string name="social_voice_captions_clear_confirm_message">현재 음성 자막 대화 기록을 지울까요? 필요하면 바로 실행 취소할 수 있습니다.</string>
+    <string name="social_voice_captions_clear_confirm_title">대화 기록을 지울까요?</string>
+    <string name="social_voice_captions_cleared">대화 기록을 지웠습니다</string>
     <string name="social_voice_captions_copied">대화 기록이 복사되었습니다</string>
     <string name="social_voice_captions_copy_action">대화 기록 복사</string>
     <string name="social_voice_captions_copy_cd">음성 대화 기록 복사</string>
+    <string name="social_voice_captions_copy_failed">대화 기록을 복사하지 못했습니다</string>
     <string name="social_voice_captions_display_bilingual">이중 언어</string>
     <string name="social_voice_captions_display_translated_only">번역만 표시</string>
     <string name="social_voice_captions_error_audio_interrupted">음성 자막 오디오 스트림이 중단되었습니다.</string>

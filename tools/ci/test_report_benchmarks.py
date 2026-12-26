@@ -1665,7 +1665,7 @@ class ReportBenchmarksTest(unittest.TestCase):
             with open(rerun_file, encoding="utf-8") as fh:
                 self.assertEqual(fh.read().splitlines(), ["SuiteA", "SuiteZ"])
 
-            # Case 2: hard median regression alongside p95 regression -> empty rerun file, exit 1
+            # Case 2: hard median regression alongside p95 regression -> emits both affected suites, exit 1
             median_dir = os.path.join(tmp, "median_fail")
             rerun_median = os.path.join(tmp, "rerun_median.txt")
             _write_json(
@@ -1685,7 +1685,7 @@ class ReportBenchmarksTest(unittest.TestCase):
                 ])
             self.assertEqual(rc, 1)
             with open(rerun_median, encoding="utf-8") as fh:
-                self.assertEqual(fh.read(), "")
+                self.assertEqual(fh.read().splitlines(), ["SuiteA", "SuiteZ"])
 
             # Case 3: missing metric alongside p95 regression -> empty rerun file, exit 1
             missing_dir = os.path.join(tmp, "missing_fail")
@@ -1844,21 +1844,370 @@ class ReportBenchmarksTest(unittest.TestCase):
                 ])
             self.assertEqual(rc_empty, 1)
 
-            # Hard median regression is NEVER cleared by confirmation rerun
+            # Hard median + p95 spike clears to WARN when confirmation passes both median and tail hard gates
             pass1_median_dir = os.path.join(tmp, "pass1_median")
             _write_json(
                 os.path.join(pass1_median_dir, "SuiteP95.json"),
                 _suite_envelope("SuiteP95", [{"metric": "probe", "unit": "ms", "direction": "lower_is_better", "sampleCount": 25, "median": 25.0, "p95": 36.0}]),
             )
             summary_median = os.path.join(tmp, "summary_median.md")
-            with mock.patch.object(sys, "stdout", io.StringIO()):
+            stdout_median = io.StringIO()
+            with mock.patch.object(sys, "stdout", stdout_median):
                 rc_median = report_benchmarks.main([
                     "--results-dir", pass1_median_dir,
                     "--confirm-results-dir", confirm_ok_dir,
                     "--baseline", baseline_path,
                     "--summary-file", summary_median,
                 ])
-            self.assertEqual(rc_median, 1)
+            self.assertEqual(rc_median, 0)
+            self.assertIn("::warning title=SuiteP95%3A%3Aprobe::", stdout_median.getvalue())
+            self.assertNotIn("::error", stdout_median.getvalue())
+            with open(summary_median, encoding="utf-8") as fh:
+                md_median = fh.read()
+            self.assertIn("**WARN**", md_median)
+            self.assertIn("25.0000 ms", md_median)
+            self.assertIn("10.1000 ms", md_median)
+
+    def test_per_suite_confirmation_mixed_median_and_tail_clearing_and_repeated_failures(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            baseline_path = os.path.join(tmp, "baseline.json")
+            _write_json(
+                baseline_path,
+                {
+                    "schemaVersion": 1,
+                    "defaults": {
+                        "softThresholdPct": 35.0,
+                        "hardThresholdPct": 50.0,
+                        "p95SoftThresholdPct": 50.0,
+                        "p95HardThresholdPct": 75.0,
+                        "minDeltaAbs": 0.05,
+                    },
+                    "benchmarks": {
+                        "SuiteMedianTransient::op": {
+                            "suite": "SuiteMedianTransient",
+                            "metric": "op",
+                            "unit": "ms",
+                            "direction": "lower_is_better",
+                            "sampleCount": 30,
+                            "median": 10.0,
+                            "p95": 12.0,
+                        },
+                        "SuiteTailTransient::op": {
+                            "suite": "SuiteTailTransient",
+                            "metric": "op",
+                            "unit": "ms",
+                            "direction": "lower_is_better",
+                            "sampleCount": 30,
+                            "median": 10.0,
+                            "p95": 12.0,
+                        },
+                        "SuiteRealReg::op": {
+                            "suite": "SuiteRealReg",
+                            "metric": "op",
+                            "unit": "ms",
+                            "direction": "lower_is_better",
+                            "sampleCount": 30,
+                            "median": 10.0,
+                            "p95": 12.0,
+                        },
+                    },
+                },
+            )
+
+            # Pass 1: median-only breach in SuiteMedianTransient, p95-only in SuiteTailTransient,
+            # and median breach in SuiteRealReg.
+            pass1_dir = os.path.join(tmp, "pass1")
+            rerun_file = os.path.join(tmp, "rerun.txt")
+            summary_pass1 = os.path.join(tmp, "summary_pass1.md")
+            _write_json(
+                os.path.join(pass1_dir, "SuiteMedianTransient.json"),
+                _suite_envelope("SuiteMedianTransient", [{"metric": "op", "unit": "ms", "direction": "lower_is_better", "sampleCount": 30, "median": 16.0, "p95": 17.0}]),
+            )
+            _write_json(
+                os.path.join(pass1_dir, "SuiteTailTransient.json"),
+                _suite_envelope("SuiteTailTransient", [{"metric": "op", "unit": "ms", "direction": "lower_is_better", "sampleCount": 30, "median": 10.2, "p95": 24.0}]),
+            )
+            _write_json(
+                os.path.join(pass1_dir, "SuiteRealReg.json"),
+                _suite_envelope("SuiteRealReg", [{"metric": "op", "unit": "ms", "direction": "lower_is_better", "sampleCount": 30, "median": 17.0, "p95": 18.0}]),
+            )
+            with mock.patch.object(sys, "stdout", io.StringIO()):
+                rc_pass1 = report_benchmarks.main([
+                    "--results-dir", pass1_dir,
+                    "--baseline", baseline_path,
+                    "--write-p95-rerun-suites", rerun_file,
+                    "--summary-file", summary_pass1,
+                ])
+            self.assertEqual(rc_pass1, 1)
+            with open(rerun_file, encoding="utf-8") as fh:
+                self.assertEqual(
+                    fh.read().splitlines(),
+                    ["SuiteMedianTransient", "SuiteRealReg", "SuiteTailTransient"],
+                )
+
+            # Confirmation: SuiteMedianTransient and SuiteTailTransient pass both median and p95,
+            # while SuiteRealReg repeats its median breach.
+            confirm_dir = os.path.join(tmp, "confirm")
+            summary_confirm = os.path.join(tmp, "summary_confirm.md")
+            _write_json(
+                os.path.join(confirm_dir, "SuiteMedianTransient.json"),
+                _suite_envelope("SuiteMedianTransient", [{"metric": "op", "unit": "ms", "direction": "lower_is_better", "sampleCount": 30, "median": 10.4, "p95": 12.5}]),
+            )
+            _write_json(
+                os.path.join(confirm_dir, "SuiteTailTransient.json"),
+                _suite_envelope("SuiteTailTransient", [{"metric": "op", "unit": "ms", "direction": "lower_is_better", "sampleCount": 30, "median": 10.1, "p95": 13.0}]),
+            )
+            _write_json(
+                os.path.join(confirm_dir, "SuiteRealReg.json"),
+                _suite_envelope("SuiteRealReg", [{"metric": "op", "unit": "ms", "direction": "lower_is_better", "sampleCount": 30, "median": 16.5, "p95": 17.5}]),
+            )
+            stdout_confirm = io.StringIO()
+            with mock.patch.object(sys, "stdout", stdout_confirm):
+                rc_confirm = report_benchmarks.main([
+                    "--results-dir", pass1_dir,
+                    "--confirm-results-dir", confirm_dir,
+                    "--baseline", baseline_path,
+                    "--summary-file", summary_confirm,
+                ])
+            self.assertEqual(rc_confirm, 1)
+            out = stdout_confirm.getvalue()
+            self.assertIn("::warning title=SuiteMedianTransient%3A%3Aop::", out)
+            self.assertIn("::warning title=SuiteTailTransient%3A%3Aop::", out)
+            self.assertIn("::error title=SuiteRealReg%3A%3Aop::", out)
+            self.assertIn("17.0000 ms", out)
+            self.assertIn("16.5000 ms", out)
+            with open(summary_confirm, encoding="utf-8") as fh:
+                md_confirm = fh.read()
+            self.assertIn("`SuiteMedianTransient` | `op`", md_confirm)
+            self.assertIn("`SuiteTailTransient` | `op`", md_confirm)
+            self.assertIn("Confirmed hard median regression in SuiteRealReg::op", md_confirm)
+
+            # Cross-gate check: pass-1 median breach where confirmation passes median but breaches p95 stays FAIL.
+            confirm_cross_dir = os.path.join(tmp, "confirm_cross")
+            _write_json(
+                os.path.join(confirm_cross_dir, "SuiteMedianTransient.json"),
+                _suite_envelope("SuiteMedianTransient", [{"metric": "op", "unit": "ms", "direction": "lower_is_better", "sampleCount": 30, "median": 10.2, "p95": 25.0}]),
+            )
+            _write_json(
+                os.path.join(confirm_cross_dir, "SuiteTailTransient.json"),
+                _suite_envelope("SuiteTailTransient", [{"metric": "op", "unit": "ms", "direction": "lower_is_better", "sampleCount": 30, "median": 16.2, "p95": 13.0}]),
+            )
+            _write_json(
+                os.path.join(confirm_cross_dir, "SuiteRealReg.json"),
+                _suite_envelope("SuiteRealReg", [{"metric": "op", "unit": "ms", "direction": "lower_is_better", "sampleCount": 30, "median": 10.1, "p95": 12.2}]),
+            )
+            stdout_cross = io.StringIO()
+            with mock.patch.object(sys, "stdout", stdout_cross):
+                rc_cross = report_benchmarks.main([
+                    "--results-dir", pass1_dir,
+                    "--confirm-results-dir", confirm_cross_dir,
+                    "--baseline", baseline_path,
+                    "--summary-file", os.path.join(tmp, "summary_cross.md"),
+                ])
+            self.assertEqual(rc_cross, 1)
+            cross_out = stdout_cross.getvalue()
+            self.assertIn("::error title=SuiteMedianTransient%3A%3Aop::", cross_out)
+            self.assertIn("confirm p95=25.0000 ms", cross_out)
+            self.assertIn("::error title=SuiteTailTransient%3A%3Aop::", cross_out)
+            self.assertIn("confirm median=16.2000 ms", cross_out)
+            self.assertIn("::warning title=SuiteRealReg%3A%3Aop::", cross_out)
+
+    def test_per_suite_confirmation_preserves_structural_failures_and_missing_confirm_metrics(self) -> None:
+        baseline = {
+            "schemaVersion": 1,
+            "defaults": {
+                "softThresholdPct": 35.0,
+                "hardThresholdPct": 50.0,
+                "p95SoftThresholdPct": 50.0,
+                "p95HardThresholdPct": 75.0,
+                "minDeltaAbs": 0.05,
+            },
+            "benchmarks": {
+                "SuiteA::op": {
+                    "suite": "SuiteA",
+                    "metric": "op",
+                    "unit": "ms",
+                    "direction": "lower_is_better",
+                    "sampleCount": 30,
+                    "median": 10.0,
+                    "p95": 12.0,
+                },
+                "SuiteMissing::op": {
+                    "suite": "SuiteMissing",
+                    "metric": "op",
+                    "unit": "ms",
+                    "direction": "lower_is_better",
+                    "sampleCount": 30,
+                    "median": 10.0,
+                    "p95": 12.0,
+                },
+            },
+        }
+        # Pass-1 has median regression on SuiteA::op + missing SuiteMissing::op + unbaselined metric.
+        pass1_records = {
+            "SuiteA::op": {
+                "key": "SuiteA::op",
+                "suite": "SuiteA",
+                "metric": "op",
+                "unit": "ms",
+                "direction": "lower_is_better",
+                "sampleCount": 30,
+                "median": 18.0,
+                "p95": 19.0,
+            },
+            "SuiteNew::extra": {
+                "key": "SuiteNew::extra",
+                "suite": "SuiteNew",
+                "metric": "extra",
+                "unit": "ms",
+                "direction": "lower_is_better",
+                "sampleCount": 30,
+                "median": 5.0,
+                "p95": 6.0,
+            },
+        }
+        comparison = report_benchmarks.compare_against_baseline(
+            pass1_records,
+            baseline,
+            fail_on_new=True,
+        )
+        # Structural failures disable confirmation suite extraction.
+        self.assertEqual(report_benchmarks.extract_regression_rerun_suites(comparison, [], 2), [])
+        self.assertEqual(report_benchmarks.extract_regression_rerun_suites(comparison, [], 0), [])
+        self.assertEqual(
+            report_benchmarks.extract_regression_rerun_suites(
+                comparison,
+                [{"file": "broken.json", "message": "bad json"}],
+                2,
+            ),
+            [],
+        )
+
+        # Even if apply_p95_confirmation is invoked directly, structural failures remain FAIL
+        # while SuiteA::op can only clear when present in confirm_records.
+        report_benchmarks.apply_p95_confirmation(comparison, {}, baseline)
+        failure_kinds = [f["kind"] for f in comparison["failures"]]
+        self.assertIn("regression", failure_kinds)
+        self.assertIn("missing", failure_kinds)
+        self.assertIn("unbaselined", failure_kinds)
+        regression_msg = next(f["message"] for f in comparison["failures"] if f["kind"] == "regression")
+        self.assertIn("did not produce a median report", regression_msg)
+
+        # Providing a healthy confirm record for SuiteA::op clears SuiteA::op but preserves missing + unbaselined.
+        comparison2 = report_benchmarks.compare_against_baseline(
+            pass1_records,
+            baseline,
+            fail_on_new=True,
+        )
+        confirm_ok = {
+            "SuiteA::op": {
+                "key": "SuiteA::op",
+                "suite": "SuiteA",
+                "metric": "op",
+                "unit": "ms",
+                "direction": "lower_is_better",
+                "sampleCount": 30,
+                "median": 10.2,
+                "p95": 12.4,
+            }
+        }
+        report_benchmarks.apply_p95_confirmation(comparison2, confirm_ok, baseline)
+        self.assertEqual(
+            sorted(f["kind"] for f in comparison2["failures"]),
+            ["missing", "unbaselined"],
+        )
+        suite_a_row = next(r for r in comparison2["rows"] if r["key"] == "SuiteA::op")
+        self.assertEqual(suite_a_row["status"], report_benchmarks.STATUS_WARN)
+
+    def test_higher_is_better_median_and_p05_confirmation(self) -> None:
+        baseline = {
+            "schemaVersion": 1,
+            "defaults": {
+                "softThresholdPct": 35.0,
+                "hardThresholdPct": 50.0,
+                "p95SoftThresholdPct": 50.0,
+                "p95HardThresholdPct": 60.0,
+                "minDeltaAbs": 0.05,
+            },
+            "benchmarks": {
+                "SpeedupSuite::ratio": {
+                    "suite": "SpeedupSuite",
+                    "metric": "ratio",
+                    "unit": "ratio",
+                    "direction": "higher_is_better",
+                    "sampleCount": 30,
+                    "median": 4.0,
+                    "p05": 3.0,
+                    "p95": 5.0,
+                }
+            },
+        }
+        pass1_records = {
+            "SpeedupSuite::ratio": {
+                "key": "SpeedupSuite::ratio",
+                "suite": "SpeedupSuite",
+                "metric": "ratio",
+                "unit": "ratio",
+                "direction": "higher_is_better",
+                "sampleCount": 30,
+                "median": 1.5,
+                "p05": 1.0,
+                "p95": 4.5,
+            }
+        }
+        comp = report_benchmarks.compare_against_baseline(pass1_records, baseline)
+        self.assertEqual(
+            sorted(f["kind"] for f in comp["failures"]),
+            ["p05_regression", "regression"],
+        )
+        self.assertEqual(
+            report_benchmarks.extract_regression_rerun_suites(comp, [], 1),
+            ["SpeedupSuite"],
+        )
+
+        # Confirmation passes median (3.9) but fails p05 (1.0 -> -66.7%) -> BOTH failures remain FAIL.
+        confirm_bad_p05 = {
+            "SpeedupSuite::ratio": {
+                "key": "SpeedupSuite::ratio",
+                "suite": "SpeedupSuite",
+                "metric": "ratio",
+                "unit": "ratio",
+                "direction": "higher_is_better",
+                "sampleCount": 30,
+                "median": 3.9,
+                "p05": 1.0,
+                "p95": 4.9,
+            }
+        }
+        report_benchmarks.apply_p95_confirmation(comp, confirm_bad_p05, baseline)
+        self.assertEqual(
+            sorted(f["kind"] for f in comp["failures"]),
+            ["p05_regression", "regression"],
+        )
+        self.assertEqual(comp["rows"][0]["status"], report_benchmarks.STATUS_FAIL)
+
+        # Confirmation passes both median (3.9) and p05 (2.7) -> clears to WARN.
+        comp2 = report_benchmarks.compare_against_baseline(pass1_records, baseline)
+        confirm_good = {
+            "SpeedupSuite::ratio": {
+                "key": "SpeedupSuite::ratio",
+                "suite": "SpeedupSuite",
+                "metric": "ratio",
+                "unit": "ratio",
+                "direction": "higher_is_better",
+                "sampleCount": 30,
+                "median": 3.9,
+                "p05": 2.7,
+                "p95": 4.9,
+            }
+        }
+        report_benchmarks.apply_p95_confirmation(comp2, confirm_good, baseline)
+        self.assertEqual(comp2["failures"], [])
+        self.assertEqual(comp2["rows"][0]["status"], report_benchmarks.STATUS_WARN)
+        self.assertEqual(
+            sorted(w["kind"] for w in comp2["warnings"]),
+            ["median_confirmation_cleared", "p05_confirmation_cleared"],
+        )
 
     def test_resolve_noise_floor_caps_explicit_override_unless_opted_out_or_zero(self) -> None:
         # Non-zero metric: large explicit override is capped by abs(base_value) * min_delta_rel_cap

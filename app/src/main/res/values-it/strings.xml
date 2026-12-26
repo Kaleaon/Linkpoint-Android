@@ -332,6 +332,7 @@
     <string name="core_notice_inv_rename_folder_failed">Impossibile rinominare la cartella dell\'inventario.</string>
     <string name="core_notice_inv_rename_item_failed">Impossibile rinominare l\'elemento dell\'inventario.</string>
     <string name="core_notice_inv_unpin_favorite_failed">Impossibile rimuovere il segnaposto preferito.</string>
+    <string name="core_notice_inv_update_item_permissions_failed">Impossibile applicare le autorizzazioni di condivisione predefinite al nuovo elemento dell\'inventario.</string>
     <string name="core_notice_inventory_root_unavailable">La cartella radice dell\'inventario non è ancora disponibile.</string>
     <string name="core_notice_item_already_rezzing">%1$s è già in fase di rez.</string>
     <string name="core_notice_item_cannot_be_rezzed">%1$s non può essere rezzato nel mondo.</string>
@@ -1139,6 +1140,12 @@
         <item quantity="many">Sposta %1$d elementi</item>
         <item quantity="other">Sposta %1$d elementi</item>
     </plurals>
+    <plurals name="inventory_bulk_new_folder_subtitle">
+        <item quantity="one">In %1$s · %2$d elemento selezionato</item>
+        <item quantity="many">In %1$s · %2$d elementi selezionati</item>
+        <item quantity="other">In %1$s · %2$d elementi selezionati</item>
+    </plurals>
+    <string name="inventory_bulk_new_folder_title">Nuova cartella dalla selezione</string>
     <string name="inventory_bulk_past_copied">Copiati</string>
     <string name="inventory_bulk_past_deleted">Eliminati definitivamente</string>
     <string name="inventory_bulk_past_detached">Staccati</string>
@@ -1562,6 +1569,12 @@
     <string name="inventory_undo_renamed">Rinominato in %1$s</string>
     <string name="inventory_undo_target_missing">Impossibile annullare: l\'elemento o la cartella non esiste più.</string>
     <string name="inventory_undo_trashed">%1$s spostato nel Cestino</string>
+    <string name="inventory_ungroup_folder">Separa cartella</string>
+    <string name="inventory_ungroup_folder_body">Spostare i contenuti diretti di %1$s in %2$s e spostare %1$s nel Cestino?</string>
+    <string name="inventory_ungroup_folder_confirm">Separa</string>
+    <string name="inventory_ungroup_folder_empty_notice">%1$s è vuota e non ha nulla da separare.</string>
+    <string name="inventory_ungroup_folder_past">Separato</string>
+    <string name="inventory_ungroup_folder_verb">separazione</string>
     <string name="inventory_unprotect_folder">Rimuovi protezione cartella</string>
     <string name="inventory_window_numbered_title">Inventario #%1$d</string>
     <string name="link_manager_action_clean_up">Pulisci</string>
