@@ -17,6 +17,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.DisconnectNotice
@@ -235,6 +236,7 @@ class DrawerMuteAndControlCuesComposeTest {
             }
         }
 
+        val _ = composeRule.onNodeWithTag("sound_mixer_list").performScrollToKey("master_mixer")
         val _ = composeRule.onNodeWithTag("sound_master_mute", useUnmergedTree = true).performClick()
         composeRule.waitForIdle()
         assertTrue(host.audioSettings.value.masterMuted)

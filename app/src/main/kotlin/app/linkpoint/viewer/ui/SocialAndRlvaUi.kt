@@ -391,6 +391,7 @@ private fun LazyListScope.rlvaActiveLocksTabItems(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .semantics(mergeDescendants = true) {}
                         .testTag("rlva_active_guards_summary"),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
