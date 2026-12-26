@@ -11,8 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -898,7 +896,7 @@ internal fun PbrMaterialFilePickerRow(
             AdaptiveCardButtonAction(
                 label = stringResource(R.string.upload_pbr_scan_button),
                 onClick = onScanPbrMaterial,
-                icon = Icons.Filled.CameraAlt,
+                icon = LinkpointIcons.Media.CameraSnapshot,
                 testTag = "upload_scan_pbr_btn",
             ),
             AdaptiveCardButtonAction(

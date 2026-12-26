@@ -31,8 +31,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Reply
-import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.SwitchAccount
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -750,7 +748,7 @@ private fun OfflineChatLogsTab(
                                         .testTag("offline_hub_chat_search_clear"),
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Filled.Clear,
+                                        imageVector = LinkpointIcons.Action.ClearInput,
                                         contentDescription = stringResource(R.string.offline_hub_chat_clear_search_cd),
                                     )
                                 }
@@ -798,7 +796,7 @@ private fun OfflineChatLogsTab(
                             ThemedInlineStatusBanner(
                                 message = currentStatus.message,
                                 tone = StatusBadgeTone.ERROR,
-                                icon = Icons.Filled.ErrorOutline,
+                                icon = LinkpointIcons.Status.ErrorOutline,
                                 textStyle = MaterialTheme.typography.labelMedium,
                                 liveRegionMode = LiveRegionMode.Assertive,
                                 trailingAction = {
@@ -1075,7 +1073,7 @@ private fun OfflineLandmarksTab(
                             .testTag("offline_hub_landmarks_search_clear"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Clear,
+                            imageVector = LinkpointIcons.Action.ClearInput,
                             contentDescription = stringResource(R.string.offline_hub_landmarks_clear_search_cd),
                         )
                     }
@@ -1368,7 +1366,7 @@ private fun OfflineOutfitsTab(
                             .testTag("offline_hub_outfits_search_clear"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Clear,
+                            imageVector = LinkpointIcons.Action.ClearInput,
                             contentDescription = stringResource(R.string.offline_hub_outfits_clear_search_cd),
                         )
                     }
@@ -1427,7 +1425,7 @@ private fun OfflineOutfitsTab(
                 ThemedInlineStatusBanner(
                     message = currentStatus.message,
                     tone = StatusBadgeTone.ERROR,
-                    icon = Icons.Filled.ErrorOutline,
+                    icon = LinkpointIcons.Status.ErrorOutline,
                     liveRegionMode = LiveRegionMode.Assertive,
                     modifier = Modifier.testTag("offline_hub_outfits_status"),
                 )

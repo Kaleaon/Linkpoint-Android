@@ -172,6 +172,9 @@ data class MemorySoakReport(
     val activeGraphicsApi: String = "unknown",
     val executionProfile: String = "unknown",
     val usedSoftwareGlFallback: Boolean = trimEvaluations.any { it.usedSoftwareGlFallback },
+    val soakClassification: String = defaultSoakClassification(executionProfile),
+    val viewportWidthPx: Int = 0,
+    val viewportHeightPx: Int = 0,
 ) {
     fun toJson(): String {
         val sb = StringBuilder(4096)
@@ -180,6 +183,9 @@ data class MemorySoakReport(
         sb.append("  \"backend\": ").append(jsonString(backend)).append(",\n")
         sb.append("  \"activeGraphicsApi\": ").append(jsonString(activeGraphicsApi)).append(",\n")
         sb.append("  \"executionProfile\": ").append(jsonString(executionProfile)).append(",\n")
+        sb.append("  \"soakClassification\": ").append(jsonString(soakClassification)).append(",\n")
+        sb.append("  \"viewportWidthPx\": ").append(viewportWidthPx).append(",\n")
+        sb.append("  \"viewportHeightPx\": ").append(viewportHeightPx).append(",\n")
         sb.append("  \"usedSoftwareGlFallback\": ").append(usedSoftwareGlFallback).append(",\n")
         sb.append("  \"regionCount\": ").append(regionCount).append(",\n")
         sb.append("  \"budgetCeiling\": {\n")
@@ -293,6 +299,18 @@ data class MemorySoakReport(
         }
         out.append('"')
         return out.toString()
+    }
+
+    companion object {
+        const val SOAK_CLASSIFICATION_HARDWARE: String = ThermalSoakExecutionConfig.SOAK_CLASSIFICATION_HARDWARE
+        const val SOAK_CLASSIFICATION_EMULATOR_FUNCTIONAL: String =
+            ThermalSoakExecutionConfig.SOAK_CLASSIFICATION_EMULATOR_FUNCTIONAL
+
+        fun defaultSoakClassification(executionProfile: String): String = when (executionProfile) {
+            ThermalSoakExecutionConfig.EXECUTION_PROFILE_PHYSICAL_DEVICE -> SOAK_CLASSIFICATION_HARDWARE
+            ThermalSoakExecutionConfig.EXECUTION_PROFILE_SOFTWARE_EMULATOR -> SOAK_CLASSIFICATION_EMULATOR_FUNCTIONAL
+            else -> "unknown"
+        }
     }
 }
 

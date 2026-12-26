@@ -699,6 +699,48 @@ private fun OfflineNotecardReaderSheet(
         scrollableBody = false,
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
         modifier = Modifier.testTag("offline_notecard_reader_sheet"),
+        footer = {
+            val footerSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
+            AdaptiveCardActionBar(
+                strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+                horizontalSpacing = footerSpacing,
+                verticalSpacing = footerSpacing,
+                actions = listOf(
+                    AdaptiveCardButtonAction(
+                        label = stringResource(
+                            if (primarySlurlText != null) {
+                                R.string.offline_hub_notecard_copy_slurl
+                            } else {
+                                R.string.offline_hub_notecard_copy_text
+                            },
+                        ),
+                        onClick = {
+                            if (primarySlurlText != null) {
+                                onCopyText(
+                                    primarySlurlText,
+                                    "SLURL",
+                                    context.getString(R.string.offline_hub_notecard_slurl_copied),
+                                )
+                            } else {
+                                onCopyText(
+                                    notecard.bodyText,
+                                    notecard.entry.item.name,
+                                    context.getString(R.string.offline_hub_notecard_text_copied),
+                                )
+                            }
+                        },
+                        variant = ThemedButtonVariant.OUTLINED,
+                        testTag = "offline_notecard_reader_copy_primary",
+                    ),
+                    AdaptiveCardButtonAction(
+                        label = stringResource(R.string.offline_hub_notecard_save_as_draft),
+                        onClick = onSaveAsOutboxDraft,
+                        variant = ThemedButtonVariant.PRIMARY,
+                        testTag = "offline_notecard_reader_save_draft",
+                    ),
+                ),
+            )
+        },
     ) {
         Column(
             modifier = Modifier
@@ -802,53 +844,6 @@ private fun OfflineNotecardReaderSheet(
                 }
             }
         }
-
-        ThemedHorizontalDivider()
-
-        val footerSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
-        AdaptiveCardActionBar(
-            modifier = Modifier.padding(
-                horizontal = LocalLinkpointDensity.current.sectionSpacing,
-                vertical = LocalLinkpointDensity.current.cardPadding,
-            ),
-            strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
-            horizontalSpacing = footerSpacing,
-            verticalSpacing = footerSpacing,
-            actions = listOf(
-                AdaptiveCardButtonAction(
-                    label = stringResource(
-                        if (primarySlurlText != null) {
-                            R.string.offline_hub_notecard_copy_slurl
-                        } else {
-                            R.string.offline_hub_notecard_copy_text
-                        },
-                    ),
-                    onClick = {
-                        if (primarySlurlText != null) {
-                            onCopyText(
-                                primarySlurlText,
-                                "SLURL",
-                                context.getString(R.string.offline_hub_notecard_slurl_copied),
-                            )
-                        } else {
-                            onCopyText(
-                                notecard.bodyText,
-                                notecard.entry.item.name,
-                                context.getString(R.string.offline_hub_notecard_text_copied),
-                            )
-                        }
-                    },
-                    variant = ThemedButtonVariant.OUTLINED,
-                    testTag = "offline_notecard_reader_copy_primary",
-                ),
-                AdaptiveCardButtonAction(
-                    label = stringResource(R.string.offline_hub_notecard_save_as_draft),
-                    onClick = onSaveAsOutboxDraft,
-                    variant = ThemedButtonVariant.PRIMARY,
-                    testTag = "offline_notecard_reader_save_draft",
-                ),
-            ),
-        )
     }
 }
 

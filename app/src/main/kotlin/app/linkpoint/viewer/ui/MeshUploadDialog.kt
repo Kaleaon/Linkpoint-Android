@@ -28,8 +28,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.AudioFile
-import androidx.compose.material.icons.filled.CameraAlt
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.Icon
@@ -81,7 +79,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
 import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
@@ -2418,7 +2416,7 @@ private fun UploadGridCapabilityPill(
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Icon(
-                imageVector = if (hasUploadCap) Icons.Filled.CheckCircle else LinkpointIcons.Status.CloudOffline,
+                imageVector = if (hasUploadCap) LinkpointIcons.Status.CheckCircle else LinkpointIcons.Status.CloudOffline,
                 contentDescription = null,
                 tint = colors.iconTint,
                 modifier = Modifier.size(16.dp),
@@ -2477,7 +2475,7 @@ private fun AssetUploadFilePickerControls(
                             .testTag("upload_capture_camera_btn"),
                         variant = ThemedButtonVariant.OUTLINED,
                     ) {
-                        Icon(Icons.Filled.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(LinkpointIcons.Media.CameraSnapshot, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(stringResource(R.string.upload_capture_camera))
                     }
@@ -2637,7 +2635,7 @@ private fun LocalTexturePromotionBanner(localName: String) {
     val cs = MaterialTheme.colorScheme
     ThemedSurface(
         shape = MaterialTheme.shapes.small,
-        containerColor = cs.subtleContainerTint(ContainerTone.TERTIARY),
+        containerColor = cs.themedSubtleContainerTint(ContainerTone.TERTIARY),
         border = LocalLinkpointLook.current.borderStroke(color = cs.tertiary),
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
@@ -2685,7 +2683,7 @@ private fun UploadStudioSharedSourceBanner(
     }
     ThemedSurface(
         shape = MaterialTheme.shapes.small,
-        containerColor = cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f),
+        containerColor = cs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f),
         border = LocalLinkpointLook.current.borderStroke(color = cs.primary),
         modifier = Modifier
             .fillMaxWidth()

@@ -21,9 +21,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CloudUpload
-import androidx.compose.material.icons.filled.QrCode2
-import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -396,7 +393,7 @@ internal fun OfflineGridServerHeroCard(
                         .testTag("offline_grid_hero_toggle_button"),
                 ) {
                     Icon(
-                        imageVector = if (isRunning) Icons.Filled.Stop else LinkpointIcons.Media.Play,
+                        imageVector = if (isRunning) LinkpointIcons.Media.Stop else LinkpointIcons.Media.Play,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
@@ -562,7 +559,7 @@ internal fun OfflineGridServerHeroCard(
                             .testTag("offline_grid_hero_show_qr"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.QrCode2,
+                            imageVector = LinkpointIcons.Action.QrCode,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
@@ -1009,7 +1006,7 @@ internal fun OfflineGridAssetUploadCard(
                 kind = StateBlockKind.EMPTY,
                 title = stringResource(R.string.offline_grid_asset_upload_center_title),
                 message = stringResource(R.string.offline_grid_asset_staged_empty),
-                icon = Icons.Filled.CloudUpload,
+                icon = LinkpointIcons.System.CloudUpload,
                 modifier = Modifier.fillMaxWidth(),
                 scrollable = false,
             )
@@ -1111,7 +1108,7 @@ internal fun OfflineGridAssetUploadCard(
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("offline_grid_asset_upload_${asset.id}"),
                         ) {
-                            Icon(Icons.Filled.CloudUpload, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(LinkpointIcons.System.CloudUpload, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
                             Text(stringResource(R.string.offline_grid_asset_upload_btn))
                         }

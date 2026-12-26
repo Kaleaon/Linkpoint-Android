@@ -25,7 +25,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -876,7 +875,7 @@ private fun DressingRoomActionBar(
                 onClick = onSavePortrait,
                 enabled = canSavePortrait,
                 variant = ThemedButtonVariant.OUTLINED,
-                icon = Icons.Filled.CameraAlt,
+                icon = LinkpointIcons.Media.CameraSnapshot,
                 contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
                 testTag = "offline_dressing_room_save_portrait",
             ),

@@ -24,7 +24,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.ClearAll
-import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -196,19 +195,13 @@ fun ScriptDebugConsoleSheet(
         raw.asReversed()
     }
 
-    val codeStyle = MaterialTheme.typography.bodySmall.copy(
-        fontFamily = look.monoFontFamily,
-    )
-    val timestampBaseStyle = MaterialTheme.typography.labelSmall
-    val timestampFontSize = metadataFontSize(timestampBaseStyle.fontSize)
-    val timestampLineHeight = metadataLineHeight(timestampBaseStyle.fontSize, timestampBaseStyle.lineHeight)
-
     ThemedToolPanel(
         title = stringResource(R.string.world_script_debug_title),
         accentColor = lp.warn,
         onClose = onClose,
         closeTestTag = "script_debug_close_button",
         showBody = !collapsed,
+        enableReaderTypographyToggle = true,
         headerActions = {
             ThemedIconButton(
                 onClick = onClearAll,
@@ -237,6 +230,12 @@ fun ScriptDebugConsoleSheet(
         bodySpacingOverride = 0.dp,
         modifier = modifier.testTag("script_debug_console_sheet"),
     ) {
+        val codeStyle = MaterialTheme.typography.bodySmall.copy(
+            fontFamily = look.monoFontFamily,
+        )
+        val timestampBaseStyle = MaterialTheme.typography.labelSmall
+        val timestampFontSize = metadataFontSize(timestampBaseStyle.fontSize)
+        val timestampLineHeight = metadataLineHeight(timestampBaseStyle.fontSize, timestampBaseStyle.lineHeight)
         // Horizontal scrollable tab bar (LazyRow for reflow/overflow compliance)
         val density = look.densityTokens
         LazyRow(
@@ -357,7 +356,7 @@ fun ScriptDebugConsoleSheet(
                             .testTag("script_debug_action_clear_tab"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.DeleteSweep,
+                            imageVector = LinkpointIcons.Action.ClearList,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )

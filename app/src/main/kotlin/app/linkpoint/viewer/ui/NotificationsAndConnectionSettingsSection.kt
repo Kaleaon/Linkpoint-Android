@@ -74,6 +74,7 @@ import app.linkpoint.viewer.net.CellularDataSaverPreset
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.KeywordAlertStyleResolver
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -117,12 +118,14 @@ internal fun resolveKeywordAlertStyle(
 ): ResolvedKeywordAlertStyle {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
-    return remember(style, cs, lp, baseSurface) {
+    val highContrast = LocalHighContrastEnabled.current
+    return remember(style, cs, lp, baseSurface, highContrast) {
         KeywordAlertStyleResolver.resolve(
             style = style,
             colorScheme = cs,
             linkpointColors = lp,
             baseSurface = baseSurface,
+            highContrast = highContrast,
         )
     }
 }

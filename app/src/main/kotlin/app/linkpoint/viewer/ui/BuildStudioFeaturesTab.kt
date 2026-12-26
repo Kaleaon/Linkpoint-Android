@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Colorize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -2063,7 +2062,7 @@ private fun PbrColorEyedropperActionRow(
                     onClick = { colorSampler.onRequestCameraSample(colorTarget, onApplySrgb) },
                     enabled = enabled,
                     variant = ThemedButtonVariant.OUTLINED,
-                    icon = Icons.Filled.CameraAlt,
+                    icon = LinkpointIcons.Media.CameraSnapshot,
                     modifier = Modifier.semantics { contentDescription = cameraDesc },
                     testTag = "${testTagPrefix}_camera_eyedropper",
                 ),

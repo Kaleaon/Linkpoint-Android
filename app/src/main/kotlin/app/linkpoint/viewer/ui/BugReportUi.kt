@@ -22,11 +22,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BugReport
-import androidx.compose.material.icons.filled.CameraAlt
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.CloudUpload
-import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -277,7 +272,7 @@ fun CrashDetectedDialog(
                     .semantics { contentDescription = ctx.getString(R.string.shell_bug_report_send_crash_endpoint_cd) }
                     .testTag("crash_dialog_upload"),
             ) {
-                Icon(Icons.Filled.CloudUpload, contentDescription = null)
+                Icon(LinkpointIcons.System.CloudUpload, contentDescription = null)
                 Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                 Text(
                     stringResource(
@@ -502,7 +497,7 @@ fun PostCrashLoginBanner(
                     .semantics { contentDescription = ctx.getString(R.string.shell_bug_report_send_crash_endpoint_cd) }
                     .testTag("login_banner_send_endpoint_button"),
             ) {
-                Icon(Icons.Filled.CloudUpload, contentDescription = null)
+                Icon(LinkpointIcons.System.CloudUpload, contentDescription = null)
                 Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                 Text(
                     stringResource(
@@ -916,7 +911,7 @@ fun DiagnosticsAndBugReportsContent(
                                 .semantics { contentDescription = ctx.getString(R.string.shell_bug_report_send_pending_now_cd) }
                                 .testTag("bug_upload_pending_now"),
                         ) {
-                            Icon(Icons.Filled.CloudUpload, contentDescription = null)
+                            Icon(LinkpointIcons.System.CloudUpload, contentDescription = null)
                             Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                             Text(
                                 if (uploadingReports) {
@@ -1027,7 +1022,7 @@ fun DiagnosticsAndBugReportsContent(
                                     }
                                 },
                                 variant = ThemedButtonVariant.OUTLINED,
-                                icon = Icons.Filled.CameraAlt,
+                                icon = LinkpointIcons.Media.CameraSnapshot,
                                 modifier = Modifier.semantics { contentDescription = ctx.getString(R.string.shell_bug_report_pick_snapshot_cd) },
                                 testTag = "manual_bug_pick_snapshot",
                             ),
@@ -1038,7 +1033,7 @@ fun DiagnosticsAndBugReportsContent(
                                     label = stringResource(R.string.shell_bug_report_clear),
                                     onClick = { pickedSnapshot = null },
                                     variant = ThemedButtonVariant.OUTLINED,
-                                    icon = Icons.Filled.Clear,
+                                    icon = LinkpointIcons.Action.ClearInput,
                                     weight = null,
                                     modifier = Modifier.semantics { contentDescription = ctx.getString(R.string.shell_bug_report_clear_snapshot_cd) },
                                     testTag = "manual_bug_clear_snapshot",
@@ -1086,7 +1081,7 @@ fun DiagnosticsAndBugReportsContent(
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Filled.CameraAlt,
+                                            imageVector = LinkpointIcons.Media.CameraSnapshot,
                                             contentDescription = null,
                                             tint = cs.onSurfaceVariant,
                                         )
@@ -1151,7 +1146,7 @@ fun DiagnosticsAndBugReportsContent(
                                 .semantics { contentDescription = ctx.getString(R.string.shell_bug_report_send_endpoint_cd) }
                                 .testTag("manual_bug_send_endpoint"),
                         ) {
-                            Icon(Icons.Filled.CloudUpload, contentDescription = null)
+                            Icon(LinkpointIcons.System.CloudUpload, contentDescription = null)
                             Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                             Text(
                                 stringResource(
@@ -1545,7 +1540,7 @@ private fun MobileFilamatStatusPanel(
                     ) {
                         ThemedStatusBadge(
                             label = stringResource(if (hasError) R.string.shell_bug_report_status_error else R.string.shell_notification_center_ok),
-                            icon = if (hasError) Icons.Filled.ErrorOutline else Icons.Filled.CheckCircle,
+                            icon = if (hasError) LinkpointIcons.Status.ErrorOutline else LinkpointIcons.Status.CheckCircle,
                             tone = if (hasError) StatusBadgeTone.ERROR else StatusBadgeTone.POSITIVE,
                             stateDescriptionText = stringResource(
                                 if (hasError) R.string.shell_bug_report_shader_error_state else R.string.shell_bug_report_compiled_ok_state,
@@ -1749,7 +1744,7 @@ private fun BugReportCard(
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.CameraAlt,
+                                    imageVector = LinkpointIcons.Media.CameraSnapshot,
                                     contentDescription = null,
                                     tint = cs.onSurfaceVariant,
                                 )
@@ -1864,7 +1859,7 @@ private fun BugReportCard(
                     .semantics { contentDescription = sendNamedEndpointCd }
                     .testTag("bug_card_send_endpoint_${report.fingerprint}"),
             ) {
-                Icon(Icons.Filled.CloudUpload, contentDescription = null)
+                Icon(LinkpointIcons.System.CloudUpload, contentDescription = null)
                 Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                 Text(
                     stringResource(

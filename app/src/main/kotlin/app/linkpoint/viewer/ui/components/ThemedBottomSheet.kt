@@ -645,6 +645,7 @@ fun ThemedBottomSheet(
     closeTestTag: String? = null,
     closeContentDescription: String? = null,
     headerActions: (@Composable () -> Unit)? = null,
+    enableReaderTypographyToggle: Boolean = false,
     scrollableBody: Boolean = true,
     compactHeightScrollAdaptive: Boolean = true,
     compactMinBodyHeight: Dp = COMPACT_CHROME_MIN_BODY_HEIGHT_DP,
@@ -674,6 +675,7 @@ fun ThemedBottomSheet(
         closeTestTag = closeTestTag,
         closeContentDescription = closeContentDescription,
         headerActions = headerActions,
+        enableReaderTypographyToggle = enableReaderTypographyToggle,
         scrollableBody = scrollableBody,
         compactHeightScrollAdaptive = compactHeightScrollAdaptive,
         compactMinBodyHeight = compactMinBodyHeight,
@@ -723,6 +725,7 @@ fun ThemedBottomSheet(
     focusKey: Any? = Unit,
     archetype: AdaptiveSheetArchetype = AdaptiveSheetArchetype.DEFAULT,
     scrimTestTag: String? = null,
+    footer: (@Composable ColumnScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     ThemedBottomSheetImpl(
@@ -736,6 +739,7 @@ fun ThemedBottomSheet(
         closeTestTag = null,
         closeContentDescription = null,
         headerActions = null,
+        enableReaderTypographyToggle = false,
         scrollableBody = scrollableBody,
         compactHeightScrollAdaptive = compactHeightScrollAdaptive,
         compactMinBodyHeight = COMPACT_CHROME_MIN_BODY_HEIGHT_DP,
@@ -752,7 +756,7 @@ fun ThemedBottomSheet(
         focusKey = focusKey,
         archetype = archetype,
         scrimTestTag = scrimTestTag,
-        footer = null,
+        footer = footer,
         content = content,
     )
 }
@@ -788,6 +792,7 @@ private fun ThemedBottomSheetImpl(
     closeTestTag: String?,
     closeContentDescription: String?,
     headerActions: (@Composable () -> Unit)?,
+    enableReaderTypographyToggle: Boolean,
     scrollableBody: Boolean,
     compactHeightScrollAdaptive: Boolean,
     compactMinBodyHeight: Dp,
@@ -875,6 +880,7 @@ private fun ThemedBottomSheetImpl(
     val currentCloseTestTag by rememberUpdatedState(closeTestTag)
     val currentCloseContentDescription by rememberUpdatedState(closeContentDescription)
     val currentHeaderActions by rememberUpdatedState(headerActions)
+    val currentEnableReaderTypographyToggle by rememberUpdatedState(enableReaderTypographyToggle)
     val currentScrollableBody by rememberUpdatedState(scrollableBody)
     val currentCompactHeightScrollAdaptive by rememberUpdatedState(compactHeightScrollAdaptive)
     val currentCompactMinBodyHeight by rememberUpdatedState(compactMinBodyHeight)
@@ -975,6 +981,7 @@ private fun ThemedBottomSheetImpl(
                                 closeTestTag = currentCloseTestTag,
                                 closeContentDescription = currentCloseContentDescription,
                                 headerActions = currentHeaderActions,
+                                enableReaderTypographyToggle = currentEnableReaderTypographyToggle,
                                 headerFocusRequester = currentHeaderFocusRequester,
                                 scrollableBody = currentScrollableBody,
                                 compactHeightScrollAdaptive = currentCompactHeightScrollAdaptive,
@@ -996,6 +1003,40 @@ private fun ThemedBottomSheetImpl(
                                     null
                                 }
                                 val bodyScrollState = rememberScrollState()
+                                val activeFooter = currentFooter
+                                val footerChrome: (@Composable () -> Unit)? = activeFooter?.let { footerContent ->
+                                    {
+                                        val densityTokens = currentResolvedLook.densityTokens
+                                        Column(modifier = Modifier.fillMaxWidth()) {
+                                            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+                                            Box(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                contentAlignment = Alignment.TopCenter,
+                                            ) {
+                                                Column(
+                                                    modifier = Modifier
+                                                        .then(
+                                                            if (maxMeasure != null) {
+                                                                Modifier.widthIn(max = maxMeasure)
+                                                            } else {
+                                                                Modifier
+                                                            },
+                                                        )
+                                                        .fillMaxWidth()
+                                                        .padding(
+                                                            horizontal = densityTokens.screenPadding,
+                                                            vertical = densityTokens.itemSpacing,
+                                                        ),
+                                                    verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                                                ) {
+                                                    CompositionLocalProvider(LocalPanelHeaderFocusRequester provides null) {
+                                                        footerContent()
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                                 BoxWithConstraints(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -1009,29 +1050,51 @@ private fun ThemedBottomSheetImpl(
                                     ) {
                                         Column(
                                             modifier = Modifier
-                                                .then(
-                                                    if (maxMeasure != null) {
-                                                        Modifier.widthIn(max = maxMeasure)
-                                                    } else {
-                                                        Modifier
-                                                    },
-                                                )
                                                 .fillMaxWidth()
                                                 .then(
                                                     // verticalScroll crashes under infinite max height
                                                     // (unbounded dialog/bottom-sheet hosts in compact
                                                     // landscape, tabletop and flip configs); only
                                                     // scroll when the host bounds our height.
-                                                    if (constraints.hasBoundedHeight &&
-                                                        (currentScrollableBody || useCompactUnifiedScroll)
-                                                    ) {
+                                                    if (constraints.hasBoundedHeight && useCompactUnifiedScroll) {
                                                         Modifier.verticalScroll(bodyScrollState)
                                                     } else {
                                                         Modifier
                                                     },
                                                 ),
-                                            content = currentContent,
-                                        )
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                        ) {
+                                            Column(
+                                                modifier = Modifier
+                                                    .then(
+                                                        if (maxMeasure != null) {
+                                                            Modifier.widthIn(max = maxMeasure)
+                                                        } else {
+                                                            Modifier
+                                                        },
+                                                    )
+                                                    .fillMaxWidth()
+                                                    .then(
+                                                        if (!useCompactUnifiedScroll && footerChrome != null) {
+                                                            Modifier.weight(1f, fill = false)
+                                                        } else {
+                                                            Modifier
+                                                        },
+                                                    )
+                                                    .then(
+                                                        if (constraints.hasBoundedHeight &&
+                                                            !useCompactUnifiedScroll &&
+                                                            currentScrollableBody
+                                                        ) {
+                                                            Modifier.verticalScroll(bodyScrollState)
+                                                        } else {
+                                                            Modifier
+                                                        },
+                                                    ),
+                                                content = currentContent,
+                                            )
+                                            footerChrome?.invoke()
+                                        }
                                     }
                                 }
                             }

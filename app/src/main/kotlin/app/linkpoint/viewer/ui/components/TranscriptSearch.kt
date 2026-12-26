@@ -23,7 +23,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cancel
-import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -873,7 +872,7 @@ internal fun ImInboxFilterBar(
                         .testTag("im_inbox_search_clear"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Clear,
+                        imageVector = LinkpointIcons.Action.ClearInput,
                         contentDescription = stringResource(R.string.chat_im_inbox_filter_clear_cd),
                     )
                 }

@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import android.content.ClipData
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -30,7 +29,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
 import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
@@ -149,7 +148,7 @@ internal fun MapInspectorTeleportHeader(
             ThemedSurface(
                 role = ThemedSurfaceRole.CARD,
                 shape = MaterialTheme.shapes.small,
-                containerColor = if (isUnavailable) cs.subtleContainerTint(ContainerTone.ERROR) else cs.subtleContainerTint(ContainerTone.TERTIARY),
+                containerColor = if (isUnavailable) cs.themedSubtleContainerTint(ContainerTone.ERROR) else cs.themedSubtleContainerTint(ContainerTone.TERTIARY),
                 borderColor = if (isUnavailable) cs.error else cs.tertiary,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -370,7 +369,7 @@ internal fun MapInspectorTeleportHeader(
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("map_show_qr_button"),
             ) {
-                Icon(Icons.Filled.QrCode2, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(LinkpointIcons.Action.QrCode, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(stringResource(R.string.qr_action_show))
             }

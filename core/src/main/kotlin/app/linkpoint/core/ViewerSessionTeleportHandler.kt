@@ -324,10 +324,7 @@ internal class ViewerSessionTeleportHandler(
             val matchedCompletions = ArrayList<Pair<CompletableDeferred<InventoryItem>, InventoryItem>>()
             for ((index, item) in items.withIndex()) {
                 val cbId = callbackIds.getOrNull(index) ?: 0L
-                val matchedCreation = pendingCreations.firstOrNull { pending ->
-                    (cbId != 0L && pending.callbackId == cbId) ||
-                        (transactionId != Messages.NULL_UUID && pending.transactionId == transactionId)
-                }
+                val matchedCreation = matchPendingInventoryCreation(pendingCreations, item, cbId, transactionId)
                 if (matchedCreation != null) {
                     pendingCreations.remove(matchedCreation)
                     if (matchedCreation.syntheticItemId != Messages.NULL_UUID && matchedCreation.syntheticItemId != item.id) {

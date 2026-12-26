@@ -625,6 +625,7 @@ jobs:
           python3 tools/ci/report_pss_soak.py \
             --title "Physical Device Lab — Multi-Teleport PSS Soak (ARM64 Hardware)" \
             --results-dir build/reports/physical-lab/instrumentation \
+            --require-hardware-soak \
             --soft-threshold-pct "${SOFT_THRESHOLD_PCT}" \
             --hard-threshold-pct "${HARD_THRESHOLD_PCT}" \
             --provenance-commit-sha "${GITHUB_SHA}" \
@@ -647,6 +648,7 @@ jobs:
           python3 tools/ci/verify_thermal_stability_report.py \
             --title "Physical Device Lab — Thermal Stability (ARM64 Hardware)" \
             --results-dir build/reports/physical-lab/instrumentation \
+            --require-hardware-soak \
             --soft-threshold-pct "${SOFT_THRESHOLD_PCT}" \
             --hard-threshold-pct "${HARD_THRESHOLD_PCT}" \
             --provenance-commit-sha "${GITHUB_SHA}" \

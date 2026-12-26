@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -74,6 +73,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -692,7 +692,13 @@ private fun PipBoyWorldTelemetryToggleButton(
             modifier = Modifier
                 .size(36.dp)
                 .clip(buttonShape)
-                .background(if (expanded) activeColors.container else cs.subtleContainerTint(ContainerTone.PRIMARY))
+                .background(
+                    if (expanded) {
+                        activeColors.container
+                    } else {
+                        cs.subtleContainerTint(ContainerTone.PRIMARY, highContrast = LocalHighContrastEnabled.current)
+                    },
+                )
                 .themedBorder(color = cs.primary, width = borderWidth, shape = buttonShape),
             contentAlignment = Alignment.Center,
         ) {
@@ -944,7 +950,10 @@ private fun PipBoyTelemetryCell(
         value
     }
     val cellDescription = stringResource(R.string.shell_pipboy_telemetry_cell_cd, label, spokenValue)
-    val cellBackground = remember(cs) { cs.subtleContainerTint(ContainerTone.PRIMARY) }
+    val highContrast = LocalHighContrastEnabled.current
+    val cellBackground = remember(cs, highContrast) {
+        cs.subtleContainerTint(ContainerTone.PRIMARY, highContrast = highContrast)
+    }
     val cellModifier = modifier
         .background(cellBackground, cellShape)
         .themedBorder(color = cs.outlineVariant, width = borderWidth, shape = cellShape)
@@ -1017,14 +1026,18 @@ private fun PipBoyLinkGaugeCell(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
-    val contrastTokens = remember(cs, lp.isLight, lp.trackOutline) {
+    val highContrast = LocalHighContrastEnabled.current
+    val contrastTokens = remember(cs, lp.isLight, lp.trackOutline, highContrast) {
         resolvePipBoyRuntimeContrastTokens(
             colorScheme = cs,
             isLight = lp.isLight,
             trackOutline = lp.trackOutline,
+            highContrast = highContrast,
         )
     }
-    val cellBackground = remember(cs) { cs.subtleContainerTint(ContainerTone.PRIMARY) }
+    val cellBackground = remember(cs, highContrast) {
+        cs.subtleContainerTint(ContainerTone.PRIMARY, highContrast = highContrast)
+    }
     val cellShape = RoundedCornerShape(LocalLinkpointLayout.current.cornerSmall)
     val linkLabel = stringResource(R.string.shell_design_pack_link)
     val filledBars = resolvePipBoyLinkGaugeBars(status, simTelemetry)
@@ -2279,7 +2292,6 @@ internal fun M3ExpressiveShell(
                 }
                 state.navLayout.wideItems.forEach { dest ->
                     val active = state.isDestinationActive(dest)
-                    val interactionSource = remember { MutableInteractionSource() }
                     AdaptiveM3NavigationRailItem(
                         selected = active,
                         destination = dest,
@@ -2317,9 +2329,7 @@ internal fun M3ExpressiveShell(
                         indicatorShape = navShape,
                         selectedTextColor = selectedRailTextColor,
                         unselectedTextColor = cs.onSurfaceVariant,
-                        interactionSource = interactionSource,
                         modifier = Modifier
-                            .shellTabFocusRing(interactionSource, navShape)
                             .shellChatDropTarget(state, dest, navShape)
                             .testTag("nav_tab_${dest.testTagKey}"),
                     )
@@ -2443,7 +2453,6 @@ internal fun M3ExpressiveShell(
                     ) {
                         state.navLayout.compactItems.forEach { dest ->
                             val active = state.navLayout.compactSelectionFor(state.selectedDestination) == dest
-                            val interactionSource = remember { MutableInteractionSource() }
                             ThemedNavigationBarItem(
                                 selected = active,
                                 onClick = { state.onSelectDestination(dest) },
@@ -2471,10 +2480,8 @@ internal fun M3ExpressiveShell(
                                     unselectedIconColor = cs.onSurfaceVariant,
                                     unselectedTextColor = cs.onSurfaceVariant,
                                 ),
-                                interactionSource = interactionSource,
                                 playInteractionSound = false,
                                 modifier = Modifier
-                                    .shellTabFocusRing(interactionSource, navShape)
                                     .compactTabFullLabelSemantics(destination = dest, isScrollable = false)
                                     .semantics { selected = active }
                                     .testTag("nav_tab_${dest.testTagKey}"),

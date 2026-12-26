@@ -18,9 +18,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.NoteAdd
-import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Outbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -270,7 +268,7 @@ internal fun OfflineOutboxTab(
                 ThemedInlineStatusBanner(
                     message = stringResource(R.string.offline_outbox_encryption_unavailable),
                     tone = StatusBadgeTone.ERROR,
-                    icon = Icons.Filled.ErrorOutline,
+                    icon = LinkpointIcons.Status.ErrorOutline,
                     liveRegionMode = LiveRegionMode.Assertive,
                     modifier = Modifier.testTag("offline_outbox_encryption_error"),
                 )
@@ -280,7 +278,7 @@ internal fun OfflineOutboxTab(
                 ThemedInlineStatusBanner(
                     message = err,
                     tone = StatusBadgeTone.ERROR,
-                    icon = Icons.Filled.ErrorOutline,
+                    icon = LinkpointIcons.Status.ErrorOutline,
                     liveRegionMode = LiveRegionMode.Assertive,
                     trailingAction = {
                         ThemedIconButton(
@@ -526,7 +524,7 @@ internal fun OfflineOutboxItemCard(
     val isStale = remember(item.createdAtMs) { item.isStale() }
     val (icon, title, subtitle) = when (val payload = item.payload) {
         is OfflineOutboxPayload.QueuedImReply -> Triple(
-            Icons.AutoMirrored.Filled.Chat,
+            LinkpointIcons.Comms.ChatThread,
             stringResource(R.string.offline_outbox_item_im_title, payload.peerDisplayName),
             payload.messageBody,
         )
@@ -1381,48 +1379,7 @@ internal fun OfflineOutboxReviewSheet(
         scrollableBody = false,
         modifier = Modifier.testTag("offline_outbox_review_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            syncNotice?.let { notice ->
-                Text(
-                    text = notice,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = cs.primary,
-                    modifier = Modifier
-                        .linkpointPoliteStatus(notice)
-                        .testTag("offline_outbox_review_notice"),
-                )
-            }
-
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f, fill = false)
-                    .testTag("offline_outbox_review_list"),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                contentPadding = PaddingValues(bottom = LocalLinkpointDensity.current.menuItemVerticalPadding),
-            ) {
-                items(items, key = { it.id }) { item ->
-                    OfflineOutboxItemCard(
-                        item = item,
-                        selectable = true,
-                        selected = item.id in selectedIds,
-                        enabled = !syncing,
-                        onToggleSelected = { checked ->
-                            deselectedIds = if (checked) deselectedIds - item.id else deselectedIds + item.id
-                        },
-                        onEdit = { editingItem = item },
-                        onDiscard = { pendingDiscardItem = item },
-                        onRetry = { host.syncApprovedOutboxItems(setOf(item.id)) },
-                    )
-                }
-            }
-
+        footer = {
             val syncLabel = if (approvedCount == items.size) {
                 stringResource(R.string.offline_outbox_review_sync_all, approvedCount)
             } else {
@@ -1464,6 +1421,48 @@ internal fun OfflineOutboxReviewSheet(
                     ),
                 ),
             )
+        },
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        ) {
+            syncNotice?.let { notice ->
+                Text(
+                    text = notice,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = cs.primary,
+                    modifier = Modifier
+                        .linkpointPoliteStatus(notice)
+                        .testTag("offline_outbox_review_notice"),
+                )
+            }
+
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false)
+                    .testTag("offline_outbox_review_list"),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                contentPadding = PaddingValues(bottom = LocalLinkpointDensity.current.menuItemVerticalPadding),
+            ) {
+                items(items, key = { it.id }) { item ->
+                    OfflineOutboxItemCard(
+                        item = item,
+                        selectable = true,
+                        selected = item.id in selectedIds,
+                        enabled = !syncing,
+                        onToggleSelected = { checked ->
+                            deselectedIds = if (checked) deselectedIds - item.id else deselectedIds + item.id
+                        },
+                        onEdit = { editingItem = item },
+                        onDiscard = { pendingDiscardItem = item },
+                        onRetry = { host.syncApprovedOutboxItems(setOf(item.id)) },
+                    )
+                }
+            }
         }
     }
 

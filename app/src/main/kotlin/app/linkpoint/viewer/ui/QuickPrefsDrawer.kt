@@ -49,7 +49,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.PoseStandControlCard
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -471,7 +471,7 @@ fun QuickPrefsDrawer(
             val constraintsRowModifier = if (disableCameraConstraints) {
                 Modifier
                     .clip(constraintsShape)
-                    .background(cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.14f), constraintsShape)
+                    .background(cs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.14f), constraintsShape)
                     .themedBorder(color = cs.primary, shape = constraintsShape)
             } else {
                 Modifier

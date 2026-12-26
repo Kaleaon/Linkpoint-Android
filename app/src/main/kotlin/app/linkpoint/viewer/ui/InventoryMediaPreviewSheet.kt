@@ -15,8 +15,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.Headphones
-import androidx.compose.material.icons.filled.Public
-import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -53,7 +51,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleAutoDismissEffect
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
@@ -576,7 +574,7 @@ internal fun InventoryMediaPreviewSheetContent(
                         kind == InventoryMediaPreviewKind.SOUND && soundLoadState is SoundAssetLoadState.Failed -> {
                             ThemedSurface(
                                 role = ThemedSurfaceRole.BADGE,
-                                containerColor = MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.ERROR),
+                                containerColor = MaterialTheme.colorScheme.themedSubtleContainerTint(ContainerTone.ERROR),
                                 borderColor = MaterialTheme.colorScheme.error,
                                 modifier = Modifier
                                     .weight(1f, fill = false)
@@ -613,14 +611,14 @@ internal fun InventoryMediaPreviewSheetContent(
                         playbackNotice != PreviewPlaybackNotice.NONE -> {
                             val isWarning = playbackNotice.isWarning()
                             val pillContainer = if (isWarning) {
-                                MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.ERROR)
+                                MaterialTheme.colorScheme.themedSubtleContainerTint(ContainerTone.ERROR)
                             } else {
-                                MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f)
+                                MaterialTheme.colorScheme.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f)
                             }
                             val pillBorder = if (isWarning) {
                                 MaterialTheme.colorScheme.error
                             } else {
-                                MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.PRIMARY)
+                                MaterialTheme.colorScheme.themedSubtleContainerTint(ContainerTone.PRIMARY)
                             }
                             val dotColor = if (isWarning) {
                                 MaterialTheme.colorScheme.error
@@ -724,7 +722,7 @@ internal fun InventoryMediaPreviewSheetContent(
                     onClick = onPlayInWorld,
                     enabled = canPlayInWorld,
                     variant = ThemedButtonVariant.OUTLINED,
-                    icon = Icons.Filled.Public,
+                    icon = LinkpointIcons.World.PublicGlobe,
                     colors = ButtonDefaults.outlinedButtonColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                         contentColor = MaterialTheme.colorScheme.onSurface,
@@ -747,7 +745,7 @@ internal fun InventoryMediaPreviewSheetContent(
             variant = ThemedButtonVariant.TONAL,
             enabled = canStop,
             colors = ButtonDefaults.filledTonalButtonColors(
-                containerColor = MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.ERROR),
+                containerColor = MaterialTheme.colorScheme.themedSubtleContainerTint(ContainerTone.ERROR),
                 contentColor = MaterialTheme.colorScheme.error,
             ),
             contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.cardPadding),
@@ -760,7 +758,7 @@ internal fun InventoryMediaPreviewSheetContent(
                 .testTag("inventory_preview_stop"),
         ) {
             Icon(
-                imageVector = Icons.Filled.Stop,
+                imageVector = LinkpointIcons.Media.Stop,
                 contentDescription = null,
                 modifier = Modifier.size(20.dp),
             )

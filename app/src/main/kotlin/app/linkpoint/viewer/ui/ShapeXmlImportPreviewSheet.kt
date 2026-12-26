@@ -16,9 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -55,7 +52,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
@@ -320,6 +317,35 @@ internal fun ShapeXmlImportPreviewSheet(
         scrollableBody = false,
         modifier = Modifier.testTag("shape_import_preview_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
+        footer = {
+            val footerPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 0.dp)
+            val footerSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
+            AdaptiveCardActionBar(
+                modifier = Modifier.testTag("shape_import_preview_footer"),
+                strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+                horizontalSpacing = footerSpacing,
+                verticalSpacing = footerSpacing,
+                actions = listOf(
+                    AdaptiveCardButtonAction(
+                        label = stringResource(R.string.settings_outfits_appearance_xml_import_cancel),
+                        onClick = onDismiss,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        contentPadding = footerPadding,
+                        testTag = "shape_import_preview_cancel",
+                    ),
+                    AdaptiveCardButtonAction(
+                        label = stringResource(
+                            R.string.settings_outfits_appearance_xml_import_apply_button,
+                            selectedChangedCount,
+                        ),
+                        onClick = { onApply(selectedCategories) },
+                        enabled = selectedChangedCount > 0,
+                        contentPadding = footerPadding,
+                        testTag = "shape_import_preview_apply",
+                    ),
+                ),
+            )
+        },
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -447,7 +473,7 @@ internal fun ShapeXmlImportPreviewSheet(
                         }
                         ThemedSurface(
                             shape = MaterialTheme.shapes.medium,
-                            containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
+                            containerColor = cs.themedSubtleContainerTint(ContainerTone.ERROR),
                             borderColor = cs.error,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -560,7 +586,7 @@ internal fun ShapeXmlImportPreviewSheet(
                                         ),
                                     ) {
                                         Icon(
-                                            imageVector = if (isExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                                            imageVector = if (isExpanded) LinkpointIcons.Nav.ExpandLess else LinkpointIcons.Nav.ExpandMore,
                                             contentDescription = if (isExpanded) {
                                                 stringResource(
                                                     R.string.settings_outfits_appearance_xml_import_collapse_cat_cd,
@@ -588,36 +614,6 @@ internal fun ShapeXmlImportPreviewSheet(
                     }
                 }
             }
-
-            ThemedHorizontalDivider()
-
-            val footerPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 0.dp)
-            val footerSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
-            AdaptiveCardActionBar(
-                modifier = Modifier.testTag("shape_import_preview_footer"),
-                strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
-                horizontalSpacing = footerSpacing,
-                verticalSpacing = footerSpacing,
-                actions = listOf(
-                    AdaptiveCardButtonAction(
-                        label = stringResource(R.string.settings_outfits_appearance_xml_import_cancel),
-                        onClick = onDismiss,
-                        variant = ThemedButtonVariant.OUTLINED,
-                        contentPadding = footerPadding,
-                        testTag = "shape_import_preview_cancel",
-                    ),
-                    AdaptiveCardButtonAction(
-                        label = stringResource(
-                            R.string.settings_outfits_appearance_xml_import_apply_button,
-                            selectedChangedCount,
-                        ),
-                        onClick = { onApply(selectedCategories) },
-                        enabled = selectedChangedCount > 0,
-                        contentPadding = footerPadding,
-                        testTag = "shape_import_preview_apply",
-                    ),
-                ),
-            )
         }
     }
 }

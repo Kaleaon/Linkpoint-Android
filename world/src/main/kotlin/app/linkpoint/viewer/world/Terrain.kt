@@ -994,7 +994,7 @@ class TerrainRenderer(
     private var lastDetailUpdateNanos: Long = 0L
     private var hasDetailUpdateNanos: Boolean = false
     private val chunkEntities = IntArray(TerrainChunkGrid.CHUNK_COUNT)
-    private val chunkFaces = arrayOfNulls<GpuFace>(TerrainChunkGrid.CHUNK_COUNT)
+    internal val chunkFaces = arrayOfNulls<GpuFace>(TerrainChunkGrid.CHUNK_COUNT)
     private val chunkInScene = BooleanArray(TerrainChunkGrid.CHUNK_COUNT)
 
     /**
