@@ -142,6 +142,12 @@ internal class AttachmentRlvaGate(
      * Evaluate whether attaching (or replacing when [add] is `false`) an inventory attachment item
      * identified by [itemId] / [targetId] at [attachmentPt] is permitted by RLVa.
      *
+     * When the target item (or any of its identity aliases) is already worn and the resolved
+     * destination point differs from its current point (or its current point is unknown),
+     * enforces [canDetachInventoryItem] before evaluating destination attach rules. When the
+     * resolved destination matches its current point, skips the current-item detach check so
+     * same-point re-attaches continue to work.
+     *
      * When the requested [attachmentPt] masks to `0`, resolves any known attachment point from
      * [WornAttachmentTracker] and live [SceneStore] roots before evaluating `@defaultwear=n`,
      * per-point `@addattach:<point>=n` / `@attach:<point>=n`, per-point `@detach:<point>=n`,
@@ -160,11 +166,25 @@ internal class AttachmentRlvaGate(
         val seedIds = listOf(targetId, itemId)
         val itemAliases = collectObjectIdsForItems(seedIds, includeNameFallback = false)
         val effectiveExclude = if (excludeItemIds.isEmpty()) itemAliases else itemAliases + excludeItemIds
+        val currentPt = resolveKnownPointIdForItems(seedIds, itemAliases)
         val basePt = attachmentPt and ATTACHMENT_POINT_MASK
         val resolvedPt = if (basePt > 0) {
             basePt
         } else {
-            resolveKnownPointIdForItems(seedIds, itemAliases) ?: 0
+            currentPt ?: 0
+        }
+        val isWorn = isInventoryItemCurrentlyWorn(itemAliases)
+        val movesFromCurrentPoint = currentPt == null || resolvedPt != currentPt
+        if (isWorn && movesFromCurrentPoint) {
+            val detachDecision = canDetachInventoryItem(
+                itemId = itemId,
+                targetId = targetId,
+                rawPointName = currentPt?.let(WornAttachmentTracker::canonicalNameForPointId).orEmpty(),
+                ignoreGlobalRemAttach = ignoreGlobalRemAttach,
+            )
+            if (!detachDecision.isAllowed) {
+                return detachDecision
+            }
         }
         return canAttach(
             attachmentPt = resolvedPt,
@@ -177,6 +197,10 @@ internal class AttachmentRlvaGate(
     /**
      * Evaluate whether attaching (or replacing when [add] is `false`) a rezzed world object
      * identified by [localId] / [worldObj] at [attachmentPt] is permitted by RLVa.
+     *
+     * When the target scene object is already worn by the avatar and the resolved destination
+     * point differs from its current point (or its current point is unknown), enforces
+     * [canDetachSceneObject] before evaluating destination attach rules.
      *
      * When the requested [attachmentPt] masks to `0`, resolves any known attachment point from
      * [SimObject.attachmentPoint], [WornAttachmentTracker], and live [SceneStore] roots before
@@ -193,17 +217,31 @@ internal class AttachmentRlvaGate(
         val obj = worldObj ?: scene.get(localId)
         val root = obj?.let { scene.attachmentRoot(it) } ?: obj
         val objectIds = collectObjectIdsForSceneObject(obj, root)
-        val basePt = attachmentPt and ATTACHMENT_POINT_MASK
-        val resolvedPt = if (basePt > 0) {
-            basePt
-        } else {
-            val selfId = selfIdProvider()
+        val selfId = selfIdProvider()
+        val currentPt =
             root?.attachmentPoint?.takeIf { it > 0 }
                 ?: obj?.attachmentPoint?.takeIf { it > 0 }
                 ?: root?.attachItemId?.let { wornAttachmentTracker.resolvePointId(it, scene, selfId) }?.takeIf { it > 0 }
                 ?: obj?.attachItemId?.let { wornAttachmentTracker.resolvePointId(it, scene, selfId) }?.takeIf { it > 0 }
                 ?: resolveKnownPointIdForItems(emptyList(), objectIds)
-                ?: 0
+        val basePt = attachmentPt and ATTACHMENT_POINT_MASK
+        val resolvedPt = if (basePt > 0) {
+            basePt
+        } else {
+            currentPt ?: 0
+        }
+        val isWornBySelf = isSceneObjectWornBySelf(obj, root, objectIds)
+        val movesFromCurrentPoint = currentPt == null || resolvedPt != currentPt
+        if (isWornBySelf && movesFromCurrentPoint) {
+            val detachDecision = canDetachSceneObject(
+                localId = root?.localId ?: localId,
+                rawPointName = currentPt?.let(WornAttachmentTracker::canonicalNameForPointId).orEmpty(),
+                ignoreGlobalRemAttach = ignoreGlobalRemAttach,
+                worldObj = root ?: obj,
+            )
+            if (!detachDecision.isAllowed) {
+                return detachDecision
+            }
         }
         return canAttach(
             attachmentPt = resolvedPt,
@@ -274,6 +312,7 @@ internal class AttachmentRlvaGate(
         localId: Long,
         rawPointName: String = "",
         ignoreGlobalRemAttach: Boolean = false,
+        worldObj: SimObject? = null,
     ): Decision {
         if (!rlva.enabled) return Decision.Allowed
         if (!ignoreGlobalRemAttach && !rlva.canRemoveAttach()) {
@@ -282,7 +321,7 @@ internal class AttachmentRlvaGate(
                 typedReason = SessionNoticeReason.RlvaDetachRestricted,
             )
         }
-        val obj = scene.get(localId)
+        val obj = worldObj ?: scene.get(localId)
         val root = obj?.let { scene.attachmentRoot(it) } ?: obj
         val objectIds = collectObjectIdsForSceneObject(obj, root)
         if (rlva.isAnyObjectDetachLocked(objectIds)) {
@@ -575,6 +614,36 @@ internal class AttachmentRlvaGate(
         if (hasUnknownPointWornAttachment && rlva.hasAnyPointDetachLock(WornAttachmentTracker::isKnownPointName)) {
             return true
         }
+        return false
+    }
+
+    private fun isInventoryItemCurrentlyWorn(itemAliases: Set<UUID>): Boolean {
+        if (itemAliases.isEmpty()) return false
+        if (attachedItemIdsProvider().any { it in itemAliases }) return true
+        if (itemAliases.any { wornAttachmentTracker.fallbackPointId(it) != null }) return true
+        val selfLocalId = selfIdProvider()?.let { scene.findByFullId(it)?.localId }
+        if (selfLocalId != null) {
+            for (root in selfAttachmentRoots(selfLocalId)) {
+                val rootIds = collectObjectIdsForSceneRoot(root)
+                if (rootIds.any { it in itemAliases }) return true
+            }
+        }
+        return false
+    }
+
+    private fun isSceneObjectWornBySelf(
+        obj: SimObject?,
+        root: SimObject?,
+        objectIds: Set<UUID>,
+    ): Boolean {
+        val target = root ?: obj
+        if (target?.isAvatar == true) return false
+        val selfLocalId = selfIdProvider()?.let { scene.findByFullId(it)?.localId }
+        if (selfLocalId != null) {
+            if (root?.parentId == selfLocalId || obj?.parentId == selfLocalId) return true
+            if (target != null && selfAttachmentRoots(selfLocalId).any { it.localId == target.localId }) return true
+        }
+        if (objectIds.isNotEmpty() && attachedItemIdsProvider().any { it in objectIds }) return true
         return false
     }
 

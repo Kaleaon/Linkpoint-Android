@@ -22,6 +22,7 @@
             vec3 beerTrans = exp(-l * kd * vec3(0.045, 0.0202, 0.014));
             float D = max(beerTrans.r, max(beerTrans.g, beerTrans.b));
             vec3 spectralTint = beerTrans / max(D, 1e-4);
+//!ifndef PBR_WATER_FOG_UNLIT
             if (materialParams.uUnderwaterCausticsStrength > 0.001) {
                 float submergedDepth = max(materialParams.uWaterHeight - fragPos.z, 0.0);
 #ifdef PBR_WATER_FOG_DEFAULT_LIGHT_DIR
@@ -48,3 +49,4 @@
             material.baseColor.rgb *= spectralTint;
             material.emissive.rgb *= spectralTint;
             postAdd *= spectralTint;
+//!endif
