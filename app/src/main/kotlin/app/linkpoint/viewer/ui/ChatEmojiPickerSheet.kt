@@ -354,6 +354,7 @@ private fun EmojiGridCell(
             text = entry.glyph,
             fontSize = 22.sp,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
