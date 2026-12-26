@@ -2838,7 +2838,18 @@ internal fun ScrollableShellRail(
                                 }
                             }
                             return this
-                                .then(if (applyMinHeight) Modifier.defaultMinSize(minHeight = minHeight) else Modifier)
+                                .then(
+                                    if (!applyMinHeight) {
+                                        Modifier
+                                    } else if (fitMetrics.compressionPass > 0 && !fitMetrics.requiresScroll) {
+                                        // Solver says the rail fits at minHeight: enforce it
+                                        // exactly, or intrinsic tab content taller than the
+                                        // allocation pushes the last destinations off-rail.
+                                        Modifier.heightIn(min = minHeight, max = minHeight)
+                                    } else {
+                                        Modifier.defaultMinSize(minHeight = minHeight)
+                                    },
+                                )
                                 .then(if (destination != null) Modifier.railTabFullLabelSemantics(destination = destination) else Modifier)
                                 .bringIntoViewRequester(bringIntoViewRequester)
                                 .onFocusChanged { focusState ->
@@ -3001,6 +3012,7 @@ internal fun AdaptiveM3NavigationRail(
                         modifier = Modifier
                             .fillMaxWidth()
                             .fillMaxHeight()
+                            .focusGroup()
                             .verticalScroll(scrollState)
                             .padding(top = appliedTopSpacerHeight, bottom = overflowClearance)
                             .selectableGroup(),
@@ -3032,7 +3044,18 @@ internal fun AdaptiveM3NavigationRail(
                                     }
                                 }
                                 return this
-                                    .then(if (applyMinHeight) Modifier.defaultMinSize(minHeight = minHeight) else Modifier)
+                                    .then(
+                                        if (!applyMinHeight) {
+                                            Modifier
+                                        } else if (fitMetrics.compressionPass > 0 && !fitMetrics.requiresScroll) {
+                                            // Solver says the rail fits at minHeight: enforce it
+                                            // exactly, or intrinsic tab content taller than the
+                                            // allocation pushes the last destinations off-rail.
+                                            Modifier.heightIn(min = minHeight, max = minHeight)
+                                        } else {
+                                            Modifier.defaultMinSize(minHeight = minHeight)
+                                        },
+                                    )
                                     .then(if (destination != null) Modifier.railTabFullLabelSemantics(destination = destination) else Modifier)
                                     .bringIntoViewRequester(bringIntoViewRequester)
                                     .onFocusChanged { focusState ->
@@ -3136,7 +3159,44 @@ internal fun ShellVerticalRailItemContent(
     } else {
         Arrangement.Center
     },
+    useRowWhenCompressed: Boolean = false,
 ) {
+    if (isCompressed && useRowWhenCompressed) {
+        Row(
+            modifier = modifier,
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            leadingChrome?.invoke()
+            ShellBadgedTabIcon(
+                destination = destination,
+                badgeCount = badgeCount,
+                tint = iconTint,
+                modifier = iconModifier,
+                iconSize = iconSize,
+                active = active,
+                activeTabContainerColor = activeTabContainerColor,
+            )
+            Spacer(
+                Modifier.width(
+                    LocalLinkpointDensity.current.microSpacing.coerceAtMost(4.dp), // guardrail-allow-literal-padding: compressed row icon-to-label gap capped at 4dp so the label keeps its width budget
+                ),
+            )
+            Text(
+                text = labelText,
+                style = labelStyle,
+                fontWeight = labelFontWeight,
+                color = labelColor,
+                textAlign = TextAlign.Start,
+                softWrap = labelSoftWrap,
+                maxLines = 1,
+                overflow = labelOverflow,
+                modifier = labelModifier.weight(1f),
+            )
+            trailingChrome?.invoke()
+        }
+        return
+    }
     ShellVerticalRailItemColumn(
         isCompressed = isCompressed,
         modifier = modifier,
@@ -3803,18 +3863,22 @@ internal fun MetroCompactPivotTab(
  */
 internal fun resolveMetroOverflowDestinations(
     visiblePivotDestinations: List<NavDestination> = NavDestination.COMPACT_PIVOT_ITEMS,
-): List<NavDestination> = NavDestination.ALL_ITEMS.filterNot { it in visiblePivotDestinations }
+    allDestinations: List<NavDestination> = NavDestination.ALL_ITEMS,
+): List<NavDestination> = allDestinations.filterNot { it in visiblePivotDestinations }
 
 @Composable
 internal fun metroOverflowMenuActions(
     state: ShellChromeState,
     includeHeaderActions: Boolean,
-    visiblePivotDestinations: List<NavDestination>? = null,
+    pivotItems: List<NavDestination> = state.navLayout.pivotItems,
 ): List<OverflowMenuAction> {
-    val secondaryDestinations = if (visiblePivotDestinations != null) {
-        resolveMetroOverflowDestinations(visiblePivotDestinations)
-    } else {
+    val secondaryDestinations = if (pivotItems == state.navLayout.pivotItems) {
         state.navLayout.overflowItems
+    } else {
+        resolveMetroOverflowDestinations(
+            visiblePivotDestinations = pivotItems,
+            allDestinations = state.navLayout.wideItems,
+        )
     }
     val balanceLabel = "${state.balance} · ${stringResource(R.string.shell_root_refresh_balance)}"
     val profileLabel = stringResource(R.string.shell_root_my_profile)
@@ -3890,6 +3954,7 @@ internal fun formatMetroCompactAppBarStatusText(
 internal fun MetroCompactAppBarRow(
     statusText: String,
     actions: List<OverflowMenuAction>,
+    overflowStateDescription: String? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     Row(
@@ -3913,6 +3978,7 @@ internal fun MetroCompactAppBarRow(
             actions = actions,
             contentDescription = stringResource(R.string.tab_more),
             triggerTestTag = "metro_appbar_more_button",
+            stateDescription = overflowStateDescription,
         )
     }
 }

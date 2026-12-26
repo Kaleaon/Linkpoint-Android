@@ -398,8 +398,7 @@ data class NavigationLayoutProjection(
      * parent ([NavDestination.compactSelection]), then [NavDestination.MORE] if visible, and
      * finally the first visible compact item so active selection is never lost.
      */
-    fun compactSelectionFor(destination: NavDestination): NavDestination =
-        destination.compactSelection(compactItems)
+    fun compactSelectionFor(destination: NavDestination): NavDestination = destination.compactSelection(compactItems)
 
     companion object {
         val DEFAULT: NavigationLayoutProjection = NavigationLayoutProjection()

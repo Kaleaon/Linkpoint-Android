@@ -46,6 +46,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.appearance.AvatarLayerCompositor
 import app.linkpoint.core.model.AppearanceSyncState
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.WearableType
@@ -371,6 +372,12 @@ internal fun AppearanceEditorTab(
             editedSpec = editedSpec,
             authoritative = false,
         )
+        if (editedSpec != null && AvatarLayerCompositor.isWearableTintParam(selectedSlot, editedSpec.id)) {
+            host.appearanceBomPreview.previewWearableChannels(
+                wearableType = selectedSlot,
+                debounceMs = AppearanceBomPreviewCoordinator.TINT_PREVIEW_DEBOUNCE_MS,
+            )
+        }
     }
 
     fun launchShapeSync(

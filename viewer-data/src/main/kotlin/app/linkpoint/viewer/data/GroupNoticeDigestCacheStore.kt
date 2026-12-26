@@ -352,7 +352,7 @@ class GroupNoticeDigestCacheStore(
     /** Publish an already loaded snapshot only while its clear/eviction epoch remains current.
      * The callback must not suspend or perform disk IO.
      */
-    internal fun publishIfEpochCurrent(accountScope: String, expectedEpoch: WriteEpoch, publish: () -> Unit): Boolean {
+    fun publishIfEpochCurrent(accountScope: String, expectedEpoch: WriteEpoch, publish: () -> Unit): Boolean {
         val key = resolveAccountKey(accountScope) ?: return false
         return synchronized(lock) {
             if (!isWriteEpochCurrentLocked(key, expectedEpoch)) return@synchronized false
