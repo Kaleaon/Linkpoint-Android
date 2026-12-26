@@ -1054,6 +1054,7 @@
     <string name="world_action_attach_blocked_rlva">RLVa 限制了附加操作</string>
     <string name="world_action_attached_object">已附加 %1$s</string>
     <string name="world_action_backup_object_chip">备份对象</string>
+    <string name="world_action_block_particle_owner">屏蔽粒子所有者</string>
     <string name="world_action_build_chip">建造</string>
     <string name="world_action_buy_linden">购买 %1$d 美元</string>
     <string name="world_action_buy_linden_price">以 L$%1$d 购买</string>
@@ -1067,6 +1068,8 @@
     <string name="world_action_object_blocked">已屏蔽该物体</string>
     <string name="world_action_object_unblocked">已取消屏蔽该物体</string>
     <string name="world_action_owner_fallback">所有者</string>
+    <string name="world_action_particle_owner_blocked">将隐藏来自 %1$s 的粒子</string>
+    <string name="world_action_particle_owner_unblocked">已允许来自 %1$s 的粒子</string>
     <string name="world_action_render_override_always_render">始终渲染</string>
     <string name="world_action_render_override_auto">自动</string>
     <string name="world_action_render_override_jellydoll">JellyDoll</string>
@@ -1118,6 +1121,7 @@
     <string name="world_action_texture_refresh">刷新纹理</string>
     <string name="world_action_touch_fallback">触摸</string>
     <string name="world_action_touched_object">已触摸物体</string>
+    <string name="world_action_unblock_particle_owner">取消屏蔽粒子所有者</string>
     <string name="world_action_unpack_chip">解包</string>
     <string name="world_always_run_locked_cd">始终奔跑已被 RLVa 锁定</string>
     <string name="world_always_run_off_cd">总是禁用运行 。</string>
