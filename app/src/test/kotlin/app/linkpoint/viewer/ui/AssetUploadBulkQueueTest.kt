@@ -2,14 +2,30 @@ package app.linkpoint.viewer.ui
 
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.llsd.Llsd
+import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.AssetUploadResult
+import app.linkpoint.core.model.CategoryDefaultPermissions
+import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.DefaultCreationPermissions
+import app.linkpoint.core.model.ObjectPermissionsLogic
 import app.linkpoint.core.model.UploadQuoteExpiredException
+import app.linkpoint.core.net.EndpointPolicy
+import app.linkpoint.core.net.Http
+import app.linkpoint.core.net.HttpResponse
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertArrayEquals
@@ -22,6 +38,7 @@ import org.junit.Test
 import java.io.File
 import java.nio.file.Files
 import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 
 class AssetUploadBulkQueueTest {
@@ -766,5 +783,218 @@ class AssetUploadBulkQueueTest {
         assertTrue(job.isCancelled)
         assertEquals("All 3 in-flight upload workers must be cancelled", 3, cancelled.get())
         assertEquals("Cancellation must not be reported as item FAILED status", 0, failedCallbacks.get())
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun <T> setSessionStateFlow(session: ViewerSession, fieldName: String, value: T) {
+        val field = ViewerSession::class.java.getDeclaredField(fieldName)
+        field.isAccessible = true
+        val flow = field.get(session) as MutableStateFlow<T>
+        flow.value = value
+    }
+
+    @Test
+    fun bulkQuoteUsesPerCategoryDefaultsWhenUnmodifiedAndHonorsExplicitToggleOverride() = runBlocking {
+        // Untouched chips resolve to null so ViewerSession applies per-category defaults.
+        assertNull(
+            resolveBulkBatchNextOwnerMask(
+                permManuallyEdited = false,
+                permModify = true,
+                permCopy = true,
+                permTransfer = true,
+            ),
+        )
+        val explicitMask = resolveBulkBatchNextOwnerMask(
+            permManuallyEdited = true,
+            permModify = false,
+            permCopy = false,
+            permTransfer = true,
+        )
+        assertEquals(
+            (ObjectPermissionsLogic.PERM_MOVE or ObjectPermissionsLogic.PERM_TRANSFER).toInt(),
+            explicitMask,
+        )
+
+        val customPerms = DefaultCreationPermissions(
+            uploads = CategoryDefaultPermissions(
+                nextOwnerModify = false,
+                nextOwnerCopy = true,
+                nextOwnerTransfer = false,
+                shareWithGroup = true,
+                allowEveryoneCopy = false,
+            ),
+            scripts = CategoryDefaultPermissions(
+                nextOwnerModify = false,
+                nextOwnerCopy = false,
+                nextOwnerTransfer = true,
+                shareWithGroup = false,
+                allowEveryoneCopy = true,
+            ),
+            notecards = CategoryDefaultPermissions(
+                nextOwnerModify = true,
+                nextOwnerCopy = true,
+                nextOwnerTransfer = false,
+                shareWithGroup = true,
+                allowEveryoneCopy = true,
+            ),
+        )
+
+        val postedBodies = CopyOnWriteArrayList<Map<String, Any?>>()
+        val fakeHttp = object : Http {
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                val parsed = Llsd.parseXml(body).asLlsdMap()
+                if (parsed != null) {
+                    val _ = postedBodies.add(parsed)
+                }
+                val resp = Llsd.toXml(
+                    mapOf(
+                        "state" to "upload",
+                        "uploader" to "https://sim.example.test/upload/bulk",
+                        "upload_price" to 0,
+                    ),
+                )
+                return HttpResponse(200, resp.toByteArray())
+            }
+
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+        }
+
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val session = ViewerSession(
+            http = fakeHttp,
+            scope = scope,
+            defaultCreationPermissions = { customPerms },
+            endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+        )
+        setSessionStateFlow(session, "_state", ConnectionState.CONNECTED)
+        setSessionStateFlow(
+            session,
+            "_capabilities",
+            mapOf("NewFileAgentInventory" to "https://sim.example.test/cap/newfile"),
+        )
+
+        val textureItem = sampleItem(
+            id = 1,
+            fileName = "brick.png",
+            assetName = "brick",
+            kind = UploadAssetKind.IMAGE,
+        )
+        val scriptItem = BulkUploadItem(
+            id = 2,
+            sourceUri = "content://test/door.lsl",
+            fileName = "door.lsl",
+            assetName = "door",
+            kind = UploadAssetKind.TEXT,
+            status = BulkUploadItemStatus.READY,
+            inspection = AssetInspection.Text(
+                isLslScript = true,
+                lineCount = 1,
+                charCount = 28,
+                previewSnippet = "default { state_entry() {} }",
+                byteSize = 28,
+            ),
+            payloadBytes = "default { state_entry() {} }".toByteArray(),
+        )
+        val notecardItem = BulkUploadItem(
+            id = 3,
+            sourceUri = "content://test/readme.txt",
+            fileName = "readme.txt",
+            assetName = "readme",
+            kind = UploadAssetKind.TEXT,
+            status = BulkUploadItemStatus.READY,
+            inspection = AssetInspection.Text(
+                isLslScript = false,
+                lineCount = 1,
+                charCount = 11,
+                previewSnippet = "Hello world",
+                byteSize = 11,
+            ),
+            payloadBytes = "Hello world".toByteArray(),
+        )
+
+        try {
+            // 1. Unmodified mixed batch (nextOwnerMask = null) sends per-category defaults.
+            val unmodifiedMask = resolveBulkBatchNextOwnerMask(
+                permManuallyEdited = false,
+                permModify = customPerms.uploads.nextOwnerModify,
+                permCopy = customPerms.uploads.nextOwnerCopy,
+                permTransfer = customPerms.uploads.nextOwnerTransfer,
+            )
+            val _ = requestQuoteForBulkItem(
+                session = session,
+                defaultAssetName = "Asset",
+                meshNotSupportedMsg = "Mesh not supported",
+                item = textureItem,
+                description = "bulk",
+                targetFolderId = null,
+                nextOwnerMask = unmodifiedMask,
+            )
+            val _ = requestQuoteForBulkItem(
+                session = session,
+                defaultAssetName = "Asset",
+                meshNotSupportedMsg = "Mesh not supported",
+                item = scriptItem,
+                description = "bulk",
+                targetFolderId = null,
+                nextOwnerMask = unmodifiedMask,
+            )
+            val _ = requestQuoteForBulkItem(
+                session = session,
+                defaultAssetName = "Asset",
+                meshNotSupportedMsg = "Mesh not supported",
+                item = notecardItem,
+                description = "bulk",
+                targetFolderId = null,
+                nextOwnerMask = unmodifiedMask,
+            )
+
+            assertEquals(3, postedBodies.size)
+            assertEquals(customPerms.uploads.nextOwnerMask.toInt(), (postedBodies[0]["next_owner_mask"] as Number).toInt())
+            assertEquals(customPerms.uploads.groupMask.toInt(), (postedBodies[0]["group_mask"] as Number).toInt())
+            assertEquals(customPerms.uploads.everyoneMask.toInt(), (postedBodies[0]["everyone_mask"] as Number).toInt())
+
+            assertEquals(customPerms.scripts.nextOwnerMask.toInt(), (postedBodies[1]["next_owner_mask"] as Number).toInt())
+            assertEquals(customPerms.scripts.groupMask.toInt(), (postedBodies[1]["group_mask"] as Number).toInt())
+            assertEquals(customPerms.scripts.everyoneMask.toInt(), (postedBodies[1]["everyone_mask"] as Number).toInt())
+
+            assertEquals(customPerms.notecards.nextOwnerMask.toInt(), (postedBodies[2]["next_owner_mask"] as Number).toInt())
+            assertEquals(customPerms.notecards.groupMask.toInt(), (postedBodies[2]["group_mask"] as Number).toInt())
+            assertEquals(customPerms.notecards.everyoneMask.toInt(), (postedBodies[2]["everyone_mask"] as Number).toInt())
+
+            // 2. Explicit user toggle override applies the override nextOwnerMask across the batch.
+            postedBodies.clear()
+            for (item in listOf(textureItem, scriptItem, notecardItem)) {
+                val _ = requestQuoteForBulkItem(
+                    session = session,
+                    defaultAssetName = "Asset",
+                    meshNotSupportedMsg = "Mesh not supported",
+                    item = item,
+                    description = "bulk",
+                    targetFolderId = null,
+                    nextOwnerMask = explicitMask,
+                )
+            }
+            assertEquals(3, postedBodies.size)
+            for (req in postedBodies) {
+                assertEquals(explicitMask, (req["next_owner_mask"] as Number).toInt())
+            }
+            assertEquals(customPerms.uploads.groupMask.toInt(), (postedBodies[0]["group_mask"] as Number).toInt())
+            assertEquals(customPerms.scripts.everyoneMask.toInt(), (postedBodies[1]["everyone_mask"] as Number).toInt())
+            assertEquals(customPerms.notecards.groupMask.toInt(), (postedBodies[2]["group_mask"] as Number).toInt())
+        } finally {
+            scope.cancel()
+        }
     }
 }

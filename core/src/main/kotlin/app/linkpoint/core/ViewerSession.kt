@@ -3291,9 +3291,11 @@ class ViewerSession(
         name: String,
         description: String,
         nextOwnerMask: Long? = null,
+        groupMask: Long? = null,
+        everyoneMask: Long? = null,
         recordSyntheticItemId: Boolean,
         rejectNullItemId: Boolean,
-    ): InventoryItem? = inventoryRlvaHandler.createInventoryItemViaUdp(circuit, folderId, assetType, invType, wearableType, name, description, nextOwnerMask, recordSyntheticItemId, rejectNullItemId)
+    ): InventoryItem? = inventoryRlvaHandler.createInventoryItemViaUdp(circuit, folderId, assetType, invType, wearableType, name, description, nextOwnerMask, groupMask, everyoneMask, recordSyntheticItemId, rejectNullItemId)
     internal suspend fun createInventoryItemViaUdpWithDiagnostics(
         circuit: Circuit,
         folderId: UUID,
@@ -3303,9 +3305,11 @@ class ViewerSession(
         name: String,
         description: String,
         nextOwnerMask: Long? = null,
+        groupMask: Long? = null,
+        everyoneMask: Long? = null,
         recordSyntheticItemId: Boolean,
         rejectNullItemId: Boolean,
-    ): ViewerSessionInventoryRlvaHandler.UdpInventoryCreationOutcome = inventoryRlvaHandler.createInventoryItemViaUdpWithDiagnostics(circuit, folderId, assetType, invType, wearableType, name, description, nextOwnerMask, recordSyntheticItemId, rejectNullItemId)
+    ): ViewerSessionInventoryRlvaHandler.UdpInventoryCreationOutcome = inventoryRlvaHandler.createInventoryItemViaUdpWithDiagnostics(circuit, folderId, assetType, invType, wearableType, name, description, nextOwnerMask, groupMask, everyoneMask, recordSyntheticItemId, rejectNullItemId)
     internal fun matchCreatedInventoryCandidate(
         items: List<InventoryItem>,
         beforeIds: Set<UUID>,

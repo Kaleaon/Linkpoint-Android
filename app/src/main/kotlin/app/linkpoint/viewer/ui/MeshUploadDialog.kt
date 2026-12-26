@@ -584,6 +584,7 @@ fun AssetUploadScreen(
     var permModify by remember { mutableStateOf(initialUploadPerms.nextOwnerModify) }
     var permCopy by remember { mutableStateOf(initialUploadPerms.nextOwnerCopy) }
     var permTransfer by remember { mutableStateOf(initialUploadPerms.nextOwnerTransfer) }
+    var permManuallyEdited by remember { mutableStateOf(false) }
     var useCurrentFolder by remember(initialFolderId) { mutableStateOf(initialFolderId != null) }
 
     // Two-step server fee quote & upload confirmation state
@@ -1763,7 +1764,12 @@ fun AssetUploadScreen(
             assetDesc = assetDesc,
             targetFolderId = targetFolderId,
             resolvedDestLabel = resolvedDestLabel,
-            permMask = AssetUploadLogic.nextOwnerPermissionsMask(permModify, permCopy, permTransfer),
+            permMask = resolveBulkBatchNextOwnerMask(
+                permManuallyEdited = permManuallyEdited,
+                permModify = permModify,
+                permCopy = permCopy,
+                permTransfer = permTransfer,
+            ),
             balanceLinden = balanceLinden,
             onStartUploading = { uploading = true },
             onFinishUploading = { uploading = false },
@@ -1962,16 +1968,19 @@ fun AssetUploadScreen(
                 permTransfer = permTransfer,
                 onToggleModify = {
                     permModify = !permModify
+                    permManuallyEdited = true
                     invalidateQuote()
                 },
                 onToggleCopy = {
                     permCopy = !permCopy
                     if (!permCopy && !permTransfer) permTransfer = true
+                    permManuallyEdited = true
                     invalidateQuote()
                 },
                 onToggleTransfer = {
                     permTransfer = !permTransfer
                     if (!permCopy && !permTransfer) permCopy = true
+                    permManuallyEdited = true
                     invalidateQuote()
                 },
             )
@@ -2113,16 +2122,19 @@ fun AssetUploadScreen(
                             },
                             onToggleModify = {
                                 permModify = !permModify
+                                permManuallyEdited = true
                                 bulkController.invalidateQuotes()
                             },
                             onToggleCopy = {
                                 permCopy = !permCopy
                                 if (!permCopy && !permTransfer) permTransfer = true
+                                permManuallyEdited = true
                                 bulkController.invalidateQuotes()
                             },
                             onToggleTransfer = {
                                 permTransfer = !permTransfer
                                 if (!permCopy && !permTransfer) permCopy = true
+                                permManuallyEdited = true
                                 bulkController.invalidateQuotes()
                             },
                             onCopyReceiptUuid = { uuid ->
