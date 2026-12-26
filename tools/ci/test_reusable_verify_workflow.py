@@ -103,7 +103,7 @@ EXPECTED_CONFIG_CACHE_HASH = (
     "hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', "
     "'build-logic/settings.gradle.kts', 'build-logic/src/main/**', "
     "'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', "
-    "'gradle/signing.gradle.kts', 'tools/ci/gradle-cache-retention.init.gradle.kts')"
+    "'tools/ci/gradle-cache-retention.init.gradle.kts')"
 )
 EXPECTED_IMPORT_BUILD_SCRIPTS_HASH = (
     "hashFiles('tools/ci/export_sync_branches.py', 'tools/ci/import_build_manifest.py')"
@@ -3612,7 +3612,7 @@ fi
         )
         confirm_step = next(
             s for s in bench_steps
-            if isinstance(s, dict) and s.get("name") == "Confirm p95-only benchmark failures"
+            if isinstance(s, dict) and s.get("name") == "Confirm regressed benchmark suites"
         )
         confirm_run = str(confirm_step.get("run") or "")
         self.assertIn("--fail-on-new", str(compare_step.get("run") or ""))

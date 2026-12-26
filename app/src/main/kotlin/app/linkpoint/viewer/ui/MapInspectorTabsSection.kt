@@ -7,7 +7,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.platform.Clipboard
 import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.stringResource
-import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.net.MapBlockInfo
 import app.linkpoint.core.net.MapItemInfo
@@ -36,7 +35,6 @@ internal fun MapInspectorTabsSection(
     mapBlocks: Map<Pair<Int, Int>, MapBlockInfo>,
     mapBlocksFetchedAtMs: Long,
     mapItems: Map<Long, Map<Int, List<MapItemInfo>>>,
-    inventoryState: InventoryState,
     activeBeacon: WorldBeacon?,
     scope: CoroutineScope,
     snack: SnackbarHostState,
@@ -264,12 +262,13 @@ internal fun MapInspectorTabsSection(
                     host.session.resolveLandmarksForMap(forceRefresh = true)
                 },
                 canMutateLandmark = { lm: ResolvedLandmark ->
-                    val item = inventoryState.findItem(lm.itemId)
+                    val currentInventory = host.session.inventory.value
+                    val item = currentInventory.findLandmarkItem(lm.itemId)
                     isConnected && !isMutatingLandmark && item != null &&
-                        PlacesUiLogic.canMutateLandmark(item, inventoryState)
+                        PlacesUiLogic.canMutateLandmark(item, currentInventory)
                 },
                 onShareSlurl = { lm: ResolvedLandmark ->
-                    val invItem = inventoryState.findItem(lm.itemId)
+                    val invItem = host.session.inventory.value.findLandmarkItem(lm.itemId)
                     val blockRegion = if (lm.gridX != null && lm.gridY != null) {
                         mapBlocks[lm.gridX to lm.gridY]?.name?.takeIf { it.isNotBlank() }
                     } else {
@@ -323,19 +322,21 @@ internal fun MapInspectorTabsSection(
                     }
                 },
                 onEditLandmark = { lm: ResolvedLandmark ->
-                    val item = inventoryState.findItem(lm.itemId)
-                    if (item == null || !PlacesUiLogic.canMutateLandmark(item, inventoryState)) {
+                    val currentInventory = host.session.inventory.value
+                    val item = currentInventory.findLandmarkItem(lm.itemId)
+                    if (item == null || !PlacesUiLogic.canMutateLandmark(item, currentInventory)) {
                         scope.launch { snack.showSnackbar(landmarkReadOnlyMsg) }
                     } else {
-                        landmarkToEdit = item to PlacesUiLogic.resolveEditableLandmarkTarget(item, inventoryState)
+                        landmarkToEdit = item to PlacesUiLogic.resolveEditableLandmarkTarget(item, currentInventory)
                     }
                 },
                 onDeleteLandmark = { lm: ResolvedLandmark ->
-                    val item = inventoryState.findItem(lm.itemId)
-                    if (item == null || !PlacesUiLogic.canMutateLandmark(item, inventoryState)) {
+                    val currentInventory = host.session.inventory.value
+                    val item = currentInventory.findLandmarkItem(lm.itemId)
+                    if (item == null || !PlacesUiLogic.canMutateLandmark(item, currentInventory)) {
                         scope.launch { snack.showSnackbar(landmarkReadOnlyMsg) }
                     } else {
-                        landmarkToDelete = item to PlacesUiLogic.resolveEditableLandmarkTarget(item, inventoryState)
+                        landmarkToDelete = item to PlacesUiLogic.resolveEditableLandmarkTarget(item, currentInventory)
                     }
                 },
             )

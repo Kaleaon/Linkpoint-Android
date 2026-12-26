@@ -521,6 +521,33 @@ jobs:
             ~/.gradle/caches/*/dependencies-accessors
           key: ${{ steps.restore-config-cache.outputs.cache-key }}
 
+      - name: Verify Gradle Project Isolation (opt-in dry configuration)
+        run: |
+          set -euo pipefail
+          ISOLATED_CACHE_DIR="${RUNNER_TEMP}/gradle-isolated-projects-cache"
+          rm -rf "${ISOLATED_CACHE_DIR}"
+          ./gradlew \
+            --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
+            --project-cache-dir "${ISOLATED_CACHE_DIR}" \
+            resolveVerificationDependencies \
+            :app:compileDebugKotlin :app:testDebugUnitTest :app:lintDebug :app:resolveVerificationDependencies \
+            :wear:compileDebugKotlin :wear:testDebugUnitTest :wear:lintDebug :wear:resolveVerificationDependencies \
+            :macrobenchmark:compileBenchmarkKotlin :macrobenchmark:resolveVerificationDependencies \
+            :world:compileDebugKotlin :world:testDebugUnitTest :world:lintDebug :world:resolveVerificationDependencies \
+            :viewer-data:compileDebugKotlin :viewer-data:testDebugUnitTest :viewer-data:lintDebug :viewer-data:resolveVerificationDependencies \
+            :media-audio:compileDebugKotlin :media-audio:testDebugUnitTest :media-audio:lintDebug :media-audio:resolveVerificationDependencies \
+            :viewer-host:compileDebugKotlin :viewer-host:testDebugUnitTest :viewer-host:lintDebug :viewer-host:resolveVerificationDependencies \
+            :viewer-contracts:compileDebugKotlin :viewer-contracts:testDebugUnitTest :viewer-contracts:lintDebug :viewer-contracts:resolveVerificationDependencies \
+            :core:test :mockgrid:test :wear-contract:test \
+            -Dorg.gradle.unsafe.isolated-projects=true \
+            -Plinkpoint.enableSpotless=false \
+            -Plinkpoint.skipNativeBuild=true \
+            --dry-run \
+            --dependency-verification=strict \
+            --no-daemon \
+            --stacktrace
+          rm -rf "${ISOLATED_CACHE_DIR}"
+
   app-checks:
     name: Android App Checks & Library Unit Tests
     needs: [detect-changes, repo-guardrails, app-compile-debug]
@@ -2450,10 +2477,10 @@ jobs:
           cp -f app/build/reports/benchmarks/*.json build/reports/benchmarks-pass1/app/ 2>/dev/null || true
 
           echo "needs_confirm=true" >> "${GITHUB_OUTPUT}"
-          echo "p95-only hard threshold breach detected; scheduling single targeted confirmation rerun for:"
+          echo "Hard regression threshold breach detected; scheduling single targeted confirmation rerun for:"
           cat "${RERUN_FILE}"
 
-      - name: Confirm p95-only benchmark failures
+      - name: Confirm regressed benchmark suites
         if: ${{ !cancelled() && steps.compare-benchmarks.outputs.needs_confirm == 'true' }}
         run: |
           set -euo pipefail
@@ -2501,7 +2528,7 @@ jobs:
             elif find app/src/benchmarkTest -name "${suite}.kt" -print -quit | grep -q .; then
               APP_TESTS+=(--tests "*${suite}")
             else
-              echo "::error::Unable to locate benchmark suite '${suite}' in :core, :world, :viewer-data, :media-audio, :app, or host native benchmarks for p95 confirmation rerun."
+              echo "::error::Unable to locate benchmark suite '${suite}' in :core, :world, :viewer-data, :media-audio, :app, or host native benchmarks for confirmation rerun."
               exit 1
             fi
           done < "${RERUN_FILE}"
