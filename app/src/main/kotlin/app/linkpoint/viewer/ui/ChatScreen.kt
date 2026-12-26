@@ -1735,11 +1735,7 @@ private fun Messages(
                             )
                         } else {
                             val thread = threads[entryIndex - sortedConferences.size]
-                            // Close is a sibling of the chip, not trailing content
-                            // inside it: a nested clickable inside the selectable
-                            // chip merges into the chip's semantics node, so
-                            // activating the chip could close the thread instead
-                            // of switching to it.
+                            // Close is a chip sibling: nested clickable merges semantics and could close instead of switch.
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 ThemedHudChip(
                                     label = if (thread.hasPendingLure) {
