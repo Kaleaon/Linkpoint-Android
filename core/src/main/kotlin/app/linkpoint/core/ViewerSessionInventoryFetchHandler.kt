@@ -64,6 +64,7 @@ internal class ViewerSessionInventoryFetchHandler(
     private val session: ViewerSession,
 ) {
     private val inventoryCrawlQueueRebuildCount = AtomicInteger(0)
+    private val activeCrawlIncludesLibrary = AtomicBoolean(false)
 
     internal fun inventoryCrawlQueueRebuildCountForTest(): Int = inventoryCrawlQueueRebuildCount.get()
 
@@ -2056,20 +2057,48 @@ internal class ViewerSessionInventoryFetchHandler(
         }
     }
 
+    private fun buildCrawlProgress(
+        snapshot: InventoryState,
+        isCrawling: Boolean,
+        includeLibrary: Boolean,
+    ): InventoryCrawlProgress = with(session) {
+        if (includeLibrary) {
+            val total = snapshot.folders.size
+            val loaded = (total - snapshot.unloadedFolderCount - snapshot.unloadedLibraryFolderCount).coerceIn(0, total)
+            InventoryCrawlProgress(
+                isCrawling = isCrawling,
+                loadedFolders = loaded,
+                totalFolders = total,
+                indexedItems = currentIndexedItemCount(snapshot),
+            )
+        } else {
+            InventoryCrawlProgress(
+                isCrawling = isCrawling,
+                loadedFolders = snapshot.loadedPersonalFolderCount(),
+                totalFolders = snapshot.personalFolderCount(),
+                indexedItems = currentIndexedItemCount(snapshot),
+            )
+        }
+    }
+
     fun startInventoryCrawl(
         batchSize: Int = 8,
         maxConcurrentBatches: Int = 2,
         batchDelayMs: Long = 50L,
         essentialOnly: Boolean? = null,
+        includeLibrary: Boolean = false,
     ) {
         with(session) {
             if (_state.value != ConnectionState.CONNECTED) return
-            if (_capabilities.value["FetchInventoryDescendents2"].isNullOrBlank()) return
+            val hasPersonalCap = folderFetchCap(isLibrary = false) != null
+            val hasLibraryCap = includeLibrary && folderFetchCap(isLibrary = true) != null
+            if (!hasPersonalCap && !hasLibraryCap) return
             if (inventoryCrawlJob?.isActive == true) return
             val effectiveBatchSize = batchSize.coerceIn(1, 8)
             val effectiveConcurrency = maxConcurrentBatches.coerceIn(1, 2)
             val waveLimit = effectiveBatchSize * effectiveConcurrency
             inventoryCrawlQueueRebuildCount.set(0)
+            activeCrawlIncludesLibrary.set(includeLibrary)
             inventoryCrawlJob = scope.launch {
                 val attemptCounts = HashMap<UUID, Int>()
                 val badFolders = HashSet<UUID>()
@@ -2084,15 +2113,20 @@ internal class ViewerSessionInventoryFetchHandler(
                     snapshot.loaded.size >= inventoryMaxLoadedFolders
 
                 fun isEligibleForCrawl(snapshot: InventoryState, folderId: UUID): Boolean {
-                    if (snapshot.isLibraryFolder(folderId)) return false
+                    val isLibrary = snapshot.isLibraryFolder(folderId)
+                    if (isLibrary && !includeLibrary) return false
+                    if (folderFetchCap(isLibrary) == null) return false
                     if (folderId in snapshot.loaded || folderId in badFolders) return false
                     if ((attemptCounts[folderId] ?: 0) >= MAX_INVENTORY_CRAWL_ATTEMPTS) return false
                     val folder = snapshot.folders[folderId] ?: return false
-                    if (resolveEssentialOnly() && !isEssentialPinnedFolder(folder)) return false
+                    if (resolveEssentialOnly() && (isLibrary || !isEssentialPinnedFolder(folder))) return false
                     return true
                 }
 
                 fun crawlPriority(snapshot: InventoryState, folder: InventoryFolder): Int = when {
+                    snapshot.isLibraryFolder(folder.id) -> 4
+
+                    // Library folders after personal Trash (only queued when includeLibrary = true)
                     folder.typeDefault == FT_INBOX -> 0
 
                     // Received Items (Inbox) first
@@ -2101,7 +2135,7 @@ internal class ViewerSessionInventoryFetchHandler(
                     // Current Outfit (Worn) second
                     snapshot.isFolderInTrash(folder.id) || folder.typeDefault == 14 -> 3
 
-                    // Trash last
+                    // Trash after normal personal folders
                     else -> 2
                 }
 
@@ -2111,8 +2145,8 @@ internal class ViewerSessionInventoryFetchHandler(
                     queued.clear()
                     for (folder in snapshot.folders.values) {
                         if (isEligibleForCrawl(snapshot, folder.id)) {
-                            queued.add(folder.id)
-                            queue.add(CrawlQueueEntry(folder.id, crawlPriority(snapshot, folder), folder.name))
+                            val _ = queued.add(folder.id)
+                            val _ = queue.add(CrawlQueueEntry(folder.id, crawlPriority(snapshot, folder), folder.name))
                         }
                     }
                 }
@@ -2133,34 +2167,26 @@ internal class ViewerSessionInventoryFetchHandler(
                         val waveFolderIds = ArrayList<UUID>(waveLimit)
                         while (waveFolderIds.size < waveLimit && queue.isNotEmpty()) {
                             val next = queue.poll() ?: break
-                            queued.remove(next.id)
+                            val _ = queued.remove(next.id)
                             if (!isEligibleForCrawl(snapshot, next.id) || next.id !in snapshot.folders) {
                                 continue
                             }
-                            waveFolderIds.add(next.id)
+                            val _ = waveFolderIds.add(next.id)
                         }
 
                         if (waveFolderIds.isEmpty()) {
                             if (folderSkeletonVersion != observedSkeletonVersion || resolveEssentialOnly() != observedEssentialOnly) {
                                 continue
                             }
-                            _inventoryCrawlProgress.value = InventoryCrawlProgress(
-                                isCrawling = false,
-                                loadedFolders = snapshot.loadedPersonalFolderCount(),
-                                totalFolders = snapshot.personalFolderCount(),
-                                indexedItems = currentIndexedItemCount(snapshot),
-                            )
+                            _inventoryCrawlProgress.value = buildCrawlProgress(snapshot, isCrawling = false, includeLibrary = includeLibrary)
                             break
                         }
 
-                        _inventoryCrawlProgress.value = InventoryCrawlProgress(
-                            isCrawling = true,
-                            loadedFolders = snapshot.loadedPersonalFolderCount(),
-                            totalFolders = snapshot.personalFolderCount(),
-                            indexedItems = currentIndexedItemCount(snapshot),
-                        )
+                        _inventoryCrawlProgress.value = buildCrawlProgress(snapshot, isCrawling = true, includeLibrary = includeLibrary)
 
-                        val cap = _capabilities.value["FetchInventoryDescendents2"]?.takeIf { it.isNotBlank() } ?: break
+                        val personalCap = folderFetchCap(isLibrary = false)
+                        val libraryCap = if (includeLibrary) folderFetchCap(isLibrary = true) else null
+                        if (personalCap == null && libraryCap == null) break
                         val ownedDeferreds = LinkedHashMap<UUID, CompletableDeferred<Unit>>()
                         val awaitedExisting = LinkedHashMap<UUID, CompletableDeferred<Unit>>()
                         for (folderId in waveFolderIds) {
@@ -2174,29 +2200,45 @@ internal class ViewerSessionInventoryFetchHandler(
                         }
 
                         val toFetch = ownedDeferreds.keys.toList()
-                        val waveBatches = toFetch.chunked(effectiveBatchSize)
+                        val (libraryToFetch, personalToFetch) = toFetch.partition { snapshot.isLibraryFolder(it) }
+                        val waveBatchSpecs = buildList<Triple<String, Boolean, List<UUID>>> {
+                            if (personalToFetch.isNotEmpty() && personalCap != null) {
+                                for (chunk in personalToFetch.chunked(effectiveBatchSize)) {
+                                    this += Triple(personalCap, false, chunk)
+                                }
+                            }
+                            if (libraryToFetch.isNotEmpty() && libraryCap != null) {
+                                for (chunk in libraryToFetch.chunked(effectiveBatchSize)) {
+                                    this += Triple(libraryCap, true, chunk)
+                                }
+                            }
+                        }
                         var waveResults: List<Pair<List<UUID>, Pair<ViewerSession.InventoryBatchFetchResult, ParsedFolderBatch?>?>> = emptyList()
                         var waveTriggeredEviction = false
                         try {
-                            waveResults = if (waveBatches.isEmpty()) {
+                            waveResults = if (waveBatchSpecs.isEmpty()) {
                                 emptyList()
                             } else {
+                                val waveSemaphore = Semaphore(effectiveConcurrency)
                                 coroutineScope {
-                                    waveBatches.map { batch ->
+                                    waveBatchSpecs.map { (batchCap, isLibraryBatch, batch) ->
                                         async {
-                                            val fetched = try {
-                                                fetchAndParseInventoryFolderBatch(
-                                                    cap = cap,
-                                                    requestedIds = batch,
-                                                    throwOnSingleBadFolder = false,
-                                                )
-                                            } catch (e: CancellationException) {
-                                                throw e
-                                            } catch (_: Exception) {
-                                                // Best-effort background crawl: record failed attempt and continue.
-                                                null
+                                            waveSemaphore.withPermit {
+                                                val fetched = try {
+                                                    fetchAndParseInventoryFolderBatch(
+                                                        cap = batchCap,
+                                                        requestedIds = batch,
+                                                        throwOnSingleBadFolder = false,
+                                                        isLibrary = isLibraryBatch,
+                                                    )
+                                                } catch (e: CancellationException) {
+                                                    throw e
+                                                } catch (_: Exception) {
+                                                    // Best-effort background crawl: record failed attempt and continue.
+                                                    null
+                                                }
+                                                batch to fetched
                                             }
-                                            batch to fetched
                                         }
                                     }.awaitAll()
                                 }
@@ -2285,22 +2327,12 @@ internal class ViewerSessionInventoryFetchHandler(
                                 }
                             }
                         }
-                        _inventoryCrawlProgress.value = InventoryCrawlProgress(
-                            isCrawling = true,
-                            loadedFolders = updated.loadedPersonalFolderCount(),
-                            totalFolders = updated.personalFolderCount(),
-                            indexedItems = currentIndexedItemCount(updated),
-                        )
+                        _inventoryCrawlProgress.value = buildCrawlProgress(updated, isCrawling = true, includeLibrary = includeLibrary)
                         if (batchDelayMs > 0L) delay(batchDelayMs)
                     }
                 } finally {
                     val finalSnap = _inventory.value
-                    _inventoryCrawlProgress.value = InventoryCrawlProgress(
-                        isCrawling = false,
-                        loadedFolders = finalSnap.loadedPersonalFolderCount(),
-                        totalFolders = finalSnap.personalFolderCount(),
-                        indexedItems = currentIndexedItemCount(finalSnap),
-                    )
+                    _inventoryCrawlProgress.value = buildCrawlProgress(finalSnap, isCrawling = false, includeLibrary = includeLibrary)
                 }
             }
         }
@@ -2312,11 +2344,10 @@ internal class ViewerSessionInventoryFetchHandler(
             inventoryCrawlJob?.cancel()
             inventoryCrawlJob = null
             val snap = _inventory.value
-            _inventoryCrawlProgress.value = InventoryCrawlProgress(
+            _inventoryCrawlProgress.value = buildCrawlProgress(
+                snapshot = snap,
                 isCrawling = false,
-                loadedFolders = snap.loadedPersonalFolderCount(),
-                totalFolders = snap.personalFolderCount(),
-                indexedItems = currentIndexedItemCount(snap),
+                includeLibrary = activeCrawlIncludesLibrary.get(),
             )
         }
     }

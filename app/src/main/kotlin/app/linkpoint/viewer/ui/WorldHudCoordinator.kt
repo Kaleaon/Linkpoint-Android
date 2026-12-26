@@ -1950,10 +1950,13 @@ internal fun hasActiveOneHandedDemotedTool(
     liveFaceActive: Boolean = false,
     hasActiveBeacon: Boolean = false,
     hasDiagnosticOverlays: Boolean = false,
+    objectBudgetXRayEnabled: Boolean = false,
 ): Boolean = activeTool == ActiveWorldTool.COMMAND_PALETTE ||
     activeTool == ActiveWorldTool.TARGET_PICKER ||
     activeTool == ActiveWorldTool.SCRIPT_DEBUG ||
+    activeTool == ActiveWorldTool.PARCEL_BUDGET ||
     complexityXRayEnabled ||
+    objectBudgetXRayEnabled ||
     scriptDebugHasEntries ||
     scriptDebugUnreadCount > 0 ||
     audioMasterMuted ||
@@ -2484,6 +2487,7 @@ enum class TopCenterBannerKind {
     LOVENSE_CONSENT,
     GRIEF_GUARD,
     SAFE_ARRIVAL,
+    CROWD_DIET,
     RENDER_FALLBACK,
     LAND_WATCHDOG,
     AUTOPILOT,
@@ -2503,6 +2507,7 @@ object WorldHudBannerQueue {
         lovenseConsentPending: Boolean = false,
         griefGuardBannerVisible: Boolean = false,
         safeArrivalActive: Boolean = false,
+        crowdDietActive: Boolean = false,
         renderFallbackVisible: Boolean = false,
         landQuotaBannerVisible: Boolean = false,
         autopilotActive: Boolean = false,
@@ -2518,6 +2523,7 @@ object WorldHudBannerQueue {
         lovenseConsentPending -> TopCenterBannerKind.LOVENSE_CONSENT
         griefGuardBannerVisible -> TopCenterBannerKind.GRIEF_GUARD
         safeArrivalActive -> TopCenterBannerKind.SAFE_ARRIVAL
+        crowdDietActive -> TopCenterBannerKind.CROWD_DIET
         renderFallbackVisible -> TopCenterBannerKind.RENDER_FALLBACK
         landQuotaBannerVisible -> TopCenterBannerKind.LAND_WATCHDOG
         autopilotActive -> TopCenterBannerKind.AUTOPILOT

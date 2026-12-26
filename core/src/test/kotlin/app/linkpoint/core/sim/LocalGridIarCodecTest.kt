@@ -3,20 +3,92 @@ package app.linkpoint.core.sim
 import app.linkpoint.core.model.InventoryPermissions
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.EOFException
+import java.io.IOException
+import java.io.OutputStream
 import java.util.Locale
+import java.util.Random
 import java.util.UUID
 import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
 
 class LocalGridIarCodecTest {
+    @Test
+    fun `writeIar streams regular assets with exact byte count and leaves caller open`() {
+        val folderId = UUID.randomUUID()
+        val assetId = UUID.randomUUID()
+        val data = ByteArray(1024 * 1024).also { Random(401L).nextBytes(it) }
+        val output = object : OutputStream() {
+            val payload = ByteArrayOutputStream()
+            var maxWrite = 0
+            var flushCount = 0
+            var closed = false
+            override fun write(value: Int) {
+                maxWrite = maxOf(maxWrite, 1)
+                payload.write(value)
+            }
+            override fun write(bytes: ByteArray, offset: Int, length: Int) {
+                maxWrite = maxOf(maxWrite, length)
+                payload.write(bytes, offset, length)
+            }
+            override fun flush() {
+                flushCount++
+            }
+            override fun close() {
+                closed = true
+            }
+        }
+        val written = LocalGridIarCodec.writeIar(
+            folders = listOf(IarArchiveFolder(id = folderId, parentId = null, name = "Streaming", path = "inventory/Streaming")),
+            items = listOf(IarArchiveItem(id = UUID.randomUUID(), parentFolderId = folderId, name = "Asset", assetType = 0, assetId = assetId)),
+            assets = listOf(IarArchiveAsset(assetId = assetId, assetType = 0, path = "assets/${assetId}_texture.jp2", data = data)),
+            output = output,
+        )
+        val bytes = output.payload.toByteArray()
+        assertTrue("IAR must not write the full archive in one call: ${output.maxWrite}", output.maxWrite <= 8192)
+        assertEquals(bytes.size.toLong(), written)
+        assertEquals(1, output.flushCount)
+        assertFalse(output.closed)
+        val parsed = LocalGridIarCodec.inspectIar(ByteArrayInputStream(bytes))
+        assertEquals(folderId, parsed.folders.single().id)
+        assertEquals(assetId, parsed.items.single().assetId)
+        assertArrayEquals(data, parsed.assets[assetId]?.data)
+        val tar = GZIPInputStream(ByteArrayInputStream(bytes)).use { it.readBytes() }
+        assertTrue(tar.takeLast(1024).all { it.toInt() == 0 })
+    }
+
+    @Test
+    fun `writeIar propagates caller flush failure after completing archive without closing caller`() {
+        val failure = IOException("synthetic IAR flush failure")
+        val output = object : ByteArrayOutputStream() {
+            var flushCount = 0
+            var closed = false
+            override fun flush() {
+                flushCount++
+                throw failure
+            }
+            override fun close() {
+                closed = true
+            }
+        }
+        val thrown = assertThrows(IOException::class.java) {
+            val _ = LocalGridIarCodec.writeIar(folders = emptyList(), items = emptyList(), creatorName = "Caller", output = output)
+        }
+        assertSame(failure, thrown)
+        assertEquals(1, output.flushCount)
+        assertFalse(output.closed)
+        assertEquals("Caller", LocalGridIarCodec.inspectIar(ByteArrayInputStream(output.toByteArray())).creatorName)
+    }
+
     @Test
     fun `writeIar and inspectIar round-trip folders items permissions and assets`() {
         val rootFolderId = UUID.randomUUID()
@@ -271,6 +343,40 @@ class LocalGridIarCodecTest {
             server.close()
             val _ = tempFile.delete()
         }
+    }
+
+    @Test
+    fun `corrupt IAR footer cannot import candidate inventory or assets`() {
+        val originalFolderId = UUID.randomUUID()
+        val originalAssetId = UUID.randomUUID()
+        val candidateFolderId = UUID.randomUUID()
+        val candidateAssetId = UUID.randomUUID()
+        fun archive(name: String, folderId: UUID, assetId: UUID): ByteArray {
+            val out = ByteArrayOutputStream()
+            val _ = LocalGridIarCodec.writeIar(
+                folders = listOf(IarArchiveFolder(id = folderId, parentId = null, name = name, path = "inventory/$name")),
+                items = listOf(IarArchiveItem(id = UUID.randomUUID(), parentFolderId = folderId, name = "$name item", assetType = 7, assetId = assetId)),
+                assets = listOf(IarArchiveAsset(assetId = assetId, assetType = 7, path = "assets/${assetId}_notecard.txt", data = name.toByteArray())),
+                output = out,
+            )
+            return out.toByteArray()
+        }
+        val original = archive("Original", originalFolderId, originalAssetId)
+        val candidate = archive("Candidate", candidateFolderId, candidateAssetId)
+        val malformed = candidate.copyOf().apply { this[size - 8] = (this[size - 8].toInt() xor 1).toByte() }
+        val tempFile = java.io.File.createTempFile("local-grid-iar-footer", ".json")
+        LocalGridServer(storageFile = tempFile, advertisedHost = "127.0.0.1").use { server ->
+            val _ = server.importIar(ByteArrayInputStream(original))
+            val beforeFolders = server.libraryFoldersSnapshot().map { it.id }.toSet()
+            val beforeItems = server.libraryItemsSnapshot().map { it.id }.toSet()
+            val failure = runCatching { server.importIar(ByteArrayInputStream(malformed)) }.exceptionOrNull()
+            assertEquals("Malformed IAR must not add inventory folders", beforeFolders, server.libraryFoldersSnapshot().map { it.id }.toSet())
+            assertEquals(beforeItems, server.libraryItemsSnapshot().map { it.id }.toSet())
+            assertArrayEquals("Original".toByteArray(), server.importedAssetBytes(originalAssetId))
+            assertNull(server.importedAssetBytes(candidateAssetId))
+            assertTrue("Expected gzip footer failure, got $failure", failure is IOException)
+        }
+        val _ = tempFile.delete()
     }
 
     private fun gzipSingleTarEntry(name: String, data: ByteArray, typeFlag: Char = '0'): ByteArray {

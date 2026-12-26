@@ -332,6 +332,7 @@
     <string name="core_notice_inv_rename_folder_failed">Impossibile rinominare la cartella dell\'inventario.</string>
     <string name="core_notice_inv_rename_item_failed">Impossibile rinominare l\'elemento dell\'inventario.</string>
     <string name="core_notice_inv_unpin_favorite_failed">Impossibile rimuovere il segnaposto preferito.</string>
+    <string name="core_notice_inv_update_item_permissions_failed">Impossibile applicare le autorizzazioni di condivisione predefinite al nuovo elemento dell\'inventario.</string>
     <string name="core_notice_inventory_root_unavailable">La cartella radice dell\'inventario non è ancora disponibile.</string>
     <string name="core_notice_item_already_rezzing">%1$s è già in fase di rez.</string>
     <string name="core_notice_item_cannot_be_rezzed">%1$s non può essere rezzato nel mondo.</string>

@@ -872,6 +872,9 @@ class GlesTextureCache(
         private set
 
     val textureBytesUsed: Long get() = coordinator.textureBytesUsed
+
+    /** Thread-safe resident GPU bytes for [id], or `null` if not currently resident. */
+    fun residentBytesForTexture(id: UUID): Long? = coordinator.residentBytesForTexture(id)
     val mediaTextureBytesUsed: Long get() = coordinator.mediaTextureBytesUsed
     val gpuTextureEvictions: Long get() = coordinator.gpuTextureEvictions
     val gpuTextureEvictedBytes: Long get() = coordinator.gpuTextureEvictedBytes

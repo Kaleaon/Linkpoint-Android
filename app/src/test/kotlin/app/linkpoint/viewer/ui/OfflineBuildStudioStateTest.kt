@@ -1295,4 +1295,220 @@ class OfflineBuildStudioStateTest {
         assertFalse(state.multiSelectEnabled)
         assertEquals(listOf(root.localId), state.selectedLocalIds)
     }
+
+    @Test
+    fun lockedRootAndChildBlockDirectMutatorsAndCommitMutationUntilUnlocked() {
+        val state = OfflineBuildStudioState()
+        val backend = OfflineSceneBuildBackend(state)
+        val child = state.createPrim(position = Vec3(102f, 100f, 30f), scale = Vec3(1f, 1f, 1f))
+        val root = state.createPrim(position = Vec3(100f, 100f, 30f), scale = Vec3(1f, 1f, 1f))
+        assertTrue(backend.linkObjects(listOf(child.localId, root.localId)) {})
+
+        val lockedOwnerMask = ObjectPermissionsLogic.computeLockOwnerMask(
+            ownerMask = InventoryPermissions.PERM_ALL,
+            baseMask = InventoryPermissions.PERM_ALL,
+            locked = true,
+        )
+        assertTrue(
+            backend.setObjectPermissionMask(
+                localId = root.localId,
+                field = ObjectPermissionsLogic.FIELD_OWNER,
+                newMask = lockedOwnerMask,
+                previousMask = InventoryPermissions.PERM_ALL,
+            ),
+        )
+        assertTrue(state.isPrimLocked(root.localId))
+        assertTrue(state.isPrimLocked(child.localId))
+
+        val rootBefore = state.scene.get(root.localId)!!
+        val childBefore = state.scene.get(child.localId)!!
+        val historyBefore = state.nextUndoEntry?.id
+
+        // Direct state mutators reject both locked root and child inheriting root lock.
+        for (targetId in listOf(root.localId, child.localId)) {
+            assertNull(state.updatePosition(targetId, Vec3(110f, 110f, 35f)))
+            assertNull(state.nudgePosition(targetId, TransformAxis.X, +1))
+            assertNull(state.updateRotationEuler(targetId, Vec3(0f, 0f, 45f)))
+            assertNull(state.updateScale(targetId, Vec3(2f, 2f, 2f)))
+            assertNull(state.updateShapePreset(targetId, OfflinePrimShapePreset.SPHERE))
+            assertNull(state.updatePrimParams(targetId) { it.copy(profileHollow = 0.5f) })
+            assertNull(
+                state.updateFaceAppearance(targetId, OfflineBuildStudioState.ALL_FACES_INDEX) {
+                    it.copy(glow = 0.5f, fullbright = true)
+                },
+            )
+            // commitMutation blocks non-PERMISSIONS/non-CREATE edits.
+            assertFalse(
+                state.commitMutation(
+                    kind = OfflineSceneEditKind.POSITION,
+                    affectedLocalIds = listOf(targetId),
+                ) {
+                    state.scene.updateObjectLocal(targetId) { it.copy(position = Vec3(120f, 120f, 40f)) }
+                },
+            )
+        }
+        assertEquals(rootBefore, state.scene.get(root.localId))
+        assertEquals(childBefore, state.scene.get(child.localId))
+        assertEquals(historyBefore, state.nextUndoEntry?.id)
+
+        // Undo and redo still replay prior history without lock interference.
+        val undoneLock = state.undo()
+        assertNotNull(undoneLock)
+        assertEquals(OfflineSceneEditKind.PERMISSIONS, undoneLock!!.kind)
+        assertFalse(state.isPrimLocked(root.localId))
+        assertFalse(state.isPrimLocked(child.localId))
+
+        val redoneLock = state.redo()
+        assertNotNull(redoneLock)
+        assertTrue(state.isPrimLocked(root.localId))
+        assertTrue(state.isPrimLocked(child.localId))
+
+        // Unlocking via PERMISSIONS succeeds and restores mutability for both root and child.
+        assertTrue(
+            backend.setObjectPermissionMask(
+                localId = root.localId,
+                field = ObjectPermissionsLogic.FIELD_OWNER,
+                newMask = InventoryPermissions.PERM_ALL,
+                previousMask = lockedOwnerMask,
+            ),
+        )
+        assertFalse(state.isPrimLocked(root.localId))
+        assertFalse(state.isPrimLocked(child.localId))
+        assertNotNull(state.updatePosition(root.localId, Vec3(105f, 100f, 30f)))
+        assertNotNull(state.updateFaceAppearance(child.localId, 0) { it.copy(glow = 0.4f) })
+        assertEquals(105f, state.scene.get(root.localId)!!.position.x, 1e-4f)
+        assertEquals(0.4f, state.scene.get(child.localId)!!.textures!!.face(0).glow, 1e-4f)
+    }
+
+    @Test
+    fun deleteSelectedPrimsAndExecuteAlignProtectLockedPrimsInAllLockedAndMixedSelections() {
+        val state = OfflineBuildStudioState()
+        val backend = OfflineSceneBuildBackend(state)
+        val lockedRoot = state.createPrim(position = Vec3(10f, 20f, 25f), scale = Vec3(2f, 2f, 2f))
+        val unlockedA = state.createPrim(position = Vec3(18f, 20f, 25f), scale = Vec3(2f, 2f, 2f))
+        val unlockedB = state.createPrim(position = Vec3(30f, 20f, 25f), scale = Vec3(2f, 2f, 2f))
+
+        val lockedOwnerMask = ObjectPermissionsLogic.computeLockOwnerMask(
+            ownerMask = InventoryPermissions.PERM_ALL,
+            baseMask = InventoryPermissions.PERM_ALL,
+            locked = true,
+        )
+        assertTrue(
+            backend.setObjectPermissionMask(
+                localId = lockedRoot.localId,
+                field = ObjectPermissionsLogic.FIELD_OWNER,
+                newMask = lockedOwnerMask,
+                previousMask = InventoryPermissions.PERM_ALL,
+            ),
+        )
+
+        // All-locked delete removes zero prims and leaves selection and history unchanged.
+        state.selectPrim(lockedRoot.localId)
+        val historyBeforeLockedDelete = state.nextUndoEntry?.id
+        val allLockedDelete = state.deleteSelectedPrimsWithResult()
+        assertEquals(0, allLockedDelete.deletedCount)
+        assertEquals(1, allLockedDelete.skippedLockedCount)
+        assertNotNull(state.scene.get(lockedRoot.localId))
+        assertEquals(listOf(lockedRoot.localId), state.selectedLocalIds)
+        assertEquals(historyBeforeLockedDelete, state.nextUndoEntry?.id)
+
+        // Mixed-selection align skips the locked root and aligns only unlocked prims.
+        state.selectAll()
+        val alignResult = state.executeAlign(
+            mode = AlignMode.FLUSH,
+            axis = AlignAxis.X,
+            edge = AlignEdge.MAX,
+            anchorToRoot = false,
+            label = "+X Max",
+        )
+        assertEquals(1, alignResult.skippedLockedCount)
+        assertEquals(1, alignResult.moves.size)
+        assertEquals(10f, state.scene.get(lockedRoot.localId)!!.position.x, 1e-4f)
+        assertEquals(30f, state.scene.get(unlockedA.localId)!!.position.x, 1e-4f)
+        assertEquals(30f, state.scene.get(unlockedB.localId)!!.position.x, 1e-4f)
+
+        // Mixed-selection delete removes only unlocked prims and protects the locked prim.
+        val mixedDelete = state.deleteSelectedPrimsWithResult()
+        assertEquals(2, mixedDelete.deletedCount)
+        assertEquals(1, mixedDelete.skippedLockedCount)
+        assertNotNull(state.scene.get(lockedRoot.localId))
+        assertNull(state.scene.get(unlockedA.localId))
+        assertNull(state.scene.get(unlockedB.localId))
+        assertEquals(listOf(lockedRoot.localId), state.selectedLocalIds)
+    }
+
+    @Test
+    fun nonFinalGizmoUpdatesAdvanceLiveTransformWithoutBumpingRevisionOrTransformVersionAndRecoverOnCancel() {
+        var mutatedCallbacks = 0
+        val state = OfflineBuildStudioState()
+        state.setOnSceneMutatedListener { mutatedCallbacks++ }
+        val prim = state.createPrim(position = Vec3(128f, 128f, 25f), scale = Vec3(1f, 1f, 1f))
+        val lockedPrim = state.createPrim(position = Vec3(130f, 128f, 25f), scale = Vec3(1f, 1f, 1f))
+        val backend = OfflineSceneBuildBackend(state)
+        val lockedOwnerMask = ObjectPermissionsLogic.computeLockOwnerMask(
+            ownerMask = InventoryPermissions.PERM_ALL,
+            baseMask = InventoryPermissions.PERM_ALL,
+            locked = true,
+        )
+        assertTrue(
+            backend.setObjectPermissionMask(
+                localId = lockedPrim.localId,
+                field = ObjectPermissionsLogic.FIELD_OWNER,
+                newMask = lockedOwnerMask,
+                previousMask = InventoryPermissions.PERM_ALL,
+            ),
+        )
+
+        val revisionBefore = state.revision
+        val transformVersionBefore = state.sceneTransformVersion
+        val liveVersionBefore = state.liveTransformVersion
+        val mutatedBefore = mutatedCallbacks
+        val historyIdBefore = state.nextUndoEntry!!.id
+
+        // Non-final drag updates scene, clamps out-of-bounds coordinates, skips locked prims, and bumps only liveTransformVersion.
+        state.applyGizmoTransformUpdates(
+            updates = listOf(
+                GizmoBuildTransformUpdate(localId = prim.localId, position = Vec3(300f, 128f, 25f)),
+                GizmoBuildTransformUpdate(localId = lockedPrim.localId, position = Vec3(140f, 128f, 25f)),
+            ),
+            isFinal = false,
+            beforePositions = mapOf(
+                prim.localId to prim.position,
+                lockedPrim.localId to lockedPrim.position,
+            ),
+        )
+        assertEquals(PrimAlignSolver.DEFAULT_REGION_SIZE_X, state.scene.get(prim.localId)!!.position.x, 1e-4f)
+        assertEquals(130f, state.scene.get(lockedPrim.localId)!!.position.x, 1e-4f)
+        assertEquals(revisionBefore, state.revision)
+        assertEquals(transformVersionBefore, state.sceneTransformVersion)
+        assertEquals(liveVersionBefore + 1L, state.liveTransformVersion)
+        assertEquals(mutatedBefore, mutatedCallbacks)
+        assertEquals(historyIdBefore, state.nextUndoEntry!!.id)
+
+        // Cancelling the gesture restores baseline scene transform and bumps liveTransformVersion without revision or history.
+        state.onGizmoTransformCancelled()
+        assertEquals(128f, state.scene.get(prim.localId)!!.position.x, 1e-4f)
+        assertEquals(revisionBefore, state.revision)
+        assertEquals(transformVersionBefore, state.sceneTransformVersion)
+        assertEquals(liveVersionBefore + 2L, state.liveTransformVersion)
+        assertEquals(mutatedBefore, mutatedCallbacks)
+        assertEquals(historyIdBefore, state.nextUndoEntry!!.id)
+
+        // Final commit records one undo entry, increments sceneTransformVersion once, and invokes markSceneMutated().
+        state.applyGizmoTransformUpdates(
+            updates = listOf(GizmoBuildTransformUpdate(localId = prim.localId, position = Vec3(134f, 128f, 25f))),
+            isFinal = true,
+            beforePositions = mapOf(prim.localId to prim.position),
+        )
+        assertEquals(134f, state.scene.get(prim.localId)!!.position.x, 1e-4f)
+        assertEquals(revisionBefore + 1L, state.revision)
+        assertEquals(transformVersionBefore + 1, state.sceneTransformVersion)
+        assertEquals(liveVersionBefore + 3L, state.liveTransformVersion)
+        assertEquals(mutatedBefore + 1, mutatedCallbacks)
+        assertEquals(OfflineSceneEditKind.POSITION, state.nextUndoEntry!!.kind)
+
+        val undone = state.undo()
+        assertEquals(OfflineSceneEditKind.POSITION, undone?.kind)
+        assertEquals(128f, state.scene.get(prim.localId)!!.position.x, 1e-4f)
+    }
 }

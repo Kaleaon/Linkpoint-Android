@@ -761,6 +761,89 @@ class OutfitLookbookSheetRobolectricTest {
     }
 
     @Test
+    fun wardrobeHygieneDrawerShowsScanActionWhileIncompleteAndClearsNoticeWhenComplete() {
+        val outfitId = UUID.fromString("00000000-0000-4000-8000-000000000f01")
+        val brokenLink = InventoryItem(
+            id = UUID.fromString("00000000-0000-4000-8000-000000000f02"),
+            parentId = outfitId,
+            name = "Deleted Hat",
+            description = "",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 18,
+            assetId = UUID.fromString("00000000-0000-4000-8000-000000000f99"),
+        )
+        val brokenEntry = app.linkpoint.core.inventory.BrokenLinkEntry(
+            linkItem = brokenLink,
+            missingTargetId = brokenLink.assetId,
+            isFolderLink = false,
+            parentFolderId = outfitId,
+            parentFolderName = "Broken Look",
+            folderBreadcrumb = "My Outfits > Broken Look",
+            isInCurrentOutfit = false,
+            isInLibrary = false,
+            isInMyOutfits = true,
+            reason = app.linkpoint.core.inventory.BrokenLinkReason.TARGET_MISSING,
+            isInTrash = false,
+        )
+        var report by mutableStateOf(
+            app.linkpoint.viewer.data.WardrobeHygieneReport(isCrawlComplete = false),
+        )
+        var crawling by mutableStateOf(false)
+        var scanClicks = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                WardrobeHygieneDrawer(
+                    report = report,
+                    isConnected = true,
+                    isCleaning = false,
+                    onClose = {},
+                    onConfirmCleanBrokenLinks = {},
+                    onConfirmDeleteEmptyFolders = {},
+                    onConfirmCleanAll = { _, _ -> },
+                    isCrawling = crawling,
+                    onScanRemainingFolders = { scanClicks += 1 },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("wardrobe_hygiene_crawl_notice").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("wardrobe_hygiene_scan_remaining_btn")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .assertIsEnabled()
+            .performClick()
+        assertEquals(1, scanClicks)
+
+        // While crawling, scan button disables.
+        composeRule.runOnIdle { crawling = true }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("wardrobe_hygiene_scan_remaining_btn").assertIsNotEnabled()
+
+        // Once full scan completes, notice and scan button clear and broken links surface.
+        composeRule.runOnIdle {
+            crawling = false
+            report = app.linkpoint.viewer.data.WardrobeHygieneReport(
+                brokenLinks = listOf(brokenEntry),
+                isCrawlComplete = true,
+            )
+        }
+        composeRule.waitForIdle()
+        assertTrue(
+            composeRule.onAllNodesWithTag("wardrobe_hygiene_crawl_notice")
+                .fetchSemanticsNodes().isEmpty(),
+        )
+        assertTrue(
+            composeRule.onAllNodesWithTag("wardrobe_hygiene_scan_remaining_btn")
+                .fetchSemanticsNodes().isEmpty(),
+        )
+        val _ = composeRule.onNodeWithTag("wardrobe_hygiene_row_broken").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("wardrobe_hygiene_clean_broken_btn").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
     fun resolveOutfitRemoteTextureIdSkipsBomSentinelsButKeepsBlankAndInvisible() {
         val outfitId = UUID.fromString("00000000-0000-4000-8000-000000000d01")
         val legacyAssetId = UUID.fromString("55555555-5555-4555-8555-555555555555")

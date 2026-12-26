@@ -7,6 +7,7 @@ import app.linkpoint.core.env.ParsedEnvironmentSettings
 import app.linkpoint.core.inventory.NotecardParser
 import app.linkpoint.core.model.BulkInventoryResult
 import app.linkpoint.core.model.InventoryCopyBatchResult
+import app.linkpoint.core.model.InventoryCrawlProgress
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryLinkBatchRequest
@@ -119,6 +120,7 @@ enum class InventoryPrimaryTapDecision {
     OPEN_TEXTURE_PREVIEW,
     OPEN_LINKED_FOLDER,
     OPEN_SCRIPT_EDITOR,
+    OPEN_MATERIAL_EDITOR,
     OPEN_SOUND_PREVIEW,
     OPEN_ANIMATION_PREVIEW,
     OPEN_ACTION_SHEET,
@@ -1330,6 +1332,17 @@ object InventoryActionLogic {
     fun unloadedLibraryFolderCount(state: InventoryState): Int = state.unloadedLibraryFolderCount
 
     /**
+     * Returns `true` when no background inventory folder crawl is actively running and every known
+     * personal and Library folder in [state] has been loaded.
+     */
+    fun isFullCrawlComplete(
+        state: InventoryState,
+        crawlProgress: InventoryCrawlProgress = InventoryCrawlProgress(),
+    ): Boolean = !crawlProgress.isCrawling &&
+        state.unloadedFolderCount == 0 &&
+        unloadedLibraryFolderCount(state) == 0
+
+    /**
      * Projects loaded inventory items matching [assetType], deduplicated by [InventoryItem.id]
      * and sorted by locale collation without flattening [items].
      */
@@ -2489,10 +2502,14 @@ object InventoryActionLogic {
         ASSET_NOTECARD -> InventoryPrimaryTapDecision.OPEN_NOTECARD_READER
         ASSET_TEXTURE -> InventoryPrimaryTapDecision.OPEN_TEXTURE_PREVIEW
         ASSET_SCRIPT -> InventoryPrimaryTapDecision.OPEN_SCRIPT_EDITOR
+        ASSET_MATERIAL -> InventoryPrimaryTapDecision.OPEN_MATERIAL_EDITOR
         ASSET_SOUND -> InventoryPrimaryTapDecision.OPEN_SOUND_PREVIEW
         ASSET_ANIMATION -> InventoryPrimaryTapDecision.OPEN_ANIMATION_PREVIEW
         else -> InventoryPrimaryTapDecision.OPEN_ACTION_SHEET
     }
+
+    /** True when the current region advertises `UpdateMaterialAgentInventory` for standalone PBR material authoring. */
+    fun hasUpdateMaterialCapability(capabilities: Map<String, String>): Boolean = !capabilities["UpdateMaterialAgentInventory"].isNullOrBlank()
 
     /** Formats an audio duration in milliseconds as `m:ss`, or `"—"` if unknown or non-positive. */
     fun formatAudioDuration(durationMs: Long): String {
@@ -2731,7 +2748,7 @@ object InventoryActionLogic {
     fun resolveFindOriginal(
         state: InventoryState,
         item: InventoryItem,
-        isCrawlComplete: Boolean = state.unloadedFolderCount == 0 && unloadedLibraryFolderCount(state) == 0,
+        isCrawlComplete: Boolean = isFullCrawlComplete(state),
     ): FindOriginalResolution = when (item.assetType) {
         ASSET_LINK_FOLDER -> {
             val targetFolderId = state.resolveLinkedFolderId(item)
@@ -2800,7 +2817,7 @@ object InventoryActionLogic {
     fun resolveRevealTargetById(
         state: InventoryState,
         itemId: UUID,
-        isCrawlComplete: Boolean = state.unloadedFolderCount == 0 && unloadedLibraryFolderCount(state) == 0,
+        isCrawlComplete: Boolean = isFullCrawlComplete(state),
     ): FindOriginalResolution {
         if (itemId == ZERO_UUID) {
             return FindOriginalResolution.Broken(targetId = itemId, isFolder = false)
