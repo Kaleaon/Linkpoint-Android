@@ -3061,6 +3061,51 @@ object Messages {
     }
 
     /**
+     * Encode an `UpdateCreateInventoryItem` (Low 267) reply for created or updated inventory items.
+     * Matches [Incoming.UpdateCreateInventoryItem] decoding (`callbackBeforeFolder = false`).
+     */
+    fun updateCreateInventoryItem(
+        agentId: UUID,
+        simApproved: Boolean = true,
+        transactionId: UUID = NULL_UUID,
+        items: List<InventoryItem>,
+        callbackIds: List<Long> = List(items.size) { 0L },
+    ): Outgoing {
+        val itemChunk = items.take(255)
+        val w = WireWriter()
+            .uuid(agentId)
+            .bool(simApproved)
+            .uuid(transactionId)
+            .u8(itemChunk.size)
+        for ((index, item) in itemChunk.withIndex()) {
+            val callbackId = callbackIds.getOrElse(index) { 0L }
+            w.uuid(item.id)
+                .uuid(item.parentId)
+                .u32(callbackId)
+                .uuid(item.creatorId)
+                .uuid(item.ownerId)
+                .uuid(item.groupId)
+                .u32(item.baseMask)
+                .u32(item.ownerMask)
+                .u32(item.groupMask)
+                .u32(item.everyoneMask)
+                .u32(item.nextOwnerMask)
+                .bool(item.groupOwned)
+                .uuid(item.assetId ?: NULL_UUID)
+                .u8(item.assetType and 0xFF)
+                .u8(item.invType and 0xFF)
+                .u32(item.flags.toLong() and 0xFFFFFFFFL)
+                .u8(item.saleType and 0xFF)
+                .s32(item.salePrice)
+                .str1(truncateUtf8Bytes(item.name, 63))
+                .str1(truncateUtf8Bytes(item.description, 127))
+                .s32(item.creationDate)
+                .u32(item.effectiveCrc32)
+        }
+        return Outgoing(Msg.UpdateCreateInventoryItem, w.toByteArray(), true)
+    }
+
+    /**
      * Copy an embedded item from a notecard into an inventory folder (`CopyInventoryFromNotecard`, Low 265).
      * For agent inventory notecards, [objectId] is [NULL_UUID]; for in-world object task notecards,
      * [objectId] is the task/prim UUID.

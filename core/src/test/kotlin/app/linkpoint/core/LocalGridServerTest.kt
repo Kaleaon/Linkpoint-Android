@@ -3106,6 +3106,13 @@ class LocalGridServerTest {
                 rejectedSeqs += sendMsg(Messages.removeInventoryFolder(bogusAgentId, bogusSessionId, notecardsFolder.id))
                 rejectedSeqs += sendMsg(Messages.purgeInventoryDescendents(bogusAgentId, bogusSessionId, notecardsFolder.id))
                 rejectedSeqs += sendMsg(Messages.moveInventoryItem(bogusAgentId, bogusSessionId, starterNote.id, spoofTargetFolderId, "MOVED_BY_SPOOF"))
+                rejectedSeqs += sendMsg(
+                    Messages.updateInventoryItem(
+                        agentId = bogusAgentId,
+                        sessionId = bogusSessionId,
+                        item = starterNote.copy(name = "UPDATED_BY_SPOOF"),
+                    ),
+                )
                 rejectedSeqs += sendMsg(Messages.copyInventoryItem(bogusAgentId, bogusSessionId, starterNote.id, notecardsFolder.id, "COPIED_BY_SPOOF"))
                 rejectedSeqs += sendMsg(Messages.removeInventoryItem(bogusAgentId, bogusSessionId, starterNote.id))
                 rejectedSeqs += sendMsg(
@@ -3130,6 +3137,7 @@ class LocalGridServerTest {
                 )
                 // Truncated payloads (< 32 bytes) must drop cleanly without PacketAck or crashing serveUdp.
                 rejectedSeqs += sendRaw(Msg.CreateInventoryFolder, ByteArray(0))
+                rejectedSeqs += sendRaw(Msg.UpdateInventoryItem, ByteArray(16))
                 rejectedSeqs += sendRaw(Msg.FetchInventoryDescendents, ByteArray(16))
                 // Unknown/unhandled message ID must be dropped by else -> null without PacketAck.
                 rejectedSeqs += sendRaw(Msg.EstateCovenantRequest, ByteArray(32))
@@ -6157,6 +6165,390 @@ class LocalGridServerTest {
             assertEquals(null, server.endpoint.tlsCertSha256Fingerprint)
             assertTrue(server.endpoint.loginUrl.startsWith("http://127.0.0.1:"))
         } finally {
+            server.close()
+            val _ = dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun udpUpdateInventoryItemPersistsPropertiesAcrossUdpAndHttpFetchesAndRejectsMissingItems(): Unit = runBlocking {
+        val dir = Files.createTempDirectory("linkpoint-local-grid-inv-update").toFile()
+        val server = LocalGridServer(
+            dir.resolve("residents.properties"),
+            advertisedHost = "127.0.0.1",
+            httpPort = 0,
+            udpPort = 0,
+            bindAddress = "127.0.0.1",
+        ).start()
+        val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        val grid = Grid("local", "Local Region", server.endpoint.loginUrl)
+        try {
+            val login = LoginClient.login(http, LoginRequest(grid, "Ada Resident", "local", deviceId = "inv-update"))
+            val agentId = UUID.fromString(login.agentId)
+            val sessionId = UUID.fromString(login.sessionId)
+            val rootFolderId = UUID.fromString(login.inventoryRootId)
+            val target = InetAddress.getByName(login.simIp)
+
+            // Resolve seed capabilities for HTTP FetchInventoryDescendents2 and FetchInventory2.
+            val seedRes = http.post(
+                login.seedCapability,
+                app.linkpoint.core.llsd.Llsd.toXml(listOf("FetchInventoryDescendents2", "FetchInventory2")).toByteArray(Charsets.UTF_8),
+                "application/llsd+xml",
+            )
+            val caps = app.linkpoint.core.llsd.Llsd.parseXml(seedRes.body) as Map<*, *>
+            val fetchDescendents2Url = caps["FetchInventoryDescendents2"] as String
+            val fetchInventory2Url = caps["FetchInventory2"] as String
+
+            DatagramSocket().use { socket ->
+                socket.soTimeout = 1_500
+                var seq = 1
+                fun sendMsg(message: Outgoing): Int {
+                    val sentSeq = seq++
+                    val flags = if (message.reliable) PacketFlags.RELIABLE else 0
+                    val bytes = PacketCodec.encode(sentSeq, flags, message.id, message.body)
+                    socket.send(DatagramPacket(bytes, bytes.size, target, login.simPort))
+                    return sentSeq
+                }
+
+                val buf = ByteArray(65_507)
+                fun awaitPacketAck(expectedSeq: Int) {
+                    val deadline = System.currentTimeMillis() + 3_000L
+                    while (System.currentTimeMillis() < deadline) {
+                        val dp = DatagramPacket(buf, buf.size)
+                        socket.receive(dp)
+                        val p = PacketCodec.decode(buf, dp.length)
+                        if (p.messageId == Msg.PacketAck) {
+                            val r = WireReader(p.body)
+                            repeat(r.u8()) {
+                                if (r.u32().toInt() == expectedSeq) return
+                            }
+                        }
+                    }
+                    throw AssertionError("Timed out waiting for PacketAck($expectedSeq)")
+                }
+
+                fun awaitInventoryDescendents(expectedFolderId: UUID): Incoming.InventoryDescendents {
+                    val deadline = System.currentTimeMillis() + 3_000L
+                    while (System.currentTimeMillis() < deadline) {
+                        val dp = DatagramPacket(buf, buf.size)
+                        socket.receive(dp)
+                        val p = PacketCodec.decode(buf, dp.length)
+                        if (p.messageId == Msg.InventoryDescendents) {
+                            val decoded = Messages.parse(p.messageId, p.body) as Incoming.InventoryDescendents
+                            if (decoded.folderId == expectedFolderId) return decoded
+                        }
+                    }
+                    throw AssertionError("Timed out waiting for InventoryDescendents($expectedFolderId)")
+                }
+
+                fun awaitUpdateCreateReply(expectedCallbackId: Long): Incoming.UpdateCreateInventoryItem {
+                    val deadline = System.currentTimeMillis() + 3_000L
+                    while (System.currentTimeMillis() < deadline) {
+                        val dp = DatagramPacket(buf, buf.size)
+                        socket.receive(dp)
+                        val p = PacketCodec.decode(buf, dp.length)
+                        if (p.messageId == Msg.UpdateCreateInventoryItem) {
+                            val decoded = Messages.parse(p.messageId, p.body) as Incoming.UpdateCreateInventoryItem
+                            if (expectedCallbackId in decoded.callbackIds) return decoded
+                        }
+                    }
+                    throw AssertionError("Timed out waiting for UpdateCreateInventoryItem(callbackId=$expectedCallbackId)")
+                }
+
+                val circuitSeq = sendMsg(Messages.useCircuitCode(login.circuitCode, sessionId, agentId))
+                awaitPacketAck(circuitSeq)
+
+                val _ = sendMsg(Messages.fetchInventoryDescendents(agentId, sessionId, rootFolderId, ownerId = agentId))
+                val rootDesc = awaitInventoryDescendents(rootFolderId)
+                val notecardsFolder = rootDesc.folders.first { it.name == "Notecards" }
+
+                val _ = sendMsg(Messages.fetchInventoryDescendents(agentId, sessionId, notecardsFolder.id, ownerId = agentId))
+                val beforeDesc = awaitInventoryDescendents(notecardsFolder.id)
+                val starterNote = beforeDesc.items.first { it.name == "Welcome" }
+                val originalAssetId = starterNote.assetId
+
+                val updateTxId = UUID.randomUUID()
+                val updateCallbackId = 7001L
+                val newGroupId = UUID.randomUUID()
+                val edited = starterNote.copy(
+                    name = "Updated Welcome Note",
+                    description = "Edited on local grid",
+                    groupId = newGroupId,
+                    groupOwned = true,
+                    groupMask = app.linkpoint.core.model.InventoryItem.PERM_COPY,
+                    everyoneMask = app.linkpoint.core.model.InventoryItem.PERM_COPY,
+                    nextOwnerMask = app.linkpoint.core.model.InventoryItem.PERM_COPY or app.linkpoint.core.model.InventoryItem.PERM_TRANSFER,
+                    flags = 0x24,
+                    saleType = 2,
+                    salePrice = 150,
+                    creationDate = 1_700_000_123,
+                )
+                val _ = sendMsg(
+                    Messages.updateInventoryItem(
+                        agentId = agentId,
+                        sessionId = sessionId,
+                        item = edited,
+                        transactionId = updateTxId,
+                        callbackId = updateCallbackId,
+                    ),
+                )
+
+                val reply = awaitUpdateCreateReply(updateCallbackId)
+                assertTrue("UpdateInventoryItem should be approved", reply.simApproved)
+                assertEquals(agentId, reply.agentId)
+                assertEquals(updateTxId, reply.transactionId)
+                assertEquals(listOf(updateCallbackId), reply.callbackIds)
+                val confirmed = reply.items.single()
+                assertEquals(starterNote.id, confirmed.id)
+                assertEquals(originalAssetId, confirmed.assetId)
+                assertEquals("Updated Welcome Note", confirmed.name)
+                assertEquals("Edited on local grid", confirmed.description)
+                assertEquals(newGroupId, confirmed.groupId)
+                assertTrue(confirmed.groupOwned)
+                assertEquals(edited.nextOwnerMask, confirmed.nextOwnerMask)
+                assertEquals(0x24, confirmed.flags)
+                assertEquals(2, confirmed.saleType)
+                assertEquals(150, confirmed.salePrice)
+                assertEquals(1_700_000_123, confirmed.creationDate)
+                assertEquals(confirmed.computeCrc32(), confirmed.crc32)
+
+                // Verify persistence via UDP FetchInventoryDescendents and folder version bump.
+                val _ = sendMsg(Messages.fetchInventoryDescendents(agentId, sessionId, notecardsFolder.id, ownerId = agentId))
+                val afterDesc = awaitInventoryDescendents(notecardsFolder.id)
+                assertEquals(beforeDesc.version + 1, afterDesc.version)
+                val udpPersisted = afterDesc.items.single { it.id == starterNote.id }
+                assertEquals("Updated Welcome Note", udpPersisted.name)
+                assertEquals("Edited on local grid", udpPersisted.description)
+                assertEquals(originalAssetId, udpPersisted.assetId)
+                assertEquals(0x24, udpPersisted.flags)
+                assertEquals(2, udpPersisted.saleType)
+                assertEquals(150, udpPersisted.salePrice)
+                assertEquals(1_700_000_123, udpPersisted.creationDate)
+
+                // Verify persistence via HTTP FetchInventoryDescendents2 and FetchInventory2.
+                val httpDescRes = http.post(
+                    fetchDescendents2Url,
+                    app.linkpoint.core.llsd.Llsd.toXml(
+                        mapOf(
+                            "folders" to listOf(
+                                mapOf(
+                                    "folder_id" to notecardsFolder.id,
+                                    "owner_id" to agentId,
+                                    "fetch_folders" to true,
+                                    "fetch_items" to true,
+                                ),
+                            ),
+                        ),
+                    ).toByteArray(Charsets.UTF_8),
+                    "application/llsd+xml",
+                )
+                val httpDescMap = app.linkpoint.core.llsd.Llsd.parseXml(httpDescRes.body) as Map<*, *>
+                val httpFolder = (httpDescMap["folders"] as List<*>).single() as Map<*, *>
+                assertEquals(beforeDesc.version + 1, (httpFolder["version"] as Number).toInt())
+                val httpFolderItem = (httpFolder["items"] as List<*>)
+                    .map { it as Map<*, *> }
+                    .single { it["item_id"] == starterNote.id }
+                assertEquals("Updated Welcome Note", httpFolderItem["name"])
+                assertEquals("Edited on local grid", httpFolderItem["desc"])
+                assertEquals(originalAssetId, httpFolderItem["asset_id"])
+                assertEquals(0x24, (httpFolderItem["flags"] as Number).toInt())
+                assertEquals(1_700_000_123, (httpFolderItem["created_at"] as Number).toInt())
+                val folderSale = httpFolderItem["sale_info"] as Map<*, *>
+                assertEquals(2, (folderSale["sale_type"] as Number).toInt())
+                assertEquals(150, (folderSale["sale_price"] as Number).toInt())
+
+                val httpItemsRes = http.post(
+                    fetchInventory2Url,
+                    app.linkpoint.core.llsd.Llsd.toXml(
+                        mapOf(
+                            "items" to listOf(
+                                mapOf("item_id" to starterNote.id, "owner_id" to agentId),
+                            ),
+                        ),
+                    ).toByteArray(Charsets.UTF_8),
+                    "application/llsd+xml",
+                )
+                val httpItemsMap = app.linkpoint.core.llsd.Llsd.parseXml(httpItemsRes.body) as Map<*, *>
+                val fetchedItem = (httpItemsMap["items"] as List<*>).single() as Map<*, *>
+                assertEquals("Updated Welcome Note", fetchedItem["name"])
+                assertEquals(0x24, (fetchedItem["flags"] as Number).toInt())
+                assertEquals(1_700_000_123, (fetchedItem["created_at"] as Number).toInt())
+                val fetchedSale = fetchedItem["sale_info"] as Map<*, *>
+                assertEquals(2, (fetchedSale["sale_type"] as Number).toInt())
+                assertEquals(150, (fetchedSale["sale_price"] as Number).toInt())
+
+                // Missing item update must be rejected with simApproved = false and must not create an orphan item.
+                val missingId = UUID.randomUUID()
+                val missingTxId = UUID.randomUUID()
+                val missingCallbackId = 7002L
+                val _ = sendMsg(
+                    Messages.updateInventoryItem(
+                        agentId = agentId,
+                        sessionId = sessionId,
+                        item = starterNote.copy(id = missingId, name = "Ghost Item"),
+                        transactionId = missingTxId,
+                        callbackId = missingCallbackId,
+                    ),
+                )
+                val rejected = awaitUpdateCreateReply(missingCallbackId)
+                assertFalse("Missing item UpdateInventoryItem must return simApproved=false", rejected.simApproved)
+                assertEquals(missingTxId, rejected.transactionId)
+                assertEquals(listOf(missingCallbackId), rejected.callbackIds)
+
+                val _ = sendMsg(Messages.fetchInventoryDescendents(agentId, sessionId, notecardsFolder.id, ownerId = agentId))
+                val afterMissingDesc = awaitInventoryDescendents(notecardsFolder.id)
+                assertFalse("Rejected update must not create an orphaned item", afterMissingDesc.items.any { it.id == missingId })
+            }
+        } finally {
+            server.close()
+            val _ = dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun udpCopyAndLinkInventoryItemsResolveCreationCallbacksAndFailFastOnMissingTargets(): Unit = runBlocking {
+        val dir = Files.createTempDirectory("linkpoint-local-grid-inv-copy-link").toFile()
+        val server = LocalGridServer(
+            dir.resolve("residents.properties"),
+            advertisedHost = "127.0.0.1",
+            httpPort = 0,
+            udpPort = 0,
+            bindAddress = "127.0.0.1",
+        ).start()
+        val scope = CoroutineScope(SupervisorJob())
+        val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        try {
+            val grid = Grid("local", "Local Region", server.endpoint.loginUrl)
+            val login = LoginClient.login(http, LoginRequest(grid, "Ada Resident", "local", deviceId = "inv-copy-link"))
+            session.connect(login)
+            assertEquals(ConnectionState.CONNECTED, session.state.value)
+
+            val rootFolderId = UUID.fromString(login.inventoryRootId)
+            session.fetchInventoryFolder(rootFolderId)
+            val notecardsFolder = session.inventory.awaitFirst(timeoutMs = 4_000L, what = "Notecards folder") { inv ->
+                inv.folders.values.any { it.name == "Notecards" }
+            }.folders.values.first { it.name == "Notecards" }
+
+            session.fetchInventoryFolder(notecardsFolder.id)
+            val starterNote = session.inventory.awaitFirst(timeoutMs = 4_000L, what = "Welcome starter note") { inv ->
+                inv.items[notecardsFolder.id].orEmpty().any { it.name == "Welcome" }
+            }.items[notecardsFolder.id].orEmpty().first { it.name == "Welcome" }
+
+            val udpSource = app.linkpoint.core.inventory.UdpInventoryDataSource(
+                packetSender = session.udpInventoryPacketSender,
+            )
+
+            // 1. Copy an account item via UdpInventoryDataSource; must return server UUID well under 3,000 ms timeout.
+            val copiedIdStr = kotlinx.coroutines.withTimeout(1_500L) {
+                udpSource.copyItem(
+                    itemId = starterNote.id.toString(),
+                    targetFolderId = notecardsFolder.id.toString(),
+                    newName = "Copied Welcome Note",
+                )
+            }
+            assertTrue("Expected non-null copied item UUID", !copiedIdStr.isNullOrBlank())
+            val copiedId = UUID.fromString(copiedIdStr)
+            assertNotEquals(starterNote.id, copiedId)
+
+            // 2. Copy a library item into the user's Notecards folder.
+            val libraryNotecardsId = UUID.nameUUIDFromBytes(
+                "${LocalGridServer.LIBRARY_ROOT_ID}:Notecards".toByteArray(Charsets.UTF_8),
+            )
+            val libraryWelcomeId = UUID.nameUUIDFromBytes(
+                "$libraryNotecardsId:Library Welcome Note".toByteArray(Charsets.UTF_8),
+            )
+            val copiedLibIdStr = kotlinx.coroutines.withTimeout(1_500L) {
+                udpSource.copyItem(
+                    itemId = libraryWelcomeId.toString(),
+                    targetFolderId = notecardsFolder.id.toString(),
+                    newName = "Copied Library Note",
+                    oldAgentId = LocalGridServer.LIBRARY_OWNER_ID,
+                )
+            }
+            assertTrue("Expected non-null copied library item UUID", !copiedLibIdStr.isNullOrBlank())
+            val copiedLibId = UUID.fromString(copiedLibIdStr)
+            assertNotEquals(libraryWelcomeId, copiedLibId)
+
+            // 3. Link an existing item via UdpInventoryDataSource; must resolve PendingLinkRequest well under 3,000 ms.
+            val linkIdStr = kotlinx.coroutines.withTimeout(1_500L) {
+                udpSource.linkItem(
+                    folderId = notecardsFolder.id.toString(),
+                    targetId = starterNote.id.toString(),
+                    assetType = 24,
+                    invType = starterNote.invType,
+                    name = "Welcome Link",
+                    description = "Outfit/item link",
+                )
+            }
+            assertTrue("Expected non-null link UUID", !linkIdStr.isNullOrBlank())
+            val linkId = UUID.fromString(linkIdStr)
+            assertNotEquals(starterNote.id, linkId)
+
+            // 4. Missing-item copy must reject immediately via simApproved=false instead of timing out at 3,000 ms.
+            val copyFailure = kotlinx.coroutines.withTimeout(1_500L) {
+                runCatching {
+                    udpSource.copyItem(
+                        itemId = UUID.randomUUID().toString(),
+                        targetFolderId = notecardsFolder.id.toString(),
+                        newName = "Missing Copy",
+                    )
+                }.exceptionOrNull()
+            }
+            assertTrue(
+                "Missing copy source should fail fast with IOException, got $copyFailure",
+                copyFailure is java.io.IOException,
+            )
+
+            // 5. Missing-target link must reject immediately via simApproved=false instead of timing out at 3,000 ms.
+            val linkFailure = kotlinx.coroutines.withTimeout(1_500L) {
+                runCatching {
+                    udpSource.linkItem(
+                        folderId = notecardsFolder.id.toString(),
+                        targetId = UUID.randomUUID().toString(),
+                        assetType = 24,
+                        invType = 7,
+                        name = "Missing Link",
+                        description = "",
+                    )
+                }.exceptionOrNull()
+            }
+            assertTrue(
+                "Missing link target should fail fast with IOException, got $linkFailure",
+                linkFailure is java.io.IOException,
+            )
+
+            // 6. Edit item properties via ViewerSession and confirm reload from LocalGridServer returns updated values.
+            val updated = session.updateInventoryItemPropertiesAsync(
+                itemId = starterNote.id,
+                update = app.linkpoint.core.model.InventoryItemPropertiesUpdate(
+                    name = "Session Edited Welcome",
+                    description = "Saved via UDP UpdateInventoryItem",
+                    saleType = 2,
+                    salePrice = 42,
+                ),
+            )
+            assertEquals("Session Edited Welcome", updated.name)
+            session.fetchInventoryFolder(notecardsFolder.id, force = true)
+            val reloadedItems = session.inventory.awaitFirst(timeoutMs = 4_000L, what = "reloaded folder items") { inv ->
+                val list = inv.items[notecardsFolder.id].orEmpty()
+                list.any { it.id == copiedId } &&
+                    list.any { it.id == copiedLibId } &&
+                    list.any { it.id == linkId } &&
+                    list.any {
+                        it.id == starterNote.id &&
+                            it.name == "Session Edited Welcome" &&
+                            it.description == "Saved via UDP UpdateInventoryItem" &&
+                            it.saleType == 2 &&
+                            it.salePrice == 42
+                    }
+            }.items[notecardsFolder.id].orEmpty()
+            val reloadedLink = reloadedItems.single { it.id == linkId }
+            assertEquals(starterNote.id, reloadedLink.assetId)
+            assertEquals(24, reloadedLink.assetType)
+        } finally {
+            val _ = runCatching { session.logout() }
+            scope.cancel()
             server.close()
             val _ = dir.deleteRecursively()
         }
