@@ -2967,6 +2967,13 @@ internal class ViewerSessionTeleportHandler(
                         is Number -> raw.toInt() != 0
                         else -> false
                     }
+                    val rawSeeAvs = d["SeeAVs"]
+                    val haveNewParcelLimitData = rawSeeAvs != null
+                    val seeAvatars = when (rawSeeAvs) {
+                        is Boolean -> rawSeeAvs
+                        is Number -> rawSeeAvs.toInt() != 0
+                        else -> true
+                    }
                     val authBuyerId = (d["AuthBuyerID"] as? UUID)
                         ?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L }
                     val userLocation = parseLlsdVec3(d["UserLocation"])?.let { Vec3(it[0], it[1], it[2]) } ?: Vec3.ZERO
@@ -3011,6 +3018,8 @@ internal class ViewerSessionTeleportHandler(
                         category = int("Category") ?: 0,
                         snapshotId = (d["SnapshotID"] as? UUID)
                             ?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L },
+                        seeAvatars = seeAvatars,
+                        haveNewParcelLimitData = haveNewParcelLimitData,
                     )
                     _parcel.value = info
                     _parcelPropertiesRevision.update { it + 1L }

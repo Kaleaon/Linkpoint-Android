@@ -2181,6 +2181,7 @@
     <string name="settings_parcel_admin_auto_return_confirmed">Timer für automatische Rückgabe aktualisiert (vom Simulator bestätigt).</string>
     <string name="settings_parcel_admin_auto_return_invalid">Gib 0 oder eine positive Minutenzahl ein.</string>
     <string name="settings_parcel_admin_auto_return_label">Auto-Rückgabe in Minuten (0 = aus)</string>
+    <string name="settings_parcel_admin_avatar_privacy_title">Avatar-Privatsphäre</string>
     <string name="settings_parcel_admin_ban_duration_always">Immer</string>
     <string name="settings_parcel_admin_ban_duration_always_summary">Dauerhafte Sperre bis zur manuellen Aufhebung</string>
     <string name="settings_parcel_admin_ban_duration_expired">Abgelaufen</string>
@@ -2295,6 +2296,10 @@
     <string name="settings_parcel_admin_search_show_directory">Ort in der Suche anzeigen</string>
     <string name="settings_parcel_admin_search_snapshot">Ortsfoto</string>
     <string name="settings_parcel_admin_search_snapshot_picker_title">Ortsfoto auswählen</string>
+    <string name="settings_parcel_admin_see_avatars_private_caption">Private Parzelle: vor Nachbarn verborgen</string>
+    <string name="settings_parcel_admin_see_avatars_summary">Deaktivieren, um Avatare und den lokalen Chat vor benachbarten Parzellen zu verbergen</string>
+    <string name="settings_parcel_admin_see_avatars_title">Avatare auf anderen Parzellen können Avatare auf dieser Parzelle sehen und mit ihnen chatten</string>
+    <string name="settings_parcel_admin_see_avatars_unsupported">Diese Region unterstützt die Avatar-Privatsphäre für Parzellen nicht.</string>
     <string name="settings_parcel_admin_selected_resident">Ausgewählt: %1$s</string>
     <string name="settings_parcel_admin_sound_local_summary">Hält Gesten- und Objektgeräusche innerhalb der Parzellengrenzen</string>
     <string name="settings_parcel_admin_sound_local_title">Ton auf diese Parzelle beschränken</string>

@@ -2238,6 +2238,7 @@
     <string name="settings_parcel_admin_auto_return_confirmed">Temporizador de devolución automática actualizado (confirmado por el simulador).</string>
     <string name="settings_parcel_admin_auto_return_invalid">Introduce 0 o un número positivo de minutos.</string>
     <string name="settings_parcel_admin_auto_return_label">Minutos de devolución automática (0 = desactivado)</string>
+    <string name="settings_parcel_admin_avatar_privacy_title">Privacidad de avatares</string>
     <string name="settings_parcel_admin_ban_duration_always">Siempre</string>
     <string name="settings_parcel_admin_ban_duration_always_summary">Bloqueo permanente hasta eliminarlo manualmente</string>
     <string name="settings_parcel_admin_ban_duration_expired">Expirado</string>
@@ -2352,6 +2353,10 @@
     <string name="settings_parcel_admin_search_show_directory">Mostrar lugar en la búsqueda</string>
     <string name="settings_parcel_admin_search_snapshot">Foto del lugar</string>
     <string name="settings_parcel_admin_search_snapshot_picker_title">Elegir foto del lugar</string>
+    <string name="settings_parcel_admin_see_avatars_private_caption">Parcela privada: oculta a los vecinos</string>
+    <string name="settings_parcel_admin_see_avatars_summary">Desactiva esta opción para ocultar avatares y el chat local a las parcelas vecinas</string>
+    <string name="settings_parcel_admin_see_avatars_title">Los avatares en otras parcelas pueden ver y chatear con los avatares en esta parcela</string>
+    <string name="settings_parcel_admin_see_avatars_unsupported">Esta región no admite la privacidad de avatares en parcelas.</string>
     <string name="settings_parcel_admin_selected_resident">Seleccionado: %1$s</string>
     <string name="settings_parcel_admin_sound_local_summary">Mantiene los sonidos de gestos y objetos dentro de los límites de la parcela</string>
     <string name="settings_parcel_admin_sound_local_title">Restringir el sonido a esta parcela</string>

@@ -2409,6 +2409,7 @@
     <string name="settings_parcel_admin_auto_return_confirmed">تم تحديث مؤقت الإرجاع التلقائي للقطعة (بتأكيد المحاكي).</string>
     <string name="settings_parcel_admin_auto_return_invalid">أدخل 0 أو عدداً موجباً من الدقائق.</string>
     <string name="settings_parcel_admin_auto_return_label">دقائق الإرجاع التلقائي (0 = إيقاف)</string>
+    <string name="settings_parcel_admin_avatar_privacy_title">خصوصية الصور الرمزية</string>
     <string name="settings_parcel_admin_ban_duration_always">دائماً</string>
     <string name="settings_parcel_admin_ban_duration_always_summary">حظر دائم حتى تتم إزالته يدوياً</string>
     <string name="settings_parcel_admin_ban_duration_expired">منتهي الصلاحية</string>
@@ -2523,6 +2524,10 @@
     <string name="settings_parcel_admin_search_show_directory">إظهار المكان في البحث</string>
     <string name="settings_parcel_admin_search_snapshot">لقطة المكان</string>
     <string name="settings_parcel_admin_search_snapshot_picker_title">اختيار لقطة المكان</string>
+    <string name="settings_parcel_admin_see_avatars_private_caption">قطعة أرض خاصة: مخفية عن الجيران</string>
+    <string name="settings_parcel_admin_see_avatars_summary">أوقف التشغيل لإخفاء الصور الرمزية والدردشة المحلية عن القطع المجاورة</string>
+    <string name="settings_parcel_admin_see_avatars_title">يمكن للصور الرمزية في القطع الأخرى رؤية الصور الرمزية في هذه القطعة والدردشة معها</string>
+    <string name="settings_parcel_admin_see_avatars_unsupported">لا تدعم هذه المنطقة خصوصية الصور الرمزية لقطع الأراضي.</string>
     <string name="settings_parcel_admin_selected_resident">المحدد: %1$s</string>
     <string name="settings_parcel_admin_sound_local_summary">يبقي أصوات الإيماءات والكائنات داخل حدود القطعة</string>
     <string name="settings_parcel_admin_sound_local_title">قصر الصوت على هذه القطعة</string>
