@@ -1,8 +1,6 @@
 package app.linkpoint.viewer.ui.components
 
 import android.annotation.SuppressLint
-import android.app.UiModeManager
-import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -83,9 +81,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -122,6 +118,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -447,7 +444,7 @@ internal fun panelChromeStyle(
     }
     val titleStyle = when (look.head) {
         HeadStyle.SWEEP -> typography.labelLarge.copy(
-            letterSpacing = if (look.card == CardStyle.CAP) 1.6.sp else pack.headerLetterSpacing.sp,
+            letterSpacing = if (look.card == CardStyle.CAP) resolved.lcars.sweepTitleLetterSpacing else pack.headerLetterSpacing.sp,
             fontWeight = FontWeight.Bold,
         )
 
@@ -646,7 +643,10 @@ internal fun panelChromeStyle(
 
             pack.navChrome == NavChrome.COMPACT_DOCK -> PaddingValues(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)
 
-            look.card == CardStyle.CAP -> PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+            look.card == CardStyle.CAP -> PaddingValues(
+                horizontal = resolved.lcars.toolHeaderHorizontalPadding,
+                vertical = resolved.lcars.toolHeaderVerticalPadding,
+            )
 
             look.card in setOf(
                 CardStyle.SOFT,
@@ -666,7 +666,7 @@ internal fun panelChromeStyle(
         subtitlePlacement = subtitlePlacement,
         subtitleStyle = when {
             look.head == HeadStyle.EDITORIAL -> LayoutPacks.editorialMastheadSubtitleStyle(pack, typography)
-            look.card == CardStyle.CAP -> typography.labelSmall.copy(letterSpacing = 1.2.sp)
+            look.card == CardStyle.CAP -> typography.labelSmall.copy(letterSpacing = resolved.lcars.headerTitleLetterSpacing)
             else -> typography.labelSmall
         },
         subtitleColor = subtitleColor,
@@ -852,10 +852,13 @@ internal fun resolveRetroCloseBevelRaised(
     tokens: RetroControlBevelTokens,
 ): Boolean = if (isPressed) tokens.sunkenPolarity else tokens.raisedPolarity
 
+internal val LocalPanelSpineHeaderHeightReporter = compositionLocalOf<((Int) -> Unit)?> { null }
+
 @Composable
 internal fun PanelSpineDecoration(
     spine: PanelSpineStyle,
     accentColor: Color,
+    topSweepBarHeight: Dp? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     when (spine) {
@@ -865,6 +868,7 @@ internal fun PanelSpineDecoration(
             accentColor = accentColor,
             secondaryColor = cs.secondary,
             tertiaryColor = cs.tertiary,
+            topSweepBarHeight = topSweepBarHeight,
         )
 
         PanelSpineStyle.ART_DECO_RULE -> Box(
@@ -885,45 +889,69 @@ internal fun PanelSpineContainer(
     content: @Composable (Modifier) -> Unit,
 ) {
     if (spine != PanelSpineStyle.NONE) {
-        if (fillHeight) {
-            Row(modifier = modifier.fillMaxSize()) {
-                PanelSpineDecoration(spine = spine, accentColor = accentColor)
-                content(Modifier.weight(1f).fillMaxHeight())
+        var measuredHeaderHeightPx by remember { mutableIntStateOf(0) }
+        val density = LocalDensity.current
+        val reportHeaderHeight: (Int) -> Unit = remember {
+            { heightPx ->
+                if (measuredHeaderHeightPx != heightPx) {
+                    measuredHeaderHeightPx = heightPx
+                }
             }
+        }
+        val topSweepBarHeight = if (measuredHeaderHeightPx > 0) {
+            with(density) { measuredHeaderHeightPx.toDp() }
         } else {
-            // Measure panel content first and size the spine decoration to match its measured
-            // height, avoiding IntrinsicSize.Min which crashes SubcomposeLayout descendants
-            // (such as BoxWithConstraints in BuildStudioSheet and ThemedSelectionActionBar).
-            val lcars = LocalLinkpointLook.current.lcars
-            val spineWidthDp = when (spine) {
-                PanelSpineStyle.LCARS_ELBOW -> lcars.panelSpineTotalWidth
-                PanelSpineStyle.ART_DECO_RULE -> 3.dp
-                PanelSpineStyle.NONE -> 0.dp
-            }
-            Layout(
-                modifier = modifier.fillMaxWidth(),
-                content = {
-                    PanelSpineDecoration(spine = spine, accentColor = accentColor)
-                    content(Modifier)
-                },
-            ) { measurables, constraints ->
-                val spineWidthPx = spineWidthDp.roundToPx().coerceAtMost(constraints.maxWidth)
-                val contentMaxWidth = (constraints.maxWidth - spineWidthPx).coerceAtLeast(0)
-                val contentMinWidth = if (constraints.hasBoundedWidth) contentMaxWidth else 0
-                val contentConstraints = constraints.copy(
-                    minWidth = contentMinWidth,
-                    maxWidth = contentMaxWidth,
-                )
-                val contentPlaceable = measurables[1].measure(contentConstraints)
-                val totalHeight = contentPlaceable.height.coerceIn(constraints.minHeight, constraints.maxHeight)
-                val spinePlaceable = measurables[0].measure(
-                    Constraints.fixed(width = spineWidthPx, height = totalHeight),
-                )
-                val totalWidth = (spinePlaceable.width + contentPlaceable.width)
-                    .coerceIn(constraints.minWidth, constraints.maxWidth)
-                layout(totalWidth, totalHeight) {
-                    spinePlaceable.placeRelative(0, 0)
-                    contentPlaceable.placeRelative(spinePlaceable.width, 0)
+            null
+        }
+        CompositionLocalProvider(LocalPanelSpineHeaderHeightReporter provides reportHeaderHeight) {
+            if (fillHeight) {
+                Row(modifier = modifier.fillMaxSize()) {
+                    PanelSpineDecoration(
+                        spine = spine,
+                        accentColor = accentColor,
+                        topSweepBarHeight = topSweepBarHeight,
+                    )
+                    content(Modifier.weight(1f).fillMaxHeight())
+                }
+            } else {
+                // Measure panel content first and size the spine decoration to match its measured
+                // height, avoiding IntrinsicSize.Min which crashes SubcomposeLayout descendants
+                // (such as BoxWithConstraints in BuildStudioSheet and ThemedSelectionActionBar).
+                val lcars = LocalLinkpointLook.current.lcars
+                val spineWidthDp = when (spine) {
+                    PanelSpineStyle.LCARS_ELBOW -> lcars.panelSpineTotalWidth
+                    PanelSpineStyle.ART_DECO_RULE -> 3.dp
+                    PanelSpineStyle.NONE -> 0.dp
+                }
+                Layout(
+                    modifier = modifier.fillMaxWidth(),
+                    content = {
+                        PanelSpineDecoration(
+                            spine = spine,
+                            accentColor = accentColor,
+                            topSweepBarHeight = topSweepBarHeight,
+                        )
+                        content(Modifier)
+                    },
+                ) { measurables, constraints ->
+                    val spineWidthPx = spineWidthDp.roundToPx().coerceAtMost(constraints.maxWidth)
+                    val contentMaxWidth = (constraints.maxWidth - spineWidthPx).coerceAtLeast(0)
+                    val contentMinWidth = if (constraints.hasBoundedWidth) contentMaxWidth else 0
+                    val contentConstraints = constraints.copy(
+                        minWidth = contentMinWidth,
+                        maxWidth = contentMaxWidth,
+                    )
+                    val contentPlaceable = measurables[1].measure(contentConstraints)
+                    val totalHeight = contentPlaceable.height.coerceIn(constraints.minHeight, constraints.maxHeight)
+                    val spinePlaceable = measurables[0].measure(
+                        Constraints.fixed(width = spineWidthPx, height = totalHeight),
+                    )
+                    val totalWidth = (spinePlaceable.width + contentPlaceable.width)
+                        .coerceIn(constraints.minWidth, constraints.maxWidth)
+                    layout(totalWidth, totalHeight) {
+                        spinePlaceable.placeRelative(0, 0)
+                        contentPlaceable.placeRelative(spinePlaceable.width, 0)
+                    }
                 }
             }
         }
@@ -1574,6 +1602,203 @@ internal fun Modifier.stargateTacticalFrameForSurface(
 }
 
 /**
+ * Resolved shared chrome corner-frame dispatch, Stargate tactical colors (when active), and outer
+ * `Surface` border policy for persistent bars, dropdowns, and transient snackbars.
+ */
+@Immutable
+internal data class ChromeSurfaceFramingSpec(
+    val surfaceCornerFrame: SurfaceCornerFrame,
+    val frameOwnsOuterBorder: Boolean,
+    val surfaceBorder: BorderStroke?,
+    val stargateTacticalColors: StargateTacticalColors?,
+    val chamferSize: Dp,
+    val strokeWidth: Dp,
+    val showChevronNotches: Boolean,
+)
+
+/**
+ * Resolves shared chrome corner framing, outer `Surface` border suppression via
+ * [resolveChromeSurfaceBorder] (using [LookResolver.toolPanelChromeFor] `frameOwnsOuterBorder` so
+ * both [SurfaceCornerFrame.STARGATE_TACTICAL_FRAME] and [SurfaceCornerFrame.ART_DECO_STEPPED_FRAME]
+ * suppress colliding flat borders), and WCAG 2.2 AA Stargate tactical colors when active.
+ */
+internal fun resolveChromeSurfaceFramingSpec(
+    pack: LayoutPack,
+    colorScheme: ColorScheme,
+    containerColor: Color,
+    border: BorderStroke? = null,
+    accentColor: Color = colorScheme.primary,
+    chamferSize: Dp = pack.cornerSmall.coerceAtLeast(4.dp),
+    strokeWidth: Dp = 1.5.dp,
+    showChevronNotches: Boolean = true,
+): ChromeSurfaceFramingSpec {
+    val chrome = LookResolver.toolPanelChromeFor(pack)
+    val surfaceCornerFrame = chrome.surfaceCornerFrame
+    val resolvedBorder = resolveChromeSurfaceBorder(
+        pack = pack,
+        border = border,
+        glassEnabled = false,
+    )
+    val stargateTacticalColors = if (surfaceCornerFrame == SurfaceCornerFrame.STARGATE_TACTICAL_FRAME) {
+        stargateTacticalColors(
+            colorScheme = colorScheme,
+            accentColor = accentColor,
+            surfaceBackground = containerColor,
+        )
+    } else {
+        null
+    }
+    return ChromeSurfaceFramingSpec(
+        surfaceCornerFrame = surfaceCornerFrame,
+        frameOwnsOuterBorder = chrome.frameOwnsOuterBorder,
+        surfaceBorder = resolvedBorder,
+        stargateTacticalColors = stargateTacticalColors,
+        chamferSize = chamferSize,
+        strokeWidth = strokeWidth,
+        showChevronNotches = showChevronNotches,
+    )
+}
+
+/**
+ * Exhaustively applies the active [SurfaceCornerFrame] ornament for shared chrome surfaces
+ * (dropdown menus, chat composer, parcel audio bar, and snackbars) with no silent `else`
+ * fallthrough.
+ */
+internal fun Modifier.chromeSurfaceFrame(
+    pack: LayoutPack,
+    colorScheme: ColorScheme,
+    containerColor: Color,
+    artDecoMetallicStyle: ArtDecoMetallicStyle? = null,
+    accentColor: Color = colorScheme.primary,
+    chamferSize: Dp = pack.cornerSmall.coerceAtLeast(4.dp),
+    strokeWidth: Dp = 1.5.dp,
+    showChevronNotches: Boolean = true,
+    topSurfaceColor: Color? = null,
+    cornerRadius: Dp? = null,
+    bottomCornerRadius: Dp? = null,
+    cornerRadii: SurfaceCornerRadii? = null,
+    cyberpunkCutSize: Dp = 8.dp,
+    includePipBoyBrackets: Boolean = false,
+    includeCyberpunkCornerTicks: Boolean = false,
+    artDecoDrawOuterPerimeter: Boolean = true,
+): Modifier = when (LookResolver.toolPanelChromeFor(pack).surfaceCornerFrame) {
+    SurfaceCornerFrame.NONE -> this
+
+    SurfaceCornerFrame.PIP_BOY_BRACKETS -> if (includePipBoyBrackets) {
+        pipBoyCornerBrackets(
+            color = resolvePipBoyTacticalAccentColor(
+                accentColor = accentColor,
+                surfaceBackground = containerColor,
+            ),
+        )
+    } else {
+        this
+    }
+
+    SurfaceCornerFrame.STARGATE_TACTICAL_FRAME -> if (
+        cornerRadii != null || cornerRadius != null || bottomCornerRadius != null
+    ) {
+        val tactical = stargateTacticalColors(
+            colorScheme = colorScheme,
+            accentColor = accentColor,
+            surfaceBackground = containerColor,
+        )
+        stargateTacticalFrame(
+            borderColor = tactical.border,
+            chevronColor = tactical.chevronActive,
+            chamferSize = chamferSize,
+            strokeWidth = strokeWidth,
+            showChevronNotches = showChevronNotches,
+            cornerRadii = resolveStargateChromeCornerRadii(
+                cornerRadii = cornerRadii,
+                cornerRadius = cornerRadius,
+                bottomCornerRadius = bottomCornerRadius,
+            ),
+        )
+    } else {
+        stargateTacticalFrameForSurface(
+            accentColor = accentColor,
+            containerColor = containerColor,
+            colorScheme = colorScheme,
+            chamferSize = chamferSize,
+            strokeWidth = strokeWidth,
+            showChevronNotches = showChevronNotches,
+            topSurfaceColor = topSurfaceColor,
+        )
+    }
+
+    SurfaceCornerFrame.CYBERPUNK_CORNER_TICKS -> if (includeCyberpunkCornerTicks) {
+        cyberpunkTacticalFrameForSurface(
+            accentColor = accentColor,
+            containerColor = containerColor,
+            colorScheme = colorScheme,
+            cutSize = cornerRadius ?: cyberpunkCutSize,
+            cornerRadii = cornerRadii,
+        )
+    } else {
+        this
+    }
+
+    SurfaceCornerFrame.ART_DECO_STEPPED_FRAME -> {
+        val resolvedStyle = artDecoMetallicStyle ?: resolveArtDecoMetallicStyle(
+            metallic = null,
+            fallbackAccent = accentColor,
+        )
+        artDecoSteppedFrame(
+            style = resolvedStyle,
+            drawOuterPerimeter = artDecoDrawOuterPerimeter,
+        )
+    }
+}
+
+/**
+ * Composable entry point for [chromeSurfaceFrame] that resolves [ArtDecoMetallicStyle] via
+ * [rememberChromeArtDecoMetallicStyle] (honoring metallic tokens, reduced-motion, and
+ * high-contrast accessibility state) when [pack] uses [SurfaceCornerFrame.ART_DECO_STEPPED_FRAME].
+ */
+@Composable
+internal fun Modifier.rememberChromeSurfaceFrame(
+    pack: LayoutPack,
+    colorScheme: ColorScheme,
+    containerColor: Color,
+    accentColor: Color = colorScheme.primary,
+    chamferSize: Dp = pack.cornerSmall.coerceAtLeast(4.dp),
+    strokeWidth: Dp = 1.5.dp,
+    showChevronNotches: Boolean = true,
+    topSurfaceColor: Color? = null,
+    cornerRadius: Dp? = null,
+    bottomCornerRadius: Dp? = null,
+    cornerRadii: SurfaceCornerRadii? = null,
+    cyberpunkCutSize: Dp = 8.dp,
+    includePipBoyBrackets: Boolean = false,
+    includeCyberpunkCornerTicks: Boolean = false,
+    artDecoDrawOuterPerimeter: Boolean = true,
+): Modifier {
+    val artDecoMetallicStyle = rememberChromeArtDecoMetallicStyle(
+        pack = pack,
+        accentColor = accentColor,
+    )
+    return chromeSurfaceFrame(
+        pack = pack,
+        colorScheme = colorScheme,
+        containerColor = containerColor,
+        artDecoMetallicStyle = artDecoMetallicStyle,
+        accentColor = accentColor,
+        chamferSize = chamferSize,
+        strokeWidth = strokeWidth,
+        showChevronNotches = showChevronNotches,
+        topSurfaceColor = topSurfaceColor,
+        cornerRadius = cornerRadius,
+        bottomCornerRadius = bottomCornerRadius,
+        cornerRadii = cornerRadii,
+        cyberpunkCutSize = cyberpunkCutSize,
+        includePipBoyBrackets = includePipBoyBrackets,
+        includeCyberpunkCornerTicks = includeCyberpunkCornerTicks,
+        artDecoDrawOuterPerimeter = artDecoDrawOuterPerimeter,
+    )
+}
+
+/**
  * Resolved Stargate Command tactical framing, divider color, and outer `Surface` border policy
  * for persistent bars and transient snackbars.
  */
@@ -1605,29 +1830,23 @@ internal fun resolveStargateChromeFramingSpec(
     strokeWidth: Dp = 1.5.dp,
     showChevronNotches: Boolean = true,
 ): StargateChromeFramingSpec {
-    val isStargateFrame =
-        LookResolver.toolPanelChromeFor(pack).surfaceCornerFrame == SurfaceCornerFrame.STARGATE_TACTICAL_FRAME
-    val resolvedBorder = resolveChromeSurfaceBorder(
+    val spec = resolveChromeSurfaceFramingSpec(
         pack = pack,
+        colorScheme = colorScheme,
+        containerColor = containerColor,
         border = border,
-        glassEnabled = false,
-    )
-    val tacticalColors = if (isStargateFrame) {
-        stargateTacticalColors(
-            colorScheme = colorScheme,
-            accentColor = accentColor,
-            surfaceBackground = containerColor,
-        )
-    } else {
-        null
-    }
-    return StargateChromeFramingSpec(
-        isStargateFrame = isStargateFrame,
-        surfaceBorder = resolvedBorder,
-        tacticalColors = tacticalColors,
+        accentColor = accentColor,
         chamferSize = chamferSize,
         strokeWidth = strokeWidth,
         showChevronNotches = showChevronNotches,
+    )
+    return StargateChromeFramingSpec(
+        isStargateFrame = spec.surfaceCornerFrame == SurfaceCornerFrame.STARGATE_TACTICAL_FRAME,
+        surfaceBorder = spec.surfaceBorder,
+        tacticalColors = spec.stargateTacticalColors,
+        chamferSize = spec.chamferSize,
+        strokeWidth = spec.strokeWidth,
+        showChevronNotches = spec.showChevronNotches,
     )
 }
 
@@ -3303,10 +3522,18 @@ internal fun PanelChromeHeader(
         style.subtitlePlacement == PanelSubtitlePlacement.IN_HEADER ||
             (isCollapsible && !showDividerAndBelowSubtitle && style.subtitlePlacement == PanelSubtitlePlacement.BELOW_HEADER)
         )
+    val reportHeaderHeight = LocalPanelSpineHeaderHeightReporter.current
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
-            .then(headerBgModifier),
+            .then(headerBgModifier)
+            .then(
+                if (reportHeaderHeight != null) {
+                    Modifier.onSizeChanged { size -> reportHeaderHeight(size.height) }
+                } else {
+                    Modifier
+                },
+            ),
     ) {
         val effectiveFontScale = currentEffectiveFontScale()
         val useCompactTwoRowHeader = shouldUseCompactTwoRowPanelHeader(
@@ -5046,24 +5273,13 @@ fun resolveArtDecoMetallicStyle(
 }
 
 /**
- * Returns `true` when Android's system high-contrast mode (API 34+ `UiModeManager.contrast`)
- * is active (`>= 0.5f`). Falls back safely to `false` on older APIs or preview/test hosts.
+ * Returns `true` when high-contrast mode is active for the current composition by reading
+ * [LocalHighContrastEnabled.current] provided by [app.linkpoint.viewer.theme.LinkpointTheme]
+ * (covering both in-app overrides and live API 34+ `UiModeManager` contrast updates).
+ * Falls back safely to `false` outside `LinkpointTheme` or in previews.
  */
 @Composable
-fun rememberHighContrastEnabled(): Boolean {
-    if (LocalInspectionMode.current) return false
-    val context = LocalContext.current
-    return remember(context) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            runCatching {
-                val uiModeManager = context.getSystemService(UiModeManager::class.java)
-                (uiModeManager?.contrast ?: 0f) >= 0.5f
-            }.getOrDefault(false)
-        } else {
-            false
-        }
-    }
-}
+fun rememberHighContrastEnabled(): Boolean = LocalHighContrastEnabled.current
 
 /**
  * Draws a thin (1-2 dp) Art Deco geometric stepped corner frame with metallic gold hairline
