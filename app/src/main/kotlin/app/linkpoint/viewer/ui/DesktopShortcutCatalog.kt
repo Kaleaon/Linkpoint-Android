@@ -160,13 +160,11 @@ internal object DesktopShortcutCatalog {
             action = DesktopMenuAction.Undo,
             labelRes = R.string.shell_undo_action,
             chord = KeyChord(KeyEvent.KEYCODE_Z, ctrl = true),
-            dispatchInCompose = false,
         ),
         DesktopShortcutEntry(
             action = DesktopMenuAction.Redo,
             labelRes = R.string.shell_redo_action,
             chord = KeyChord(KeyEvent.KEYCODE_Y, ctrl = true),
-            dispatchInCompose = false,
         ),
         DesktopShortcutEntry(
             action = DesktopMenuAction.OpenGestures,
