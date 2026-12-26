@@ -678,6 +678,7 @@ jobs:
           ref: main
           fetch-depth: 0
           path: .linkpoint-design
+          persist-credentials: false
 
       - name: Run design token parity check, native texcomp, occlusion, J2K & Vorbis tests, library unit tests, androidTest Kotlin compilation, and debug AAR metadata check
         id: app-checks
