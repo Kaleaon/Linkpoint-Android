@@ -82,6 +82,7 @@ import app.linkpoint.viewer.theme.SyncDialogWindowSystemBars
 import app.linkpoint.viewer.ui.COMPACT_HEIGHT_MIN_DP
 import app.linkpoint.viewer.ui.ModalSoftKeyBar
 import app.linkpoint.viewer.ui.dispatchComposeKeyEvent
+import app.linkpoint.viewer.ui.rememberImeVisible
 import app.linkpoint.viewer.ui.safeAreaChromeInsets
 import app.linkpoint.viewer.ui.safeAreaChromePadding
 import app.linkpoint.viewer.ui.safeBottomBarOrImePadding
@@ -906,9 +907,16 @@ private fun ThemedBottomSheetImpl(
 
                 val dpadCaptureCoordinator = LocalDpadCaptureCoordinator.current
                 val sheetView = LocalView.current
+                val imeVisible = rememberImeVisible()
                 ThemedDockedSheetSurface(
                     modifier = params.surfaceModifier.onPreviewKeyEvent { keyEvent ->
-                        if (currentSoftKeyRegistry?.dispatchComposeKeyEvent(keyEvent, focusedView = sheetView) == true) {
+                        if (
+                            currentSoftKeyRegistry?.dispatchComposeKeyEvent(
+                                keyEvent,
+                                focusedView = sheetView,
+                                isImeVisible = imeVisible,
+                            ) == true
+                        ) {
                             true
                         } else if (
                             isDpadCaptureExitKey(keyEvent.key, keyEvent.type) &&
