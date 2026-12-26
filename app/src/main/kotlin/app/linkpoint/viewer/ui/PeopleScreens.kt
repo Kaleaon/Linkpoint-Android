@@ -134,7 +134,9 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PIP_BOY_MIN_TOUCH_TARGET
 import app.linkpoint.viewer.ui.components.PIP_BOY_SHOUT_RING_ALPHA
 import app.linkpoint.viewer.ui.components.PIP_BOY_WHISPER_RING_ALPHA
+import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
+import app.linkpoint.viewer.ui.components.ResponsiveReadingChromeContainer
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
@@ -441,13 +443,17 @@ fun PeopleHubScreen(host: ViewerHost) {
         if (selectedTab != PeopleHubTab.NEARBY) {
             val autoPilotStoppedMessage =
                 stringResource(R.string.world_chat_status_autopilot_stopped)
-            AutoPilotStatusBanner(
-                autoPilot = autoPilot,
-                onStop = { host.session.stopAutoPilot(autoPilotStoppedMessage) },
-            )
+            ResponsiveReadingChromeContainer {
+                AutoPilotStatusBanner(
+                    autoPilot = autoPilot,
+                    onStop = { host.session.stopAutoPilot(autoPilotStoppedMessage) },
+                )
+            }
         }
         if (!dockParentTabsAtBottom) {
-            renderParentHubTabs()
+            ResponsiveReadingChromeContainer {
+                renderParentHubTabs()
+            }
         }
         val saveableStateHolder = rememberSaveableStateHolder()
         Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -467,7 +473,9 @@ fun PeopleHubScreen(host: ViewerHost) {
                     .fillMaxWidth()
                     .testTag("people_hub_pipboy_bottom_tabs"),
             ) {
-                renderParentHubTabs()
+                ResponsiveReadingChromeContainer {
+                    renderParentHubTabs()
+                }
             }
         }
     }
@@ -663,374 +671,386 @@ fun FriendsScreen(
 
     val windowLayoutClass = LocalWindowLayoutClass.current
     val splitSelection = LocalNonWorldSplitSelection.current
-    Column(Modifier.fillMaxSize()) {
-        if (showSubViewFilterBar) {
-            PeopleSubScreenFilterStrip(
-                host = host,
-                screenKey = ScreenSubViewRegistry.SCREEN_PEOPLE,
-            )
-        }
-        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-            val isExpanded = windowLayoutClass.canUseInternalTwoPaneSplit(maxWidth, splitSelection)
-            val cs = MaterialTheme.colorScheme
-            val friendListColumn: @Composable (Modifier) -> Unit = { listMod ->
-                val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
-                val defaultLocale = Locale.getDefault()
-                val visibleFriends = remember(friends, activePeopleSubView, searchQuery, sortOrder, activeSet, contactSetState, activeLocaleTags, defaultLocale) {
-                    filterAndSortFriends(
-                        friends = friends,
-                        activePeopleSubView = activePeopleSubView,
-                        searchQuery = searchQuery,
-                        sortOrder = sortOrder,
-                        activeSet = activeSet,
-                        contactSetState = contactSetState,
-                        locale = defaultLocale,
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val availableWidth = maxWidth
+        val isExpanded = windowLayoutClass.canUseInternalTwoPaneSplit(availableWidth, splitSelection)
+        val isTwoPaneActive = isExpanded && selectedFriend != null
+        Column(Modifier.fillMaxSize()) {
+            if (showSubViewFilterBar) {
+                ResponsiveReadingChromeContainer(
+                    widthPolicy = if (isTwoPaneActive) {
+                        PanelContentWidthPolicy.FULL_WORKSPACE
+                    } else {
+                        PanelContentWidthPolicy.READING
+                    },
+                ) {
+                    PeopleSubScreenFilterStrip(
+                        host = host,
+                        screenKey = ScreenSubViewRegistry.SCREEN_PEOPLE,
                     )
-                }
-                val remoteLocatableFriendIds = remember(visibleFriends, nearbyById, host.session.selfId) {
-                    visibleFriends.mapNotNull { friend ->
-                        if (canLocateFriendOnMap(friend, host.session.selfId) && friend.id !in nearbyById) {
-                            friend.id
-                        } else {
-                            null
-                        }
-                    }
-                }
-                LaunchedEffect(isConnected, remoteLocatableFriendIds) {
-                    if (isConnected && remoteLocatableFriendIds.isNotEmpty()) {
-                        var remaining = remoteLocatableFriendIds.size
-                        while (remaining > 0) {
-                            val sent = host.session.requestFriendLocations(remoteLocatableFriendIds)
-                            if (sent <= 0) break
-                            remaining -= sent
-                            if (sent < ViewerSession.AUTO_FIND_AGENT_MAX_BATCH_SIZE || remaining <= 0) break
-                            delay(ViewerSession.AUTO_FIND_AGENT_MIN_BATCH_INTERVAL_MS)
-                        }
-                    }
-                }
-                val look = LocalLinkpointLook.current
-                Column(listMod) {
-                    Box(
-                        modifier = Modifier.weight(1f).fillMaxWidth(),
-                        contentAlignment = Alignment.TopCenter,
-                    ) {
-                        LazyColumn(
-                            modifier = Modifier
-                                .widthIn(max = effectiveResponsiveMaxWidth(maxWidth = 760.dp, lookMeasure = look.measure))
-                                .fillMaxSize()
-                                .testTag("friends_list"),
-                            contentPadding = PaddingValues(bottom = LocalLinkpointDensity.current.menuItemVerticalPadding).withAddedBottom(
-                                LocalShellOverlayInsets.current.calculateBottomPadding(),
-                            ),
-                        ) {
-                            item(key = "friends_header_section") {
-                                Column(Modifier.fillMaxWidth()) {
-                                    if (!isConnected) {
-                                        SimulatorReconnectingBanner(
-                                            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
-                                            testTag = "people_friends_reconnecting_banner",
-                                        )
-                                    }
-                                    FriendsHeaderSection(
-                                        host = host,
-                                        friends = friends,
-                                        conferenceSelectMode = conferenceSelectMode,
-                                        onToggleConferenceSelect = {
-                                            conferenceSelectMode = !conferenceSelectMode
-                                            selectedConferenceIds = emptySet()
-                                            if (conferenceSelectMode) selectedFriendId = null
-                                        },
-                                        sortOrder = sortOrder,
-                                        sortMenuExpanded = sortMenuExpanded,
-                                        onSortMenuExpandedChange = { sortMenuExpanded = it },
-                                        onSelectSortOrder = { sortOrder = it },
-                                        searchQuery = searchQuery,
-                                        onSearchQueryChange = { searchQuery = it },
-                                        onAddFriend = {
-                                            host.subViews.select(ScreenSubViewRegistry.SCREEN_SEARCH, "people")
-                                            host.requestAppNavigation(tab = "MORE", moreScreen = "GRID_SEARCH")
-                                        },
-                                    )
-                                    ThemedHorizontalDivider()
-                                    if (pendingFriendOffers.isNotEmpty()) {
-                                        PendingFriendRequestsBanner(
-                                            pendingOffers = pendingFriendOffers,
-                                            isConnected = isConnected,
-                                            onAccept = { offer ->
-                                                val _ = runConnectedSessionAction(host.session) {
-                                                    host.session.acceptOffer(offer)
-                                                }
-                                            },
-                                            onDecline = { offer ->
-                                                val _ = runConnectedSessionAction(host.session) {
-                                                    host.session.declineOffer(offer)
-                                                }
-                                            },
-                                        )
-                                    }
-                                    ContactSetFilterBar(
-                                        sets = contactSetState.sets,
-                                        selectedSetId = selectedSetId,
-                                        friends = friends,
-                                        onSelectSet = { nextId ->
-                                            selectedSetId = nextId
-                                            batchTeleportFeedback = AsyncActionFeedback.Idle
-                                        },
-                                        onOpenManager = { showSetsManager = true },
-                                    )
-                                    activeRally?.let { rally ->
-                                        TeleportRallyStatusCard(
-                                            rally = rally,
-                                            isConnected = isConnected,
-                                            onExpandDetails = { showRallySheet = true },
-                                            onResendPending = { host.resendTeleportRallyToPending() },
-                                            onStartConference = { launchRallyConference(host, rally) },
-                                            onDismiss = { host.dismissTeleportRally() },
-                                        )
-                                    }
-                                    activeSet?.let { currentSet ->
-                                        val onlineRecipients = remember(currentSet, friends, host.session.selfId) {
-                                            ContactSets.onlineBatchRecipients(
-                                                set = currentSet,
-                                                friends = friends,
-                                                selfId = host.session.selfId,
-                                            )
-                                        }
-                                        val offlineRecipients = remember(currentSet, friends, host.session.selfId, onlineRecipients.size) {
-                                            val remainingCap = (ContactSets.MAX_BATCH_TELEPORT_RECIPIENTS - onlineRecipients.size).coerceAtLeast(0)
-                                            ContactSets.offlineBatchRecipients(
-                                                set = currentSet,
-                                                friends = friends,
-                                                selfId = host.session.selfId,
-                                                maxCount = remainingCap,
-                                            )
-                                        }
-                                        ContactSetBatchActionBar(
-                                            set = currentSet,
-                                            onlineRecipients = onlineRecipients,
-                                            isConnected = isConnected,
-                                            feedback = batchTeleportFeedback,
-                                            onDismissFeedback = { batchTeleportFeedback = AsyncActionFeedback.Idle },
-                                            onStartConference = {
-                                                val sid = runCatching {
-                                                    host.session.startConferenceSession(
-                                                        participantIds = onlineRecipients.map { it.id },
-                                                        title = currentSet.name,
-                                                    )
-                                                }.getOrNull()
-                                                if (sid != null) {
-                                                    val title = host.session.conferenceSessions.value[sid]?.title.orEmpty()
-                                                    host.conferenceTarget.value = sid to title
-                                                }
-                                            },
-                                            onRequestBatchTeleport = {
-                                                if (onlineRecipients.isNotEmpty() || offlineRecipients.isNotEmpty()) {
-                                                    confirmBatchTeleport = PendingBatchTeleport(
-                                                        title = currentSet.name,
-                                                        onlineRecipients = onlineRecipients,
-                                                        offlineRecipients = offlineRecipients,
-                                                    )
-                                                }
-                                            },
-                                        )
-                                    }
-                                }
-                            }
-                            if (visibleFriends.isEmpty()) {
-                                item(key = "friends_empty_state") {
-                                    val emptyFriendsMessage = when {
-                                        searchQuery.isNotBlank() -> stringResource(R.string.social_people_friends_search_empty)
-
-                                        activeSet != null -> stringResource(
-                                            R.string.social_contact_sets_no_friends_in_set,
-                                            LocaleFormatters.isolateBidi(activeSet.name),
-                                        )
-
-                                        activePeopleSubView == "online" -> stringResource(R.string.social_people_friends_online_empty)
-
-                                        activePeopleSubView == "offline" -> stringResource(R.string.social_people_friends_offline_empty)
-
-                                        else -> stringResource(R.string.social_people_friends_list_empty)
-                                    }
-                                    LinkpointStateBlock(
-                                        message = emptyFriendsMessage,
-                                        scrollable = false,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.controlHorizontalPadding),
-                                    )
-                                }
-                            } else {
-                                itemsIndexed(visibleFriends, key = { _, it -> it.id }) { index, f ->
-                                    val blocked = f.id in mutedIds
-                                    val resolvedSet = ContactSets.resolve(contactSetState, f.id, isBlocked = blocked)
-                                    val isConferenceSelected = conferenceSelectMode && f.id in selectedConferenceIds
-                                    val isSelected = if (conferenceSelectMode) isConferenceSelected else selectedFriend?.id == f.id
-                                    val onlineLocation = resolveFriendOnlineLocation(
-                                        friend = f,
-                                        selfId = host.session.selfId,
-                                        nearbyById = nearbyById,
-                                        region = region,
-                                        friendLocations = friendLocations,
-                                        mapBlocks = mapBlocks,
-                                    )
-                                    Box(
-                                        modifier = Modifier.padding(
-                                            start = LocalLinkpointDensity.current.screenPadding,
-                                            end = LocalLinkpointDensity.current.screenPadding,
-                                            top = if (index == 0) LocalLinkpointDensity.current.menuItemVerticalPadding else look.listSpacing,
-                                        ),
-                                    ) {
-                                        FriendListCard(
-                                            friend = f,
-                                            selfId = host.session.selfId,
-                                            isConnected = isConnected,
-                                            blocked = blocked,
-                                            resolvedSet = resolvedSet,
-                                            onlineLocation = onlineLocation,
-                                            conferenceSelectMode = conferenceSelectMode,
-                                            isConferenceSelected = isConferenceSelected,
-                                            isSelected = isSelected,
-                                            onRowClick = {
-                                                if (conferenceSelectMode) {
-                                                    if (f.id != host.session.selfId) {
-                                                        selectedConferenceIds = if (f.id in selectedConferenceIds) {
-                                                            selectedConferenceIds - f.id
-                                                        } else {
-                                                            selectedConferenceIds + f.id
-                                                        }
-                                                    }
-                                                } else {
-                                                    selectedFriendId = f.id
-                                                }
-                                            },
-                                            onLocateOnMap = { host.locateFriendOnMap(f.id) },
-                                            onQuickMessage = {
-                                                host.imTarget.value = f.id to (f.name ?: "")
-                                            },
-                                            onQuickOfferTeleport = {
-                                                pendingQuickFriendTp = PendingTeleportPrompt(
-                                                    targetId = f.id,
-                                                    recipientName = f.name.orEmpty(),
-                                                    mode = TeleportMessageMode.OFFER,
-                                                    isFriend = true,
-                                                )
-                                            },
-                                            onOpenProfile = {
-                                                host.openProfile(f.id, f.name ?: "")
-                                            },
-                                            onPayLinden = {
-                                                host.openPaymentModal(PaymentTarget.Resident(f.id, f.name ?: "—"))
-                                            },
-                                            onToggleRight = { updatedMask ->
-                                                val _ = runConnectedSessionAction(host.session) {
-                                                    host.session.grantFriendRights(f.id, updatedMask)
-                                                }
-                                            },
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    if (conferenceSelectMode) {
-                        val adHocTitle = stringResource(R.string.social_batch_teleport_adhoc_title)
-                        val (adHocOnline, adHocOffline) = remember(selectedConferenceIds, friends, host.session.selfId) {
-                            ContactSets.partitionAdHocBatchRecipients(
-                                selectedIds = selectedConferenceIds,
-                                friends = friends,
-                                selfId = host.session.selfId,
-                            )
-                        }
-                        ConferenceSelectionActionBar(
-                            selectedCount = selectedConferenceIds.size,
-                            onStart = {
-                                val sid = runCatching {
-                                    host.session.startConferenceSession(selectedConferenceIds)
-                                }.getOrNull()
-                                if (sid != null) {
-                                    val title = host.session.conferenceSessions.value[sid]?.title.orEmpty()
-                                    conferenceSelectMode = false
-                                    selectedConferenceIds = emptySet()
-                                    host.conferenceTarget.value = sid to title
-                                }
-                            },
-                            onCancel = {
-                                conferenceSelectMode = false
-                                selectedConferenceIds = emptySet()
-                            },
-                            barTestTag = "friends_conference_action_bar",
-                            buttonTestTag = "friends_conference_start_btn",
-                            onTeleport = {
-                                if (adHocOnline.isNotEmpty() || adHocOffline.isNotEmpty()) {
-                                    confirmBatchTeleport = PendingBatchTeleport(
-                                        title = adHocTitle,
-                                        onlineRecipients = adHocOnline,
-                                        offlineRecipients = adHocOffline,
-                                    )
-                                }
-                            },
-                            teleportEnabled = isConnected && (adHocOnline.isNotEmpty() || adHocOffline.isNotEmpty()),
-                            teleportButtonTestTag = "friends_conference_teleport_btn",
-                        )
-                    }
                 }
             }
-
-            if (isExpanded) {
-                val activeFriend = selectedFriend
-                if (activeFriend != null) {
-                    val detailPaneWidth = computeAdaptiveSidePaneWidth(
-                        containerWidth = maxWidth,
-                        fraction = FRIEND_DETAIL_PANE_WIDTH_FRACTION,
-                        minWidth = FRIEND_DETAIL_PANE_MIN_WIDTH,
-                        maxWidth = FRIEND_DETAIL_PANE_MAX_WIDTH,
-                        minPrimaryWidth = FRIEND_LIST_MIN_PRIMARY_WIDTH,
-                    )
-                    Row(Modifier.fillMaxSize()) {
-                        friendListColumn(Modifier.weight(1f).fillMaxHeight().testTag("friends_primary_pane"))
-                        ThemedVerticalDivider()
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                val cs = MaterialTheme.colorScheme
+                val friendListColumn: @Composable (Modifier) -> Unit = { listMod ->
+                    val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
+                    val defaultLocale = Locale.getDefault()
+                    val visibleFriends = remember(friends, activePeopleSubView, searchQuery, sortOrder, activeSet, contactSetState, activeLocaleTags, defaultLocale) {
+                        filterAndSortFriends(
+                            friends = friends,
+                            activePeopleSubView = activePeopleSubView,
+                            searchQuery = searchQuery,
+                            sortOrder = sortOrder,
+                            activeSet = activeSet,
+                            contactSetState = contactSetState,
+                            locale = defaultLocale,
+                        )
+                    }
+                    val remoteLocatableFriendIds = remember(visibleFriends, nearbyById, host.session.selfId) {
+                        visibleFriends.mapNotNull { friend ->
+                            if (canLocateFriendOnMap(friend, host.session.selfId) && friend.id !in nearbyById) {
+                                friend.id
+                            } else {
+                                null
+                            }
+                        }
+                    }
+                    LaunchedEffect(isConnected, remoteLocatableFriendIds) {
+                        if (isConnected && remoteLocatableFriendIds.isNotEmpty()) {
+                            var remaining = remoteLocatableFriendIds.size
+                            while (remaining > 0) {
+                                val sent = host.session.requestFriendLocations(remoteLocatableFriendIds)
+                                if (sent <= 0) break
+                                remaining -= sent
+                                if (sent < ViewerSession.AUTO_FIND_AGENT_MAX_BATCH_SIZE || remaining <= 0) break
+                                delay(ViewerSession.AUTO_FIND_AGENT_MIN_BATCH_INTERVAL_MS)
+                            }
+                        }
+                    }
+                    val look = LocalLinkpointLook.current
+                    Column(listMod) {
                         Box(
-                            modifier = Modifier
-                                .width(detailPaneWidth)
-                                .fillMaxHeight()
-                                .testTag("friends_detail_pane")
-                                .padding(LocalLinkpointDensity.current.listSpacing),
+                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                            contentAlignment = Alignment.TopCenter,
                         ) {
-                            friendDetailContent(activeFriend, { selectedFriendId = null }, Modifier)
+                            LazyColumn(
+                                modifier = Modifier
+                                    .widthIn(max = effectiveResponsiveMaxWidth(maxWidth = 760.dp, lookMeasure = look.measure))
+                                    .fillMaxSize()
+                                    .testTag("friends_list"),
+                                contentPadding = PaddingValues(bottom = LocalLinkpointDensity.current.menuItemVerticalPadding).withAddedBottom(
+                                    LocalShellOverlayInsets.current.calculateBottomPadding(),
+                                ),
+                            ) {
+                                item(key = "friends_header_section") {
+                                    Column(Modifier.fillMaxWidth()) {
+                                        if (!isConnected) {
+                                            SimulatorReconnectingBanner(
+                                                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
+                                                testTag = "people_friends_reconnecting_banner",
+                                            )
+                                        }
+                                        FriendsHeaderSection(
+                                            host = host,
+                                            friends = friends,
+                                            conferenceSelectMode = conferenceSelectMode,
+                                            onToggleConferenceSelect = {
+                                                conferenceSelectMode = !conferenceSelectMode
+                                                selectedConferenceIds = emptySet()
+                                                if (conferenceSelectMode) selectedFriendId = null
+                                            },
+                                            sortOrder = sortOrder,
+                                            sortMenuExpanded = sortMenuExpanded,
+                                            onSortMenuExpandedChange = { sortMenuExpanded = it },
+                                            onSelectSortOrder = { sortOrder = it },
+                                            searchQuery = searchQuery,
+                                            onSearchQueryChange = { searchQuery = it },
+                                            onAddFriend = {
+                                                host.subViews.select(ScreenSubViewRegistry.SCREEN_SEARCH, "people")
+                                                host.requestAppNavigation(tab = "MORE", moreScreen = "GRID_SEARCH")
+                                            },
+                                        )
+                                        ThemedHorizontalDivider()
+                                        if (pendingFriendOffers.isNotEmpty()) {
+                                            PendingFriendRequestsBanner(
+                                                pendingOffers = pendingFriendOffers,
+                                                isConnected = isConnected,
+                                                onAccept = { offer ->
+                                                    val _ = runConnectedSessionAction(host.session) {
+                                                        host.session.acceptOffer(offer)
+                                                    }
+                                                },
+                                                onDecline = { offer ->
+                                                    val _ = runConnectedSessionAction(host.session) {
+                                                        host.session.declineOffer(offer)
+                                                    }
+                                                },
+                                            )
+                                        }
+                                        ContactSetFilterBar(
+                                            sets = contactSetState.sets,
+                                            selectedSetId = selectedSetId,
+                                            friends = friends,
+                                            onSelectSet = { nextId ->
+                                                selectedSetId = nextId
+                                                batchTeleportFeedback = AsyncActionFeedback.Idle
+                                            },
+                                            onOpenManager = { showSetsManager = true },
+                                        )
+                                        activeRally?.let { rally ->
+                                            TeleportRallyStatusCard(
+                                                rally = rally,
+                                                isConnected = isConnected,
+                                                onExpandDetails = { showRallySheet = true },
+                                                onResendPending = { host.resendTeleportRallyToPending() },
+                                                onStartConference = { launchRallyConference(host, rally) },
+                                                onDismiss = { host.dismissTeleportRally() },
+                                            )
+                                        }
+                                        activeSet?.let { currentSet ->
+                                            val onlineRecipients = remember(currentSet, friends, host.session.selfId) {
+                                                ContactSets.onlineBatchRecipients(
+                                                    set = currentSet,
+                                                    friends = friends,
+                                                    selfId = host.session.selfId,
+                                                )
+                                            }
+                                            val offlineRecipients = remember(currentSet, friends, host.session.selfId, onlineRecipients.size) {
+                                                val remainingCap = (ContactSets.MAX_BATCH_TELEPORT_RECIPIENTS - onlineRecipients.size).coerceAtLeast(0)
+                                                ContactSets.offlineBatchRecipients(
+                                                    set = currentSet,
+                                                    friends = friends,
+                                                    selfId = host.session.selfId,
+                                                    maxCount = remainingCap,
+                                                )
+                                            }
+                                            ContactSetBatchActionBar(
+                                                set = currentSet,
+                                                onlineRecipients = onlineRecipients,
+                                                isConnected = isConnected,
+                                                feedback = batchTeleportFeedback,
+                                                onDismissFeedback = { batchTeleportFeedback = AsyncActionFeedback.Idle },
+                                                onStartConference = {
+                                                    val sid = runCatching {
+                                                        host.session.startConferenceSession(
+                                                            participantIds = onlineRecipients.map { it.id },
+                                                            title = currentSet.name,
+                                                        )
+                                                    }.getOrNull()
+                                                    if (sid != null) {
+                                                        val title = host.session.conferenceSessions.value[sid]?.title.orEmpty()
+                                                        host.conferenceTarget.value = sid to title
+                                                    }
+                                                },
+                                                onRequestBatchTeleport = {
+                                                    if (onlineRecipients.isNotEmpty() || offlineRecipients.isNotEmpty()) {
+                                                        confirmBatchTeleport = PendingBatchTeleport(
+                                                            title = currentSet.name,
+                                                            onlineRecipients = onlineRecipients,
+                                                            offlineRecipients = offlineRecipients,
+                                                        )
+                                                    }
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
+                                if (visibleFriends.isEmpty()) {
+                                    item(key = "friends_empty_state") {
+                                        val emptyFriendsMessage = when {
+                                            searchQuery.isNotBlank() -> stringResource(R.string.social_people_friends_search_empty)
+
+                                            activeSet != null -> stringResource(
+                                                R.string.social_contact_sets_no_friends_in_set,
+                                                LocaleFormatters.isolateBidi(activeSet.name),
+                                            )
+
+                                            activePeopleSubView == "online" -> stringResource(R.string.social_people_friends_online_empty)
+
+                                            activePeopleSubView == "offline" -> stringResource(R.string.social_people_friends_offline_empty)
+
+                                            else -> stringResource(R.string.social_people_friends_list_empty)
+                                        }
+                                        LinkpointStateBlock(
+                                            message = emptyFriendsMessage,
+                                            scrollable = false,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.controlHorizontalPadding),
+                                        )
+                                    }
+                                } else {
+                                    itemsIndexed(visibleFriends, key = { _, it -> it.id }) { index, f ->
+                                        val blocked = f.id in mutedIds
+                                        val resolvedSet = ContactSets.resolve(contactSetState, f.id, isBlocked = blocked)
+                                        val isConferenceSelected = conferenceSelectMode && f.id in selectedConferenceIds
+                                        val isSelected = if (conferenceSelectMode) isConferenceSelected else selectedFriend?.id == f.id
+                                        val onlineLocation = resolveFriendOnlineLocation(
+                                            friend = f,
+                                            selfId = host.session.selfId,
+                                            nearbyById = nearbyById,
+                                            region = region,
+                                            friendLocations = friendLocations,
+                                            mapBlocks = mapBlocks,
+                                        )
+                                        Box(
+                                            modifier = Modifier.padding(
+                                                start = LocalLinkpointDensity.current.screenPadding,
+                                                end = LocalLinkpointDensity.current.screenPadding,
+                                                top = if (index == 0) LocalLinkpointDensity.current.menuItemVerticalPadding else look.listSpacing,
+                                            ),
+                                        ) {
+                                            FriendListCard(
+                                                friend = f,
+                                                selfId = host.session.selfId,
+                                                isConnected = isConnected,
+                                                blocked = blocked,
+                                                resolvedSet = resolvedSet,
+                                                onlineLocation = onlineLocation,
+                                                conferenceSelectMode = conferenceSelectMode,
+                                                isConferenceSelected = isConferenceSelected,
+                                                isSelected = isSelected,
+                                                onRowClick = {
+                                                    if (conferenceSelectMode) {
+                                                        if (f.id != host.session.selfId) {
+                                                            selectedConferenceIds = if (f.id in selectedConferenceIds) {
+                                                                selectedConferenceIds - f.id
+                                                            } else {
+                                                                selectedConferenceIds + f.id
+                                                            }
+                                                        }
+                                                    } else {
+                                                        selectedFriendId = f.id
+                                                    }
+                                                },
+                                                onLocateOnMap = { host.locateFriendOnMap(f.id) },
+                                                onQuickMessage = {
+                                                    host.imTarget.value = f.id to (f.name ?: "")
+                                                },
+                                                onQuickOfferTeleport = {
+                                                    pendingQuickFriendTp = PendingTeleportPrompt(
+                                                        targetId = f.id,
+                                                        recipientName = f.name.orEmpty(),
+                                                        mode = TeleportMessageMode.OFFER,
+                                                        isFriend = true,
+                                                    )
+                                                },
+                                                onOpenProfile = {
+                                                    host.openProfile(f.id, f.name ?: "")
+                                                },
+                                                onPayLinden = {
+                                                    host.openPaymentModal(PaymentTarget.Resident(f.id, f.name ?: "—"))
+                                                },
+                                                onToggleRight = { updatedMask ->
+                                                    val _ = runConnectedSessionAction(host.session) {
+                                                        host.session.grantFriendRights(f.id, updatedMask)
+                                                    }
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if (conferenceSelectMode) {
+                            val adHocTitle = stringResource(R.string.social_batch_teleport_adhoc_title)
+                            val (adHocOnline, adHocOffline) = remember(selectedConferenceIds, friends, host.session.selfId) {
+                                ContactSets.partitionAdHocBatchRecipients(
+                                    selectedIds = selectedConferenceIds,
+                                    friends = friends,
+                                    selfId = host.session.selfId,
+                                )
+                            }
+                            ConferenceSelectionActionBar(
+                                selectedCount = selectedConferenceIds.size,
+                                onStart = {
+                                    val sid = runCatching {
+                                        host.session.startConferenceSession(selectedConferenceIds)
+                                    }.getOrNull()
+                                    if (sid != null) {
+                                        val title = host.session.conferenceSessions.value[sid]?.title.orEmpty()
+                                        conferenceSelectMode = false
+                                        selectedConferenceIds = emptySet()
+                                        host.conferenceTarget.value = sid to title
+                                    }
+                                },
+                                onCancel = {
+                                    conferenceSelectMode = false
+                                    selectedConferenceIds = emptySet()
+                                },
+                                barTestTag = "friends_conference_action_bar",
+                                buttonTestTag = "friends_conference_start_btn",
+                                onTeleport = {
+                                    if (adHocOnline.isNotEmpty() || adHocOffline.isNotEmpty()) {
+                                        confirmBatchTeleport = PendingBatchTeleport(
+                                            title = adHocTitle,
+                                            onlineRecipients = adHocOnline,
+                                            offlineRecipients = adHocOffline,
+                                        )
+                                    }
+                                },
+                                teleportEnabled = isConnected && (adHocOnline.isNotEmpty() || adHocOffline.isNotEmpty()),
+                                teleportButtonTestTag = "friends_conference_teleport_btn",
+                            )
+                        }
+                    }
+                }
+
+                if (isExpanded) {
+                    val activeFriend = selectedFriend
+                    if (activeFriend != null) {
+                        val detailPaneWidth = computeAdaptiveSidePaneWidth(
+                            containerWidth = availableWidth,
+                            fraction = FRIEND_DETAIL_PANE_WIDTH_FRACTION,
+                            minWidth = FRIEND_DETAIL_PANE_MIN_WIDTH,
+                            maxWidth = FRIEND_DETAIL_PANE_MAX_WIDTH,
+                            minPrimaryWidth = FRIEND_LIST_MIN_PRIMARY_WIDTH,
+                        )
+                        Row(Modifier.fillMaxSize()) {
+                            friendListColumn(Modifier.weight(1f).fillMaxHeight().testTag("friends_primary_pane"))
+                            ThemedVerticalDivider()
+                            Box(
+                                modifier = Modifier
+                                    .width(detailPaneWidth)
+                                    .fillMaxHeight()
+                                    .testTag("friends_detail_pane")
+                                    .padding(LocalLinkpointDensity.current.listSpacing),
+                            ) {
+                                friendDetailContent(activeFriend, { selectedFriendId = null }, Modifier)
+                            }
+                        }
+                    } else {
+                        ResponsiveScreenContainer(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: friendListColumn applies section and list padding
+                            contentModifier = Modifier.testTag("friends_screen_content"),
+                        ) {
+                            friendListColumn(Modifier.fillMaxSize())
                         }
                     }
                 } else {
-                    ResponsiveScreenContainer(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: friendListColumn applies section and list padding
-                        contentModifier = Modifier.testTag("friends_screen_content"),
-                    ) {
-                        friendListColumn(Modifier.fillMaxSize())
-                    }
-                }
-            } else {
-                friendListColumn(Modifier.fillMaxSize())
-                selectedFriend?.let { activeFriend ->
-                    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-                    val friendPaneTitle = ContactSets.resolve(
-                        contactSetState,
-                        activeFriend.id,
-                        isBlocked = activeFriend.id in mutedIds,
-                    ).displayName(activeFriend.name)
-                    ThemedBottomSheet(
-                        onDismissRequest = { selectedFriendId = null },
-                        paneTitleText = friendPaneTitle,
-                        sheetState = sheetState,
-                        delegateHeaderFocus = true,
-                        compactHeightScrollAdaptive = false,
-                        archetype = AdaptiveSheetArchetype.CONTENT_READER,
-                    ) {
-                        friendDetailContent(
-                            activeFriend,
-                            { selectedFriendId = null },
-                            Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
-                        )
+                    friendListColumn(Modifier.fillMaxSize())
+                    selectedFriend?.let { activeFriend ->
+                        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+                        val friendPaneTitle = ContactSets.resolve(
+                            contactSetState,
+                            activeFriend.id,
+                            isBlocked = activeFriend.id in mutedIds,
+                        ).displayName(activeFriend.name)
+                        ThemedBottomSheet(
+                            onDismissRequest = { selectedFriendId = null },
+                            paneTitleText = friendPaneTitle,
+                            sheetState = sheetState,
+                            delegateHeaderFocus = true,
+                            compactHeightScrollAdaptive = false,
+                            archetype = AdaptiveSheetArchetype.CONTENT_READER,
+                        ) {
+                            friendDetailContent(
+                                activeFriend,
+                                { selectedFriendId = null },
+                                Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
+                            )
+                        }
                     }
                 }
             }

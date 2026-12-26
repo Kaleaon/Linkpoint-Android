@@ -96,6 +96,7 @@ import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.resolveFrostedPrimaryInk
 import app.linkpoint.viewer.theme.resolveFrostedSecondaryInk
+import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
 import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
@@ -1209,6 +1210,7 @@ private fun MoreSubscreenContent(
             val densityTokens = LocalLinkpointLook.current.densityTokens
             val hasShellOverlayBottom = LocalShellOverlayInsets.current.calculateBottomPadding() > 0.dp
             ResponsiveScreenContainer(
+                widthPolicy = PanelContentWidthPolicy.FULL_WORKSPACE,
                 contentPadding = if (hasShellOverlayBottom) {
                     PaddingValues(
                         start = densityTokens.screenPadding,

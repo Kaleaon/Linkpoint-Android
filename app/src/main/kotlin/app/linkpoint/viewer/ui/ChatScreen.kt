@@ -68,6 +68,7 @@ import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.OverflowMenuAction
 import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
+import app.linkpoint.viewer.ui.components.ResponsiveReadingChromeContainer
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -353,10 +354,12 @@ fun ChatScreen(host: ViewerHost) {
         ChatRootLiveRegionAnnouncer(host = host)
         Column(Modifier.fillMaxSize()) {
             if (!isConnected) {
-                SimulatorReconnectingBanner(
-                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
-                    testTag = "chat_reconnecting_banner",
-                )
+                ResponsiveReadingChromeContainer {
+                    SimulatorReconnectingBanner(
+                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
+                        testTag = "chat_reconnecting_banner",
+                    )
+                }
             }
             val isIncomingCallRinging by host.isIncomingCallRinging.collectAsStateWithLifecycle()
             val callActionState by host.voiceActionCoordinator.callState.collectAsStateWithLifecycle()
@@ -365,57 +368,61 @@ fun ChatScreen(host: ViewerHost) {
             val declineCallFailedMsg = stringResource(R.string.voice_call_decline_failed)
             val pendingCall = incomingVoiceCall
             if (pendingCall != null) {
-                IncomingVoiceCallBanner(
-                    call = pendingCall,
-                    onAccept = {
-                        host.incomingCallRingtone.stop()
-                        val acceptAction = {
+                ResponsiveReadingChromeContainer {
+                    IncomingVoiceCallBanner(
+                        call = pendingCall,
+                        onAccept = {
+                            host.incomingCallRingtone.stop()
+                            val acceptAction = {
+                                val _ = host.voiceActionCoordinator.tryLaunch(
+                                    scope = scope,
+                                    group = VoiceActionGroup.CALL_SIGNALING,
+                                    runningLabel = busyCallingLabel,
+                                    scopeKey = "incoming",
+                                    formatFailure = { formatVoiceFailure(chatContext, it, acceptCallFailedMsg, isCallAction = true) },
+                                ) {
+                                    host.session.acceptVoiceCallResult(pendingCall)
+                                }
+                            }
+                            micPermRequester.request(
+                                onGranted = {
+                                    acceptAction()
+                                },
+                                onDenied = {
+                                    host.session.voice.setMicrophoneMuted(true)
+                                    acceptAction()
+                                },
+                            )
+                        },
+                        onDecline = {
+                            host.incomingCallRingtone.stop()
                             val _ = host.voiceActionCoordinator.tryLaunch(
                                 scope = scope,
                                 group = VoiceActionGroup.CALL_SIGNALING,
                                 runningLabel = busyCallingLabel,
                                 scopeKey = "incoming",
-                                formatFailure = { formatVoiceFailure(chatContext, it, acceptCallFailedMsg, isCallAction = true) },
+                                formatFailure = { formatVoiceFailure(chatContext, it, declineCallFailedMsg, isCallAction = true) },
                             ) {
-                                host.session.acceptVoiceCallResult(pendingCall)
+                                host.session.declineVoiceCallResult(pendingCall)
                             }
-                        }
-                        micPermRequester.request(
-                            onGranted = {
-                                acceptAction()
-                            },
-                            onDenied = {
-                                host.session.voice.setMicrophoneMuted(true)
-                                acceptAction()
-                            },
-                        )
-                    },
-                    onDecline = {
-                        host.incomingCallRingtone.stop()
-                        val _ = host.voiceActionCoordinator.tryLaunch(
-                            scope = scope,
-                            group = VoiceActionGroup.CALL_SIGNALING,
-                            runningLabel = busyCallingLabel,
-                            scopeKey = "incoming",
-                            formatFailure = { formatVoiceFailure(chatContext, it, declineCallFailedMsg, isCallAction = true) },
-                        ) {
-                            host.session.declineVoiceCallResult(pendingCall)
-                        }
-                    },
-                    isRinging = isIncomingCallRinging,
-                    onSilence = {
-                        host.silenceIncomingCallRingtone()
-                    },
-                    busy = callActionState.isBusy,
-                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
+                        },
+                        isRinging = isIncomingCallRinging,
+                        onSilence = {
+                            host.silenceIncomingCallRingtone()
+                        },
+                        busy = callActionState.isBusy,
+                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
+                    )
+                }
+            }
+            ResponsiveReadingChromeContainer {
+                LinkpointInlineStatusBanner(
+                    feedback = callActionState.feedbackForScope("incoming"),
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
+                    onDismiss = { host.voiceActionCoordinator.dismiss(VoiceActionGroup.CALL_SIGNALING, "incoming") },
+                    testTag = "chat_incoming_voice_call_feedback_banner",
                 )
             }
-            LinkpointInlineStatusBanner(
-                feedback = callActionState.feedbackForScope("incoming"),
-                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
-                onDismiss = { host.voiceActionCoordinator.dismiss(VoiceActionGroup.CALL_SIGNALING, "incoming") },
-                testTag = "chat_incoming_voice_call_feedback_banner",
-            )
             val readingMeasure = effectiveResponsiveMaxWidth(
                 maxWidth = 760.dp,
                 lookMeasure = LocalLinkpointLook.current.measure,
