@@ -47,7 +47,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/PipBoyInventoryTerminal.kt 3281
 app/src/main/kotlin/app/linkpoint/viewer/ui/PlacesDrawer.kt 3078
 app/src/main/kotlin/app/linkpoint/viewer/ui/ProfileExtrasDialog.kt 2611
 app/src/main/kotlin/app/linkpoint/viewer/ui/ProjectedWorldLabelOverlay.kt 2206
-app/src/main/kotlin/app/linkpoint/viewer/ui/Root.kt 8428
+app/src/main/kotlin/app/linkpoint/viewer/ui/Root.kt 8430
 app/src/main/kotlin/app/linkpoint/viewer/ui/RoutinesAndRulesScreen.kt 3665
 app/src/main/kotlin/app/linkpoint/viewer/ui/SharedMediaSheet.kt 2502
 app/src/main/kotlin/app/linkpoint/viewer/ui/ShellChromePrimitives.kt 4166
