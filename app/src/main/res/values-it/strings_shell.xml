@@ -1125,10 +1125,9 @@
     <string name="shell_bug_report_circuit">Circuito: %1$s</string>
     <string name="shell_bug_report_clear">Cancella</string>
     <string name="shell_bug_report_clear_all">Cancella tutto</string>
-    <string name="shell_bug_report_clear_staging_failed">Impossibile cancellare i rapporti in modo sicuro. I file di diagnostica recuperabili sono stati conservati.</string>
-    <string name="shell_bug_report_restore_staging_failed">Impossibile ripristinare tutti i file. I file di diagnostica esistenti e temporaneamente archiviati sono stati conservati.</string>
     <string name="shell_bug_report_clear_mobile_filamat_shader_cache">Svuota cache shader mobile .filamat</string>
     <string name="shell_bug_report_clear_snapshot_cd">Rimuovi immagine istantanea selezionata</string>
+    <string name="shell_bug_report_clear_staging_failed">Impossibile cancellare i rapporti in modo sicuro. I file di diagnostica recuperabili sono stati conservati.</string>
     <plurals name="shell_bug_report_cleared_filamat_cache">
         <item quantity="one">Cancellato %1$d file .filamat mobile in cache. Verrà ricompilato al prossimo caricamento della vista 3D.</item>
         <item quantity="many">Cancellati %1$d file .filamat mobili in cache. Verranno ricompilati al prossimo caricamento della vista 3D.</item>
@@ -1271,6 +1270,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_replace_snapshot">Sostituisci istantanea</string>
     <string name="shell_bug_report_reporting">Segnalazione: %1$s</string>
     <string name="shell_bug_report_rescan_3d_assets">Riscansiona risorse 3D</string>
+    <string name="shell_bug_report_restore_staging_failed">Impossibile ripristinare tutti i file. I file di diagnostica esistenti e temporaneamente archiviati sono stati conservati.</string>
     <string name="shell_bug_report_save">Salva</string>
     <string name="shell_bug_report_save_all">Salva tutto</string>
     <string name="shell_bug_report_save_all_downloads_cd">Salva tutte le segnalazioni acquisite nella cartella Download</string>

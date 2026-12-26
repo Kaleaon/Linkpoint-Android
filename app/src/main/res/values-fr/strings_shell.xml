@@ -1125,10 +1125,9 @@
     <string name="shell_bug_report_circuit">Circuit : %1$s</string>
     <string name="shell_bug_report_clear">Effacer</string>
     <string name="shell_bug_report_clear_all">Tout effacer</string>
-    <string name="shell_bug_report_clear_staging_failed">Impossible de supprimer les rapports en toute sécurité. Les fichiers de diagnostic récupérables ont été conservés.</string>
-    <string name="shell_bug_report_restore_staging_failed">Impossible de restaurer tous les fichiers. Les fichiers de diagnostic existants et mis en attente ont été conservés.</string>
     <string name="shell_bug_report_clear_mobile_filamat_shader_cache">Effacer Mobile .filamat Shader Cache</string>
     <string name="shell_bug_report_clear_snapshot_cd">Effacer l’image de capture sélectionnée</string>
+    <string name="shell_bug_report_clear_staging_failed">Impossible de supprimer les rapports en toute sécurité. Les fichiers de diagnostic récupérables ont été conservés.</string>
     <plurals name="shell_bug_report_cleared_filamat_cache">
         <item quantity="one">%1$d fichier .filamat mobile en cache effacé. Il sera recompilé au prochain chargement de la vue 3D.</item>
         <item quantity="many">%1$d fichiers .filamat mobiles en cache effacés. Ils seront recompilés au prochain chargement de la vue 3D.</item>
@@ -1271,6 +1270,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_bug_report_replace_snapshot">Remplacer la capture</string>
     <string name="shell_bug_report_reporting">Rapports: %1$s</string>
     <string name="shell_bug_report_rescan_3d_assets">Rescanner les ressources 3D</string>
+    <string name="shell_bug_report_restore_staging_failed">Impossible de restaurer tous les fichiers. Les fichiers de diagnostic existants et mis en attente ont été conservés.</string>
     <string name="shell_bug_report_save">Enregistrer</string>
     <string name="shell_bug_report_save_all">Enregistrer tout</string>
     <string name="shell_bug_report_save_all_downloads_cd">Enregistrer tous les rapports capturés dans Téléchargements</string>

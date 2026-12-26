@@ -6542,6 +6542,5 @@ class ViewerSession(
     ): BudgetEviction? = messageSyncHandler.enforceGlobalGroupAndConferenceChatBudget(protectedGroupId, protectedConferenceId)
     internal fun addChat(e: ChatEntry, trackUnread: Boolean = true) = messageSyncHandler.addChat(e, trackUnread)
 
-    internal fun appendLiveChat(trackUnread: Boolean = true, create: (Long) -> ChatEntry): Long =
-        messageSyncHandler.appendLiveChat(trackUnread, create)
+    internal fun appendLiveChat(trackUnread: Boolean = true, create: (Long) -> ChatEntry): Long = messageSyncHandler.appendLiveChat(trackUnread, create)
 }
