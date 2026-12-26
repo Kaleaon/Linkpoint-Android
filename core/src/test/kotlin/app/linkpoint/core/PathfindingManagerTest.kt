@@ -378,7 +378,7 @@ class PathfindingManagerTest {
         val objectId = UUID.fromString("12345678-1234-4234-8234-123456789abc")
         var responder: (RecordedHttpCall) -> HttpResponse = { HttpResponse(503, ByteArray(0)) }
         val http = RecordingPathfindingHttp { call -> responder(call) }
-        val session = ViewerSession(scope = backgroundScope, http = http)
+        val session = createTestViewerSession(http = http, scope = backgroundScope)
 
         // 1. Missing capability for rebake
         session.setCapabilitiesForTest(
