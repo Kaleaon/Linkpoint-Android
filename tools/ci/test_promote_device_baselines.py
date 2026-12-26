@@ -5,10 +5,14 @@ from __future__ import annotations
 
 import copy
 import json
+import os
 from pathlib import Path
 import shutil
+import stat
+import subprocess
 import sys
 import tempfile
+import textwrap
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -347,7 +351,7 @@ def _build_valid_opensim_live_latency_candidate(
 
 def _build_valid_opensim_workload_candidate(
     *,
-    workflow: str = "Benchmark Baseline Refresh",
+    workflow: str = "OpenSim Workload Baseline Refresh",
     run_id: str = "51530001234",
 ) -> dict:
     benchmarks: dict[str, dict] = {
@@ -414,7 +418,7 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
             ".github/workflows/thermal-stability-baseline-refresh.yml",
             ".github/workflows/physical-device-lab.yml",
             ".github/workflows/opensim-live-latency-baseline-refresh.yml",
-            ".github/workflows/benchmark-baseline-refresh.yml",
+            ".github/workflows/opensim-workload-baseline-refresh.yml",
             ".github/workflows/reusable-verify.yml",
             "tools/ci/check_repo_guardrails.sh",
             "tools/ci/device_baseline_ratchet.json",
@@ -1303,13 +1307,219 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
             original_guardrails,
         )
 
+    def test_granular_scopes_promote_independently_and_flip_only_their_ratchets(self) -> None:
+        all_guardrail_flags = (
+            "JVM_BENCHMARK_STRICT",
+            "EMULATOR_MACROBENCHMARK_STRICT",
+            "PSS_SOAK_STRICT",
+            "THERMAL_STABILITY_STRICT",
+            "STRICT_BASELINE_PROFILE",
+            "PHYSICAL_MACROBENCHMARK_STRICT",
+            "PHYSICAL_PSS_SOAK_STRICT",
+            "PHYSICAL_THERMAL_STABILITY_STRICT",
+            "OPENSIM_LIVE_LATENCY_STRICT",
+            "OPENSIM_WORKLOAD_STRICT",
+        )
+        cases = (
+            (
+                "pss-soak",
+                [("pss-soak", "pss_soak_baseline_candidate.json", _build_valid_pss_soak_candidate())],
+                ["pss_soak"],
+                ["tools/ci/pss_soak_baseline.json"],
+                {"PSS_SOAK_STRICT"},
+                False,
+                False,
+                ["check_repo_guardrails.sh: PSS_SOAK_STRICT=1"],
+            ),
+            (
+                "thermal-stability",
+                [("thermal", "thermal_stability_baseline_candidate.json", _build_valid_thermal_candidate())],
+                ["thermal_stability"],
+                ["tools/ci/thermal_stability_baseline.json"],
+                {"THERMAL_STABILITY_STRICT"},
+                False,
+                False,
+                ["check_repo_guardrails.sh: THERMAL_STABILITY_STRICT=1"],
+            ),
+            (
+                "opensim-live-latency",
+                [
+                    (
+                        "opensim-live-latency",
+                        "opensim_live_latency_baseline_candidate.json",
+                        _build_valid_opensim_live_latency_candidate(),
+                    )
+                ],
+                ["opensim_live_latency"],
+                ["tools/ci/opensim_live_latency_baseline.json"],
+                {"OPENSIM_LIVE_LATENCY_STRICT"},
+                False,
+                False,
+                ["check_repo_guardrails.sh: OPENSIM_LIVE_LATENCY_STRICT=1"],
+            ),
+            (
+                "opensim-workload",
+                [
+                    (
+                        "opensim-workload",
+                        "opensim_workload_baseline_candidate.json",
+                        _build_valid_opensim_workload_candidate(),
+                    )
+                ],
+                ["opensim_workload"],
+                ["tools/ci/opensim_workload_baseline.json"],
+                {"OPENSIM_WORKLOAD_STRICT"},
+                False,
+                False,
+                ["check_repo_guardrails.sh: OPENSIM_WORKLOAD_STRICT=1"],
+            ),
+            (
+                "physical-macrobenchmark",
+                [
+                    (
+                        "physical-macrobenchmark",
+                        "macrobenchmark_baseline_physical_candidate.json",
+                        _build_valid_macrobenchmark_candidate(
+                            physical=True,
+                            workflow="Physical Device Lab (Vulkan & OpenGL ES)",
+                            run_id="456789012",
+                        ),
+                    )
+                ],
+                ["physical_macrobenchmark"],
+                ["tools/ci/macrobenchmark_baseline_physical.json"],
+                {"PHYSICAL_MACROBENCHMARK_STRICT"},
+                False,
+                True,
+                [
+                    "check_repo_guardrails.sh: PHYSICAL_MACROBENCHMARK_STRICT=1",
+                    "device_baseline_ratchet.json: physicalMacrobenchmarkFailOnNew=true (--fail-on-new)",
+                ],
+            ),
+            (
+                "physical-instrumentation",
+                [
+                    (
+                        "physical-instrumentation",
+                        "pss_soak_baseline_physical_candidate.json",
+                        _build_valid_pss_soak_candidate(physical=True, run_id="456789012"),
+                    ),
+                    (
+                        "physical-instrumentation",
+                        "thermal_stability_baseline_physical_candidate.json",
+                        _build_valid_thermal_candidate(physical=True, run_id="456789012"),
+                    ),
+                ],
+                ["physical_pss_soak", "physical_thermal_stability"],
+                [
+                    "tools/ci/pss_soak_baseline_physical.json",
+                    "tools/ci/thermal_stability_baseline_physical.json",
+                ],
+                {"PHYSICAL_PSS_SOAK_STRICT", "PHYSICAL_THERMAL_STABILITY_STRICT"},
+                False,
+                False,
+                [
+                    "check_repo_guardrails.sh: PHYSICAL_PSS_SOAK_STRICT=1",
+                    "check_repo_guardrails.sh: PHYSICAL_THERMAL_STABILITY_STRICT=1",
+                ],
+            ),
+        )
+
+        for (
+            scope,
+            candidates,
+            expected_keys,
+            expected_targets,
+            expected_strict_flags,
+            expected_emu_fail_on_new,
+            expected_phys_fail_on_new,
+            expected_ratchets,
+        ) in cases:
+            with self.subTest(scope=scope):
+                # Reset temp repo and artifacts for each isolated scope run.
+                shutil.rmtree(self.root)
+                shutil.rmtree(self.artifacts_dir)
+                self.artifacts_dir.mkdir(parents=True)
+                self.tearDown()
+                self.setUp()
+
+                for subdir, filename, payload in candidates:
+                    self._write_candidate(subdir, filename, payload)
+
+                summary_path = self.root / f"build/reports/{scope}-summary.md"
+                validated, ratchets, summary = promote_device_baselines.promote_baselines(
+                    repo_root=self.root,
+                    scope=scope,
+                    artifacts_dir=self.artifacts_dir,
+                    summary_out=summary_path,
+                )
+
+                self.assertEqual([v.artifact_key for v in validated], expected_keys)
+                self.assertEqual(ratchets, expected_ratchets)
+                self.assertTrue(summary_path.is_file())
+                self.assertIn(scope, summary)
+                for target_rel in expected_targets:
+                    self.assertTrue((self.root / target_rel).is_file())
+
+                guardrails = (self.root / "tools/ci/check_repo_guardrails.sh").read_text(encoding="utf-8")
+                for flag in all_guardrail_flags:
+                    expected_val = "1" if flag in expected_strict_flags else "0"
+                    self.assertIn(f'{flag}="${{{flag}:-{expected_val}}}"', guardrails)
+
+                ratchet_config = json.loads(
+                    (self.root / "tools/ci/device_baseline_ratchet.json").read_text(encoding="utf-8")
+                )
+                self.assertEqual(
+                    ratchet_config["emulatorMacrobenchmarkFailOnNew"],
+                    expected_emu_fail_on_new,
+                )
+                self.assertEqual(
+                    ratchet_config["physicalMacrobenchmarkFailOnNew"],
+                    expected_phys_fail_on_new,
+                )
+
     def test_promotion_workflow_requires_verified_run_identity_and_digest(self) -> None:
         workflow = (REPO_ROOT / ".github/workflows/promote-device-baselines.yml").read_text(encoding="utf-8")
         for requirement in (
+            '- jvm',
             '- emulator-macrobenchmark',
+            '- pss-soak',
+            '- thermal-stability',
+            '- emulator',
+            '- profile',
+            '- emulator-and-profile',
+            '- physical-macrobenchmark',
+            '- physical-instrumentation',
+            '- physical',
+            '- opensim-live-latency',
+            '- opensim-workload',
+            '- opensim',
+            '- all',
+            'has_verified_candidate "benchmark-baseline-refresh.yml" "benchmark-baseline-candidate-"',
+            'SCOPES+=("jvm")',
+            'has_verified_candidate "macrobenchmark-baseline-refresh.yml" "macrobenchmark-baseline-candidate-"',
             'SCOPES+=("emulator-macrobenchmark")',
-            'SCOPES+=("physical")',
+            'has_verified_candidate "pss-soak-baseline-refresh.yml" "pss-soak-baseline-candidate-"',
+            'SCOPES+=("pss-soak")',
+            'has_verified_candidate "thermal-stability-baseline-refresh.yml" "thermal-stability-baseline-candidate-"',
+            'SCOPES+=("thermal-stability")',
+            'has_verified_candidate "baseline-profile-refresh.yml" "baseline-profile-candidate-"',
+            'SCOPES+=("profile")',
+            'has_verified_candidate "physical-device-lab.yml" "physical-lab-macrobenchmark-reports-"',
+            'SCOPES+=("physical-macrobenchmark")',
+            'has_verified_candidate "physical-device-lab.yml" "physical-lab-instrumentation-reports-"',
+            'SCOPES+=("physical-instrumentation")',
+            'has_verified_candidate "opensim-live-latency-baseline-refresh.yml" "opensim-live-latency-baseline-candidate-"',
+            'SCOPES+=("opensim-live-latency")',
+            'has_verified_candidate "opensim-workload-baseline-refresh.yml" "opensim-workload-baseline-candidate-"',
+            'SCOPES+=("opensim-workload")',
+            'jvm|emulator-macrobenchmark|pss-soak|thermal-stability|emulator|profile|emulator-and-profile|physical-macrobenchmark|physical-instrumentation|physical|opensim-live-latency|opensim-workload|opensim|all)',
             'if [ "${SCOPE}" = "emulator-macrobenchmark" ]',
+            'if [ "${SCOPE}" = "pss-soak" ]',
+            'if [ "${SCOPE}" = "thermal-stability" ]',
+            'if [ "${SCOPE}" = "physical-macrobenchmark" ] || [ "${SCOPE}" = "physical-instrumentation" ] || [ "${SCOPE}" = "physical" ] || [ "${SCOPE}" = "all" ]',
+            'if [ "${SCOPE}" = "opensim-live-latency" ]',
+            'if [ "${SCOPE}" = "opensim-workload" ]',
             '.workflow_id == $workflow_id',
             '.head_repository.full_name == $repo',
             '.head_branch == "main"',
@@ -1335,6 +1545,7 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
             'opensim_latency_run_id',
             'opensim_workload_run_id',
             'opensim-live-latency-baseline-candidate-',
+            'opensim-workload-baseline-refresh.yml',
             'opensim-workload-baseline-candidate-',
             'tools/ci/opensim_live_latency_baseline.json',
             'tools/ci/opensim_workload_baseline.json',
@@ -1342,12 +1553,38 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
             '--draft',
         ):
             self.assertIn(requirement, workflow)
+        self.assertNotIn('SCOPES+=("physical")', workflow)
         self.assertNotIn('git push --force', workflow)
         self.assertNotIn('gh run download', workflow)
         self.assertNotIn('workflows: write', workflow)
         self.assertNotIn('chore/promote-device-baselines-${SCOPE}-${GITHUB_RUN_ID}', workflow)
         self.assertNotIn('.github/workflows/reusable-verify.yml', workflow)
         self.assertNotIn('.github/workflows/physical-device-lab.yml', workflow)
+
+    def test_physical_device_lab_emits_instrumentation_candidates_without_disabling_regression_gating(self) -> None:
+        pdl = (REPO_ROOT / ".github/workflows/physical-device-lab.yml").read_text(encoding="utf-8")
+        self.assertIn(
+            'if [ -n "${DEVICE_MODEL}" ] && [ -n "${DEVICE_OS_VERSION}" ]; then',
+            pdl,
+        )
+        self.assertIn(
+            'PSS_SOAK_ARGS+=(--write-baseline build/reports/physical-lab/pss_soak_baseline_physical_candidate.json)',
+            pdl,
+        )
+        self.assertIn(
+            'THERMAL_ARGS+=(--write-baseline build/reports/physical-lab/thermal_stability_baseline_physical_candidate.json)',
+            pdl,
+        )
+        self.assertIn('PSS_SOAK_ARGS+=(--no-fail-on-regression)', pdl)
+        self.assertIn('THERMAL_ARGS+=(--no-fail-on-regression)', pdl)
+        self.assertNotIn(
+            'PSS_SOAK_ARGS+=(--write-baseline build/reports/physical-lab/pss_soak_baseline_physical_candidate.json --no-fail-on-regression)',
+            pdl,
+        )
+        self.assertNotIn(
+            'THERMAL_ARGS+=(--write-baseline build/reports/physical-lab/thermal_stability_baseline_physical_candidate.json --no-fail-on-regression)',
+            pdl,
+        )
 
     def test_consumer_workflows_read_json_ratchet_config_with_calibrated_fallback(self) -> None:
         ratchet_config = json.loads(
@@ -1385,6 +1622,362 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
             ]
         )
         self.assertEqual(rc, 1)
+
+
+def _extract_resolve_scopes_script() -> str:
+    """Extract the bash script from the resolve-scopes step in promote-device-baselines.yml."""
+    workflow_text = (REPO_ROOT / ".github/workflows/promote-device-baselines.yml").read_text(
+        encoding="utf-8"
+    )
+    lines = workflow_text.splitlines()
+    in_step = False
+    run_indent: int | None = None
+    script_lines: list[str] = []
+    for line in lines:
+        if not in_step:
+            if line.strip() == "id: resolve-scopes":
+                in_step = True
+            continue
+        if run_indent is None:
+            if line.strip() == "run: |":
+                run_indent = len(line) - len(line.lstrip(" "))
+            continue
+        if line.strip() == "":
+            script_lines.append("")
+            continue
+        current_indent = len(line) - len(line.lstrip(" "))
+        if current_indent <= run_indent:
+            break
+        script_lines.append(line)
+    if not script_lines:
+        raise AssertionError("Could not extract resolve-scopes run script from workflow")
+    return textwrap.dedent("\n".join(script_lines)) + "\n"
+
+
+_FAKE_GH_SCRIPT = """#!/usr/bin/env python3
+import json
+import os
+import sys
+
+with open(os.environ["FAKE_GH_STATE"], encoding="utf-8") as handle:
+    state = json.load(handle)
+
+args = sys.argv[1:]
+if len(args) >= 2 and args[0] == "run" and args[1] == "list":
+    workflow = args[args.index("--workflow") + 1]
+    run_id = state.get("latest_run_by_workflow", {}).get(workflow, "")
+    print(str(run_id) if run_id else "")
+    sys.exit(0)
+
+if args and args[0] == "api":
+    endpoint = None
+    jq_expr = None
+    idx = 1
+    while idx < len(args):
+        token = args[idx]
+        if token == "--paginate":
+            idx += 1
+        elif token == "--jq":
+            jq_expr = args[idx + 1]
+            idx += 2
+        elif token.startswith("-"):
+            idx += 2
+        else:
+            endpoint = token
+            idx += 1
+    if endpoint is None:
+        sys.exit(2)
+    if "/actions/runs/" in endpoint and endpoint.endswith("/artifacts?per_page=100"):
+        run_id = endpoint.split("/actions/runs/")[1].split("/")[0]
+        payload = {"artifacts": state.get("artifacts_by_run", {}).get(run_id, [])}
+        print(json.dumps(payload))
+        sys.exit(0)
+    if "/actions/runs/" in endpoint:
+        run_id = endpoint.split("/actions/runs/")[1]
+        payload = state.get("runs", {}).get(run_id)
+        if payload is None:
+            sys.exit(1)
+        print(json.dumps(payload))
+        sys.exit(0)
+    if "/actions/workflows/" in endpoint:
+        workflow_file = endpoint.split("/actions/workflows/")[1]
+        wf_id = state.get("workflow_ids", {}).get(workflow_file)
+        if wf_id is None:
+            sys.exit(1)
+        print(json.dumps({"id": wf_id}))
+        sys.exit(0)
+    if "/compare/" in endpoint:
+        spec = endpoint.split("/compare/")[1]
+        status = state.get("compare_status", {}).get(spec, "ahead")
+        if jq_expr == ".status":
+            print(status)
+        else:
+            print(json.dumps({"status": status}))
+        sys.exit(0)
+
+sys.stderr.write(f"Unsupported fake gh invocation: {args}\\n")
+sys.exit(2)
+"""
+
+
+class ResolveScopesWorkflowBehaviorTest(unittest.TestCase):
+    """Behavioral tests executing the resolve-scopes bash/jq step with a stubbed gh CLI."""
+
+    REPO = "Kaleaon/Linkpoint-Android"
+    GITHUB_SHA = "b2c3d4e5f60718293a4b5c6d7e8f901234567890"
+    VALID_DIGEST = "sha256:" + ("a" * 64)
+
+    WORKFLOW_ARTIFACTS: tuple[tuple[str, str, str], ...] = (
+        ("jvm", "benchmark-baseline-refresh.yml", "benchmark-baseline-candidate-"),
+        ("emulator-macrobenchmark", "macrobenchmark-baseline-refresh.yml", "macrobenchmark-baseline-candidate-"),
+        ("pss-soak", "pss-soak-baseline-refresh.yml", "pss-soak-baseline-candidate-"),
+        ("thermal-stability", "thermal-stability-baseline-refresh.yml", "thermal-stability-baseline-candidate-"),
+        ("profile", "baseline-profile-refresh.yml", "baseline-profile-candidate-"),
+        ("physical-macrobenchmark", "physical-device-lab.yml", "physical-lab-macrobenchmark-reports-"),
+        ("physical-instrumentation", "physical-device-lab.yml", "physical-lab-instrumentation-reports-"),
+        ("opensim-live-latency", "opensim-live-latency-baseline-refresh.yml", "opensim-live-latency-baseline-candidate-"),
+        ("opensim-workload", "opensim-workload-baseline-refresh.yml", "opensim-workload-baseline-candidate-"),
+    )
+
+    def setUp(self) -> None:
+        if shutil.which("bash") is None or shutil.which("jq") is None:
+            self.skipTest("bash and jq are required for resolve-scopes behavioral tests")
+        self.tmpdir = Path(tempfile.mkdtemp(prefix="resolve-scopes-test-"))
+        self.bin_dir = self.tmpdir / "bin"
+        self.bin_dir.mkdir()
+        self.fake_gh = self.bin_dir / "gh"
+        self.fake_gh.write_text(_FAKE_GH_SCRIPT, encoding="utf-8")
+        self.fake_gh.chmod(self.fake_gh.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+        self.script_path = self.tmpdir / "resolve_scopes.sh"
+        self.script_path.write_text(_extract_resolve_scopes_script(), encoding="utf-8")
+
+    def tearDown(self) -> None:
+        shutil.rmtree(self.tmpdir, ignore_errors=True)
+
+    def _build_state(
+        self,
+        *,
+        enabled_scopes: set[str],
+        run_overrides: dict[str, dict] | None = None,
+        artifact_overrides: dict[str, dict] | None = None,
+        compare_status: dict[str, str] | None = None,
+    ) -> dict:
+        run_overrides = run_overrides or {}
+        artifact_overrides = artifact_overrides or {}
+        workflow_ids: dict[str, int] = {}
+        latest_run_by_workflow: dict[str, str] = {}
+        runs: dict[str, dict] = {}
+        artifacts_by_run: dict[str, list[dict]] = {}
+
+        next_wf_id = 100
+        next_run_id = 1000
+        workflow_run_ids: dict[str, str] = {}
+
+        for scope, workflow_file, artifact_prefix in self.WORKFLOW_ARTIFACTS:
+            if workflow_file not in workflow_ids:
+                next_wf_id += 1
+                workflow_ids[workflow_file] = next_wf_id
+            if scope not in enabled_scopes:
+                continue
+            if workflow_file not in workflow_run_ids:
+                next_run_id += 1
+                run_id = str(next_run_id)
+                workflow_run_ids[workflow_file] = run_id
+                latest_run_by_workflow[workflow_file] = run_id
+                run_record = {
+                    "id": int(run_id),
+                    "workflow_id": workflow_ids[workflow_file],
+                    "path": f".github/workflows/{workflow_file}",
+                    "repository": {"full_name": self.REPO},
+                    "head_repository": {"full_name": self.REPO},
+                    "head_branch": "main",
+                    "status": "completed",
+                    "conclusion": "success",
+                    "event": "schedule",
+                    "head_sha": VALID_COMMIT_SHA,
+                    "run_attempt": 1,
+                }
+                if workflow_file in run_overrides:
+                    run_record.update(run_overrides[workflow_file])
+                runs[run_id] = run_record
+                artifacts_by_run[run_id] = []
+
+            run_id = workflow_run_ids[workflow_file]
+            run_record = runs[run_id]
+            artifact_record = {
+                "name": f"{artifact_prefix}{run_record['run_attempt']}",
+                "expired": False,
+                "digest": self.VALID_DIGEST,
+                "workflow_run": {
+                    "id": int(run_id),
+                    "head_sha": run_record["head_sha"],
+                },
+            }
+            if scope in artifact_overrides:
+                artifact_record.update(artifact_overrides[scope])
+            artifacts_by_run[run_id].append(artifact_record)
+
+        return {
+            "workflow_ids": workflow_ids,
+            "latest_run_by_workflow": latest_run_by_workflow,
+            "runs": runs,
+            "artifacts_by_run": artifacts_by_run,
+            "compare_status": compare_status or {},
+        }
+
+    def _run_resolve_scopes(
+        self,
+        *,
+        state: dict,
+        event_name: str = "schedule",
+        input_scope: str = "emulator-and-profile",
+    ) -> tuple[subprocess.CompletedProcess[str], dict[str, str], str]:
+        state_file = self.tmpdir / "state.json"
+        output_file = self.tmpdir / "github_output.txt"
+        summary_file = self.tmpdir / "github_summary.txt"
+        state_file.write_text(json.dumps(state), encoding="utf-8")
+        output_file.write_text("", encoding="utf-8")
+        summary_file.write_text("", encoding="utf-8")
+
+        env = os.environ.copy()
+        env.update(
+            {
+                "PATH": f"{self.bin_dir}:{env.get('PATH', '')}",
+                "FAKE_GH_STATE": str(state_file),
+                "GH_TOKEN": "fake-token",
+                "REPO": self.REPO,
+                "EVENT_NAME": event_name,
+                "INPUT_SCOPE": input_scope,
+                "GITHUB_SHA": self.GITHUB_SHA,
+                "GITHUB_OUTPUT": str(output_file),
+                "GITHUB_STEP_SUMMARY": str(summary_file),
+            }
+        )
+        proc = subprocess.run(
+            ["bash", str(self.script_path)],
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        outputs: dict[str, str] = {}
+        for line in output_file.read_text(encoding="utf-8").splitlines():
+            if "=" in line:
+                key, value = line.split("=", 1)
+                outputs[key] = value
+        summary = summary_file.read_text(encoding="utf-8")
+        return proc, outputs, summary
+
+    def test_schedule_enqueues_all_verified_calibration_scopes(self) -> None:
+        all_scopes = {scope for scope, _, _ in self.WORKFLOW_ARTIFACTS}
+        state = self._build_state(enabled_scopes=all_scopes)
+
+        proc, outputs, summary = self._run_resolve_scopes(state=state, event_name="schedule")
+
+        self.assertEqual(proc.returncode, 0, msg=proc.stderr)
+        self.assertEqual(outputs["has_scopes"], "true")
+        self.assertEqual(
+            json.loads(outputs["scopes"]),
+            [scope for scope, _, _ in self.WORKFLOW_ARTIFACTS],
+        )
+        self.assertNotIn("::notice::Skipping scheduled", proc.stdout)
+        self.assertEqual(summary, "")
+
+    def test_schedule_partial_availability_promotes_ready_scopes_without_blocking(self) -> None:
+        ready_scopes = {
+            "jvm",
+            "emulator-macrobenchmark",
+            "profile",
+            "physical-macrobenchmark",
+            "opensim-workload",
+        }
+        state = self._build_state(enabled_scopes=ready_scopes)
+
+        proc, outputs, _ = self._run_resolve_scopes(state=state, event_name="schedule")
+
+        self.assertEqual(proc.returncode, 0, msg=proc.stderr)
+        self.assertEqual(outputs["has_scopes"], "true")
+        self.assertEqual(
+            json.loads(outputs["scopes"]),
+            [
+                "jvm",
+                "emulator-macrobenchmark",
+                "profile",
+                "physical-macrobenchmark",
+                "opensim-workload",
+            ],
+        )
+        for skipped in (
+            "pss-soak",
+            "thermal-stability",
+            "physical-instrumentation",
+            "opensim-live-latency",
+        ):
+            self.assertIn(f"::notice::Skipping scheduled '{skipped}' promotion", proc.stdout)
+
+    def test_schedule_zero_verified_artifacts_sets_has_scopes_false_and_writes_summary(self) -> None:
+        state = self._build_state(enabled_scopes=set())
+
+        proc, outputs, summary = self._run_resolve_scopes(state=state, event_name="schedule")
+
+        self.assertEqual(proc.returncode, 0, msg=proc.stderr)
+        self.assertEqual(outputs["has_scopes"], "false")
+        self.assertEqual(json.loads(outputs["scopes"]), [])
+        self.assertIn(
+            "No verified candidate artifacts found on main for scheduled promotion.",
+            summary,
+        )
+
+    def test_schedule_rejects_unverified_provenance_without_blocking_other_scopes(self) -> None:
+        non_ancestor_sha = "c3d4e5f60718293a4b5c6d7e8f90123456789012"
+        state = self._build_state(
+            enabled_scopes={
+                "jvm",
+                "emulator-macrobenchmark",
+                "pss-soak",
+                "thermal-stability",
+                "profile",
+            },
+            run_overrides={
+                "pss-soak-baseline-refresh.yml": {"head_branch": "feature-branch"},
+                "thermal-stability-baseline-refresh.yml": {"head_sha": non_ancestor_sha},
+            },
+            artifact_overrides={
+                "emulator-macrobenchmark": {"expired": True},
+                "profile": {"digest": "md5:not-a-sha256"},
+            },
+            compare_status={
+                f"{non_ancestor_sha}...{self.GITHUB_SHA}": "diverged",
+            },
+        )
+
+        proc, outputs, _ = self._run_resolve_scopes(state=state, event_name="schedule")
+
+        self.assertEqual(proc.returncode, 0, msg=proc.stderr)
+        self.assertEqual(outputs["has_scopes"], "true")
+        self.assertEqual(json.loads(outputs["scopes"]), ["jvm"])
+        for rejected in ("emulator-macrobenchmark", "pss-soak", "thermal-stability", "profile"):
+            self.assertIn(f"::notice::Skipping scheduled '{rejected}' promotion", proc.stdout)
+
+    def test_workflow_dispatch_accepts_valid_scope_and_rejects_invalid_scope(self) -> None:
+        state = self._build_state(enabled_scopes=set())
+
+        proc_ok, outputs_ok, _ = self._run_resolve_scopes(
+            state=state,
+            event_name="workflow_dispatch",
+            input_scope="opensim",
+        )
+        self.assertEqual(proc_ok.returncode, 0, msg=proc_ok.stderr)
+        self.assertEqual(outputs_ok["has_scopes"], "true")
+        self.assertEqual(json.loads(outputs_ok["scopes"]), ["opensim"])
+
+        proc_bad, _, _ = self._run_resolve_scopes(
+            state=state,
+            event_name="workflow_dispatch",
+            input_scope="unknown-scope",
+        )
+        self.assertNotEqual(proc_bad.returncode, 0)
+        self.assertIn("::error::Invalid promotion scope 'unknown-scope'.", proc_bad.stdout)
 
 
 if __name__ == "__main__":
