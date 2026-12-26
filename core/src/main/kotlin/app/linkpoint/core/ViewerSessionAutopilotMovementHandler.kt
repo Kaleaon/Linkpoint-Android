@@ -65,7 +65,7 @@ internal class ViewerSessionAutopilotMovementHandler(
                 previouslyActive
             }
             val dist = computeDistanceToAvatar(targetId) ?: 0f
-            stepAutoPilot(
+            val admitted = stepAutoPilotAdmission(
                 initialState = AutoPilotState.Following(
                     targetId = targetId,
                     targetName = resolvedName,
@@ -73,6 +73,7 @@ internal class ViewerSessionAutopilotMovementHandler(
                 ),
                 initialStopDistance = stopDistanceMeters.coerceIn(1.0f, 10.0f),
             )
+            if (!admitted) return false
             wakeAgentUpdateOnIdleToActive(wasActive = wasActive)
             system("Following $resolvedName")
             return true
@@ -117,7 +118,7 @@ internal class ViewerSessionAutopilotMovementHandler(
                 lastAutoPilotEmittedYaw = Float.NaN
                 previouslyActive
             }
-            stepAutoPilot(
+            val admitted = stepAutoPilotAdmission(
                 initialState = AutoPilotState.WalkingTo(
                     label = destLabel,
                     targetX = tx,
@@ -127,6 +128,7 @@ internal class ViewerSessionAutopilotMovementHandler(
                 ),
                 initialStopDistance = stopDistanceMeters.coerceIn(0.8f, 10.0f),
             )
+            if (!admitted) return false
             wakeAgentUpdateOnIdleToActive(wasActive = wasActive)
             if (announce && _autoPilot.value !is AutoPilotState.Idle) {
                 system("Auto-Pilot walking to $destLabel")
@@ -199,7 +201,16 @@ internal class ViewerSessionAutopilotMovementHandler(
         initialState: AutoPilotState? = null,
         initialStopDistance: Float? = null,
     ) {
+        val _ = stepAutoPilotAdmission(initialState, initialStopDistance)
+    }
+
+    private fun stepAutoPilotAdmission(
+        initialState: AutoPilotState?,
+        initialStopDistance: Float?,
+    ): Boolean {
         with(session) {
+            var admitted = true
+            var rejectedSeatedStart = false
             var systemMessage: String? = null
             var sitToConfirm: Incoming.AvatarSitResponse? = null
             var sitToReRequest: SitReRequest? = null
@@ -219,6 +230,7 @@ internal class ViewerSessionAutopilotMovementHandler(
                         return@synchronized
                     }
                     if (_state.value != ConnectionState.CONNECTED) {
+                        if (initialState != null) admitted = false
                         pendingSitRequest = null
                         resetAutoPilotTrackingLocked()
                         lastAutoPilotEmittedYaw = Float.NaN
@@ -226,7 +238,10 @@ internal class ViewerSessionAutopilotMovementHandler(
                         return@synchronized
                     }
                     if (_isSeated.value) {
-                        if (initialState != null) _autoPilot.value = initialState
+                        if (initialState != null) {
+                            admitted = false
+                            rejectedSeatedStart = true
+                        }
                         stopAutoPilot()
                         return@synchronized
                     }
@@ -492,6 +507,10 @@ internal class ViewerSessionAutopilotMovementHandler(
                 _notices.tryEmit(ViewerNotice.Error("Unable to sit on target object", typedReason = SessionNoticeReason.UnableToSitOnObject))
             }
             systemMessage?.let { system(it) }
+            if (rejectedSeatedStart) {
+                _notices.tryEmit(ViewerNotice.Error("Stand up before moving", typedReason = SessionNoticeReason.StandUpBeforeMoving))
+            }
+            return admitted
         }
     }
 
@@ -689,8 +708,11 @@ internal class ViewerSessionAutopilotMovementHandler(
                 resetSharedSessionState(uploadCancelReason = null)
                 hoverPreferencesJob?.cancel()
                 hoverPreferencesJob = null
-                agentLanguageJob?.cancel()
-                agentLanguageJob = null
+                synchronized(agentLanguageLock) {
+                    agentLanguagePending = null
+                    agentLanguageJob?.cancel()
+                    agentLanguageJob = null
+                }
                 clearLocalHoverHeightOverride()
                 _authoritativeSelfHoverHeight.value = null
                 _isSeated.value = false
@@ -1134,26 +1156,26 @@ internal class ViewerSessionAutopilotMovementHandler(
      */
     fun setFlying(enabled: Boolean) {
         with(session) {
-            if (_state.value != ConnectionState.CONNECTED) return
-            if (enabled && _isSeated.value) {
-                _notices.tryEmit(
-                    ViewerNotice.Error(
-                        text = "Stand up before flying",
-                        typedReason = SessionNoticeReason.StandUpBeforeFlying,
-                    ),
-                )
-                return
-            }
-            if (enabled && !rlva.canFly()) {
-                _notices.tryEmit(
-                    ViewerNotice.Error(
-                        text = "Flying is restricted by RLVa",
-                        typedReason = SessionNoticeReason.RlvaFlyingRestricted,
-                    ),
-                )
-                return
-            }
             synchronized(sitStateLock) {
+                if (_state.value != ConnectionState.CONNECTED) return
+                if (enabled && _isSeated.value) {
+                    _notices.tryEmit(
+                        ViewerNotice.Error(
+                            text = "Stand up before flying",
+                            typedReason = SessionNoticeReason.StandUpBeforeFlying,
+                        ),
+                    )
+                    return
+                }
+                if (enabled && !rlva.canFly()) {
+                    _notices.tryEmit(
+                        ViewerNotice.Error(
+                            text = "Flying is restricted by RLVa",
+                            typedReason = SessionNoticeReason.RlvaFlyingRestricted,
+                        ),
+                    )
+                    return
+                }
                 synchronized(autoPilotLock) {
                     val cancelledAutoPilot = if (!enabled) {
                         if (pendingSitRequest?.awaitingAutoPilotArrival == true) {
@@ -1335,6 +1357,9 @@ internal class ViewerSessionAutopilotMovementHandler(
         with(session) {
             synchronized(autoPilotLock) {
                 resetAutoPilotTrackingLocked()
+                // A scene/region handoff must start fresh debounce history, even
+                // when a crossing intentionally preserves the current fly flag.
+                localLocomotionHysteresis.reset()
                 if (_autoPilot.value !is AutoPilotState.Idle) {
                     _autoPilot.value = AutoPilotState.Idle
                 }

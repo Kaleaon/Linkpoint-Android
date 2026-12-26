@@ -73,13 +73,22 @@ class OpenSimLiveSessionTest {
         val s = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         val notices = java.util.concurrent.CopyOnWriteArrayList<ViewerNotice>()
         val _ = scope.launch(start = CoroutineStart.UNDISPATCHED) { s.notices.collect { notices += it } }
-        val loginStartNs = System.nanoTime()
-        s.connect(loginPatiently(http))
-        val loginNanos = System.nanoTime() - loginStartNs
-        val handshakeStartNs = System.nanoTime()
-        val _ = eventually(what = "region handshake") { s.region.value?.takeIf { !it.name.isNullOrEmpty() } }
-        val regionHandshakeNanos = System.nanoTime() - handshakeStartNs
-        return Live(http, scope, s, notices, loginNanos = loginNanos, regionHandshakeNanos = regionHandshakeNanos)
+        try {
+            val loginStartNs = System.nanoTime()
+            val result = loginPatiently(http)
+            var loginNanos = 0L
+            val regionHandshakeNanos = measureConnectionArrivalNanos(
+                state = s.region,
+                arrived = { !it?.name.isNullOrEmpty() },
+            ) {
+                s.connect(result)
+                loginNanos = System.nanoTime() - loginStartNs
+            }
+            return Live(http, scope, s, notices, loginNanos = loginNanos, regionHandshakeNanos = regionHandshakeNanos)
+        } catch (e: Throwable) {
+            scope.cancel()
+            throw e
+        }
     }
 
     /** Runs [body] on a connected session with structured latency/packet-loss telemetry and budget enforcement. */

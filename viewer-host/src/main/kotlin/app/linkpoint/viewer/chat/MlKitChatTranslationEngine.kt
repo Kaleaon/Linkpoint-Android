@@ -150,30 +150,43 @@ class MlKitChatTranslationEngine internal constructor(
         }
     }
 
+    private sealed interface LanguageDetection {
+        data class Detected(val code: String) : LanguageDetection
+        data object Undetermined : LanguageDetection
+        data object Unavailable : LanguageDetection
+    }
+
     override suspend fun identifyLanguage(text: String): String? = withContext(ioDispatcher) {
-        if (TranslationExclusionPolicy.shouldExclude(text)) return@withContext null
+        (detectLanguage(text) as? LanguageDetection.Detected)?.code
+    }
+
+    // Called only on ioDispatcher; preserve the public nullable probe API, but distinguish
+    // an unavailable detector from genuinely undetermined text for explicit translation.
+    private suspend fun detectLanguage(text: String): LanguageDetection {
+        if (TranslationExclusionPolicy.shouldExclude(text)) return LanguageDetection.Undetermined
         val protected = TranslationExclusionPolicy.protectUris(text)
         val probe = protected.sanitizedText.trim()
-        if (probe.isEmpty()) return@withContext null
+        if (probe.isEmpty()) return LanguageDetection.Undetermined
         val appContext = context
         if (appContext != null && !gmsAvailabilityChecker.isPlayServicesAvailable(appContext)) {
-            return@withContext null
+            return LanguageDetection.Unavailable
         }
-        try {
+        return try {
             val identifier = getOrCreateLanguageIdentifier()
             if (appContext != null && !languageIdModuleAvailabilityChecker(appContext, identifier)) {
-                return@withContext null
+                return LanguageDetection.Unavailable
             }
             val tag = identifier.identifyLanguage(probe).awaitCancellable()
-            if (tag == LanguageIdentifier.UNDETERMINED_LANGUAGE_TAG) {
+            val normalized = if (tag == LanguageIdentifier.UNDETERMINED_LANGUAGE_TAG) {
                 null
             } else {
                 SupportedTranslationLanguages.normalizeCode(tag)
             }
+            normalized?.let { LanguageDetection.Detected(it) } ?: LanguageDetection.Undetermined
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            null
+            LanguageDetection.Unavailable
         }
     }
 
@@ -202,8 +215,18 @@ class MlKitChatTranslationEngine internal constructor(
             return@withContext cached
         }
 
-        val sourceCode = normalizedHint ?: identifyLanguage(trimmed)
-            ?: return@withContext TranslationResult.Skipped(TranslationSkipReason.UNDETERMINED_LANGUAGE)
+        val sourceCode = normalizedHint ?: when (val detection = detectLanguage(trimmed)) {
+            is LanguageDetection.Detected -> detection.code
+
+            LanguageDetection.Undetermined ->
+                return@withContext TranslationResult.Skipped(TranslationSkipReason.UNDETERMINED_LANGUAGE)
+
+            LanguageDetection.Unavailable ->
+                return@withContext TranslationResult.Error(
+                    message = errorMessageProvider(ChatTranslationError.LANGUAGE_DETECTION_UNAVAILABLE),
+                    kind = TranslationResult.Error.Kind.LANGUAGE_DETECTION_UNAVAILABLE,
+                )
+        }
         if (sourceCode == normalizedTarget) {
             return@withContext TranslationResult.Skipped(TranslationSkipReason.SAME_LANGUAGE)
         }
