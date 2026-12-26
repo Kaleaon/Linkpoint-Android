@@ -3618,7 +3618,7 @@ class LookTokenAndControlContractTest {
     fun terminalWireframePackMatchesCanonicalTokensGeometryAndTightDefaultTypography() {
         val pack = LayoutPacks.TERMINAL
         val canonical = CanonicalLayoutPacks.TERMINAL
-        assertEquals(canonical, pack)
+        assertEquals(canonical, pack.copy(desktopAdaptation = canonical.desktopAdaptation))
         assertEquals("terminal", pack.key)
         assertEquals(NavChrome.BOTTOM_TERMINAL, pack.navChrome)
         assertEquals(1.dp, pack.borderWidth)

@@ -1076,7 +1076,11 @@ fun buildLinkpointColorScheme(
     )
     val onPri = ColorContrast.bestOnColor(pri, palette.color("onpri"), ink, textFloor)
 
-    val rawPriC = if (forceVoid && palette.light) ColorContrast.blend(pri, rawBg, 0.72f) else palette.color("priC")
+    val rawPriC = clampHighContrastSurface(
+        if (forceVoid && palette.light) ColorContrast.blend(pri, rawBg, 0.72f) else palette.color("priC"),
+        effectiveLight,
+        highContrast,
+    )
     val onPriC = ColorContrast.bestOnColor(rawPriC, palette.color("onpriC"), ink, textFloor)
 
     val sec = ColorContrast.ensureMinContrastAgainstAll(palette.color("sec"), textSurfaces, textFloor)
@@ -1087,7 +1091,7 @@ fun buildLinkpointColorScheme(
     } else {
         ColorContrast.blend(sec, rawSurf2, 0.65f)
     }
-    val secContainer = if (ColorContrast.contrastRatio(ink, ColorContrast.blend(rawSurf, rawSecContainer, 0.60f)) < textFloor) {
+    val guardedSecContainer = if (ColorContrast.contrastRatio(ink, ColorContrast.blend(rawSurf, rawSecContainer, 0.60f)) < textFloor) {
         var candidate = rawSecContainer
         var step = 0.05f
         while (step <= 1.0f && ColorContrast.contrastRatio(ink, ColorContrast.blend(rawSurf, candidate, 0.60f)) < textFloor) {
@@ -1098,16 +1102,21 @@ fun buildLinkpointColorScheme(
     } else {
         rawSecContainer
     }
+    val secContainer = clampHighContrastSurface(guardedSecContainer, effectiveLight, highContrast)
     val onSecContainer = ColorContrast.bestOnColor(secContainer, ink, rawBg, textFloor)
 
     val tert = ColorContrast.ensureMinContrastAgainstAll(palette.color("sec2"), textSurfaces, textFloor)
     val onTert = ColorContrast.bestOnColor(tert, rawBg, ink, textFloor)
 
-    val tertContainer = if (effectiveLight) {
-        ColorContrast.blend(tert, rawSurf, 0.78f)
-    } else {
-        ColorContrast.blend(tert, rawSurf2, 0.68f)
-    }
+    val tertContainer = clampHighContrastSurface(
+        if (effectiveLight) {
+            ColorContrast.blend(tert, rawSurf, 0.78f)
+        } else {
+            ColorContrast.blend(tert, rawSurf2, 0.68f)
+        },
+        effectiveLight,
+        highContrast,
+    )
     val onTertContainer = ColorContrast.bestOnColor(tertContainer, ink, rawBg, textFloor)
 
     val clampedErr = ColorContrast.ensureMinContrastAgainstAll(palette.color("err"), textSurfaces, textFloor)
@@ -1119,11 +1128,15 @@ fun buildLinkpointColorScheme(
     )
     val preferredOnErr = palette.optionalColor("onerr") ?: if (effectiveLight) Color.White else rawBg
     val onErr = ColorContrast.bestOnColor(err, preferredOnErr, ink, textFloor)
-    val errContainer = if (effectiveLight) {
-        ColorContrast.blend(err, Color.White, 0.84f)
-    } else {
-        ColorContrast.blend(err, rawBg, 0.72f)
-    }
+    val errContainer = clampHighContrastSurface(
+        if (effectiveLight) {
+            ColorContrast.blend(err, Color.White, 0.84f)
+        } else {
+            ColorContrast.blend(err, rawBg, 0.72f)
+        },
+        effectiveLight,
+        highContrast,
+    )
     val onErrContainer = ColorContrast.bestOnColor(errContainer, ink, err, textFloor)
 
     val rawOutv = if (forceVoid) {
@@ -1479,11 +1492,15 @@ fun buildLinkpointColorScheme(
         textFloor,
     )
 
-    val rawPriC = if (forceVoid && isLight) {
-        ColorContrast.blend(pri, rawBg, 0.72f)
-    } else {
-        dynamicScheme.primaryContainer.copy(alpha = 1f)
-    }
+    val rawPriC = clampHighContrastSurface(
+        if (forceVoid && isLight) {
+            ColorContrast.blend(pri, rawBg, 0.72f)
+        } else {
+            dynamicScheme.primaryContainer.copy(alpha = 1f)
+        },
+        effectiveLight,
+        highContrast,
+    )
     val onPriC = ColorContrast.bestOnColor(
         rawPriC,
         dynamicScheme.onPrimaryContainer.copy(alpha = 1f),
@@ -1508,7 +1525,7 @@ fun buildLinkpointColorScheme(
     } else {
         dynamicScheme.secondaryContainer.copy(alpha = 1f)
     }
-    val secContainer = if (ColorContrast.contrastRatio(ink, ColorContrast.blend(rawSurf, rawSecContainer, 0.60f)) < textFloor) {
+    val guardedSecContainer = if (ColorContrast.contrastRatio(ink, ColorContrast.blend(rawSurf, rawSecContainer, 0.60f)) < textFloor) {
         var candidate = rawSecContainer
         var step = 0.05f
         while (step <= 1.0f && ColorContrast.contrastRatio(ink, ColorContrast.blend(rawSurf, candidate, 0.60f)) < textFloor) {
@@ -1519,6 +1536,7 @@ fun buildLinkpointColorScheme(
     } else {
         rawSecContainer
     }
+    val secContainer = clampHighContrastSurface(guardedSecContainer, effectiveLight, highContrast)
     val onSecContainer = ColorContrast.bestOnColor(
         secContainer,
         dynamicScheme.onSecondaryContainer.copy(alpha = 1f),
@@ -1538,11 +1556,15 @@ fun buildLinkpointColorScheme(
         textFloor,
     )
 
-    val tertContainer = if (forceVoid && isLight) {
-        ColorContrast.blend(tert, rawSurf2, 0.68f)
-    } else {
-        dynamicScheme.tertiaryContainer.copy(alpha = 1f)
-    }
+    val tertContainer = clampHighContrastSurface(
+        if (forceVoid && isLight) {
+            ColorContrast.blend(tert, rawSurf2, 0.68f)
+        } else {
+            dynamicScheme.tertiaryContainer.copy(alpha = 1f)
+        },
+        effectiveLight,
+        highContrast,
+    )
     val onTertContainer = ColorContrast.bestOnColor(
         tertContainer,
         dynamicScheme.onTertiaryContainer.copy(alpha = 1f),
@@ -1585,11 +1607,15 @@ fun buildLinkpointColorScheme(
         ink,
         textFloor,
     )
-    val errContainer = if (forceVoid && isLight) {
-        ColorContrast.blend(err, rawBg, 0.72f)
-    } else {
-        dynamicScheme.errorContainer.copy(alpha = 1f)
-    }
+    val errContainer = clampHighContrastSurface(
+        if (forceVoid && isLight) {
+            ColorContrast.blend(err, rawBg, 0.72f)
+        } else {
+            dynamicScheme.errorContainer.copy(alpha = 1f)
+        },
+        effectiveLight,
+        highContrast,
+    )
     val onErrContainer = ColorContrast.bestOnColor(
         errContainer,
         dynamicScheme.onErrorContainer.copy(alpha = 1f),

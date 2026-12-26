@@ -536,9 +536,25 @@ internal fun InventoryActionBottomSheet(
                                             .testTag("inventory_sheet_restore_to_last_position"),
                                     )
                                 }
+                                val addBlockReason = remember(
+                                    item,
+                                    rlvaEnabled,
+                                    rlvaRestrictions,
+                                    wornAttachmentIds,
+                                    sceneStructuralRevision,
+                                ) {
+                                    host.session.queryRlvaAttachInventoryItemBlockReason(
+                                        item = item,
+                                        attachmentPt = 0,
+                                        add = true,
+                                    )?.formatLocalized(sheetCtx)
+                                }
+                                val canAddAttachment = canMutateOutfit && addBlockReason == null
                                 SafeListItem(
                                     headlineContent = { Text(stringResource(R.string.social_info_add_stack)) },
-                                    supportingContent = { Text(stringResource(R.string.social_info_add_stack_desc)) },
+                                    supportingContent = {
+                                        Text(addBlockReason ?: stringResource(R.string.social_info_add_stack_desc))
+                                    },
                                     leadingContent = {
                                         Icon(
                                             LinkpointIcons.Layout.Layers,
@@ -548,8 +564,8 @@ internal fun InventoryActionBottomSheet(
                                     },
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
-                                        .themedEnabledState(canMutateOutfit)
-                                        .audioClickable(enabled = canMutateOutfit, role = Role.Button) {
+                                        .themedEnabledState(canAddAttachment)
+                                        .audioClickable(enabled = canAddAttachment, role = Role.Button) {
                                             onDismiss()
                                             val isLibraryItem = inv.isLibraryItem(resolved)
                                             val res = host.session.attachInventoryItemResult(item, attachmentPt = 0, add = true)
@@ -559,14 +575,30 @@ internal fun InventoryActionBottomSheet(
                                         }
                                         .testTag("inventory_sheet_add_attachment"),
                                 )
+                                val wearBlockReason = remember(
+                                    item,
+                                    rlvaEnabled,
+                                    rlvaRestrictions,
+                                    wornAttachmentIds,
+                                    sceneStructuralRevision,
+                                ) {
+                                    host.session.queryRlvaAttachInventoryItemBlockReason(
+                                        item = item,
+                                        attachmentPt = 0,
+                                        add = false,
+                                    )?.formatLocalized(sheetCtx)
+                                }
+                                val canWearAttachment = canMutateOutfit && wearBlockReason == null
                                 SafeListItem(
                                     headlineContent = { Text(stringResource(R.string.social_info_wear_replace)) },
-                                    supportingContent = { Text(stringResource(R.string.social_info_wear_replace_desc)) },
+                                    supportingContent = {
+                                        Text(wearBlockReason ?: stringResource(R.string.social_info_wear_replace_desc))
+                                    },
                                     leadingContent = { Icon(LinkpointIcons.Avatar.Outfit, contentDescription = null) },
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
-                                        .themedEnabledState(canMutateOutfit)
-                                        .audioClickable(enabled = canMutateOutfit, role = Role.Button) {
+                                        .themedEnabledState(canWearAttachment)
+                                        .audioClickable(enabled = canWearAttachment, role = Role.Button) {
                                             onDismiss()
                                             val isLibraryItem = inv.isLibraryItem(resolved)
                                             val res = host.session.attachInventoryItemResult(item, attachmentPt = 0, add = false)
@@ -576,14 +608,34 @@ internal fun InventoryActionBottomSheet(
                                         }
                                         .testTag("inventory_sheet_wear_attachment"),
                                 )
+                                val attachToBlockReason = remember(
+                                    item,
+                                    isAttachedItem,
+                                    rlvaEnabled,
+                                    rlvaRestrictions,
+                                    wornAttachmentIds,
+                                    sceneStructuralRevision,
+                                ) {
+                                    if (!isAttachedItem) {
+                                        null
+                                    } else {
+                                        host.session.queryRlvaDetachBlockReason(item)?.formatLocalized(sheetCtx)
+                                    }
+                                }
+                                val canAttachTo = canMutateOutfit && attachToBlockReason == null
                                 SafeListItem(
                                     headlineContent = { Text(stringResource(R.string.social_info_wear_attach)) },
-                                    supportingContent = { Text(stringResource(R.string.social_info_choose_attachment_point_mode)) },
+                                    supportingContent = {
+                                        Text(
+                                            attachToBlockReason
+                                                ?: stringResource(R.string.social_info_choose_attachment_point_mode),
+                                        )
+                                    },
                                     leadingContent = { Icon(LinkpointIcons.Avatar.Outfit, contentDescription = null) },
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
-                                        .themedEnabledState(canMutateOutfit)
-                                        .audioClickable(enabled = canMutateOutfit, role = Role.Button) { onOpenAttachmentPicker(item) }
+                                        .themedEnabledState(canAttachTo)
+                                        .audioClickable(enabled = canAttachTo, role = Role.Button) { onOpenAttachmentPicker(item) }
                                         .testTag("inventory_sheet_attach_slot"),
                                 )
                             }
