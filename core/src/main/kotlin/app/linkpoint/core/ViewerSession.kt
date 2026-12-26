@@ -39,6 +39,7 @@ import app.linkpoint.core.lsl.LslPreprocessorResult
 import app.linkpoint.core.model.*
 import app.linkpoint.core.net.*
 import app.linkpoint.core.parcel.ParcelOverlaySnapshot
+import app.linkpoint.core.scene.AnimFetcher
 import app.linkpoint.core.scene.FlexibleParams
 import app.linkpoint.core.scene.FollowCamParams
 import app.linkpoint.core.scene.FollowCamSourceStack
@@ -55,6 +56,7 @@ import app.linkpoint.core.scene.ObjectMediaPlayback.MediaFrame
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaFrameEvent
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaImplState
 import app.linkpoint.core.scene.ObjectPhysicsData
+import app.linkpoint.core.scene.PhysicsLocomotionResolver
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.ReflectionProbeParams
@@ -157,6 +159,7 @@ class ViewerSession(
     internal val mapStateFlushWindowMs: Long = MAP_STATE_FLUSH_WINDOW_MS,
     internal val settleDelay: suspend (Long) -> Unit = { delay(it) },
     internal val backgroundPauseDelay: suspend (Long) -> Unit = { delay(it) },
+    internal val oneShotAnimationDelay: suspend (Long) -> Unit = { delay(it) },
     internal val udpUploadTimeoutMs: Long = UdpAssetUploader.DEFAULT_UPLOAD_TIMEOUT_MS,
     internal val udpXferRetryIntervalMs: Long = UdpAssetUploader.DEFAULT_XFER_RETRY_INTERVAL_MS,
     internal val udpXferMaxRetries: Int = UdpAssetUploader.DEFAULT_XFER_MAX_RETRIES,
@@ -1289,6 +1292,22 @@ class ViewerSession(
      */
     @Volatile var typingAnimationOverrideProvider: (() -> UUID?)? = null
 
+    /**
+     * Shared [AnimFetcher] provided by the host (e.g. `ViewerHost.animations`) so the session's
+     * one-shot animation lifecycle coordinator resolves clip durations without extra downloads.
+     */
+    @Volatile var animFetcher: AnimFetcher? = null
+
+    internal val localOneShotAnimationCoordinator = LocalOneShotAnimationCoordinator(
+        scope = scope,
+        resolveAnim = { animId ->
+            val fetcher = animFetcher
+            fetcher?.peek(animId) ?: fetcher?.request(animId)?.await()?.getOrNull()
+        },
+        onStopAnimation = { animId -> sendAnimations(listOf(animId to false)) },
+        delayFn = oneShotAnimationDelay,
+    )
+
     internal val _selfAnimationSources = MutableStateFlow<List<UUID>>(emptyList())
 
     /** Non-null object UUIDs currently reported in `AvatarAnimation.animationSources` for self. */
@@ -1824,8 +1843,10 @@ class ViewerSession(
     internal var rlvaWearablesSyncTimeoutMs: Long = 3_000L
     internal var udpInventoryCreateTimeoutMs: Long = 1_500L
     internal var udpInventoryUpdateTimeoutMs: Long = 1_500L
-    internal var udpInventoryFallbackPollAttempts: Int = 4
-    internal var udpInventoryFallbackPollDelayMs: Long = 450L
+    internal var udpInventoryFallbackPollAttempts: Int = 6
+    internal var udpInventoryFallbackPollDelayMs: Long = 400L
+    internal var udpInventoryFallbackPollMaxDelayMs: Long = 2_400L
+    internal var udpInventoryCreateMaxRetries: Int = 1
     internal var inventoryOfferDeliveryTimeoutMs: Long = 3_500L
     internal var logoutTimeoutMs: Long = logoutTimeoutMs
     internal val _environment = MutableStateFlow(RegionEnvironment.FALLBACK)
@@ -3292,6 +3313,27 @@ class ViewerSession(
         recordSyntheticItemId: Boolean,
         rejectNullItemId: Boolean,
     ): InventoryItem? = inventoryRlvaHandler.createInventoryItemViaUdp(circuit, folderId, assetType, invType, wearableType, name, description, nextOwnerMask, recordSyntheticItemId, rejectNullItemId)
+    internal suspend fun createInventoryItemViaUdpWithDiagnostics(
+        circuit: Circuit,
+        folderId: UUID,
+        assetType: Int,
+        invType: Int,
+        wearableType: Int = 0,
+        name: String,
+        description: String,
+        nextOwnerMask: Long? = null,
+        recordSyntheticItemId: Boolean,
+        rejectNullItemId: Boolean,
+    ): ViewerSessionInventoryRlvaHandler.UdpInventoryCreationOutcome = inventoryRlvaHandler.createInventoryItemViaUdpWithDiagnostics(circuit, folderId, assetType, invType, wearableType, name, description, nextOwnerMask, recordSyntheticItemId, rejectNullItemId)
+    internal fun matchCreatedInventoryCandidate(
+        items: List<InventoryItem>,
+        beforeIds: Set<UUID>,
+        assetType: Int,
+        invType: Int,
+        wearableType: Int,
+        name: String,
+        rejectNullItemId: Boolean,
+    ): InventoryItem? = inventoryRlvaHandler.matchCreatedInventoryCandidate(items, beforeIds, assetType, invType, wearableType, name, rejectNullItemId)
     suspend fun createNotecardAsync(
         folderId: UUID,
         name: String,
@@ -3362,12 +3404,14 @@ class ViewerSession(
     }
 
     /**
-     * Side-effect-free result of evaluating RLVa sit eligibility and reachability (`@sit=n`, `@sittp`).
+     * Side-effect-free result of evaluating RLVa sit eligibility and reachability (`@sit=n`, `@sittp`,
+     * and `@unsit=n` while seated).
      */
     data class RlvaSitReach(
         val allowed: Boolean,
         val blockedBySitRestriction: Boolean = false,
         val blockedByDistance: Boolean = false,
+        val blockedByUnsitRestriction: Boolean = false,
         val maxDistanceMeters: Float? = null,
         val avatarDistanceMeters: Float? = null,
     ) {
@@ -5534,6 +5578,8 @@ class ViewerSession(
     @Volatile internal var pendingFlyState: Boolean? = null
 
     @Volatile internal var pendingFlyUntilMs = 0L
+
+    internal val localLocomotionHysteresis = PhysicsLocomotionResolver.LocalLocomotionHysteresis()
 
     /** The way the avatar faces, in radians (0 faces east); the audio listener faces the same way. */
     val bodyYawRadians: Float get() = bodyYaw

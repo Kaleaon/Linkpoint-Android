@@ -741,11 +741,16 @@
     <string name="roleplay_export_ic_log_cd">Exporter le journal de chat IC</string>
     <string name="roleplay_ooc_placeholder">Message OOC…</string>
     <string name="roleplay_persona_active_badge">Actif</string>
+    <string name="roleplay_persona_ao_picker_title">Choisir un ensemble AO</string>
     <string name="roleplay_persona_ao_section">Ensemble AO</string>
     <string name="roleplay_persona_cancel_action">Annuler</string>
     <string name="roleplay_persona_chip_ao">Ensemble AO : %1$s</string>
     <string name="roleplay_persona_chip_outfit">Tenue : %1$s</string>
     <string name="roleplay_persona_chip_titler_range">/%1$d · %2$s</string>
+    <string name="roleplay_persona_clear_selection_cd">Effacer la sélection %1$s</string>
+    <string name="roleplay_persona_confirm_delete_active_message">Supprimer définitivement le persona actif \"%1$s\" ? Votre persona actif sera effacé.</string>
+    <string name="roleplay_persona_confirm_delete_message">Supprimer définitivement le persona \"%1$s\" ?</string>
+    <string name="roleplay_persona_confirm_delete_title">Supprimer le persona ?</string>
     <string name="roleplay_persona_delete_cd">Supprimer le persona %1$s</string>
     <string name="roleplay_persona_edit_cd">Modifier le persona %1$s</string>
     <string name="roleplay_persona_empty_summary">Créez un persona pour changer tenue, ensemble AO, commande de titreur et portée du chat en un geste.</string>
@@ -757,7 +762,10 @@
     <string name="roleplay_persona_new_action">Nouveau</string>
     <string name="roleplay_persona_none_option">Aucun</string>
     <string name="roleplay_persona_ooc_style_section">Style de parenthèses OOC</string>
+    <string name="roleplay_persona_outfit_picker_title">Choisir un dossier de tenue</string>
     <string name="roleplay_persona_outfit_section">Dossier de tenue</string>
+    <string name="roleplay_persona_picker_empty_search">Aucun élément correspondant trouvé.</string>
+    <string name="roleplay_persona_picker_search_hint">Rechercher par nom…</string>
     <string name="roleplay_persona_pill_cd">Persona actif : %1$s. Ouvrir le Studio de personas</string>
     <string name="roleplay_persona_range_section">Portée de chat par défaut</string>
     <string name="roleplay_persona_save_action">Enregistrer le persona</string>
@@ -1747,6 +1755,7 @@
         <item quantity="many">%1$d textures locales référencées</item>
         <item quantity="other">%1$d textures locales référencées</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_memory_trimmed_notice">Le plan de studio chargé a été effacé pour libérer de la mémoire. Sélectionnez à nouveau le fichier .pfs pour continuer.</string>
     <string name="world_build_rez_studio_plan_parcel_label">Parcelle : %1$s</string>
     <string name="world_build_rez_studio_plan_parse_empty_file">Le fichier du plan de studio est vide.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_archive">Archive de projet studio .pfs invalide ou illisible.</string>
@@ -2581,6 +2590,7 @@
     <string name="world_command_palette_category_routines">Routines</string>
     <string name="world_command_palette_category_settings">Paramètres</string>
     <string name="world_command_palette_category_social">Social</string>
+    <string name="world_command_palette_chip_cd">Ouvrir la palette de commandes</string>
     <string name="world_command_palette_chip_label">Commandes</string>
     <string name="world_command_palette_clear_cd">Effacer la recherche</string>
     <string name="world_command_palette_confirm_title">Confirmation requise : %1$s</string>
@@ -3074,6 +3084,7 @@
     <string name="world_inspector_card_ownership">Propriété et création</string>
     <string name="world_inspector_card_permissions">Matrice des permissions</string>
     <string name="world_inspector_card_scripts">Moteur de scripts et exécution</string>
+    <string name="world_inspector_copy_uuid_cd">Copier l\'UUID de l\'objet %1$s</string>
     <string name="world_inspector_linkset_created_value">Créé : %1$s</string>
     <string name="world_inspector_linkset_creator_value">Créateur : %1$s</string>
     <string name="world_inspector_linkset_empty">Aucune primitive enfant dans l\'ensemble lié</string>
@@ -3102,6 +3113,7 @@
         <item quantity="many">%1$d scripts réinitialisés</item>
         <item quantity="other">%1$d scripts réinitialisés</item>
     </plurals>
+    <string name="world_inspector_status_uuid_copied">UUID de l\'objet %1$s copié</string>
     <string name="world_inspector_uuid_label">UUID de l\'objet</string>
     <string name="world_inventory_restore_no_copy_blocked">La restauration de l\'objet sans copie \"%1$s\" à sa dernière position est bloquée sur Second Life pour éviter une perte permanente. Utilisez Rez dans le monde à la place.</string>
     <plurals name="world_inventory_restore_no_copy_dialog_body_bulk">
@@ -3703,6 +3715,7 @@
     <string name="world_object_detail_not_for_sale">Pas à vendre</string>
     <string name="world_object_detail_owner">Propriétaire</string>
     <string name="world_object_detail_position">Position</string>
+    <string name="world_object_detail_rotation">Rotation</string>
     <string name="world_object_detail_sale">Vente</string>
     <string name="world_object_detail_traits">Traits</string>
     <string name="world_object_detail_your_perms">Vos autorisations</string>

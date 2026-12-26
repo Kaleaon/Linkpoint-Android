@@ -1042,11 +1042,97 @@ class HudLoupeAndMacrosComposeRobolectricTest {
         composeRule.onNodeWithTag("world_hud_panel_macro_trigger_m1").performClick()
         composeRule.onNodeWithTag("world_hud_panel_macro_delete_m1").performClick()
 
+        // Tapping delete must open confirmation dialog without deleting yet.
         assertEquals(1, loupeToggled)
         assertEquals(1, recordToggled)
         assertEquals(listOf("m1"), triggered)
+        assertTrue(deleted.isEmpty())
+        val _ = composeRule.onNodeWithTag("world_hud_macro_delete_confirm")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("world_hud_macro_delete_cancel")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+
+        // Canceling dismisses the dialog and preserves the macro.
+        composeRule.onNodeWithTag("world_hud_macro_delete_cancel").performClick()
+        composeRule.onNodeWithTag("world_hud_macro_delete_confirm").assertDoesNotExist()
+        assertTrue(deleted.isEmpty())
+
+        // Reopening and confirming deletes the macro once and closes the dialog.
+        composeRule.onNodeWithTag("world_hud_panel_macro_delete_m1").performClick()
+        composeRule.onNodeWithTag("world_hud_macro_delete_confirm").assertIsDisplayed()
+        composeRule.onNodeWithTag("world_hud_macro_delete_confirm").performClick()
+        composeRule.onNodeWithTag("world_hud_macro_delete_confirm").assertDoesNotExist()
         assertEquals(listOf("m1"), deleted)
         assertFalse(deleted.isEmpty())
+    }
+
+    @Test
+    fun wornHudPanelClearsDeleteConfirmationWhenMacroRemovedExternally() {
+        val deleted = mutableListOf<String>()
+        val macro = HudTapMacro(
+            id = "m1",
+            label = "Smile",
+            hudKey = HudStableKey.ObjectUuid(UUID.randomUUID()),
+            hudLabel = "Face HUD",
+        )
+        val worn = listOf(
+            HudOption(
+                localId = 100L,
+                label = "Face HUD",
+                pointId = 31,
+                pointName = "HUD Center",
+            ),
+        )
+        var macros by mutableStateOf(listOf(macro))
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                WornHudPanel(
+                    wornHuds = worn,
+                    visibleHudIds = listOf(100L),
+                    detachedHuds = emptyList(),
+                    viewportHeightPx = 1920,
+                    hudScaleFor = { 1f },
+                    canReattach = { false },
+                    hasSharedMedia = { false },
+                    statusMessage = null,
+                    statusIsError = false,
+                    onShowAll = {},
+                    onHideAll = {},
+                    onOpenScaleAndPadding = {},
+                    onToggleHudVisibility = {},
+                    onOpenHudMedia = {},
+                    onAdjustHud = {},
+                    onDetachHud = {},
+                    onReattachHud = {},
+                    onClose = {},
+                    hudTapMacros = macros,
+                    onDeleteMacro = { deleted += it },
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("world_hud_panel_macro_delete_m1").performClick()
+        composeRule.onNodeWithTag("world_hud_macro_delete_confirm").assertIsDisplayed()
+
+        // External state reset removes the macro; dialog must close without deleting.
+        composeRule.runOnUiThread {
+            macros = emptyList()
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("world_hud_macro_delete_confirm").assertDoesNotExist()
+        assertTrue(deleted.isEmpty())
+
+        // Re-adding a macro with the same ID must not reopen the stale dialog.
+        composeRule.runOnUiThread {
+            macros = listOf(macro)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("world_hud_macro_delete_confirm").assertDoesNotExist()
     }
 
     @Test
