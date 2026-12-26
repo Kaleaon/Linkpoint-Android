@@ -428,6 +428,7 @@ import app.linkpoint.viewer.ui.OfflineColladaExportHelper
 import app.linkpoint.viewer.ui.PaymentTarget
 import app.linkpoint.viewer.ui.PlacesFavoriteReorderLogic
 import app.linkpoint.viewer.ui.PlacesTab
+import app.linkpoint.viewer.ui.ScriptEditorDraftStore
 import app.linkpoint.viewer.ui.SoftKeyHost
 import app.linkpoint.viewer.ui.UiText
 import app.linkpoint.viewer.ui.VoiceActionCoordinator
@@ -1850,6 +1851,20 @@ class ViewerHost(
      * aggressive trim.
      */
     val snapshotPreviewTrimEvent: StateFlow<MemoryTrimEvent> = _snapshotPreviewTrimEvent.asStateFlow()
+
+    private val _scriptEditorTrimEvent = MutableStateFlow(MemoryTrimEvent())
+
+    /**
+     * Monotonic memory trim signal emitted on [trimMemory] so open script editors can prune
+     * undo/redo history snapshots and non-active draft buffers under memory pressure.
+     */
+    val scriptEditorTrimEvent: StateFlow<MemoryTrimEvent> = _scriptEditorTrimEvent.asStateFlow()
+
+    /**
+     * Bounded session-scoped holder for large active script drafts so configuration changes
+     * preserve unsaved script text without overflowing Android's Binder saved-instance Bundle.
+     */
+    val scriptEditorDrafts = ScriptEditorDraftStore()
 
     /** Active session spool directory protected from background stale-file sweeps. */
     @Volatile
@@ -10662,6 +10677,7 @@ class ViewerHost(
             userInitiatedLogout = true
             lastDisconnectNotice.value = null
             chatDrafts.clearAll()
+            scriptEditorDrafts.clear()
             chatSentHistory.clearAll()
             dismissedImThreads.clearAll()
             chatNavigationState.clearAll()
@@ -17080,6 +17096,10 @@ class ViewerHost(
         )
         _snapshotPreviewTrimEvent.value = MemoryTrimEvent(
             sequence = _snapshotPreviewTrimEvent.value.sequence + 1L,
+            tier = tier,
+        )
+        _scriptEditorTrimEvent.value = MemoryTrimEvent(
+            sequence = _scriptEditorTrimEvent.value.sequence + 1L,
             tier = tier,
         )
         _mapTileCacheTrimSignal.value += 1L
