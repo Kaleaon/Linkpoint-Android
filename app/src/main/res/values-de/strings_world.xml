@@ -3985,6 +3985,13 @@
     <string name="world_phototools_vignette_title">Objektivvignette</string>
     <string name="world_phototools_white_balance">Weißabgleich</string>
     <string name="world_phototools_wind_strength">Windstärke</string>
+    <string name="world_physics_legend_convex_hull">Konvexe Hülle</string>
+    <string name="world_physics_legend_none">Keine</string>
+    <string name="world_physics_legend_prim">Primitiv</string>
+    <string name="world_physics_opacity_label">Physik-Deckkraft</string>
+    <string name="world_physics_range_label">Physik-Reichweite</string>
+    <string name="world_physics_shapes_summary">Exakte Kollisionshüllen in Reichweite laden und anzeigen</string>
+    <string name="world_physics_shapes_title">Physikformen</string>
     <string name="world_places_action_copy_slurl">SLurl kopieren</string>
     <string name="world_places_action_delete">Löschen</string>
     <string name="world_places_action_edit">Bearbeiten</string>
@@ -4795,6 +4802,8 @@
     <string name="world_video_error_storage_record">Nicht genug freier Speicher zum Aufnehmen von Video (mindestens %1$d MB frei erforderlich)</string>
     <string name="world_video_error_storage_save_replay">Nicht genug freier Speicher zum Speichern des Replays (mindestens %1$d MB frei erforderlich)</string>
     <string name="world_viewport_3d_cd">3D-Weltansicht</string>
+    <string name="world_wireframe_mode_summary">Dreieckskanten für Meshes und Primitive zeichnen</string>
+    <string name="world_wireframe_mode_title">Drahtgittermodus</string>
     <string name="world_world_action_beacon">Leuchtfeuer</string>
     <string name="world_world_action_cancel">Abbrechen</string>
     <string name="world_world_action_creator_profile">Erstellungsprofil</string>

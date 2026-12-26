@@ -3834,6 +3834,13 @@
     <string name="world_phototools_vignette_title">렌즈 비네팅</string>
     <string name="world_phototools_white_balance">화이트 밸런스</string>
     <string name="world_phototools_wind_strength">공급 능력</string>
+    <string name="world_physics_legend_convex_hull">볼록 껍질</string>
+    <string name="world_physics_legend_none">없음</string>
+    <string name="world_physics_legend_prim">프림</string>
+    <string name="world_physics_opacity_label">물리 불투명도</string>
+    <string name="world_physics_range_label">물리 범위</string>
+    <string name="world_physics_shapes_summary">범위 내 정확한 충돌 외곽선을 불러와 표시</string>
+    <string name="world_physics_shapes_title">물리 형태</string>
     <string name="world_places_action_copy_slurl">SLurl 복사</string>
     <string name="world_places_action_delete">삭제</string>
     <string name="world_places_action_edit">편집</string>
@@ -4627,6 +4634,8 @@
     <string name="world_video_error_storage_record">비디오를 녹화할 저장 공간이 부족합니다(최소 %1$d MB 필요)</string>
     <string name="world_video_error_storage_save_replay">리플레이를 저장할 저장 공간이 부족합니다(최소 %1$d MB 필요)</string>
     <string name="world_viewport_3d_cd">3D 월드 뷰포트</string>
+    <string name="world_wireframe_mode_summary">메시와 프림의 삼각형 모서리 그리기</string>
+    <string name="world_wireframe_mode_title">와이어프레임 모드</string>
     <string name="world_world_action_beacon">베라콘</string>
     <string name="world_world_action_cancel">취소</string>
     <string name="world_world_action_creator_profile">Creator 프로필</string>

@@ -4287,6 +4287,13 @@
     <string name="world_phototools_vignette_title">Виньетирование объектива</string>
     <string name="world_phototools_white_balance">Баланс белого</string>
     <string name="world_phototools_wind_strength">Сила ветра</string>
+    <string name="world_physics_legend_convex_hull">Выпуклая оболочка</string>
+    <string name="world_physics_legend_none">Нет</string>
+    <string name="world_physics_legend_prim">Примитив</string>
+    <string name="world_physics_opacity_label">Непрозрачность физики</string>
+    <string name="world_physics_range_label">Дальность физики</string>
+    <string name="world_physics_shapes_summary">Загружать и показывать точные оболочки столкновений в пределах дальности</string>
+    <string name="world_physics_shapes_title">Физические формы</string>
     <string name="world_places_action_copy_slurl">Копировать SLurl</string>
     <string name="world_places_action_delete">Удалить</string>
     <string name="world_places_action_edit">Изменить</string>
@@ -5131,6 +5138,8 @@
     <string name="world_video_error_storage_record">Недостаточно свободного места для записи видео (требуется не менее %1$d МБ)</string>
     <string name="world_video_error_storage_save_replay">Недостаточно свободного места для сохранения повтора (требуется не менее %1$d МБ)</string>
     <string name="world_viewport_3d_cd">3D-окно мира</string>
+    <string name="world_wireframe_mode_summary">Рисовать рёбра треугольников для мешей и примитивов</string>
+    <string name="world_wireframe_mode_title">Каркасный режим</string>
     <string name="world_world_action_beacon">Маяк</string>
     <string name="world_world_action_cancel">Отмена</string>
     <string name="world_world_action_creator_profile">Профиль создателя</string>

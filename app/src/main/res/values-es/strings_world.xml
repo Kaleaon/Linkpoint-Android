@@ -4136,6 +4136,13 @@
     <string name="world_phototools_vignette_title">Viñeta de lente</string>
     <string name="world_phototools_white_balance">Balance de blancos</string>
     <string name="world_phototools_wind_strength">Fuerza de viento</string>
+    <string name="world_physics_legend_convex_hull">Envolvente convexa</string>
+    <string name="world_physics_legend_none">Ninguna</string>
+    <string name="world_physics_legend_prim">Primitiva</string>
+    <string name="world_physics_opacity_label">Opacidad de física</string>
+    <string name="world_physics_range_label">Alcance de física</string>
+    <string name="world_physics_shapes_summary">Cargar y mostrar envolventes de colisión exactas en alcance</string>
+    <string name="world_physics_shapes_title">Formas físicas</string>
     <string name="world_places_action_copy_slurl">Copiar SLurl</string>
     <string name="world_places_action_delete">Eliminar</string>
     <string name="world_places_action_edit">Editar</string>
@@ -4963,6 +4970,8 @@
     <string name="world_video_error_storage_record">No hay suficiente almacenamiento libre para grabar vídeo (se requieren al menos %1$d MB libres)</string>
     <string name="world_video_error_storage_save_replay">No hay suficiente almacenamiento libre para guardar la repetición (se requieren al menos %1$d MB libres)</string>
     <string name="world_viewport_3d_cd">Vista 3D del mundo</string>
+    <string name="world_wireframe_mode_summary">Dibujar aristas de triángulos para mallas y primitivas</string>
+    <string name="world_wireframe_mode_title">Modo de malla alámbrica</string>
     <string name="world_world_action_beacon">Baliza</string>
     <string name="world_world_action_cancel">Cancelar</string>
     <string name="world_world_action_creator_profile">Perfil de Creador</string>

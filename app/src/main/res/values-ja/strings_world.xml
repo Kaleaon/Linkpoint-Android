@@ -3834,6 +3834,13 @@
     <string name="world_phototools_vignette_title">レンズビネット</string>
     <string name="world_phototools_white_balance">ホワイトバランス</string>
     <string name="world_phototools_wind_strength">風力強さ</string>
+    <string name="world_physics_legend_convex_hull">凸包</string>
+    <string name="world_physics_legend_none">なし</string>
+    <string name="world_physics_legend_prim">プリム</string>
+    <string name="world_physics_opacity_label">物理の不透明度</string>
+    <string name="world_physics_range_label">物理の表示範囲</string>
+    <string name="world_physics_shapes_summary">範囲内の正確な衝突形状を読み込んで表示</string>
+    <string name="world_physics_shapes_title">物理形状</string>
     <string name="world_places_action_copy_slurl">SLurlをコピー</string>
     <string name="world_places_action_delete">削除</string>
     <string name="world_places_action_edit">編集</string>
@@ -4627,6 +4634,8 @@
     <string name="world_video_error_storage_record">ビデオを録画する空き容量が不足しています（%1$d MB 以上の空きが必要です）</string>
     <string name="world_video_error_storage_save_replay">リプレイを保存する空き容量が不足しています（%1$d MB 以上の空きが必要です）</string>
     <string name="world_viewport_3d_cd">3D ワールドビューポート</string>
+    <string name="world_wireframe_mode_summary">メッシュとプリムの三角形エッジを描画</string>
+    <string name="world_wireframe_mode_title">ワイヤーフレームモード</string>
     <string name="world_world_action_beacon">ビーコン</string>
     <string name="world_world_action_cancel">キャンセル</string>
     <string name="world_world_action_creator_profile">クリエイタープロフィール</string>
