@@ -50,6 +50,10 @@ internal fun WorldScreenState.SyncViewportGizmoEffects() {
         gizmoMode,
         gizmoCoordFrame,
         gizmoSnapEnabled,
+        measurePointA,
+        measurePointB,
+        measureShowAvatarSilhouette,
+        measureAvatarHeightMeters,
         buildStudioTarget,
         buildMultiSelectMode,
         buildMultiSelectedIds,
@@ -84,6 +88,10 @@ internal fun WorldScreenState.SyncViewportGizmoEffects() {
                 selectedBoneName = poserSelectedBone,
                 avatarPoseState = avatarPoseState,
                 density = density.density,
+                measurePointA = measurePointA,
+                measurePointB = measurePointB,
+                measureShowAvatarSilhouette = measureShowAvatarSilhouette,
+                measureAvatarHeightMeters = measureAvatarHeightMeters,
             ),
         )
     }
@@ -184,6 +192,12 @@ internal fun WorldScreenState.WorldToolAndSessionEffects() {
                     host.setAvatarPoseBone(boneName, rotation.clamped())
                     if (isFinal) {
                         host.commitAvatarPoseEdit()
+                    }
+                },
+                onMeasurePinDrag = { pin, worldPoint, _ ->
+                    when (pin) {
+                        app.linkpoint.viewer.world.shared.MeasurePinId.POINT_A -> measurePointA = worldPoint
+                        app.linkpoint.viewer.world.shared.MeasurePinId.POINT_B -> measurePointB = worldPoint
                     }
                 },
                 onHapticEvent = { event ->

@@ -117,6 +117,14 @@ internal class BenchmarkWorkloadServer(
     val sessionId: UUID = UUID.fromString("66666666-7777-8888-9999-000000000000")
     val circuitCode: Int = 424242
 
+    // A benchmark case has its own local server but the viewer's disk cache persists
+    // across process restarts. Never alias another case's synthetic asset UUIDs.
+    private val assetNamespace = UUID.randomUUID()
+
+    private fun assetId(prefix: Long, regionIndex: Int, slot: Int): UUID = UUID.nameUUIDFromBytes(
+        "$assetNamespace:${regionUuid(prefix, regionIndex, slot)}".toByteArray(Charsets.UTF_8),
+    )
+
     val regions: List<WorkloadRegion> = List(tierSpec.regionCount) { idx ->
         WorkloadRegion(
             index = idx,
@@ -124,25 +132,25 @@ internal class BenchmarkWorkloadServer(
             gridX = 1000 + idx,
             gridY = 1001,
             primTextureIds = List(tierSpec.textureBudgetPerRegion) { slot ->
-                regionUuid(0xB0B0B0B0L, idx, slot + 1)
+                assetId(0xB0B0B0B0L, idx, slot + 1)
             },
             terrainTextureIds = List(4) { slot ->
-                regionUuid(0xB0B0B0B1L, idx, slot + 1)
+                assetId(0xB0B0B0B1L, idx, slot + 1)
             },
             staticMeshAssetIds = List(maxOf(1, tierSpec.staticMeshVariantCount)) { slot ->
-                regionUuid(0xB1B1B1B1L, idx, slot + 1)
+                assetId(0xB1B1B1B1L, idx, slot + 1)
             },
             riggedMeshAssetIds = List(maxOf(1, tierSpec.riggedMeshVariantCount)) { slot ->
-                regionUuid(0xB1B1B1B2L, idx, slot + 1)
+                assetId(0xB1B1B1B2L, idx, slot + 1)
             },
             pbrMaterialIds = List(tierSpec.pbrMaterialCount) { slot ->
-                regionUuid(0xB2B2B2B2L, idx, slot + 1)
+                assetId(0xB2B2B2B2L, idx, slot + 1)
             },
             legacyMaterialIds = List(4) { slot ->
-                regionUuid(0xB3B3B3B3L, idx, slot + 1)
+                assetId(0xB3B3B3B3L, idx, slot + 1)
             },
             sculptTextureId = if (tierSpec.sculptCount > 0) {
-                regionUuid(0xB4B4B4B4L, idx, 1)
+                assetId(0xB4B4B4B4L, idx, 1)
             } else {
                 null
             },
@@ -296,6 +304,13 @@ internal class BenchmarkWorkloadServer(
     private val loginRequestCount = AtomicInteger(0)
     private val seedRequestCounter = AtomicInteger(0)
     private val completedTeleportCounter = AtomicInteger(0)
+    private val mapNameRequests = AtomicInteger(0)
+    private val mapNameExactMatches = AtomicInteger(0)
+    private val mapNamePartialMatches = AtomicInteger(0)
+    private val mapNameMisses = AtomicInteger(0)
+    private val teleportLocationRequests = AtomicInteger(0)
+    private val teleportKnownTargets = AtomicInteger(0)
+    private val teleportUnknownTargets = AtomicInteger(0)
     private val pendingTeleportTargetRegion = AtomicInteger(-1)
     private val textureRequestCount = AtomicInteger(0)
     private val environmentTextureRequestCount = AtomicInteger(0)
@@ -339,6 +354,16 @@ internal class BenchmarkWorkloadServer(
 
     val seedRequestCount: Int
         get() = seedRequestCounter.get()
+
+    internal fun teleportRouteDiagnostics(): Map<String, Int> = mapOf(
+        "mapNameReceived" to mapNameRequests.get(),
+        "mapNameExact" to mapNameExactMatches.get(),
+        "mapNamePartial" to mapNamePartialMatches.get(),
+        "mapNameMiss" to mapNameMisses.get(),
+        "locationReceived" to teleportLocationRequests.get(),
+        "locationKnown" to teleportKnownTargets.get(),
+        "locationUnknownFallback" to teleportUnknownTargets.get(),
+    )
 
     val completedTeleportCount: Int
         get() = completedTeleportCounter.get()
@@ -807,6 +832,7 @@ internal class BenchmarkWorkloadServer(
                     }
 
                     Msg.MapNameRequest -> {
+                        val _ = mapNameRequests.incrementAndGet()
                         val r = WireReader(packet.body)
                         val _ = r.uuid()
                         val _ = r.uuid()
@@ -816,6 +842,11 @@ internal class BenchmarkWorkloadServer(
                         val query = r.str1().trim().lowercase()
                         val matches = regionByLowerName[query]?.let(::listOf)
                             ?: regions.filter { it.name.lowercase().contains(query) }.take(255)
+                        val _ = when {
+                            query in regionByLowerName -> mapNameExactMatches.incrementAndGet()
+                            matches.isNotEmpty() -> mapNamePartialMatches.incrementAndGet()
+                            else -> mapNameMisses.incrementAndGet()
+                        }
                         val w = WireWriter().uuid(agentId).u32(0L).u8(matches.size)
                         for (region in matches) {
                             val _ = w.u16(region.gridX)
@@ -831,11 +862,15 @@ internal class BenchmarkWorkloadServer(
                     }
 
                     Msg.TeleportLocationRequest -> {
+                        val _ = teleportLocationRequests.incrementAndGet()
                         val r = WireReader(packet.body)
                         val _ = r.uuid()
                         val _ = r.uuid()
                         val handle = r.u64()
-                        val target = regionByHandle[handle] ?: activeRegion
+                        val knownTarget = regionByHandle[handle]
+                        val _ = if (knownTarget != null) teleportKnownTargets.incrementAndGet() else teleportUnknownTargets.incrementAndGet()
+                        // Preserve the fixture's existing unknown-handle fallback; count it separately.
+                        val target = knownTarget ?: activeRegion
                         activeRegionIndex = target.index
                         pendingTeleportTargetRegion.set(target.index)
                         send(Outgoing(Msg.TeleportStart, WireWriter().u32(0L).toByteArray(), true), sender)
