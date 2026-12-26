@@ -60,7 +60,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isAltPressed
@@ -318,9 +317,10 @@ private fun Modifier.consumeDesktopOverlayPointers(): Modifier = pointerInput(Un
  * Dedicated desktop workspace shell pairing the 32dp [DesktopMenuBar] and 40dp [DesktopTaskbar]
  * (72dp total vertical chrome) around the 3D world and desktop floaters.
  *
- * Under [SurfaceTreatment.FROSTED], renders the menu bar and taskbar as floating frosted capsule
- * overlays over full-bleed content while reporting [LocalShellOverlayInsets] and
- * [LocalShellTopOverlayInsetReporter] (mirroring [LiquidGlassShell]). Non-frosted packs retain
+ * For frosted capsule packs ([NavChrome.LIQUID_GLASS] and [NavChrome.ORBITAL_HUD]), renders the
+ * menu bar and taskbar as floating frosted capsule overlays over full-bleed content while reporting
+ * [LocalShellOverlayInsets] and [LocalShellTopOverlayInsetReporter] (mirroring [LiquidGlassShell]).
+ * All other packs (including non-capsule frosted packs like `POLISHED` and `PSP_XMB`) retain
  * [ShellScaffoldFrame].
  */
 @Composable
@@ -328,7 +328,7 @@ internal fun DesktopWorkspaceShell(
     state: ShellChromeState,
     content: @Composable () -> Unit,
 ) {
-    if (state.look.surfaceTreatment == SurfaceTreatment.FROSTED) {
+    if (LookResolver.usesFrostedCapsuleFloaterCorners(state.layout)) {
         val cs = MaterialTheme.colorScheme
         val density = LocalDensity.current
         val isWorldDestination = state.selectedDestination == NavDestination.WORLD
@@ -550,6 +550,7 @@ internal fun DesktopMenuBar(
     val isGlossTreatment = state.look.surfaceTreatment == SurfaceTreatment.GLOSS
     val isGloss = isGlossTreatment && glassEnabled
     val isFrosted = state.look.surfaceTreatment == SurfaceTreatment.FROSTED
+    val useFrostedCapsuleChrome = LookResolver.usesFrostedCapsuleFloaterCorners(state.layout)
     val useFrostedGlass = isFrosted && glassEnabled
     val isAquaPorcelain = state.look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN
     val isStargateCommand = state.layout.navChrome == NavChrome.STARGATE_COMMAND
@@ -606,7 +607,8 @@ internal fun DesktopMenuBar(
         surfaceTreatment = state.look.surfaceTreatment,
         glassEnabled = glassEnabled,
     )
-    val barShape = if (isFrosted) RoundedCornerShape(DESKTOP_FROSTED_CAPSULE_RADIUS) else RectangleShape
+    val barShape = if (useFrostedCapsuleChrome) RoundedCornerShape(DESKTOP_FROSTED_CAPSULE_RADIUS) else RectangleShape
+    val barCornerRadius = if (useFrostedCapsuleChrome) DESKTOP_FROSTED_CAPSULE_RADIUS else 0.dp
     val frostedMargin = state.layout.spacingUnit
     val menuBarSurfaceModifier = Modifier
         .fillMaxWidth()
@@ -617,16 +619,16 @@ internal fun DesktopMenuBar(
                     Modifier
                         .shadow(chromeElevation, barShape)
                         .themedLiquidGlass(
-                            cornerRadius = DESKTOP_FROSTED_CAPSULE_RADIUS,
+                            cornerRadius = barCornerRadius,
                             alpha = ColorContrast.LIQUID_GLASS_TOPBAR_ALPHA,
                             refractionStrength = ColorContrast.LIQUID_GLASS_TOPBAR_REFRACTION,
                             tintOverride = barContainerColor,
                             rimWidth = chromeRuleWidth,
                         )
                         .clip(barShape)
-                        .consumeDesktopOverlayPointers()
+                        .then(if (useFrostedCapsuleChrome) Modifier.consumeDesktopOverlayPointers() else Modifier)
 
-                isFrosted ->
+                useFrostedCapsuleChrome ->
                     Modifier
                         .clip(barShape)
                         .consumeDesktopOverlayPointers()
@@ -651,7 +653,7 @@ internal fun DesktopMenuBar(
                 BoxWithConstraints(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .then(if (isFrosted) Modifier else Modifier.safeTopBarPadding()),
+                        .then(if (useFrostedCapsuleChrome) Modifier else Modifier.safeTopBarPadding()),
                 ) {
                     val stargateTelemetryLayout = if (isStargateCommand) {
                         resolveDesktopMenuStargateTelemetryLayout(
@@ -665,7 +667,7 @@ internal fun DesktopMenuBar(
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = menuBarChrome.height)
-                            .padding(horizontal = if (isFrosted) LocalLinkpointDensity.current.listSpacing else 6.dp, vertical = 0.dp),
+                            .padding(horizontal = if (useFrostedCapsuleChrome) LocalLinkpointDensity.current.listSpacing else 6.dp, vertical = 0.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                     ) {
@@ -695,7 +697,7 @@ internal fun DesktopMenuBar(
             }
         }
     }
-    if (isFrosted) {
+    if (useFrostedCapsuleChrome) {
         Box(
             modifier = modifier
                 .fillMaxWidth()
@@ -728,7 +730,7 @@ internal fun DesktopMenuBar(
             useDefaultBorder = false,
             tonalElevation = 0.dp,
             shadowElevation = 0.dp,
-            applySurfaceTreatment = !isAquaPorcelain,
+            applySurfaceTreatment = !isAquaPorcelain && !useFrostedGlass,
             allowNeutralCardFillNormalization = false,
             content = menuBarContent,
         )
@@ -1223,9 +1225,10 @@ internal fun DesktopTaskbar(
     val isGlossTreatment = state.look.surfaceTreatment == SurfaceTreatment.GLOSS
     val isGloss = isGlossTreatment && glassEnabled
     val isFrosted = state.look.surfaceTreatment == SurfaceTreatment.FROSTED
+    val useFrostedCapsuleChrome = LookResolver.usesFrostedCapsuleFloaterCorners(state.layout)
     val useFrostedGlass = isFrosted && glassEnabled
     val isAquaPorcelain = state.look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN
-    val isFloatingDock = isAquaPorcelain || isFrosted
+    val isFloatingDock = isAquaPorcelain || useFrostedCapsuleChrome
     val isFrutigerAero = state.layout.navChrome == NavChrome.FRUTIGER_AERO
     val isWin95Classic = state.layout.navChrome == NavChrome.WIN95_CLASSIC
     val isStargateCommand = state.layout.navChrome == NavChrome.STARGATE_COMMAND
@@ -1269,10 +1272,11 @@ internal fun DesktopTaskbar(
         glassEnabled = glassEnabled,
     )
     val dockShape = when {
-        isFrosted -> RoundedCornerShape(DESKTOP_FROSTED_CAPSULE_RADIUS)
+        useFrostedCapsuleChrome -> RoundedCornerShape(DESKTOP_FROSTED_CAPSULE_RADIUS)
         isAquaPorcelain -> RoundedCornerShape(state.layout.cornerLarge)
         else -> RectangleShape
     }
+    val dockCornerRadius = if (useFrostedCapsuleChrome) DESKTOP_FROSTED_CAPSULE_RADIUS else 0.dp
     val floatingDockHorizontalMargin = state.layout.spacingUnit
     val floatingDockBottomMargin = (state.layout.spacingUnit * 0.67f).coerceAtLeast(6.dp)
     val outerDockModifier = if (isFloatingDock) {
@@ -1297,12 +1301,12 @@ internal fun DesktopTaskbar(
     }
     val taskbarShadowElevation = if (isAquaPorcelain) state.look.cardElevation else 0.dp
     val controlShape = when {
-        isFrosted -> RoundedCornerShape(DESKTOP_FROSTED_CAPSULE_RADIUS)
+        useFrostedCapsuleChrome -> RoundedCornerShape(DESKTOP_FROSTED_CAPSULE_RADIUS)
         isAquaPorcelain -> LookResolver.buttonShapeFor(state.layout)
         else -> taskbarChrome.buttonShape
     }
     val quickChatShape = when {
-        isFrosted -> RoundedCornerShape(DESKTOP_FROSTED_CAPSULE_RADIUS)
+        useFrostedCapsuleChrome -> RoundedCornerShape(DESKTOP_FROSTED_CAPSULE_RADIUS)
         isAquaPorcelain -> LookResolver.buttonShapeFor(state.layout)
         else -> taskbarChrome.quickChatShape
     }
@@ -1315,16 +1319,16 @@ internal fun DesktopTaskbar(
                     Modifier
                         .shadow(chromeElevation, dockShape)
                         .themedLiquidGlass(
-                            cornerRadius = DESKTOP_FROSTED_CAPSULE_RADIUS,
+                            cornerRadius = dockCornerRadius,
                             alpha = ColorContrast.LIQUID_GLASS_DOCK_ALPHA,
                             refractionStrength = ColorContrast.LIQUID_GLASS_DOCK_REFRACTION,
                             tintOverride = barContainerColor,
                             rimWidth = chromeRuleWidth,
                         )
                         .clip(dockShape)
-                        .consumeDesktopOverlayPointers()
+                        .then(if (useFrostedCapsuleChrome) Modifier.consumeDesktopOverlayPointers() else Modifier)
 
-                isFrosted -> Modifier.clip(dockShape).consumeDesktopOverlayPointers()
+                useFrostedCapsuleChrome -> Modifier.clip(dockShape).consumeDesktopOverlayPointers()
 
                 isAquaPorcelain -> Modifier.macAquaPorcelainSurface(cornerRadius = state.layout.cornerLarge)
 
@@ -1340,6 +1344,7 @@ internal fun DesktopTaskbar(
         contentColor = barColors.primaryText,
         border = barBorder,
         shadowElevation = taskbarShadowElevation,
+        applySurfaceTreatment = !isFloatingDock && !useFrostedGlass,
         modifier = outerDockModifier,
         surfaceModifier = taskbarSurfaceModifier,
     ) {
@@ -1618,51 +1623,6 @@ internal fun DesktopTaskbar(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun DesktopTaskbarFrame(
-    isFloatingDock: Boolean,
-    dockShape: Shape,
-    containerColor: Color,
-    contentColor: Color,
-    border: BorderStroke?,
-    shadowElevation: Dp,
-    modifier: Modifier = Modifier,
-    surfaceModifier: Modifier = Modifier,
-    content: @Composable () -> Unit,
-) {
-    if (isFloatingDock) {
-        Box(modifier = modifier) {
-            ThemedSurface(
-                modifier = surfaceModifier,
-                shape = dockShape,
-                containerColor = containerColor,
-                contentColor = contentColor,
-                border = border,
-                useDefaultBorder = false,
-                tonalElevation = 0.dp,
-                shadowElevation = shadowElevation,
-                applySurfaceTreatment = false,
-                allowNeutralCardFillNormalization = false,
-                content = content,
-            )
-        }
-    } else {
-        ThemedSurface(
-            modifier = modifier.then(surfaceModifier),
-            shape = dockShape,
-            containerColor = containerColor,
-            contentColor = contentColor,
-            border = border,
-            useDefaultBorder = false,
-            tonalElevation = 0.dp,
-            shadowElevation = shadowElevation,
-            applySurfaceTreatment = true,
-            allowNeutralCardFillNormalization = false,
-            content = content,
-        )
     }
 }
 

@@ -21,6 +21,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.LayoutInfo
@@ -529,7 +530,26 @@ class BrutalistLayoutContractRobolectricTest {
         assertEquals(CircleShape, lgLook.hudStatusIndicatorShape)
         assertEquals(HUD_OVERLAY_SURFACE_ALPHA, lgScheme.hudOverlaySurface(lgLook).alpha, 0.005f)
         assertEquals(HUD_OVERLAY_SURFACE_ALPHA, lgScheme.hudDisabledOverlaySurface(lgLook).alpha, 0.005f)
-        assertEquals(lgLook.hudOverlayBorderAlpha, lgScheme.hudOverlayBorderColor(lgLook).alpha, 0.005f)
+        val lgHudBorder = lgScheme.hudOverlayBorderColor(lgLook)
+        assertTrue(
+            "Liquid Glass hudOverlayBorderColor alpha ${lgHudBorder.alpha} must stay in [${lgLook.hudOverlayBorderAlpha}, 1.0f]",
+            lgHudBorder.alpha in (lgLook.hudOverlayBorderAlpha - 0.0001f)..1.0f,
+        )
+        val lgHudSurface = lgScheme.hudOverlaySurface(lgLook)
+        assertTrue(
+            "Liquid Glass hudOverlayBorderColor must meet 3.0:1 composited contrast over black backdrop",
+            ColorContrast.compositedContrastRatio(
+                lgHudBorder,
+                ColorContrast.compositeOver(lgHudSurface, Color.Black),
+            ) >= ColorContrast.WCAG_AA_CHROME,
+        )
+        assertTrue(
+            "Liquid Glass hudOverlayBorderColor must meet 3.0:1 composited contrast over white backdrop",
+            ColorContrast.compositedContrastRatio(
+                lgHudBorder,
+                ColorContrast.compositeOver(lgHudSurface, Color.White),
+            ) >= ColorContrast.WCAG_AA_CHROME,
+        )
     }
 
     @Test
@@ -1095,7 +1115,26 @@ class BrutalistLayoutContractRobolectricTest {
         assertEquals(1.0f, brutalistCs.hudOverlayBorderColor(brutalistLook).alpha, 0.005f)
         assertEquals(1.0f, brutalistCs.hudOverlayBorderColor(brutalistLook, brutalistCs.tertiary).alpha, 0.005f)
         assertEquals(HUD_OVERLAY_SURFACE_ALPHA, lgCs.hudOverlaySurface(lgLook).alpha, 0.005f)
-        assertEquals(lgLook.hudOverlayBorderAlpha, lgCs.hudOverlayBorderColor(lgLook).alpha, 0.005f)
+        val lgOverlayBorder = lgCs.hudOverlayBorderColor(lgLook)
+        assertTrue(
+            "Liquid Glass hudOverlayBorderColor alpha ${lgOverlayBorder.alpha} must stay in [${lgLook.hudOverlayBorderAlpha}, 1.0f]",
+            lgOverlayBorder.alpha in (lgLook.hudOverlayBorderAlpha - 0.0001f)..1.0f,
+        )
+        val lgOverlaySurface = lgCs.hudOverlaySurface(lgLook)
+        assertTrue(
+            "Liquid Glass hudOverlayBorderColor must meet 3.0:1 composited contrast over black backdrop",
+            ColorContrast.compositedContrastRatio(
+                lgOverlayBorder,
+                ColorContrast.compositeOver(lgOverlaySurface, Color.Black),
+            ) >= ColorContrast.WCAG_AA_CHROME,
+        )
+        assertTrue(
+            "Liquid Glass hudOverlayBorderColor must meet 3.0:1 composited contrast over white backdrop",
+            ColorContrast.compositedContrastRatio(
+                lgOverlayBorder,
+                ColorContrast.compositeOver(lgOverlaySurface, Color.White),
+            ) >= ColorContrast.WCAG_AA_CHROME,
+        )
 
         // NotificationCenterUi floating bell
         val brutalistBell = resolveNotificationBellFloatingColors(brutalistCs, brutalistLook, hasCaution = false)
