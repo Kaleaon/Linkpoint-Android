@@ -84,6 +84,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
@@ -1281,10 +1282,7 @@ internal fun Main(
                                 splitCockpitAvailable = canSplit && !pocketModeEnabled
                                 desktopFloatersModeActive = !pocketModeEnabled && splitMode == SplitCockpitMode.DESKTOP_FLOATERS
                             }
-                            val useDesktopFloaters = currentDestination == NavDestination.WORLD &&
-                                !pocketModeEnabled &&
-                                !isZen &&
-                                splitMode == SplitCockpitMode.DESKTOP_FLOATERS
+                            val useDesktopFloaters = shouldUseDesktopFloaters(currentDestination, pocketModeEnabled, splitMode)
                             val useSplitCockpit = currentDestination == NavDestination.WORLD &&
                                 !pocketModeEnabled &&
                                 !isZen &&
@@ -1300,7 +1298,8 @@ internal fun Main(
                                 pocketModeEnabled = pocketModeEnabled,
                             )
                             if (useDesktopFloaters) {
-                                val desktopMoreModalTitle = if (desktopMoreModalOpen) {
+                                val showDesktopMoreModal = shouldShowDesktopMoreModal(desktopMoreModalOpen, isZen)
+                                val desktopMoreModalTitle = if (showDesktopMoreModal) {
                                     val activeScreen = shellActiveMoreState.value?.let { name ->
                                         MoreScreen.entries.firstOrNull { it.name.equals(name, ignoreCase = true) }
                                     }
@@ -1315,8 +1314,8 @@ internal fun Main(
                                     worldViewport = worldViewport,
                                     showMinimisedTray = false,
                                     activeModalTitle = desktopMoreModalTitle,
-                                    onDismissModal = if (desktopMoreModalOpen) dismissDesktopMoreModal else null,
-                                    modalContent = if (desktopMoreModalOpen) {
+                                    onDismissModal = if (showDesktopMoreModal) dismissDesktopMoreModal else null,
+                                    modalContent = if (showDesktopMoreModal) {
                                         {
                                             MoreScreen(
                                                 host = host,
@@ -2214,6 +2213,16 @@ internal fun RootSplitCockpitContent(
             else -> null
         }
     val imeVisible = rememberImeVisible()
+    var primaryPaneHasFocus by remember { mutableStateOf(false) }
+    var secondaryPaneHasFocus by remember { mutableStateOf(false) }
+    val effectiveSplitWeights = resolveSplitPaneWeights(
+        splitMode = splitMode,
+        imeVisible = imeVisible,
+        primaryFocused = primaryPaneHasFocus,
+        secondaryFocused = secondaryPaneHasFocus,
+        defaultPrimaryWeight = worldWeight,
+        defaultSecondaryWeight = dockedWeight,
+    )
     val secondarySafeAreaEdges = when {
         isVerticalSplit && imeVisible -> WindowInsetsSides.Start + WindowInsetsSides.End
         isVerticalSplit -> WindowInsetsSides.Start + WindowInsetsSides.End + WindowInsetsSides.Bottom
@@ -2226,8 +2235,10 @@ internal fun RootSplitCockpitContent(
         containerOriginInWindow = containerOriginInWindow,
         containerWidthPx = containerMaxWidthPx,
         containerHeightPx = containerMaxHeightPx,
-        primaryWeight = worldWeight,
-        secondaryWeight = dockedWeight,
+        primaryWeight = effectiveSplitWeights.primaryWeight,
+        secondaryWeight = effectiveSplitWeights.secondaryWeight,
+        structuralPrimaryWeight = worldWeight,
+        structuralSecondaryWeight = dockedWeight,
         tabletopFallbackPrimaryWeight = 0.5f,
         tabletopFallbackSecondaryWeight = 0.5f,
         bookFallbackPrimaryWeight = 0.5f,
@@ -2248,6 +2259,7 @@ internal fun RootSplitCockpitContent(
             Box(
                 paneModifier
                     .testTag("world_split_primary_pane")
+                    .onFocusChanged { primaryPaneHasFocus = it.hasFocus }
                     .then(
                         if (primaryCoveredSafeAreaInsets != null) {
                             Modifier.consumeWindowInsets(primaryCoveredSafeAreaInsets)
@@ -2268,6 +2280,7 @@ internal fun RootSplitCockpitContent(
             Box(
                 modifier = paneModifier
                     .testTag("world_split_secondary_pane")
+                    .onFocusChanged { secondaryPaneHasFocus = it.hasFocus }
                     .padding(secondaryOverlayPadding)
                     .safeAreaChromePadding(secondarySafeAreaEdges),
             ) {
@@ -2482,13 +2495,32 @@ internal fun RootDestinationBody(
                         onOpenRadar = { onSelectDestination(NavDestination.RADAR) },
                     )
                 } else {
+                    val showCollapsedSplitExpand = !isZen && canSplit && !splitCockpitEnabled
+                    val isVerticalSplit = splitMode == SplitCockpitMode.TABLETOP ||
+                        splitMode == SplitCockpitMode.PORTRAIT_STACKED
+                    val density = LocalDensity.current
+                    val menuItemVerticalPadding = LocalLinkpointDensity.current.menuItemVerticalPadding
+                    var measuredExpandChipHeightPx by remember { mutableIntStateOf(0) }
+                    if (!showCollapsedSplitExpand || !isVerticalSplit) {
+                        measuredExpandChipHeightPx = 0
+                    }
+                    val collapsedVerticalExpandClearance = resolveCollapsedVerticalSplitExpandHudBottomClearanceDp(
+                        isZen = isZen,
+                        canSplit = canSplit,
+                        splitCockpitEnabled = splitCockpitEnabled,
+                        splitMode = splitMode,
+                        menuItemVerticalPadding = menuItemVerticalPadding,
+                        measuredExpandChipHeight = with(density) { measuredExpandChipHeightPx.toDp() },
+                    )
                     if (mountWorldViewport) {
-                        worldViewport(true, isZen, toggleZen) { onSelectDestination(NavDestination.CHAT) }
+                        CompositionLocalProvider(
+                            LocalWorldHudExtraBottomClearance provides collapsedVerticalExpandClearance,
+                        ) {
+                            worldViewport(true, isZen, toggleZen) { onSelectDestination(NavDestination.CHAT) }
+                        }
                     }
                     if (!isZen && canSplit && !splitCockpitEnabled) {
                         val performUiAudio = rememberUiAudioPerformer()
-                        val isVerticalSplit = splitMode == SplitCockpitMode.TABLETOP ||
-                            splitMode == SplitCockpitMode.PORTRAIT_STACKED
                         val overlayInsets = LocalShellOverlayInsets.current
                         val layoutDirection = LocalLayoutDirection.current
                         val bottomOverlayInset = overlayInsets.calculateBottomPadding()
@@ -2513,9 +2545,9 @@ internal fun RootDestinationBody(
                                         )
                                         .padding(
                                             start = LocalLinkpointDensity.current.textButtonHorizontalPadding,
-                                            top = LocalLinkpointDensity.current.menuItemVerticalPadding,
+                                            top = menuItemVerticalPadding,
                                             end = LocalLinkpointDensity.current.textButtonHorizontalPadding,
-                                            bottom = bottomOverlayInset + LocalLinkpointDensity.current.menuItemVerticalPadding,
+                                            bottom = bottomOverlayInset + menuItemVerticalPadding,
                                         )
                                 } else {
                                     Modifier
@@ -2528,13 +2560,18 @@ internal fun RootDestinationBody(
                                         )
                                         .padding(
                                             start = LocalLinkpointDensity.current.textButtonHorizontalPadding,
-                                            top = LocalLinkpointDensity.current.menuItemVerticalPadding,
+                                            top = menuItemVerticalPadding,
                                             end = endOverlayInset + LocalLinkpointDensity.current.textButtonHorizontalPadding,
-                                            bottom = LocalLinkpointDensity.current.menuItemVerticalPadding,
+                                            bottom = menuItemVerticalPadding,
                                         )
                                 },
                             )
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .onSizeChanged { size ->
+                                if (isVerticalSplit && measuredExpandChipHeightPx != size.height) {
+                                    measuredExpandChipHeightPx = size.height
+                                }
+                            }
                             .testTag("split_cockpit_expand")
                         ThemedHudChip(
                             label = stringResource(R.string.shell_root_split_cockpit_label),
@@ -3579,7 +3616,7 @@ internal fun HeaderActionIcons(
                     ThemedSurface(
                         shape = MaterialTheme.shapes.medium,
                         containerColor = cs.hudOverlaySurface(LocalLinkpointLook.current),
-                        border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant, width = LocalLinkpointLayout.current.borderWidth),
+                        border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(modifier = Modifier.fillMaxWidth()) {
