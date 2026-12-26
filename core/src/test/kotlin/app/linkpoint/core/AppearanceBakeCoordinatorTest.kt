@@ -2098,6 +2098,9 @@ class AppearanceBakeCoordinatorTest {
                 val responder = launchUdpUploadResponder(sim, scope)
                 try {
                     session.syncAvatarAppearance(localParams)
+                    // A prior background bake can already have published a terminal state.
+                    // The new save registers as active before syncAvatarAppearance returns.
+                    val _ = session.appearanceSaveActive.awaitState(timeoutMs = 4_000) { !it }
                     val _ = session.appearanceSyncState.awaitState(timeoutMs = 4_000) {
                         it is AppearanceSyncState.Failed || it is AppearanceSyncState.Succeeded
                     }
