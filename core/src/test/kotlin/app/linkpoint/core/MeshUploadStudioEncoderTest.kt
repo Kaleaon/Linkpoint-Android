@@ -118,13 +118,6 @@ class MeshUploadStudioEncoderTest {
         ),
     )
 
-    private fun encodeTestJ2cTexture(fillByte: Byte = 0x7F): ByteArray = J2kEncoder.encode(
-        width = 4,
-        height = 4,
-        components = 3,
-        pixels = ByteArray(4 * 4 * 3) { fillByte },
-    ).bytes
-
     private fun inflateHeaderBlock(llMeshBytes: ByteArray, key: String): Any? {
         val parsedHeader = LlsdBinary.parse(llMeshBytes)
         val headerMap = parsedHeader.value.asLlsdMap()!!
@@ -258,7 +251,7 @@ class MeshUploadStudioEncoderTest {
         assertNotNull("Decoded face must carry skinJoints", decoded.faces.first().skinJoints)
         assertNotNull("Decoded face must carry skinWeights", decoded.faces.first().skinWeights)
 
-        val validJ2cTex = encodeTestJ2cTexture(0x7F)
+        val validJ2cTex = j2cTexture(0x7F)
         val resourcesIncluded = MeshUploadEncoder.buildAssetResources(
             model = model,
             llMeshBytes = pkg.llMeshBytes,
@@ -612,11 +605,7 @@ class MeshUploadStudioEncoderTest {
         assertEquals(4, decodedHigh.faces.size)
         assertEquals(12, decodedHigh.faces.sumOf { it.indices.size / 3 })
 
-        val textures = listOf(
-            encodeTestJ2cTexture(0x20),
-            encodeTestJ2cTexture(0x40),
-            encodeTestJ2cTexture(0x60),
-        )
+        val textures = listOf(j2cTexture(1), j2cTexture(2), j2cTexture(3))
         val resources = MeshUploadEncoder.buildAssetResources(
             model = model,
             llMeshBytes = pkg.llMeshBytes,
@@ -801,7 +790,7 @@ class MeshUploadStudioEncoderTest {
             model = baseModel,
             llMeshBytes = pkg.llMeshBytes,
             boundsSize = pkg.boundsSize,
-            embeddedTextures = listOf(encodeTestJ2cTexture(0x20), encodeTestJ2cTexture(0x60)),
+            embeddedTextures = listOf(j2cTexture(1), j2cTexture(2)),
             options = options,
             resolvedFaces = pkg.resolvedFaces,
         )
@@ -816,4 +805,12 @@ class MeshUploadStudioEncoderTest {
         val face1 = faceList[1].asLlsdMap()!!
         assertEquals(-1, (face1["image"] as Number).toInt())
     }
+
+    /** Real JPEG 2000 codestream texture; buildAssetResources rejects non-.j2c bytes. */
+    private fun j2cTexture(seed: Byte): ByteArray = J2kEncoder.encode(
+        width = 4,
+        height = 4,
+        components = 3,
+        pixels = ByteArray(4 * 4 * 3) { seed },
+    ).bytes
 }
