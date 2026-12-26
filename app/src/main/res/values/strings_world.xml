@@ -246,6 +246,7 @@
         <item quantity="other">Will shed %1$d scripted items · Est. %2$s KB saved</item>
     </plurals>
     <string name="crowd_diet_restore_button">Restore Outfit (%1$d)</string>
+    <string name="crowd_diet_rlva_detach_restricted">Detaching is restricted by RLVa</string>
     <string name="crowd_diet_row_rlva_locked">RLVa locked</string>
     <string name="crowd_diet_row_shed">Shed</string>
     <string name="crowd_diet_shed_row_metrics">%1$s · ARC %2$s · %3$s KB</string>
@@ -809,6 +810,12 @@
     <string name="roleplay_persona_studio_title">Persona Studio</string>
     <string name="roleplay_persona_switch_action">Switch</string>
     <string name="roleplay_persona_switch_done">Switched to persona %1$s</string>
+    <string name="roleplay_persona_switch_error_ao_not_found">AO set \"%1$s\" not found</string>
+    <string name="roleplay_persona_switch_error_outfit_failed">Failed to wear outfit</string>
+    <string name="roleplay_persona_switch_error_outfit_not_connected">Not connected to wear outfit</string>
+    <string name="roleplay_persona_switch_error_titler_failed">Titler command failed</string>
+    <string name="roleplay_persona_switch_error_titler_not_connected">Not connected to send titler command</string>
+    <string name="roleplay_persona_switch_error_titler_zero_channel">Titler command must use a non-zero channel</string>
     <string name="roleplay_persona_switch_partial">Switched to %1$s with warnings: %2$s</string>
     <string name="roleplay_persona_titler_channel_label">Titler channel</string>
     <string name="roleplay_persona_titler_command_hint">e.g. title Captain Lyra</string>
@@ -2532,7 +2539,9 @@
     <string name="world_build_studio_swatch_delete_cd">Delete swatch</string>
     <string name="world_build_studio_swatch_empty_hint">Tap Pick Face or Save to store up to 12 reusable materials</string>
     <string name="world_build_studio_swatch_missing_caps_status">Region does not support required capabilities: %1$s</string>
+    <string name="world_build_studio_swatch_no_channels_selected">Select at least one material channel to apply</string>
     <string name="world_build_studio_swatch_object_face_label">%1$s (Face %2$d)</string>
+    <string name="world_build_studio_swatch_object_uuid_unavailable">Object UUID unavailable</string>
     <string name="world_build_studio_swatch_pick_face">Pick Face</string>
     <string name="world_build_studio_swatch_pin_cd">Pin swatch</string>
     <string name="world_build_studio_swatch_sampled_status">Sampled %1$s</string>

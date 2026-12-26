@@ -213,6 +213,7 @@
     <string name="bom_layer_sketch_bom">Esquisser BoM</string>
     <string name="bom_layer_sketch_channel_action">Esquisser sur %1$s</string>
     <string name="bom_layer_sketch_channel_subtitle">Aperçu BoM local en direct sur %1$s · %2$d×%3$d px (limite %4$d px)</string>
+    <string name="crowd_diet_rlva_detach_restricted">Le détachement est restreint par RLVa</string>
     <string name="enum_ao_slot_crouch">Accroupi</string>
     <string name="enum_ao_slot_crouch_short_label">Croûte</string>
     <string name="enum_ao_slot_crouch_walk">Marche accroupie</string>
@@ -772,6 +773,12 @@
     <string name="roleplay_persona_studio_title">Studio de personas</string>
     <string name="roleplay_persona_switch_action">Activer</string>
     <string name="roleplay_persona_switch_done">Passage au persona %1$s effectué</string>
+    <string name="roleplay_persona_switch_error_ao_not_found">Ensemble AO \"%1$s\" introuvable</string>
+    <string name="roleplay_persona_switch_error_outfit_failed">Impossible de porter la tenue</string>
+    <string name="roleplay_persona_switch_error_outfit_not_connected">Non connecté pour porter la tenue</string>
+    <string name="roleplay_persona_switch_error_titler_failed">Échec de la commande de titre</string>
+    <string name="roleplay_persona_switch_error_titler_not_connected">Non connecté pour envoyer la commande de titre</string>
+    <string name="roleplay_persona_switch_error_titler_zero_channel">La commande de titre doit utiliser un canal différent de zéro</string>
     <string name="roleplay_persona_switch_partial">Passage à %1$s avec avertissements : %2$s</string>
     <string name="roleplay_persona_titler_channel_label">Canal du titreur</string>
     <string name="roleplay_persona_titler_command_hint">ex. title Capitaine Lyra</string>
@@ -2562,6 +2569,8 @@
     <string name="world_build_studio_status_updated_sale_settings">Paramètres de vente mis à jour</string>
     <string name="world_build_studio_status_updated_texture">Texture et apparence mises à jour</string>
     <string name="world_build_studio_surface_reflectance">Réflectance de surface</string>
+    <string name="world_build_studio_swatch_no_channels_selected">Sélectionnez au moins un canal de matériau à appliquer</string>
+    <string name="world_build_studio_swatch_object_uuid_unavailable">UUID de l\'objet indisponible</string>
     <string name="world_build_studio_sync_with_diffuse_uv">Synchroniser avec UV diffus</string>
     <string name="world_build_studio_tab_align">Aligner</string>
     <string name="world_build_studio_tab_contents">Table des matières</string>

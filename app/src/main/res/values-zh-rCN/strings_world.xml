@@ -211,6 +211,7 @@
     <string name="bom_layer_sketch_bom">绘制 BoM</string>
     <string name="bom_layer_sketch_channel_action">在 %1$s 上绘制</string>
     <string name="bom_layer_sketch_channel_subtitle">%1$s 实时客户端 BoM 预览 · %2$d×%3$d 像素（上限 %4$d 像素）</string>
+    <string name="crowd_diet_rlva_detach_restricted">RLVa 限制了卸下附件</string>
     <string name="enum_ao_slot_crouch">蹲下中</string>
     <string name="enum_ao_slot_crouch_short_label">蹲着</string>
     <string name="enum_ao_slot_crouch_walk">蹲行中</string>
@@ -762,6 +763,12 @@
     <string name="roleplay_persona_studio_title">角色工作室</string>
     <string name="roleplay_persona_switch_action">切换</string>
     <string name="roleplay_persona_switch_done">已切换至角色 %1$s</string>
+    <string name="roleplay_persona_switch_error_ao_not_found">未找到 AO 组合“%1$s”</string>
+    <string name="roleplay_persona_switch_error_outfit_failed">穿戴服装失败</string>
+    <string name="roleplay_persona_switch_error_outfit_not_connected">未连接，无法穿戴服装</string>
+    <string name="roleplay_persona_switch_error_titler_failed">头衔命令失败</string>
+    <string name="roleplay_persona_switch_error_titler_not_connected">未连接，无法发送头衔命令</string>
+    <string name="roleplay_persona_switch_error_titler_zero_channel">头衔命令必须使用非零频道</string>
     <string name="roleplay_persona_switch_partial">已切换至 %1$s，但有警告：%2$s</string>
     <string name="roleplay_persona_titler_channel_label">称号器频道</string>
     <string name="roleplay_persona_titler_command_hint">例如 title 船长莉拉</string>
@@ -2348,6 +2355,8 @@
     <string name="world_build_studio_status_updated_sale_settings">已更新出售设置</string>
     <string name="world_build_studio_status_updated_texture">已更新纹理和外观</string>
     <string name="world_build_studio_surface_reflectance">表面反射</string>
+    <string name="world_build_studio_swatch_no_channels_selected">请至少选择一个要应用的材质通道</string>
+    <string name="world_build_studio_swatch_object_uuid_unavailable">对象 UUID 不可用</string>
     <string name="world_build_studio_sync_with_diffuse_uv">同步漫反射 UV</string>
     <string name="world_build_studio_tab_align">对齐</string>
     <string name="world_build_studio_tab_contents">目录</string>

@@ -214,6 +214,7 @@
     <string name="bom_layer_sketch_bom">Эскиз BoM</string>
     <string name="bom_layer_sketch_channel_action">Рисовать на %1$s</string>
     <string name="bom_layer_sketch_channel_subtitle">Локальный BoM-предпросмотр на %1$s · %2$d×%3$d px (лимит %4$d px)</string>
+    <string name="crowd_diet_rlva_detach_restricted">Снятие ограничено правилами RLVa</string>
     <string name="enum_ao_slot_crouch">Приседание</string>
     <string name="enum_ao_slot_crouch_short_label">Присесть</string>
     <string name="enum_ao_slot_crouch_walk">Ходьба вприсядку</string>
@@ -777,6 +778,12 @@
     <string name="roleplay_persona_studio_title">Студия персонажей</string>
     <string name="roleplay_persona_switch_action">Выбрать</string>
     <string name="roleplay_persona_switch_done">Переключено на персонажа %1$s</string>
+    <string name="roleplay_persona_switch_error_ao_not_found">Набор AO «%1$s» не найден</string>
+    <string name="roleplay_persona_switch_error_outfit_failed">Не удалось надеть наряд</string>
+    <string name="roleplay_persona_switch_error_outfit_not_connected">Нет подключения для смены наряда</string>
+    <string name="roleplay_persona_switch_error_titler_failed">Ошибка команды титлера</string>
+    <string name="roleplay_persona_switch_error_titler_not_connected">Нет подключения для отправки команды титлера</string>
+    <string name="roleplay_persona_switch_error_titler_zero_channel">Команда титлера должна использовать ненулевой канал</string>
     <string name="roleplay_persona_switch_partial">Переключено на %1$s с предупреждениями: %2$s</string>
     <string name="roleplay_persona_titler_channel_label">Канал титлера</string>
     <string name="roleplay_persona_titler_command_hint">напр. title Капитан Лира</string>
@@ -2669,6 +2676,8 @@
     <string name="world_build_studio_status_updated_sale_settings">Настройки продажи обновлены</string>
     <string name="world_build_studio_status_updated_texture">Текстура и внешний вид обновлены</string>
     <string name="world_build_studio_surface_reflectance">Отражение поверхности</string>
+    <string name="world_build_studio_swatch_no_channels_selected">Выберите хотя бы один канал материала для применения</string>
+    <string name="world_build_studio_swatch_object_uuid_unavailable">UUID объекта недоступен</string>
     <string name="world_build_studio_sync_with_diffuse_uv">Синхр. с диффузным UV</string>
     <string name="world_build_studio_tab_align">Выровнять</string>
     <string name="world_build_studio_tab_contents">Содержимое</string>
