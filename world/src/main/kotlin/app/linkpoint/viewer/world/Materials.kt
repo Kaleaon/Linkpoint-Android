@@ -1263,8 +1263,9 @@ class Materials(
     }
 
     /**
-     * Broadcast Z-up above-water aerial perspective uniforms to all active and retired lit prim,
-     * terrain, and mirror material instances whenever any parameter changes beyond epsilon.
+     * Broadcast Z-up above-water aerial perspective uniforms to active and still-native retired
+     * world unlit prim, particle, water-prim wall, static-batch, lit prim, terrain, and mirror
+     * instances when a parameter changes beyond epsilon. HUD instances remain neutral.
      */
     fun reaerialFog(plan: FilamentAerialFogPlan, activeLightDir: FloatArray) = reaerialFogImpl(plan, activeLightDir)
 

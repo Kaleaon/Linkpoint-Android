@@ -961,13 +961,10 @@ internal fun Materials.refogImpl(l: Lighting) {
     if (!fogStateCache.updateIfChanged(l)) {
         return
     }
-    for ((key, mi) in instances.entries) {
-        if (!key.hud) applyFogParams(mi, l)
-    }
     UnlitAndParticleFogBindingLogic.broadcastWaterFogToUnlitAndParticles(
-        activeUnlitEntries = emptyList<Map.Entry<UnlitMaterialKey, MaterialInstance>>(),
+        activeUnlitEntries = instances.entries,
         isHud = { it.hud },
-        retiredUnlitInstances = emptyList(),
+        retiredUnlitInstances = retiredUnlitInstances,
         staticBatchUnlitInstances = staticBatchUnlitInstances,
         unlitTerrainInstance = unlitTerrainInstance,
         particleInstances = particleInstances,
@@ -978,6 +975,13 @@ internal fun Materials.refogImpl(l: Lighting) {
     for (mi in mirrorInstances.values) {
         if (safeMaterialNativeObject(mi) != 0L) applyFogParams(mi, l)
     }
+    // Retired instances may still be attached until native reclamation succeeds.
+    UnlitAndParticleFogBindingLogic.forEachRetiredLitAndMirrorFogTarget(
+        retiredLit = retiredLitIterable(),
+        retiredMirror = retiredMirrorInstances,
+        isAlive = { safeMaterialNativeObject(it) != 0L },
+        applyFog = { applyFogParams(it, l) },
+    )
 }
 
 internal fun Materials.reaerialFogImpl(plan: FilamentAerialFogPlan, activeLightDir: FloatArray) {
@@ -987,7 +991,7 @@ internal fun Materials.reaerialFogImpl(plan: FilamentAerialFogPlan, activeLightD
     UnlitAndParticleFogBindingLogic.broadcastAerialFogToUnlitAndParticles(
         activeUnlitEntries = instances.entries,
         isHud = { it.hud },
-        retiredUnlitInstances = emptyList(),
+        retiredUnlitInstances = retiredUnlitInstances,
         staticBatchUnlitInstances = staticBatchUnlitInstances,
         unlitTerrainInstance = unlitTerrainInstance,
         particleInstances = particleInstances,
@@ -999,6 +1003,13 @@ internal fun Materials.reaerialFogImpl(plan: FilamentAerialFogPlan, activeLightD
     for (mi in mirrorInstances.values) {
         if (safeMaterialNativeObject(mi) != 0L) applyAerialFogParams(mi)
     }
+    // Retired instances may still be attached until native reclamation succeeds.
+    UnlitAndParticleFogBindingLogic.forEachRetiredLitAndMirrorFogTarget(
+        retiredLit = retiredLitIterable(),
+        retiredMirror = retiredMirrorInstances,
+        isAlive = { safeMaterialNativeObject(it) != 0L },
+        applyFog = ::applyAerialFogParams,
+    )
 }
 
 internal fun Materials.applyNeutralAerialFogParams(mi: MaterialInstance) {

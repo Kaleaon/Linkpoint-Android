@@ -270,6 +270,16 @@ internal object UnlitAndParticleFogBindingLogic {
         }
     }
 
+    inline fun <T> forEachRetiredLitAndMirrorFogTarget(
+        retiredLit: Iterable<T>,
+        retiredMirror: Iterable<T>,
+        isAlive: (T) -> Boolean,
+        applyFog: (T) -> Unit,
+    ) {
+        for (mi in retiredLit) if (isAlive(mi)) applyFog(mi)
+        for (mi in retiredMirror) if (isAlive(mi)) applyFog(mi)
+    }
+
     inline fun <K, T> broadcastWaterFogToUnlitAndParticles(
         activeUnlitEntries: Iterable<Map.Entry<K, T>>,
         isHud: (K) -> Boolean,
@@ -283,7 +293,7 @@ internal object UnlitAndParticleFogBindingLogic {
         for (entry in activeUnlitEntries) {
             if (!isHud(entry.key)) applyWaterFog(entry.value)
         }
-        for (mi in retiredUnlitInstances) applyWaterFog(mi)
+        for (mi in retiredUnlitInstances) if (isAlive(mi)) applyWaterFog(mi)
         for (mi in staticBatchUnlitInstances) {
             if (isAlive(mi)) applyWaterFog(mi)
         }
@@ -309,7 +319,7 @@ internal object UnlitAndParticleFogBindingLogic {
         for (entry in activeUnlitEntries) {
             if (!isHud(entry.key)) applyAerialFog(entry.value)
         }
-        for (mi in retiredUnlitInstances) applyAerialFog(mi)
+        for (mi in retiredUnlitInstances) if (isAlive(mi)) applyAerialFog(mi)
         for (mi in staticBatchUnlitInstances) {
             if (isAlive(mi)) applyAerialFog(mi)
         }
