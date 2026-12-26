@@ -5698,11 +5698,7 @@ private fun LcarsSplitFrameShell(
                                                     role = ThemedSurfaceRole.TILE,
                                                     shape = navShape,
                                                     containerColor = segBg,
-                                                    border = if (segColors.borderColor != Color.Unspecified && segColors.borderColor.alpha > 0f) {
-                                                        look.borderStroke(color = segColors.borderColor)
-                                                    } else {
-                                                        null
-                                                    },
+                                                    border = segColors.borderColor.takeIf { it != Color.Unspecified && it.alpha > 0f }?.let { look.borderStroke(color = it) },
                                                     useDefaultBorder = false,
                                                     modifier =
                                                     with(railScope) {
@@ -5991,11 +5987,7 @@ internal fun resolveLcarsChromeColors(colorScheme: ColorScheme): LcarsChromeColo
         borderColor = inactiveSubBorderColor,
     )
 
-    val lowerSpineBackground = ColorContrast.blend(
-        a = colorScheme.background,
-        b = colorScheme.tertiary,
-        fraction = 0.72f,
-    )
+    val lowerSpineBackground = ColorContrast.blend(a = colorScheme.background, b = colorScheme.tertiary, fraction = 0.72f)
     val lowerSpineForeground = ColorContrast.ensureMinContrast(
         colorScheme.onTertiary,
         lowerSpineBackground,
