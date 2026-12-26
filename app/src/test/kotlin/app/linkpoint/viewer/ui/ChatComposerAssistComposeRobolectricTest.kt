@@ -15,6 +15,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertWidthIsAtLeast
@@ -26,6 +27,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
@@ -33,12 +35,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.chat.EmojiCategory
+import app.linkpoint.core.chat.EmojiDictionary
+import app.linkpoint.core.chat.EmojiEntry
 import app.linkpoint.core.model.ConferenceSession
 import app.linkpoint.core.model.GroupMembersState
 import app.linkpoint.core.model.GroupSessionParticipant
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.viewer.ChatDraftKey
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -56,6 +63,50 @@ class ChatComposerAssistComposeRobolectricTest {
 
     @get:Rule
     val composeRule = createComposeRule()
+
+    @Test
+    fun emojiSuggestionsScrollFocusedLastChipInsideCompactViewport() {
+        val entries = EmojiDictionary.entriesForCategory(EmojiCategory.SMILEYS).take(8)
+        assertEquals(8, entries.size)
+        var selected: EmojiEntry? = null
+        val controller = ChatComposerAssistController(
+            mentionSuggestions = emptyList(),
+            activeMentionQuery = null,
+            emojiSuggestions = entries,
+            activeEmojiQuery = null,
+            hasHistory = false,
+            isRecalling = false,
+            canRecallPrevious = false,
+            canRecallNext = false,
+            onFieldValueChange = {},
+            handlePreviewKeyEvent = { false },
+            onRecallPrevious = {},
+            onRecallNext = {},
+            onSelectMention = {},
+            onSelectEmoji = { selected = it },
+            onInsertEmoji = {},
+            recordSent = {},
+        )
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.width(320.dp)) {
+                    ChatComposerAssistStrip(controller)
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val last = composeRule.onNodeWithTag("chat_emoji_chip_${entries.last().shortcode}")
+        val _ = last.requestFocus()
+        composeRule.waitForIdle()
+        val _ = last.assertIsFocused().assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
+        val stripBounds = composeRule.onNodeWithTag("chat_emoji_strip").getUnclippedBoundsInRoot()
+        val chipBounds = last.getUnclippedBoundsInRoot()
+        assertTrue(chipBounds.right <= stripBounds.right + 1.dp)
+        val _ = last.performKeyInput { pressKey(Key.DirectionCenter) }
+        composeRule.waitForIdle()
+        assertEquals(entries.last(), selected)
+    }
 
     @Test
     fun worldChatBarShowsDistanceSortedMentionChipsWith48dpTargetsAndInsertsOnTap() {
