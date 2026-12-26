@@ -16500,6 +16500,11 @@ class ViewerHost(
         chatLogStore.clearGrid(gridCacheKey, legacyGridKey = legacyGridKey)
         lindenLedger.clearGrid(gridCacheKey)
         performanceDeckController.clearGrid(gridCacheKey)
+        for (accountScope in exclusiveScopesToPurge) {
+            if (!PerformanceDeckStore.matchesGrid(accountScope, gridCacheKey)) {
+                performanceDeckController.clearAccount(accountScope)
+            }
+        }
         landWatchdog.clearGrid(gridCacheKey)
         notecardDraftStore.clearGrid(gridCacheKey)
         studioBuildSyncManifestStore.clearGrid(gridCacheKey)
