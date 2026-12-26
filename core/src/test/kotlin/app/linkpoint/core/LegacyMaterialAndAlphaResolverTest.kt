@@ -1297,14 +1297,14 @@ class LegacyMaterialAndAlphaResolverTest {
     fun `LegacyMaterialFetcher evict removes cached, negative-cached, failed, and pending entries and bumps completionVersion`() = kotlinx.coroutines.test.runTest {
         val idCached = UUID.fromString("70000000-0000-0000-0000-000000000001")
         val idFailed = UUID.fromString("70000000-0000-0000-0000-000000000002")
-        val idOmitted = UUID.fromString("70000000-0000-0000-0000-000000000003")
-        val idInFlight = UUID.fromString("70000000-0000-0000-0000-000000000004")
+        val idInFlight = UUID.fromString("70000000-0000-0000-0000-000000000003")
+        val idOmitted = UUID.fromString("70000000-0000-0000-0000-000000000004")
 
         val normTex = UUID.fromString("71000000-0000-0000-0000-000000000001")
         val inFlightStarted = CompletableDeferred<Unit>()
         val releaseInFlight = CompletableDeferred<Unit>()
-        var failNegative = true
-        var omitFromResponse = true
+        var failTransient = true
+        var omitServerEntry = true
         var httpCalls = 0
 
         val http = FakeHttp { _, reqBody ->
@@ -1318,16 +1318,18 @@ class LegacyMaterialAndAlphaResolverTest {
                 releaseInFlight.await()
                 return@FakeHttp HttpResponse(503, ByteArray(0))
             }
-            if (reqIds.contains(idFailed) && failNegative) {
+            if (reqIds.contains(idFailed) && failTransient) {
                 return@FakeHttp HttpResponse(503, ByteArray(0))
             }
-            val entries = reqIds.filterNot { it == idOmitted && omitFromResponse }.map { id ->
-                id to mapOf(
-                    "DiffuseAlphaMode" to 2,
-                    "AlphaMaskCutoff" to 96,
-                    "NormMap" to normTex,
-                )
-            }
+            val entries = reqIds
+                .filterNot { it == idOmitted && omitServerEntry }
+                .map { id ->
+                    id to mapOf(
+                        "DiffuseAlphaMode" to 2,
+                        "AlphaMaskCutoff" to 96,
+                        "NormMap" to normTex,
+                    )
+                }
             HttpResponse(200, buildZippedRenderMaterialsXml(entries))
         }
 
@@ -1338,8 +1340,8 @@ class LegacyMaterialAndAlphaResolverTest {
             batchDelayMs = 10L,
         )
 
-        // 1. Populate positive cache (idCached), explicit-omission negative LRU slot (idOmitted),
-        //    and transient HTTP failure cooldown tombstone (idFailed).
+        // 1. Populate positive cache for idCached, explicit null-slot negative cache for idOmitted,
+        //    and transient failure cooldown for idFailed.
         fetcher.request(idCached)
         testScheduler.advanceUntilIdle()
         assertNotNull(fetcher.peek(idCached))
@@ -1354,16 +1356,16 @@ class LegacyMaterialAndAlphaResolverTest {
         testScheduler.advanceUntilIdle()
         assertNull(fetcher.peek(idFailed))
         assertNotNull(fetcher.failure(idFailed))
-        assertEquals(2, fetcher.cachedCount) // HTTP 503 stored in failures cooldown, not LRU
+        assertEquals(2, fetcher.cachedCount) // transient 503 goes to failure cooldown, not LRU
         val callsBeforeRetry = httpCalls
 
-        // Without eviction, both idOmitted (negative LRU) and idFailed (cooldown) are no-ops.
+        // Without eviction, idOmitted (null slot) and idFailed (cooldown) both suppress re-fetches.
         fetcher.request(idOmitted)
         fetcher.request(idFailed)
         testScheduler.advanceUntilIdle()
         assertEquals(callsBeforeRetry, httpCalls)
 
-        // 2. Evict idCached, idOmitted, and idFailed -> clears LRU + failure cooldown and advances completionVersion.
+        // 2. Evict idCached, idOmitted, and idFailed -> clears all three and advances completionVersion.
         val verBefore = fetcher.completionVersion
         assertEquals(3, fetcher.evict(listOf(idCached, idOmitted, idFailed, FaceAppearance.NULL_ID, FaceAppearance.BLANK_ID)))
         assertEquals(verBefore + 1L, fetcher.completionVersion)
@@ -1371,9 +1373,9 @@ class LegacyMaterialAndAlphaResolverTest {
         assertNull(fetcher.failure(idFailed))
         assertEquals(0, fetcher.cachedCount)
 
-        // 3. Re-requesting idFailed and idOmitted now hits RenderMaterials and succeeds immediately.
-        failNegative = false
-        omitFromResponse = false
+        // 3. Re-requesting idFailed and idOmitted now hits RenderMaterials and succeeds.
+        failTransient = false
+        omitServerEntry = false
         fetcher.request(idFailed)
         fetcher.request(idOmitted)
         testScheduler.advanceUntilIdle()
@@ -1395,7 +1397,7 @@ class LegacyMaterialAndAlphaResolverTest {
         val _ = releaseInFlight.complete(Unit)
         testScheduler.advanceUntilIdle()
         assertNull(fetcher.peek(idInFlight))
-        assertNull("Stale evicted in-flight batch must not record failure tombstone for idInFlight", fetcher.failure(idInFlight))
-        assertEquals("Stale evicted in-flight batch must not negative-cache idInFlight", 2, fetcher.cachedCount)
+        assertNull("Stale evicted in-flight batch must not record failure cooldown for idInFlight", fetcher.failure(idInFlight))
+        assertEquals("Stale evicted in-flight batch must not cache idInFlight", 2, fetcher.cachedCount)
     }
 }

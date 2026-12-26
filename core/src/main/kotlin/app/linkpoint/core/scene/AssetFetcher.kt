@@ -1035,7 +1035,8 @@ class MaterialFetcher(
 
     /**
      * Evict a single server PBR material [id] from RAM, failure caches, and glTF disk cache.
-     * Skips [FaceAppearance.NULL_ID], [FaceAppearance.BLANK_ID], and synthetic local preview IDs.
+     * Skips sentinel IDs ([FaceAppearance.NULL_ID], [FaceAppearance.BLANK_ID], invisible textures,
+     * BoM sentinels) and synthetic local preview IDs.
      */
     fun evict(id: UUID): Boolean = evict(listOf(id)) > 0
 
@@ -1043,9 +1044,9 @@ class MaterialFetcher(
      * Evict targeted server PBR material [ids] from RAM, failure caches, and glTF disk cache
      * so subsequent frames re-fetch fresh material assets.
      *
-     * Skips [FaceAppearance.NULL_ID], [FaceAppearance.BLANK_ID], and synthetic
-     * [app.linkpoint.core.image.LocalTextureRegistry] UUIDs. Returns the number of unique
-     * material entries evicted from RAM or failure caches.
+     * Skips sentinel IDs ([FaceAppearance.NULL_ID], [FaceAppearance.BLANK_ID], invisible textures,
+     * BoM sentinels) and synthetic [app.linkpoint.core.image.LocalTextureRegistry] UUIDs. Returns the
+     * number of unique material entries evicted from RAM or failure caches.
      */
     fun evict(ids: Collection<UUID>): Int {
         if (ids.isEmpty()) return 0
