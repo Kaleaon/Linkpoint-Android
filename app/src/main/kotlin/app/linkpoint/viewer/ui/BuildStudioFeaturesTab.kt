@@ -339,8 +339,13 @@ internal fun BuildStudioFeaturesTab(
     colorSampler: BuildStudioColorSamplerState? = null,
 ) {
     val cs = MaterialTheme.colorScheme
-    val canModify = remember(inspectInfo, backend.isLiveSession, backend.selfId, backend.activeGroupId) {
-        !backend.isLiveSession || BuildStudioFeaturesLogic.canModifyObject(inspectInfo, backend.selfId, backend.activeGroupId)
+    val isOfflineLocked = !backend.isLiveSession && backend.isObjectLocked(selectedObject.localId)
+    val canModify = remember(inspectInfo, backend.isLiveSession, backend.selfId, backend.activeGroupId, isOfflineLocked) {
+        if (!backend.isLiveSession) {
+            !isOfflineLocked
+        } else {
+            BuildStudioFeaturesLogic.canModifyObject(inspectInfo, backend.selfId, backend.activeGroupId)
+        }
     }
     val canEdit = isConnected && canModify
 

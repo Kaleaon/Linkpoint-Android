@@ -1699,9 +1699,13 @@
     <string name="social_voice_call_decline">Rückgang</string>
     <string name="social_voice_call_silence">Stummschalten</string>
     <string name="social_voice_captions_clear_action">Leeren</string>
+    <string name="social_voice_captions_clear_confirm_message">Aktuelles Sprachuntertitel-Transkript leeren? Du kannst dies bei Bedarf sofort rückgängig machen.</string>
+    <string name="social_voice_captions_clear_confirm_title">Transkript leeren?</string>
+    <string name="social_voice_captions_cleared">Transkript geleert</string>
     <string name="social_voice_captions_copied">Transkript kopiert</string>
     <string name="social_voice_captions_copy_action">Transkript kopieren</string>
     <string name="social_voice_captions_copy_cd">Sprachtranskript kopieren</string>
+    <string name="social_voice_captions_copy_failed">Transkript konnte nicht kopiert werden</string>
     <string name="social_voice_captions_display_bilingual">Zweisprachig</string>
     <string name="social_voice_captions_display_translated_only">Nur übersetzt</string>
     <string name="social_voice_captions_error_audio_interrupted">Audiostream für Sprachuntertitel unterbrochen.</string>

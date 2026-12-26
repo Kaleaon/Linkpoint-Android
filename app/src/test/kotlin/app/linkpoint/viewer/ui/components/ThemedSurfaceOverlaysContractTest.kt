@@ -114,7 +114,7 @@ class ThemedSurfaceOverlaysContractTest {
             val scheme = buildLinkpointColorScheme(palette, pack)
             val extra = buildLinkpointExtraColors(palette, pack)
             val look = LookResolver.resolve(pack, scheme, extra)
-            val expectedNonShader = if (look.shadowPolicy == ShadowPolicy.NONE) 0.dp else 8.dp
+            val expectedNonShader = if (look.overlayShadowPolicy == ShadowPolicy.NONE) 0.dp else 8.dp
 
             assertEquals(
                 "${pack.key}: useShaderBackdrop=true must always zero shadowElevation",
@@ -127,7 +127,7 @@ class ThemedSurfaceOverlaysContractTest {
                 ),
             )
             assertEquals(
-                "${pack.key}: shadowPolicy=${look.shadowPolicy} non-shader shadowElevation mismatch",
+                "${pack.key}: overlayShadowPolicy=${look.overlayShadowPolicy} non-shader shadowElevation mismatch",
                 expectedNonShader,
                 resolveThemedSurfaceShadowElevation(
                     look = look,
@@ -304,7 +304,7 @@ class ThemedSurfaceOverlaysContractTest {
             val scheme = buildLinkpointColorScheme(palette, pack)
             val extra = buildLinkpointExtraColors(palette, pack)
             val look = LookResolver.resolve(pack, scheme, extra)
-            val expectedNonShader = if (look.shadowPolicy == ShadowPolicy.NONE) 0.dp else 6.dp
+            val expectedNonShader = if (look.overlayShadowPolicy == ShadowPolicy.NONE) 0.dp else 6.dp
 
             assertEquals(
                 "${pack.key}: useShaderBackdrop=true must always zero tonalElevation",
@@ -317,7 +317,7 @@ class ThemedSurfaceOverlaysContractTest {
                 ),
             )
             assertEquals(
-                "${pack.key}: shadowPolicy=${look.shadowPolicy} non-shader tonalElevation mismatch",
+                "${pack.key}: overlayShadowPolicy=${look.overlayShadowPolicy} non-shader tonalElevation mismatch",
                 expectedNonShader,
                 resolveThemedSurfaceTonalElevation(
                     look = look,
@@ -332,14 +332,32 @@ class ThemedSurfaceOverlaysContractTest {
     @Test
     fun surfaceAndClickableSurfacePoliciesZeroElevationsOnFlatAndShaderPacksAndApplyTreatments() {
         val palette = Palettes.ALL.first()
-        val flatNonePacks = listOf(LayoutPacks.BRUTALIST, LayoutPacks.LCARS, LayoutPacks.METRO)
+        val flatNonePacks = listOf(
+            LayoutPacks.TERMINAL,
+            LayoutPacks.SWISS,
+            LayoutPacks.BRUTALIST,
+            LayoutPacks.LCARS,
+            LayoutPacks.METRO,
+        )
         for (pack in flatNonePacks) {
             val scheme = buildLinkpointColorScheme(palette, pack)
             val extra = buildLinkpointExtraColors(palette, pack)
             val look = LookResolver.resolve(pack, scheme, extra)
+            assertEquals("${pack.key} overlayShadowPolicy must be NONE", ShadowPolicy.NONE, look.overlayShadowPolicy)
             assertEquals("${pack.key} cardElevation must be 0.dp", 0.dp, look.cardElevation)
 
             for (role in ThemedSurfaceRole.entries) {
+                val directStyle = resolveThemedSurfaceStyle(
+                    look = look,
+                    colorScheme = scheme,
+                    role = role,
+                    elevation = 6.dp,
+                    tonalElevation = 6.dp,
+                    shadowElevation = 6.dp,
+                )
+                assertEquals("${pack.key} [$role] direct style tonalElevation must be 0.dp", 0.dp, directStyle.tonalElevation)
+                assertEquals("${pack.key} [$role] direct style shadowElevation must be 0.dp", 0.dp, directStyle.shadowElevation)
+
                 val (style, policy) = resolveThemedSurfacePolicy(
                     look = look,
                     colorScheme = scheme,
