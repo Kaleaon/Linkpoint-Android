@@ -4845,7 +4845,15 @@ object LookResolver {
         }
 
         // Control indicator tokens (Switch / Checkbox / Radio / Slider)
-        val controlTrackOn = colorScheme.primary
+        val controlTrackOn = if (isFrosted) {
+            ColorContrast.ensureMinContrastAgainstAll(
+                colorScheme.primary,
+                frostedCardEnvelope,
+                chromeFloor,
+            )
+        } else {
+            colorScheme.primary
+        }
         val controlTrackOff = colorScheme.surfaceContainerHighest
         val controlThumbOn = ColorContrast.bestOnColor(
             controlTrackOn,
@@ -4859,11 +4867,19 @@ object LookResolver {
             colorScheme.onSurfaceVariant,
             textFloor,
         )
-        val controlBorder = ColorContrast.ensureMinContrast(
-            colorScheme.outline,
-            cardContrastSurface,
-            chromeFloor,
-        )
+        val controlBorder = if (isFrosted) {
+            ColorContrast.ensureMinContrastAgainstAll(
+                colorScheme.outline,
+                frostedCardEnvelope,
+                chromeFloor,
+            )
+        } else {
+            ColorContrast.ensureMinContrast(
+                colorScheme.outline,
+                cardContrastSurface,
+                chromeFloor,
+            )
+        }
         // Focus indicator tokens (WCAG 2.2 SC 2.4.7 / SC 1.4.11 / Techniques G195 & C40)
         val (focusRingColor, focusRingHaloColor) = resolveFocusRingPair(
             preferred = colorScheme.primary,
