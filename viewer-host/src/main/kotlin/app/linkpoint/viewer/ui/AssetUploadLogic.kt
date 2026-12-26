@@ -670,9 +670,29 @@ object AssetUploadLogic {
     /** Auto-detect the best [UploadAssetKind] from file name and leading magic bytes. */
     fun detectKind(fileName: String, bytes: ByteArray, fallback: UploadAssetKind): UploadAssetKind = detectKindOrNull(fileName, bytes) ?: fallback
 
+    private fun parseConvertedColladaGlbToZUp(
+        glbBytes: ByteArray,
+        modelName: String,
+        sourceUpAxis: String,
+        convertToYUp: Boolean,
+    ): MeshUploadEncoder.ParsedModel {
+        val axis = sourceUpAxis.trim().uppercase()
+        val isGlbYUp = convertToYUp || axis == "Y_UP"
+        val parsed = MeshUploadEncoder.parseGlb(
+            bytes = glbBytes,
+            fileName = "$modelName.glb",
+            convertYUpToZUp = isGlbYUp,
+        )
+        return if (!convertToYUp && axis == "X_UP") {
+            MeshUploadEncoder.normalizeModelToZUp(parsed, sourceUpAxis = "X_UP")
+        } else {
+            parsed
+        }
+    }
+
     /**
      * Validate byte-size and submesh vertex limits (`<= 65535` vertices/submesh) for a custom local
-     * LOD or physics mesh file (`.dae`, `.glb`, or `.gltf`) and return its [MeshUploadEncoder.ParsedModel].
+     * LOD or physics mesh file (`.dae`, `.glb`, or `.gltf`) and return its Z-up [MeshUploadEncoder.ParsedModel].
      */
     fun parseAndValidateCustomMeshFile(
         bytes: ByteArray,
@@ -685,7 +705,12 @@ object AssetUploadLogic {
         require(bytes.size <= maxBytes) { formatTooLargeError(UploadAssetKind.MESH, maxBytes) }
         val parsed = if (isColladaSource(fileName, bytes)) {
             val converted = ColladaToGltfConverter.convert(bytes, fileName, colladaOptions)
-            MeshUploadEncoder.parseGlb(converted.glbBytes, "${converted.modelName}.glb")
+            parseConvertedColladaGlbToZUp(
+                glbBytes = converted.glbBytes,
+                modelName = converted.modelName,
+                sourceUpAxis = converted.sourceUpAxis,
+                convertToYUp = colladaOptions.convertToYUp,
+            )
         } else {
             MeshUploadEncoder.parseModel(bytes, fileName)
         }
@@ -718,7 +743,12 @@ object AssetUploadLogic {
         } else {
             converted.glbBytes
         }
-        val verifiedModel = MeshUploadEncoder.parseGlb(glbBytes, "${converted.modelName}.glb")
+        val verifiedModel = parseConvertedColladaGlbToZUp(
+            glbBytes = glbBytes,
+            modelName = converted.modelName,
+            sourceUpAxis = converted.sourceUpAxis,
+            convertToYUp = options.convertToYUp,
+        )
         val embeddedTextures = MeshUploadEncoder.extractEmbeddedTexturesFromGltf(glbBytes, "${converted.modelName}.glb")
         val lodPackage = MeshUploadEncoder.encodeMultiLodPackage(verifiedModel, meshUploadOptions)
         return AssetInspection.Mesh(

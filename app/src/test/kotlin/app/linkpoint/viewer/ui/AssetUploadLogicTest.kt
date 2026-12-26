@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import app.linkpoint.core.audio.TranscodedAudioResult
+import app.linkpoint.core.diagnostics.MeshAnomalyType
 import app.linkpoint.core.image.J2kDecoder
 import app.linkpoint.core.image.J2kEncoder
 import app.linkpoint.core.llsd.Llsd
@@ -11,10 +12,15 @@ import app.linkpoint.core.model.PaymentValidationResult
 import app.linkpoint.core.model.UploadQuoteExpiredException
 import app.linkpoint.core.scene.AnimDecoder
 import app.linkpoint.core.scene.BvhEncodeOptions
+import app.linkpoint.core.scene.ColladaToGltfConverter
 import app.linkpoint.core.scene.ColladaToGltfOptions
 import app.linkpoint.core.scene.LlMesh
 import app.linkpoint.core.scene.MeshUploadEncoder
 import app.linkpoint.core.scene.MeshUploadOptions
+import app.linkpoint.core.scene.PrimParams
+import app.linkpoint.core.scene.PrimToColladaExporter
+import app.linkpoint.core.scene.PrimVolume
+import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.R
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertArrayEquals
@@ -29,6 +35,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.Locale
 import java.util.UUID
+import kotlin.io.encoding.Base64
 
 class AssetUploadLogicTest {
     private val minimalCollada =
@@ -934,5 +941,154 @@ class AssetUploadLogicTest {
         val texList = parsed["texture_list"].asLlsdList()!!
         assertEquals(2, texList.size)
         assertTrue(texList.all { MeshUploadEncoder.isJpeg2000Codestream(it as ByteArray) })
+    }
+
+    private fun buildEmbeddedGltfBox(sx: Float, sy: Float, sz: Float): ByteArray {
+        val box = PrimVolume.build(PrimParams(), detail = 24)
+        val mergedPos = ArrayList<Float>()
+        val mergedNorm = ArrayList<Float>()
+        val mergedIdx = ArrayList<Int>()
+        var vertBase = 0
+        for (face in box.faces) {
+            var i = 0
+            while (i + 2 < face.positions.size) {
+                mergedPos += face.positions[i] * sx
+                mergedPos += face.positions[i + 1] * sy
+                mergedPos += face.positions[i + 2] * sz
+                i += 3
+            }
+            for (n in face.normals) mergedNorm += n
+            for (idx in face.indices) mergedIdx += (vertBase + idx)
+            vertBase += face.vertexCount
+        }
+        val posBytes = ByteBuffer.allocate(mergedPos.size * 4).order(ByteOrder.LITTLE_ENDIAN).apply {
+            for (v in mergedPos) putFloat(v)
+        }.array()
+        val normBytes = ByteBuffer.allocate(mergedNorm.size * 4).order(ByteOrder.LITTLE_ENDIAN).apply {
+            for (v in mergedNorm) putFloat(v)
+        }.array()
+        val idxBytes = ByteBuffer.allocate(mergedIdx.size * 2).order(ByteOrder.LITTLE_ENDIAN).apply {
+            for (i in mergedIdx) putShort(i.toShort())
+        }.array()
+        val combined = posBytes + normBytes + idxBytes
+        val b64 = Base64.Default.encode(combined)
+        return """
+            {
+              "asset": { "version": "2.0" },
+              "meshes": [{
+                "name": "YUpBox",
+                "primitives": [{
+                  "attributes": { "POSITION": 0, "NORMAL": 1 },
+                  "indices": 2
+                }]
+              }],
+              "buffers": [{ "uri": "data:application/octet-stream;base64,$b64", "byteLength": ${combined.size} }],
+              "bufferViews": [
+                { "buffer": 0, "byteOffset": 0, "byteLength": ${posBytes.size} },
+                { "buffer": 0, "byteOffset": ${posBytes.size}, "byteLength": ${normBytes.size} },
+                { "buffer": 0, "byteOffset": ${posBytes.size + normBytes.size}, "byteLength": ${idxBytes.size} }
+              ],
+              "accessors": [
+                { "bufferView": 0, "componentType": 5126, "count": ${mergedPos.size / 3}, "type": "VEC3" },
+                { "bufferView": 1, "componentType": 5126, "count": ${mergedNorm.size / 3}, "type": "VEC3" },
+                { "bufferView": 2, "componentType": 5123, "count": ${mergedIdx.size}, "type": "SCALAR" }
+              ]
+            }
+        """.trimIndent().toByteArray(Charsets.UTF_8)
+    }
+
+    @Test
+    fun offlineStudioColladaRoundTripsUprightInLlMeshAndPreservesYUpGlbExport() {
+        val box = PrimVolume.build(PrimParams(), detail = 24)
+        val exported = PrimToColladaExporter.exportPrimMesh(
+            mesh = box,
+            name = "UprightBox",
+            scale = Vec3(2f, 3f, 4f),
+        )
+
+        // Default convertToYUp = true produces a Y-up .glb for export AND Z-up (2, 3, 4) LLMesh bounds.
+        val prepared = AssetUploadLogic.convertColladaToGltfAndPrepareMesh(
+            daeBytes = exported.daeBytes,
+            fileName = "UprightBox.dae",
+            options = ColladaToGltfOptions(convertToYUp = true, applyUnitScale = true),
+        )
+        assertEquals(2f, prepared.lodPackage.boundsSize[0], 1e-3f)
+        assertEquals(3f, prepared.lodPackage.boundsSize[1], 1e-3f)
+        assertEquals(4f, prepared.lodPackage.boundsSize[2], 1e-3f)
+        assertTrue(prepared.diagnostics.isHealthy)
+        assertFalse(MeshAnomalyType.REVERSED_NORMALS in prepared.diagnostics.anomalies)
+        assertFalse(MeshAnomalyType.DEGENERATE_NORMALS in prepared.diagnostics.anomalies)
+
+        // Exported .glb remains valid glTF 2.0 Y-up (2, 4, 3).
+        val exportedGlb = requireNotNull(prepared.glbBytes)
+        val rawGlbPkg = MeshUploadEncoder.encodeMultiLodPackage(
+            MeshUploadEncoder.parseGlb(exportedGlb, "UprightBox.glb", convertYUpToZUp = false),
+        )
+        assertEquals(2f, rawGlbPkg.boundsSize[0], 1e-3f)
+        assertEquals(4f, rawGlbPkg.boundsSize[1], 1e-3f)
+        assertEquals(3f, rawGlbPkg.boundsSize[2], 1e-3f)
+
+        // convertToYUp = false on Z_UP COLLADA also yields (2, 3, 4) without double rotation.
+        val preparedNoYUp = AssetUploadLogic.convertColladaToGltfAndPrepareMesh(
+            daeBytes = exported.daeBytes,
+            fileName = "UprightBox.dae",
+            options = ColladaToGltfOptions(convertToYUp = false, applyUnitScale = true),
+        )
+        assertEquals(2f, preparedNoYUp.lodPackage.boundsSize[0], 1e-3f)
+        assertEquals(3f, preparedNoYUp.lodPackage.boundsSize[1], 1e-3f)
+        assertEquals(4f, preparedNoYUp.lodPackage.boundsSize[2], 1e-3f)
+
+        // Re-encoding an already-prepared mesh does not double-rotate.
+        val reencoded = AssetUploadLogic.reencodePreparedMesh(
+            prepared,
+            MeshUploadOptions(scaleMultiplier = 1.0f),
+        )
+        assertEquals(2f, reencoded.lodPackage.boundsSize[0], 1e-3f)
+        assertEquals(3f, reencoded.lodPackage.boundsSize[1], 1e-3f)
+        assertEquals(4f, reencoded.lodPackage.boundsSize[2], 1e-3f)
+    }
+
+    @Test
+    fun directGltfAndGlbAndCustomMeshFilesNormalizeToMatchingZUpBounds() {
+        val box = PrimVolume.build(PrimParams(), detail = 24)
+        val daeExport = PrimToColladaExporter.exportPrimMesh(
+            mesh = box,
+            name = "ScaledBox",
+            scale = Vec3(2f, 3f, 4f),
+        )
+        // Standard glTF 2.0 Y-up .glb of size (2, 4, 3) -> Z-up (2, 3, 4).
+        val yUpGlbBytes = ColladaToGltfConverter.convert(
+            daeBytes = daeExport.daeBytes,
+            fileName = "ScaledBox.dae",
+            options = ColladaToGltfOptions(convertToYUp = true, applyUnitScale = true),
+        ).glbBytes
+        val yUpGltfBytes = buildEmbeddedGltfBox(sx = 2f, sy = 4f, sz = 3f)
+
+        val directGlb = AssetUploadLogic.prepareDirectGltfMesh(yUpGlbBytes, "ScaledBox.glb")
+        assertEquals(2f, directGlb.lodPackage.boundsSize[0], 1e-3f)
+        assertEquals(3f, directGlb.lodPackage.boundsSize[1], 1e-3f)
+        assertEquals(4f, directGlb.lodPackage.boundsSize[2], 1e-3f)
+        assertTrue(directGlb.diagnostics.isHealthy)
+        assertFalse(MeshAnomalyType.REVERSED_NORMALS in directGlb.diagnostics.anomalies)
+        assertFalse(MeshAnomalyType.DEGENERATE_NORMALS in directGlb.diagnostics.anomalies)
+
+        val directGltf = AssetUploadLogic.prepareDirectGltfMesh(yUpGltfBytes, "ScaledBox.gltf")
+        assertEquals(2f, directGltf.lodPackage.boundsSize[0], 1e-3f)
+        assertEquals(3f, directGltf.lodPackage.boundsSize[1], 1e-3f)
+        assertEquals(4f, directGltf.lodPackage.boundsSize[2], 1e-3f)
+        assertTrue(directGltf.diagnostics.isHealthy)
+        assertFalse(MeshAnomalyType.REVERSED_NORMALS in directGltf.diagnostics.anomalies)
+        assertFalse(MeshAnomalyType.DEGENERATE_NORMALS in directGltf.diagnostics.anomalies)
+
+        // Custom LOD / physics files across .dae, .glb, and .gltf all normalize to Z-up (2, 3, 4).
+        val customDae = AssetUploadLogic.parseAndValidateCustomMeshFile(daeExport.daeBytes, "lod_med.dae")
+        val customGlb = AssetUploadLogic.parseAndValidateCustomMeshFile(yUpGlbBytes, "lod_low.glb")
+        val customGltf = AssetUploadLogic.parseAndValidateCustomMeshFile(yUpGltfBytes, "physics.gltf")
+        for (model in listOf(customDae, customGlb, customGltf)) {
+            val pkg = MeshUploadEncoder.encodeMultiLodPackage(model)
+            assertEquals(2f, pkg.boundsSize[0], 1e-3f)
+            assertEquals(3f, pkg.boundsSize[1], 1e-3f)
+            assertEquals(4f, pkg.boundsSize[2], 1e-3f)
+        }
     }
 }

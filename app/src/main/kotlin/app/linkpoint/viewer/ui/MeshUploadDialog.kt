@@ -1919,6 +1919,8 @@ fun AssetUploadScreen(
                     trimEventFlow = host.buildStudioTrimEvent,
                     registerAsActiveEngine = { engine -> host.registerActiveRenderEngine(engine) },
                     unregisterAsActiveEngine = { engine -> host.unregisterActiveRenderEngine(engine) },
+                    hasRequestedCameraPermission = { host.hasRequestedCameraPermission() },
+                    markCameraPermissionRequested = { host.markCameraPermissionRequested() },
                 )
             }
 
