@@ -802,7 +802,7 @@ fun MoreScreen(
                                 }
                                 if (sectionTiles.isNotEmpty()) {
                                     val sectionElevation =
-                                        if (navChrome == NavChrome.SKEUOMORPH) {
+                                        if (navChrome == NavChrome.SKEUOMORPH || navChrome == NavChrome.MAC_AQUA) {
                                             look.cardElevation
                                         } else {
                                             0.dp
@@ -1019,7 +1019,7 @@ private fun MoreHubTile(
         )
     }
     val tileElevation =
-        if (navChrome == NavChrome.SKEUOMORPH) {
+        if (navChrome == NavChrome.SKEUOMORPH || navChrome == NavChrome.MAC_AQUA) {
             look.cardElevation
         } else {
             0.dp
@@ -1801,6 +1801,7 @@ internal fun MoreProfileCard(
         }
     val profileElevation =
         when (look.previewCardChrome) {
+            PreviewCardChrome.MAC_AQUA_PINSTRIPE,
             PreviewCardChrome.SKEUOMORPH_TACTILE,
             PreviewCardChrome.STARGATE_COMMAND,
             PreviewCardChrome.CYBERPUNK_CHAMFER,
@@ -1818,7 +1819,7 @@ internal fun MoreProfileCard(
         contentColor = if (isFrostedProfile) look.liquidGlassForeground else null,
         border = profileCardBorder,
         useDefaultBorder = false,
-        applySurfaceTreatment = false,
+        applySurfaceTreatment = look.previewCardChrome == PreviewCardChrome.MAC_AQUA_PINSTRIPE,
         tonalElevation = profileElevation,
         shadowElevation = profileElevation,
         modifier =

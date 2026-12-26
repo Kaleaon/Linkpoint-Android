@@ -1124,4 +1124,200 @@ class StreamingCacheControllerTest {
             controller.release()
         }
     }
+
+    @Test
+    fun closedStreamingSweepsPreserveMedia3MetadataFilesWhileRemovingStaleExoSpans() {
+        val cacheRoot = File(tempRoot, "streaming-uid-preserve").apply { val _ = mkdirs() }
+        val streamingDir = File(cacheRoot, "streaming").apply { val _ = mkdirs() }
+        val uidFile = File(streamingDir, "0123456789abcdef.uid").apply {
+            writeBytes(ByteArray(16) { 0x01 })
+            val _ = setLastModified(500L)
+        }
+        val exiFile = File(streamingDir, "cached_content_index.exi").apply {
+            writeBytes(ByteArray(64) { 0x02 })
+            val _ = setLastModified(500L)
+        }
+        val staleExo = File(streamingDir, "1.0.1000.v3.exo").apply {
+            writeBytes(ByteArray(3072) { 0x11 })
+            val _ = setLastModified(1_000L)
+        }
+        val freshExo = File(streamingDir, "2.0.10000.v3.exo").apply {
+            writeBytes(ByteArray(2048) { 0x22 })
+            val _ = setLastModified(10_000L)
+        }
+        val controller = StreamingCacheController(
+            context = ContextWrapper(null),
+            initialRootDir = cacheRoot,
+            initialStreamingLimitBytes = 16L * 1024L * 1024L,
+            initialDownloadsLimitBytes = 12L * 1024L * 1024L,
+            initialStreamingEnabled = true,
+            initialDownloadsEnabled = false,
+            isMediaSessionActive = { false },
+        )
+        try {
+            val metadataBytes = uidFile.length() + exiFile.length()
+            // Prime cachedStreamingFallbackBytes.
+            assertEquals(metadataBytes + 3072L + 2048L, controller.streamingBytesUsed())
+
+            // Age sweep deletes only stale .exo span, leaving .uid, .exi, and fresh .exo intact.
+            val agePurged = controller.purgeStreamingOlderThan(5_000L)
+            assertEquals(1, agePurged.filesRemoved)
+            assertEquals(3072L, agePurged.bytesFreed)
+            assertFalse("Stale .exo span should be removed", staleExo.exists())
+            assertTrue("Fresh .exo span must survive age sweep", freshExo.exists())
+            assertTrue("Media3 .uid metadata file must survive age sweep", uidFile.exists())
+            assertTrue("Media3 .exi metadata file must survive age sweep", exiFile.exists())
+            assertEquals(metadataBytes + 2048L, controller.streamingBytesUsed())
+
+            // Byte reclamation deletes remaining .exo span, still preserving .uid and .exi.
+            val reclaimed = controller.reclaimStreamingBytes(1_000_000L)
+            assertEquals(1, reclaimed.filesRemoved)
+            assertEquals(2048L, reclaimed.bytesFreed)
+            assertFalse("Remaining .exo span should be reclaimed", freshExo.exists())
+            assertTrue("Media3 .uid metadata file must survive byte reclamation", uidFile.exists())
+            assertTrue("Media3 .exi metadata file must survive byte reclamation", exiFile.exists())
+            assertEquals(metadataBytes, controller.streamingBytesUsed())
+        } finally {
+            controller.release()
+        }
+    }
+
+    @Test
+    fun purgeDownloadsExtraOlderThanSkipsOpenOkHttpSweepDuringActiveCachedResponseWrite() {
+        val appCacheDir = File(tempRoot, "app-cache-okhttp-fence").apply { val _ = mkdirs() }
+        val cacheRoot = File(tempRoot, "downloads-okhttp-fence").apply { val _ = mkdirs() }
+        val httpDir = File(cacheRoot, "downloads_http")
+        val ctx = testCacheContext(appCacheDir)
+
+        val stalePayload = ByteArray(2048) { 0x51 }
+        val freshPayload = ByteArray(4096) { 0x52 }
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/stale") { ex ->
+            ex.responseHeaders.add("Cache-Control", "public, max-age=3600")
+            ex.sendResponseHeaders(200, stalePayload.size.toLong())
+            ex.responseBody.use { it.write(stalePayload) }
+        }
+        server.createContext("/fresh") { ex ->
+            ex.responseHeaders.add("Cache-Control", "public, max-age=3600")
+            ex.sendResponseHeaders(200, freshPayload.size.toLong())
+            ex.responseBody.use { it.write(freshPayload) }
+        }
+        server.start()
+
+        val controller = StreamingCacheController(
+            context = ctx,
+            initialRootDir = cacheRoot,
+            initialStreamingLimitBytes = 16L * 1024L * 1024L,
+            initialDownloadsLimitBytes = 12L * 1024L * 1024L,
+            initialStreamingEnabled = true,
+            initialDownloadsEnabled = true,
+        )
+        try {
+            val baseUrl = "http://127.0.0.1:${server.address.port}"
+            val httpCache = controller.cachingOkHttpClient.cache!!
+            val fencedClient = controller.attachOkHttpCacheInterceptors(
+                OkHttpClient.Builder().cache(httpCache),
+                httpCache,
+            ).build()
+
+            // Seed one stale cached entry and backdate its data files.
+            fencedClient.newCall(Request.Builder().url("$baseUrl/stale").build()).execute().use { resp ->
+                assertEquals(200, resp.code)
+                val _ = resp.body.bytes()
+            }
+            httpDir.listFiles { f -> f.isFile && f.name != "journal" && !f.name.startsWith("journal.") }
+                .orEmpty()
+                .forEach { val _ = it.setLastModified(1_000L) }
+            val sizeBeforeInflight = httpCache.size()
+            assertTrue(sizeBeforeInflight > 0L)
+
+            // Open a fresh cacheable response without draining EOF yet (write handle active).
+            fencedClient.newCall(Request.Builder().url("$baseUrl/fresh").build()).execute().use { resp ->
+                assertEquals(200, resp.code)
+                val skipped = controller.purgeDownloadsExtraOlderThan(5_000L)
+                assertEquals("Sweep must skip while OkHttp cached write is active", 0, skipped.filesRemoved)
+                assertEquals(0L, skipped.bytesFreed)
+                assertTrue("Existing cache must not be evicted mid-write", httpCache.size() >= sizeBeforeInflight)
+                // Now finish reading body so the fresh entry commits cleanly.
+                assertEquals(freshPayload.size, resp.body.bytes().size)
+            }
+            assertTrue("Newly committed entry must be present in OkHttp cache", httpCache.size() > sizeBeforeInflight)
+
+            // Once no writes are active and all files predate cutoff, open sweep evicts cleanly.
+            httpDir.listFiles { f -> f.isFile && f.name != "journal" && !f.name.startsWith("journal.") }
+                .orEmpty()
+                .forEach { val _ = it.setLastModified(1_000L) }
+            val bytesBeforeClear = httpCache.size()
+            val cleared = controller.purgeDownloadsExtraOlderThan(5_000L)
+            assertTrue(cleared.filesRemoved > 0)
+            assertEquals(bytesBeforeClear, cleared.bytesFreed)
+            assertEquals(0L, httpCache.size())
+        } finally {
+            server.stop(0)
+            controller.release()
+        }
+    }
+
+    @Test
+    fun purgeDownloadsExtraOlderThanSkipsOpenCoilSweepDuringActiveEditorAndSnapshot() {
+        val appCacheDir = File(tempRoot, "app-cache-coil-fence").apply { val _ = mkdirs() }
+        val cacheRoot = File(tempRoot, "downloads-coil-fence").apply { val _ = mkdirs() }
+        val coilDir = File(cacheRoot, "downloads_coil")
+        val ctx = testCacheContext(appCacheDir)
+
+        val controller = StreamingCacheController(
+            context = ctx,
+            initialRootDir = cacheRoot,
+            initialStreamingLimitBytes = 16L * 1024L * 1024L,
+            initialDownloadsLimitBytes = 12L * 1024L * 1024L,
+            initialStreamingEnabled = true,
+            initialDownloadsEnabled = true,
+        )
+        try {
+            val coilDiskCache = controller.buildImageLoaderForTesting(ctx).diskCache!!
+            coilDiskCache.openEditor("img-stale")!!.also { editor ->
+                editor.data.toFile().writeBytes(ByteArray(2048) { 0x61 })
+                editor.metadata.toFile().writeBytes(ByteArray(64) { 0x62 })
+                editor.commit()
+            }
+            coilDir.listFiles { f -> f.isFile && f.name != "journal" && !f.name.startsWith("journal.") }
+                .orEmpty()
+                .forEach { val _ = it.setLastModified(1_000L) }
+            val sizeBeforeEditor = coilDiskCache.size
+            assertTrue(sizeBeforeEditor > 0L)
+
+            // Open an editor and verify sweep yields without evicting while edit is in progress.
+            val editor = coilDiskCache.openEditor("img-fresh")!!
+            editor.data.toFile().writeBytes(ByteArray(3072) { 0x63 })
+            editor.metadata.toFile().writeBytes(ByteArray(64) { 0x64 })
+            val skippedDuringEdit = controller.purgeDownloadsExtraOlderThan(5_000L)
+            assertEquals(0, skippedDuringEdit.filesRemoved)
+            assertEquals(0L, skippedDuringEdit.bytesFreed)
+            assertEquals(sizeBeforeEditor, coilDiskCache.size)
+
+            // Transition atomically to snapshot; sweep must still yield while snapshot is open.
+            val snapshot = editor.commitAndOpenSnapshot()!!
+            try {
+                // Even if data files were backdated, active snapshot holds the fence.
+                coilDir.listFiles { f -> f.isFile && f.name != "journal" && !f.name.startsWith("journal.") }
+                    .orEmpty()
+                    .forEach { val _ = it.setLastModified(1_000L) }
+                val skippedDuringSnapshot = controller.purgeDownloadsExtraOlderThan(5_000L)
+                assertEquals(0, skippedDuringSnapshot.filesRemoved)
+                assertEquals(0L, skippedDuringSnapshot.bytesFreed)
+                assertTrue(coilDiskCache.size > sizeBeforeEditor)
+            } finally {
+                snapshot.close()
+            }
+
+            // After snapshot closes and all files predate cutoff, sweep evicts cleanly.
+            val bytesBeforeClear = coilDiskCache.size
+            val cleared = controller.purgeDownloadsExtraOlderThan(5_000L)
+            assertTrue(cleared.filesRemoved > 0)
+            assertEquals(bytesBeforeClear, cleared.bytesFreed)
+            assertEquals(0L, coilDiskCache.size)
+        } finally {
+            controller.release()
+        }
+    }
 }

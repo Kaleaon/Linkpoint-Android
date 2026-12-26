@@ -1722,6 +1722,24 @@
         <item quantity="many">У %1$d примов есть всплывающий текст, который нельзя синхронизировать по протоколу; он будет пропущен.</item>
         <item quantity="other">У %1$d примов есть всплывающий текст, который нельзя синхронизировать по протоколу; он будет пропущен.</item>
     </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_missing_legacy_mat_cap">
+        <item quantity="one">У %1$d прима используются устаревшие материалы, но регион не поддерживает RenderMaterials; они будут пропущены.</item>
+        <item quantity="few">У %1$d примов используются устаревшие материалы, но регион не поддерживает RenderMaterials; они будут пропущены.</item>
+        <item quantity="many">У %1$d примов используются устаревшие материалы, но регион не поддерживает RenderMaterials; они будут пропущены.</item>
+        <item quantity="other">У %1$d примов используются устаревшие материалы, но регион не поддерживает RenderMaterials; они будут пропущены.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_missing_media_cap">
+        <item quantity="one">У %1$d прима есть медиа на гранях, но регион не поддерживает ObjectMedia; медиа будут пропущены.</item>
+        <item quantity="few">У %1$d примов есть медиа на гранях, но регион не поддерживает ObjectMedia; медиа будут пропущены.</item>
+        <item quantity="many">У %1$d примов есть медиа на гранях, но регион не поддерживает ObjectMedia; медиа будут пропущены.</item>
+        <item quantity="other">У %1$d примов есть медиа на гранях, но регион не поддерживает ObjectMedia; медиа будут пропущены.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_missing_pbr_cap">
+        <item quantity="one">У %1$d прима есть PBR-материалы или переопределения, но регион не поддерживает ModifyMaterialParams; они будут пропущены.</item>
+        <item quantity="few">У %1$d примов есть PBR-материалы или переопределения, но регион не поддерживает ModifyMaterialParams; они будут пропущены.</item>
+        <item quantity="many">У %1$d примов есть PBR-материалы или переопределения, но регион не поддерживает ModifyMaterialParams; они будут пропущены.</item>
+        <item quantity="other">У %1$d примов есть PBR-материалы или переопределения, но регион не поддерживает ModifyMaterialParams; они будут пропущены.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_compat_particles">
         <item quantity="one">У %1$d прима есть система частиц, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
         <item quantity="few">У %1$d примов есть система частиц, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
@@ -1733,6 +1751,12 @@
         <item quantity="few">У %1$d примов используется скульпт-геометрия, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
         <item quantity="many">У %1$d примов используется скульпт-геометрия, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
         <item quantity="other">У %1$d примов используется скульпт-геометрия, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_staged_contents">
+        <item quantity="one">У %1$d прима есть подготовленное содержимое (скрипты или заметки), которое нельзя загрузить напрямую при синхронизации; оно будет пропущено.</item>
+        <item quantity="few">У %1$d примов есть подготовленное содержимое (скрипты или заметки), которое нельзя загрузить напрямую при синхронизации; оно будет пропущено.</item>
+        <item quantity="many">У %1$d примов есть подготовленное содержимое (скрипты или заметки), которое нельзя загрузить напрямую при синхронизации; оно будет пропущено.</item>
+        <item quantity="other">У %1$d примов есть подготовленное содержимое (скрипты или заметки), которое нельзя загрузить напрямую при синхронизации; оно будет пропущено.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_texture_anim">
         <item quantity="one">У %1$d прима есть анимация текстур, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
@@ -1830,6 +1854,7 @@
         <item quantity="many">Используется %1$d локальных текстур</item>
         <item quantity="other">Используется %1$d локальных текстур</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_memory_trimmed_notice">Загруженный план студии очищен для освобождения памяти. Выберите файл .pfs снова, чтобы продолжить.</string>
     <string name="world_build_rez_studio_plan_parcel_label">Участок: %1$s</string>
     <string name="world_build_rez_studio_plan_parse_empty_file">Файл плана студии пуст.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_archive">Недопустимый или нечитаемый архив проекта студии .pfs.</string>
@@ -2372,6 +2397,47 @@
     <string name="world_build_studio_position_local_section">Позиция (Локальная)</string>
     <string name="world_build_studio_position_pasted">Позиция вставлена</string>
     <string name="world_build_studio_position_reference_section">Позиция (Опорная)</string>
+    <string name="world_build_studio_preflight_collapse_cd">Свернуть проверку прав</string>
+    <string name="world_build_studio_preflight_expand_cd">Развернуть проверку прав</string>
+    <string name="world_build_studio_preflight_fix_all">Исправить все доступные</string>
+    <plurals name="world_build_studio_preflight_fix_all_confirm_message">
+        <item quantity="one">Обновить права следующего владельца для %1$d доступного элемента в \"%2$s\" на %3$s?</item>
+        <item quantity="few">Обновить права следующего владельца для %1$d доступных элементов в \"%2$s\" на %3$s?</item>
+        <item quantity="many">Обновить права следующего владельца для %1$d доступных элементов в \"%2$s\" на %3$s?</item>
+        <item quantity="other">Обновить права следующего владельца для %1$d доступных элементов в \"%2$s\" на %3$s?</item>
+    </plurals>
+    <string name="world_build_studio_preflight_fix_all_confirm_title">Исправить права доступных элементов?</string>
+    <plurals name="world_build_studio_preflight_fix_all_status">
+        <item quantity="one">Обновлены права следующего владельца для %1$d элемента в %2$s</item>
+        <item quantity="few">Обновлены права следующего владельца для %1$d элементов в %2$s</item>
+        <item quantity="many">Обновлены права следующего владельца для %1$d элементов в %2$s</item>
+        <item quantity="other">Обновлены права следующего владельца для %1$d элементов в %2$s</item>
+    </plurals>
+    <string name="world_build_studio_preflight_fix_item">Исправить</string>
+    <string name="world_build_studio_preflight_fix_item_status">Обновлены права следующего владельца для %1$s</string>
+    <string name="world_build_studio_preflight_item_leak_tag">Утечка Копир.+Передача</string>
+    <string name="world_build_studio_preflight_item_mismatch_tag">Не совпадает с профилем</string>
+    <string name="world_build_studio_preflight_item_read_only_tag">Только чтение</string>
+    <plurals name="world_build_studio_preflight_leak_alert">
+        <item quantity="one">Обнаружена утечка Копир.+Передача в %1$d элементе. Покупатели смогут копировать и перепродавать его.</item>
+        <item quantity="few">Обнаружены утечки Копир.+Передача в %1$d элементах. Покупатели смогут копировать и перепродавать их.</item>
+        <item quantity="many">Обнаружены утечки Копир.+Передача в %1$d элементах. Покупатели смогут копировать и перепродавать их.</item>
+        <item quantity="other">Обнаружены утечки Копир.+Передача в %1$d элементах. Покупатели смогут копировать и перепродавать их.</item>
+    </plurals>
+    <string name="world_build_studio_preflight_next_owner_cd">Права следующего владельца: %1$s</string>
+    <string name="world_build_studio_preflight_preset_copy_no_trans">Копир. / Без передачи</string>
+    <string name="world_build_studio_preflight_preset_full_perm">Полные права</string>
+    <string name="world_build_studio_preflight_preset_label">Профиль политики создателя</string>
+    <string name="world_build_studio_preflight_preset_mod_copy_no_trans">Изм. / Копир. / Без передачи</string>
+    <string name="world_build_studio_preflight_preset_mod_no_copy_trans">Изм. / Без копир. / Передача</string>
+    <string name="world_build_studio_preflight_preset_no_copy_trans">Без копир. / Передача</string>
+    <string name="world_build_studio_preflight_status_attention">Требует проверки</string>
+    <string name="world_build_studio_preflight_status_ready">Готово</string>
+    <string name="world_build_studio_preflight_title">Проверка прав перед выпуском</string>
+    <string name="world_build_studio_preflight_warning_default_name">Контейнер использует пустое имя или имя по умолчанию \"Object\".</string>
+    <string name="world_build_studio_preflight_warning_missing_landmark">В содержимом нет закладки.</string>
+    <string name="world_build_studio_preflight_warning_missing_notecard">В содержимом нет заметки с инструкцией.</string>
+    <string name="world_build_studio_preflight_warning_missing_script">В содержимом нет скрипта распаковки.</string>
     <string name="world_build_studio_prev_part">Предыдущая часть</string>
     <string name="world_build_studio_price_l">Цена (L$)</string>
     <string name="world_build_studio_prim_number">Прим #%1$d</string>
@@ -3882,6 +3948,8 @@
     <string name="world_one_handed_swap_to_right_cd">Переключить дугу под правую руку</string>
     <string name="world_outfit_lookbook_add">Добавить</string>
     <string name="world_outfit_lookbook_close_cd">Закрыть каталог нарядов</string>
+    <string name="world_outfit_lookbook_current">Текущий</string>
+    <string name="world_outfit_lookbook_current_cd">Текущий наряд, %1$s</string>
     <string name="world_outfit_lookbook_empty_all">Сохранённых нарядов пока нет.</string>
     <string name="world_outfit_lookbook_empty_pinned">Закреплённых нарядов пока нет. Нажмите значок булавки на карточке, чтобы закрепить.</string>
     <string name="world_outfit_lookbook_filter_all">Все (%1$d)</string>
@@ -3892,6 +3960,7 @@
         <item quantity="many">%1$d предметов</item>
         <item quantity="other">%1$d предмета</item>
     </plurals>
+    <string name="world_outfit_lookbook_metadata_with_summary">%1$s · %2$s</string>
     <string name="world_outfit_lookbook_pin_action">Закрепить наряд</string>
     <string name="world_outfit_lookbook_remove">Снять</string>
     <string name="world_outfit_lookbook_search_cd">Поиск нарядов</string>

@@ -1,18 +1,22 @@
 package app.linkpoint.viewer.world.shared
 
 import android.view.MotionEvent
+import app.linkpoint.core.scene.AlignAxis
 import app.linkpoint.core.scene.AvatarPose
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.PoseBoneGroup
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.Ray3
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.WorldAabb
 import app.linkpoint.core.scene.WorldPicker
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -23,6 +27,13 @@ enum class GizmoMode {
     TRANSLATE,
     ROTATE,
     SCALE,
+    MEASURE,
+}
+
+/** Identifies one of the two draggable tape-measure endpoints in [GizmoMode.MEASURE]. */
+enum class MeasurePinId {
+    POINT_A,
+    POINT_B,
 }
 
 /** Coordinate space for Build Studio 3D viewport gizmo axes. */
@@ -48,6 +59,9 @@ sealed interface GizmoHandleId {
         val boneName: String,
         val displayName: String,
     ) : GizmoHandleId
+
+    /** A draggable tape-measure endpoint pin (Point A or Point B) in Measure mode. */
+    data class MeasurePin(val pin: MeasurePinId) : GizmoHandleId
 }
 
 /** Screen-space projection of one X/Y/Z axis handle (linear stem or rotation arc). */
@@ -74,6 +88,91 @@ data class ProjectedJointPin(
     val hasOverride: Boolean,
 )
 
+/** Screen-space projection of a pinned tape-measure endpoint (Point A or Point B). */
+data class ProjectedMeasurePin(
+    val pin: MeasurePinId,
+    val worldPoint: Vec3,
+    val screenX: Float,
+    val screenY: Float,
+    val depth: Float,
+)
+
+/** Screen-space projection of the active tape-measure ruler segment and metric deltas. */
+data class ProjectedMeasureRuler(
+    val pointA: ProjectedMeasurePin?,
+    val pointB: ProjectedMeasurePin?,
+    val hasSegment: Boolean,
+    val totalMeters: Float,
+    val deltaX: Float,
+    val deltaY: Float,
+    val deltaZ: Float,
+    val midpointScreenX: Float,
+    val midpointScreenY: Float,
+    val endTickAStart: Pair<Float, Float>? = null,
+    val endTickAEnd: Pair<Float, Float>? = null,
+    val endTickBStart: Pair<Float, Float>? = null,
+    val endTickBEnd: Pair<Float, Float>? = null,
+)
+
+/** Pure 3D face-to-face clearance gap between two world-space bounding boxes along one axis. */
+data class WorldClearanceSpan(
+    val fromLocalId: Long,
+    val toLocalId: Long,
+    val axis: GizmoAxis,
+    val gapMeters: Float,
+    val startWorld: Vec3,
+    val endWorld: Vec3,
+    val overlaps: Boolean = false,
+)
+
+/** Screen-space projection of a face-to-face bounding-box clearance span between two linksets. */
+data class ProjectedClearanceSpan(
+    val fromLocalId: Long,
+    val toLocalId: Long,
+    val axis: GizmoAxis,
+    val gapMeters: Float,
+    val startWorld: Vec3,
+    val endWorld: Vec3,
+    val startScreenX: Float,
+    val startScreenY: Float,
+    val endScreenX: Float,
+    val endScreenY: Float,
+    val midpointScreenX: Float,
+    val midpointScreenY: Float,
+    val overlaps: Boolean = false,
+)
+
+/** Screen-space projection of a proportional standing avatar-height clearance silhouette. */
+data class ProjectedAvatarSilhouette(
+    val anchorWorld: Vec3,
+    val heightMeters: Float,
+    val shoulderWidthMeters: Float,
+    val footScreenX: Float,
+    val footScreenY: Float,
+    val headScreenX: Float,
+    val headScreenY: Float,
+    val shoulderLeftScreenX: Float,
+    val shoulderLeftScreenY: Float,
+    val shoulderRightScreenX: Float,
+    val shoulderRightScreenY: Float,
+    val hipLeftScreenX: Float,
+    val hipLeftScreenY: Float,
+    val hipRightScreenX: Float,
+    val hipRightScreenY: Float,
+    val screenHeightPx: Float,
+    val clearanceInsufficient: Boolean,
+    val measuredVerticalClearanceMeters: Float? = null,
+)
+
+/** Immutable snapshot of tape-measure projection state carried inside [ProjectedGizmoState]. */
+data class ProjectedMeasureState(
+    val ruler: ProjectedMeasureRuler? = null,
+    val clearanceSpans: List<ProjectedClearanceSpan> = emptyList(),
+    val avatarSilhouette: ProjectedAvatarSilhouette? = null,
+    val showAvatarSilhouette: Boolean = false,
+    val avatarHeightMeters: Float = ViewportGizmoProjector.DEFAULT_AVATAR_HEIGHT_METERS,
+)
+
 /**
  * Immutable snapshot of the active screen-projected gizmo published by [ViewportGizmoController]
  * and rendered by `ViewportGizmoOverlay` on both Filament (`WorldRenderer`) and OpenGL ES
@@ -97,6 +196,7 @@ data class ProjectedGizmoState(
     val deltaLabel: String? = null,
     val selectedBoneName: String? = null,
     val locked: Boolean = false,
+    val measureState: ProjectedMeasureState? = null,
 ) {
     companion object {
         val INACTIVE = ProjectedGizmoState()
@@ -141,9 +241,446 @@ object ViewportGizmoProjector {
     /** Maximum allowed prim scale dimension in meters (Second Life prim limit). */
     const val MAX_PRIM_SCALE_METERS: Float = 64f
 
+    /** Supported standing avatar clearance height presets in meters. */
+    val AVATAR_HEIGHT_PRESETS_METERS: List<Float> = listOf(1.8f, 2.0f, 2.2f)
+
+    /** Default standing avatar clearance silhouette height in meters. */
+    const val DEFAULT_AVATAR_HEIGHT_METERS: Float = 2.0f
+
+    /** Half-length of screen-space perpendicular ruler end-ticks in dp. */
+    const val MEASURE_TICK_HALF_LENGTH_DP: Float = 8f
+
     private const val MIN_WORLD_HANDLE_METERS: Float = 0.08f
     private const val MAX_WORLD_HANDLE_METERS: Float = 16f
     private const val EPSILON: Float = 1e-5f
+    private const val CLEARANCE_GAP_EPSILON: Float = 1e-4f
+    private const val MAX_CLEARANCE_LINKSETS: Int = 6
+    private const val AVATAR_SHOULDER_RATIO: Float = 0.24f
+    private const val AVATAR_HIP_RATIO: Float = 0.17f
+    private const val AVATAR_SHOULDER_HEIGHT_RATIO: Float = 0.80f
+    private const val AVATAR_HIP_HEIGHT_RATIO: Float = 0.50f
+    private const val MIN_VERTICAL_CLEARANCE_CHECK_METERS: Float = 0.05f
+
+    /** Cycles through [AVATAR_HEIGHT_PRESETS_METERS] (1.8 m -> 2.0 m -> 2.2 m -> 1.8 m). */
+    fun nextAvatarHeightPreset(currentMeters: Float): Float {
+        val idx = AVATAR_HEIGHT_PRESETS_METERS.indexOfFirst { abs(it - currentMeters) < 0.05f }
+        return if (idx < 0) {
+            AVATAR_HEIGHT_PRESETS_METERS.first()
+        } else {
+            AVATAR_HEIGHT_PRESETS_METERS[(idx + 1) % AVATAR_HEIGHT_PRESETS_METERS.size]
+        }
+    }
+
+    /**
+     * Computes face-to-face bounding-box clearance spans along X, Y, and Z between [fromBounds]
+     * and [toBounds]. Emits one [WorldClearanceSpan] for every axis on which the two AABBs have a
+     * positive separation (`> 1e-4 m`).
+     */
+    fun computeAabbClearanceSpans(
+        fromLocalId: Long,
+        fromBounds: WorldAabb,
+        toLocalId: Long,
+        toBounds: WorldAabb,
+    ): List<WorldClearanceSpan> {
+        val spans = ArrayList<WorldClearanceSpan>(3)
+        for (axis in AlignAxis.entries) {
+            val fromMin = fromBounds.minOn(axis)
+            val fromMax = fromBounds.maxOn(axis)
+            val toMin = toBounds.minOn(axis)
+            val toMax = toBounds.maxOn(axis)
+
+            val startCoord: Float
+            val endCoord: Float
+            val gap: Float
+            when {
+                toMin > fromMax + CLEARANCE_GAP_EPSILON -> {
+                    startCoord = fromMax
+                    endCoord = toMin
+                    gap = toMin - fromMax
+                }
+
+                fromMin > toMax + CLEARANCE_GAP_EPSILON -> {
+                    startCoord = toMax
+                    endCoord = fromMin
+                    gap = fromMin - toMax
+                }
+
+                else -> continue
+            }
+
+            fun perpCoord(perpAxis: AlignAxis): Float {
+                val aMin = fromBounds.minOn(perpAxis)
+                val aMax = fromBounds.maxOn(perpAxis)
+                val bMin = toBounds.minOn(perpAxis)
+                val bMax = toBounds.maxOn(perpAxis)
+                val overlapMin = max(aMin, bMin)
+                val overlapMax = min(aMax, bMax)
+                return if (overlapMin <= overlapMax) {
+                    (overlapMin + overlapMax) * 0.5f
+                } else {
+                    if (aMax < bMin) (aMax + bMin) * 0.5f else (bMax + aMin) * 0.5f
+                }
+            }
+
+            val startWorld: Vec3
+            val endWorld: Vec3
+            val gizmoAxis: GizmoAxis
+            when (axis) {
+                AlignAxis.X -> {
+                    val py = perpCoord(AlignAxis.Y)
+                    val pz = perpCoord(AlignAxis.Z)
+                    startWorld = Vec3(startCoord, py, pz)
+                    endWorld = Vec3(endCoord, py, pz)
+                    gizmoAxis = GizmoAxis.X
+                }
+
+                AlignAxis.Y -> {
+                    val px = perpCoord(AlignAxis.X)
+                    val pz = perpCoord(AlignAxis.Z)
+                    startWorld = Vec3(px, startCoord, pz)
+                    endWorld = Vec3(px, endCoord, pz)
+                    gizmoAxis = GizmoAxis.Y
+                }
+
+                AlignAxis.Z -> {
+                    val px = perpCoord(AlignAxis.X)
+                    val py = perpCoord(AlignAxis.Y)
+                    startWorld = Vec3(px, py, startCoord)
+                    endWorld = Vec3(px, py, endCoord)
+                    gizmoAxis = GizmoAxis.Z
+                }
+            }
+
+            spans += WorldClearanceSpan(
+                fromLocalId = fromLocalId,
+                toLocalId = toLocalId,
+                axis = gizmoAxis,
+                gapMeters = gap,
+                startWorld = startWorld,
+                endWorld = endWorld,
+                overlaps = false,
+            )
+        }
+        return spans
+    }
+
+    /**
+     * Projects the read-only Build Studio tape-measure gizmo state (Point A / Point B ruler,
+     * multi-select face-to-face clearance spans, and optional standing avatar-height silhouette)
+     * into screen space via [WorldLabelProjector.projectWorldPoint].
+     *
+     * Transform axis [ProjectedGizmoState.handles] are always empty in [GizmoMode.MEASURE].
+     */
+    fun projectMeasureGizmo(
+        pointAWorld: Vec3?,
+        pointBWorld: Vec3?,
+        linksetBounds: List<Pair<Long, WorldAabb>>,
+        selectedBaseWorld: Vec3?,
+        pivotRotation: Quat,
+        coordFrame: GizmoCoordFrame,
+        snapEnabled: Boolean,
+        showAvatarSilhouette: Boolean,
+        avatarHeightMeters: Float,
+        pose: CameraPose,
+        fovDegrees: Float,
+        nearPlane: Float,
+        farPlane: Float,
+        width: Int,
+        height: Int,
+        density: Float,
+        viewportOffsetX: Int = 0,
+        viewportWidth: Int = width,
+        hoveredHandle: GizmoHandleId? = null,
+        activeHandle: GizmoHandleId? = null,
+        deltaLabel: String? = null,
+    ): ProjectedGizmoState {
+        fun projectPt(worldPt: Vec3): WorldLabelProjector.ScreenPoint? = WorldLabelProjector.projectWorldPoint(
+            worldPoint = worldPt,
+            pose = pose,
+            fovDegrees = fovDegrees,
+            nearPlane = nearPlane,
+            farPlane = farPlane,
+            width = width,
+            height = height,
+            viewportOffsetX = viewportOffsetX,
+            viewportWidth = viewportWidth,
+        )
+
+        val safeDensity = density.coerceAtLeast(1f)
+        val basisRot = if (coordFrame == GizmoCoordFrame.LOCAL) pivotRotation else Quat.IDENTITY
+
+        // 1. Project ruler endpoints, segment, perpendicular end ticks, and frame-aware deltas.
+        val projectedA = pointAWorld?.let { pt ->
+            projectPt(pt)?.let { sp ->
+                ProjectedMeasurePin(
+                    pin = MeasurePinId.POINT_A,
+                    worldPoint = pt,
+                    screenX = sp.x,
+                    screenY = sp.y,
+                    depth = sp.depth,
+                )
+            }
+        }
+        val projectedB = pointBWorld?.let { pt ->
+            projectPt(pt)?.let { sp ->
+                ProjectedMeasurePin(
+                    pin = MeasurePinId.POINT_B,
+                    worldPoint = pt,
+                    screenX = sp.x,
+                    screenY = sp.y,
+                    depth = sp.depth,
+                )
+            }
+        }
+
+        val ruler: ProjectedMeasureRuler? = if (pointAWorld != null || pointBWorld != null) {
+            val hasSegment = pointAWorld != null && pointBWorld != null
+            val rawDelta = if (hasSegment) pointBWorld - pointAWorld else Vec3.ZERO
+            val frameDelta = if (hasSegment && coordFrame == GizmoCoordFrame.LOCAL) {
+                basisRot.inverse().rotate(rawDelta)
+            } else {
+                rawDelta
+            }
+            val totalMeters = if (hasSegment) {
+                sqrt(rawDelta.x * rawDelta.x + rawDelta.y * rawDelta.y + rawDelta.z * rawDelta.z)
+            } else {
+                0f
+            }
+            val midScreen = when {
+                hasSegment -> {
+                    val midWorld = Vec3(
+                        (pointAWorld.x + pointBWorld.x) * 0.5f,
+                        (pointAWorld.y + pointBWorld.y) * 0.5f,
+                        (pointAWorld.z + pointBWorld.z) * 0.5f,
+                    )
+                    val projMid = projectPt(midWorld)
+                    when {
+                        projMid != null -> projMid.x to projMid.y
+
+                        projectedA != null && projectedB != null ->
+                            ((projectedA.screenX + projectedB.screenX) * 0.5f) to
+                                ((projectedA.screenY + projectedB.screenY) * 0.5f)
+
+                        projectedA != null -> projectedA.screenX to projectedA.screenY
+
+                        projectedB != null -> projectedB.screenX to projectedB.screenY
+
+                        else -> (viewportOffsetX + viewportWidth * 0.5f) to (height * 0.5f)
+                    }
+                }
+
+                projectedA != null -> projectedA.screenX to projectedA.screenY
+
+                projectedB != null -> projectedB.screenX to projectedB.screenY
+
+                else -> (viewportOffsetX + viewportWidth * 0.5f) to (height * 0.5f)
+            }
+
+            var tickAStart: Pair<Float, Float>? = null
+            var tickAEnd: Pair<Float, Float>? = null
+            var tickBStart: Pair<Float, Float>? = null
+            var tickBEnd: Pair<Float, Float>? = null
+            if (hasSegment && projectedA != null && projectedB != null) {
+                val dx = projectedB.screenX - projectedA.screenX
+                val dy = projectedB.screenY - projectedA.screenY
+                val segLen = hypot(dx.toDouble(), dy.toDouble()).toFloat()
+                if (segLen > 1e-3f) {
+                    val halfTick = MEASURE_TICK_HALF_LENGTH_DP * safeDensity
+                    val nx = -dy / segLen * halfTick
+                    val ny = dx / segLen * halfTick
+                    tickAStart = (projectedA.screenX - nx) to (projectedA.screenY - ny)
+                    tickAEnd = (projectedA.screenX + nx) to (projectedA.screenY + ny)
+                    tickBStart = (projectedB.screenX - nx) to (projectedB.screenY - ny)
+                    tickBEnd = (projectedB.screenX + nx) to (projectedB.screenY + ny)
+                }
+            }
+
+            ProjectedMeasureRuler(
+                pointA = projectedA,
+                pointB = projectedB,
+                hasSegment = hasSegment,
+                totalMeters = totalMeters,
+                deltaX = frameDelta.x,
+                deltaY = frameDelta.y,
+                deltaZ = frameDelta.z,
+                midpointScreenX = midScreen.first,
+                midpointScreenY = midScreen.second,
+                endTickAStart = tickAStart,
+                endTickAEnd = tickAEnd,
+                endTickBStart = tickBStart,
+                endTickBEnd = tickBEnd,
+            )
+        } else {
+            null
+        }
+
+        // 2. Project multi-select face-to-face clearance spans between linkset AABBs.
+        val cappedBounds = if (linksetBounds.size > MAX_CLEARANCE_LINKSETS) {
+            linksetBounds.take(MAX_CLEARANCE_LINKSETS)
+        } else {
+            linksetBounds
+        }
+        val projectedSpans = ArrayList<ProjectedClearanceSpan>()
+        var minZGapMeters: Float? = null
+        for (i in 0 until cappedBounds.size) {
+            val (fromId, fromAabb) = cappedBounds[i]
+            for (j in i + 1 until cappedBounds.size) {
+                val (toId, toAabb) = cappedBounds[j]
+                val worldSpans = computeAabbClearanceSpans(fromId, fromAabb, toId, toAabb)
+                for (span in worldSpans) {
+                    if (span.axis == GizmoAxis.Z) {
+                        minZGapMeters = minZGapMeters?.let { min(it, span.gapMeters) } ?: span.gapMeters
+                    }
+                    val startScreen = projectPt(span.startWorld) ?: continue
+                    val endScreen = projectPt(span.endWorld) ?: continue
+                    val midWorld = Vec3(
+                        (span.startWorld.x + span.endWorld.x) * 0.5f,
+                        (span.startWorld.y + span.endWorld.y) * 0.5f,
+                        (span.startWorld.z + span.endWorld.z) * 0.5f,
+                    )
+                    val midScreen = projectPt(midWorld)
+                    val mx = midScreen?.x ?: ((startScreen.x + endScreen.x) * 0.5f)
+                    val my = midScreen?.y ?: ((startScreen.y + endScreen.y) * 0.5f)
+                    projectedSpans += ProjectedClearanceSpan(
+                        fromLocalId = span.fromLocalId,
+                        toLocalId = span.toLocalId,
+                        axis = span.axis,
+                        gapMeters = span.gapMeters,
+                        startWorld = span.startWorld,
+                        endWorld = span.endWorld,
+                        startScreenX = startScreen.x,
+                        startScreenY = startScreen.y,
+                        endScreenX = endScreen.x,
+                        endScreenY = endScreen.y,
+                        midpointScreenX = mx,
+                        midpointScreenY = my,
+                        overlaps = span.overlaps,
+                    )
+                }
+            }
+        }
+        projectedSpans.sortBy { it.gapMeters }
+
+        // 3. Project standing avatar-height clearance silhouette when enabled.
+        val safeAvatarHeight = avatarHeightMeters.coerceIn(0.5f, 4.0f)
+        val silhouetteAnchor = pointAWorld ?: selectedBaseWorld
+        val avatarSilhouette: ProjectedAvatarSilhouette? = if (showAvatarSilhouette && silhouetteAnchor != null) {
+            val measuredVertical: Float? = when {
+                pointAWorld != null && pointBWorld != null && abs(pointBWorld.z - pointAWorld.z) >= MIN_VERTICAL_CLEARANCE_CHECK_METERS ->
+                    abs(pointBWorld.z - pointAWorld.z)
+
+                minZGapMeters != null && minZGapMeters >= MIN_VERTICAL_CLEARANCE_CHECK_METERS ->
+                    minZGapMeters
+
+                else -> null
+            }
+            val insufficient = measuredVertical != null && measuredVertical < safeAvatarHeight
+
+            val footWorld = silhouetteAnchor
+            val headWorld = silhouetteAnchor + Vec3(0f, 0f, safeAvatarHeight)
+            val fwd = (pose.center - pose.eye).normalized(EPSILON, Vec3(1f, 0f, 0f))
+            val camRightRaw = fwd.cross(Vec3(0f, 0f, 1f))
+            val camRight = Vec3(camRightRaw.x, camRightRaw.y, 0f).normalized(EPSILON, Vec3(1f, 0f, 0f))
+            val shoulderHalf = safeAvatarHeight * AVATAR_SHOULDER_RATIO * 0.5f
+            val hipHalf = safeAvatarHeight * AVATAR_HIP_RATIO * 0.5f
+            val shoulderCenter = silhouetteAnchor + Vec3(0f, 0f, safeAvatarHeight * AVATAR_SHOULDER_HEIGHT_RATIO)
+            val hipCenter = silhouetteAnchor + Vec3(0f, 0f, safeAvatarHeight * AVATAR_HIP_HEIGHT_RATIO)
+
+            val footSp = projectPt(footWorld)
+            val headSp = projectPt(headWorld)
+            val shL = projectPt(shoulderCenter - camRight * shoulderHalf)
+            val shR = projectPt(shoulderCenter + camRight * shoulderHalf)
+            val hipL = projectPt(hipCenter - camRight * hipHalf)
+            val hipR = projectPt(hipCenter + camRight * hipHalf)
+
+            if (footSp != null && headSp != null && shL != null && shR != null && hipL != null && hipR != null) {
+                val screenHeightPx = hypot(
+                    (headSp.x - footSp.x).toDouble(),
+                    (headSp.y - footSp.y).toDouble(),
+                ).toFloat()
+                ProjectedAvatarSilhouette(
+                    anchorWorld = silhouetteAnchor,
+                    heightMeters = safeAvatarHeight,
+                    shoulderWidthMeters = safeAvatarHeight * AVATAR_SHOULDER_RATIO,
+                    footScreenX = footSp.x,
+                    footScreenY = footSp.y,
+                    headScreenX = headSp.x,
+                    headScreenY = headSp.y,
+                    shoulderLeftScreenX = shL.x,
+                    shoulderLeftScreenY = shL.y,
+                    shoulderRightScreenX = shR.x,
+                    shoulderRightScreenY = shR.y,
+                    hipLeftScreenX = hipL.x,
+                    hipLeftScreenY = hipL.y,
+                    hipRightScreenX = hipR.x,
+                    hipRightScreenY = hipR.y,
+                    screenHeightPx = screenHeightPx,
+                    clearanceInsufficient = insufficient,
+                    measuredVerticalClearanceMeters = measuredVertical,
+                )
+            } else {
+                null
+            }
+        } else {
+            null
+        }
+
+        val pivotWorld = pointAWorld ?: selectedBaseWorld ?: Vec3.ZERO
+        val pivotScreenX = ruler?.midpointScreenX
+            ?: projectedA?.screenX
+            ?: avatarSilhouette?.footScreenX
+            ?: (viewportOffsetX + viewportWidth * 0.5f)
+        val pivotScreenY = ruler?.midpointScreenY
+            ?: projectedA?.screenY
+            ?: avatarSilhouette?.footScreenY
+            ?: (height * 0.5f)
+
+        return ProjectedGizmoState(
+            active = true,
+            isPoserMode = false,
+            mode = GizmoMode.MEASURE,
+            coordFrame = coordFrame,
+            snapEnabled = snapEnabled,
+            pivotWorld = pivotWorld,
+            pivotScreenX = pivotScreenX,
+            pivotScreenY = pivotScreenY,
+            pivotBasisRot = basisRot,
+            worldHandleLengthMeters = 1f,
+            handles = emptyList(),
+            jointPins = emptyList(),
+            hoveredHandle = hoveredHandle,
+            activeHandle = activeHandle,
+            deltaLabel = deltaLabel,
+            selectedBoneName = null,
+            locked = false,
+            measureState = ProjectedMeasureState(
+                ruler = ruler,
+                clearanceSpans = projectedSpans,
+                avatarSilhouette = avatarSilhouette,
+                showAvatarSilhouette = showAvatarSilhouette,
+                avatarHeightMeters = safeAvatarHeight,
+            ),
+        )
+    }
+
+    /**
+     * Intersects [ray] with the plane `(planePoint, planeNormal)` and returns the 3D hit point,
+     * or `null` when the ray is parallel to the plane or hits behind the ray origin.
+     */
+    fun solveRayPlanePoint(
+        ray: Ray3,
+        planePoint: Vec3,
+        planeNormal: Vec3,
+    ): Vec3? {
+        val n = planeNormal.normalized(EPSILON, Vec3.ZERO)
+        if (n.dot(n) < EPSILON) return null
+        val denom = ray.dir.dot(n)
+        if (abs(denom) < 1e-4f) return null
+        val t = (planePoint - ray.origin).dot(n) / denom
+        if (!t.isFinite() || t <= 0f) return null
+        val hit = ray.origin + ray.dir * t
+        return if (hit.x.isFinite() && hit.y.isFinite() && hit.z.isFinite()) hit else null
+    }
 
     /**
      * Computes a world-space handle length in meters that projects to approximately
@@ -405,6 +942,18 @@ object ViewportGizmoProjector {
             if (d <= bestDist) {
                 bestDist = d
                 bestHandle = GizmoHandleId.JointPin(pin.boneName, pin.displayName)
+            }
+        }
+
+        // In Measure mode, hit-test Point A and Point B pins using the active finger/stylus radius.
+        val ruler = state.measureState?.ruler
+        if (ruler != null) {
+            for (pin in listOfNotNull(ruler.pointA, ruler.pointB)) {
+                val d = hypot((xPx - pin.screenX).toDouble(), (yPx - pin.screenY).toDouble()).toFloat()
+                if (d <= bestDist) {
+                    bestDist = d
+                    bestHandle = GizmoHandleId.MeasurePin(pin.pin)
+                }
             }
         }
 
