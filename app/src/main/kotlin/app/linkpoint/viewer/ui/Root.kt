@@ -2916,7 +2916,6 @@ internal fun HeaderActionIcons(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
-    val performUiAudio = rememberUiAudioPerformer()
     val coroutineScope = rememberCoroutineScope()
     val resolvedSnack = snack ?: LocalSnackbarHostState.current
     val windowClass = currentLinkpointWindowClass()
@@ -2997,7 +2996,6 @@ internal fun HeaderActionIcons(
                 PocketModeHeaderPill(
                     compact = false,
                     onClick = {
-                        performUiAudio(UiInteractionSound.BUTTON_TAP)
                         host.setPocketModeEnabled(false)
                     },
                     modifier = Modifier.padding(end = 2.dp),
@@ -3010,7 +3008,6 @@ internal fun HeaderActionIcons(
                     privacyShield = privacyShield,
                     compact = collapseSecondary,
                     onClick = {
-                        performUiAudio(UiInteractionSound.BUTTON_TAP)
                         when (
                             PrivacyShieldPolicy.handleHeaderPillTap(privacyShield) {
                                 host.setPrivacyShieldManualEnabled(false)

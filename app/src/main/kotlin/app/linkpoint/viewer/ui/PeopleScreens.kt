@@ -130,6 +130,7 @@ import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementTracker
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
+import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PIP_BOY_MIN_TOUCH_TARGET
 import app.linkpoint.viewer.ui.components.PIP_BOY_SHOUT_RING_ALPHA
@@ -160,6 +161,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.TransitionPoliteAnnouncer
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioCombinedClickable
 import app.linkpoint.viewer.ui.components.autoPilotAnnouncementLabels
@@ -3329,6 +3331,7 @@ private fun RadarPlotCanvas(
             host.session.startAutoPilotTo(128f, 128f, safeZ)
         }
     }
+    val performUiAudio = LocalUiAudioFeedback.current
     Canvas(
         Modifier
             .fillMaxSize()
@@ -3341,11 +3344,14 @@ private fun RadarPlotCanvas(
                     onActivate = {
                         if (isObjectMode) {
                             nearestObject?.let { obj ->
+                                performUiAudio(UiInteractionSound.BUTTON_TAP)
                                 onSelectObject(obj.localId)
                             }
                         } else if (nearestAvatar != null) {
+                            performUiAudio(UiInteractionSound.BUTTON_TAP)
                             onSelectAvatar(nearestAvatar.id)
                         } else {
+                            performUiAudio(UiInteractionSound.BUTTON_TAP)
                             activateRegionCenter()
                         }
                     },
@@ -3397,6 +3403,7 @@ private fun RadarPlotCanvas(
                             hitRadiusPx = hitRadiusPx,
                         )
                         if (hitObj != null) {
+                            performUiAudio(UiInteractionSound.BUTTON_TAP)
                             onSelectObject(hitObj.localId)
                         }
                     } else {
@@ -3411,8 +3418,10 @@ private fun RadarPlotCanvas(
                             hitRadiusPx = hitRadiusPx,
                         )
                         if (hit != null) {
+                            performUiAudio(UiInteractionSound.BUTTON_TAP)
                             onSelectAvatar(hit.id)
                         } else {
+                            performUiAudio(UiInteractionSound.BUTTON_TAP)
                             val (rx, ry) = RadarAccessibility.polarCanvasOffsetToRegionCoords(
                                 tapX = offset.x,
                                 tapY = offset.y,
