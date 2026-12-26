@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -36,7 +35,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -58,6 +56,8 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedSlider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -241,7 +241,7 @@ internal fun TerrainSculptTopStatusPill(
                                 },
                             )
                             .border(1.dp, cs.outlineVariant.copy(alpha = 0.7f), CircleShape)
-                            .clickable(
+                            .audioClickable(
                                 interactionSource = undoInteractionSource,
                                 indication = LocalIndication.current,
                                 enabled = undoEnabled,
@@ -281,10 +281,12 @@ internal fun TerrainSculptTopStatusPill(
                                 interactionSource = closeInteractionSource,
                                 shape = CircleShape,
                             )
-                            .clickable(
+                            .audioClickable(
                                 interactionSource = closeInteractionSource,
                                 indication = LocalIndication.current,
                                 role = Role.Button,
+                                // activeTool's transition owns DRAWER_CLOSE, so don't add a second cue.
+                                sound = null,
                                 onClick = onClose,
                             )
                             .semantics { contentDescription = closeCd }
@@ -598,7 +600,7 @@ internal fun TerrainSculptDockedPanel(
                         shape = CircleShape,
                     )
                     .linkpointBringIntoViewOnFocus()
-                    .clickable(
+                    .audioClickable(
                         interactionSource = sampleInteractionSource,
                         indication = LocalIndication.current,
                         role = Role.Button,
@@ -674,7 +676,8 @@ internal fun TerrainSculptDockedPanel(
                                 },
                             )
                             .linkpointBringIntoViewOnFocus()
-                            .clickable(
+                            .audioSelectable(
+                                selected = isSelected,
                                 interactionSource = sizeInteractionSource,
                                 indication = LocalIndication.current,
                                 role = Role.Tab,
@@ -683,7 +686,6 @@ internal fun TerrainSculptDockedPanel(
                                     onHaptic(HapticEffect.CHIP_TAP)
                                 },
                             )
-                            .semantics { selected = isSelected }
                             .testTag("terrain_sculpt_size_$sizeCode"),
                     ) {
                         Text(
@@ -812,14 +814,14 @@ private fun TerrainSegmentButton(
             )
             .background(if (selected) cs.primaryContainer else cs.surfaceContainerLowest.copy(alpha = 0f))
             .linkpointBringIntoViewOnFocus()
-            .clickable(
+            .audioSelectable(
+                selected = selected,
                 interactionSource = interactionSource,
                 indication = LocalIndication.current,
                 role = Role.Tab,
                 onClick = onClick,
             )
             .padding(horizontal = 12.dp)
-            .semantics { this.selected = selected }
             .testTag(testTag),
     ) {
         Text(

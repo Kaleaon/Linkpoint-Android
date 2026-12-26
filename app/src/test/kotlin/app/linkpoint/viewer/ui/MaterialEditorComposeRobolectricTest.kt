@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -16,6 +17,7 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -25,6 +27,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
@@ -33,6 +36,8 @@ import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -243,6 +248,68 @@ class MaterialEditorComposeRobolectricTest {
         composeRule.onNodeWithTag("material_editor_discard_confirm").performClick()
         composeRule.waitForIdle()
         assertEquals(1, dismissedCount)
+    }
+
+    @Test
+    fun doubleSidedSwitchEmitsOneToggleCueAndPreservesDisabledState() {
+        var draft by mutableStateOf(MaterialEditorDraft())
+        var readOnlyReason by mutableStateOf<MaterialReadOnlyReason?>(null)
+        val captured = mutableListOf<UiInteractionSound>()
+        var changes = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CompositionLocalProvider(LocalUiAudioFeedback provides { captured += it }) {
+                    MaterialEditorContent(
+                        mode = MaterialEditMode.Edit(materialItem),
+                        materialName = materialItem.name,
+                        onMaterialNameChange = {},
+                        draft = draft,
+                        baselineDraft = MaterialEditorDraft(),
+                        onDraftChange = {
+                            changes++
+                            draft = it
+                        },
+                        readOnlyReason = readOnlyReason,
+                        canSaveAs = true,
+                        loading = false,
+                        loadError = null,
+                        onRetryLoad = {},
+                        saving = false,
+                        saveError = null,
+                        textureNames = emptyMap(),
+                        onBrowseTexture = {},
+                        onSave = {},
+                        onSaveAs = {},
+                        onDismiss = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        captured.clear()
+        val node = composeRule.onNodeWithTag("material_editor_double_sided_switch")
+        val _ = node.performScrollTo().assertIsOff().performClick()
+        val _ = node.assertIsOn()
+        composeRule.waitForIdle()
+        assertTrue(draft.doubleSided)
+        assertEquals(1, changes)
+        assertEquals(listOf(UiInteractionSound.TOGGLE_ON), captured)
+
+        captured.clear()
+        val _ = node.performClick().assertIsOff()
+        composeRule.waitForIdle()
+        assertFalse(draft.doubleSided)
+        assertEquals(2, changes)
+        assertEquals(listOf(UiInteractionSound.TOGGLE_OFF), captured)
+
+        composeRule.runOnIdle { readOnlyReason = MaterialReadOnlyReason.NO_MODIFY }
+        captured.clear()
+        val _ = node.assertIsNotEnabled().assertIsOff().performTouchInput { click(center) }
+        composeRule.waitForIdle()
+        assertEquals(2, changes)
+        assertFalse(draft.doubleSided)
+        assertTrue(captured.isEmpty())
     }
 
     @Test
