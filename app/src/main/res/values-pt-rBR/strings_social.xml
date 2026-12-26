@@ -499,6 +499,10 @@
     <string name="notif_channel_vip_friend_im_name">IMs de amigos VIP</string>
     <string name="notif_channel_world_alerts_desc">Convites de teleporte, pedidos de amizade, convites de grupo, diálogos de script e alertas do simulador enquanto o Linkpoint está em segundo plano</string>
     <string name="notif_channel_world_alerts_name">Alertas do mundo</string>
+    <string name="notif_companion_disconnected_kicked">Sessão desconectada pelo simulador.</string>
+    <string name="notif_companion_reconnect_auth_refused">Login pausado: as credenciais da conta ou os termos da grid precisam de atenção.</string>
+    <string name="notif_companion_reconnect_exhausted">Sessão desconectada após tentativas de reconexão. Toque para reconectar.</string>
+    <string name="notif_companion_reconnect_mfa_required">Login pausado: autenticação multifator necessária.</string>
     <plurals name="notif_conversations_count">
         <item quantity="one">%1$d conversa</item>
         <item quantity="many">%1$d conversas</item>

@@ -1846,4 +1846,80 @@ class CompanionAlertAndNotificationTest {
             BackgroundNotificationManager.formatPaymentNoticeLine(systemZeroNoDetail, strings = esStrings),
         )
     }
+
+    @Test
+    fun companionDisconnectAlertPostsAccountScopedNotificationAndRespectsForegroundAndPrivacyShield() = runTest(UnconfinedTestDispatcher()) {
+        val poster = RecordingPoster()
+        val appInForeground = MutableStateFlow(false)
+        var privacyShield = false
+        var nowMs = 1_700_000_100_000L
+        val session = ViewerSession(
+            http = UrlConnectionHttp(),
+            scope = CoroutineScope(backgroundScope.coroutineContext),
+        )
+        val manager = BackgroundNotificationManager(
+            session = session,
+            scope = backgroundScope,
+            appInForeground = appInForeground,
+            notifyPrivateIm = MutableStateFlow(true),
+            notifyGroupChat = MutableStateFlow(true),
+            notifyLocalChat = MutableStateFlow(false),
+            notifyInventoryOffers = MutableStateFlow(true),
+            notifyWorldAlerts = MutableStateFlow(true),
+            poster = poster,
+            clock = { nowMs },
+            isPrivacyShieldActive = { privacyShield },
+            ioDispatcher = UnconfinedTestDispatcher(testScheduler),
+        )
+
+        val scopeAria = "secondlife|aria.trader"
+        manager.onCompanionDisconnectAlert(
+            accountScope = scopeAria,
+            companionResidentName = "Aria.Trader",
+            reason = CompanionDisconnectReason.RETRY_EXHAUSTED,
+        )
+        assertEquals(1, poster.postedConversations.size)
+        val exhaustedSnapshot = poster.postedConversations.values.single()
+        assertEquals(NotificationDestination.ALT_MONITOR, exhaustedSnapshot.deepLink.destination)
+        assertEquals("Aria.Trader", exhaustedSnapshot.deepLink.displayName)
+        assertTrue(exhaustedSnapshot.title.startsWith("[Aria.Trader] "))
+        assertTrue(exhaustedSnapshot.latestLine.contains("reconnect"))
+
+        nowMs += 1_000L
+        manager.onCompanionDisconnectAlert(
+            accountScope = scopeAria,
+            companionResidentName = "Aria.Trader",
+            reason = CompanionDisconnectReason.MFA_REQUIRED,
+        )
+        val mfaSnapshot = poster.postedConversations.values.single()
+        assertTrue(mfaSnapshot.latestLine.contains("multi-factor"))
+
+        // Privacy Shield redacts title and body.
+        privacyShield = true
+        nowMs += 1_000L
+        manager.onCompanionDisconnectAlert(
+            accountScope = scopeAria,
+            companionResidentName = "Aria.Trader",
+            reason = CompanionDisconnectReason.KICKED,
+        )
+        val redactedSnapshot = poster.postedConversations.values.single()
+        assertEquals(PrivacyShieldPolicy.DEFAULT_REDACTED_NOTIFICATION_TITLE, redactedSnapshot.title)
+        assertEquals(PrivacyShieldPolicy.DEFAULT_REDACTED_NOTIFICATION_BODY, redactedSnapshot.latestLine)
+
+        // Foreground suppresses disconnect alerts.
+        appInForeground.value = true
+        val eventsBeforeForeground = poster.postEvents.size
+        nowMs += 1_000L
+        manager.onCompanionDisconnectAlert(
+            accountScope = scopeAria,
+            companionResidentName = "Aria.Trader",
+            reason = CompanionDisconnectReason.AUTH_REFUSED,
+            detail = "Bad credentials",
+        )
+        assertEquals(eventsBeforeForeground, poster.postEvents.size)
+
+        // Clearing companion notifications cancels the account-scoped status notification.
+        manager.clearCompanionNotifications(scopeAria)
+        assertTrue(poster.postedConversations.isEmpty())
+    }
 }
