@@ -26,6 +26,9 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityOptionsCompat
 import androidx.core.net.toUri
+import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.image.LocalTextureRegistry
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.ConnectionState
@@ -35,14 +38,18 @@ import app.linkpoint.core.model.ParcelFlags
 import app.linkpoint.core.model.ParcelInfo
 import app.linkpoint.core.model.PrimPreset
 import app.linkpoint.core.model.RegionInfo
+import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.model.UploadedAssetResult
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Received
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FlexibleParams
 import app.linkpoint.core.scene.InMemoryStudioBuildSyncManifestStore
+import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.LightImageParams
 import app.linkpoint.core.scene.LightParams
+import app.linkpoint.core.scene.MaterialOverride
+import app.linkpoint.core.scene.MediaEntry
 import app.linkpoint.core.scene.ObjectPhysicsData
 import app.linkpoint.core.scene.ParticleParams
 import app.linkpoint.core.scene.PrimParams
@@ -62,8 +69,13 @@ import app.linkpoint.core.scene.canonicalRegionIdentity
 import app.linkpoint.core.sim.LocalScenePrim
 import app.linkpoint.core.sim.PfsManifest
 import app.linkpoint.core.sim.PrimforgeProject
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -76,6 +88,8 @@ import java.io.FileNotFoundException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Behavioral Robolectric Compose tests for [RezStudioPlanWizardDialog]: parcel preflight gating,
@@ -101,6 +115,13 @@ class RezStudioPlanWizardComposeRobolectricTest {
         override val groups = MutableStateFlow<List<GroupInfo>>(emptyList())
         override val rlvaAllowsRez: Boolean = true
         override val localTextures = LocalTextureRegistry()
+        override val capabilities = MutableStateFlow(
+            mapOf(
+                StudioPlanRezSession.CAP_MODIFY_MATERIAL_PARAMS to "https://cap.invalid/ModifyMaterialParams",
+                StudioPlanRezSession.CAP_RENDER_MATERIALS to "https://cap.invalid/RenderMaterials",
+                StudioPlanRezSession.CAP_OBJECT_MEDIA to "https://cap.invalid/ObjectMedia",
+            ),
+        )
         override val scene = SceneStore()
         override val objectProperties = MutableStateFlow<Map<UUID, ObjectPropertiesInfo>>(emptyMap())
 
@@ -111,24 +132,28 @@ class RezStudioPlanWizardComposeRobolectricTest {
         var autoUpdateSceneOnDelink: Boolean = true
         var autoApplyLinkToScene: Boolean = true
         var onRezPrim: ((Int, Long) -> Unit)? = null
+        var onRequestTextureUploadQuote: (suspend (String) -> Unit)? = null
         private var nextLocalId = 5001L
         private var rezCalls = 0
 
         override suspend fun requestTextureUploadQuote(
             name: String,
             description: String,
-        ): AssetUploadQuote = AssetUploadQuote(
-            assetType = "texture",
-            inventoryType = "texture",
-            assetTypeCode = 0,
-            invTypeCode = 0,
-            folderId = UUID.randomUUID(),
-            name = name,
-            description = description,
-            nextOwnerMask = 581632,
-            uploaderUrl = "https://example.invalid/upload",
-            uploadPrice = 10,
-        )
+        ): AssetUploadQuote {
+            onRequestTextureUploadQuote?.invoke(name)
+            return AssetUploadQuote(
+                assetType = "texture",
+                inventoryType = "texture",
+                assetTypeCode = 0,
+                invTypeCode = 0,
+                folderId = UUID.randomUUID(),
+                name = name,
+                description = description,
+                nextOwnerMask = 581632,
+                uploaderUrl = "https://example.invalid/upload",
+                uploadPrice = 10,
+            )
+        }
 
         override suspend fun uploadTexture(
             name: String,
@@ -483,6 +508,84 @@ class RezStudioPlanWizardComposeRobolectricTest {
 
         composeRule.onNodeWithTag("rez_studio_plan_compat_warning_0").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("rez_studio_plan_compat_warning_1").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("rez_studio_plan_rez_button").assertIsEnabled()
+    }
+
+    @Test
+    fun stagedContentsAndMissingRegionCapabilitiesRenderLocalizedPreflightBanners() {
+        val session = FakeUiRezSession(
+            initialParcel = ParcelInfo(
+                localId = 1,
+                name = "Limited OpenSim Parcel",
+                description = "",
+                areaSqm = 1024,
+                ownerId = SELF_ID,
+                maxPrims = 100,
+                totalPrims = 10,
+                musicUrl = "",
+                mediaUrl = "",
+                parcelFlags = ParcelFlags.CREATE_OBJECTS,
+            ),
+        )
+        session.capabilities.value = emptyMap()
+
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "compat-staged-caps", projectName = "Staged & Caps"),
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 1L,
+                    name = "Kiosk",
+                    x = 128f,
+                    y = 128f,
+                    z = 25f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                    taskInventory = listOf(
+                        TaskInventoryItem(
+                            itemId = UUID.randomUUID(),
+                            parentId = UUID(0L, 1L),
+                            assetId = UUID.randomUUID(),
+                            name = "Setup.lsl",
+                            description = "",
+                            assetType = 10,
+                            invType = 10,
+                        ),
+                    ),
+                    faceMaterialOverrides = mapOf(0 to MaterialOverride(metallicFactor = 0.5f)),
+                    faceLegacyMaterials = mapOf(0 to LegacyMaterial(specExp = 80)),
+                    mediaEntries = listOf(MediaEntry(homeUrl = "https://example.invalid")),
+                ),
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                RezStudioPlanWizardDialog(
+                    rezSession = session,
+                    rlvaAllowsRez = true,
+                    onDismiss = {},
+                    initialProject = project,
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("rez_studio_plan_compat_warning_0")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("staged contents", substring = true, ignoreCase = true)
+        composeRule.onNodeWithTag("rez_studio_plan_compat_warning_1")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("ModifyMaterialParams", substring = true)
+        composeRule.onNodeWithTag("rez_studio_plan_compat_warning_2")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("RenderMaterials", substring = true)
+        composeRule.onNodeWithTag("rez_studio_plan_compat_warning_3")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("ObjectMedia", substring = true)
         composeRule.onNodeWithTag("rez_studio_plan_rez_button").assertIsEnabled()
     }
 
@@ -1109,6 +1212,301 @@ class RezStudioPlanWizardComposeRobolectricTest {
             .performScrollTo()
             .assertIsDisplayed()
             .assertTextContains("1", substring = true)
+    }
+
+    @Test
+    fun aggressiveTrimMemoryEvictsIdleSelectedProjectAndShowsReloadNotice() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val sandboxParcel = ParcelInfo(
+            localId = 1,
+            name = "Open Sandbox",
+            description = "",
+            areaSqm = 4096,
+            ownerId = SELF_ID,
+            maxPrims = 500,
+            totalPrims = 10,
+            musicUrl = "",
+            mediaUrl = "",
+            parcelFlags = ParcelFlags.CREATE_OBJECTS,
+        )
+        val session = FakeUiRezSession(sandboxParcel)
+        val localTexId = UUID.randomUUID()
+        val plan = StudioPlan(
+            name = "Idle Studio Build",
+            prims = listOf(
+                StudioPlanPrim(
+                    name = "Board",
+                    textures = TextureEntry(
+                        default = FaceAppearance(localTexId, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                        faces = emptyMap(),
+                    ),
+                ),
+            ),
+            localTextures = listOf(
+                StudioPlanLocalTexture(
+                    localTextureId = localTexId,
+                    name = "Wood",
+                    imageBytes = byteArrayOf(1, 2, 3),
+                ),
+            ),
+        )
+        val trimFlow = MutableStateFlow(ViewerHost.MemoryTrimEvent())
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                RezStudioPlanWizardDialog(
+                    rezSession = session,
+                    rlvaAllowsRez = true,
+                    onDismiss = {},
+                    initialPlan = plan,
+                    deviceTierDefaults = DeviceTierDefaults.CONSTRAINED,
+                    trimMemoryEvent = trimFlow,
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("rez_studio_plan_name").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("rez_studio_plan_quote_button").performScrollTo().assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("rez_studio_plan_quote_total").performScrollTo().assertTextContains("L$10", substring = true)
+
+        // Normal trim should keep the idle project and quote loaded.
+        trimFlow.value = ViewerHost.MemoryTrimEvent(sequence = 1L, tier = MemoryTrimTier.NORMAL)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("rez_studio_plan_name").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("rez_studio_plan_rez_button").assertIsEnabled()
+
+        // Aggressive trim while idle must evict selectedProject, quote state, and show localized notice.
+        trimFlow.value = ViewerHost.MemoryTrimEvent(sequence = 2L, tier = MemoryTrimTier.AGGRESSIVE)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("rez_studio_plan_memory_trimmed_banner")
+            .assertIsDisplayed()
+            .assertTextContains(app.getString(R.string.world_build_rez_studio_plan_memory_trimmed_notice))
+        composeRule.onNodeWithTag("rez_studio_plan_name").assertDoesNotExist()
+        composeRule.onNodeWithTag("rez_studio_plan_quote_total").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("rez_studio_plan_rez_button").assertIsNotEnabled()
+    }
+
+    @Test
+    fun aggressiveTrimMemoryCancelsInFlightQuoteAndEvictsProject() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val sandboxParcel = ParcelInfo(
+            localId = 1,
+            name = "Open Sandbox",
+            description = "",
+            areaSqm = 4096,
+            ownerId = SELF_ID,
+            maxPrims = 500,
+            totalPrims = 10,
+            musicUrl = "",
+            mediaUrl = "",
+            parcelFlags = ParcelFlags.CREATE_OBJECTS,
+        )
+        val quoteStarted = CompletableDeferred<Unit>()
+        val quoteGate = CompletableDeferred<Unit>()
+        val quoteCancelled = AtomicBoolean(false)
+        val session = FakeUiRezSession(sandboxParcel).apply {
+            onRequestTextureUploadQuote = {
+                val _ = quoteStarted.complete(Unit)
+                try {
+                    quoteGate.await()
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    quoteCancelled.set(true)
+                    throw e
+                }
+            }
+        }
+        val localTexId = UUID.randomUUID()
+        val plan = StudioPlan(
+            name = "Quoting Build",
+            prims = listOf(
+                StudioPlanPrim(
+                    name = "Board",
+                    textures = TextureEntry(
+                        default = FaceAppearance(localTexId, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                        faces = emptyMap(),
+                    ),
+                ),
+            ),
+            localTextures = listOf(
+                StudioPlanLocalTexture(
+                    localTextureId = localTexId,
+                    name = "Wood",
+                    imageBytes = byteArrayOf(1, 2, 3),
+                ),
+            ),
+        )
+        val trimFlow = MutableStateFlow(ViewerHost.MemoryTrimEvent())
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                RezStudioPlanWizardDialog(
+                    rezSession = session,
+                    rlvaAllowsRez = true,
+                    onDismiss = {},
+                    initialPlan = plan,
+                    deviceTierDefaults = DeviceTierDefaults.CONSTRAINED,
+                    trimMemoryEvent = trimFlow,
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("rez_studio_plan_quote_button").performScrollTo().performClick()
+        composeRule.waitUntil(timeoutMillis = 3_000L) { quoteStarted.isCompleted }
+
+        trimFlow.value = ViewerHost.MemoryTrimEvent(sequence = 1L, tier = MemoryTrimTier.AGGRESSIVE)
+        composeRule.waitUntil(timeoutMillis = 3_000L) { quoteCancelled.get() }
+        val _ = quoteGate.complete(Unit)
+        composeRule.waitForIdle()
+
+        assertTrue(quoteCancelled.get())
+        val _ = composeRule.onNodeWithTag("rez_studio_plan_memory_trimmed_banner")
+            .assertIsDisplayed()
+            .assertTextContains(app.getString(R.string.world_build_rez_studio_plan_memory_trimmed_notice))
+        composeRule.onNodeWithTag("rez_studio_plan_quote_total").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("rez_studio_plan_rez_button").assertIsNotEnabled()
+    }
+
+    @Test
+    fun aggressiveTrimMemoryWhileRezIsRunningPreservesActiveRez() {
+        val sandboxParcel = ParcelInfo(
+            localId = 1,
+            name = "Open Sandbox",
+            description = "",
+            areaSqm = 4096,
+            ownerId = SELF_ID,
+            maxPrims = 500,
+            totalPrims = 10,
+            musicUrl = "",
+            mediaUrl = "",
+            parcelFlags = ParcelFlags.CREATE_OBJECTS,
+        )
+        val session = FakeUiRezSession(sandboxParcel).apply {
+            autoEmitObjectUpdate = false
+        }
+        var pendingLocalId = 0L
+        session.onRezPrim = { _, localId ->
+            pendingLocalId = localId
+        }
+        val plan = StudioPlan(
+            name = "Active Rez Build",
+            prims = listOf(StudioPlanPrim(name = "Root")),
+        )
+        val trimFlow = MutableStateFlow(ViewerHost.MemoryTrimEvent())
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                RezStudioPlanWizardDialog(
+                    rezSession = session,
+                    rlvaAllowsRez = true,
+                    onDismiss = {},
+                    initialPlan = plan,
+                    rezObjectTimeoutMs = 30_000L,
+                    deviceTierDefaults = DeviceTierDefaults.CONSTRAINED,
+                    trimMemoryEvent = trimFlow,
+                )
+            }
+        }
+
+        composeRule.mainClock.autoAdvance = false
+        val _ = composeRule.onNodeWithTag("rez_studio_plan_rez_button").assertIsEnabled().performClick()
+        composeRule.mainClock.advanceTimeBy(100L)
+        composeRule.waitForIdle()
+        assertTrue(pendingLocalId != 0L)
+
+        // Aggressive trim during active rez must NOT evict or interrupt the running rez.
+        trimFlow.value = ViewerHost.MemoryTrimEvent(sequence = 1L, tier = MemoryTrimTier.AGGRESSIVE)
+        composeRule.mainClock.advanceTimeBy(100L)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("rez_studio_plan_cancel_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("rez_studio_plan_memory_trimmed_banner").assertDoesNotExist()
+
+        // Complete the pending prim object update and verify rez finishes cleanly.
+        session.emitPrimUpdate(pendingLocalId)
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("rez_studio_plan_outcome_banner")
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag("rez_studio_plan_memory_trimmed_banner").assertDoesNotExist()
+    }
+
+    private fun measureStudioQuotePeakConcurrency(tierDefaults: DeviceTierDefaults): Int {
+        val sandboxParcel = ParcelInfo(
+            localId = 1,
+            name = "Open Sandbox",
+            description = "",
+            areaSqm = 4096,
+            ownerId = SELF_ID,
+            maxPrims = 500,
+            totalPrims = 10,
+            musicUrl = "",
+            mediaUrl = "",
+            parcelFlags = ParcelFlags.CREATE_OBJECTS,
+        )
+        val inFlight = AtomicInteger(0)
+        val maxObserved = AtomicInteger(0)
+        val completed = AtomicInteger(0)
+        val session = FakeUiRezSession(sandboxParcel).apply {
+            onRequestTextureUploadQuote = {
+                val current = inFlight.incrementAndGet()
+                val _ = maxObserved.accumulateAndGet(current, ::maxOf)
+                try {
+                    delay(40L)
+                } finally {
+                    val _ = inFlight.decrementAndGet()
+                    val _ = completed.incrementAndGet()
+                }
+            }
+        }
+        val textureIds = List(6) { UUID.randomUUID() }
+        val plan = StudioPlan(
+            name = "Concurrency Build ${tierDefaults.tier}",
+            prims = textureIds.mapIndexed { idx, texId ->
+                StudioPlanPrim(
+                    name = "Prim $idx",
+                    textures = TextureEntry(
+                        default = FaceAppearance(texId, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                        faces = emptyMap(),
+                    ),
+                )
+            },
+            localTextures = textureIds.mapIndexed { idx, texId ->
+                StudioPlanLocalTexture(
+                    localTextureId = texId,
+                    name = "Tex $idx",
+                    imageBytes = byteArrayOf(idx.toByte(), 1, 2),
+                )
+            },
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                RezStudioPlanWizardDialog(
+                    rezSession = session,
+                    rlvaAllowsRez = true,
+                    onDismiss = {},
+                    initialPlan = plan,
+                    deviceTierDefaults = tierDefaults,
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("rez_studio_plan_quote_button").performScrollTo().performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000L) { completed.get() == textureIds.size }
+        composeRule.waitForIdle()
+        return maxObserved.get()
+    }
+
+    @Test
+    fun quoteAssetUploadsCapsConcurrencyAtTwoOnConstrainedTier() {
+        assertEquals(2, measureStudioQuotePeakConcurrency(DeviceTierDefaults.CONSTRAINED))
+    }
+
+    @Test
+    fun quoteAssetUploadsUsesFourParallelRequestsOnStandardTier() {
+        assertEquals(4, measureStudioQuotePeakConcurrency(DeviceTierDefaults.STANDARD))
     }
 
     companion object {

@@ -695,7 +695,7 @@ private fun GroupRoleCard(
     ThemedCard(
         modifier = Modifier
             .fillMaxWidth()
-            .testTag("group_role_card_${role.roleId}"),
+            .testTagForRoleId("group_role_card", role.roleId),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -760,7 +760,7 @@ private fun GroupRoleCard(
                             variant = ThemedButtonVariant.OUTLINED,
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
-                                .testTag("group_role_edit_${role.roleId}"),
+                                .testTagForRoleId("group_role_edit", role.roleId),
                         ) {
                             Icon(LinkpointIcons.Action.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
@@ -774,7 +774,7 @@ private fun GroupRoleCard(
                             colors = ButtonDefaults.textButtonColors(contentColor = cs.error),
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
-                                .testTag("group_role_delete_${role.roleId}"),
+                                .testTagForRoleId("group_role_delete", role.roleId),
                         ) {
                             Icon(Icons.Filled.DeleteOutline, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
@@ -1746,7 +1746,7 @@ internal fun AssignMemberRolesDialog(
                             selectedRoles = if (next) selectedRoles + role.roleId else selectedRoles - role.roleId
                             submitError = null
                         },
-                        modifier = Modifier.testTag("group_assign_role_switch_${role.roleId}"),
+                        modifier = Modifier.testTagForRoleId("group_assign_role_switch", role.roleId),
                     )
                 }
             }
