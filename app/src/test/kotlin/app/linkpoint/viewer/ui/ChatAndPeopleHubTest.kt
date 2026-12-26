@@ -436,7 +436,7 @@ class ChatAndPeopleHubTest {
         assertTrue("FriendsScreen must use ThemedBottomSheet for compact viewports", peopleSrc.contains("ThemedBottomSheet("))
         assertTrue(
             "FriendsScreen and RadarScreen must use shared canUseInternalTwoPaneSplit (600dp breakpoint) helper",
-            peopleSrc.contains("canUseInternalTwoPaneSplit("),
+            peopleSrc.contains("canUseInternalTwoPaneSplitInPane("),
         )
         assertTrue("FriendsScreen detail sheet must wrap in ThemedToolPanel", peopleSrc.contains("ThemedToolPanel("))
         assertTrue(
