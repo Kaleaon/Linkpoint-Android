@@ -419,7 +419,7 @@ internal class ViewerSessionGestureHandler(
         val claimed = ArrayList<PendingGestureFetch>(requests.size)
         for (req in requests) {
             if (isSentinelGestureId(req.assetId)) continue
-            if (session.gestureFetchInFlight.add(req.itemId)) {
+            if (session.gestureFetchInFlight.add(req.itemId to req.assetId)) {
                 val _ = claimed.add(req)
             }
         }
@@ -450,7 +450,7 @@ internal class ViewerSessionGestureHandler(
             }
         } finally {
             for (req in claimed) {
-                val _ = session.gestureFetchInFlight.remove(req.itemId)
+                val _ = session.gestureFetchInFlight.remove(req.itemId to req.assetId)
             }
         }
     }
@@ -475,7 +475,7 @@ internal class ViewerSessionGestureHandler(
         if (resolved.isLink) return
         val assetId = resolved.assetId?.takeUnless { isSentinelGestureId(it) } ?: return
         session.circuit!!.send(Messages.activateGestures(session.agentId, session.sessionId, listOf(resolved.id to assetId)))
-        val claimedFetch = session.gestureFetchInFlight.add(resolved.id)
+        val claimedFetch = session.gestureFetchInFlight.add(resolved.id to assetId)
         session._activeGestures.update { list ->
             if (list.any { it.itemId == resolved.id }) {
                 list
@@ -485,7 +485,7 @@ internal class ViewerSessionGestureHandler(
         }
         if (claimedFetch) {
             launchTrackedGestureFetchJob(
-                onComplete = { val _ = session.gestureFetchInFlight.remove(resolved.id) },
+                onComplete = { val _ = session.gestureFetchInFlight.remove(resolved.id to assetId) },
             ) {
                 val _ = loadGestureAsset(resolved.id, assetId, resolved.name)
             }

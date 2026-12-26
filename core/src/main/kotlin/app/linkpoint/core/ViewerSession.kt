@@ -1926,7 +1926,9 @@ class ViewerSession(
     internal val mapBlockScheduler = MapBlockChunkScheduler(clockMs = { monotonicClock() })
     internal val mapItemLastRequestedMs = ConcurrentHashMap<Pair<Long, Int>, Long>()
     internal val landmarkResolutionInFlight = ConcurrentHashMap.newKeySet<UUID>()
-    internal val gestureFetchInFlight = ConcurrentHashMap.newKeySet<UUID>()
+
+    // Track item and asset together: a saved replacement must not wait for a stale asset fetch.
+    internal val gestureFetchInFlight = ConcurrentHashMap.newKeySet<Pair<UUID, UUID>>()
     internal val mapLandmarkResolutionJobs = ConcurrentHashMap.newKeySet<Job>()
     internal val gestureFetchJobs = ConcurrentHashMap.newKeySet<Job>()
     internal val _trackedFriendLocation = MutableStateFlow<TrackedFriendLocation?>(null)
