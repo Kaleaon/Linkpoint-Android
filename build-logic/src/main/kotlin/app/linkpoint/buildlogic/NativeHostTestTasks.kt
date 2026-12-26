@@ -894,6 +894,116 @@ constructor(
 }
 
 @DisableCachingByDefault(because = "Benchmarks measure live wall-clock host timings and must not be restored from build cache.")
+abstract class BenchmarkNativeOcclusionTask
+@Inject
+constructor(
+    private val execOperations: ExecOperations,
+) : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val headerFile: RegularFileProperty
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val sourceFile: RegularFileProperty
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val benchmarkHeaderFile: RegularFileProperty
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val benchmarkSourceFile: RegularFileProperty
+
+    @get:Input
+    abstract val compilerExecutable: Property<String>
+
+    @get:Input
+    abstract val compilerVersion: Property<String>
+
+    @get:Input
+    abstract val hostOsName: Property<String>
+
+    @get:Input
+    abstract val hostOsArch: Property<String>
+
+    @get:Internal
+    abstract val outputDir: DirectoryProperty
+
+    @get:OutputFile
+    abstract val reportFile: RegularFileProperty
+
+    @TaskAction
+    fun runNativeBenchmark() {
+        val header = headerFile.get().asFile
+        val source = sourceFile.get().asFile
+        val benchHeader = benchmarkHeaderFile.get().asFile
+        val benchSource = benchmarkSourceFile.get().asFile
+        val cxx = compilerExecutable.get()
+        val outDir = outputDir.get().asFile
+        val report = reportFile.get().asFile
+        outDir.mkdirs()
+        report.parentFile?.mkdirs()
+        report.delete()
+
+        val isWindows = hostOsName.get().lowercase().contains("win")
+        val binary = outDir.resolve(if (isWindows) "linkpoint_occlusion_benchmark.exe" else "linkpoint_occlusion_benchmark")
+        binary.delete()
+
+        val cmd =
+            mutableListOf(
+                cxx,
+                "-std=c++17",
+                "-O3",
+                "-Wall",
+                "-Wextra",
+                "-I${header.parentFile.absolutePath}",
+                "-I${benchHeader.parentFile.absolutePath}",
+                source.absolutePath,
+                benchSource.absolutePath,
+                "-o",
+                binary.absolutePath,
+            )
+        if (!isWindows) {
+            cmd.add("-lm")
+        }
+
+        val compileResult =
+            try {
+                execOperations.exec { spec ->
+                    spec.commandLine(cmd)
+                    spec.isIgnoreExitValue = true
+                }
+            } catch (e: Exception) {
+                throw GradleException(
+                    "C++ compiler '$cxx' was not found on PATH or could not be executed. " +
+                        "Install a host C++17 compiler (c++) or set the CXX environment variable.",
+                    e,
+                )
+            }
+        if (compileResult.exitValue != 0) {
+            throw GradleException(
+                "Failed to compile linkpoint_occlusion_benchmark with '$cxx' (exit code ${compileResult.exitValue}).",
+            )
+        }
+
+        val runResult =
+            execOperations.exec { spec ->
+                spec.commandLine(binary.absolutePath, report.absolutePath)
+                spec.isIgnoreExitValue = true
+            }
+        if (runResult.exitValue != 0) {
+            throw GradleException(
+                "linkpoint_occlusion_benchmark failed (exit code ${runResult.exitValue}).",
+            )
+        }
+        if (!report.isFile) {
+            throw GradleException("linkpoint_occlusion_benchmark did not write report JSON to ${report.absolutePath}.")
+        }
+    }
+}
+
+@DisableCachingByDefault(because = "Benchmarks measure live wall-clock host timings and must not be restored from build cache.")
 abstract class BenchmarkNativeJ2kTask
 @Inject
 constructor(

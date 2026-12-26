@@ -1,4 +1,5 @@
 import app.linkpoint.buildlogic.BenchmarkNativeJ2kTask
+import app.linkpoint.buildlogic.BenchmarkNativeOcclusionTask
 import app.linkpoint.buildlogic.BenchmarkNativeTexcompTask
 import app.linkpoint.buildlogic.BenchmarkNativeVorbisTask
 import app.linkpoint.buildlogic.BenchmarkReportDirArgProvider
@@ -1193,6 +1194,7 @@ if (!isImportBuild) {
             .orElse(layout.buildDirectory.dir("reports/benchmarks"))
     val nativeBenchmarkJsonHeader = layout.projectDirectory.file("src/test/cpp/linkpoint_native_benchmark_json.h")
     val nativeTexcompBenchmarkSource = layout.projectDirectory.file("src/test/cpp/linkpoint_texcomp_benchmark.cpp")
+    val nativeOcclusionBenchmarkSource = layout.projectDirectory.file("src/test/cpp/linkpoint_occlusion_benchmark.cpp")
     val nativeJ2kBenchmarkSource = layout.projectDirectory.file("src/test/cpp/linkpoint_j2k_benchmark.cpp")
     val nativeVorbisBenchmarkSource = layout.projectDirectory.file("src/test/cpp/linkpoint_vorbis_benchmark.cpp")
 
@@ -1210,6 +1212,25 @@ if (!isImportBuild) {
             hostOsArch.set(hostOsArchProvider)
             outputDir.set(layout.buildDirectory.dir("native-benchmarks/texcomp"))
             reportFile.set(nativeBenchmarkReportDir.map { it.file("NativeTexcompBenchmark.json") })
+            outputs.upToDateWhen { false }
+            mustRunAfter(tasks.matching { it.name == "benchmarkTest" })
+        }
+    }
+
+    if (nativeOcclusionBenchmarkSource.asFile.isFile) {
+        tasks.register<BenchmarkNativeOcclusionTask>("benchmarkNativeOcclusion") {
+            group = "verification"
+            description = "Compiles (-O3) and runs host C++17 benchmarks for linkpoint_occlusion, emitting schema v1 JSON."
+            headerFile.set(layout.projectDirectory.file("src/main/cpp/linkpoint_occlusion.h"))
+            sourceFile.set(layout.projectDirectory.file("src/main/cpp/linkpoint_occlusion.cpp"))
+            benchmarkHeaderFile.set(nativeBenchmarkJsonHeader)
+            benchmarkSourceFile.set(nativeOcclusionBenchmarkSource)
+            compilerExecutable.set(hostCxxCompilerProvider)
+            compilerVersion.set(hostCxxCompilerVersionProvider)
+            hostOsName.set(hostOsNameProvider)
+            hostOsArch.set(hostOsArchProvider)
+            outputDir.set(layout.buildDirectory.dir("native-benchmarks/occlusion"))
+            reportFile.set(nativeBenchmarkReportDir.map { it.file("NativeOcclusionBenchmark.json") })
             outputs.upToDateWhen { false }
             mustRunAfter(tasks.matching { it.name == "benchmarkTest" })
         }

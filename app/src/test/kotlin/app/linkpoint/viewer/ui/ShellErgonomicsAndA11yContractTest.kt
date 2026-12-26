@@ -494,7 +494,11 @@ class ShellErgonomicsAndA11yContractTest {
         val conferenceId = UUID.randomUUID()
 
         assertEquals(
-            mapOf(NavDestination.CHAT to 0, NavDestination.FRIENDS to 0),
+            mapOf(
+                NavDestination.CHAT to 0,
+                NavDestination.FRIENDS to 0,
+                NavDestination.GROUPS to 0,
+            ),
             resolveShellDestinationBadges(
                 chatUnread = ChatUnreadState(),
                 unreadNotices = 0,
@@ -510,7 +514,11 @@ class ShellErgonomicsAndA11yContractTest {
                 conferenceCounts = mapOf(conferenceId to 5),
             )
         assertEquals(
-            mapOf(NavDestination.CHAT to 15, NavDestination.FRIENDS to 6),
+            mapOf(
+                NavDestination.CHAT to 15,
+                NavDestination.FRIENDS to 6,
+                NavDestination.GROUPS to 4,
+            ),
             resolveShellDestinationBadges(
                 chatUnread = unreadState,
                 unreadNotices = 4,
@@ -520,7 +528,11 @@ class ShellErgonomicsAndA11yContractTest {
 
         // Negative values are defensively clamped to zero.
         assertEquals(
-            mapOf(NavDestination.CHAT to 0, NavDestination.FRIENDS to 0),
+            mapOf(
+                NavDestination.CHAT to 0,
+                NavDestination.FRIENDS to 0,
+                NavDestination.GROUPS to 0,
+            ),
             resolveShellDestinationBadges(
                 chatUnread = ChatUnreadState(localCount = -2),
                 unreadNotices = -3,
