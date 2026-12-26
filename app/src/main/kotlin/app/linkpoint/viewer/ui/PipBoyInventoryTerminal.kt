@@ -49,6 +49,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -716,7 +717,7 @@ private fun PipBoyBreadcrumbRow(
         modifier = modifier
             .padding(start = if (canNavigateBack) 0.dp else 6.dp, end = 2.dp)
             .testTag("inventory_pipboy_breadcrumb")
-            .semantics(mergeDescendants = true) {
+            .clearAndSetSemantics {
                 liveRegion = LiveRegionMode.Polite
                 contentDescription = "$displayPath, $countAnnouncement"
             },
@@ -1209,11 +1210,11 @@ internal fun PipBoyInventoryInspectorPane(
                         hapticEffect = HapticEffect.CHIP_TAP,
                         onClick = onToggleExpanded,
                     )
-                    .semantics(mergeDescendants = true) {
+                    .testTag("inventory_pipboy_inspector_toggle")
+                    .clearAndSetSemantics {
                         contentDescription = "$toggleCd: $headerTitle"
                     }
-                    .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp)
-                    .testTag("inventory_pipboy_inspector_toggle"),
+                    .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
             ) {

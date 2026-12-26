@@ -1059,17 +1059,21 @@ class ViewerHostTeleportRallyController(
                 val slurlImText = "$cleanMessage — $hostSlurl"
                 for (member in offlineToSend) {
                     if (host.session.state.value != ConnectionState.CONNECTED) break
-                    val ok = try {
-                        host.session.sendInstantMessage(
-                            toId = member.agentId,
-                            text = slurlImText,
-                            peerName = member.displayName,
-                        )
-                        true
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Throwable) {
+                    val ok = if (!host.canSendImTo(member.agentId, member.displayName)) {
                         false
+                    } else {
+                        try {
+                            host.session.sendInstantMessage(
+                                toId = member.agentId,
+                                text = slurlImText,
+                                peerName = member.displayName,
+                            )
+                            true
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Throwable) {
+                            false
+                        }
                     }
                     if (ok) {
                         sent++
