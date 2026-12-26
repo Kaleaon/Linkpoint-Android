@@ -3866,10 +3866,9 @@ internal class WorldRendererSceneSyncDelegate(
                 matSig = matSig * 31 + miHandle.hashCode()
                 matSig = matSig * 31 + shaderLabel.hashCode()
             }
-            // Route all-alpha-blend candidates to the per-object buildDrawn path so Filament sorts
-            // individual transparent instances back-to-front and Issue #51 hiding stays exact.
-            // Mixed-blend candidates (at least one opaque/masked/hidden face + blended face(s))
-            // proceed into resolveSplitRenderablePlan with a companion blendEntity.
+            // A static batch has a shared union bound and stable instance order, not a depth-sorted
+            // transparent draw for each member. Reject any blended face so the per-object split
+            // path retains transparent ordering across objects and all-blend Issue #51 hiding.
             if (!StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(shaderPaths)) {
                 preparedStaticCandidateCache.remove(o.localId)
                 return null

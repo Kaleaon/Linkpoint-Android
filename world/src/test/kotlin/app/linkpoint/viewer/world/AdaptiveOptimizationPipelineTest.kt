@@ -2713,10 +2713,10 @@ class AdaptiveOptimizationPipelineTest {
     }
 
     @Test
-    fun `static instancing batches mixed-blend copies with companion entities while excluding all-alpha-blended objects`() {
+    fun `static instancing excludes mixed and all-blend objects while preserving opaque and masked batches`() {
         assertEquals(64, StaticInstancingPolicy.MAX_INSTANCES_PER_BATCH)
 
-        // Opaque, alpha-masked (MASKED_LIT / UNLIT_MASK), hidden, and mixed-blend arrays remain eligible.
+        // Opaque, alpha-masked (MASKED_LIT / UNLIT_MASK), and hidden arrays remain eligible.
         assertTrue(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(arrayOf("prim_lit")))
         assertTrue(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(arrayOf("prim")))
         assertTrue(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(arrayOf("prim_lit_mask")))
@@ -2727,13 +2727,13 @@ class AdaptiveOptimizationPipelineTest {
                 arrayOf("prim_lit", "prim_lit_mask", "prim_mask", "hidden"),
             ),
         )
-        assertTrue(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(arrayOf("prim_lit", "prim_lit_blend")))
-        assertTrue(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(arrayOf("prim_lit", "prim_lit_blend_2pass")))
-        assertTrue(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(arrayOf("prim_lit_mask", "prim_blend")))
-        assertTrue(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(arrayOf("prim_mask", "prim_blend_highlight")))
-        assertTrue(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(arrayOf("hidden", "prim_blend")))
+        assertFalse(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(arrayOf("prim_lit", "prim_lit_blend")))
+        assertFalse(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(arrayOf("prim_lit", "prim_lit_blend_2pass")))
+        assertFalse(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(arrayOf("prim_lit_mask", "prim_blend")))
+        assertFalse(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(arrayOf("prim_mask", "prim_blend_highlight")))
+        assertFalse(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(arrayOf("hidden", "prim_blend")))
 
-        // Empty or all-alpha-blended arrays remain disqualified so back-to-front sorting and Issue #51 hiding stay exact.
+        // Empty or any-alpha-blended arrays are disqualified so per-object depth ordering remains available.
         assertFalse(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(emptyArray()))
         assertFalse(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(arrayOf("prim_blend")))
         assertFalse(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(arrayOf("prim_lit_blend")))
@@ -2741,8 +2741,10 @@ class AdaptiveOptimizationPipelineTest {
         assertFalse(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(arrayOf("prim_lit_blend_2pass")))
         assertFalse(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(arrayOf("prim_blend_highlight")))
         assertFalse(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(arrayOf("prim_blend", "prim_lit_blend")))
+        assertFalse(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(arrayOf("prim_lit", "prim_lit_ext_blend")))
+        assertFalse(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(arrayOf("prim_lit_mask", "prim_lit_ext_probe_blend")))
 
-        // Partitioning eligible candidates batches opaque, masked, and mixed-blend copies while excluding all-blend copies.
+        // Repeated mixed-face objects still use per-object split renderables, not a union-bound blend batch.
         val prim =
             SimObject(
                 localId = 1L,
@@ -2796,18 +2798,17 @@ class AdaptiveOptimizationPipelineTest {
                 .map { it.key to it.localId }
 
         val (batches, singletons) = StaticInstancingPolicy.partitionBatches(eligible, localIdOf = { it })
-        assertEquals(4, batches.size)
+        assertEquals(3, batches.size)
         assertTrue(singletons.isEmpty())
         assertEquals(listOf(101L, 102L), batches[0].second)
         assertEquals(listOf(201L, 202L), batches[1].second)
         assertEquals(listOf(301L, 302L), batches[2].second)
-        assertEquals(listOf(403L, 404L), batches[3].second)
-        assertTrue(batches[3].first.hasMixedBlendCompanion)
+        assertTrue(batches.none { it.first.hasMixedBlendCompanion })
         val batchedIds = batches.flatMap { it.second }.toSet()
         assertFalse(401L in batchedIds)
         assertFalse(402L in batchedIds)
-        assertTrue(403L in batchedIds)
-        assertTrue(404L in batchedIds)
+        assertFalse(403L in batchedIds)
+        assertFalse(404L in batchedIds)
     }
 
     @Test

@@ -289,17 +289,17 @@ object StaticInstancingPolicy {
     }
 
     /**
-     * Returns true when at least one resolved face shader path is non-blended (opaque, alpha-masked,
-     * or hidden). Empty arrays and all-alpha-blend arrays return false so pure-transparent objects
-     * stay on the per-object renderable path for accurate back-to-front sorting and Issue #51
-     * camera-interior hiding, while mixed-blend objects use the companion `blendEntity` batch path.
+     * Static instancing shares a single renderable distance/bounds and a stable member slot order.
+     * Any blended face (even on an otherwise opaque object) therefore needs the per-object
+     * split-renderable path for back-to-front ordering against other transparent objects.
+     * Opaque, alpha-masked, and hidden faces remain batchable, including per-instance tint.
      */
     fun areShaderPathsEligibleForStaticInstancing(shaderPaths: Array<String>): Boolean {
         if (shaderPaths.isEmpty()) return false
         for (path in shaderPaths) {
-            if (!WorldRenderOptimization.isBlendShaderPath(path)) return true
+            if (WorldRenderOptimization.isBlendShaderPath(path)) return false
         }
-        return false
+        return true
     }
 
     /**
