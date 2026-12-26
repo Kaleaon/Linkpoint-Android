@@ -1352,12 +1352,16 @@ object MeshUploadEncoder {
             val primSkin = prim.skin
             if (parsedSkin == null && primSkin != null && primSkin.jointNames.isNotEmpty()) {
                 val mappedNames = primSkin.jointNames.map(::normalizeAvatarJointName)
-                parsedSkin = LlMesh.MeshSkin(
-                    jointNames = mappedNames,
-                    bindShape = primSkin.bindShapeMatrix,
-                    inverseBind = primSkin.inverseBindMatrices,
-                    altInverseBind = null,
-                    pelvisOffset = null,
+                parsedSkin = transformSkinToZUp(
+                    LlMesh.MeshSkin(
+                        jointNames = mappedNames,
+                        bindShape = primSkin.bindShapeMatrix,
+                        inverseBind = primSkin.inverseBindMatrices,
+                        altInverseBind = null,
+                        pelvisOffset = null,
+                    ),
+                    sourceUpAxis = upAxis,
+                    unitScale = unitScale,
                 )
             }
             val matInfo = materialTable.resolveMaterial(prim.materialSymbol)
@@ -1406,6 +1410,51 @@ object MeshUploadEncoder {
                 }
                 sm.copy(positions = positions, normals = normals)
             },
+            skin = model.skin?.let { transformSkinToZUp(it, axis) },
+        )
+    }
+
+    /**
+     * Match the basis/unit transform applied to the vertices: every column-major skin matrix
+     * becomes C * M * C^-1, so inverse-bind * bind-shape * converted position equals the
+     * original bind-space result expressed in the viewer's Z-up meter coordinates.
+     */
+    private fun transformSkinToZUp(
+        skin: LlMesh.MeshSkin,
+        sourceUpAxis: String,
+        unitScale: Float = 1f,
+    ): LlMesh.MeshSkin {
+        val axis = sourceUpAxis.trim().uppercase()
+        if (axis != "X_UP" && axis != "Y_UP" && unitScale == 1f) return skin
+        require(unitScale.isFinite() && unitScale > 0f && (1f / unitScale).isFinite()) {
+            "Invalid rigged mesh unit scale"
+        }
+        val basis = identityMat4()
+        val transformed = transformVec3ToZUp(
+            floatArrayOf(1f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f),
+            upAxis = axis,
+            scale = unitScale,
+        )
+        for (col in 0..2) {
+            for (row in 0..2) {
+                basis[col * 4 + row] = transformed[col * 3 + row]
+            }
+        }
+        val inverse = identityMat4()
+        for (col in 0..2) {
+            for (row in 0..2) {
+                inverse[col * 4 + row] = (basis[row * 4 + col] / unitScale) / unitScale
+            }
+        }
+        fun normalize(matrix: FloatArray): FloatArray = multiplyMat4(multiplyMat4(basis, matrix), inverse).also { converted ->
+            require(converted.all { it.isFinite() }) { "Rigged mesh bind matrix exceeds supported coordinate range" }
+        }
+        return LlMesh.MeshSkin(
+            jointNames = skin.jointNames,
+            bindShape = normalize(skin.bindShape),
+            inverseBind = skin.inverseBind.map(::normalize),
+            altInverseBind = skin.altInverseBind?.map(::normalize),
+            pelvisOffset = skin.pelvisOffset?.times(unitScale),
         )
     }
 
@@ -1690,7 +1739,10 @@ object MeshUploadEncoder {
 
         fun readWeights4(accessorIdx: Int): FloatArray? = MeshUploadRiggingAndLocalCodec.readGltfWeights4(accessorIdx, accessors, bufferViews, buffers)
 
-        fun parseGltfSkin(skinIdx: Int): LlMesh.MeshSkin? = MeshUploadRiggingAndLocalCodec.parseGltfSkin(skinIdx, skins, nodes, ::readFloats)
+        fun parseGltfSkin(skinIdx: Int): LlMesh.MeshSkin? {
+            val rawSkin = MeshUploadRiggingAndLocalCodec.parseGltfSkin(skinIdx, skins, nodes, ::readFloats) ?: return null
+            return if (convertYUpToZUp) transformSkinToZUp(rawSkin, "Y_UP") else rawSkin
+        }
 
         // Pre-decode all meshes so multiple node instances can share decoded accessor arrays.
         val parsedMeshes = ArrayList<List<RawGltfPrimitive>>(meshes.size)
