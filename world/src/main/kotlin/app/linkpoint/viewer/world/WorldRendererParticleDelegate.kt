@@ -7,6 +7,7 @@ import app.linkpoint.viewer.world.WorldRenderer.Companion.CAMERA_NEAR
 import app.linkpoint.viewer.world.WorldRenderer.FilamentParticleBatchSlot
 import app.linkpoint.viewer.world.shared.CubemapCaptureCoordinator
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
+import app.linkpoint.viewer.world.shared.SharedParticleStepCoordinator
 import app.linkpoint.viewer.world.shared.TextureColorSpace
 import com.google.android.filament.*
 import kotlinx.coroutines.flow.update
@@ -48,12 +49,14 @@ internal class WorldRendererParticleDelegate(
                         o,
                         session.scene,
                         isRigged = drawn[o.localId]?.isRiggedAttachment == true,
+                        isAnimesh = drawn[o.localId]?.isAnimesh == true || session.scene.animeshRoot(o) != null,
                     )?.let { it.first to it.second }
                 },
                 outBatches = particleStepBatches,
                 griefGuard = griefGuard,
                 mouselookSelfVisibility = mouselookSelfVisibilitySnapshot,
                 isHeadRiggedMesh = meshes::peekIsHeadRigged,
+                wind = SharedParticleStepCoordinator.resolveParticleWind(latestWeatherFrame),
             ).batches
             val l = particleLeftScratch
             val u = particleUpScratch
