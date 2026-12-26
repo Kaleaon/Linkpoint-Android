@@ -37,6 +37,10 @@ class ParticleAndUnlitPrimFogTest {
         "prim_mask.mat",
         "prim_blend.mat",
         "prim_blend_2pass.mat",
+        "prim_instanced.mat",
+        "prim_mask_instanced.mat",
+        "prim_blend_instanced.mat",
+        "prim_blend_2pass_instanced.mat",
     )
 
     private val expectedFogUniformTypes = mapOf(

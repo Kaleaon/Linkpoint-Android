@@ -3777,7 +3777,10 @@ internal class WorldRendererSceneSyncDelegate(
                     )
                     mi = resolvedPair.first
                     shaderLabel = resolvedPair.second
-                    if (StaticInstancingPolicy.supportsPerInstanceTint(shaderLabel)) {
+                    if (StaticInstancingPolicy.supportsPerInstanceTint(shaderLabel) &&
+                        safeMaterialNativeObject(mi) != 0L &&
+                        mi.material.hasParameter("uInstanceColors")
+                    ) {
                         val tint = LitMaterial.resolveFaceTint(app ?: WHITE_APPEARANCE, pbr)
                         val colorBase = i * 4
                         faceColors[colorBase] = tint[0]
