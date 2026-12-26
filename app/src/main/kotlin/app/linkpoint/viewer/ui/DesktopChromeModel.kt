@@ -1,8 +1,6 @@
 package app.linkpoint.viewer.ui
 
-import android.content.Context
 import androidx.annotation.StringRes
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
@@ -17,8 +15,6 @@ import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.layout.LpLayoutState
 import app.linkpoint.viewer.layout.LpPanelDef
 import app.linkpoint.viewer.ui.components.UiInteractionSound
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.launch
 
 /**
  * Top-level desktop menu identifiers matching `FMENU` in `linkpoint-design`.
@@ -826,6 +822,13 @@ internal fun KeyEvent.isUnmodifiedF10KeyDown(): Boolean = type == KeyEventType.K
     !isShiftPressed &&
     !isAltPressed
 
+/** Consumes an unmodified F10 down event, but invokes the menu toggle only for its first down. */
+internal fun KeyEvent.consumeUnmodifiedF10KeyDown(onFirstKeyDown: () -> Unit): Boolean {
+    if (!isUnmodifiedF10KeyDown()) return false
+    if (nativeKeyEvent.repeatCount == 0) onFirstKeyDown()
+    return true
+}
+
 internal fun dispatchRootBubbleKeyEvent(
     keyEvent: KeyEvent,
     textInputFocused: Boolean,
@@ -852,8 +855,10 @@ internal fun dispatchRootBubbleKeyEvent(
     ) {
         return false
     }
-    performUiAudio(UiInteractionSound.SELECTION_TICK)
-    onActivateMenuBar()
+    if (keyEvent.nativeKeyEvent.repeatCount == 0) {
+        performUiAudio(UiInteractionSound.SELECTION_TICK)
+        onActivateMenuBar()
+    }
     return true
 }
 
@@ -947,57 +952,4 @@ internal fun resolveNextDesktopFloaterToFocus(
     val step = if (reverse) -1 else 1
     val nextIndex = (currentIndex + step + openVisible.size) % openVisible.size
     return openVisible[nextIndex].first
-}
-
-internal data class DesktopQuickChatSubmitOutcome(
-    val clearInput: Boolean,
-    val statusMessage: String? = null,
-    val errorMessage: String? = null,
-)
-
-/**
- * Maps a [SlashCommandDispatchResult] from [DesktopChromeState.onSendNearbyChat] into input-clear
- * and user-facing status/error feedback for [DesktopTaskbar].
- */
-internal fun resolveDesktopQuickChatSubmitOutcome(
-    raw: String,
-    result: SlashCommandDispatchResult,
-    commandLineEnabled: Boolean,
-    context: Context? = null,
-): DesktopQuickChatSubmitOutcome = when (result) {
-    SlashCommandDispatchResult.ChatSent -> DesktopQuickChatSubmitOutcome(clearInput = true)
-
-    is SlashCommandDispatchResult.Status -> DesktopQuickChatSubmitOutcome(
-        clearInput = result.clearInput,
-        statusMessage = result.message,
-    )
-
-    is SlashCommandDispatchResult.Error -> DesktopQuickChatSubmitOutcome(
-        clearInput = result.clearInput,
-        errorMessage = result.message,
-    )
-
-    SlashCommandDispatchResult.Ignored -> DesktopQuickChatSubmitOutcome(
-        clearInput = false,
-        errorMessage = validateSlashCommandError(
-            raw = raw,
-            range = LocalChatRange.SAY,
-            commandLineEnabled = commandLineEnabled,
-            context = context,
-        ),
-    )
-}
-
-internal fun showDesktopQuickChatFeedbackSnackbar(
-    outcome: DesktopQuickChatSubmitOutcome,
-    snackbarHostState: SnackbarHostState?,
-    scope: CoroutineScope,
-) {
-    val feedbackMessage = outcome.errorMessage ?: outcome.statusMessage
-    if (!feedbackMessage.isNullOrBlank() && snackbarHostState != null) {
-        scope.launch {
-            snackbarHostState.currentSnackbarData?.dismiss()
-            val _ = snackbarHostState.showSnackbar(feedbackMessage)
-        }
-    }
 }

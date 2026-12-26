@@ -973,11 +973,23 @@ class ClassifyChangedFilesTest(unittest.TestCase):
         self.assertIn("mediaaudio", packages)
         for package in packages:
             with self.subTest(viewer_package=package):
-                package_dir = viewer_root / package
+                app_package = viewer_root / package
+                host_package = repo_root / "viewer-host/src/main/kotlin/app/linkpoint/viewer" / package
                 self.assertTrue(
-                    package_dir.is_dir(),
-                    f"APP_INSTRUMENTATION_RE lists removed or nonexistent viewer package directory: {package_dir}",
+                    app_package.is_dir() or host_package.is_dir(),
+                    f"APP_INSTRUMENTATION_RE lists removed or nonexistent viewer package: {package}",
                 )
+                # Keep legacy app paths covered for deletion/rebase diffs, while proving that
+                # moved production sources still trigger instrumentation in the extracted module.
+                if not app_package.is_dir():
+                    moved_sources = sorted(host_package.rglob("*.kt"))
+                    self.assertTrue(moved_sources, f"No Kotlin sources in relocated viewer package: {host_package}")
+                    for source in moved_sources:
+                        relative = source.relative_to(repo_root).as_posix()
+                        self.assertTrue(
+                            detector.APP_INSTRUMENTATION_RE.search(relative),
+                            f"Relocated viewer package source does not trigger instrumentation: {relative}",
+                        )
 
     def test_build_logic_test_only_runs_core_and_spotless_without_full_ci(self) -> None:
         flags = detector.classify_changed_files(
@@ -1999,6 +2011,14 @@ class SensitivePathClassificationTest(unittest.TestCase):
     def test_security_paths(self) -> None:
         paths = [
             "app/src/main/kotlin/app/linkpoint/viewer/security/KeyGuard.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/firebase/LinkpointFirebaseAccountRepository.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/FirebaseAccountSettingsPanel.kt",
+            "app/google-services.json",
+            "firebase.json",
+            ".firebaserc",
+            "firestore.rules",
+            "firestore.indexes.json",
+            "tools/firebase-rules-tests/rules.test.mjs",
             ".github/workflows/ci.yml",
             ".github/actions/setup-android-sdk/action.yml",
             ".github/actions/setup-android-gmd/action.yml",

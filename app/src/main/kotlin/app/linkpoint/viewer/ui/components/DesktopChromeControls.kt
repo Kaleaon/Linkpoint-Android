@@ -703,13 +703,13 @@ internal fun DesktopInlineChatInput(
     val lp = LocalLinkpoint.current
     val look = LocalLinkpointLook.current
     val layout = LocalLinkpointLayout.current
-    val focusManager = LocalFocusManager.current
     val glassEnabled = LocalGlassEffectsEnabled.current
     val useFrostedGlass = frameModifier == null &&
         look.surfaceTreatment == SurfaceTreatment.FROSTED &&
         glassEnabled
     val inputInteractionSource = remember { MutableInteractionSource() }
     val sayInteractionSource = remember { MutableInteractionSource() }
+    val focusManager = LocalFocusManager.current
     val isSayPressed by sayInteractionSource.collectIsPressedAsState()
     val chatInputLabel = stringResource(R.string.shell_desktop_nearby_chat_label)
     val sayButtonDescription = stringResource(R.string.shell_desktop_send_nearby_chat_cd)
@@ -865,22 +865,19 @@ internal fun DesktopInlineChatInput(
                         onFocusChanged(focusState.isFocused)
                     }
                     .onPreviewKeyEvent { keyEvent ->
-                        if (keyEvent.type == KeyEventType.KeyDown) {
-                            when (keyEvent.key) {
-                                Key.Enter, Key.NumPadEnter -> {
-                                    onSubmit()
-                                    true
-                                }
-
-                                Key.Escape -> {
-                                    focusManager.clearFocus()
-                                    true
-                                }
-
-                                else -> false
+                        when {
+                            keyEvent.type == KeyEventType.KeyDown &&
+                                (keyEvent.key == Key.Enter || keyEvent.key == Key.NumPadEnter) -> {
+                                onSubmit()
+                                true
                             }
-                        } else {
-                            false
+
+                            keyEvent.type == KeyEventType.KeyDown && keyEvent.key == Key.Escape -> {
+                                focusManager.clearFocus(force = true)
+                                true
+                            }
+
+                            else -> false
                         }
                     }
                     .testTag("desktop_taskbar_chat_input"),

@@ -1868,6 +1868,42 @@ class ReportBenchmarksTest(unittest.TestCase):
             self.assertIn("25.0000 ms", md_median)
             self.assertIn("10.1000 ms", md_median)
 
+    def test_confirmation_requires_matching_metric_metadata_and_sufficient_samples(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            baseline_path = os.path.join(tmp, "baseline.json")
+            metric = {"metric": "probe", "unit": "ms", "direction": "lower_is_better", "sampleCount": 30,
+                      "median": 10.0, "p95": 12.0}
+            _write_json(baseline_path, {
+                "schemaVersion": 1,
+                "defaults": {"softThresholdPct": 25.0, "hardThresholdPct": 50.0,
+                             "p95SoftThresholdPct": 50.0, "p95HardThresholdPct": 75.0,
+                             "minDeltaAbs": 0.05, "minSamples": 15},
+                "benchmarks": {"SuiteProbe::probe": {"suite": "SuiteProbe", "minSamples": 25, **metric}},
+            })
+            p1 = os.path.join(tmp, "pass1", "SuiteProbe.json")
+            confirm = os.path.join(tmp, "confirm", "SuiteProbe.json")
+            for breached in ({"median": 16.0, "p95": 17.0}, {"p95": 24.0}):
+                _write_json(p1, _suite_envelope("SuiteProbe", [{**metric, **breached}]))
+                for changed, diagnostic in (
+                    ({"unit": "seconds"}, "metadata"),
+                    ({"direction": "higher_is_better"}, "metadata"),
+                    ({"sampleCount": 1}, "sample count"),
+                    ({"sampleCount": 20}, "sample count"),
+                    ({}, None),
+                ):
+                    with self.subTest(breached=breached, changed=changed):
+                        _write_json(confirm, _suite_envelope("SuiteProbe", [{**metric, **changed}]))
+                        out = io.StringIO()
+                        with mock.patch.object(sys, "stdout", out):
+                            rc = report_benchmarks.main([
+                                "--results-dir", p1, "--confirm-results-dir", confirm,
+                                "--baseline", baseline_path,
+                            ])
+                        self.assertEqual(rc, 1 if diagnostic else 0)
+                        if diagnostic:
+                            self.assertIn(diagnostic, out.getvalue())
+                            self.assertNotIn("confirmation_cleared", out.getvalue())
+
     def test_per_suite_confirmation_mixed_median_and_tail_clearing_and_repeated_failures(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             baseline_path = os.path.join(tmp, "baseline.json")

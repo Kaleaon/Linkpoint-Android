@@ -2645,59 +2645,68 @@ class DesktopChromeModelTest {
     }
 
     @Test
-    fun resolveDesktopQuickChatSubmitOutcomeHandlesSentStatusErrorAndIgnoredValidation() {
-        val sent = resolveDesktopQuickChatSubmitOutcome(
-            raw = "hello",
-            result = SlashCommandDispatchResult.ChatSent,
-            commandLineEnabled = true,
+    fun desktopTaskbarChatControllerHandlesSentStatusErrorAndIgnoredValidation() {
+        var nextResult: SlashCommandDispatchResult = SlashCommandDispatchResult.ChatSent
+        val feedback = mutableListOf<String>()
+        var savedDraft = ""
+        val controller = DesktopTaskbarChatController(
+            initialDraft = "",
+            onDraftChanged = { savedDraft = it },
+            onDispatch = { nextResult },
+            validateError = { raw ->
+                validateSlashCommandError(
+                    raw = raw,
+                    range = LocalChatRange.SAY,
+                    commandLineEnabled = true,
+                )
+            },
+            onSurfaceFeedback = { feedback += it },
         )
-        assertTrue(sent.clearInput)
-        assertNull(sent.statusMessage)
-        assertNull(sent.errorMessage)
 
-        val status = resolveDesktopQuickChatSubmitOutcome(
-            raw = "/dd 128",
-            result = SlashCommandDispatchResult.Status("Draw distance set to 128 m"),
-            commandLineEnabled = true,
-        )
-        assertTrue(status.clearInput)
-        assertEquals("Draw distance set to 128 m", status.statusMessage)
-        assertNull(status.errorMessage)
+        controller.updateDraft("hello")
+        controller.submit()
+        assertEquals("", controller.draft)
+        assertEquals("", savedDraft)
+        assertEquals("", controller.statusAnnouncement)
+        assertEquals("", controller.errorAnnouncement)
+        assertTrue(feedback.isEmpty())
 
-        val keptError = resolveDesktopQuickChatSubmitOutcome(
-            raw = "/tp2 nobody",
-            result = SlashCommandDispatchResult.Error("No nearby resident matching \"nobody\"", clearInput = false),
-            commandLineEnabled = true,
-        )
-        assertFalse(keptError.clearInput)
-        assertNull(keptError.statusMessage)
-        assertEquals("No nearby resident matching \"nobody\"", keptError.errorMessage)
+        nextResult = SlashCommandDispatchResult.Status("Draw distance set to 128 m")
+        controller.updateDraft("/dd 128")
+        controller.submit()
+        assertEquals("", controller.draft)
+        assertEquals("", savedDraft)
+        assertEquals("Draw distance set to 128 m", controller.statusAnnouncement)
+        assertEquals("", controller.errorAnnouncement)
+        assertEquals(listOf("Draw distance set to 128 m"), feedback)
 
-        val clearedError = resolveDesktopQuickChatSubmitOutcome(
-            raw = "/flr",
-            result = SlashCommandDispatchResult.Error("Restricted by RLVa", clearInput = true),
-            commandLineEnabled = true,
-        )
-        assertTrue(clearedError.clearInput)
-        assertEquals("Restricted by RLVa", clearedError.errorMessage)
+        nextResult = SlashCommandDispatchResult.Error("No nearby resident matching \"nobody\"", clearInput = false)
+        controller.updateDraft("/tp2 nobody")
+        controller.submit()
+        assertEquals("/tp2 nobody", controller.draft)
+        assertEquals("/tp2 nobody", savedDraft)
+        assertEquals("No nearby resident matching \"nobody\"", controller.errorAnnouncement)
 
-        val disconnectedPlain = resolveDesktopQuickChatSubmitOutcome(
-            raw = "hello world",
-            result = SlashCommandDispatchResult.Ignored,
-            commandLineEnabled = true,
-        )
-        assertFalse(disconnectedPlain.clearInput)
-        assertNull(disconnectedPlain.statusMessage)
-        assertNull(disconnectedPlain.errorMessage)
+        controller.updateDraft("/flr")
+        assertEquals("", controller.errorAnnouncement)
 
-        val invalidSlash = resolveDesktopQuickChatSubmitOutcome(
-            raw = "/gth abc",
-            result = SlashCommandDispatchResult.Ignored,
-            commandLineEnabled = true,
-        )
-        assertFalse(invalidSlash.clearInput)
-        assertNull(invalidSlash.statusMessage)
-        assertEquals("Usage: /gth <altitude>", invalidSlash.errorMessage)
+        nextResult = SlashCommandDispatchResult.Error("Restricted by RLVa", clearInput = true)
+        controller.submit()
+        assertEquals("", controller.draft)
+        assertEquals("", savedDraft)
+        assertEquals("Restricted by RLVa", controller.errorAnnouncement)
+
+        nextResult = SlashCommandDispatchResult.Ignored
+        controller.updateDraft("hello world")
+        controller.submit()
+        assertEquals("hello world", controller.draft)
+        assertEquals("", controller.errorAnnouncement)
+
+        controller.updateDraft("/gth abc")
+        controller.submit()
+        assertEquals("/gth abc", controller.draft)
+        assertEquals("Usage: /gth <altitude>", controller.errorAnnouncement)
+        assertEquals("Usage: /gth <altitude>", feedback.last())
     }
 
     @Test
@@ -2784,6 +2793,12 @@ class DesktopChromeModelTest {
                 else -> floater
             }
         }
+        val mapMinimizedRadarOpen = openMapAndRadar.map { floater ->
+            if (floater.id == "map") floater.copy(isMinimized = true) else floater
+        }
+        val mapOpenRadarMinimized = openMapAndRadar.map { floater ->
+            if (floater.id == "radar") floater.copy(isMinimized = true) else floater
+        }
         val minimizedMapAndRadar = closedFloaters.map { floater ->
             when (floater.id) {
                 "map", "radar" -> floater.copy(isOpen = true, isMinimized = true)
@@ -2803,6 +2818,32 @@ class DesktopChromeModelTest {
         )
         assertTrue(DesktopDockButtonId.MAP in desktopOpen)
         assertTrue(DesktopDockButtonId.RADAR in desktopOpen)
+
+        val desktopMapMinimized = resolveDesktopDockActiveIds(
+            isFlying = false,
+            isSeated = false,
+            isGroundSitting = false,
+            aoEnabled = false,
+            miniMapVisible = false,
+            desktopModeEnabled = true,
+            desktopFloaters = mapMinimizedRadarOpen,
+            destination = NavDestination.MAP,
+        )
+        assertFalse(DesktopDockButtonId.MAP in desktopMapMinimized)
+        assertTrue(DesktopDockButtonId.RADAR in desktopMapMinimized)
+
+        val desktopRadarMinimized = resolveDesktopDockActiveIds(
+            isFlying = false,
+            isSeated = false,
+            isGroundSitting = false,
+            aoEnabled = false,
+            miniMapVisible = false,
+            desktopModeEnabled = true,
+            desktopFloaters = mapOpenRadarMinimized,
+            destination = NavDestination.RADAR,
+        )
+        assertTrue(DesktopDockButtonId.MAP in desktopRadarMinimized)
+        assertFalse(DesktopDockButtonId.RADAR in desktopRadarMinimized)
 
         val desktopMinimized = resolveDesktopDockActiveIds(
             isFlying = false,

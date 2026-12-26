@@ -75,6 +75,7 @@ REQUIRED_IMPORT_BUILD_FILES: tuple[str, ...] = (
     "media-audio/build.gradle.kts",
     "viewer-host/build.gradle.kts",
     "app/build.gradle.kts",
+    "app/google-services.json",
     "tools/compile_materials.sh",
     "tools/ci/filament_matc.sha256",
     "tools/ci/setup_filament_matc.sh",
