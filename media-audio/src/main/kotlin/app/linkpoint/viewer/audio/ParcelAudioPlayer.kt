@@ -757,10 +757,15 @@ class ParcelAudioPlayer(
             if (next === current || next == current) return@synchronized null
             _trackJournal.value = next
             trackJournalGeneration += 1L
-            Triple(accountScope, next, trackJournalGeneration)
+            TrackJournalWritePlan(
+                accountScope = accountScope,
+                entries = next,
+                generation = trackJournalGeneration,
+                reclamationEpoch = trackJournalStore.reclamationEpoch(accountScope),
+            )
         }
         if (writePlan != null) {
-            persistTrackJournal(writePlan.first, writePlan.second, writePlan.third)
+            persistTrackJournal(writePlan)
         }
     }
 
@@ -771,10 +776,17 @@ class ParcelAudioPlayer(
             if (_trackJournal.value.isEmpty()) return@synchronized null
             _trackJournal.value = emptyList()
             trackJournalGeneration += 1L
-            accountScope?.let { Triple(it, emptyList<TrackJournalEntry>(), trackJournalGeneration) }
+            accountScope?.let {
+                TrackJournalWritePlan(
+                    accountScope = it,
+                    entries = emptyList(),
+                    generation = trackJournalGeneration,
+                    reclamationEpoch = trackJournalStore.reclamationEpoch(it),
+                )
+            }
         }
         if (writePlan != null) {
-            persistTrackJournal(writePlan.first, writePlan.second, writePlan.third)
+            persistTrackJournal(writePlan)
         }
     }
 
@@ -787,9 +799,14 @@ class ParcelAudioPlayer(
             if (next.size == current.size) return@synchronized null
             _trackJournal.value = next
             trackJournalGeneration += 1L
-            Triple(accountScope, next, trackJournalGeneration)
+            TrackJournalWritePlan(
+                accountScope = accountScope,
+                entries = next,
+                generation = trackJournalGeneration,
+                reclamationEpoch = trackJournalStore.reclamationEpoch(accountScope),
+            )
         } ?: return false
-        persistTrackJournal(writePlan.first, writePlan.second, writePlan.third)
+        persistTrackJournal(writePlan)
         return true
     }
 
@@ -952,17 +969,24 @@ class ParcelAudioPlayer(
         }
     }
 
-    private fun persistTrackJournal(
-        accountScope: String,
-        entries: List<TrackJournalEntry>,
-        generation: Long,
-    ) {
+    private data class TrackJournalWritePlan(
+        val accountScope: String,
+        val entries: List<TrackJournalEntry>,
+        val generation: Long,
+        val reclamationEpoch: Long,
+    )
+
+    private fun persistTrackJournal(plan: TrackJournalWritePlan) {
         scope.launch(libraryIoDispatcher) {
             val stillCurrent = synchronized(libraryLock) {
-                boundAccountScope == accountScope && trackJournalGeneration == generation
+                boundAccountScope == plan.accountScope && trackJournalGeneration == plan.generation
             }
             if (!stillCurrent) return@launch
-            val _ = trackJournalStore.save(accountScope, entries)
+            val _ = trackJournalStore.save(
+                accountScope = plan.accountScope,
+                entries = plan.entries,
+                expectedReclamationEpoch = plan.reclamationEpoch,
+            )
         }
     }
 
