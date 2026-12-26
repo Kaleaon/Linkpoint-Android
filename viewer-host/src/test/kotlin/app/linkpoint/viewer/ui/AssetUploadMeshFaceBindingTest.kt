@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import app.linkpoint.core.ViewerSession
-import app.linkpoint.core.image.J2kEncoder
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdList
 import app.linkpoint.core.llsd.asLlsdMap
@@ -223,14 +222,6 @@ class AssetUploadMeshFaceBindingTest {
                 targetFolderId = UUID.randomUUID(),
                 permMask = AssetUploadLogic.nextOwnerPermissionsMask(modify = true, copy = true, transfer = true),
                 meshIncompleteMsg = "Mesh not ready",
-                textureTranscoder = { idx, _ ->
-                    J2kEncoder.encode(
-                        width = 4,
-                        height = 4,
-                        components = 3,
-                        pixels = ByteArray(4 * 4 * 3) { (0x40 + idx * 0x20).toByte() },
-                    ).bytes
-                },
             )
             assertEquals(11, quote.uploadPrice)
             val resources = capturedStep1Body?.get("asset_resources").asLlsdMap()
