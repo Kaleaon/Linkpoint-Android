@@ -6540,6 +6540,119 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertIn("remove stale entry", result.stderr)
         self.assertIn(".github/workflows/branch-hygiene.yml", result.stderr)
 
+    def test_fails_when_pre_commit_agents_md_or_auto_publish_omits_wear_contract_or_viewer_host_tasks(self) -> None:
+        tasks = (
+            ":wear-contract:test",
+            ":viewer-host:testDebugUnitTest",
+            ":viewer-host:lintDebug",
+            ":viewer-host:lintRelease",
+        )
+        for task in tasks:
+            cases = (
+                (
+                    ".githooks/pre-commit",
+                    (".githooks",),
+                    f'.githooks/pre-commit: missing required CI task "{task}"',
+                ),
+                (
+                    "AGENTS.md",
+                    (),
+                    f'AGENTS.md: missing required CI task "{task}"',
+                ),
+                (
+                    "docs/AUTO-PUBLISH.md",
+                    (),
+                    f'docs/AUTO-PUBLISH.md: missing required CI task "{task}"',
+                ),
+            )
+            for rel_path, writable_dirs, expected_error in cases:
+                with self.subTest(file=rel_path, task=task):
+                    fixture = self._create_repo_fixture(writable_dirs=writable_dirs)
+                    target_path = fixture / rel_path
+                    content = target_path.read_text(encoding="utf-8")
+                    self.assertIn(task, content)
+                    target_path.write_text(
+                        content.replace(task, "REMOVED_TASK"),
+                        encoding="utf-8",
+                    )
+
+                    result = self._run_guardrails(fixture)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(expected_error, result.stderr)
+
+    def test_dynamic_ci_task_extraction_fails_when_future_task_missing_from_hooks_and_docs(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        workflow = fixture / ".github/workflows/reusable-verify.yml"
+        original = workflow.read_text(encoding="utf-8")
+        needle = "            :viewer-host:testDebugUnitTest \\\n"
+        future_task = ":future-feature:testDebugUnitTest"
+        self.assertIn(needle, original)
+        workflow.write_text(
+            original.replace(needle, needle + f"            {future_task} \\\n", 1),
+            encoding="utf-8",
+        )
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(f'.githooks/pre-commit: missing required CI task "{future_task}"', result.stderr)
+        self.assertIn(f'AGENTS.md: missing required CI task "{future_task}"', result.stderr)
+        self.assertIn(f'docs/AUTO-PUBLISH.md: missing required CI task "{future_task}"', result.stderr)
+
+    def test_dynamic_ci_task_extraction_ignores_dry_run_steps(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        workflow = fixture / ".github/workflows/reusable-verify.yml"
+        original = workflow.read_text(encoding="utf-8")
+        needle = "            :core:test :mockgrid:test :wear-contract:test \\\n"
+        self.assertIn(needle, original)
+        workflow.write_text(
+            original.replace(
+                needle,
+                "            :core:test :mockgrid:test :wear-contract:test :dry-run-only:test \\\n",
+                1,
+            ),
+            encoding="utf-8",
+        )
+
+        result = self._run_guardrails(fixture)
+        self.assertEqual(
+            result.returncode,
+            0,
+            msg=f"Dry-run step task should not trigger parity error.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
+        )
+
+    def test_fails_when_pre_commit_roborazzi_gating_drifts_from_detect_ci_changes(self) -> None:
+        with self.subTest(case="pre-commit drops --check-precommit-roborazzi"):
+            fixture = self._create_repo_fixture(writable_dirs=(".githooks",))
+            hook = fixture / ".githooks/pre-commit"
+            content = hook.read_text(encoding="utf-8")
+            self.assertIn("tools/ci/detect_ci_changes.py --check-precommit-roborazzi", content)
+            hook.write_text(
+                content.replace("tools/ci/detect_ci_changes.py --check-precommit-roborazzi", "true"),
+                encoding="utf-8",
+            )
+            result = self._run_guardrails(fixture)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(
+                ".githooks/pre-commit: must delegate Roborazzi path triggering to tools/ci/detect_ci_changes.py --check-precommit-roborazzi",
+                result.stderr,
+            )
+
+        with self.subTest(case="agents md omits wear-contract roborazzi trigger path"):
+            fixture = self._create_repo_fixture()
+            agents = fixture / "AGENTS.md"
+            content = agents.read_text(encoding="utf-8")
+            self.assertIn("`wear-contract/`", content)
+            agents.write_text(
+                content.replace("`wear-contract/`", "`removed-path/`"),
+                encoding="utf-8",
+            )
+            result = self._run_guardrails(fixture)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(
+                'AGENTS.md: must document pre-commit Roborazzi trigger path "wear-contract/"',
+                result.stderr,
+            )
+
 
 def load_tests(
     loader: unittest.TestLoader,

@@ -4554,6 +4554,110 @@ class BuildConfigCiRoutingParityTest(unittest.TestCase):
         self.assertEqual(proc_empty.returncode, 0, msg=proc_empty.stderr)
         self.assertEqual(proc_empty.stdout.strip(), "false")
 
+    def test_needs_precommit_roborazzi_and_cli_check_precommit_roborazzi(self) -> None:
+        prefixes = detector.get_app_library_module_prefixes()
+        for expected_prefix in (
+            "viewer-contracts/",
+            "world/",
+            "viewer-data/",
+            "media-audio/",
+            "viewer-host/",
+            "wear-contract/",
+        ):
+            self.assertIn(expected_prefix, prefixes)
+
+        matching_paths = (
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/ExampleScreen.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/theme/Colors.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/layout/HudLayout.kt",
+            "app/src/main/design-tokens/canonical-tokens.json",
+            "app/src/main/res/values/colors.xml",
+            "app/src/test/kotlin/app/linkpoint/viewer/ui/ExampleSnapshotTest.kt",
+            "app/src/test/snapshots/example_snapshot.png",
+            "app/build.gradle.kts",
+            "gradle/libs.versions.toml",
+            "viewer-contracts/src/main/kotlin/app/linkpoint/contracts/ExampleContract.kt",
+            "world/src/main/kotlin/app/linkpoint/world/ExampleWorld.kt",
+            "viewer-data/src/main/kotlin/app/linkpoint/data/ExampleData.kt",
+            "media-audio/src/main/kotlin/app/linkpoint/mediaaudio/ExampleAudio.kt",
+            "viewer-host/src/main/kotlin/app/linkpoint/viewer/host/ExampleHost.kt",
+            "wear-contract/src/main/kotlin/app/linkpoint/core/wear/WearDataLayerContract.kt",
+        )
+        non_matching_paths = (
+            "core/src/main/kotlin/Example.kt",
+            "mockgrid/src/main/kotlin/Example.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt",
+            "wear/src/main/kotlin/Wear.kt",
+            "README.md",
+            "docs/AUTO-PUBLISH.md",
+            "media-audio/README.md",
+            "viewer-host/README.md",
+            "wear-contract/README.md",
+        )
+        for path in matching_paths:
+            with self.subTest(matching=path):
+                self.assertTrue(detector.needs_precommit_roborazzi([path]))
+                proc = subprocess.run(
+                    [
+                        sys.executable,
+                        str(self.REPO_ROOT / "tools/ci/detect_ci_changes.py"),
+                        "--check-precommit-roborazzi",
+                    ],
+                    input=f"{path}\n",
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(proc.returncode, 0, msg=proc.stderr)
+                self.assertEqual(proc.stdout.strip(), "true")
+
+        for path in non_matching_paths:
+            with self.subTest(non_matching=path):
+                self.assertFalse(detector.needs_precommit_roborazzi([path]))
+                proc = subprocess.run(
+                    [
+                        sys.executable,
+                        str(self.REPO_ROOT / "tools/ci/detect_ci_changes.py"),
+                        "--check-precommit-roborazzi",
+                    ],
+                    input=f"{path}\n",
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(proc.returncode, 0, msg=proc.stderr)
+                self.assertEqual(proc.stdout.strip(), "false")
+
+        self.assertFalse(detector.needs_precommit_roborazzi([]))
+        proc_empty = subprocess.run(
+            [
+                sys.executable,
+                str(self.REPO_ROOT / "tools/ci/detect_ci_changes.py"),
+                "--check-precommit-roborazzi",
+            ],
+            input="",
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(proc_empty.returncode, 0, msg=proc_empty.stderr)
+        self.assertEqual(proc_empty.stdout.strip(), "false")
+
+        proc_flag = subprocess.run(
+            [
+                sys.executable,
+                str(self.REPO_ROOT / "tools/ci/detect_ci_changes.py"),
+                "--check-precommit-roborazzi",
+                "--path",
+                "viewer-host/src/main/kotlin/ExampleHost.kt",
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(proc_flag.returncode, 0, msg=proc_flag.stderr)
+        self.assertEqual(proc_flag.stdout.strip(), "true")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -2349,8 +2349,10 @@ else
   end
 end
 
-required_ci_tasks = %w[
+required_ci_baseline_tasks = %w[
   :build-logic:test
+  :wear-contract:test
+  :core:test
   :core:settingsTest
   :core:compileBenchmarkTestKotlin
   :core:compileLiveTestKotlin
@@ -2364,22 +2366,51 @@ required_ci_tasks = %w[
   :world:testDebugUnitTest
   :viewer-data:testDebugUnitTest
   :media-audio:testDebugUnitTest
+  :viewer-host:testDebugUnitTest
   :app:verifyRoborazziDebug
   :app:compileDebugAndroidTestKotlin
+  :app:checkDebugAarMetadata
   :viewer-contracts:lintDebug
   :world:lintDebug
   :viewer-data:lintDebug
   :media-audio:lintDebug
+  :viewer-host:lintDebug
+  :app:lintDebug
   :viewer-contracts:lintRelease
   :world:lintRelease
   :viewer-data:lintRelease
   :media-audio:lintRelease
+  :viewer-host:lintRelease
+  :app:lintRelease
 ]
-required_ci_tasks.each do |task|
+required_ci_baseline_tasks.each do |task|
   unless ci_run_scripts.include?(task)
     errors << "reusable-verify.yml: expected active CI task #{task.inspect} not found in workflow steps"
   end
 end
+
+active_verification_job_ids = %w[
+  core-and-mockgrid
+  app-checks
+  app-roborazzi
+  app-lint-debug
+  app-lint-release
+]
+dynamic_ci_tasks = active_verification_job_ids.flat_map do |job_id|
+  job = reusable_jobs[job_id]
+  next [] unless job.is_a?(Hash) && job["steps"].is_a?(Array)
+
+  job["steps"].flat_map do |step|
+    next [] unless step.is_a?(Hash)
+
+    run_script = step["run"].to_s
+    next [] if run_script.empty? || run_script.include?("--dry-run")
+
+    run_script.gsub(/\\\r?\n/, " ").scan(/(?:^|[\s(])(:[A-Za-z0-9_-]+:[A-Za-z0-9_-]+)\b/).flatten
+  end
+end.uniq
+
+required_ci_tasks = (required_ci_baseline_tasks + dynamic_ci_tasks).uniq
 
 required_wear_local_tasks = %w[
   :wear:testDebugUnitTest
@@ -2393,13 +2424,35 @@ required_local_checks = [
   "python3 tools/ci/run_helper_tests.py"
 ]
 
-[".githooks/pre-commit", "AGENTS.md"].each do |rel_path|
+[".githooks/pre-commit", "AGENTS.md", "docs/AUTO-PUBLISH.md"].each do |rel_path|
   file_text = File.read(File.join(repo_root, rel_path), encoding: "UTF-8")
   required_ci_tasks.each do |task|
     unless file_text.include?(task)
       errors << "#{rel_path}: missing required CI task #{task.inspect}"
     end
   end
+end
+
+app_compile_debug_job = reusable_jobs["app-compile-debug"]
+if app_compile_debug_job.is_a?(Hash) && app_compile_debug_job["steps"].is_a?(Array)
+  compiled_debug_modules = app_compile_debug_job["steps"].flat_map do |step|
+    next [] unless step.is_a?(Hash)
+
+    run_script = step["run"].to_s
+    next [] if run_script.empty? || run_script.include?("--dry-run")
+
+    run_script.gsub(/\\\r?\n/, " ").scan(/(?:^|[\s(])(:[A-Za-z0-9_-]+):compileDebugKotlin\b/).flatten
+  end.uniq
+  auto_publish_compile_text = File.read(File.join(repo_root, "docs", "AUTO-PUBLISH.md"), encoding: "UTF-8")
+  compiled_debug_modules.each do |mod|
+    unless auto_publish_compile_text.include?("`#{mod}`")
+      errors << "docs/AUTO-PUBLISH.md: missing active app-compile-debug module #{mod.inspect}"
+    end
+  end
+end
+
+[".githooks/pre-commit", "AGENTS.md"].each do |rel_path|
+  file_text = File.read(File.join(repo_root, rel_path), encoding: "UTF-8")
   required_wear_local_tasks.each do |task|
     unless file_text.include?(task)
       errors << "#{rel_path}: missing required Wear local task #{task.inspect}"
@@ -2415,6 +2468,47 @@ required_local_checks = [
   end
   if file_text.include?("app/lint-baseline.xml")
     errors << "#{rel_path}: must not reference deleted \"app/lint-baseline.xml\""
+  end
+end
+
+pre_commit_text = File.read(File.join(repo_root, ".githooks", "pre-commit"), encoding: "UTF-8")
+unless pre_commit_text.include?("tools/ci/detect_ci_changes.py --check-precommit-roborazzi")
+  errors << ".githooks/pre-commit: must delegate Roborazzi path triggering to tools/ci/detect_ci_changes.py --check-precommit-roborazzi"
+end
+
+detect_ci_changes_path = File.join(repo_root, "tools", "ci", "detect_ci_changes.py")
+if File.exist?(detect_ci_changes_path)
+  require "open3"
+  py_probe = <<~PY
+    import importlib.util, json, re, sys
+    spec = importlib.util.spec_from_file_location("detect_ci_changes", sys.argv[1])
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    non_lib = {"app/", "materials/"}
+    expected = []
+    for m in re.finditer(r"(?<=[(|])([a-z0-9-]+/)(?=[|)])", mod.APP_TEST_AND_LINT_RE.pattern):
+        p = m.group(1)
+        if p not in non_lib and p not in expected:
+            expected.append(p)
+    missing = [p for p in expected if not mod.needs_precommit_roborazzi([f"{p}src/main/kotlin/Example.kt"])]
+    print(json.dumps({"expected": expected, "missing": missing}))
+  PY
+  probe_out, probe_err, probe_status = Open3.capture3("python3", "-c", py_probe, detect_ci_changes_path)
+  if !probe_status.success?
+    errors << "tools/ci/detect_ci_changes.py: failed to verify pre-commit Roborazzi library module parity: #{probe_err.strip}"
+  else
+    probe_data = JSON.parse(probe_out)
+    expected_roborazzi_modules = probe_data["expected"] || []
+    missing_roborazzi_modules = probe_data["missing"] || []
+    unless missing_roborazzi_modules.empty?
+      errors << "tools/ci/detect_ci_changes.py: needs_precommit_roborazzi does not trigger for APP_TEST_AND_LINT_RE library module(s) #{missing_roborazzi_modules.inspect}"
+    end
+    agents_roborazzi_text = File.read(File.join(repo_root, "AGENTS.md"), encoding: "UTF-8")
+    expected_roborazzi_modules.each do |prefix|
+      unless agents_roborazzi_text.include?("`#{prefix}`")
+        errors << "AGENTS.md: must document pre-commit Roborazzi trigger path #{prefix.inspect}"
+      end
+    end
   end
 end
 
