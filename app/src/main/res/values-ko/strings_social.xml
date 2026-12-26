@@ -39,6 +39,8 @@
         <item quantity="other">읽지 않음 %1$d개</item>
     </plurals>
     <string name="alt_monitor_you_label">나</string>
+    <string name="camera_permission_recovery_ar_inspector_body">카메라 권한이 꺼져 있습니다. AR에서 오브젝트를 배치하고 검사하려면 Android 설정을 열어 카메라 접근을 허용하세요.</string>
+    <string name="camera_permission_recovery_ar_inspector_title">AR 공간 검사기용 카메라 접근</string>
     <string name="camera_permission_recovery_color_eyedropper_body">카메라 권한이 꺼져 있습니다. 카메라 스포이드로 실시간 색상을 추출하려면 Android 설정을 열어 카메라 접근을 허용하세요.</string>
     <string name="camera_permission_recovery_color_eyedropper_title">색상 스포이드용 카메라 접근</string>
     <string name="camera_permission_recovery_eep_lighting_body">카메라 권한이 꺼져 있습니다. Android 설정을 열어 카메라 접근을 허용하면 실제 조명을 샘플링해 EEP 하늘에 적용할 수 있습니다.</string>
@@ -168,10 +170,8 @@
     <string name="chat_im_compose_action_pending_cd">%1$s님에게 친구 요청 전송 중</string>
     <string name="chat_im_compose_clear_search_cd">주민 검색 지우기</string>
     <string name="chat_im_compose_disconnected_add_friend">친구 요청을 보내려면 그리드에 연결하세요.</string>
-    <string name="chat_im_compose_empty">일치하는 주민을 찾을 수 없습니다. 다른 이름을 입력하거나 주민 UUID를 붙여넣으세요.</string>
     <string name="chat_im_compose_empty_friends">아직 친구가 없습니다. 검색 또는 주변 탭으로 전환해 주민에게 메시지를 보내세요.</string>
     <string name="chat_im_compose_empty_friends_filtered">일치하는 친구를 찾을 수 없습니다.</string>
-    <string name="chat_im_compose_empty_initial">아직 친구나 주변 주민이 없습니다. 이름을 입력해 디렉터리를 검색하거나 주민 UUID를 붙여넣으세요.</string>
     <string name="chat_im_compose_empty_nearby">지금 주변에 아무도 없습니다.</string>
     <string name="chat_im_compose_empty_nearby_filtered">일치하는 주변 주민을 찾을 수 없습니다.</string>
     <string name="chat_im_compose_empty_search_no_results">그리드 디렉터리에서 일치하는 주민을 찾을 수 없습니다.</string>
@@ -182,7 +182,6 @@
     <string name="chat_im_compose_meta_friend_online">친구 · 온라인</string>
     <string name="chat_im_compose_meta_nearby_resident">주변 주민</string>
     <string name="chat_im_compose_search_people_placeholder">주민 이름 (최소 2자)</string>
-    <string name="chat_im_compose_search_placeholder">친구, 주변, 디렉터리 또는 UUID 검색</string>
     <string name="chat_im_compose_searching">그리드 디렉터리 검색 중…</string>
     <string name="chat_im_compose_subtitle">친구, 주변 주민을 선택하거나 그리드 디렉터리에서 검색하세요</string>
     <string name="chat_im_compose_tab_friends">친구</string>
@@ -458,6 +457,10 @@
     <string name="notif_channel_vip_friend_im_name">VIP 친구 IM</string>
     <string name="notif_channel_world_alerts_desc">Linkpoint가 백그라운드에 있을 때의 텔레포트 초대, 친구 요청, 그룹 초대, 스크립트 대화상자 및 시뮬레이터 알림</string>
     <string name="notif_channel_world_alerts_name">월드 알림</string>
+    <string name="notif_companion_disconnected_kicked">시뮬레이터에 의해 세션 연결이 끊어졌습니다.</string>
+    <string name="notif_companion_reconnect_auth_refused">로그인 일시 중지됨: 계정 자격 증명 또는 그리드 약관 확인이 필요합니다.</string>
+    <string name="notif_companion_reconnect_exhausted">재연결 시도 후 세션 연결이 끊어졌습니다. 탭하여 다시 연결하세요.</string>
+    <string name="notif_companion_reconnect_mfa_required">로그인 일시 중지됨: 다단계 인증이 필요합니다.</string>
     <plurals name="notif_conversations_count">
         <item quantity="other">대화 %1$d개</item>
     </plurals>
@@ -1621,10 +1624,8 @@
     <string name="social_voice_captions_copied">대화 기록이 복사되었습니다</string>
     <string name="social_voice_captions_copy_action">대화 기록 복사</string>
     <string name="social_voice_captions_copy_cd">음성 대화 기록 복사</string>
-    <string name="social_voice_captions_cycle_position_cd">실시간 자막 위치 전환</string>
     <string name="social_voice_captions_display_bilingual">이중 언어</string>
     <string name="social_voice_captions_display_translated_only">번역만 표시</string>
-    <string name="social_voice_captions_drag_cd">실시간 자막 오버레이 드래그</string>
     <string name="social_voice_captions_error_audio_interrupted">음성 자막 오디오 스트림이 중단되었습니다.</string>
     <string name="social_voice_captions_error_language_unavailable">기기 내 음성 언어 팩을 사용할 수 없습니다.</string>
     <string name="social_voice_captions_error_recognizer_busy">기기 내 음성 인식기가 사용 중입니다.</string>

@@ -85,6 +85,9 @@ import kotlinx.coroutines.launch
 import java.util.UUID
 import kotlin.math.abs
 
+internal val BuildStudioPasteIcon
+    get() = Icons.Filled.ContentPaste
+
 @Composable
 internal fun TransformSectionHeader(
     title: String,
@@ -123,7 +126,7 @@ internal fun TransformSectionHeader(
             modifier = Modifier.testTag(pasteTag),
         ) {
             Icon(
-                imageVector = Icons.Filled.ContentPaste,
+                imageVector = BuildStudioPasteIcon,
                 contentDescription = pasteContentDescription,
                 modifier = Modifier.size(18.dp),
             )
@@ -674,6 +677,7 @@ fun BuildStudioSheet(
     }
     var activeAssetPicker by remember { mutableStateOf<AssetPickerRequest?>(null) }
     var copiedFace by remember { mutableStateOf<CopiedFaceParameters?>(null) }
+    val shapeClipboard by host.buildShapeClipboard.collectAsStateWithLifecycle()
     val unpackProgress by host.unpackProgress.collectAsStateWithLifecycle()
     var localCopyWearError by remember(selectedObjectId) {
         mutableStateOf<String?>(null)
@@ -777,6 +781,7 @@ fun BuildStudioSheet(
         baselineRotation?.toEulerDegrees() ?: Vec3.ZERO
     }
     val gridSettings by host.buildGridSettings.collectAsStateWithLifecycle()
+    val defaultCreationPermissions by host.defaultCreationPermissions.collectAsStateWithLifecycle()
     val posSizeDecimals = gridSettings.decimalPrecision
     val rotDecimals = if (gridSettings.decimalPrecision == BuildGridSettings.DEFAULT_DECIMAL_PRECISION) {
         1
@@ -1368,6 +1373,8 @@ fun BuildStudioSheet(
                         onOpenImportOxp = { showOxpImportWizard = true },
                         gridSettings = gridSettings,
                         onUpdateGridSettings = host::updateBuildGridSettings,
+                        defaultCreationPermissions = defaultCreationPermissions,
+                        onUpdateDefaultCreationPermissions = host::updateDefaultCreationPermissions,
                         onStatus = ::setStatus,
                     )
                 }
@@ -1420,6 +1427,8 @@ fun BuildStudioSheet(
                             onShapeParamsChange = { shapeParams = it },
                             sculptInfo = shapeSculpt,
                             onSculptInfoChange = { shapeSculpt = it },
+                            shapeClipboard = shapeClipboard,
+                            onShapeClipboardChange = { host.buildShapeClipboard.value = it },
                             canModifyObject = canModifyObject,
                             readOnlyMsg = readOnlyObjectMsg,
                             assetDisplayNames = assetDisplayNames,
@@ -1777,6 +1786,7 @@ fun BuildStudioSheet(
             host = host,
             backend = backend,
             selectedObject = selectedObject,
+            inspectInfo = inspectInfo,
             inventoryState = inventoryState,
             isCrawling = crawlProgress.isCrawling,
             canMutateContents = canMutateContents,

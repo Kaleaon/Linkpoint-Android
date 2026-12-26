@@ -12,6 +12,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalContext
@@ -43,10 +44,10 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointFieldError
-import app.linkpoint.viewer.ui.components.pipBoyCornerBrackets
+import app.linkpoint.viewer.ui.components.rememberChromeSurfaceFrame
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
+import app.linkpoint.viewer.ui.components.resolveChromeSurfaceFramingSpec
 import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
-import app.linkpoint.viewer.ui.components.resolvePipBoyTacticalAccentColor
 import app.linkpoint.viewer.voice.AndroidSpeechRecognizerClient
 import app.linkpoint.viewer.voice.ChatVoiceDictationController
 import app.linkpoint.viewer.voice.DictationState
@@ -193,7 +194,8 @@ internal fun Composer(
             if (isFocused) onFocusChange(false)
         }
     }
-    val isPipBoy = LocalLinkpointLayout.current.navChrome == NavChrome.PIP_BOY
+    val pack = LocalLinkpointLayout.current
+    val isPipBoy = pack.navChrome == NavChrome.PIP_BOY
     val lp = LocalLinkpoint.current
     val look = LocalLinkpointLook.current
     val isCommandPromptChrome = look.isCommandPromptChrome
@@ -208,28 +210,29 @@ internal fun Composer(
     } else {
         null
     }
-    val composerBarModifier = if (isPipBoy) {
-        Modifier
-            .fillMaxWidth()
-            .shellOverlayBottomPadding()
-            .pipBoyCornerBrackets(
-                color = resolvePipBoyTacticalAccentColor(
-                    accentColor = cs.primary,
-                    surfaceBackground = composerContainerColor,
-                ),
-            )
-            .testTag("chat_composer_bar")
-    } else {
-        Modifier
-            .fillMaxWidth()
-            .shellOverlayBottomPadding()
-            .testTag("chat_composer_bar")
-    }
+    val barChrome = resolveChromeSurfaceFramingSpec(
+        pack = pack,
+        colorScheme = cs,
+        containerColor = composerContainerColor,
+        border = if (pipBoyTokens != null) look.borderStroke(color = pipBoyTokens.composerBorder) else null,
+        chamferSize = pack.cornerSmall.coerceAtLeast(4.dp),
+    )
+    val composerBarModifier = Modifier
+        .fillMaxWidth()
+        .shellOverlayBottomPadding()
+        .rememberChromeSurfaceFrame(
+            pack = pack,
+            colorScheme = cs,
+            containerColor = composerContainerColor,
+            chamferSize = barChrome.chamferSize,
+            includePipBoyBrackets = isPipBoy,
+        )
+        .testTag("chat_composer_bar")
     ThemedSurface(
         role = ThemedSurfaceRole.PANEL,
         shape = RectangleShape,
         containerColor = composerContainerColor,
-        border = if (pipBoyTokens != null) look.borderStroke(color = pipBoyTokens.composerBorder) else null,
+        border = barChrome.surfaceBorder,
         useDefaultBorder = false,
         modifier = composerBarModifier,
     ) {
@@ -237,7 +240,9 @@ internal fun Composer(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            ThemedHorizontalDivider()
+            ThemedHorizontalDivider(
+                color = barChrome.stargateTacticalColors?.divider ?: Color.Unspecified,
+            )
             Column(
                 modifier = Modifier
                     .widthIn(max = readingMeasure)

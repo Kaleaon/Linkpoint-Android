@@ -23,6 +23,8 @@
     <string name="ar_inspector_action_reanchor_cd">Réinitialiser l\'ancrage de surface et replacer le sujet</string>
     <string name="ar_inspector_action_reset_view">Réinitialiser la vue</string>
     <string name="ar_inspector_action_reset_view_cd">Réinitialiser la vue de la caméra orbitale 3D</string>
+    <string name="ar_inspector_action_retry_camera">Activer la caméra</string>
+    <string name="ar_inspector_action_retry_camera_cd">Demander l\'autorisation de la caméra pour activer le mode AR</string>
     <string name="ar_inspector_close_cd">Fermer l\'inspecteur spatial</string>
     <string name="ar_inspector_dimensions_format">%1$s × %2$s × %3$s m</string>
     <string name="ar_inspector_dimensions_with_li_format">%1$s × %2$s × %3$s m · Impact au sol %4$d</string>
@@ -361,6 +363,7 @@
     <string name="core_notice_no_copy_permission">Impossible de copier %1$s car il n\'est pas copiable.</string>
     <string name="core_notice_no_modify_object">Vous n\'avez pas l\'autorisation de modifier cet objet.</string>
     <string name="core_notice_no_modify_script">Vous n\'avez pas l\'autorisation de modifier ce script.</string>
+    <string name="core_notice_no_transfer_object_drop">Impossible d\'ajouter %1$s à un objet qui ne vous appartient pas car il n\'est pas transférable.</string>
     <string name="core_notice_not_connected">Non connecté à un simulateur.</string>
     <string name="core_notice_outfit_folder_load_failed">Impossible de charger le dossier de tenue.</string>
     <string name="core_notice_outfit_op_in_progress">Un autre changement de tenue est déjà en cours.</string>
@@ -484,6 +487,7 @@
     <string name="desktop_taskbar_cam_hud">CAMÉRA</string>
     <string name="desktop_taskbar_cam_hud_cd">Afficher ou masquer le HUD flottant de la caméra</string>
     <string name="diagnostics_active_agents_label">Agents actifs</string>
+    <string name="diagnostics_active_objects_label">Objets actifs / IPS</string>
     <string name="diagnostics_active_scripts_label">Scripts actifs</string>
     <string name="diagnostics_copy_system_info">Copier les infos système</string>
     <string name="diagnostics_copy_telemetry">Copier l\'instantané de télémétrie</string>
@@ -509,6 +513,8 @@
     <string name="diagnostics_sim_fps_meter_cd">IPS du sim : %1$s sur %2$s</string>
     <string name="diagnostics_sim_fps_target">Cible : %1$s IPS</string>
     <string name="diagnostics_sim_host_label">Hôte du simulateur</string>
+    <string name="diagnostics_sim_pps_label">PPS du simulateur</string>
+    <string name="diagnostics_spare_time_label">Temps libre / veille</string>
     <string name="diagnostics_system_info_copied">Infos système copiées dans le presse-papiers.</string>
     <string name="diagnostics_telemetry_age_days">il y a %1$d j</string>
     <string name="diagnostics_telemetry_age_hours">il y a %1$d h</string>
@@ -1133,8 +1139,16 @@
         <item quantity="many">Déplacer les éléments %1$d</item>
         <item quantity="other">Déplacer les éléments %1$d</item>
     </plurals>
+    <plurals name="inventory_bulk_new_folder_subtitle">
+        <item quantity="one">Dans %1$s · %2$d élément sélectionné</item>
+        <item quantity="many">Dans %1$s · %2$d éléments sélectionnés</item>
+        <item quantity="other">Dans %1$s · %2$d éléments sélectionnés</item>
+    </plurals>
+    <string name="inventory_bulk_new_folder_title">Nouveau dossier depuis la sélection</string>
+    <string name="inventory_bulk_past_copied">Copié</string>
     <string name="inventory_bulk_past_deleted">Supprimés définitivement</string>
     <string name="inventory_bulk_past_detached">Détachement</string>
+    <string name="inventory_bulk_past_linked">Lié</string>
     <string name="inventory_bulk_past_moved">Déplacé</string>
     <string name="inventory_bulk_past_permissions">Mis à jour</string>
     <string name="inventory_bulk_past_restored">Restaurés</string>
@@ -1218,8 +1232,10 @@
         <item quantity="many">Partager les éléments %1$d</item>
         <item quantity="other">Partager les éléments %1$d</item>
     </plurals>
+    <string name="inventory_bulk_verb_copying">Copie</string>
     <string name="inventory_bulk_verb_deleting">Passage à la corbeille</string>
     <string name="inventory_bulk_verb_detaching">Détachement</string>
+    <string name="inventory_bulk_verb_linking">Création de liens</string>
     <string name="inventory_bulk_verb_moving">Déplacement</string>
     <string name="inventory_bulk_verb_permissions">Mise à jour des autorisations</string>
     <string name="inventory_bulk_verb_purging">Suppression définitive</string>
@@ -1552,6 +1568,12 @@
     <string name="inventory_undo_renamed">Renommé en %1$s</string>
     <string name="inventory_undo_target_missing">Impossible d\'annuler : l\'élément ou le dossier n\'existe plus.</string>
     <string name="inventory_undo_trashed">%1$s déplacé vers la Corbeille</string>
+    <string name="inventory_ungroup_folder">Dissocier le dossier</string>
+    <string name="inventory_ungroup_folder_body">Déplacer le contenu direct de %1$s vers %2$s et placer %1$s dans la corbeille ?</string>
+    <string name="inventory_ungroup_folder_confirm">Dissocier</string>
+    <string name="inventory_ungroup_folder_empty_notice">%1$s est vide et ne contient rien à dissocier.</string>
+    <string name="inventory_ungroup_folder_past">Dissocié</string>
+    <string name="inventory_ungroup_folder_verb">dissociation</string>
     <string name="inventory_unprotect_folder">Retirer la protection du dossier</string>
     <string name="inventory_window_numbered_title">Inventaire #%1$d</string>
     <string name="link_manager_action_clean_up">Nettoyer</string>
@@ -1901,6 +1923,13 @@
     <string name="offline_grid_status_online_pill">EN LIGNE</string>
     <string name="offline_grid_status_starting_pill">DÉMARRAGE</string>
     <string name="offline_grid_stop_grid_btn">ARRÊTER LA GRILLE</string>
+    <string name="offline_hub_field_notes_empty">Aucune épingle spatiale enregistrée pour le moment. Placez une épingle 3D dans le monde ou importez une SLURL d\'épingle pour la voir ici.</string>
+    <string name="offline_hub_field_notes_empty_search">Aucune note de terrain ne correspond à votre recherche.</string>
+    <plurals name="offline_hub_field_notes_pin_count_format">
+        <item quantity="one">%1$d épingle</item>
+        <item quantity="many">%1$d épingles</item>
+        <item quantity="other">%1$d épingles</item>
+    </plurals>
     <string name="offline_hub_inventory_badge_cached">En cache</string>
     <string name="offline_hub_inventory_badge_metadata_only">Métadonnées uniquement</string>
     <string name="offline_hub_inventory_clear_search_cd">Effacer la recherche d\'inventaire</string>
@@ -1933,6 +1962,8 @@
     <string name="offline_hub_inventory_type_outfit">Tenue</string>
     <string name="offline_hub_inventory_type_script">Script LSL</string>
     <string name="offline_hub_inventory_type_texture">Texture 2D</string>
+    <string name="offline_hub_journal_filter_field_notes">Notes de terrain</string>
+    <string name="offline_hub_journal_filter_snapshots">Instantanés</string>
     <string name="offline_hub_notecard_close_cd">Fermer la carte-note</string>
     <string name="offline_hub_notecard_copy_slurl">Copier le SLURL</string>
     <string name="offline_hub_notecard_copy_text">Copier le texte</string>
@@ -2281,8 +2312,13 @@
     <string name="presence_widget_unread_im_cd_one">%1$s MI non lu</string>
     <string name="presence_widget_unread_im_cd_other">%1$s MI non lus</string>
     <string name="profile_classifieds_load_failed">Impossible de charger les petites annonces depuis la grille.</string>
+    <string name="profile_im_disconnected_feedback">Connectez-vous à une grille avant d\'envoyer un message instantané.</string>
+    <string name="profile_im_offline_queued_feedback">%1$s est hors ligne. Votre message sera mis en file d\'attente.</string>
     <string name="profile_load_failed">La grille n\'a pas répondu.</string>
     <string name="profile_notes_load_failed">Impossible de charger les notes depuis la grille.</string>
+    <string name="profile_offer_tp_disconnected_feedback">Connectez-vous à une grille avant d\'envoyer une offre de téléportation.</string>
+    <string name="profile_offer_tp_offline_feedback">%1$s est hors ligne. Impossible d\'envoyer une offre de téléportation.</string>
+    <string name="profile_offer_tp_unavailable_state">Indisponible hors ligne</string>
     <string name="profile_open_editor">Ouvrir l\'éditeur de profil complet</string>
     <string name="profile_picks_empty">Aucun coup de cœur chargé pour ce résident.</string>
     <string name="profile_picks_load_failed">Impossible de charger les favoris depuis la grille.</string>
@@ -2423,6 +2459,7 @@
     <string name="settings_backup_security_note">Les mots de passe enregistrés, empreintes d\'appareils MFA, jetons MCP, identifiants d\'appareil, indicateurs de CGU et contrôles de sécurité (biométrie, garde-fous de dépenses, confiance RLVa et Lovense, MCP et points de terminaison d\'envoi de bugs) restent locaux à l\'appareil et ne sont jamais exportés, écrasés ou réinitialisés.</string>
     <string name="settings_backup_select_all">Tout sélectionner</string>
     <string name="settings_backup_select_none">Tout désélectionner</string>
+    <string name="settings_cache_shared_group_notice_digest_label">Résumé des avis de groupe</string>
     <string name="settings_cache_shared_inventory_snapshots_label">Instantanés d\'inventaire hors ligne</string>
     <string name="settings_graphics_max_texture_res_summary">Limite la taille décodée des textures du monde et des avatars (selon les limites du GPU) pour équilibrer netteté et mémoire</string>
     <string name="settings_graphics_max_texture_res_title">Résolution maximale des textures</string>
@@ -2551,6 +2588,56 @@
     <string name="sound_spoken_readout_tts_unavailable_notice">Aucun moteur de synthèse vocale n\'est disponible sur cet appareil. Installez ou activez les services vocaux dans les paramètres Android.</string>
     <string name="sound_spoken_readout_unmute_chip">Rétablir la lecture</string>
     <string name="sound_spoken_readout_volume_label">Volume vocal</string>
+    <string name="spatial_pin_badge_cd">%1$s, épingle %2$s, %3$s</string>
+    <string name="spatial_pin_cancel">Annuler</string>
+    <string name="spatial_pin_category_build">Construire</string>
+    <string name="spatial_pin_category_explore">Explorer</string>
+    <string name="spatial_pin_category_label">Catégorie</string>
+    <string name="spatial_pin_category_note">Note</string>
+    <string name="spatial_pin_category_photo">Photo</string>
+    <string name="spatial_pin_color_amber">Ambre</string>
+    <string name="spatial_pin_color_coral">Corail</string>
+    <string name="spatial_pin_color_cyan">Cyan</string>
+    <string name="spatial_pin_color_emerald">Émeraude</string>
+    <string name="spatial_pin_color_label">Couleur de l\'épingle</string>
+    <string name="spatial_pin_color_violet">Violet</string>
+    <string name="spatial_pin_coords_format">%1$s · %2$d, %3$d, %4$d</string>
+    <string name="spatial_pin_create_title">Placer une épingle spatiale 3D</string>
+    <string name="spatial_pin_delete_action">Supprimer</string>
+    <string name="spatial_pin_delete_cd">Supprimer l\'épingle</string>
+    <string name="spatial_pin_delete_confirm_body">Retirer « %1$s » de vos notes de terrain locales ?</string>
+    <string name="spatial_pin_delete_confirm_title">Supprimer l\'épingle spatiale ?</string>
+    <string name="spatial_pin_drop_chip">Épingle</string>
+    <string name="spatial_pin_edit_cd">Modifier l\'épingle</string>
+    <string name="spatial_pin_edit_title">Modifier l\'épingle spatiale</string>
+    <string name="spatial_pin_export_pack">Exporter le lot de région</string>
+    <string name="spatial_pin_import_cancel">Annuler</string>
+    <string name="spatial_pin_import_confirm">Importer dans les notes de terrain</string>
+    <string name="spatial_pin_import_source">De %1$s</string>
+    <plurals name="spatial_pin_import_success">
+        <item quantity="one">%1$d épingle spatiale importée</item>
+        <item quantity="many">%1$d épingles spatiales importées</item>
+        <item quantity="other">%1$d épingles spatiales importées</item>
+    </plurals>
+    <plurals name="spatial_pin_import_title_pack">
+        <item quantity="one">Importer %1$d épingle spatiale</item>
+        <item quantity="many">Importer %1$d épingles spatiales</item>
+        <item quantity="other">Importer %1$d épingles spatiales</item>
+    </plurals>
+    <string name="spatial_pin_import_title_single">Importer une épingle spatiale</string>
+    <string name="spatial_pin_minimap_drop_here">Placer l\'épingle ici</string>
+    <string name="spatial_pin_minimap_teleport_here">Se téléporter ici</string>
+    <string name="spatial_pin_no_note">Aucune note de terrain ajoutée pour le moment.</string>
+    <string name="spatial_pin_note_label">Note de terrain</string>
+    <string name="spatial_pin_note_placeholder">Éclairage, angle de caméra ou notes de construction…</string>
+    <string name="spatial_pin_pack_copied">SLURL du lot d\'épingles de région copiée</string>
+    <string name="spatial_pin_save">Enregistrer l\'épingle</string>
+    <string name="spatial_pin_set_waypoint">Définir un point de passage</string>
+    <string name="spatial_pin_share_pin">Partager l\'épingle</string>
+    <string name="spatial_pin_slurl_copied">SLURL de l\'épingle copiée</string>
+    <string name="spatial_pin_title_label">Titre de l\'épingle</string>
+    <string name="spatial_pin_title_placeholder">p. ex. Coin photo — Jetée au couchant</string>
+    <string name="spatial_pin_waypoint_set">Point de passage défini sur %1$s</string>
     <string name="spoken_readout_dialog_choices_inline">Choix : %1$s.</string>
     <plurals name="spoken_readout_dialog_choices_overflow">
         <item quantity="one">%1$d choix, dont %2$s.</item>
@@ -2886,6 +2973,7 @@
     <string name="uri_label_remove_friend">Retirer un ami</string>
     <string name="uri_label_remove_friend_named">Retirer %1$s des amis</string>
     <string name="uri_label_resident_profile">Profil des résidents</string>
+    <string name="uri_label_spatial_pin">Épingle spatiale</string>
     <string name="uri_label_unblock_resident">Débloquer le résident</string>
     <string name="uri_label_unblock_resident_named">Débloquer %1$s</string>
     <string name="uri_object_im_group_owned">Propriété du groupe</string>
@@ -2994,6 +3082,10 @@
     <string name="world_hud_loupe_toggle">Loupe 4x</string>
     <string name="world_hud_loupe_zoom_badge">4x</string>
     <string name="world_hud_macro_delete_cd">Supprimer la macro HUD</string>
+    <string name="world_hud_macro_delete_confirm_action">Supprimer</string>
+    <string name="world_hud_macro_delete_confirm_body">Supprimer la macro HUD \"%1$s\" ? Vous devrez l\'enregistrer à nouveau si vous souhaitez la restaurer.</string>
+    <string name="world_hud_macro_delete_confirm_title">Supprimer la macro HUD ?</string>
+    <string name="world_hud_macro_deleted_status">Macro HUD supprimée : %1$s</string>
     <string name="world_hud_macro_dialog_target_hud">HUD cible : %1$s</string>
     <string name="world_hud_macro_move_down_cd">Descendre la macro</string>
     <string name="world_hud_macro_move_up_cd">Monter la macro</string>

@@ -1665,7 +1665,7 @@ class ReportBenchmarksTest(unittest.TestCase):
             with open(rerun_file, encoding="utf-8") as fh:
                 self.assertEqual(fh.read().splitlines(), ["SuiteA", "SuiteZ"])
 
-            # Case 2: hard median regression alongside p95 regression -> empty rerun file, exit 1
+            # Case 2: hard median regression alongside p95 regression -> emits both affected suites, exit 1
             median_dir = os.path.join(tmp, "median_fail")
             rerun_median = os.path.join(tmp, "rerun_median.txt")
             _write_json(
@@ -1685,7 +1685,7 @@ class ReportBenchmarksTest(unittest.TestCase):
                 ])
             self.assertEqual(rc, 1)
             with open(rerun_median, encoding="utf-8") as fh:
-                self.assertEqual(fh.read(), "")
+                self.assertEqual(fh.read().splitlines(), ["SuiteA", "SuiteZ"])
 
             # Case 3: missing metric alongside p95 regression -> empty rerun file, exit 1
             missing_dir = os.path.join(tmp, "missing_fail")
@@ -1844,21 +1844,370 @@ class ReportBenchmarksTest(unittest.TestCase):
                 ])
             self.assertEqual(rc_empty, 1)
 
-            # Hard median regression is NEVER cleared by confirmation rerun
+            # Hard median + p95 spike clears to WARN when confirmation passes both median and tail hard gates
             pass1_median_dir = os.path.join(tmp, "pass1_median")
             _write_json(
                 os.path.join(pass1_median_dir, "SuiteP95.json"),
                 _suite_envelope("SuiteP95", [{"metric": "probe", "unit": "ms", "direction": "lower_is_better", "sampleCount": 25, "median": 25.0, "p95": 36.0}]),
             )
             summary_median = os.path.join(tmp, "summary_median.md")
-            with mock.patch.object(sys, "stdout", io.StringIO()):
+            stdout_median = io.StringIO()
+            with mock.patch.object(sys, "stdout", stdout_median):
                 rc_median = report_benchmarks.main([
                     "--results-dir", pass1_median_dir,
                     "--confirm-results-dir", confirm_ok_dir,
                     "--baseline", baseline_path,
                     "--summary-file", summary_median,
                 ])
-            self.assertEqual(rc_median, 1)
+            self.assertEqual(rc_median, 0)
+            self.assertIn("::warning title=SuiteP95%3A%3Aprobe::", stdout_median.getvalue())
+            self.assertNotIn("::error", stdout_median.getvalue())
+            with open(summary_median, encoding="utf-8") as fh:
+                md_median = fh.read()
+            self.assertIn("**WARN**", md_median)
+            self.assertIn("25.0000 ms", md_median)
+            self.assertIn("10.1000 ms", md_median)
+
+    def test_per_suite_confirmation_mixed_median_and_tail_clearing_and_repeated_failures(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            baseline_path = os.path.join(tmp, "baseline.json")
+            _write_json(
+                baseline_path,
+                {
+                    "schemaVersion": 1,
+                    "defaults": {
+                        "softThresholdPct": 35.0,
+                        "hardThresholdPct": 50.0,
+                        "p95SoftThresholdPct": 50.0,
+                        "p95HardThresholdPct": 75.0,
+                        "minDeltaAbs": 0.05,
+                    },
+                    "benchmarks": {
+                        "SuiteMedianTransient::op": {
+                            "suite": "SuiteMedianTransient",
+                            "metric": "op",
+                            "unit": "ms",
+                            "direction": "lower_is_better",
+                            "sampleCount": 30,
+                            "median": 10.0,
+                            "p95": 12.0,
+                        },
+                        "SuiteTailTransient::op": {
+                            "suite": "SuiteTailTransient",
+                            "metric": "op",
+                            "unit": "ms",
+                            "direction": "lower_is_better",
+                            "sampleCount": 30,
+                            "median": 10.0,
+                            "p95": 12.0,
+                        },
+                        "SuiteRealReg::op": {
+                            "suite": "SuiteRealReg",
+                            "metric": "op",
+                            "unit": "ms",
+                            "direction": "lower_is_better",
+                            "sampleCount": 30,
+                            "median": 10.0,
+                            "p95": 12.0,
+                        },
+                    },
+                },
+            )
+
+            # Pass 1: median-only breach in SuiteMedianTransient, p95-only in SuiteTailTransient,
+            # and median breach in SuiteRealReg.
+            pass1_dir = os.path.join(tmp, "pass1")
+            rerun_file = os.path.join(tmp, "rerun.txt")
+            summary_pass1 = os.path.join(tmp, "summary_pass1.md")
+            _write_json(
+                os.path.join(pass1_dir, "SuiteMedianTransient.json"),
+                _suite_envelope("SuiteMedianTransient", [{"metric": "op", "unit": "ms", "direction": "lower_is_better", "sampleCount": 30, "median": 16.0, "p95": 17.0}]),
+            )
+            _write_json(
+                os.path.join(pass1_dir, "SuiteTailTransient.json"),
+                _suite_envelope("SuiteTailTransient", [{"metric": "op", "unit": "ms", "direction": "lower_is_better", "sampleCount": 30, "median": 10.2, "p95": 24.0}]),
+            )
+            _write_json(
+                os.path.join(pass1_dir, "SuiteRealReg.json"),
+                _suite_envelope("SuiteRealReg", [{"metric": "op", "unit": "ms", "direction": "lower_is_better", "sampleCount": 30, "median": 17.0, "p95": 18.0}]),
+            )
+            with mock.patch.object(sys, "stdout", io.StringIO()):
+                rc_pass1 = report_benchmarks.main([
+                    "--results-dir", pass1_dir,
+                    "--baseline", baseline_path,
+                    "--write-p95-rerun-suites", rerun_file,
+                    "--summary-file", summary_pass1,
+                ])
+            self.assertEqual(rc_pass1, 1)
+            with open(rerun_file, encoding="utf-8") as fh:
+                self.assertEqual(
+                    fh.read().splitlines(),
+                    ["SuiteMedianTransient", "SuiteRealReg", "SuiteTailTransient"],
+                )
+
+            # Confirmation: SuiteMedianTransient and SuiteTailTransient pass both median and p95,
+            # while SuiteRealReg repeats its median breach.
+            confirm_dir = os.path.join(tmp, "confirm")
+            summary_confirm = os.path.join(tmp, "summary_confirm.md")
+            _write_json(
+                os.path.join(confirm_dir, "SuiteMedianTransient.json"),
+                _suite_envelope("SuiteMedianTransient", [{"metric": "op", "unit": "ms", "direction": "lower_is_better", "sampleCount": 30, "median": 10.4, "p95": 12.5}]),
+            )
+            _write_json(
+                os.path.join(confirm_dir, "SuiteTailTransient.json"),
+                _suite_envelope("SuiteTailTransient", [{"metric": "op", "unit": "ms", "direction": "lower_is_better", "sampleCount": 30, "median": 10.1, "p95": 13.0}]),
+            )
+            _write_json(
+                os.path.join(confirm_dir, "SuiteRealReg.json"),
+                _suite_envelope("SuiteRealReg", [{"metric": "op", "unit": "ms", "direction": "lower_is_better", "sampleCount": 30, "median": 16.5, "p95": 17.5}]),
+            )
+            stdout_confirm = io.StringIO()
+            with mock.patch.object(sys, "stdout", stdout_confirm):
+                rc_confirm = report_benchmarks.main([
+                    "--results-dir", pass1_dir,
+                    "--confirm-results-dir", confirm_dir,
+                    "--baseline", baseline_path,
+                    "--summary-file", summary_confirm,
+                ])
+            self.assertEqual(rc_confirm, 1)
+            out = stdout_confirm.getvalue()
+            self.assertIn("::warning title=SuiteMedianTransient%3A%3Aop::", out)
+            self.assertIn("::warning title=SuiteTailTransient%3A%3Aop::", out)
+            self.assertIn("::error title=SuiteRealReg%3A%3Aop::", out)
+            self.assertIn("17.0000 ms", out)
+            self.assertIn("16.5000 ms", out)
+            with open(summary_confirm, encoding="utf-8") as fh:
+                md_confirm = fh.read()
+            self.assertIn("`SuiteMedianTransient` | `op`", md_confirm)
+            self.assertIn("`SuiteTailTransient` | `op`", md_confirm)
+            self.assertIn("Confirmed hard median regression in SuiteRealReg::op", md_confirm)
+
+            # Cross-gate check: pass-1 median breach where confirmation passes median but breaches p95 stays FAIL.
+            confirm_cross_dir = os.path.join(tmp, "confirm_cross")
+            _write_json(
+                os.path.join(confirm_cross_dir, "SuiteMedianTransient.json"),
+                _suite_envelope("SuiteMedianTransient", [{"metric": "op", "unit": "ms", "direction": "lower_is_better", "sampleCount": 30, "median": 10.2, "p95": 25.0}]),
+            )
+            _write_json(
+                os.path.join(confirm_cross_dir, "SuiteTailTransient.json"),
+                _suite_envelope("SuiteTailTransient", [{"metric": "op", "unit": "ms", "direction": "lower_is_better", "sampleCount": 30, "median": 16.2, "p95": 13.0}]),
+            )
+            _write_json(
+                os.path.join(confirm_cross_dir, "SuiteRealReg.json"),
+                _suite_envelope("SuiteRealReg", [{"metric": "op", "unit": "ms", "direction": "lower_is_better", "sampleCount": 30, "median": 10.1, "p95": 12.2}]),
+            )
+            stdout_cross = io.StringIO()
+            with mock.patch.object(sys, "stdout", stdout_cross):
+                rc_cross = report_benchmarks.main([
+                    "--results-dir", pass1_dir,
+                    "--confirm-results-dir", confirm_cross_dir,
+                    "--baseline", baseline_path,
+                    "--summary-file", os.path.join(tmp, "summary_cross.md"),
+                ])
+            self.assertEqual(rc_cross, 1)
+            cross_out = stdout_cross.getvalue()
+            self.assertIn("::error title=SuiteMedianTransient%3A%3Aop::", cross_out)
+            self.assertIn("confirm p95=25.0000 ms", cross_out)
+            self.assertIn("::error title=SuiteTailTransient%3A%3Aop::", cross_out)
+            self.assertIn("confirm median=16.2000 ms", cross_out)
+            self.assertIn("::warning title=SuiteRealReg%3A%3Aop::", cross_out)
+
+    def test_per_suite_confirmation_preserves_structural_failures_and_missing_confirm_metrics(self) -> None:
+        baseline = {
+            "schemaVersion": 1,
+            "defaults": {
+                "softThresholdPct": 35.0,
+                "hardThresholdPct": 50.0,
+                "p95SoftThresholdPct": 50.0,
+                "p95HardThresholdPct": 75.0,
+                "minDeltaAbs": 0.05,
+            },
+            "benchmarks": {
+                "SuiteA::op": {
+                    "suite": "SuiteA",
+                    "metric": "op",
+                    "unit": "ms",
+                    "direction": "lower_is_better",
+                    "sampleCount": 30,
+                    "median": 10.0,
+                    "p95": 12.0,
+                },
+                "SuiteMissing::op": {
+                    "suite": "SuiteMissing",
+                    "metric": "op",
+                    "unit": "ms",
+                    "direction": "lower_is_better",
+                    "sampleCount": 30,
+                    "median": 10.0,
+                    "p95": 12.0,
+                },
+            },
+        }
+        # Pass-1 has median regression on SuiteA::op + missing SuiteMissing::op + unbaselined metric.
+        pass1_records = {
+            "SuiteA::op": {
+                "key": "SuiteA::op",
+                "suite": "SuiteA",
+                "metric": "op",
+                "unit": "ms",
+                "direction": "lower_is_better",
+                "sampleCount": 30,
+                "median": 18.0,
+                "p95": 19.0,
+            },
+            "SuiteNew::extra": {
+                "key": "SuiteNew::extra",
+                "suite": "SuiteNew",
+                "metric": "extra",
+                "unit": "ms",
+                "direction": "lower_is_better",
+                "sampleCount": 30,
+                "median": 5.0,
+                "p95": 6.0,
+            },
+        }
+        comparison = report_benchmarks.compare_against_baseline(
+            pass1_records,
+            baseline,
+            fail_on_new=True,
+        )
+        # Structural failures disable confirmation suite extraction.
+        self.assertEqual(report_benchmarks.extract_regression_rerun_suites(comparison, [], 2), [])
+        self.assertEqual(report_benchmarks.extract_regression_rerun_suites(comparison, [], 0), [])
+        self.assertEqual(
+            report_benchmarks.extract_regression_rerun_suites(
+                comparison,
+                [{"file": "broken.json", "message": "bad json"}],
+                2,
+            ),
+            [],
+        )
+
+        # Even if apply_p95_confirmation is invoked directly, structural failures remain FAIL
+        # while SuiteA::op can only clear when present in confirm_records.
+        report_benchmarks.apply_p95_confirmation(comparison, {}, baseline)
+        failure_kinds = [f["kind"] for f in comparison["failures"]]
+        self.assertIn("regression", failure_kinds)
+        self.assertIn("missing", failure_kinds)
+        self.assertIn("unbaselined", failure_kinds)
+        regression_msg = next(f["message"] for f in comparison["failures"] if f["kind"] == "regression")
+        self.assertIn("did not produce a median report", regression_msg)
+
+        # Providing a healthy confirm record for SuiteA::op clears SuiteA::op but preserves missing + unbaselined.
+        comparison2 = report_benchmarks.compare_against_baseline(
+            pass1_records,
+            baseline,
+            fail_on_new=True,
+        )
+        confirm_ok = {
+            "SuiteA::op": {
+                "key": "SuiteA::op",
+                "suite": "SuiteA",
+                "metric": "op",
+                "unit": "ms",
+                "direction": "lower_is_better",
+                "sampleCount": 30,
+                "median": 10.2,
+                "p95": 12.4,
+            }
+        }
+        report_benchmarks.apply_p95_confirmation(comparison2, confirm_ok, baseline)
+        self.assertEqual(
+            sorted(f["kind"] for f in comparison2["failures"]),
+            ["missing", "unbaselined"],
+        )
+        suite_a_row = next(r for r in comparison2["rows"] if r["key"] == "SuiteA::op")
+        self.assertEqual(suite_a_row["status"], report_benchmarks.STATUS_WARN)
+
+    def test_higher_is_better_median_and_p05_confirmation(self) -> None:
+        baseline = {
+            "schemaVersion": 1,
+            "defaults": {
+                "softThresholdPct": 35.0,
+                "hardThresholdPct": 50.0,
+                "p95SoftThresholdPct": 50.0,
+                "p95HardThresholdPct": 60.0,
+                "minDeltaAbs": 0.05,
+            },
+            "benchmarks": {
+                "SpeedupSuite::ratio": {
+                    "suite": "SpeedupSuite",
+                    "metric": "ratio",
+                    "unit": "ratio",
+                    "direction": "higher_is_better",
+                    "sampleCount": 30,
+                    "median": 4.0,
+                    "p05": 3.0,
+                    "p95": 5.0,
+                }
+            },
+        }
+        pass1_records = {
+            "SpeedupSuite::ratio": {
+                "key": "SpeedupSuite::ratio",
+                "suite": "SpeedupSuite",
+                "metric": "ratio",
+                "unit": "ratio",
+                "direction": "higher_is_better",
+                "sampleCount": 30,
+                "median": 1.5,
+                "p05": 1.0,
+                "p95": 4.5,
+            }
+        }
+        comp = report_benchmarks.compare_against_baseline(pass1_records, baseline)
+        self.assertEqual(
+            sorted(f["kind"] for f in comp["failures"]),
+            ["p05_regression", "regression"],
+        )
+        self.assertEqual(
+            report_benchmarks.extract_regression_rerun_suites(comp, [], 1),
+            ["SpeedupSuite"],
+        )
+
+        # Confirmation passes median (3.9) but fails p05 (1.0 -> -66.7%) -> BOTH failures remain FAIL.
+        confirm_bad_p05 = {
+            "SpeedupSuite::ratio": {
+                "key": "SpeedupSuite::ratio",
+                "suite": "SpeedupSuite",
+                "metric": "ratio",
+                "unit": "ratio",
+                "direction": "higher_is_better",
+                "sampleCount": 30,
+                "median": 3.9,
+                "p05": 1.0,
+                "p95": 4.9,
+            }
+        }
+        report_benchmarks.apply_p95_confirmation(comp, confirm_bad_p05, baseline)
+        self.assertEqual(
+            sorted(f["kind"] for f in comp["failures"]),
+            ["p05_regression", "regression"],
+        )
+        self.assertEqual(comp["rows"][0]["status"], report_benchmarks.STATUS_FAIL)
+
+        # Confirmation passes both median (3.9) and p05 (2.7) -> clears to WARN.
+        comp2 = report_benchmarks.compare_against_baseline(pass1_records, baseline)
+        confirm_good = {
+            "SpeedupSuite::ratio": {
+                "key": "SpeedupSuite::ratio",
+                "suite": "SpeedupSuite",
+                "metric": "ratio",
+                "unit": "ratio",
+                "direction": "higher_is_better",
+                "sampleCount": 30,
+                "median": 3.9,
+                "p05": 2.7,
+                "p95": 4.9,
+            }
+        }
+        report_benchmarks.apply_p95_confirmation(comp2, confirm_good, baseline)
+        self.assertEqual(comp2["failures"], [])
+        self.assertEqual(comp2["rows"][0]["status"], report_benchmarks.STATUS_WARN)
+        self.assertEqual(
+            sorted(w["kind"] for w in comp2["warnings"]),
+            ["median_confirmation_cleared", "p05_confirmation_cleared"],
+        )
 
     def test_resolve_noise_floor_caps_explicit_override_unless_opted_out_or_zero(self) -> None:
         # Non-zero metric: large explicit override is capped by abs(base_value) * min_delta_rel_cap
@@ -2191,7 +2540,7 @@ class ReportBenchmarksTest(unittest.TestCase):
             )
         self.assertEqual(uncapped_keys, [])
         self.assertAlmostEqual(unit_floors["MiB"], 2.0, places=4)
-        self.assertEqual(non_zero_count, 30)
+        self.assertEqual(non_zero_count, 27)
         self.assertEqual(zero_count, 0)
         self.assertIn(("bomBakeDurationMs", "ms", "lower_is_better"), report_benchmarks.OPENSIM_WORKLOAD_METRICS)
         self.assertIn(("materialDecodeTotalMs", "ms", "lower_is_better"), report_benchmarks.OPENSIM_WORKLOAD_METRICS)
@@ -2337,6 +2686,7 @@ class ReportBenchmarksTest(unittest.TestCase):
             "streamSettleDurationMs": 410,
             "primGeometryBuildMs": 28,
             "textureDecodeTotalMs": 1340,
+            "meshesRequested": 0,
             "meshDecodeTotalMs": 1,
             "sculptsRequested": 0,
             "sculptDecodeTotalMs": 0,
@@ -2353,14 +2703,73 @@ class ReportBenchmarksTest(unittest.TestCase):
             sparse_metrics,
             set(report_benchmarks.OPENSIM_WORKLOAD_METRICS_BY_PROFILE["sparse-baseline"]),
         )
+        self.assertNotIn("meshDecodeTotalMs", sparse_metrics)
+        self.assertNotIn("sculptDecodeTotalMs", sparse_metrics)
 
-        # dense-pbr extracts materialDecodeTotalMs while omitting bomBakeDurationMs and teleportAvgDurationMs.
+        # crowded-avatars and teleport-churn omit sculptDecodeTotalMs (0 sculpt maps in their OARs)
+        # while retaining meshDecodeTotalMs; meshDecodeTotalMs is also guarded by meshesRequested.
+        crowded_samples = report_benchmarks._extract_opensim_workload_samples({
+            "profile": "crowded-avatars",
+            "loginDurationMs": 2800,
+            "streamSettleDurationMs": 2500,
+            "primGeometryBuildMs": 24,
+            "textureDecodeTotalMs": 1760,
+            "meshesRequested": 8,
+            "meshDecodeTotalMs": 590,
+            "sculptsRequested": 0,
+            "sculptDecodeTotalMs": 1,
+            "bomWearablesBakedCount": 5,
+            "bomBakeDurationMs": 36,
+            "heapDeltaMb": 16.7,
+        })
+        crowded_metrics = {metric for _, metric, _, _, _, _ in crowded_samples}
+        self.assertEqual(
+            crowded_metrics,
+            set(report_benchmarks.OPENSIM_WORKLOAD_METRICS_BY_PROFILE["crowded-avatars"]),
+        )
+        self.assertIn("meshDecodeTotalMs", crowded_metrics)
+        self.assertNotIn("sculptDecodeTotalMs", crowded_metrics)
+
+        teleport_samples = report_benchmarks._extract_opensim_workload_samples({
+            "profile": "teleport-churn",
+            "loginDurationMs": 1530,
+            "streamSettleDurationMs": 500,
+            "primGeometryBuildMs": 34,
+            "textureDecodeTotalMs": 2400,
+            "meshesRequested": 4,
+            "meshDecodeTotalMs": 85,
+            "sculptsRequested": 0,
+            "sculptDecodeTotalMs": None,
+            "teleportCount": 4,
+            "teleportAvgDurationMs": 8500,
+            "heapDeltaMb": 4.0,
+        })
+        teleport_metrics = {metric for _, metric, _, _, _, _ in teleport_samples}
+        self.assertEqual(
+            teleport_metrics,
+            set(report_benchmarks.OPENSIM_WORKLOAD_METRICS_BY_PROFILE["teleport-churn"]),
+        )
+        self.assertIn("meshDecodeTotalMs", teleport_metrics)
+        self.assertNotIn("sculptDecodeTotalMs", teleport_metrics)
+
+        # Count guard drops meshDecodeTotalMs when meshesRequested <= 0 even on a profile that allows it.
+        zero_mesh_samples = report_benchmarks._extract_opensim_workload_samples({
+            "profile": "crowded-avatars",
+            "loginDurationMs": 2800,
+            "meshesRequested": 0,
+            "meshDecodeTotalMs": 1.0,
+        })
+        self.assertNotIn("meshDecodeTotalMs", {metric for _, metric, _, _, _, _ in zero_mesh_samples})
+
+        # dense-pbr extracts both meshDecodeTotalMs and sculptDecodeTotalMs plus materialDecodeTotalMs
+        # while omitting bomBakeDurationMs and teleportAvgDurationMs.
         dense_samples = report_benchmarks._extract_opensim_workload_samples({
             "profile": "dense-pbr",
             "loginDurationMs": 1480,
             "streamSettleDurationMs": 1000,
             "primGeometryBuildMs": 95,
             "textureDecodeTotalMs": 2300,
+            "meshesRequested": 4,
             "meshDecodeTotalMs": 120,
             "sculptsRequested": 4,
             "sculptDecodeTotalMs": 115,
@@ -2371,9 +2780,50 @@ class ReportBenchmarksTest(unittest.TestCase):
             "heapDeltaMb": 3.9,
         })
         dense_metrics = {metric for _, metric, _, _, _, _ in dense_samples}
+        self.assertEqual(
+            dense_metrics,
+            set(report_benchmarks.OPENSIM_WORKLOAD_METRICS_BY_PROFILE["dense-pbr"]),
+        )
+        self.assertIn("meshDecodeTotalMs", dense_metrics)
+        self.assertIn("sculptDecodeTotalMs", dense_metrics)
         self.assertIn("materialDecodeTotalMs", dense_metrics)
         self.assertNotIn("bomBakeDurationMs", dense_metrics)
         self.assertNotIn("teleportAvgDurationMs", dense_metrics)
+
+        # All four canonical profiles exit 0 with --fail-on-new against opensim_workload_baseline.json
+        # when unexercised metrics (sparse-baseline meshes, crowded-avatars/teleport-churn sculpts) are absent.
+        profile_counts: dict[str, dict[str, int]] = {
+            "sparse-baseline": {"meshesRequested": 0, "sculptsRequested": 0, "materialsRequested": 0, "teleportCount": 0, "bomWearablesBakedCount": 0},
+            "dense-pbr": {"meshesRequested": 4, "sculptsRequested": 1, "materialsRequested": 6, "teleportCount": 0, "bomWearablesBakedCount": 0},
+            "crowded-avatars": {"meshesRequested": 8, "sculptsRequested": 0, "materialsRequested": 0, "teleportCount": 0, "bomWearablesBakedCount": 5},
+            "teleport-churn": {"meshesRequested": 4, "sculptsRequested": 0, "materialsRequested": 0, "teleportCount": 4, "bomWearablesBakedCount": 0},
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            for profile, counts in profile_counts.items():
+                reports_dir = os.path.join(tmp, profile)
+                summary_path = os.path.join(tmp, f"{profile}-summary.md")
+                payload: dict[str, object] = {"profile": profile, **counts}
+                for metric in report_benchmarks.OPENSIM_WORKLOAD_METRICS_BY_PROFILE[profile]:
+                    payload[metric] = baseline["benchmarks"][f"{profile}::{metric}"]["median"]
+                for idx in range(1, 6):
+                    _write_json(os.path.join(reports_dir, f"sample-{idx}.json"), payload)
+                stdout_buf = io.StringIO()
+                with mock.patch.object(sys, "stdout", stdout_buf):
+                    rc = report_benchmarks.main([
+                        "--title", f"OpenSim Workload Benchmark ({profile})",
+                        "--results-dir", reports_dir,
+                        "--baseline", opensim_path,
+                        "--suite", profile,
+                        "--min-samples", "5",
+                        "--fail-on-new",
+                        "--summary-file", summary_path,
+                    ])
+                self.assertEqual(
+                    rc,
+                    0,
+                    f"Expected profile {profile} to pass with --fail-on-new, stdout={stdout_buf.getvalue()!r}",
+                )
+                self.assertEqual(stdout_buf.getvalue(), "")
 
         # sparse-baseline::heapDeltaMb uses the bounded MiB floor (min(2.0, 3.59 * 0.25) = 0.8975 MiB),
         # so a 150% heap increase over the 3.59 MiB baseline fails comparison.
@@ -2835,7 +3285,7 @@ jobs:
     def test_committed_opensim_workload_baseline_is_valid_and_aligned_with_refresh_workflow(self) -> None:
         repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
         baseline_path = os.path.join(repo_root, "tools", "ci", "opensim_workload_baseline.json")
-        workflow_path = os.path.join(repo_root, ".github", "workflows", "benchmark-baseline-refresh.yml")
+        workflow_path = os.path.join(repo_root, ".github", "workflows", "opensim-workload-baseline-refresh.yml")
         baseline = report_benchmarks.load_baseline(
             baseline_path,
             require_commit=True,
@@ -3991,7 +4441,8 @@ jobs:
         self.assertIn("thermal_stability_baseline_physical_candidate.json", text)
         self.assertIn("refresh_baselines:", text)
         self.assertIn("--no-fail-on-regression", text)
-        self.assertIn("PHYSICAL_MACROBENCHMARK_FAIL_ON_NEW:", text)
+        self.assertIn("tools/ci/device_baseline_ratchet.json", text)
+        self.assertIn("physicalMacrobenchmarkFailOnNew", text)
         self.assertIn("BENCHMARK_ARGS+=(--fail-on-new)", text)
         self.assertIn("--check-refresh-workflow .github/workflows/physical-device-lab.yml", text)
         self.assertIn("tools/ci/report_benchmarks.py", text)
@@ -4638,6 +5089,11 @@ jobs:
         self.assertIn("--require-commit", wf_text)
         self.assertIn("--require-run-provenance", wf_text)
         self.assertIn("--warn-on-spread", wf_text)
+        self.assertIn("-Plinkpoint.enableSpotless=false", wf_text)
+        self.assertIn("--rerun", wf_text)
+        self.assertNotIn("--rerun-tasks", wf_text)
+        self.assertIn("MAX_SPREAD_RERUN_SECONDS=", wf_text)
+        self.assertIn("timeout-minutes: 75", wf_text)
 
     def test_no_fail_on_regression_exempts_p05_regression_and_downgrades_annotations(self) -> None:
         baseline = {
@@ -5468,8 +5924,85 @@ jobs:
                 "--require-max-spread",
                 "--check-refresh-workflow", workflow_path,
                 "--check-suites-root", repo_root,
+                "--require-static-benchmark-metrics",
             ])
         self.assertEqual(rc, 0)
+
+    def test_validate_baseline_requires_run_provenance_with_static_metrics(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            suite_file = os.path.join(
+                tmp, "core", "src", "benchmarkTest", "kotlin", "app", "linkpoint", "core", "ProvenanceBenchmarkTest.kt"
+            )
+            os.makedirs(os.path.dirname(suite_file), exist_ok=True)
+            with open(suite_file, "w", encoding="utf-8") as fh:
+                fh.write(
+                    'package app.linkpoint.core\n'
+                    'class ProvenanceBenchmarkTest {\n'
+                    '    fun run() {\n'
+                    '        BenchmarkReporter.recordNanos(suite = "ProvenanceBenchmarkTest", metric = "tracked_op", samplesNanos = longArrayOf())\n'
+                    '    }\n'
+                    '}\n'
+                )
+            benchmarks = {
+                "ProvenanceBenchmarkTest::tracked_op": {
+                    "suite": "ProvenanceBenchmarkTest",
+                    "metric": "tracked_op",
+                    "unit": "ms",
+                    "direction": "lower_is_better",
+                    "sampleCount": 30,
+                    "median": 1.0,
+                    "p95": 1.4,
+                },
+            }
+            digest = report_benchmarks.compute_benchmarks_digest(benchmarks)
+            baseline_doc = {
+                "schemaVersion": 1,
+                "defaults": {
+                    "softThresholdPct": 35.0,
+                    "hardThresholdPct": 50.0,
+                    "minDeltaAbs": 0.05,
+                    "minSamples": 30,
+                    "maxP95ToMedianRatio": 4.0,
+                },
+                "commit": {
+                    "sha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+                    "ref": "main",
+                    "timestampUtc": "2026-12-24T07:00:00Z",
+                    "benchmarksSha256": digest,
+                },
+                "benchmarks": benchmarks,
+            }
+            baseline_path = os.path.join(tmp, "baseline.json")
+            _write_json(baseline_path, baseline_doc)
+
+            # Without workflow/runId, --require-run-provenance fails.
+            stderr_buf = io.StringIO()
+            with mock.patch.object(sys, "stderr", stderr_buf):
+                rc_no_prov = report_benchmarks.main([
+                    "--validate-baseline", baseline_path,
+                    "--require-commit",
+                    "--require-run-provenance",
+                    "--require-max-spread",
+                    "--check-suites-root", tmp,
+                    "--require-static-benchmark-metrics",
+                ])
+            self.assertEqual(rc_no_prov, 1)
+            self.assertIn("commit.workflow", stderr_buf.getvalue())
+
+            # With workflow + runId + matching static metric, strict validation passes.
+            baseline_doc["commit"]["workflow"] = "Benchmark Baseline Refresh"
+            baseline_doc["commit"]["runId"] = "51532623902"
+            _write_json(baseline_path, baseline_doc)
+            with mock.patch.object(sys, "stdout", io.StringIO()):
+                rc_ok = report_benchmarks.main([
+                    "--validate-baseline", baseline_path,
+                    "--require-commit",
+                    "--require-run-provenance",
+                    "--require-max-spread",
+                    "--check-suites-root", tmp,
+                    "--require-static-benchmark-metrics",
+                ])
+            self.assertEqual(rc_ok, 0)
 
     def test_unbaselined_renderer_trace_metrics_emit_step_summary_warning_banner(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

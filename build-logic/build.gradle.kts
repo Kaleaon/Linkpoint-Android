@@ -25,6 +25,7 @@ kotlin {
 dependencies {
     compileOnly("com.android.tools.build:gradle-api:${libs.versions.agp.get()}")
     compileOnly("org.jetbrains.kotlin:kotlin-gradle-plugin:${libs.versions.kotlin.get()}")
+    testImplementation(libs.junit)
 }
 
 gradlePlugin {
@@ -52,6 +53,14 @@ gradlePlugin {
         register("linkpointVerificationDependencies") {
             id = "linkpoint.verification-dependencies"
             implementationClass = "app.linkpoint.buildlogic.VerificationDependenciesPlugin"
+        }
+        register("linkpointAndroidSigning") {
+            id = "linkpoint.android-signing"
+            implementationClass = "app.linkpoint.buildlogic.AndroidSigningPlugin"
+        }
+        register("linkpointGitHooks") {
+            id = "linkpoint.git-hooks"
+            implementationClass = "app.linkpoint.buildlogic.GitHooksConventionPlugin"
         }
     }
 }

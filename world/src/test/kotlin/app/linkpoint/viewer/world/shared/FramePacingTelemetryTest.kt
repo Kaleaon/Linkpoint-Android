@@ -432,27 +432,27 @@ class FramePacingTelemetryTest {
             )
         }
 
-        // Verify WindowFrameMetricsBridge helper clamping (GPU > total clamps CPU to 0).
-        assertEquals(
-            6_000_000L,
-            WindowFrameMetricsBridge.deriveCpuDurationNanos(
-                totalDurationNanos = 15_000_000L,
-                gpuDurationNanos = 9_000_000L,
-            ),
+        // Verify WindowFrameMetricsBridge explicit CPU stage sum (INPUT_HANDLING through COMMAND_ISSUE).
+        val explicitStageMetrics = mapOf(
+            android.view.FrameMetrics.INPUT_HANDLING_DURATION to 500_000L,
+            android.view.FrameMetrics.ANIMATION_DURATION to 1_000_000L,
+            android.view.FrameMetrics.LAYOUT_MEASURE_DURATION to 1_500_000L,
+            android.view.FrameMetrics.DRAW_DURATION to 2_000_000L,
+            android.view.FrameMetrics.SYNC_DURATION to 500_000L,
+            android.view.FrameMetrics.COMMAND_ISSUE_DURATION to 500_000L,
+            android.view.FrameMetrics.SWAP_BUFFERS_DURATION to 3_000_000L,
+            android.view.FrameMetrics.TOTAL_DURATION to 25_000_000L,
         )
         assertEquals(
-            0L,
-            WindowFrameMetricsBridge.deriveCpuDurationNanos(
-                totalDurationNanos = 10_000_000L,
-                gpuDurationNanos = 14_000_000L,
-            ),
+            6_000_000L,
+            WindowFrameMetricsBridge.deriveCpuDurationNanos { id -> explicitStageMetrics[id] ?: 0L },
         )
         assertEquals(
             FramePacingTelemetry.UNMEASURED_DURATION_NS,
             WindowFrameMetricsBridge.sanitizeGpuDurationNanos(-1L),
         )
 
-        // FrameMetrics sample without GPU_DURATION (API 29-30): 3D stays 7ms/5ms, UI CPU/GPU stays 0ms.
+        // FrameMetrics sample without explicit CPU/GPU durations: 3D stays 7ms/5ms, UI CPU/GPU stays 0ms.
         val t0 = 10_000_000_000L
         telemetry.recordFrameMetricsSample(
             totalDurationNanos = 16_000_000L,
@@ -475,7 +475,7 @@ class FramePacingTelemetryTest {
         repeat(4) { idx ->
             val totalNs = 16_000_000L
             val gpuNs = 10_000_000L
-            val cpuNs = WindowFrameMetricsBridge.deriveCpuDurationNanos(totalNs, gpuNs)
+            val cpuNs = WindowFrameMetricsBridge.deriveCpuDurationNanos { id -> explicitStageMetrics[id] ?: 0L }
             telemetry.recordFrameMetricsSample(
                 totalDurationNanos = totalNs,
                 uiToSwapNanos = 8_000_000L,
@@ -499,6 +499,83 @@ class FramePacingTelemetryTest {
         assertEquals(6.0f, diagUi.cpuFrameMs, 0.01f)
         assertEquals(10.0f, diagUi.gpuFrameMs, 0.01f)
         assertEquals(25.0f, diagUi.jankPercent, 0.01f)
+    }
+
+    @Test
+    fun `unmeasured and zero GPU durations keep GPU stats null and do not dilute gpuFrameMs`() {
+        val telemetry = FramePacingTelemetry(windowSize = 20)
+
+        // Record frames with both UNMEASURED_DURATION_NS (-1L) and 0L -> no GPU samples recorded.
+        repeat(5) { idx ->
+            telemetry.recordRenderLoopFrame(
+                frameDurationNanos = 16_000_000L,
+                deadlineMissed = false,
+                syncNanos = 1_000_000L,
+                avatarSkinNanos = 1_000_000L,
+                uiNanos = 500_000L,
+                swapNanos = 1_000_000L,
+                drawCalls = 80,
+                triangleCount = 24_000,
+                textureBytes = 0L,
+                geometryBytes = 0L,
+                shadowBufferBytes = 0L,
+                cpuWorkNanos = 6_000_000L,
+                gpuWaitNanos = if (idx % 2 == 0) FramePacingTelemetry.UNMEASURED_DURATION_NS else 0L,
+            )
+        }
+
+        val unmeasuredSnap = telemetry.snapshot(nowNanos = 1_000_000_000L)
+        assertEquals(5, unmeasuredSnap.sampleCount)
+        assertEquals(6.0f, unmeasuredSnap.cpuFrameMs, 0.01f)
+        assertEquals(0, unmeasuredSnap.gpuDurationSampleCount)
+        assertNull(unmeasuredSnap.gpuDurationMeanMs)
+        assertNull(unmeasuredSnap.gpuDurationP50Ms)
+        assertNull(unmeasuredSnap.gpuDurationP95Ms)
+        assertNull(unmeasuredSnap.gpuDurationSource)
+        assertEquals(0f, unmeasuredSnap.gpuFrameMs, 1e-4f)
+
+        // Adding a single 8ms hardware GPU sample alongside unmeasured frames must not dilute gpuFrameMs.
+        telemetry.recordRenderLoopFrame(
+            frameDurationNanos = 16_000_000L,
+            deadlineMissed = false,
+            syncNanos = 1_000_000L,
+            avatarSkinNanos = 1_000_000L,
+            uiNanos = 500_000L,
+            swapNanos = 1_000_000L,
+            drawCalls = 80,
+            triangleCount = 24_000,
+            textureBytes = 0L,
+            geometryBytes = 0L,
+            shadowBufferBytes = 0L,
+            cpuWorkNanos = 6_000_000L,
+            gpuWaitNanos = 8_000_000L,
+        )
+        repeat(3) {
+            telemetry.recordRenderLoopFrame(
+                frameDurationNanos = 16_000_000L,
+                deadlineMissed = false,
+                syncNanos = 1_000_000L,
+                avatarSkinNanos = 1_000_000L,
+                uiNanos = 500_000L,
+                swapNanos = 1_000_000L,
+                drawCalls = 80,
+                triangleCount = 24_000,
+                textureBytes = 0L,
+                geometryBytes = 0L,
+                shadowBufferBytes = 0L,
+                cpuWorkNanos = 6_000_000L,
+                gpuWaitNanos = FramePacingTelemetry.UNMEASURED_DURATION_NS,
+            )
+        }
+
+        val mixedSnap = telemetry.snapshot(nowNanos = 2_000_000_000L)
+        assertEquals(9, mixedSnap.sampleCount)
+        assertEquals(1, mixedSnap.gpuDurationSampleCount)
+        assertEquals(8.0f, mixedSnap.gpuDurationMeanMs!!, 0.01f)
+        assertEquals(8.0f, mixedSnap.gpuDurationP50Ms!!, 0.01f)
+        assertEquals(8.0f, mixedSnap.gpuDurationP95Ms!!, 0.01f)
+        assertEquals(8.0f, mixedSnap.gpuFrameMs, 0.01f)
+        assertEquals(FramePerformanceTelemetry.GPU_SOURCE_SURFACE_VIEW_RENDER_LOOP, mixedSnap.gpuDurationSource)
     }
 
     @Test
@@ -875,5 +952,58 @@ class FramePacingTelemetryTest {
         assertEquals(0, resetSnap.gpuDurationSampleCount)
         assertNull(resetSnap.gpuDurationMeanMs)
         assertNull(resetSnap.gpuDurationSource)
+    }
+
+    @Test
+    fun `WindowFrameMetricsBridge sums explicit CPU stages on API 29-30 and API 31+ without VSync or GPU overlap skew`() {
+        // Explicit CPU stages sum to 4.5ms; SWAP_BUFFERS is 2.5ms (so uiToSwap = 7.0ms).
+        // TOTAL_DURATION is 24.0ms (includes VSync wait) and GPU_DURATION is 26.0ms (concurrent overlap > total).
+        val metrics = mapOf(
+            android.view.FrameMetrics.INPUT_HANDLING_DURATION to 400_000L,
+            android.view.FrameMetrics.ANIMATION_DURATION to 600_000L,
+            android.view.FrameMetrics.LAYOUT_MEASURE_DURATION to 1_000_000L,
+            android.view.FrameMetrics.DRAW_DURATION to 1_200_000L,
+            android.view.FrameMetrics.SYNC_DURATION to 800_000L,
+            android.view.FrameMetrics.COMMAND_ISSUE_DURATION to 500_000L,
+            android.view.FrameMetrics.SWAP_BUFFERS_DURATION to 2_500_000L,
+            android.view.FrameMetrics.TOTAL_DURATION to 24_000_000L,
+            WindowFrameMetricsBridge.GPU_DURATION_METRIC_ID to 26_000_000L,
+            WindowFrameMetricsBridge.DEADLINE_METRIC_ID to 16_666_667L,
+        )
+
+        // API 30 (pre-S, no GPU_DURATION): CPU stage sum is still recorded cleanly while GPU stays unmeasured.
+        val preSTelemetry = FramePacingTelemetry(windowSize = 16)
+        val preSBridge = WindowFrameMetricsBridge(
+            telemetry = preSTelemetry,
+            sdkInt = 30,
+            targetFpsProvider = { 60f },
+        )
+        preSBridge.handleFrameMetrics(
+            getMetric = { id -> metrics[id] ?: -1L },
+            sampleTimestampNanos = 1_000_000_000L,
+        )
+        val preSUi = preSTelemetry.snapshot(nowNanos = 1_000_000_000L).uiFrameTelemetry!!
+        assertEquals(4.5f, preSUi.cpuFrameMs, 0.01f)
+        assertEquals(7.0f, preSUi.uiToSwapMs, 0.01f)
+        assertEquals(0f, preSUi.gpuFrameMs, 0.01f)
+        assertNull(preSUi.gpuDurationMeanMs)
+
+        // API 31+ (with GPU_DURATION > TOTAL_DURATION): CPU stage sum stays 4.5ms (not clamped to 0 or inflated by VSync).
+        val api31Telemetry = FramePacingTelemetry(windowSize = 16)
+        val api31Bridge = WindowFrameMetricsBridge(
+            telemetry = api31Telemetry,
+            sdkInt = 31,
+            targetFpsProvider = { 60f },
+        )
+        api31Bridge.handleFrameMetrics(
+            getMetric = { id -> metrics[id] ?: -1L },
+            sampleTimestampNanos = 2_000_000_000L,
+        )
+        val api31Ui = api31Telemetry.snapshot(nowNanos = 2_000_000_000L).uiFrameTelemetry!!
+        assertEquals(4.5f, api31Ui.cpuFrameMs, 0.01f)
+        assertEquals(7.0f, api31Ui.uiToSwapMs, 0.01f)
+        assertEquals(26.0f, api31Ui.gpuFrameMs, 0.01f)
+        assertEquals(26.0f, api31Ui.gpuDurationMeanMs!!, 0.01f)
+        assertEquals(FramePerformanceTelemetry.GPU_SOURCE_WINDOW_FRAME_METRICS, api31Ui.gpuDurationSource)
     }
 }

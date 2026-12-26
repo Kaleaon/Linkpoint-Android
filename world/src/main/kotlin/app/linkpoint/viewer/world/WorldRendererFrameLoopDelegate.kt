@@ -14,6 +14,8 @@ import app.linkpoint.viewer.world.WorldRenderer.Companion.CAMERA_FAR
 import app.linkpoint.viewer.world.WorldRenderer.Companion.CAMERA_NEAR
 import app.linkpoint.viewer.world.WorldRenderer.Companion.SOFTWARE_GL_MAX_SURFACE_DIMENSION
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
+import app.linkpoint.viewer.world.shared.FramePacingTelemetry
+import app.linkpoint.viewer.world.shared.GpuTimingMode
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import app.linkpoint.viewer.world.shared.WorldFrameTrace
 import com.google.android.filament.*
@@ -51,6 +53,7 @@ internal class WorldRendererFrameLoopDelegate(
         val regionWaterHeight: Float = 0f,
         val runWaterPlanarReflection: Boolean = false,
         val redrawWaterPlanarReflection: Boolean = false,
+        val redrawSceneDepth: Boolean = false,
     )
 
     fun attach(sv: WorldSurfaceView) {
@@ -168,26 +171,40 @@ internal class WorldRendererFrameLoopDelegate(
             }
             val holder = surfaceView.holder
             if (holder.surface?.isValid == true) {
+                var creationFailed = false
                 val hasActiveOrPendingExternal =
                     swapChainCoordinator.externalSwapChain != null || swapChainCoordinator.hasPendingExternalCreate
                 if (!sameSurfaceView || !hasActiveOrPendingExternal) {
                     val _ = swapChainCoordinator.onExternalSurfaceCreated {
-                        if (destroyed || externalSurfaceView?.holder !== holder || !holder.surface.isValid) {
-                            null
-                        } else {
-                            engine.createSwapChain(holder.surface, SwapChainFlags.CONFIG_DEFAULT)
-                        }
+                        createSwapChainGuarded(
+                            isDestroyed = destroyed || externalSurfaceView?.holder !== holder,
+                            isSurfaceValid = holder.surface?.isValid == true,
+                            create = {
+                                engine.createSwapChain(holder.surface, SwapChainFlags.CONFIG_DEFAULT)
+                            },
+                            onFailure = { t ->
+                                creationFailed = true
+                                android.util.Log.w("WorldRenderer", "Failed to create external Filament SwapChain", t)
+                                externalViewportWidth = 0
+                                externalViewportHeight = 0
+                                onExternalSurfaceReadyChanged?.invoke(false, 0, 0)
+                            },
+                        )
                     }
                 }
-                if (surfaceView.width > 0 && surfaceView.height > 0) {
-                    externalViewportWidth = surfaceView.width
-                    externalViewportHeight = surfaceView.height
+                val hasExternalSwapChainOrPending =
+                    swapChainCoordinator.externalSwapChain != null || swapChainCoordinator.hasPendingExternalCreate
+                if (!creationFailed && hasExternalSwapChainOrPending) {
+                    if (surfaceView.width > 0 && surfaceView.height > 0) {
+                        externalViewportWidth = surfaceView.width
+                        externalViewportHeight = surfaceView.height
+                    }
+                    onExternalSurfaceReadyChanged?.invoke(
+                        externalViewportWidth > 0 && externalViewportHeight > 0,
+                        externalViewportWidth,
+                        externalViewportHeight,
+                    )
                 }
-                onExternalSurfaceReadyChanged?.invoke(
-                    externalViewportWidth > 0 && externalViewportHeight > 0,
-                    externalViewportWidth,
-                    externalViewportHeight,
-                )
             }
             if (externalDisplayOnlyMode) {
                 displayPowerMonitor.updateDisplay(externalDisplay ?: surfaceView.display)
@@ -429,34 +446,48 @@ internal class WorldRendererFrameLoopDelegate(
                         }
                     } finally {
                         val swapStartNs = System.nanoTime()
-                        val recordedSubmission = useNativeCompletionCallback && gpuCompletionTracker.recordSubmission(swapStartNs)
-                        WorldFrameTrace.swapAndSubmit {
-                            try {
-                                renderer.endFrame()
-                            } catch (t: Throwable) {
-                                if (recordedSubmission) {
-                                    val _ = gpuCompletionTracker.discardLatestSubmission()
-                                }
-                                throw t
-                            }
+                        val externalSubmissionToken = if (useNativeCompletionCallback) {
+                            gpuCompletionTracker.recordSubmissionToken(swapStartNs)
+                        } else {
+                            0L
                         }
-                        val submitEndNs = System.nanoTime()
-                        frameSwapPhaseNs = (submitEndNs - swapStartNs).coerceAtLeast(0L)
+                        var endFrameSucceeded = false
+                        try {
+                            WorldFrameTrace.swapAndSubmit {
+                                renderer.endFrame()
+                            }
+                            endFrameSucceeded = true
+                        } finally {
+                            if (!endFrameSucceeded && externalSubmissionToken > 0L) {
+                                val _ = gpuCompletionTracker.rollbackSubmission(externalSubmissionToken)
+                            }
+                            val submitEndNs = System.nanoTime()
+                            frameSwapPhaseNs = (submitEndNs - swapStartNs).coerceAtLeast(0L)
+                        }
                     }
                 }
                 drainDeferredTrimReclaimSkipFrameIfNeeded()
+                val externalSubmitEndNs = System.nanoTime()
                 val externalDrainedGpuCount = if (useNativeCompletionCallback) {
                     gpuCompletionTracker.drainCompletedGpuExecutionsNanos(
-                        nowNanos = System.nanoTime(),
+                        nowNanos = externalSubmitEndNs,
                         outDurationsNanos = drainedGpuDurationsScratch,
                     )
                 } else {
                     0
                 }
-                val externalMeasuredGpuNanos = if (externalDrainedGpuCount > 0) {
-                    drainedGpuDurationsScratch[externalDrainedGpuCount - 1]
+                val externalFreshGpuNanos = resolveFilamentMeasuredGpuDurationNanos(
+                    useNativeCompletionCallback = useNativeCompletionCallback,
+                    drainedGpuCount = externalDrainedGpuCount,
+                    drainedGpuDurationsScratch = drainedGpuDurationsScratch,
+                    swapPhaseNanos = frameSwapPhaseNs,
+                )
+                val externalPacingGpuNanos = if (externalDrainedGpuCount > 0) {
+                    externalFreshGpuNanos
+                } else if (useNativeCompletionCallback) {
+                    gpuCompletionTracker.latestGpuExecutionNanos(externalSubmitEndNs)
                 } else {
-                    SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
+                    externalFreshGpuNanos
                 }
                 if (!firstFrameGate.hasCompleted && !useNativeCompletionCallback) {
                     val _ = mainHandler.post(firstFrameCompletedRunnable)
@@ -479,8 +510,12 @@ internal class WorldRendererFrameLoopDelegate(
                     explicitGpuFallenBehind = renderer.hasGpuFallenBehind(),
                     targetFps = decision.targetFps,
                     displayRefreshHz = decision.displayRefreshHz,
-                    gpuExecutionNanos = externalMeasuredGpuNanos,
+                    gpuExecutionNanos = externalPacingGpuNanos,
                     swapWaitNanos = frameSwapPhaseNs,
+                    telemetryGpuExecutionNanos = externalFreshGpuNanos,
+                    freshGpuExecutionNanos = externalFreshGpuNanos,
+                    isSoftwareGlRenderer = !postProcessingSupported,
+                    gpuTimingMode = GpuTimingMode.SWAP_COMPLETION_WALL_TIME,
                 )
                 recordRenderedFrameTelemetry(
                     frameResult = frameResult,
@@ -507,6 +542,7 @@ internal class WorldRendererFrameLoopDelegate(
                     capturingCubemap = capturingCubemap,
                     targetFps = decision.targetFps,
                     workNanos = skippedWorkNanos,
+                    isSoftwareGlRenderer = !postProcessingSupported,
                 )
                 recordSkippedFrameTelemetry(
                     targetFps = decision.targetFps,
@@ -661,6 +697,8 @@ internal class WorldRendererFrameLoopDelegate(
         var runWaterPlanarReflection = false
         var waterPlanarReflectionEligible = false
         var waterPlanarReflectionMissingTarget = false
+        var sceneDepthEligible = false
+        var sceneDepthMissingTarget = false
 
         if (includeMonoPasses) {
             val camForward = (Vec3(targetX, targetY, targetZ + 1f) - Vec3(camPos[0], camPos[1], camPos[2])).normalized()
@@ -732,21 +770,17 @@ internal class WorldRendererFrameLoopDelegate(
                     },
                 )
                 val activeProbes = activeLocalProbes
-                val captureCandidates = if (activeProbes.isNotEmpty()) {
-                    ArrayList<LocalProbeCaptureScheduler.ProbeCaptureCandidate>(activeProbes.size).apply {
-                        for (candidateObj in activeProbes) {
-                            val params = candidateObj.reflectionProbe ?: continue
-                            if (params.isMirror) continue
-                            add(
-                                LocalProbeCaptureScheduler.ProbeCaptureCandidate(
-                                    localId = candidateObj.localId,
-                                    isDynamic = params.isDynamic,
-                                ),
-                            )
-                        }
-                    }
-                } else {
-                    emptyList()
+                val captureCandidates = probeCaptureCandidatesScratch
+                captureCandidates.clear()
+                for (candidateObj in activeProbes) {
+                    val params = candidateObj.reflectionProbe ?: continue
+                    if (params.isMirror) continue
+                    val _ = captureCandidates.add(
+                        LocalProbeCaptureScheduler.ProbeCaptureCandidate(
+                            localId = candidateObj.localId,
+                            isDynamic = params.isDynamic,
+                        ),
+                    )
                 }
                 val selectedCandidate = localProbeCapturePass.selectNextCaptureCandidate(
                     candidates = captureCandidates,
@@ -859,6 +893,33 @@ internal class WorldRendererFrameLoopDelegate(
                     structuralVersionChanged = structuralVer != waterPlanarReflectionLastStructuralVersion,
                     moderateLoad = moderateLoad,
                 )
+
+            val particleSoftDepthAllowed = hasActiveParticlesThisFrame &&
+                postProcessingSupported &&
+                sceneDepthPass.hasViewportSize &&
+                shouldEnableParticleSoftDepthFade(
+                    deviceTier = deviceTier,
+                    batterySaverEnabled = effectiveBatterySaver || powerPolicy.batterySaverEnabled,
+                    conserveBudget = currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE || powerPolicy.conserveMode,
+                    hasSceneDepthTexture = true,
+                )
+            val refractionSuppliesParticleDepth = runRefraction &&
+                (
+                    (hasValidRefractionTarget && refractionPass.depthTexture != null) ||
+                        (waterRefractionEligible && !refractionPass.isReady)
+                    )
+            val runSceneDepth = particleSoftDepthAllowed && !refractionSuppliesParticleDepth
+            val hasValidSceneDepthTarget =
+                sceneDepthTargetValid && sceneDepthPass.isReady && sceneDepthPass.depthTexture != null
+            sceneDepthMissingTarget = runSceneDepth && !hasValidSceneDepthTarget
+            sceneDepthEligible = runSceneDepth && FilamentRenderPolicy.shouldRedrawSceneDepthPass(
+                hasValidTarget = hasValidSceneDepthTarget,
+                wasActivePreviousFrame = sceneDepthWasActive,
+                framesSinceLastRedraw = sceneDepthFramesSinceRedraw,
+                previousPose = sceneDepthLastPose,
+                currentPose = lastCameraPose,
+                moderateLoad = moderateLoad,
+            )
         }
 
         val plan = offscreenPassCoordinator.planFrame(
@@ -879,6 +940,8 @@ internal class WorldRendererFrameLoopDelegate(
                 planarMirrorMissingTarget = planarMirrorMissingTarget,
                 waterPlanarReflectionEligible = waterPlanarReflectionEligible,
                 waterPlanarReflectionMissingTarget = waterPlanarReflectionMissingTarget,
+                sceneDepthEligible = sceneDepthEligible,
+                sceneDepthMissingTarget = sceneDepthMissingTarget,
                 localProbeEligible = localProbeEligible,
                 localProbePrefiltering = localProbePendingWork == LocalProbeCaptureScheduler.PendingWork.PREFILTER_MIP,
                 localProbeMissingTarget = localProbeMissingTarget,
@@ -894,6 +957,7 @@ internal class WorldRendererFrameLoopDelegate(
         val redrawMirror = planarMirrorEligible && plan.shouldExecute(OffscreenPassKind.PLANAR_MIRROR)
         val redrawWaterPlanarReflection = waterPlanarReflectionEligible &&
             plan.shouldExecute(OffscreenPassKind.WATER_PLANAR_REFLECTION)
+        val redrawSceneDepth = sceneDepthEligible && plan.shouldExecute(OffscreenPassKind.SCENE_DEPTH)
 
         PreparedOffscreenFrame(
             powerPolicy = powerPolicy,
@@ -921,6 +985,7 @@ internal class WorldRendererFrameLoopDelegate(
             regionWaterHeight = regionWaterHeight,
             runWaterPlanarReflection = runWaterPlanarReflection,
             redrawWaterPlanarReflection = redrawWaterPlanarReflection,
+            redrawSceneDepth = redrawSceneDepth,
         )
     }
 
@@ -950,6 +1015,10 @@ internal class WorldRendererFrameLoopDelegate(
                 monoRefractionFramesSinceRedraw = 0
                 monoRefractionLastWaterBoundsCount = -1
                 refractionPass.resize(targetW, targetH)
+                sceneDepthTargetValid = false
+                sceneDepthWasActive = false
+                sceneDepthLastPose = null
+                sceneDepthFramesSinceRedraw = 0
                 sceneDepthPass.resize(targetW, targetH)
                 materials.bindPlanarMirrorMap(null, null)
                 planarMirrorTargetValid = false
@@ -1087,33 +1156,39 @@ internal class WorldRendererFrameLoopDelegate(
                                 stats = stats.copy(iblRebuilds = ibl.rebuilds)
                             }
                         }
-                        val boundProbeIds = HashSet<Long>(activeLocalProbes.size)
+                        val boundProbeIds = boundLocalBoxProbeIdsScratch
+                        boundProbeIds.clear()
                         val maxMipLevel = (localProbeCapturePass.cubemapLevels - 1).toFloat()
                         val iblIntensity = LocalBoxProbeBindingLogic.resolveRadianceScale(ibl.skyProbeScale)
                         val cameraProbeId = cameraProbeObj?.localId
+                        val transformScratch = localProbeTransformScratch
                         for (candidateObj in activeLocalProbes) {
                             val params = candidateObj.reflectionProbe ?: continue
                             if (params.isMirror || !params.isBox) continue
                             val readyTex = localProbeCapturePass.readyTextureFor(candidateObj.localId) ?: continue
-                            val transform = session.scene.worldTransform(candidateObj) ?: continue
+                            if (!session.scene.worldTransformInto(candidateObj, transformScratch)) continue
                             val probeWeight = if (candidateObj.localId == cameraProbeId) {
                                 ibl.specularCrossFadeWeight
                             } else {
                                 1f
                             }
-                            val boxUniforms = LocalBoxProbeBindingLogic.BoxProbeUniforms.fromTransform(
-                                center = transform.first,
-                                rotation = transform.second,
-                                halfExtents = Vec3(
-                                    candidateObj.scale.x * 0.5f,
-                                    candidateObj.scale.y * 0.5f,
-                                    candidateObj.scale.z * 0.5f,
-                                ),
+                            materials.bindLocalBoxProbeBucketFromTransform(
+                                probeLocalId = candidateObj.localId,
+                                probeTexture = readyTex,
+                                centerX = transformScratch[0],
+                                centerY = transformScratch[1],
+                                centerZ = transformScratch[2],
+                                rotX = transformScratch[3],
+                                rotY = transformScratch[4],
+                                rotZ = transformScratch[5],
+                                rotW = transformScratch[6],
+                                halfExtentX = candidateObj.scale.x * 0.5f,
+                                halfExtentY = candidateObj.scale.y * 0.5f,
+                                halfExtentZ = candidateObj.scale.z * 0.5f,
                                 maxMipLevel = maxMipLevel,
                                 iblIntensity = iblIntensity,
                                 weight = probeWeight,
                             )
-                            materials.bindLocalBoxProbeBucket(candidateObj.localId, readyTex, boxUniforms)
                             val _ = boundProbeIds.add(candidateObj.localId)
                         }
                         materials.unbindInactiveLocalBoxProbes(boundProbeIds)
@@ -1126,7 +1201,7 @@ internal class WorldRendererFrameLoopDelegate(
                             },
                         )
                     } else {
-                        materials.unbindLocalBoxProbeToWhiteCubemap()
+                        materials.unbindLocalBoxProbeIfBound()
                         detachLocalProbeFromIbl()
                         if (FilamentRenderPolicy.shouldReleaseLocalProbeTargets(
                                 dynamicSkyIbl = effectiveDynamicSkyIbl,
@@ -1287,21 +1362,31 @@ internal class WorldRendererFrameLoopDelegate(
                         deviceTier = deviceTier,
                         batterySaverEnabled = effectiveBatterySaver || powerPolicy.batterySaverEnabled,
                         conserveBudget = currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE || powerPolicy.conserveMode,
-                        refractionRedrawnThisFrame = redrawMonoRefraction && refractionPass.isReady,
+                        refractionActiveAndValid = runRefraction && monoRefractionTargetValid && refractionPass.isReady,
                         hasRefractionDepthTexture = refractionPass.depthTexture != null,
                         sceneDepthPassHasViewportSize = postProcessingSupported && sceneDepthPass.hasViewportSize,
                         sceneDepthPassReady = sceneDepthPass.isReady,
+                        redrawSceneDepthThisFrame = prepared.redrawSceneDepth,
+                        hasValidSceneDepthTexture = sceneDepthTargetValid &&
+                            sceneDepthPass.isReady &&
+                            sceneDepthPass.depthTexture != null,
                     )
                     if (particleDepthDecision.shouldReleaseSceneDepthTarget) {
                         releaseSceneDepthTarget()
                     }
                     if (particleDepthDecision.shouldRunSceneDepthPass) {
-                        if (activeParticleSceneDepthTexture != null &&
-                            activeParticleSceneDepthTexture === sceneDepthPass.depthTexture
-                        ) {
-                            bindParticleSceneDepthMap(null)
-                        }
+                        bindParticleSceneDepthMap(null)
                         sceneDepthPass.render(renderer)
+                        sceneDepthTargetValid = sceneDepthPass.isReady && sceneDepthPass.depthTexture != null
+                        sceneDepthWasActive = true
+                        sceneDepthLastPose = lastCameraPose
+                        sceneDepthFramesSinceRedraw = 0
+                    } else if (particleDepthDecision.source == ParticleSceneDepthSource.SCENE_DEPTH_PASS) {
+                        sceneDepthFramesSinceRedraw++
+                        sceneDepthWasActive = true
+                    } else {
+                        sceneDepthWasActive = false
+                        sceneDepthFramesSinceRedraw = 0
                     }
                     val nextParticleDepth = selectParticleSceneDepthTexture(
                         decision = particleDepthDecision,
@@ -1362,11 +1447,20 @@ internal class WorldRendererFrameLoopDelegate(
                 )
                 if (renderer.beginFrame(extSc, frameTimeNanos)) {
                     try {
-                        renderer.render(view)
-                        if (showWornHudsOnExternalDisplay && !pictureInPictureMode && canShowHuds()) {
-                            hudRenderer.setViewport(extW, extH)
-                            hudRenderer.render(renderer)
-                        }
+                        renderSecondaryExternalFramePasses(
+                            arCoreSessionActive = arCoreSessionActive,
+                            renderArCoreBackground = {
+                                arCoreSceneLayer?.renderCameraBackground(renderer, extW, extH)
+                            },
+                            renderMainView = {
+                                renderer.render(view)
+                            },
+                            shouldRenderHuds = showWornHudsOnExternalDisplay && !pictureInPictureMode && canShowHuds(),
+                            renderHuds = {
+                                hudRenderer.setViewport(extW, extH)
+                                hudRenderer.render(renderer)
+                            },
+                        )
                     } finally {
                         renderer.endFrame()
                     }
@@ -1484,7 +1578,7 @@ internal class WorldRendererFrameLoopDelegate(
             val trackedGpuMb = if (snap.trackedGpuMemoryMb > 0) {
                 snap.trackedGpuMemoryMb
             } else {
-                ((gpuTextures.textureBytesUsed + gpuTextures.mediaTextureBytesUsed + splitSpecularGpuBytes() + terrain.estimatedGpuTextureBytes) / (1024L * 1024L)).toInt()
+                FramePacingTelemetry.bytesToMb(totalTrackedGpuTextureBytes())
             }
             stats = stats.copy(
                 fps = frameCount,
@@ -1765,6 +1859,10 @@ internal class WorldRendererFrameLoopDelegate(
             rightRefractionLastPose = null
             rightRefractionFramesSinceRedraw = 0
             refractionPass.resize(width, height)
+            sceneDepthTargetValid = false
+            sceneDepthWasActive = false
+            sceneDepthLastPose = null
+            sceneDepthFramesSinceRedraw = 0
             sceneDepthPass.resize(width, height)
             materials.bindPlanarMirrorMap(null, null)
             planarMirrorTargetValid = false
@@ -2163,6 +2261,10 @@ internal class WorldRendererFrameLoopDelegate(
                                     lastStereoApplied = false
                                     lastStereoEyes = null
                                     monoRefractionTargetValid = false
+                                    sceneDepthTargetValid = false
+                                    sceneDepthWasActive = false
+                                    sceneDepthLastPose = null
+                                    sceneDepthFramesSinceRedraw = 0
                                     releaseStereoRefractionTargets()
                                     attachedSurface?.invalidateVirtualNodes()
                                 }
@@ -2190,33 +2292,47 @@ internal class WorldRendererFrameLoopDelegate(
                         }
                     } finally {
                         val swapStartNs = System.nanoTime()
-                        val recordedSubmission = useNativeCompletionCallback && gpuCompletionTracker.recordSubmission(swapStartNs)
-                        WorldFrameTrace.swapAndSubmit {
-                            try {
-                                renderer.endFrame()
-                            } catch (t: Throwable) {
-                                if (recordedSubmission) {
-                                    val _ = gpuCompletionTracker.discardLatestSubmission()
-                                }
-                                throw t
-                            }
+                        val submissionToken = if (useNativeCompletionCallback) {
+                            gpuCompletionTracker.recordSubmissionToken(swapStartNs)
+                        } else {
+                            0L
                         }
-                        frameSwapPhaseNs = (System.nanoTime() - swapStartNs).coerceAtLeast(0L)
+                        var endFrameSucceeded = false
+                        try {
+                            WorldFrameTrace.swapAndSubmit {
+                                renderer.endFrame()
+                            }
+                            endFrameSucceeded = true
+                        } finally {
+                            if (!endFrameSucceeded && submissionToken > 0L) {
+                                val _ = gpuCompletionTracker.rollbackSubmission(submissionToken)
+                            }
+                            frameSwapPhaseNs = (System.nanoTime() - swapStartNs).coerceAtLeast(0L)
+                        }
                     }
                 }
                 drainDeferredTrimReclaimSkipFrameIfNeeded()
+                val submitEndNs = System.nanoTime()
                 val drainedGpuCount = if (useNativeCompletionCallback) {
                     gpuCompletionTracker.drainCompletedGpuExecutionsNanos(
-                        nowNanos = System.nanoTime(),
+                        nowNanos = submitEndNs,
                         outDurationsNanos = drainedGpuDurationsScratch,
                     )
                 } else {
                     0
                 }
-                val measuredGpuDurationNanos = if (drainedGpuCount > 0) {
-                    drainedGpuDurationsScratch[drainedGpuCount - 1]
+                val freshTelemetryGpuDurationNanos = resolveFilamentMeasuredGpuDurationNanos(
+                    useNativeCompletionCallback = useNativeCompletionCallback,
+                    drainedGpuCount = drainedGpuCount,
+                    drainedGpuDurationsScratch = drainedGpuDurationsScratch,
+                    swapPhaseNanos = frameSwapPhaseNs,
+                )
+                val pacingGpuDurationNanos = if (drainedGpuCount > 0) {
+                    freshTelemetryGpuDurationNanos
+                } else if (useNativeCompletionCallback) {
+                    gpuCompletionTracker.latestGpuExecutionNanos(submitEndNs)
                 } else {
-                    SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
+                    freshTelemetryGpuDurationNanos
                 }
                 if (!firstFrameGate.hasCompleted && !useNativeCompletionCallback) {
                     val _ = mainHandler.post(firstFrameCompletedRunnable)
@@ -2225,6 +2341,12 @@ internal class WorldRendererFrameLoopDelegate(
                     cubemapCapture.markFrameRendered(frameCubemapToken)
                 }
                 val gpuFallenBehindNow = renderer.hasGpuFallenBehind()
+                if (cubemapPoseOverride == null &&
+                    activeTouchController?.isPointerGestureActive != true &&
+                    !beginFrameBackoff.shouldDeferOptionalWork(gpuFallenBehind = gpuFallenBehindNow)
+                ) {
+                    val _ = drainSecondaryMaterialWarmupsOnIdleFrame(gpuFallenBehind = gpuFallenBehindNow)
+                }
                 if (!externalDisplayOnlyMode &&
                     extSc != null &&
                     isExternalSurfaceReady() &&
@@ -2252,8 +2374,12 @@ internal class WorldRendererFrameLoopDelegate(
                     explicitGpuFallenBehind = gpuFallenBehindNow,
                     targetFps = decision.targetFps,
                     displayRefreshHz = decision.displayRefreshHz,
-                    gpuExecutionNanos = measuredGpuDurationNanos,
+                    gpuExecutionNanos = pacingGpuDurationNanos,
                     swapWaitNanos = frameSwapPhaseNs,
+                    telemetryGpuExecutionNanos = freshTelemetryGpuDurationNanos,
+                    freshGpuExecutionNanos = freshTelemetryGpuDurationNanos,
+                    isSoftwareGlRenderer = !postProcessingSupported,
+                    gpuTimingMode = GpuTimingMode.SWAP_COMPLETION_WALL_TIME,
                 )
                 recordRenderedFrameTelemetry(
                     frameResult = frameResult,
@@ -2283,6 +2409,7 @@ internal class WorldRendererFrameLoopDelegate(
                     capturingCubemap = capturingCubemap,
                     targetFps = decision.targetFps,
                     workNanos = skippedWorkNanos,
+                    isSoftwareGlRenderer = !postProcessingSupported,
                 )
                 recordSkippedFrameTelemetry(
                     targetFps = decision.targetFps,
@@ -2350,7 +2477,7 @@ internal class WorldRendererFrameLoopDelegate(
                 swapNanos = frameSwapPhaseNs,
                 drawCalls = drawLoad.drawCalls,
                 triangleCount = drawLoad.triangleCount,
-                textureBytes = gpuTextures.textureBytesUsed + gpuTextures.mediaTextureBytesUsed + splitSpecularGpuBytes() + terrain.estimatedGpuTextureBytes,
+                textureBytes = totalTrackedGpuTextureBytes(),
                 geometryBytes = geometryBytes,
                 shadowBufferBytes = estimateShadowAndPassBufferBytes(),
                 gpuWaitNanos = frameResult.measuredGpuDurationNanos,

@@ -17,7 +17,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -134,12 +133,6 @@ fun SellLandModal(
     var selectedResident by remember(parcel.localId) { mutableStateOf<ResidentSuggestion?>(null) }
     var showUuidFallback by remember(parcel.localId) { mutableStateOf(false) }
     var uuidText by remember(parcel.localId) { mutableStateOf("") }
-
-    DisposableEffect(host.worldInput) {
-        onDispose {
-            host.worldInput.textInputFocused = false
-        }
-    }
 
     LaunchedEffect(isConnected) {
         if (isConnected && balance == null) {
@@ -330,7 +323,7 @@ fun SellLandModal(
                 ThemedSurface(
                     shape = MaterialTheme.shapes.small,
                     containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
-                    border = LocalLinkpointLook.current.borderStroke(color = cs.error.copy(alpha = 0.6f)),
+                    border = LocalLinkpointLook.current.borderStroke(color = cs.error),
                     modifier = Modifier
                         .fillMaxWidth()
                         .linkpointPoliteStatus()

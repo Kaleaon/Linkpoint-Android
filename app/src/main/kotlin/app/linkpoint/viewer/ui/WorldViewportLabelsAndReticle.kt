@@ -37,6 +37,10 @@ internal fun WorldScreenState.WorldViewportLabelsAndReticle(
     boxScope: BoxScope,
 ) {
     with(boxScope) {
+        val showRegionSpatialPins = shouldShowProjectedSpatialPins(
+            privacyShieldActive = privacyShield.isActive,
+            hasActiveRegionSpatialPins = activeRegionSpatialPins.isNotEmpty(),
+        )
         // Projected 2D hover text & avatar nameplate overlay: strictly above WorldSurfaceView
         // and beneath the RLVa vision-sphere scrim, center reticle, and HUD controls.
         ProjectedWorldLabelOverlay(
@@ -48,7 +52,8 @@ internal fun WorldScreenState.WorldViewportLabelsAndReticle(
                         effectiveShowAvatarNameplates ||
                         effectiveShowChatBubbles ||
                         effectiveShowVoiceCaptionBubbles ||
-                        complexityXRayEnabled
+                        complexityXRayEnabled ||
+                        showRegionSpatialPins
                     ),
             allowAvatarNames = allowAvatarNames && !privacyShield.isActive,
             allowChatBubbles = effectiveShowChatBubbles,
@@ -58,6 +63,9 @@ internal fun WorldScreenState.WorldViewportLabelsAndReticle(
             onSelectXRayAvatar = { label ->
                 resolveXRayAvatarPickHit(host.session.scene, label)?.let { openPick(it, preferRadial = false) }
             },
+            showSpatialPins = showRegionSpatialPins,
+            selectedSpatialPinId = inspectedSpatialPinId,
+            onSelectSpatialPin = { pinId -> openInspectSpatialPin(pinId) },
         )
 
         ProjectedLookAtCrosshairOverlay(
@@ -100,6 +108,12 @@ internal fun WorldScreenState.WorldViewportLabelsAndReticle(
                 }
             },
             onSnapToggle = { gizmoSnapEnabled = !gizmoSnapEnabled },
+            onMeasureReset = ::resetMeasurePins,
+            onMeasureSwapPins = ::swapMeasurePins,
+            onMeasureAvatarSilhouetteToggle = {
+                measureShowAvatarSilhouette = !measureShowAvatarSilhouette
+            },
+            onMeasureAvatarHeightCycle = ::cycleMeasureAvatarHeight,
             topHudClearance = hudTopClearance,
         )
 
@@ -174,6 +188,11 @@ internal fun WorldScreenState.WorldViewportLabelsAndReticle(
         )
     }
 }
+
+internal fun shouldShowProjectedSpatialPins(
+    privacyShieldActive: Boolean,
+    hasActiveRegionSpatialPins: Boolean,
+): Boolean = !privacyShieldActive && hasActiveRegionSpatialPins
 
 @Composable
 private fun BoxScope.WorldCenterReticle(

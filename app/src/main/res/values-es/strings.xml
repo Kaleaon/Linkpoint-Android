@@ -23,6 +23,8 @@
     <string name="ar_inspector_action_reanchor_cd">Restablecer anclaje de superficie y recolocar el objeto</string>
     <string name="ar_inspector_action_reset_view">Restablecer vista</string>
     <string name="ar_inspector_action_reset_view_cd">Restablecer la vista de cámara orbital 3D</string>
+    <string name="ar_inspector_action_retry_camera">Activar cámara</string>
+    <string name="ar_inspector_action_retry_camera_cd">Solicitar permiso de cámara para activar el modo AR</string>
     <string name="ar_inspector_close_cd">Cerrar inspector espacial</string>
     <string name="ar_inspector_dimensions_format">%1$s × %2$s × %3$s m</string>
     <string name="ar_inspector_dimensions_with_li_format">%1$s × %2$s × %3$s m · Impacto en terreno %4$d</string>
@@ -361,6 +363,7 @@
     <string name="core_notice_no_copy_permission">No se puede copiar %1$s porque no permite copia.</string>
     <string name="core_notice_no_modify_object">No tienes permiso para modificar este objeto.</string>
     <string name="core_notice_no_modify_script">No tienes permiso para modificar este script.</string>
+    <string name="core_notice_no_transfer_object_drop">No se puede añadir %1$s a un objeto que no es tuyo porque no es transferible.</string>
     <string name="core_notice_not_connected">No estás conectado a un simulador.</string>
     <string name="core_notice_outfit_folder_load_failed">No se pudo cargar la carpeta del atuendo.</string>
     <string name="core_notice_outfit_op_in_progress">Ya hay otro cambio de atuendo en curso.</string>
@@ -484,6 +487,7 @@
     <string name="desktop_taskbar_cam_hud">CÁM HUD</string>
     <string name="desktop_taskbar_cam_hud_cd">Alternar HUD flotante de controles de cámara</string>
     <string name="diagnostics_active_agents_label">Agentes activos</string>
+    <string name="diagnostics_active_objects_label">Objetos activos / IPS</string>
     <string name="diagnostics_active_scripts_label">Scripts activos</string>
     <string name="diagnostics_copy_system_info">Copiar información del sistema</string>
     <string name="diagnostics_copy_telemetry">Copiar instantánea de telemetría</string>
@@ -509,6 +513,8 @@
     <string name="diagnostics_sim_fps_meter_cd">FPS del sim: %1$s de %2$s</string>
     <string name="diagnostics_sim_fps_target">Objetivo: %1$s FPS</string>
     <string name="diagnostics_sim_host_label">Host del simulador</string>
+    <string name="diagnostics_sim_pps_label">PPS del simulador</string>
+    <string name="diagnostics_spare_time_label">Tiempo libre / reposo</string>
     <string name="diagnostics_system_info_copied">Información del sistema copiada al portapapeles.</string>
     <string name="diagnostics_telemetry_age_days">hace %1$d d</string>
     <string name="diagnostics_telemetry_age_hours">hace %1$d h</string>
@@ -1133,8 +1139,16 @@
         <item quantity="many">Mover elementos %1$d</item>
         <item quantity="other">Mover elementos %1$d</item>
     </plurals>
+    <plurals name="inventory_bulk_new_folder_subtitle">
+        <item quantity="one">Dentro de %1$s · %2$d elemento seleccionado</item>
+        <item quantity="many">Dentro de %1$s · %2$d elementos seleccionados</item>
+        <item quantity="other">Dentro de %1$s · %2$d elementos seleccionados</item>
+    </plurals>
+    <string name="inventory_bulk_new_folder_title">Nueva carpeta desde la selección</string>
+    <string name="inventory_bulk_past_copied">Copiado</string>
     <string name="inventory_bulk_past_deleted">Eliminados permanentemente</string>
     <string name="inventory_bulk_past_detached">Separados</string>
+    <string name="inventory_bulk_past_linked">Vinculado</string>
     <string name="inventory_bulk_past_moved">Muévete</string>
     <string name="inventory_bulk_past_permissions">Actualizados</string>
     <string name="inventory_bulk_past_restored">Restaurados</string>
@@ -1218,8 +1232,10 @@
         <item quantity="many">Compartir artículos %1$d</item>
         <item quantity="other">Compartir artículos %1$d</item>
     </plurals>
+    <string name="inventory_bulk_verb_copying">Copiando</string>
     <string name="inventory_bulk_verb_deleting">Mudanzas a Trash</string>
     <string name="inventory_bulk_verb_detaching">Desmontaje</string>
+    <string name="inventory_bulk_verb_linking">Vinculando</string>
     <string name="inventory_bulk_verb_moving">Moviendo</string>
     <string name="inventory_bulk_verb_permissions">Actualizando permisos</string>
     <string name="inventory_bulk_verb_purging">Eliminando permanentemente</string>
@@ -1552,6 +1568,12 @@
     <string name="inventory_undo_renamed">Renombrado a %1$s</string>
     <string name="inventory_undo_target_missing">No se puede deshacer: el elemento o la carpeta ya no existe.</string>
     <string name="inventory_undo_trashed">Se movió %1$s a la Papelera</string>
+    <string name="inventory_ungroup_folder">Desagrupar carpeta</string>
+    <string name="inventory_ungroup_folder_body">¿Mover el contenido directo de %1$s a %2$s y enviar %1$s a la Papelera?</string>
+    <string name="inventory_ungroup_folder_confirm">Desagrupar</string>
+    <string name="inventory_ungroup_folder_empty_notice">%1$s está vacía y no tiene nada que desagrupar.</string>
+    <string name="inventory_ungroup_folder_past">Desagrupado</string>
+    <string name="inventory_ungroup_folder_verb">desagrupando</string>
     <string name="inventory_unprotect_folder">Desproteger carpeta</string>
     <string name="inventory_window_numbered_title">Inventario #%1$d</string>
     <string name="link_manager_action_clean_up">Limpiar</string>
@@ -1901,6 +1923,13 @@
     <string name="offline_grid_status_online_pill">EN LÍNEA</string>
     <string name="offline_grid_status_starting_pill">INICIANDO</string>
     <string name="offline_grid_stop_grid_btn">DETENER RED</string>
+    <string name="offline_hub_field_notes_empty">Aún no hay pines espaciales guardados. Coloca un pin 3D en el mundo o importa una SLURL de pin para verlo aquí.</string>
+    <string name="offline_hub_field_notes_empty_search">Ninguna nota de campo coincide con tu búsqueda.</string>
+    <plurals name="offline_hub_field_notes_pin_count_format">
+        <item quantity="one">%1$d pin</item>
+        <item quantity="many">%1$d pines</item>
+        <item quantity="other">%1$d pines</item>
+    </plurals>
     <string name="offline_hub_inventory_badge_cached">En caché</string>
     <string name="offline_hub_inventory_badge_metadata_only">Solo metadatos</string>
     <string name="offline_hub_inventory_clear_search_cd">Borrar búsqueda de inventario</string>
@@ -1933,6 +1962,8 @@
     <string name="offline_hub_inventory_type_outfit">Atuendo</string>
     <string name="offline_hub_inventory_type_script">Guion LSL</string>
     <string name="offline_hub_inventory_type_texture">Textura</string>
+    <string name="offline_hub_journal_filter_field_notes">Notas de campo</string>
+    <string name="offline_hub_journal_filter_snapshots">Capturas</string>
     <string name="offline_hub_notecard_close_cd">Cerrar nota</string>
     <string name="offline_hub_notecard_copy_slurl">Copiar SLURL</string>
     <string name="offline_hub_notecard_copy_text">Copiar texto</string>
@@ -2281,8 +2312,13 @@
     <string name="presence_widget_unread_im_cd_one">%1$s MI sin leer</string>
     <string name="presence_widget_unread_im_cd_other">%1$s MI sin leer</string>
     <string name="profile_classifieds_load_failed">No se pudieron cargar los clasificados del grid.</string>
+    <string name="profile_im_disconnected_feedback">Conéctate a una red antes de enviar un mensaje instantáneo.</string>
+    <string name="profile_im_offline_queued_feedback">%1$s está sin conexión. Tu mensaje quedará en cola para su entrega.</string>
     <string name="profile_load_failed">La rejilla no respondió.</string>
     <string name="profile_notes_load_failed">No se pudieron cargar las notas del grid.</string>
+    <string name="profile_offer_tp_disconnected_feedback">Conéctate a una red antes de enviar una oferta de teletransporte.</string>
+    <string name="profile_offer_tp_offline_feedback">%1$s está sin conexión. No se puede enviar la oferta de teletransporte.</string>
+    <string name="profile_offer_tp_unavailable_state">No disponible sin conexión</string>
     <string name="profile_open_editor">Abrir editor de perfil completo</string>
     <string name="profile_picks_empty">Aún no se han cargado favoritos para este residente.</string>
     <string name="profile_picks_load_failed">No se pudieron cargar los destacados del grid.</string>
@@ -2423,6 +2459,7 @@
     <string name="settings_backup_security_note">Las contraseñas guardadas, los hashes de dispositivos MFA, los tokens MCP, los ID de dispositivo, los indicadores de TdS y los controles de seguridad (biometría, límites de gasto, confianza de RLVa y Lovense, MCP y puntos de enlace de envío de errores) permanecen locales en el dispositivo y nunca se exportan, sobrescriben ni restablecen.</string>
     <string name="settings_backup_select_all">Seleccionar todo</string>
     <string name="settings_backup_select_none">Deseleccionar todo</string>
+    <string name="settings_cache_shared_group_notice_digest_label">Resumen de avisos de grupo</string>
     <string name="settings_cache_shared_inventory_snapshots_label">Instantáneas de inventario sin conexión</string>
     <string name="settings_graphics_max_texture_res_summary">Limita el tamaño decodificado de texturas del mundo y avatares (ajustado a los límites de la GPU) para equilibrar nitidez y memoria</string>
     <string name="settings_graphics_max_texture_res_title">Resolución máxima de texturas</string>
@@ -2551,6 +2588,56 @@
     <string name="sound_spoken_readout_tts_unavailable_notice">No hay ningún motor de texto a voz disponible en el dispositivo. Instala o activa los Servicios de voz en los ajustes de Android.</string>
     <string name="sound_spoken_readout_unmute_chip">Activar lectura</string>
     <string name="sound_spoken_readout_volume_label">Volumen de voz</string>
+    <string name="spatial_pin_badge_cd">%1$s, pin de %2$s, %3$s</string>
+    <string name="spatial_pin_cancel">Cancelar</string>
+    <string name="spatial_pin_category_build">Construir</string>
+    <string name="spatial_pin_category_explore">Explorar</string>
+    <string name="spatial_pin_category_label">Categoría</string>
+    <string name="spatial_pin_category_note">Nota</string>
+    <string name="spatial_pin_category_photo">Foto</string>
+    <string name="spatial_pin_color_amber">Ámbar</string>
+    <string name="spatial_pin_color_coral">Coral</string>
+    <string name="spatial_pin_color_cyan">Cian</string>
+    <string name="spatial_pin_color_emerald">Esmeralda</string>
+    <string name="spatial_pin_color_label">Color del pin</string>
+    <string name="spatial_pin_color_violet">Violeta</string>
+    <string name="spatial_pin_coords_format">%1$s · %2$d, %3$d, %4$d</string>
+    <string name="spatial_pin_create_title">Colocar pin espacial 3D</string>
+    <string name="spatial_pin_delete_action">Eliminar</string>
+    <string name="spatial_pin_delete_cd">Eliminar pin</string>
+    <string name="spatial_pin_delete_confirm_body">¿Eliminar \"%1$s\" de tus notas de campo locales?</string>
+    <string name="spatial_pin_delete_confirm_title">¿Eliminar pin espacial?</string>
+    <string name="spatial_pin_drop_chip">Pin</string>
+    <string name="spatial_pin_edit_cd">Editar pin</string>
+    <string name="spatial_pin_edit_title">Editar pin espacial</string>
+    <string name="spatial_pin_export_pack">Exportar paquete de región</string>
+    <string name="spatial_pin_import_cancel">Cancelar</string>
+    <string name="spatial_pin_import_confirm">Importar a notas de campo</string>
+    <string name="spatial_pin_import_source">De %1$s</string>
+    <plurals name="spatial_pin_import_success">
+        <item quantity="one">Se importó %1$d pin espacial</item>
+        <item quantity="many">Se importaron %1$d pines espaciales</item>
+        <item quantity="other">Se importaron %1$d pines espaciales</item>
+    </plurals>
+    <plurals name="spatial_pin_import_title_pack">
+        <item quantity="one">Importar %1$d pin espacial</item>
+        <item quantity="many">Importar %1$d pines espaciales</item>
+        <item quantity="other">Importar %1$d pines espaciales</item>
+    </plurals>
+    <string name="spatial_pin_import_title_single">Importar pin espacial</string>
+    <string name="spatial_pin_minimap_drop_here">Colocar pin aquí</string>
+    <string name="spatial_pin_minimap_teleport_here">Teletransportarse aquí</string>
+    <string name="spatial_pin_no_note">Aún no se ha añadido ninguna nota de campo.</string>
+    <string name="spatial_pin_note_label">Nota de campo</string>
+    <string name="spatial_pin_note_placeholder">Iluminación, ángulo de cámara o notas de construcción…</string>
+    <string name="spatial_pin_pack_copied">SLURL del paquete de pines de la región copiada</string>
+    <string name="spatial_pin_save">Guardar pin</string>
+    <string name="spatial_pin_set_waypoint">Fijar punto de ruta</string>
+    <string name="spatial_pin_share_pin">Compartir pin</string>
+    <string name="spatial_pin_slurl_copied">SLURL del pin copiada</string>
+    <string name="spatial_pin_title_label">Título del pin</string>
+    <string name="spatial_pin_title_placeholder">p. ej. Lugar para fotos — Muelle al atardecer</string>
+    <string name="spatial_pin_waypoint_set">Punto de ruta fijado en %1$s</string>
     <string name="spoken_readout_dialog_choices_inline">Opciones: %1$s.</string>
     <plurals name="spoken_readout_dialog_choices_overflow">
         <item quantity="one">%1$d opción, incluida %2$s.</item>
@@ -2886,6 +2973,7 @@
     <string name="uri_label_remove_friend">Eliminar amigo</string>
     <string name="uri_label_remove_friend_named">Eliminar a %1$s de amigos</string>
     <string name="uri_label_resident_profile">Perfil de residentes</string>
+    <string name="uri_label_spatial_pin">Pin espacial</string>
     <string name="uri_label_unblock_resident">Desbloquear residente</string>
     <string name="uri_label_unblock_resident_named">Desbloquear a %1$s</string>
     <string name="uri_object_im_group_owned">Propiedad de grupo</string>
@@ -2994,6 +3082,10 @@
     <string name="world_hud_loupe_toggle">Lupa 4x</string>
     <string name="world_hud_loupe_zoom_badge">4x</string>
     <string name="world_hud_macro_delete_cd">Eliminar macro de HUD</string>
+    <string name="world_hud_macro_delete_confirm_action">Eliminar</string>
+    <string name="world_hud_macro_delete_confirm_body">¿Eliminar la macro de HUD \"%1$s\"? Tendrás que grabarla de nuevo si quieres restaurarla.</string>
+    <string name="world_hud_macro_delete_confirm_title">¿Eliminar macro de HUD?</string>
+    <string name="world_hud_macro_deleted_status">Macro de HUD eliminada: %1$s</string>
     <string name="world_hud_macro_dialog_target_hud">HUD objetivo: %1$s</string>
     <string name="world_hud_macro_move_down_cd">Bajar macro</string>
     <string name="world_hud_macro_move_up_cd">Subir macro</string>

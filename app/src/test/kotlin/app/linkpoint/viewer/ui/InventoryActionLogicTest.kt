@@ -1,8 +1,13 @@
 package app.linkpoint.viewer.ui
 
 import app.linkpoint.core.model.BulkInventoryResult
+import app.linkpoint.core.model.InventoryCopyBatchOutcome
+import app.linkpoint.core.model.InventoryCopyBatchResult
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryLinkBatchOutcome
+import app.linkpoint.core.model.InventoryLinkBatchRequest
+import app.linkpoint.core.model.InventoryLinkBatchResult
 import app.linkpoint.core.model.InventoryPermissions
 import app.linkpoint.core.model.InventorySortOrder
 import app.linkpoint.core.model.InventoryState
@@ -11,6 +16,7 @@ import app.linkpoint.core.model.SaveOutfitResult
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -4972,7 +4978,11 @@ class InventoryActionLogicTest {
         assertFalse(InventoryActionLogic.canTakeOffWearable(isConnected = true, isOutfitMutationBusy = true, isMandatory = false))
 
         assertEquals(1f, InventoryActionLogic.outfitActionAlpha(enabled = true), 0f)
-        assertEquals(0.5f, InventoryActionLogic.outfitActionAlpha(enabled = false), 0f)
+        assertEquals(
+            ThemedControlStateTokens.DISABLED_ALPHA,
+            InventoryActionLogic.outfitActionAlpha(enabled = false),
+            0f,
+        )
     }
 
     @Test
@@ -6637,5 +6647,622 @@ class InventoryActionLogicTest {
             alwaysSortFoldersByName = false,
         )
         assertEquals(listOf("Alpha Pack", "Textures Pack"), searchNewestUnpinned.folders.map { it.name })
+    }
+
+    @Test
+    fun crossPaneEligibilityAllowsUpwardFolderMovesAndBlocksSelfParentAndCycles() {
+        val parentId = UUID.fromString("00000000-0000-4000-8000-000000000901")
+        val childId = UUID.fromString("00000000-0000-4000-8000-000000000902")
+        val grandchildId = UUID.fromString("00000000-0000-4000-8000-000000000903")
+        val parentFolder = InventoryFolder(parentId, rootId, "Parent", -1, 1)
+        val childFolder = InventoryFolder(childId, parentId, "Child", -1, 1)
+        val grandchildFolder = InventoryFolder(grandchildId, childId, "Grandchild", -1, 1)
+        val base = sampleState()
+        val state = base.copy(
+            folders = base.folders + mapOf(
+                parentId to parentFolder,
+                childId to childFolder,
+                grandchildId to grandchildFolder,
+            ),
+            loaded = base.loaded + setOf(parentId, childId, grandchildId),
+        )
+
+        // Upward move to non-root ancestor (Grandchild -> Parent) is allowed in single and bulk flows.
+        assertTrue(
+            InventoryActionLogic.crossPaneEligibilityFor(state, InventoryTarget.Folder(grandchildFolder), parentId).canMove,
+        )
+        val upwardPlan = InventoryActionLogic.planCrossPaneBulkTransfer(
+            state = state,
+            targets = listOf(InventoryTarget.Folder(grandchildFolder)),
+            destFolderId = parentId,
+        )
+        assertTrue(upwardPlan.canMove)
+        assertEquals(listOf(grandchildId), upwardPlan.movableFolders.map { it.id })
+
+        // Upward move to root (Grandchild -> My Inventory) is allowed.
+        assertTrue(
+            InventoryActionLogic.crossPaneEligibilityFor(state, InventoryTarget.Folder(grandchildFolder), rootId).canMove,
+        )
+
+        // Immediate parent, self, and descendant cycles remain blocked in both single and bulk flows.
+        assertFalse(
+            InventoryActionLogic.crossPaneEligibilityFor(state, InventoryTarget.Folder(grandchildFolder), childId).canMove,
+        )
+        assertFalse(
+            InventoryActionLogic.crossPaneEligibilityFor(state, InventoryTarget.Folder(grandchildFolder), grandchildId).canMove,
+        )
+        assertFalse(
+            InventoryActionLogic.crossPaneEligibilityFor(state, InventoryTarget.Folder(parentFolder), childId).canMove,
+        )
+        assertFalse(
+            InventoryActionLogic.crossPaneEligibilityFor(state, InventoryTarget.Folder(parentFolder), grandchildId).canMove,
+        )
+        val cyclePlan = InventoryActionLogic.planCrossPaneBulkTransfer(
+            state = state,
+            targets = listOf(InventoryTarget.Folder(parentFolder)),
+            destFolderId = grandchildId,
+        )
+        assertFalse(cyclePlan.canMove)
+        assertTrue(cyclePlan.movableFolders.isEmpty())
+
+        // Protected system folder (Trash) cannot be moved.
+        val trashFolder = state.folders[trashId]!!
+        assertFalse(
+            InventoryActionLogic.crossPaneEligibilityFor(state, InventoryTarget.Folder(trashFolder), parentId).canMove,
+        )
+    }
+
+    @Test
+    fun crossPaneBulkTransferGuardsTrashCurrentOutfitLibraryNoCopyAndLinkItems() {
+        val cofId = UUID.fromString("00000000-0000-4000-8000-000000000910")
+        val libRootId = UUID.fromString("00000000-0000-4000-8000-000000000911")
+        val libFolderId = UUID.fromString("00000000-0000-4000-8000-000000000912")
+        val destId = UUID.fromString("00000000-0000-4000-8000-000000000913")
+        val cofItem = InventoryItem(
+            id = UUID.fromString("10000000-0000-4000-8000-000000000920"),
+            parentId = cofId,
+            name = "Worn Shirt",
+            assetType = InventoryActionLogic.ASSET_CLOTHING,
+            invType = 5,
+            description = "",
+            assetId = UUID.randomUUID(),
+        )
+        val libItem = InventoryItem(
+            id = UUID.fromString("10000000-0000-4000-8000-000000000921"),
+            parentId = libFolderId,
+            name = "Library Texture",
+            assetType = InventoryActionLogic.ASSET_TEXTURE,
+            invType = 0,
+            description = "",
+            assetId = UUID.randomUUID(),
+        )
+        val libLink = libItem.copy(
+            id = UUID.fromString("10000000-0000-4000-8000-000000000922"),
+            name = "Library Link",
+            assetType = InventoryActionLogic.ASSET_LINK,
+        )
+        val noCopyItem = InventoryItem(
+            id = UUID.fromString("10000000-0000-4000-8000-000000000923"),
+            parentId = customFolderId,
+            name = "Unique Sculpture",
+            assetType = InventoryActionLogic.ASSET_OBJECT,
+            invType = 6,
+            description = "",
+            assetId = UUID.randomUUID(),
+            ownerMask = InventoryPermissions.PERM_TRANSFER,
+        )
+        val personalLink = InventoryItem(
+            id = UUID.fromString("10000000-0000-4000-8000-000000000924"),
+            parentId = customFolderId,
+            name = "Personal Link",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 6,
+            description = "",
+            assetId = notecardItem.id,
+        )
+        val alreadyInDestItem = InventoryItem(
+            id = UUID.fromString("10000000-0000-4000-8000-000000000925"),
+            parentId = destId,
+            name = "Already Here",
+            assetType = InventoryActionLogic.ASSET_NOTECARD,
+            invType = 7,
+            description = "",
+            assetId = UUID.randomUUID(),
+        )
+        val base = sampleState()
+        val state = base.copy(
+            libraryRootId = libRootId,
+            folders = base.folders + mapOf(
+                cofId to InventoryFolder(cofId, rootId, "Current Outfit", 46, 1),
+                libRootId to InventoryFolder(libRootId, null, "Library", 8, 1),
+                libFolderId to InventoryFolder(libFolderId, libRootId, "Library Textures", -1, 1),
+                destId to InventoryFolder(destId, rootId, "Destination", -1, 1),
+            ),
+            items = base.items + mapOf(
+                cofId to listOf(cofItem),
+                libFolderId to listOf(libItem, libLink),
+                customFolderId to listOf(noCopyItem, personalLink),
+                destId to listOf(alreadyInDestItem),
+            ),
+            loaded = base.loaded + setOf(cofId, libRootId, libFolderId, destId),
+        )
+
+        // Selecting only Trash, Current Outfit, or Library items disables bulk Link to Pane.
+        val linkBlockedPlan = InventoryActionLogic.planCrossPaneBulkTransfer(
+            state = state,
+            targets = listOf(
+                InventoryTarget.Item(trashedItem),
+                InventoryTarget.Item(cofItem),
+                InventoryTarget.Item(libItem),
+                InventoryTarget.Item(libLink),
+            ),
+            destFolderId = destId,
+        )
+        assertFalse(linkBlockedPlan.canLink)
+        // Library non-link item still supports Copy to Pane, while Trash/COF/Library-link do not.
+        assertTrue(linkBlockedPlan.canCopy)
+        assertEquals(listOf(libItem.id), linkBlockedPlan.copyableItems.map { it.id })
+
+        // Selecting only Trash, Current Outfit, no-copy, or link items disables bulk Copy to Pane.
+        val copyBlockedPlan = InventoryActionLogic.planCrossPaneBulkTransfer(
+            state = state,
+            targets = listOf(
+                InventoryTarget.Item(trashedItem),
+                InventoryTarget.Item(cofItem),
+                InventoryTarget.Item(noCopyItem),
+                InventoryTarget.Item(personalLink),
+            ),
+            destFolderId = destId,
+        )
+        assertFalse(copyBlockedPlan.canCopy)
+        // Only the personal no-copy non-link item is linkable.
+        assertTrue(copyBlockedPlan.canLink)
+        assertEquals(listOf(noCopyItem.id), copyBlockedPlan.linkableItems.map { it.id })
+
+        // Selecting only items already in destination or COF disables bulk Move to Pane.
+        val moveBlockedPlan = InventoryActionLogic.planCrossPaneBulkTransfer(
+            state = state,
+            targets = listOf(
+                InventoryTarget.Item(alreadyInDestItem),
+                InventoryTarget.Item(cofItem),
+                InventoryTarget.Item(libItem),
+            ),
+            destFolderId = destId,
+        )
+        assertFalse(moveBlockedPlan.canMove)
+    }
+
+    @Test
+    fun adaptCopyAndLinkBatchResultsRetainFailedSelectionAndReportErrors() {
+        val itemA = notecardItem.copy(id = UUID.fromString("10000000-0000-4000-8000-000000000930"), name = "Alpha Note")
+        val itemB = notecardItem.copy(id = UUID.fromString("10000000-0000-4000-8000-000000000931"), name = "Beta Note")
+        val itemC = notecardItem.copy(id = UUID.fromString("10000000-0000-4000-8000-000000000932"), name = "Gamma Note")
+
+        // Partial copy failure: first item fails, second item succeeds.
+        val copyBatch = InventoryCopyBatchResult(
+            outcomes = listOf(
+                InventoryCopyBatchOutcome(itemA.id, copiedItemId = null, error = IllegalStateException("No copy permission")),
+                InventoryCopyBatchOutcome(itemB.id, copiedItemId = UUID.randomUUID(), error = null),
+            ),
+        )
+        val adaptedCopy = InventoryActionLogic.adaptCopyBatchResult(listOf(itemA, itemB), copyBatch) { item, cause ->
+            "${item.name}: ${cause?.message ?: "failed"}"
+        }
+        assertEquals(1, adaptedCopy.bulkResult.succeeded)
+        assertEquals(1, adaptedCopy.bulkResult.failed)
+        assertEquals(setOf(itemA.id), adaptedCopy.bulkResult.failedIds)
+        assertEquals(listOf("Beta Note"), adaptedCopy.succeededNames)
+        assertEquals(listOf("Alpha Note: No copy permission"), adaptedCopy.bulkResult.errors)
+
+        val initialSelection = InventorySelectionState(
+            isMultiSelectMode = true,
+            selectedIds = setOf(itemA.id, itemB.id),
+        )
+        val afterPartialCopy = InventoryActionLogic.resolveSelectionAfterBulkOperation(
+            selectionState = initialSelection,
+            result = adaptedCopy.bulkResult,
+            syncSelection = true,
+        )
+        assertTrue(afterPartialCopy.isMultiSelectMode)
+        assertEquals(setOf(itemA.id), afterPartialCopy.selectedIds)
+
+        // Partial link failure: 3 items, first fails, 2 succeed.
+        val reqA = InventoryLinkBatchRequest(itemA.id, itemA.invType, itemA.name, itemA.description, itemA.assetType)
+        val reqB = InventoryLinkBatchRequest(itemB.id, itemB.invType, itemB.name, itemB.description, itemB.assetType)
+        val reqC = InventoryLinkBatchRequest(itemC.id, itemC.invType, itemC.name, itemC.description, itemC.assetType)
+        val linkBatch = InventoryLinkBatchResult(
+            outcomes = listOf(
+                InventoryLinkBatchOutcome(reqA, linkId = null, error = IllegalStateException("Link rejected")),
+                InventoryLinkBatchOutcome(reqB, linkId = UUID.randomUUID(), error = null),
+                InventoryLinkBatchOutcome(reqC, linkId = UUID.randomUUID(), error = null),
+            ),
+        )
+        val adaptedLink = InventoryActionLogic.adaptLinkBatchResult(linkBatch) { req, cause ->
+            "${req.name}: ${cause?.message ?: "failed"}"
+        }
+        assertEquals(2, adaptedLink.bulkResult.succeeded)
+        assertEquals(1, adaptedLink.bulkResult.failed)
+        assertEquals(setOf(itemA.id), adaptedLink.bulkResult.failedIds)
+        assertEquals(listOf("Beta Note", "Gamma Note"), adaptedLink.succeededNames)
+        assertEquals(listOf("Alpha Note: Link rejected"), adaptedLink.bulkResult.errors)
+
+        val fullSuccessSelection = InventoryActionLogic.resolveSelectionAfterBulkOperation(
+            selectionState = initialSelection,
+            result = BulkInventoryResult(succeeded = 2, failed = 0),
+            syncSelection = true,
+        )
+        assertFalse(fullSuccessSelection.isMultiSelectMode)
+        assertTrue(fullSuccessSelection.selectedIds.isEmpty())
+    }
+
+    @Test
+    fun formatCrossPaneCopyAndLinkNoticesHandleSingleSecondItemPluralPartialAndAllFailed() {
+        assertNull(
+            InventoryActionLogic.formatCrossPaneCopyNotice(
+                succeededNames = emptyList(),
+                failedCount = 2,
+                folderName = "Folder Beta",
+                pastTenseLabel = "Copied",
+            ),
+        )
+        assertEquals(
+            UiText.StringResource(R.string.social_info_notice_copied_item, "Beta Note", "Folder Beta"),
+            InventoryActionLogic.formatCrossPaneCopyNotice(
+                succeededNames = listOf("Beta Note"),
+                failedCount = 0,
+                folderName = "Folder Beta",
+                pastTenseLabel = "Copied",
+            ),
+        )
+        assertEquals(
+            UiText.PluralResource(R.plurals.inventory_clipboard_pasted_many, 2, 2, "Folder Beta"),
+            InventoryActionLogic.formatCrossPaneCopyNotice(
+                succeededNames = listOf("Alpha Note", "Beta Note"),
+                failedCount = 0,
+                folderName = "Folder Beta",
+                pastTenseLabel = "Copied",
+            ),
+        )
+        assertEquals(
+            UiText.PluralResource(R.plurals.social_inventory_bulk_partial, 1, "Copied", 1, 1),
+            InventoryActionLogic.formatCrossPaneCopyNotice(
+                succeededNames = listOf("Beta Note"),
+                failedCount = 1,
+                folderName = "Folder Beta",
+                pastTenseLabel = "Copied",
+            ),
+        )
+
+        assertNull(
+            InventoryActionLogic.formatCrossPaneLinkNotice(
+                succeededNames = emptyList(),
+                failedCount = 1,
+                folderName = "Folder Beta",
+            ),
+        )
+        assertEquals(
+            UiText.StringResource(R.string.social_info_notice_created_link, "Beta Note", "Folder Beta"),
+            InventoryActionLogic.formatCrossPaneLinkNotice(
+                succeededNames = listOf("Beta Note"),
+                failedCount = 0,
+                folderName = "Folder Beta",
+            ),
+        )
+        assertEquals(
+            UiText.PluralResource(R.plurals.inventory_clipboard_pasted_link_many, 2, 2, "Folder Beta"),
+            InventoryActionLogic.formatCrossPaneLinkNotice(
+                succeededNames = listOf("Alpha Note", "Beta Note"),
+                failedCount = 0,
+                folderName = "Folder Beta",
+            ),
+        )
+        assertEquals(
+            UiText.PluralResource(R.plurals.inventory_clipboard_pasted_link_partial, 2, 2, 1, "Folder Beta"),
+            InventoryActionLogic.formatCrossPaneLinkNotice(
+                succeededNames = listOf("Beta Note", "Gamma Note"),
+                failedCount = 1,
+                folderName = "Folder Beta",
+            ),
+        )
+        assertEquals(
+            UiText.StringResource(
+                R.string.social_info_notice_created_link,
+                "Beta Note",
+                UiText.StringResource(R.string.social_info_my_inventory),
+            ),
+            InventoryActionLogic.formatCrossPaneLinkNotice(
+                succeededNames = listOf("Beta Note"),
+                failedCount = 0,
+                folderName = "",
+            ),
+        )
+    }
+
+    @Test
+    fun bulkCreateFolderFromSelectionRequiresSameEligibleParentAndUnprotectedTargets() {
+        val cofId = UUID.fromString("00000000-0000-4000-8000-0000000000c0")
+        val receivedId = UUID.fromString("00000000-0000-4000-8000-0000000000c1")
+        val receivedSubId = UUID.fromString("00000000-0000-4000-8000-0000000000c2")
+        val marketplaceId = UUID.fromString("00000000-0000-4000-8000-0000000000c3")
+        val libraryRootId = UUID.fromString("00000000-0000-4000-8000-0000000000c4")
+        val protectedFolderId = UUID.fromString("00000000-0000-4000-8000-0000000000c5")
+        val siblingFolderId = UUID.fromString("00000000-0000-4000-8000-0000000000c6")
+
+        val itemA = notecardItem.copy(id = UUID.randomUUID(), parentId = customFolderId, name = "Jacket A")
+        val itemB = notecardItem.copy(id = UUID.randomUUID(), parentId = customFolderId, name = "Jacket B")
+        val otherParentItem = notecardItem.copy(id = UUID.randomUUID(), parentId = nestedCustomId, name = "Nested Note")
+        val trashItem = notecardItem.copy(id = UUID.randomUUID(), parentId = trashId, name = "Trashed Note")
+        val cofItem = notecardItem.copy(id = UUID.randomUUID(), parentId = cofId, name = "Worn Link")
+        val receivedItem = notecardItem.copy(id = UUID.randomUUID(), parentId = receivedSubId, name = "Boxed Item")
+        val marketItem = notecardItem.copy(id = UUID.randomUUID(), parentId = marketplaceId, name = "Listing Item")
+        val libItem = notecardItem.copy(id = UUID.randomUUID(), parentId = libraryRootId, name = "Library Item")
+
+        val base = sampleState()
+        val state = base.copy(
+            libraryRootId = libraryRootId,
+            folders = base.folders + listOf(
+                InventoryFolder(cofId, rootId, "Current Outfit", 46, 1),
+                InventoryFolder(receivedId, rootId, "Received Items", 50, 1),
+                InventoryFolder(receivedSubId, receivedId, "Vendor Box", -1, 1),
+                InventoryFolder(marketplaceId, rootId, "Marketplace Listings", 53, 1),
+                InventoryFolder(libraryRootId, null, "Library", 8, 1),
+                InventoryFolder(protectedFolderId, customFolderId, "Protected Folder", -1, 1),
+                InventoryFolder(siblingFolderId, customFolderId, "Sibling Folder", -1, 1),
+            ).associateBy { it.id },
+            items = base.items + mapOf(
+                customFolderId to listOf(itemA, itemB),
+                nestedCustomId to listOf(otherParentItem),
+                trashId to listOf(trashItem),
+                cofId to listOf(cofItem),
+                receivedSubId to listOf(receivedItem),
+                marketplaceId to listOf(marketItem),
+                libraryRootId to listOf(libItem),
+            ),
+            userProtectedFolderIds = setOf(protectedFolderId),
+        )
+
+        // Same eligible parent (mix of items and unprotected subfolder) -> enabled.
+        val sameParentCaps = InventoryActionLogic.bulkCapabilitiesFor(
+            state = state,
+            targets = listOf(
+                InventoryTarget.Item(itemA),
+                InventoryTarget.Item(itemB),
+                InventoryTarget.Folder(state.folders.getValue(siblingFolderId)),
+            ),
+        )
+        assertTrue(sameParentCaps.canCreateFolderFromSelection)
+        assertEquals(
+            customFolderId,
+            InventoryActionLogic.commonParentFolderIdForSelection(
+                state,
+                listOf(InventoryTarget.Item(itemA), InventoryTarget.Item(itemB)),
+            ),
+        )
+
+        // Cross-parent selection -> blocked.
+        val crossParentCaps = InventoryActionLogic.bulkCapabilitiesFor(
+            state = state,
+            targets = listOf(InventoryTarget.Item(itemA), InventoryTarget.Item(otherParentItem)),
+        )
+        assertFalse(crossParentCaps.canCreateFolderFromSelection)
+
+        // Selection including a user-protected folder -> blocked.
+        val protectedCaps = InventoryActionLogic.bulkCapabilitiesFor(
+            state = state,
+            targets = listOf(
+                InventoryTarget.Item(itemA),
+                InventoryTarget.Folder(state.folders.getValue(protectedFolderId)),
+            ),
+        )
+        assertFalse(protectedCaps.canCreateFolderFromSelection)
+
+        // Blocked special roots/subtrees: Trash, Current Outfit, Received Items, Marketplace Listings, Library.
+        assertFalse(
+            InventoryActionLogic.bulkCapabilitiesFor(state, listOf(InventoryTarget.Item(trashItem)))
+                .canCreateFolderFromSelection,
+        )
+        assertFalse(
+            InventoryActionLogic.bulkCapabilitiesFor(state, listOf(InventoryTarget.Item(cofItem)))
+                .canCreateFolderFromSelection,
+        )
+        assertFalse(
+            InventoryActionLogic.bulkCapabilitiesFor(state, listOf(InventoryTarget.Item(receivedItem)))
+                .canCreateFolderFromSelection,
+        )
+        assertFalse(
+            InventoryActionLogic.bulkCapabilitiesFor(state, listOf(InventoryTarget.Item(marketItem)))
+                .canCreateFolderFromSelection,
+        )
+        assertFalse(
+            InventoryActionLogic.bulkCapabilitiesFor(state, listOf(InventoryTarget.Item(libItem)))
+                .canCreateFolderFromSelection,
+        )
+    }
+
+    @Test
+    fun ungroupFolderCapabilityBlocksProtectedOutfitMyOutfitsTrashCofAndRoot() {
+        val cofId = UUID.fromString("00000000-0000-4000-8000-0000000000d0")
+        val myOutfitsId = UUID.fromString("00000000-0000-4000-8000-0000000000d1")
+        val outfitFolderId = UUID.fromString("00000000-0000-4000-8000-0000000000d2")
+        val customInMyOutfitsId = UUID.fromString("00000000-0000-4000-8000-0000000000d3")
+        val outfitOutsideMyOutfitsId = UUID.fromString("00000000-0000-4000-8000-0000000000d4")
+        val protectedChildId = UUID.fromString("00000000-0000-4000-8000-0000000000d5")
+        val parentOfProtectedId = UUID.fromString("00000000-0000-4000-8000-0000000000d6")
+        val libraryRootId = UUID.fromString("00000000-0000-4000-8000-0000000000d7")
+        val librarySubId = UUID.fromString("00000000-0000-4000-8000-0000000000d8")
+
+        val base = sampleState()
+        val state = base.copy(
+            libraryRootId = libraryRootId,
+            folders = base.folders + listOf(
+                InventoryFolder(cofId, rootId, "Current Outfit", 46, 1),
+                InventoryFolder(myOutfitsId, rootId, "My Outfits", 48, 1),
+                InventoryFolder(outfitFolderId, myOutfitsId, "Cyberpunk Look", 47, 1),
+                InventoryFolder(customInMyOutfitsId, myOutfitsId, "Seasonal", -1, 1),
+                InventoryFolder(outfitOutsideMyOutfitsId, customFolderId, "Loose Outfit", 47, 1),
+                InventoryFolder(parentOfProtectedId, rootId, "Archive", -1, 1),
+                InventoryFolder(protectedChildId, parentOfProtectedId, "Keep Safe", -1, 1),
+                InventoryFolder(libraryRootId, null, "Library", 8, 1),
+                InventoryFolder(librarySubId, libraryRootId, "Library Sub", -1, 1),
+            ).associateBy { it.id },
+            userProtectedFolderIds = setOf(protectedChildId),
+        )
+
+        // Regular custom folder is ungroupable.
+        assertTrue(
+            InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Folder(state.folders.getValue(customFolderId))).canUngroup,
+        )
+        assertTrue(
+            InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Folder(state.folders.getValue(nestedCustomId))).canUngroup,
+        )
+
+        // Root, system-protected, user-protected, protected descendant, Trash, trashed folder,
+        // Current Outfit, outfit folder (typeDefault == 47), folders inside My Outfits (typeDefault == 48), and Library are blocked.
+        val blockedIds = listOf(
+            rootId,
+            texturesId,
+            protectedChildId,
+            parentOfProtectedId,
+            trashId,
+            trashedSubfolderId,
+            cofId,
+            myOutfitsId,
+            outfitFolderId,
+            customInMyOutfitsId,
+            outfitOutsideMyOutfitsId,
+            libraryRootId,
+            librarySubId,
+        )
+        for (id in blockedIds) {
+            val folder = state.folders.getValue(id)
+            assertFalse(
+                "Expected canUngroup=false for ${folder.name} ($id)",
+                InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Folder(folder)).canUngroup,
+            )
+        }
+    }
+
+    @Test
+    fun executeCreateFolderFromSelectionRecordsUndoAndTrashesWrapperWhenAllMovesFail() = runBlocking {
+        val createdId = UUID.randomUUID()
+        val itemA = notecardItem.copy(id = UUID.randomUUID(), parentId = customFolderId, name = "A")
+        val itemB = notecardItem.copy(id = UUID.randomUUID(), parentId = customFolderId, name = "B")
+        val targets = listOf(InventoryTarget.Item(itemA), InventoryTarget.Item(itemB))
+        val trashed = mutableListOf<UUID>()
+
+        // Happy path: records InventoryUndoCommand.Move and does not trash created folder.
+        val ok = InventoryActionLogic.executeCreateFolderFromSelection(
+            parentId = customFolderId,
+            folderName = "  Fitted Bodies  ",
+            targets = targets,
+            createFolder = { _, _ -> createdId },
+            moveTargetsBulk = { _, itemIds, destId, _ ->
+                assertEquals(createdId, destId)
+                assertEquals(listOf(itemA.id, itemB.id), itemIds)
+                BulkInventoryResult(succeeded = 2, failed = 0)
+            },
+            trashFolder = { trashed += it },
+        )
+        assertFalse(ok.cleanedUpEmptyFolder)
+        assertTrue(trashed.isEmpty())
+        val undo = ok.undoCommand
+        assertEquals(createdId, undo?.destinationFolderId)
+        assertEquals("Fitted Bodies", undo?.destinationName)
+        assertEquals(listOf(itemA.id, itemB.id), undo?.entries?.map { it.id })
+
+        // All moves fail: trashes empty wrapper folder and records no undo command.
+        val allFailed = InventoryActionLogic.executeCreateFolderFromSelection(
+            parentId = customFolderId,
+            folderName = "Empty Wrapper",
+            targets = targets,
+            createFolder = { _, _ -> createdId },
+            moveTargetsBulk = { _, _, _, _ ->
+                BulkInventoryResult(
+                    succeeded = 0,
+                    failed = 2,
+                    errors = listOf("move failed"),
+                    failedIds = setOf(itemA.id, itemB.id),
+                )
+            },
+            trashFolder = { trashed += it },
+        )
+        assertTrue(allFailed.cleanedUpEmptyFolder)
+        assertEquals(listOf(createdId), trashed)
+        assertNull(allFailed.undoCommand)
+    }
+
+    @Test
+    fun executeUngroupFolderFetchesWhenUnloadedRetainsWrapperOnPartialFailureAndRecordsBatchUndo() = runBlocking {
+        val wrapperId = UUID.randomUUID()
+        val childFolderId = UUID.randomUUID()
+        val childItem = notecardItem.copy(id = UUID.randomUUID(), parentId = wrapperId, name = "Loose Item")
+        val wrapperFolder = InventoryFolder(wrapperId, customFolderId, "Cyber Jacket Box", -1, 1)
+        val childFolder = InventoryFolder(childFolderId, wrapperId, "Textures", -1, 1)
+
+        // 1. Unloaded empty folder -> fetches first and returns Empty without trashing.
+        var state = sampleState().copy(
+            folders = sampleState().folders + (wrapperId to wrapperFolder),
+        )
+        val fetched = mutableListOf<UUID>()
+        val trashed = mutableListOf<UUID>()
+        val emptyOutcome = InventoryActionLogic.executeUngroupFolder(
+            folder = wrapperFolder,
+            currentState = { state },
+            fetchFolder = { id ->
+                fetched += id
+                state = state.copy(loaded = state.loaded + id)
+            },
+            moveTargetsBulk = { _, _, _, _ -> error("Should not move when empty") },
+            trashFolder = { trashed += it },
+        )
+        assertEquals(listOf(wrapperId), fetched)
+        assertEquals(InventoryActionLogic.UngroupFolderOutcome.Empty, emptyOutcome)
+        assertTrue(trashed.isEmpty())
+
+        // 2. Partial move failure -> retains wrapper folder (never trashes) and records only succeeded Move undo.
+        state = state.copy(
+            folders = state.folders + (childFolderId to childFolder),
+            items = state.items + (wrapperId to listOf(childItem)),
+            loaded = state.loaded + wrapperId,
+        )
+        val partialOutcome = InventoryActionLogic.executeUngroupFolder(
+            folder = wrapperFolder,
+            currentState = { state },
+            fetchFolder = { error("Already loaded") },
+            moveTargetsBulk = { folderIds, itemIds, destId, _ ->
+                assertEquals(listOf(childFolderId), folderIds)
+                assertEquals(listOf(childItem.id), itemIds)
+                assertEquals(customFolderId, destId)
+                BulkInventoryResult(
+                    succeeded = 1,
+                    failed = 1,
+                    errors = listOf("child folder locked"),
+                    failedIds = setOf(childFolderId),
+                )
+            },
+            trashFolder = { trashed += it },
+        ) as InventoryActionLogic.UngroupFolderOutcome.Completed
+        assertFalse(partialOutcome.wrapperTrashed)
+        assertTrue(trashed.isEmpty())
+        val partialMoveUndo = partialOutcome.undoCommand as InventoryUndoCommand.Move
+        assertEquals(listOf(childItem.id), partialMoveUndo.entries.map { it.id })
+        assertEquals(customFolderId, partialMoveUndo.destinationFolderId)
+
+        // 3. Full success -> moves children, trashes wrapper, and records InventoryUndoCommand.Batch(Move, Trash).
+        val fullOutcome = InventoryActionLogic.executeUngroupFolder(
+            folder = wrapperFolder,
+            currentState = { state },
+            fetchFolder = { error("Already loaded") },
+            moveTargetsBulk = { _, _, _, _ -> BulkInventoryResult(succeeded = 2, failed = 0) },
+            trashFolder = { trashed += it },
+        ) as InventoryActionLogic.UngroupFolderOutcome.Completed
+        assertTrue(fullOutcome.wrapperTrashed)
+        assertEquals(listOf(wrapperId), trashed)
+        val batch = fullOutcome.undoCommand as InventoryUndoCommand.Batch
+        assertEquals(2, batch.commands.size)
+        val moveCmd = batch.commands[0] as InventoryUndoCommand.Move
+        val trashCmd = batch.commands[1] as InventoryUndoCommand.Trash
+        assertEquals(setOf(childFolderId, childItem.id), moveCmd.entries.map { it.id }.toSet())
+        assertEquals(listOf(wrapperId), trashCmd.entries.map { it.id })
     }
 }

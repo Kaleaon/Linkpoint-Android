@@ -25,7 +25,7 @@ name: OpenSim Live Tests
 #   `crowded-avatars`, `teleport-churn`) with multi-sample aggregation via
 #   `opensim-workload-benchmarks`.
 # - Multi-sample OpenSim workload baseline refreshes are owned solely by
-#   `.github/workflows/benchmark-baseline-refresh.yml`.
+#   `.github/workflows/opensim-workload-baseline-refresh.yml`.
 # - Nightly schedules and manual dispatches run all four deterministic self-contained
 #   OAR reference workload profiles (`sparse-baseline`, `dense-pbr`, `crowded-avatars`,
 #   `teleport-churn`) via `opensim-workload-benchmarks` without multi-GB downloads,
@@ -64,7 +64,11 @@ permissions:
   pull-requests: read
 
 concurrency:
-  group: opensim-live-${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  group: >-
+    ${{
+      (github.event_name == 'pull_request' && (github.event.action == 'labeled' || github.event.action == 'unlabeled') && github.event.label.name != 'duplicate-pr' && github.event.label.name != 'run-opensim-benchmarks') && format('opensim-live-noop-{0}', github.run_id) ||
+      format('opensim-live-{0}-{1}-{2}', github.workflow, github.event_name, github.event.pull_request.number || github.ref)
+    }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}
 
 jobs:
@@ -75,6 +79,7 @@ jobs:
     timeout-minutes: ${{ (github.event_name == 'workflow_dispatch' && inputs.big_oar) && 140 || 60 }}
     outputs:
       run_opensim: ${{ steps.decision.outputs.run_opensim }}
+      live_tests_passed: ${{ steps.run-opensim-live.outcome == 'success' }}
     steps:
       - name: Fail closed on duplicate-pr label
         if: github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'duplicate-pr')
@@ -85,6 +90,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 2
 
       - name: Evaluate triggers and detect changed paths
@@ -187,6 +193,7 @@ jobs:
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           cache-read-only: true
+          gradle-home-cache-excludes: caches/build-cache-1
 
       - name: Restore OpenSim 0.9.3.0 distribution
         id: restore-opensim-dist
@@ -313,10 +320,18 @@ jobs:
     name: OpenSim Workload (${{ matrix.profile }})
     needs: [opensim-live-gate]
     if: >-
-      github.event_name == 'schedule' ||
-      (github.event_name == 'workflow_dispatch' && inputs.workload_profile != 'none') ||
-      (github.event_name == 'merge_group' && needs.opensim-live-gate.outputs.run_opensim == 'true') ||
-      (github.event_name == 'pull_request' && !github.event.pull_request.draft && github.event.action != 'closed' && (needs.opensim-live-gate.outputs.run_opensim == 'true' || contains(github.event.pull_request.labels.*.name, 'run-opensim-benchmarks')))
+      always() &&
+      !cancelled() &&
+      (
+        (github.event_name == 'schedule' && needs.opensim-live-gate.outputs.live_tests_passed == 'true') ||
+        (github.event_name == 'workflow_dispatch' && inputs.workload_profile != 'none' && needs.opensim-live-gate.outputs.live_tests_passed == 'true') ||
+        (
+          needs.opensim-live-gate.result == 'success' && (
+            (github.event_name == 'merge_group' && needs.opensim-live-gate.outputs.run_opensim == 'true') ||
+            (github.event_name == 'pull_request' && !github.event.pull_request.draft && github.event.action != 'closed' && ((github.event.action != 'labeled' && github.event.action != 'unlabeled') || github.event.label.name == 'duplicate-pr' || github.event.label.name == 'run-opensim-benchmarks') && (needs.opensim-live-gate.outputs.run_opensim == 'true' || contains(github.event.pull_request.labels.*.name, 'run-opensim-benchmarks')))
+          )
+        )
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
@@ -345,6 +360,8 @@ jobs:
       - name: Check out repository
         if: steps.select.outputs.run_profile == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up JDK 21
         if: steps.select.outputs.run_profile == 'true'
@@ -368,6 +385,7 @@ jobs:
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           cache-read-only: true
+          gradle-home-cache-excludes: caches/build-cache-1
 
       - name: Restore OpenSim 0.9.3.0 distribution
         id: restore-opensim-dist

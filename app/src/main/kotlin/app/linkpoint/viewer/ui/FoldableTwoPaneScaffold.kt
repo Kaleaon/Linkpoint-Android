@@ -85,6 +85,123 @@ internal fun resolvePortraitStackedPaneHeightsDp(
 }
 
 /**
+ * Resolved layout parameters for a `TABLETOP` split in [FoldableTwoPaneScaffold], separating
+ * structural pre-IME hinge geometry from live IME-clamped leading height and trailing-bar
+ * visibility.
+ */
+internal data class TabletopSplitLayout(
+    val structuralGeometry: HingeSplitGeometry?,
+    val effectiveLeadingSizePx: Float?,
+    val effectiveHingeGapPx: Float,
+    val showTrailingTabletopBar: Boolean,
+)
+
+/**
+ * Computes the structural pre-IME container height in dp for a `TABLETOP` split from the
+ * top-level [windowHeightDp], [containerOriginInWindowYDp], and static [bottomChromeHeightDp].
+ */
+internal fun resolveTabletopStructuralContainerHeightDp(
+    windowHeightDp: Float,
+    containerOriginInWindowYDp: Float = 0f,
+    bottomChromeHeightDp: Float = 0f,
+): Float {
+    val safeWindowHeightDp = if (windowHeightDp.isFinite()) windowHeightDp.coerceAtLeast(0f) else 0f
+    val safeOriginYDp = if (containerOriginInWindowYDp.isFinite()) {
+        containerOriginInWindowYDp.coerceIn(0f, safeWindowHeightDp)
+    } else {
+        0f
+    }
+    val maxBottomChromeDp = (safeWindowHeightDp - safeOriginYDp).coerceAtLeast(0f)
+    val safeBottomChromeDp = if (bottomChromeHeightDp.isFinite()) {
+        bottomChromeHeightDp.coerceIn(0f, maxBottomChromeDp)
+    } else {
+        0f
+    }
+    return (safeWindowHeightDp - safeOriginYDp - safeBottomChromeDp).coerceAtLeast(0f)
+}
+
+/**
+ * Resolves tabletop hinge geometry from structural pre-IME container height so soft-keyboard
+ * shrinkage never shifts `posture_hinge_spacer` off the physical hinge or triggers
+ * single-pane fallback when a valid structural hinge exists.
+ *
+ * Clamps [TabletopSplitLayout.effectiveLeadingSizePx] only when [liveContainerHeightPx] is smaller
+ * than `leadingSizePx + effectiveHingeGapPx`, and suppresses `trailingTabletopBar` when IME
+ * shrinkage leaves limited height below the hinge.
+ */
+internal fun resolveTabletopSplitLayout(
+    posture: WindowPostureState,
+    density: Float,
+    containerOriginInWindowYPx: Float,
+    liveContainerHeightPx: Float,
+    structuralWindowHeightDp: Float,
+    useWindowLayoutHeight: Boolean,
+    bottomChromeHeightDp: Float = 0f,
+    showSecondary: Boolean = true,
+    hasTrailingTabletopBar: Boolean = false,
+): TabletopSplitLayout {
+    val safeDensity = if (density.isFinite() && density > 0f) density else 1f
+    val safeLiveHeightPx = if (liveContainerHeightPx.isFinite()) liveContainerHeightPx.coerceAtLeast(0f) else 0f
+    val safeOriginYPx = if (containerOriginInWindowYPx.isFinite()) containerOriginInWindowYPx.coerceAtLeast(0f) else 0f
+    val structuralContainerHeightPx = if (useWindowLayoutHeight) {
+        val originYDp = safeOriginYPx / safeDensity
+        resolveTabletopStructuralContainerHeightDp(
+            windowHeightDp = structuralWindowHeightDp,
+            containerOriginInWindowYDp = originYDp,
+            bottomChromeHeightDp = bottomChromeHeightDp,
+        ) * safeDensity
+    } else {
+        safeLiveHeightPx
+    }
+    val minHingeGapPx = DEFAULT_MIN_CREASE_GAP_DP * safeDensity
+    val minPaneSizePx = DEFAULT_MIN_PANE_SIZE_DP * safeDensity
+    val structuralGeometry = posture.hingeBoundsPx?.let { bounds ->
+        computeHingeSplitGeometry(
+            containerOriginPx = safeOriginYPx,
+            containerSizePx = structuralContainerHeightPx,
+            hingeStartPx = bounds.top.toFloat(),
+            hingeEndPx = bounds.bottom.toFloat(),
+            minHingeGapPx = minHingeGapPx,
+            minPaneSizePx = minPaneSizePx,
+        )
+    }
+    val baseHingeGapPx = structuralGeometry?.hingeGapPx ?: minHingeGapPx
+    val effectiveHingeGapPx = if (safeLiveHeightPx > 0f && safeLiveHeightPx < baseHingeGapPx) {
+        safeLiveHeightPx
+    } else {
+        baseHingeGapPx
+    }
+    val effectiveLeadingSizePx = structuralGeometry?.let { geometry ->
+        if (safeLiveHeightPx > 0f && safeLiveHeightPx < geometry.leadingSizePx + effectiveHingeGapPx) {
+            (safeLiveHeightPx - effectiveHingeGapPx).coerceAtLeast(0f)
+        } else {
+            geometry.leadingSizePx
+        }
+    }
+    val isImeShrunk =
+        useWindowLayoutHeight &&
+            safeLiveHeightPx > 0f &&
+            safeLiveHeightPx < structuralContainerHeightPx - 1f
+    val liveBelowHingePx = if (effectiveLeadingSizePx != null) {
+        (safeLiveHeightPx - effectiveLeadingSizePx - effectiveHingeGapPx).coerceAtLeast(0f)
+    } else {
+        0f
+    }
+    val minBelowHingeWithBarPx = (DEFAULT_MIN_PANE_SIZE_DP + TRAILING_TABLETOP_BAR_HEIGHT_DP) * safeDensity
+    val suppressTrailingBarForIme =
+        structuralGeometry != null &&
+            showSecondary &&
+            isImeShrunk &&
+            liveBelowHingePx < minBelowHingeWithBarPx
+    return TabletopSplitLayout(
+        structuralGeometry = structuralGeometry,
+        effectiveLeadingSizePx = effectiveLeadingSizePx,
+        effectiveHingeGapPx = effectiveHingeGapPx,
+        showTrailingTabletopBar = hasTrailingTabletopBar && !suppressTrailingBarForIme,
+    )
+}
+
+/**
  * Computes structural primary and secondary pane heights in dp for a `TABLETOP` split from the
  * top-level [windowHeightDp], [posture] hinge geometry, optional static [bottomChromeHeightDp],
  * and fallback weights.
@@ -109,13 +226,11 @@ internal fun resolveTabletopPaneHeightsDp(
     } else {
         0f
     }
-    val maxBottomChromeDp = (safeWindowHeightDp - safeOriginYDp).coerceAtLeast(0f)
-    val safeBottomChromeDp = if (bottomChromeHeightDp.isFinite()) {
-        bottomChromeHeightDp.coerceIn(0f, maxBottomChromeDp)
-    } else {
-        0f
-    }
-    val structuralContainerHeightDp = (safeWindowHeightDp - safeOriginYDp - safeBottomChromeDp).coerceAtLeast(0f)
+    val structuralContainerHeightDp = resolveTabletopStructuralContainerHeightDp(
+        windowHeightDp = safeWindowHeightDp,
+        containerOriginInWindowYDp = safeOriginYDp,
+        bottomChromeHeightDp = bottomChromeHeightDp,
+    )
     val safeDensity = if (density.isFinite() && density > 0f) density else 1f
     val geometry = posture.hingeBoundsPx?.let { bounds ->
         computeHingeSplitGeometry(
@@ -182,6 +297,7 @@ internal fun FoldableTwoPaneScaffold(
     bookFallbackSecondaryWeight: Float = secondaryWeight,
     swapPanesInTabletop: Boolean = false,
     fallbackToSinglePaneInTabletopWithoutHinge: Boolean = false,
+    fallbackToSinglePaneInBookWithoutHinge: Boolean = false,
     horizontalHingeDividerColor: Color = Color.Unspecified,
     verticalHingeDividerColor: Color = Color.Unspecified,
     verticalDividerColor: Color = Color.Unspecified,
@@ -235,34 +351,33 @@ internal fun FoldableTwoPaneScaffold(
 
     when (splitMode) {
         SplitCockpitMode.TABLETOP -> {
-            val hingeBounds = posture.hingeBoundsPx
-            val geometry = hingeBounds?.let { bounds ->
-                with(density) {
-                    computeHingeSplitGeometry(
-                        containerOriginPx = containerOriginInWindow.y,
-                        containerSizePx = containerHeightPx,
-                        hingeStartPx = bounds.top.toFloat(),
-                        hingeEndPx = bounds.bottom.toFloat(),
-                        minHingeGapPx = DEFAULT_MIN_CREASE_GAP_DP.dp.toPx(),
-                        minPaneSizePx = DEFAULT_MIN_PANE_SIZE_DP.dp.toPx(),
-                    )
-                }
-            }
-            if (geometry == null && fallbackToSinglePaneInTabletopWithoutHinge) {
-                renderSinglePane()
-                return
-            }
-            val leadingSizeDp = geometry?.let { with(density) { it.leadingSizePx.toDp() } }
-            val hingeGapDp = with(density) {
-                geometry?.hingeGapPx?.toDp() ?: DEFAULT_MIN_CREASE_GAP_DP.dp
-            }
             val parentLayoutClass = LocalWindowLayoutClass.current
+            val useWindowLayoutHeight = parentLayoutClass != WindowLayoutClass.DEFAULT
             val structuralWindowHeightDp =
-                if (parentLayoutClass == WindowLayoutClass.DEFAULT && containerHeightPx > 0f) {
+                if (!useWindowLayoutHeight && containerHeightPx > 0f) {
                     with(density) { containerHeightPx.toDp().value }
                 } else {
                     parentLayoutClass.heightDp
                 }
+            val tabletopLayout = resolveTabletopSplitLayout(
+                posture = posture,
+                density = density.density,
+                containerOriginInWindowYPx = containerOriginInWindow.y,
+                liveContainerHeightPx = containerHeightPx,
+                structuralWindowHeightDp = structuralWindowHeightDp,
+                useWindowLayoutHeight = useWindowLayoutHeight,
+                bottomChromeHeightDp = bottomChromeHeightDp.value,
+                showSecondary = showSecondary,
+                hasTrailingTabletopBar = trailingTabletopBar != null,
+            )
+            val geometry = tabletopLayout.structuralGeometry
+            if (geometry == null && fallbackToSinglePaneInTabletopWithoutHinge) {
+                renderSinglePane()
+                return
+            }
+            val structuralLeadingSizeDp = geometry?.let { with(density) { it.leadingSizePx.toDp() } }
+            val effectiveLeadingSizeDp = tabletopLayout.effectiveLeadingSizePx?.let { with(density) { it.toDp() } }
+            val hingeGapDp = with(density) { tabletopLayout.effectiveHingeGapPx.toDp() }
             val containerOriginYDp = with(density) { containerOriginInWindow.y.toDp().value }
             val paneHeights = if (showSecondary) {
                 resolveTabletopPaneHeightsDp(
@@ -308,17 +423,17 @@ internal fun FoldableTwoPaneScaffold(
                             .fillMaxWidth()
                             .weight(1f)
 
-                    leadingSizeDp != null ->
+                    effectiveLeadingSizeDp != null ->
                         Modifier
                             .fillMaxWidth()
-                            .height(leadingSizeDp)
+                            .height(effectiveLeadingSizeDp)
 
                     else ->
                         Modifier
                             .fillMaxWidth()
                             .weight(tabletopFallbackPrimaryWeight)
                 }
-                val bottomModifier = if (leadingSizeDp != null) {
+                val bottomModifier = if (effectiveLeadingSizeDp != null) {
                     Modifier
                         .weight(1f)
                         .fillMaxWidth()
@@ -327,7 +442,7 @@ internal fun FoldableTwoPaneScaffold(
                         .weight(tabletopFallbackSecondaryWeight)
                         .fillMaxWidth()
                 }
-                val providedLeadingSpanDp = if (showSecondary) leadingSizeDp else null
+                val providedLeadingSpanDp = if (showSecondary) structuralLeadingSizeDp else null
                 CompositionLocalProvider(
                     LocalFoldableLeadingPaneSpanDp provides providedLeadingSpanDp,
                     LocalWindowLayoutClass provides topLayoutClass,
@@ -357,10 +472,10 @@ internal fun FoldableTwoPaneScaffold(
                         bottomSlot(bottomModifier)
                     }
                 }
-                if (trailingTabletopBar != null) {
+                if (tabletopLayout.showTrailingTabletopBar && trailingTabletopBar != null) {
                     ThemedHorizontalDivider()
+                    trailingTabletopBar()
                 }
-                trailingTabletopBar?.invoke()
             }
         }
 
@@ -379,6 +494,10 @@ internal fun FoldableTwoPaneScaffold(
                         minPaneSizePx = BOOK_MIN_PANE_WIDTH_DP.dp.toPx(),
                     )
                 }
+            }
+            if (geometry == null && fallbackToSinglePaneInBookWithoutHinge) {
+                renderSinglePane()
+                return
             }
             val directionalGeometry = geometry?.resolveForLayoutDirection(layoutDirection)
             val leadingSizeDp = directionalGeometry?.let { with(density) { it.startSizePx.toDp() } }

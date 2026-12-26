@@ -1,8 +1,11 @@
 package app.linkpoint.macrobenchmark
 
+import app.linkpoint.core.benchmark.CanonicalWorkloadTier
+import app.linkpoint.core.benchmark.CanonicalWorkloads
 import app.linkpoint.core.image.J2kEncoder
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.LlsdBinary
+import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
@@ -17,6 +20,7 @@ import app.linkpoint.core.scene.ClickAction
 import app.linkpoint.core.scene.ExtendedMeshFlags
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.GltfMaterial
+import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.LegacyAlphaMode
 import app.linkpoint.core.scene.LegacyMaterialCodec
 import app.linkpoint.core.scene.PARAMS_RENDER_MATERIAL
@@ -27,6 +31,7 @@ import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.VisualParams
 import app.linkpoint.core.scene.renderMaterialPayload
 import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
@@ -77,6 +82,7 @@ internal class BenchmarkWorkloadServer(
         val riggedMeshAssetIds: List<UUID>,
         val pbrMaterialIds: List<UUID>,
         val legacyMaterialIds: List<UUID>,
+        val sculptTextureId: UUID? = null,
     ) {
         val meshAssetId: UUID
             get() = staticMeshAssetIds.first()
@@ -93,97 +99,60 @@ internal class BenchmarkWorkloadServer(
         val dimension: Int,
     )
 
-    private data class SceneSpec(
-        val primCount: Int,
-        val meshCount: Int,
-        val avatarCount: Int,
-        val animeshCount: Int,
-        val particleEmitterCount: Int,
-        val usePbrMaterials: Boolean,
-        val regionCount: Int,
-        val textureCountPerRegion: Int,
-        val terseUpdateIntervalMs: Long,
+    val tierSpec: CanonicalWorkloadTier = CanonicalWorkloads.tierById(
+        when (workload) {
+            BenchmarkWorkload.LOCAL,
+            BenchmarkWorkload.SPARSE_BASELINE,
+            -> CanonicalWorkloads.SPARSE_BASELINE_ID
+
+            BenchmarkWorkload.DENSE_PBR -> CanonicalWorkloads.DENSE_PBR_ID
+
+            BenchmarkWorkload.CROWDED_AVATARS -> CanonicalWorkloads.CROWDED_AVATARS_ID
+
+            BenchmarkWorkload.TELEPORT_CHURN -> CanonicalWorkloads.TELEPORT_CHURN_ID
+        },
     )
-
-    private val spec: SceneSpec = when (workload) {
-        BenchmarkWorkload.LOCAL,
-        BenchmarkWorkload.SPARSE_BASELINE,
-        -> SceneSpec(
-            primCount = 6,
-            meshCount = 1,
-            avatarCount = 0,
-            animeshCount = 0,
-            particleEmitterCount = 0,
-            usePbrMaterials = false,
-            regionCount = 2,
-            textureCountPerRegion = 6,
-            terseUpdateIntervalMs = 0L,
-        )
-
-        BenchmarkWorkload.DENSE_PBR -> SceneSpec(
-            primCount = 64,
-            meshCount = 16,
-            avatarCount = 4,
-            animeshCount = 4,
-            particleEmitterCount = 4,
-            usePbrMaterials = true,
-            regionCount = 2,
-            textureCountPerRegion = 16,
-            terseUpdateIntervalMs = DEFAULT_TERSE_UPDATE_INTERVAL_MS,
-        )
-
-        BenchmarkWorkload.CROWDED_AVATARS -> SceneSpec(
-            primCount = 12,
-            meshCount = 6,
-            avatarCount = 24,
-            animeshCount = 4,
-            particleEmitterCount = 4,
-            usePbrMaterials = true,
-            regionCount = 2,
-            textureCountPerRegion = 12,
-            terseUpdateIntervalMs = DEFAULT_TERSE_UPDATE_INTERVAL_MS,
-        )
-
-        BenchmarkWorkload.TELEPORT_CHURN -> SceneSpec(
-            primCount = 24,
-            meshCount = 6,
-            avatarCount = 4,
-            animeshCount = 2,
-            particleEmitterCount = 2,
-            usePbrMaterials = true,
-            regionCount = 6,
-            textureCountPerRegion = 12,
-            terseUpdateIntervalMs = DEFAULT_TERSE_UPDATE_INTERVAL_MS,
-        )
-    }
 
     val agentId: UUID = UUID.fromString("11111111-2222-3333-4444-555555555555")
     val sessionId: UUID = UUID.fromString("66666666-7777-8888-9999-000000000000")
     val circuitCode: Int = 424242
 
-    val regions: List<WorkloadRegion> = List(spec.regionCount) { idx ->
+    // A benchmark case has its own local server but the viewer's disk cache persists
+    // across process restarts. Never alias another case's synthetic asset UUIDs.
+    private val assetNamespace = UUID.randomUUID()
+
+    private fun assetId(prefix: Long, regionIndex: Int, slot: Int): UUID = UUID.nameUUIDFromBytes(
+        "$assetNamespace:${regionUuid(prefix, regionIndex, slot)}".toByteArray(Charsets.UTF_8),
+    )
+
+    val regions: List<WorkloadRegion> = List(tierSpec.regionCount) { idx ->
         WorkloadRegion(
             index = idx,
             name = "Bench ${workload.argValue} %02d".format(idx),
             gridX = 1000 + idx,
             gridY = 1001,
-            primTextureIds = List(spec.textureCountPerRegion) { slot ->
-                regionUuid(0xB0B0B0B0L, idx, slot + 1)
+            primTextureIds = List(tierSpec.textureBudgetPerRegion) { slot ->
+                assetId(0xB0B0B0B0L, idx, slot + 1)
             },
             terrainTextureIds = List(4) { slot ->
-                regionUuid(0xB0B0B0B1L, idx, slot + 1)
+                assetId(0xB0B0B0B1L, idx, slot + 1)
             },
-            staticMeshAssetIds = List(STATIC_MESH_VARIANTS_PER_REGION) { slot ->
-                regionUuid(0xB1B1B1B1L, idx, slot + 1)
+            staticMeshAssetIds = List(maxOf(1, tierSpec.staticMeshVariantCount)) { slot ->
+                assetId(0xB1B1B1B1L, idx, slot + 1)
             },
-            riggedMeshAssetIds = List(RIGGED_MESH_VARIANTS_PER_REGION) { slot ->
-                regionUuid(0xB1B1B1B2L, idx, slot + 1)
+            riggedMeshAssetIds = List(maxOf(1, tierSpec.riggedMeshVariantCount)) { slot ->
+                assetId(0xB1B1B1B2L, idx, slot + 1)
             },
-            pbrMaterialIds = List(4) { slot ->
-                regionUuid(0xB2B2B2B2L, idx, slot + 1)
+            pbrMaterialIds = List(tierSpec.pbrMaterialCount) { slot ->
+                assetId(0xB2B2B2B2L, idx, slot + 1)
             },
             legacyMaterialIds = List(4) { slot ->
-                regionUuid(0xB3B3B3B3L, idx, slot + 1)
+                assetId(0xB3B3B3B3L, idx, slot + 1)
+            },
+            sculptTextureId = if (tierSpec.sculptCount > 0) {
+                assetId(0xB4B4B4B4L, idx, 1)
+            } else {
+                null
             },
         )
     }
@@ -199,6 +168,9 @@ internal class BenchmarkWorkloadServer(
             region.terrainTextureIds.forEachIndexed { slot, id ->
                 put(id, TextureSpec(seed = region.index * 37 + slot + 19, dimension = textureDimension))
             }
+            region.sculptTextureId?.let { id ->
+                put(id, TextureSpec(seed = region.index * 37 + 99, dimension = textureDimension))
+            }
         }
     }
     private val textureRegionById: Map<UUID, Int> = buildMap {
@@ -207,6 +179,9 @@ internal class BenchmarkWorkloadServer(
                 put(id, region.index)
             }
             for (id in region.terrainTextureIds) {
+                put(id, region.index)
+            }
+            region.sculptTextureId?.let { id ->
                 put(id, region.index)
             }
         }
@@ -238,7 +213,8 @@ internal class BenchmarkWorkloadServer(
                 val baseTex = tex[slot % tex.size]
                 val normalTex = tex[(slot + 1) % tex.size]
                 val mrTex = tex[(slot + 2) % tex.size]
-                val emissiveTex = if (slot == 3) tex[(slot + 3) % tex.size] else null
+                val style = slot % 4
+                val emissiveTex = if (style == 3) tex[(slot + 3) % tex.size] else null
                 val textures = buildMap {
                     put(TextureSlot.BASE_COLOR, baseTex)
                     put(TextureSlot.NORMAL, normalTex)
@@ -256,27 +232,27 @@ internal class BenchmarkWorkloadServer(
                         1.0f,
                     ),
                     metallicFactor = if (slot % 2 == 0) 0.15f else 0.85f,
-                    roughnessFactor = 0.25f + slot * 0.18f,
+                    roughnessFactor = (0.25f + style * 0.18f).coerceIn(0.05f, 1.0f),
                     emissive = if (emissiveTex != null) floatArrayOf(0.25f, 0.35f, 0.55f) else floatArrayOf(0f, 0f, 0f),
-                    alphaMode = if (slot == 2) AlphaMode.MASK else AlphaMode.OPAQUE,
+                    alphaMode = if (style == 2) AlphaMode.MASK else AlphaMode.OPAQUE,
                     alphaCutoff = 0.5f,
-                    doubleSided = slot == 2,
+                    doubleSided = style == 2,
                     textures = textures,
                     normalScale = 1.0f,
                     occlusionStrength = 0.85f,
-                    clearcoatFactor = when (slot) {
+                    clearcoatFactor = when (style) {
                         0 -> 0.85f
                         2 -> 0.5f
                         else -> 0f
                     },
-                    clearcoatRoughnessFactor = when (slot) {
+                    clearcoatRoughnessFactor = when (style) {
                         0 -> 0.15f
                         2 -> 0.25f
                         else -> 0f
                     },
-                    sheenColorFactor = if (slot == 1) floatArrayOf(0.8f, 0.72f, 0.65f) else floatArrayOf(0f, 0f, 0f),
-                    sheenRoughnessFactor = if (slot == 1) 0.45f else 0f,
-                    unlit = slot == 3,
+                    sheenColorFactor = if (style == 1) floatArrayOf(0.8f, 0.72f, 0.65f) else floatArrayOf(0f, 0f, 0f),
+                    sheenRoughnessFactor = if (style == 1) 0.45f else 0f,
+                    unlit = style == 3,
                 )
                 val envelope = mapOf(
                     "version" to "1.1",
@@ -328,8 +304,16 @@ internal class BenchmarkWorkloadServer(
     private val loginRequestCount = AtomicInteger(0)
     private val seedRequestCounter = AtomicInteger(0)
     private val completedTeleportCounter = AtomicInteger(0)
+    private val mapNameRequests = AtomicInteger(0)
+    private val mapNameExactMatches = AtomicInteger(0)
+    private val mapNamePartialMatches = AtomicInteger(0)
+    private val mapNameMisses = AtomicInteger(0)
+    private val teleportLocationRequests = AtomicInteger(0)
+    private val teleportKnownTargets = AtomicInteger(0)
+    private val teleportUnknownTargets = AtomicInteger(0)
     private val pendingTeleportTargetRegion = AtomicInteger(-1)
     private val textureRequestCount = AtomicInteger(0)
+    private val environmentTextureRequestCount = AtomicInteger(0)
     private val meshRequestCount = AtomicInteger(0)
     private val textureHitsByRegion = ConcurrentHashMap<Int, AtomicInteger>()
     private val meshHitsByRegion = ConcurrentHashMap<Int, AtomicInteger>()
@@ -337,6 +321,9 @@ internal class BenchmarkWorkloadServer(
     private val materialNotFoundCount = AtomicInteger(0)
     private val renderMaterialsRequestCount = AtomicInteger(0)
     private val httpNotFoundCount = AtomicInteger(0)
+
+    // Bounded by fixed route and membership labels, not by incoming URLs or identifiers.
+    private val httpNotFoundByCategory = ConcurrentHashMap<String, AtomicInteger>()
     private val udpPacketsReceived = AtomicInteger(0)
     private val avatarAnimationPacketCount = AtomicInteger(0)
     private val avatarAppearancePacketCount = AtomicInteger(0)
@@ -368,11 +355,24 @@ internal class BenchmarkWorkloadServer(
     val seedRequestCount: Int
         get() = seedRequestCounter.get()
 
+    internal fun teleportRouteDiagnostics(): Map<String, Int> = mapOf(
+        "mapNameReceived" to mapNameRequests.get(),
+        "mapNameExact" to mapNameExactMatches.get(),
+        "mapNamePartial" to mapNamePartialMatches.get(),
+        "mapNameMiss" to mapNameMisses.get(),
+        "locationReceived" to teleportLocationRequests.get(),
+        "locationKnown" to teleportKnownTargets.get(),
+        "locationUnknownFallback" to teleportUnknownTargets.get(),
+    )
+
     val completedTeleportCount: Int
         get() = completedTeleportCounter.get()
 
     val textureHits: Int
         get() = textureRequestCount.get()
+
+    val environmentTextureHits: Int
+        get() = environmentTextureRequestCount.get()
 
     val meshHits: Int
         get() = meshRequestCount.get()
@@ -444,10 +444,11 @@ internal class BenchmarkWorkloadServer(
     fun diagnosticSummary(): String = "server(running=$running, loginUrl=$loginUrl, " +
         "httpLogin=${loginRequestCount.get()}, httpSeed=${seedRequestCounter.get()}, " +
         "teleports=${completedTeleportCounter.get()}, activeRegion=$activeRegionIndex, " +
-        "tex=${textureRequestCount.get()}, mesh=${meshRequestCount.get()}, " +
+        "tex=${textureRequestCount.get()}, envTex=${environmentTextureRequestCount.get()}, mesh=${meshRequestCount.get()}, " +
         "distinctTexRegions=$distinctTextureRegionsCount, distinctMeshRegions=$distinctMeshRegionsCount, " +
         "viewerAsset=${viewerAssetRequestCount.get()}, material404=${materialNotFoundCount.get()}, " +
         "renderMaterials=${renderMaterialsRequestCount.get()}, http404=${httpNotFoundCount.get()}, " +
+        "http404Categories=${httpNotFoundDiagnostics()}, " +
         "avatarAnim=${avatarAnimationPacketCount.get()}, avatarApp=${avatarAppearancePacketCount.get()}, " +
         "animesh=${animeshObjectCount.get()}, particles=${particleObjectCount.get()}, " +
         "terse=${terseUpdatePacketCount.get()}, udpRx=${udpPacketsReceived.get()})"
@@ -600,13 +601,11 @@ internal class BenchmarkWorkloadServer(
                 "/tex" -> {
                     val idStr = queryParam(query, "texture_id")
                     val uuid = idStr?.let { runCatching { UUID.fromString(it) }.getOrNull() }
-                    val texSpec = uuid?.let { textureSpecById[it] }
-                    if (uuid == null || texSpec == null) {
-                        val _ = httpNotFoundCount.incrementAndGet()
+                    val payload = uuid?.let(::resolveTexturePayload)
+                    if (payload == null) {
+                        recordHttpNotFound("tex", uuid, idStr != null)
                         writeHttpResponse(s, 404, "text/plain", ByteArray(0))
                     } else {
-                        val payload = getOrEncodeSyntheticJ2k(texSpec.seed, texSpec.dimension)
-                        recordTextureFetch(uuid)
                         writeHttpResponse(s, 200, "image/x-j2c", payload)
                     }
                 }
@@ -619,7 +618,7 @@ internal class BenchmarkWorkloadServer(
                         recordMeshFetch(uuid)
                         writeHttpResponse(s, 200, "application/vnd.ll.mesh", payload)
                     } else {
-                        val _ = httpNotFoundCount.incrementAndGet()
+                        recordHttpNotFound("mesh", uuid, idStr != null)
                         writeHttpResponse(s, 404, "text/plain", ByteArray(0))
                     }
                 }
@@ -636,19 +635,17 @@ internal class BenchmarkWorkloadServer(
                                 writeHttpResponse(s, 200, "application/llsd+binary", payload)
                             } else {
                                 val _ = materialNotFoundCount.incrementAndGet()
-                                val _ = httpNotFoundCount.incrementAndGet()
+                                recordHttpNotFound("asset-material", materialId, idPresent = true)
                                 writeHttpResponse(s, 404, "text/plain", ByteArray(0))
                             }
                         }
 
                         textureId != null -> {
-                            val texSpec = textureSpecById[textureId]
-                            if (texSpec != null) {
-                                val payload = getOrEncodeSyntheticJ2k(texSpec.seed, texSpec.dimension)
-                                recordTextureFetch(textureId)
+                            val payload = resolveTexturePayload(textureId)
+                            if (payload != null) {
                                 writeHttpResponse(s, 200, "image/x-j2c", payload)
                             } else {
-                                val _ = httpNotFoundCount.incrementAndGet()
+                                recordHttpNotFound("asset-texture", textureId, idPresent = true)
                                 writeHttpResponse(s, 404, "text/plain", ByteArray(0))
                             }
                         }
@@ -659,13 +656,16 @@ internal class BenchmarkWorkloadServer(
                                 recordMeshFetch(meshId)
                                 writeHttpResponse(s, 200, "application/vnd.ll.mesh", payload)
                             } else {
-                                val _ = httpNotFoundCount.incrementAndGet()
+                                recordHttpNotFound("asset-mesh", meshId, idPresent = true)
                                 writeHttpResponse(s, 404, "text/plain", ByteArray(0))
                             }
                         }
 
                         else -> {
-                            val _ = httpNotFoundCount.incrementAndGet()
+                            recordHttpNotFound(
+                                "asset-unrecognized",
+                                idPresent = listOf("material_id", "texture_id", "mesh_id").any { queryParam(query, it) != null },
+                            )
                             writeHttpResponse(s, 404, "text/plain", ByteArray(0))
                         }
                     }
@@ -678,11 +678,40 @@ internal class BenchmarkWorkloadServer(
                 }
 
                 else -> {
-                    val _ = httpNotFoundCount.incrementAndGet()
+                    recordHttpNotFound("unhandled-route")
                     writeHttpResponse(s, 404, "text/plain", ByteArray(0))
                 }
             }
         }
+    }
+
+    private fun resolveTexturePayload(id: UUID): ByteArray? {
+        val regionTexture = textureSpecById[id]
+        if (regionTexture != null) {
+            val payload = getOrEncodeSyntheticJ2k(regionTexture.seed, regionTexture.dimension)
+            recordTextureFetch(id)
+            return payload
+        }
+        val payload = BenchmarkEnvironmentTextures.payloadFor(id) ?: return null
+        val _ = environmentTextureRequestCount.incrementAndGet()
+        return payload
+    }
+
+    internal fun httpNotFoundDiagnostics(): Map<String, Int> = httpNotFoundByCategory.mapValues { it.value.get() }.toSortedMap()
+
+    private fun recordHttpNotFound(route: String, id: UUID? = null, idPresent: Boolean = false) {
+        val membership = when {
+            route == "unhandled-route" -> "not-applicable"
+            !idPresent -> "missing-id"
+            id == null -> "invalid-id"
+            id == FaceAppearance.NULL_ID -> "zero-id"
+            id in textureSpecById -> "fixture-texture"
+            id in meshPayloadsById -> "fixture-mesh"
+            id in pbrMaterialPayloads -> "fixture-material"
+            else -> "outside-fixture"
+        }
+        val _ = httpNotFoundByCategory.computeIfAbsent("$route:$membership") { AtomicInteger(0) }.incrementAndGet()
+        val _ = httpNotFoundCount.incrementAndGet()
     }
 
     private fun recordTextureFetch(id: UUID) {
@@ -803,6 +832,7 @@ internal class BenchmarkWorkloadServer(
                     }
 
                     Msg.MapNameRequest -> {
+                        val _ = mapNameRequests.incrementAndGet()
                         val r = WireReader(packet.body)
                         val _ = r.uuid()
                         val _ = r.uuid()
@@ -812,6 +842,11 @@ internal class BenchmarkWorkloadServer(
                         val query = r.str1().trim().lowercase()
                         val matches = regionByLowerName[query]?.let(::listOf)
                             ?: regions.filter { it.name.lowercase().contains(query) }.take(255)
+                        val _ = when {
+                            query in regionByLowerName -> mapNameExactMatches.incrementAndGet()
+                            matches.isNotEmpty() -> mapNamePartialMatches.incrementAndGet()
+                            else -> mapNameMisses.incrementAndGet()
+                        }
                         val w = WireWriter().uuid(agentId).u32(0L).u8(matches.size)
                         for (region in matches) {
                             val _ = w.u16(region.gridX)
@@ -827,11 +862,15 @@ internal class BenchmarkWorkloadServer(
                     }
 
                     Msg.TeleportLocationRequest -> {
+                        val _ = teleportLocationRequests.incrementAndGet()
                         val r = WireReader(packet.body)
                         val _ = r.uuid()
                         val _ = r.uuid()
                         val handle = r.u64()
-                        val target = regionByHandle[handle] ?: activeRegion
+                        val knownTarget = regionByHandle[handle]
+                        val _ = if (knownTarget != null) teleportKnownTargets.incrementAndGet() else teleportUnknownTargets.incrementAndGet()
+                        // Preserve the fixture's existing unknown-handle fallback; count it separately.
+                        val target = knownTarget ?: activeRegion
                         activeRegionIndex = target.index
                         pendingTeleportTargetRegion.set(target.index)
                         send(Outgoing(Msg.TeleportStart, WireWriter().u32(0L).toByteArray(), true), sender)
@@ -928,36 +967,130 @@ internal class BenchmarkWorkloadServer(
         if (generation != scenarioGeneration.get()) return
 
         val cols = 6
-        for (idx in 0 until spec.primCount) {
+        var remainingParticles = tierSpec.particleEmitterCount
+        var remainingLinksetMeshChildren = tierSpec.linksetMeshChildCount
+        val localIdBase = 100L + region.index * 1000L
+
+        fun nextParticleBlock(texId: UUID): ByteArray = if (remainingParticles > 0) {
+            remainingParticles -= 1
+            val _ = particleObjectCount.incrementAndGet()
+            encodeParticleBlock(texId)
+        } else {
+            ByteArray(0)
+        }
+
+        // 1. Canonical linksets (each root prim has `primsPerLinkset - 1` linked children).
+        for (lsIdx in 0 until tierSpec.linksetCount) {
             if (generation != scenarioGeneration.get()) return
-            val texId = region.primTextureIds[idx % region.primTextureIds.size]
-            val col = idx % cols
-            val row = idx / cols
-            val x = 125f + col * 3.2f
-            val y = 124f + row * 3.2f
-            val z = 25f + (idx % 3) * 1.1f
-            val useLegacyOnThisPrim = spec.usePbrMaterials && (idx % 4 == 3)
-            val pbrMaterialId = if (spec.usePbrMaterials && !useLegacyOnThisPrim) {
-                region.pbrMaterialIds[idx % region.pbrMaterialIds.size]
+            val rootLocalId = localIdBase + lsIdx * 10L
+            val rootFullId = regionUuid(0x12340010L, region.index, lsIdx + 1)
+            val texId = region.primTextureIds[lsIdx % region.primTextureIds.size]
+            val col = lsIdx % cols
+            val row = lsIdx / cols
+            val rootX = 125f + col * 3.6f
+            val rootY = 124f + row * 3.6f
+            val rootZ = 25f + (lsIdx % 3) * 0.9f
+            val rootPbrMatId = if (tierSpec.usesPbrMaterials) {
+                region.pbrMaterialIds[lsIdx % region.pbrMaterialIds.size]
             } else {
                 null
             }
-            val legacyMaterialId = if (useLegacyOnThisPrim) {
-                region.legacyMaterialIds[idx % region.legacyMaterialIds.size]
+            val rootLegacyMatId = if (!tierSpec.usesPbrMaterials || lsIdx % 4 == 3) {
+                region.legacyMaterialIds[lsIdx % region.legacyMaterialIds.size]
             } else {
                 FaceAppearance.NULL_ID
-            }
-            val particleBlock = if (idx < spec.particleEmitterCount) {
-                val _ = particleObjectCount.incrementAndGet()
-                encodeParticleBlock(texId)
-            } else {
-                ByteArray(0)
             }
             send(
                 Outgoing(
                     Msg.ObjectUpdate,
                     encodeFullObjectUpdate(
-                        localId = 100L + region.index * 200L + idx,
+                        localId = rootLocalId,
+                        fullId = rootFullId,
+                        pcode = PCode.PRIM,
+                        position = Vec3(rootX, rootY, rootZ),
+                        scale = Vec3(2.0f, 2.0f, 2.0f),
+                        textureEntry = encodeSingleTextureEntry(texId, rootLegacyMatId),
+                        meshAssetId = null,
+                        pbrMaterialId = rootPbrMatId,
+                        particleBlock = nextParticleBlock(texId),
+                    ),
+                    false,
+                ),
+                target,
+            )
+
+            val childCount = (tierSpec.primsPerLinkset - 1).coerceAtLeast(0)
+            val remainingLinksetsAfterThis = tierSpec.linksetCount - lsIdx - 1
+            for (childIdx in 0 until childCount) {
+                if (generation != scenarioGeneration.get()) return
+                val childTexId = region.primTextureIds[(lsIdx + childIdx + 1) % region.primTextureIds.size]
+                val isMeshChild = remainingLinksetMeshChildren > 0 &&
+                    (childIdx == 0 || remainingLinksetMeshChildren > remainingLinksetsAfterThis)
+                if (isMeshChild) {
+                    remainingLinksetMeshChildren -= 1
+                }
+                val childMeshId = if (isMeshChild) {
+                    region.staticMeshAssetIds[(lsIdx + childIdx) % region.staticMeshAssetIds.size]
+                } else {
+                    null
+                }
+                val childPbrMatId = if (tierSpec.usesPbrMaterials) {
+                    region.pbrMaterialIds[(lsIdx + childIdx + 1) % region.pbrMaterialIds.size]
+                } else {
+                    null
+                }
+                val childLegacyMatId = if (!tierSpec.usesPbrMaterials || (lsIdx + childIdx) % 3 == 0) {
+                    region.legacyMaterialIds[(lsIdx + childIdx) % region.legacyMaterialIds.size]
+                } else {
+                    FaceAppearance.NULL_ID
+                }
+                send(
+                    Outgoing(
+                        Msg.ObjectUpdate,
+                        encodeFullObjectUpdate(
+                            localId = rootLocalId + childIdx + 1L,
+                            fullId = regionUuid(0x12340011L, region.index, lsIdx * 8 + childIdx + 1),
+                            pcode = PCode.PRIM,
+                            position = Vec3(0.9f * (childIdx + 1), 0f, 0.45f * (childIdx + 1)),
+                            scale = Vec3(1.25f, 1.25f, 1.25f),
+                            textureEntry = encodeSingleTextureEntry(childTexId, childLegacyMatId),
+                            meshAssetId = childMeshId,
+                            pbrMaterialId = childPbrMatId,
+                            parentId = rootLocalId,
+                            particleBlock = nextParticleBlock(childTexId),
+                        ),
+                        false,
+                    ),
+                    target,
+                )
+            }
+        }
+
+        // 2. Standalone root prims.
+        for (idx in 0 until tierSpec.standaloneRootPrimCount) {
+            if (generation != scenarioGeneration.get()) return
+            val texId = region.primTextureIds[idx % region.primTextureIds.size]
+            val col = idx % cols
+            val row = idx / cols
+            val x = 125f + col * 3.2f
+            val y = 142f + row * 3.2f
+            val z = 25f + (idx % 3) * 1.1f
+            val useLegacyOnThisPrim = tierSpec.usesPbrMaterials && (idx % 4 == 3)
+            val pbrMaterialId = if (tierSpec.usesPbrMaterials && !useLegacyOnThisPrim) {
+                region.pbrMaterialIds[idx % region.pbrMaterialIds.size]
+            } else {
+                null
+            }
+            val legacyMaterialId = if (!tierSpec.usesPbrMaterials || useLegacyOnThisPrim) {
+                region.legacyMaterialIds[idx % region.legacyMaterialIds.size]
+            } else {
+                FaceAppearance.NULL_ID
+            }
+            send(
+                Outgoing(
+                    Msg.ObjectUpdate,
+                    encodeFullObjectUpdate(
+                        localId = localIdBase + 300L + idx,
                         fullId = regionUuid(0x12340000L, region.index, idx + 1),
                         pcode = PCode.PRIM,
                         position = Vec3(x, y, z),
@@ -965,7 +1098,7 @@ internal class BenchmarkWorkloadServer(
                         textureEntry = encodeSingleTextureEntry(texId, legacyMaterialId),
                         meshAssetId = null,
                         pbrMaterialId = pbrMaterialId,
-                        particleBlock = particleBlock,
+                        particleBlock = nextParticleBlock(texId),
                     ),
                     false,
                 ),
@@ -973,27 +1106,72 @@ internal class BenchmarkWorkloadServer(
             )
         }
 
-        val dynamicTargets = ArrayList<DynamicMotionTarget>()
-        for (idx in 0 until spec.meshCount) {
+        // 3. Standalone root sculpts.
+        val sculptTexId = region.sculptTextureId
+        for (idx in 0 until tierSpec.sculptCount) {
             if (generation != scenarioGeneration.get()) return
             val texId = region.primTextureIds[idx % region.primTextureIds.size]
-            val angle = (idx.toDouble() / spec.meshCount.coerceAtLeast(1)) * (2.0 * Math.PI)
-            val x = 132f + (cos(angle) * 8.0).toFloat()
-            val y = 130f + (sin(angle) * 8.0).toFloat()
-            val isAnimesh = idx < spec.animeshCount
-            val localId = 100L + region.index * 200L + 100L + idx
-            val fullId = regionUuid(0x12340001L, region.index, idx + 1)
-            val pbrMaterialId = if (spec.usePbrMaterials) {
+            val col = idx % cols
+            val row = idx / cols
+            val x = 104f + col * 3.2f
+            val y = 124f + row * 3.2f
+            val z = 25.5f + (idx % 3) * 0.8f
+            val pbrMaterialId = if (tierSpec.usesPbrMaterials) {
                 region.pbrMaterialIds[idx % region.pbrMaterialIds.size]
             } else {
                 null
             }
-            val legacyMaterialId = if (!spec.usePbrMaterials || idx % 3 == 0) {
+            val legacyMaterialId = if (!tierSpec.usesPbrMaterials || idx % 3 == 0) {
                 region.legacyMaterialIds[idx % region.legacyMaterialIds.size]
             } else {
                 FaceAppearance.NULL_ID
             }
-            val meshAssetId = if (isAnimesh) {
+            send(
+                Outgoing(
+                    Msg.ObjectUpdate,
+                    encodeFullObjectUpdate(
+                        localId = localIdBase + 500L + idx,
+                        fullId = regionUuid(0x12340004L, region.index, idx + 1),
+                        pcode = PCode.PRIM,
+                        position = Vec3(x, y, z),
+                        scale = Vec3(1.8f, 1.8f, 1.8f),
+                        textureEntry = encodeSingleTextureEntry(texId, legacyMaterialId),
+                        meshAssetId = null,
+                        pbrMaterialId = pbrMaterialId,
+                        sculptAssetId = sculptTexId,
+                        sculptType = SCULPT_TYPE_SPHERE,
+                        particleBlock = nextParticleBlock(texId),
+                    ),
+                    false,
+                ),
+                target,
+            )
+        }
+
+        // 4. Standalone root meshes (first `animeshCount` are rigged Animesh with ObjectAnimation).
+        val dynamicTargets = ArrayList<DynamicMotionTarget>()
+        for (idx in 0 until tierSpec.rootMeshCount) {
+            if (generation != scenarioGeneration.get()) return
+            val texId = region.primTextureIds[idx % region.primTextureIds.size]
+            val angle = (idx.toDouble() / tierSpec.rootMeshCount.coerceAtLeast(1)) * (2.0 * Math.PI)
+            val x = 132f + (cos(angle) * 8.0).toFloat()
+            val y = 130f + (sin(angle) * 8.0).toFloat()
+            val isAnimesh = idx < tierSpec.animeshCount
+            val localId = localIdBase + 700L + idx
+            val fullId = regionUuid(0x12340001L, region.index, idx + 1)
+            val pbrMaterialId = if (tierSpec.usesPbrMaterials) {
+                region.pbrMaterialIds[idx % region.pbrMaterialIds.size]
+            } else {
+                null
+            }
+            val legacyMaterialId = if (!tierSpec.usesPbrMaterials || idx % 3 == 0) {
+                region.legacyMaterialIds[idx % region.legacyMaterialIds.size]
+            } else {
+                FaceAppearance.NULL_ID
+            }
+            val useRiggedVariant = isAnimesh ||
+                (tierSpec.riggedMeshVariantCount > 0 && tierSpec.staticMeshVariantCount == 0)
+            val meshAssetId = if (useRiggedVariant) {
                 region.riggedMeshAssetIds[idx % region.riggedMeshAssetIds.size]
             } else {
                 region.staticMeshAssetIds[idx % region.staticMeshAssetIds.size]
@@ -1011,6 +1189,7 @@ internal class BenchmarkWorkloadServer(
                         meshAssetId = meshAssetId,
                         pbrMaterialId = pbrMaterialId,
                         isAnimesh = isAnimesh,
+                        particleBlock = nextParticleBlock(texId),
                     ),
                     false,
                 ),
@@ -1042,7 +1221,8 @@ internal class BenchmarkWorkloadServer(
             }
         }
 
-        for (idx in 0 until spec.avatarCount) {
+        // 5. Remote avatars (canonical `remoteAvatarCount`).
+        for (idx in 0 until tierSpec.remoteAvatarCount) {
             if (generation != scenarioGeneration.get()) return
             val ring = 1 + (idx / 8)
             val angle = ((idx % 8).toDouble() / 8.0) * (2.0 * Math.PI)
@@ -1052,11 +1232,20 @@ internal class BenchmarkWorkloadServer(
             val avatarFullId = regionUuid(0x12340002L, region.index, idx + 1)
             val avatarTexId = region.primTextureIds[idx % region.primTextureIds.size]
             val avatarLegacyMatId = region.legacyMaterialIds[idx % region.legacyMaterialIds.size]
-            val avatarPbrMatId = region.pbrMaterialIds[idx % region.pbrMaterialIds.size]
+            val avatarPbrMatId = if (tierSpec.usesPbrMaterials) {
+                region.pbrMaterialIds[idx % region.pbrMaterialIds.size]
+            } else {
+                null
+            }
             val avatarTextureEntry = encodeSingleTextureEntry(avatarTexId, avatarLegacyMatId)
             val attachmentTextureEntry = encodeSingleTextureEntry(AvatarTextureSlots.BOM_UPPER, avatarLegacyMatId)
             val avatarMeshId = region.riggedMeshAssetIds[idx % region.riggedMeshAssetIds.size]
             val attachmentMeshId = region.riggedMeshAssetIds[(idx + 1) % region.riggedMeshAssetIds.size]
+            val avatarVisualParams = if (tierSpec.usesWearableBakedVisualParams) {
+                buildBomVisualParams(region.primTextureIds, avatarFullId, idx)
+            } else {
+                ByteArray(0)
+            }
             send(
                 Outgoing(
                     Msg.ObjectUpdate,
@@ -1074,8 +1263,8 @@ internal class BenchmarkWorkloadServer(
                 ),
                 target,
             )
-            // Attach a textured rigged mesh garment/body with BoM + PBR material to each avatar so
-            // AvatarRenderer and MeshSkinner exercise rigged mesh skinning, BoM baking, and PBR binding.
+            // Attach a textured rigged mesh garment/body with BoM baked slot to each avatar so
+            // AvatarRenderer and MeshSkinner exercise rigged mesh skinning and BoM binding.
             send(
                 Outgoing(
                     Msg.ObjectUpdate,
@@ -1102,6 +1291,7 @@ internal class BenchmarkWorkloadServer(
                         avatarId = avatarFullId,
                         bakedTextures = buildBomBakedTextureMap(region.primTextureIds, idx),
                         defaultTextureId = avatarTexId,
+                        visualParams = avatarVisualParams,
                     ),
                     false,
                 ),
@@ -1134,7 +1324,12 @@ internal class BenchmarkWorkloadServer(
 
         val agentTexId = region.primTextureIds.first()
         val agentLegacyMatId = region.legacyMaterialIds.first()
-        val agentPbrMatId = region.pbrMaterialIds.first()
+        val agentPbrMatId = region.pbrMaterialIds.firstOrNull()
+        val agentVisualParams = if (tierSpec.usesWearableBakedVisualParams) {
+            buildBomVisualParams(region.primTextureIds, agentId, 0)
+        } else {
+            ByteArray(0)
+        }
         send(
             Outgoing(
                 Msg.ObjectUpdate,
@@ -1159,6 +1354,7 @@ internal class BenchmarkWorkloadServer(
                     avatarId = agentId,
                     bakedTextures = buildBomBakedTextureMap(region.primTextureIds, 0),
                     defaultTextureId = agentTexId,
+                    visualParams = agentVisualParams,
                 ),
                 false,
             ),
@@ -1179,7 +1375,7 @@ internal class BenchmarkWorkloadServer(
         )
         val _ = avatarAnimationPacketCount.incrementAndGet()
 
-        if (spec.terseUpdateIntervalMs > 0L && dynamicTargets.isNotEmpty()) {
+        if (tierSpec.terseUpdateIntervalMs > 0L && dynamicTargets.isNotEmpty()) {
             streamPeriodicTerseUpdates(region, generation, target, dynamicTargets)
         }
     }
@@ -1232,7 +1428,7 @@ internal class BenchmarkWorkloadServer(
             }
             step += 1
             try {
-                Thread.sleep(spec.terseUpdateIntervalMs)
+                Thread.sleep(tierSpec.terseUpdateIntervalMs)
             } catch (_: InterruptedException) {
                 Thread.currentThread().interrupt()
                 return
@@ -1290,6 +1486,9 @@ internal class BenchmarkWorkloadServer(
         internal const val RIGGED_MESH_VARIANTS_PER_REGION: Int = 4
         private const val MAX_CAPTURED_REQUEST_BYTES: Int = 256 * 1024
         private const val ATTACHMENT_POINT_CHEST: Int = 1
+        private const val PARAMS_SCULPT: Int = 0x30
+        internal const val SCULPT_TYPE_SPHERE: Int = 1
+        private const val SCULPT_TYPE_MESH: Int = 5
         private val BENCHMARK_ANIMATION_IDS: List<UUID> = listOf(
             AvatarAnimations.WALK_ID,
             AvatarAnimations.RUN_ID,
@@ -1420,10 +1619,55 @@ internal class BenchmarkWorkloadServer(
             return w.toByteArray()
         }
 
+        internal fun buildBomWearables(
+            textures: List<UUID>,
+            ownerId: UUID,
+            offset: Int = 0,
+        ): List<LLWearable> {
+            val count = textures.size.coerceAtLeast(1)
+            val layers = listOf(
+                WearableType.SKIN to AvatarTextureSlots.UPPER_BODYPAINT,
+                WearableType.SHIRT to AvatarTextureSlots.UPPER_SHIRT,
+                WearableType.PANTS to AvatarTextureSlots.LOWER_PANTS,
+                WearableType.TATTOO to AvatarTextureSlots.HEAD_BODYPAINT,
+            )
+            return layers.mapIndexed { layerIdx, (wearableType, teSlot) ->
+                val base = LLWearable.createDefault(
+                    wearableType = wearableType,
+                    name = "Bench BoM ${wearableType.label} ${offset + 1}",
+                    description = "Canonical crowded-avatars BoM layer ${layerIdx + 1}",
+                    creatorId = ownerId,
+                    ownerId = ownerId,
+                ).withTexture(teSlot, textures[(offset + layerIdx) % count])
+                val firstSlider = VisualParams.slidersFor(wearableType).firstOrNull()
+                if (firstSlider != null) {
+                    val normalized = (0.35f + ((offset + layerIdx) % 5) * 0.1f).coerceIn(0.05f, 0.95f)
+                    base.withSliderNormalized(firstSlider, normalized)
+                } else {
+                    base
+                }
+            }
+        }
+
+        internal fun buildBomVisualParams(
+            textures: List<UUID>,
+            ownerId: UUID,
+            offset: Int = 0,
+        ): ByteArray {
+            var params = ByteArray(VisualParams.STANDARD_PARAM_COUNT) { 128.toByte() }
+            for (wearable in buildBomWearables(textures = textures, ownerId = ownerId, offset = offset)) {
+                params = wearable.applyToVisualParams(params)
+            }
+            params[VisualParams.IDX_HEIGHT] = (116 + (offset % 9) * 4).coerceIn(0, 255).toByte()
+            params[VisualParams.IDX_BODY_THICKNESS] = (120 + (offset % 5) * 6).coerceIn(0, 255).toByte()
+            return params
+        }
+
         internal fun encodeAvatarAppearance(
             avatarId: UUID,
             bakedTextures: Map<Int, UUID>,
             defaultTextureId: UUID,
+            visualParams: ByteArray = ByteArray(0),
         ): ByteArray {
             val textureEntry = TextureEntry(
                 default = FaceAppearance(
@@ -1447,7 +1691,8 @@ internal class BenchmarkWorkloadServer(
                 .uuid(avatarId)
                 .bool(false)
                 .bin2(textureEntry)
-                .u8(0) // visual params
+                .u8(visualParams.size)
+                .bytes(visualParams)
                 .u8(1).u8(1).s32(1).u32(0L) // AppearanceData (version=1, cof=1)
                 .u8(1).vec3(0f, 0f, 0f) // AppearanceHover
                 .u8(0) // AttachmentBlock
@@ -1552,6 +1797,8 @@ internal class BenchmarkWorkloadServer(
             parentId: Long = 0L,
             isAnimesh: Boolean = false,
             particleBlock: ByteArray = ByteArray(0),
+            sculptAssetId: UUID? = null,
+            sculptType: Int = SCULPT_TYPE_SPHERE,
         ): ByteArray {
             val params = PrimParams()
             val motion = if (pcode == PCode.AVATAR) {
@@ -1569,8 +1816,14 @@ internal class BenchmarkWorkloadServer(
                     .toByteArray()
             }
             val extraBlocks = ArrayList<Pair<Int, ByteArray>>(3)
-            if (meshAssetId != null) {
-                extraBlocks += 0x30 to WireWriter().uuid(meshAssetId).u8(5).toByteArray()
+            when {
+                meshAssetId != null -> {
+                    extraBlocks += PARAMS_SCULPT to WireWriter().uuid(meshAssetId).u8(SCULPT_TYPE_MESH).toByteArray()
+                }
+
+                sculptAssetId != null -> {
+                    extraBlocks += PARAMS_SCULPT to WireWriter().uuid(sculptAssetId).u8(sculptType).toByteArray()
+                }
             }
             if (isAnimesh) {
                 extraBlocks += ExtendedMeshFlags.EXTRA_PARAM_EXTENDED_MESH to

@@ -59,13 +59,19 @@ class RetainedGlesDrawCacheLifecycleTest {
         normalTexGlId: Int = 0,
         mrTexGlId: Int = 0,
         emissiveTexGlId: Int = 0,
+        specularTexGlId: Int = 0,
         hasNormalMap: Boolean = normalTexGlId != 0,
         hasMrMap: Boolean = mrTexGlId != 0,
         hasEmissiveMap: Boolean = emissiveTexGlId != 0,
+        hasSpecularMap: Boolean = specularTexGlId != 0,
         textureFlipY: Boolean = false,
         normalTexFlipY: Boolean = false,
         mrTexFlipY: Boolean = false,
         emissiveTexFlipY: Boolean = false,
+        specularTexFlipY: Boolean = false,
+        textureIsSrgb: Boolean = false,
+        emissiveTexIsSrgb: Boolean = false,
+        specularTexIsSrgb: Boolean = false,
     ): GlesDrawItem<String> = GlesDrawItem(
         localId = localId,
         mesh = mesh,
@@ -80,13 +86,19 @@ class RetainedGlesDrawCacheLifecycleTest {
         normalTexGlId = normalTexGlId,
         mrTexGlId = mrTexGlId,
         emissiveTexGlId = emissiveTexGlId,
+        specularTexGlId = specularTexGlId,
         hasNormalMap = hasNormalMap,
         hasMrMap = hasMrMap,
         hasEmissiveMap = hasEmissiveMap,
+        hasSpecularMap = hasSpecularMap,
         textureFlipY = textureFlipY,
         normalTexFlipY = normalTexFlipY,
         mrTexFlipY = mrTexFlipY,
         emissiveTexFlipY = emissiveTexFlipY,
+        specularTexFlipY = specularTexFlipY,
+        textureIsSrgb = textureIsSrgb,
+        emissiveTexIsSrgb = emissiveTexIsSrgb,
+        specularTexIsSrgb = specularTexIsSrgb,
     )
 
     private fun glesFile(name: String): String {
@@ -639,6 +651,348 @@ class RetainedGlesDrawCacheLifecycleTest {
             "GlesWorldRenderer cleans scratchDrawItems and propagates replacementFlipY on mid-build texture destruction",
             rendererSrc.contains("items = scratchDrawItems") && rendererSrc.contains("replacementFlipY = replacementFlipY"),
         )
+        assertTrue(
+            "GlesWorldRenderer tracks active object rebuilds and scrubs scratchObjectDrawItems on texture destruction",
+            "isRebuildingObjectDrawItems = true" in rendererSrc &&
+                "isRebuildingObjectDrawItems = false" in rendererSrc &&
+                "items = scratchObjectDrawItems" in rendererSrc &&
+                "legacyBumpCache.onBeforeDestroyTexture =" in rendererSrc &&
+                "splitSpecularGpuCache.onBeforeDestroyTexture =" in rendererSrc,
+        )
+    }
+
+    @Test
+    fun midObjectRebuildScrubsScratchObjectDrawItemsOnReplacementWithoutInvalidatingCache() {
+        val cache = RetainedGlesDrawCache<String>(cameraCellMeters = 1.0f)
+        val scratchDrawItems = ArrayList<GlesDrawItem<String>>()
+        val scratchObjectDrawItems = ArrayList<GlesDrawItem<String>>()
+        val isBuildingDrawItems = false
+        var isRebuildingObjectDrawItems = false
+
+        fun simulateTexCacheDestroy(
+            oldGlId: Int,
+            replacementGlId: Int?,
+            replacementFlipY: Boolean = false,
+            replacementIsSrgb: Boolean = false,
+        ) {
+            cache.onBeforeDestroyTexture(
+                oldGlId = oldGlId,
+                replacementGlId = replacementGlId,
+                whiteTextureId = WHITE_TEX,
+                replacementFlipY = replacementFlipY,
+                replacementIsSrgb = replacementIsSrgb,
+            )
+            val scrubbedDrawItems =
+                isBuildingDrawItems &&
+                    rebindOrClearDrawItemsTexture(
+                        items = scratchDrawItems,
+                        oldGlId = oldGlId,
+                        replacementGlId = replacementGlId,
+                        whiteTextureId = WHITE_TEX,
+                        replacementFlipY = replacementFlipY,
+                        replacementIsSrgb = replacementIsSrgb,
+                    )
+            val scrubbedObjectItems =
+                isRebuildingObjectDrawItems &&
+                    rebindOrClearDrawItemsTexture(
+                        items = scratchObjectDrawItems,
+                        oldGlId = oldGlId,
+                        replacementGlId = replacementGlId,
+                        whiteTextureId = WHITE_TEX,
+                        replacementFlipY = replacementFlipY,
+                        replacementIsSrgb = replacementIsSrgb,
+                    )
+            if ((scrubbedDrawItems || scrubbedObjectItems) && replacementGlId?.takeIf { it != 0 } == null) {
+                cache.invalidate()
+            }
+        }
+
+        val _ =
+            cache.getOrRebuild(1L, true, 0f, 0f, 0f, hasPendingTextures = false) {
+                listOf(
+                    drawItem(localId = 1L, mesh = "obj1_old", textureGlId = 500, isPbr = true, normalTexGlId = 501),
+                    drawItem(localId = 2L, mesh = "obj2_static", textureGlId = 500),
+                )
+            }
+        assertFalse(cache.isDirty)
+
+        // Incremental rebuildAffectedObjects outside getOrRebuild: face 1 gets preview mip 500
+        // and normal 501; before face 2 completes, both are promoted with non-zero replacements.
+        isRebuildingObjectDrawItems = true
+        try {
+            scratchObjectDrawItems.clear()
+            scratchObjectDrawItems +=
+                drawItem(
+                    localId = 1L,
+                    mesh = "obj1_face1",
+                    textureGlId = 500,
+                    isPbr = true,
+                    normalTexGlId = 501,
+                    textureFlipY = false,
+                    normalTexFlipY = true,
+                    textureIsSrgb = false,
+                )
+            simulateTexCacheDestroy(
+                oldGlId = 500,
+                replacementGlId = 600,
+                replacementFlipY = true,
+                replacementIsSrgb = true,
+            )
+            simulateTexCacheDestroy(
+                oldGlId = 501,
+                replacementGlId = 601,
+                replacementFlipY = false,
+                replacementIsSrgb = false,
+            )
+            scratchObjectDrawItems += drawItem(localId = 1L, mesh = "obj1_face2", textureGlId = 602)
+            assertFalse("Non-zero replacements must not invalidate retainedDrawCache", cache.isDirty)
+            assertTrue(cache.replaceObjectItems(1L, scratchObjectDrawItems))
+        } finally {
+            isRebuildingObjectDrawItems = false
+            scratchObjectDrawItems.clear()
+        }
+
+        assertFalse("Cache must remain clean after in-place replacement", cache.isDirty)
+        val buckets = cache.getOrRebuild(1L, true, 0f, 0f, 0f, hasPendingTextures = false) { error("must reuse cache") }
+        val face1 = buckets.opaque.first { it.mesh == "obj1_face1" }
+        assertEquals(600, face1.textureGlId)
+        assertTrue(face1.textureFlipY)
+        assertTrue(face1.textureIsSrgb)
+        assertEquals(601, face1.normalTexGlId)
+        assertTrue(face1.hasNormalMap)
+        assertFalse(face1.normalTexFlipY)
+        assertEquals(600, buckets.opaque.first { it.localId == 2L }.textureGlId)
+        assertFalse(cache.isTextureReferenced(500))
+        assertFalse(cache.isTextureReferenced(501))
+        assertTrue(cache.isTextureReferenced(600))
+        assertTrue(cache.isTextureReferenced(601))
+    }
+
+    @Test
+    fun midObjectRebuildEvictionScrubsScratchObjectDrawItemsAndInvalidatesCache() {
+        val cache = RetainedGlesDrawCache<String>(cameraCellMeters = 1.0f)
+        val scratchDrawItems = ArrayList<GlesDrawItem<String>>()
+        val scratchObjectDrawItems = ArrayList<GlesDrawItem<String>>()
+        var isBuildingDrawItems = false
+        var isRebuildingObjectDrawItems = false
+
+        fun simulateTexCacheDestroy(
+            oldGlId: Int,
+            replacementGlId: Int?,
+        ) {
+            cache.onBeforeDestroyTexture(oldGlId, replacementGlId, WHITE_TEX)
+            val scrubbedDrawItems =
+                isBuildingDrawItems &&
+                    rebindOrClearDrawItemsTexture(
+                        items = scratchDrawItems,
+                        oldGlId = oldGlId,
+                        replacementGlId = replacementGlId,
+                        whiteTextureId = WHITE_TEX,
+                    )
+            val scrubbedObjectItems =
+                isRebuildingObjectDrawItems &&
+                    rebindOrClearDrawItemsTexture(
+                        items = scratchObjectDrawItems,
+                        oldGlId = oldGlId,
+                        replacementGlId = replacementGlId,
+                        whiteTextureId = WHITE_TEX,
+                    )
+            if ((scrubbedDrawItems || scrubbedObjectItems) && replacementGlId?.takeIf { it != 0 } == null) {
+                cache.invalidate()
+            }
+        }
+
+        // Seed retainedDrawCache with an unrelated texture so cache.onBeforeDestroyTexture alone
+        // would NOT invalidate when handle 700 is evicted mid-object-rebuild.
+        val _ =
+            cache.getOrRebuild(1L, true, 0f, 0f, 0f, hasPendingTextures = false) {
+                listOf(drawItem(localId = 1L, mesh = "obj1_initial", textureGlId = 100))
+            }
+        assertFalse(cache.isDirty)
+
+        // Path A: incremental rebuildAffectedObjects outside getOrRebuild (abortWhenCacheDirty = true).
+        var committedPathA = false
+        isRebuildingObjectDrawItems = true
+        try {
+            scratchObjectDrawItems.clear()
+            scratchObjectDrawItems += drawItem(localId = 1L, mesh = "obj1_face1", textureGlId = 700)
+            // Later face triggers eviction of 700 (not in retainedDrawCache yet, only in scratchObjectDrawItems).
+            simulateTexCacheDestroy(oldGlId = 700, replacementGlId = null)
+            assertEquals("Evicted handle must be scrubbed from scratchObjectDrawItems", WHITE_TEX, scratchObjectDrawItems.single().textureGlId)
+            assertTrue("Evicting an active scratchObjectDrawItems handle must invalidate retainedDrawCache", cache.isDirty)
+            if (!cache.isDirty) {
+                committedPathA = cache.replaceObjectItems(1L, scratchObjectDrawItems)
+            }
+        } finally {
+            isRebuildingObjectDrawItems = false
+            scratchObjectDrawItems.clear()
+        }
+        assertFalse("Incremental patch must abort when eviction dirties retainedDrawCache", committedPathA)
+        assertTrue("scratchObjectDrawItems must be cleared in finally", scratchObjectDrawItems.isEmpty())
+
+        // Path B: full rebuild with post-drain rebuildAffectedObjects (both scratch lists active).
+        val frameBuckets =
+            cache.getOrRebuild(1L, true, 0f, 0f, 0f, hasPendingTextures = false) {
+                isBuildingDrawItems = true
+                try {
+                    scratchDrawItems.clear()
+                    scratchDrawItems += drawItem(localId = 1L, mesh = "obj1_shared", textureGlId = 710)
+                    scratchDrawItems += drawItem(localId = 2L, mesh = "obj2_old", textureGlId = WHITE_TEX)
+                    isRebuildingObjectDrawItems = true
+                    try {
+                        scratchObjectDrawItems.clear()
+                        scratchObjectDrawItems += drawItem(localId = 2L, mesh = "obj2_face1", textureGlId = 710)
+                        // Evict 710 with replacementGlId = 0 while both scratch lists reference 710.
+                        simulateTexCacheDestroy(oldGlId = 710, replacementGlId = 0)
+                        assertEquals(
+                            "Both scratchDrawItems and scratchObjectDrawItems must be scrubbed without short-circuiting",
+                            WHITE_TEX,
+                            scratchObjectDrawItems.single().textureGlId,
+                        )
+                        scratchObjectDrawItems += drawItem(localId = 2L, mesh = "obj2_face2", textureGlId = 711)
+                        spliceObjectItemsInScratch(scratchDrawItems, 2L, scratchObjectDrawItems)
+                    } finally {
+                        isRebuildingObjectDrawItems = false
+                        scratchObjectDrawItems.clear()
+                    }
+                    scratchDrawItems
+                } finally {
+                    isBuildingDrawItems = false
+                }
+            }
+
+        assertFalse("Deleted handle 710 must never be committed to retainedDrawCache", cache.isTextureReferenced(710))
+        assertEquals(WHITE_TEX, frameBuckets.opaque.first { it.mesh == "obj1_shared" }.textureGlId)
+        assertEquals(WHITE_TEX, frameBuckets.opaque.first { it.mesh == "obj2_face1" }.textureGlId)
+        assertEquals(711, frameBuckets.opaque.first { it.mesh == "obj2_face2" }.textureGlId)
+        assertTrue("Mid-build eviction from scratch lists must leave cache dirty for next frame", cache.isDirty)
+    }
+
+    @Test
+    fun midBuildBumpAndSpecularEvictionScrubsActiveScratchListsAndInvalidatesCache() {
+        val cache = RetainedGlesDrawCache<String>(cameraCellMeters = 1.0f)
+        val scratchDrawItems = ArrayList<GlesDrawItem<String>>()
+        val scratchObjectDrawItems = ArrayList<GlesDrawItem<String>>()
+        var isBuildingDrawItems = false
+        var isRebuildingObjectDrawItems = false
+
+        val onAuxiliaryTextureBeforeDestroy: (Int) -> Unit = { oldGlId ->
+            cache.onBeforeDestroyTexture(
+                oldGlId = oldGlId,
+                replacementGlId = null,
+                whiteTextureId = WHITE_TEX,
+            )
+            val scrubbedDrawItems =
+                isBuildingDrawItems &&
+                    rebindOrClearDrawItemsTexture(
+                        items = scratchDrawItems,
+                        oldGlId = oldGlId,
+                        replacementGlId = null,
+                        whiteTextureId = WHITE_TEX,
+                    )
+            val scrubbedObjectItems =
+                isRebuildingObjectDrawItems &&
+                    rebindOrClearDrawItemsTexture(
+                        items = scratchObjectDrawItems,
+                        oldGlId = oldGlId,
+                        replacementGlId = null,
+                        whiteTextureId = WHITE_TEX,
+                    )
+            if (scrubbedDrawItems || scrubbedObjectItems) {
+                cache.invalidate()
+            }
+        }
+
+        // Frame 1: seed cache with bump handle 800 and specular handle 810.
+        val _ =
+            cache.getOrRebuild(1L, true, 0f, 0f, 0f, hasPendingTextures = false) {
+                listOf(
+                    drawItem(
+                        localId = 1L,
+                        mesh = "cached_face",
+                        textureGlId = 100,
+                        normalTexGlId = 800,
+                        specularTexGlId = 810,
+                    ),
+                )
+            }
+        assertFalse(cache.isDirty)
+
+        // Frame 2 (sceneVersion = 2L): during full build, bump handle 800 is evicted by
+        // legacyBumpCache and specular handle 810 is evicted by splitSpecularGpuCache while both
+        // scratchDrawItems and scratchObjectDrawItems are active.
+        val frame2Buckets =
+            cache.getOrRebuild(2L, true, 0f, 0f, 0f, hasPendingTextures = false) {
+                isBuildingDrawItems = true
+                try {
+                    scratchDrawItems.clear()
+                    scratchDrawItems +=
+                        drawItem(
+                            localId = 1L,
+                            mesh = "build_face_bump",
+                            textureGlId = 100,
+                            normalTexGlId = 800,
+                            normalTexFlipY = true,
+                        )
+                    scratchDrawItems +=
+                        drawItem(
+                            localId = 2L,
+                            mesh = "build_face_spec",
+                            textureGlId = 101,
+                            specularTexGlId = 810,
+                            specularTexFlipY = true,
+                        )
+                    isRebuildingObjectDrawItems = true
+                    try {
+                        scratchObjectDrawItems.clear()
+                        scratchObjectDrawItems +=
+                            drawItem(
+                                localId = 3L,
+                                mesh = "obj_face_both",
+                                textureGlId = 102,
+                                normalTexGlId = 800,
+                                specularTexGlId = 810,
+                            )
+                        // Evict procedural bump 800 and split specular 810 mid-build.
+                        onAuxiliaryTextureBeforeDestroy(800)
+                        onAuxiliaryTextureBeforeDestroy(810)
+                        spliceObjectItemsInScratch(scratchDrawItems, 3L, scratchObjectDrawItems)
+                    } finally {
+                        isRebuildingObjectDrawItems = false
+                        scratchObjectDrawItems.clear()
+                    }
+                    scratchDrawItems
+                } finally {
+                    isBuildingDrawItems = false
+                }
+            }
+
+        assertFalse("Evicted bump handle 800 must not be referenced", cache.isTextureReferenced(800))
+        assertFalse("Evicted specular handle 810 must not be referenced", cache.isTextureReferenced(810))
+        val bumpItem = frame2Buckets.opaque.first { it.mesh == "build_face_bump" }
+        assertEquals(0, bumpItem.normalTexGlId)
+        assertFalse(bumpItem.hasNormalMap)
+        assertFalse(bumpItem.normalTexFlipY)
+        val specItem = frame2Buckets.opaque.first { it.mesh == "build_face_spec" }
+        assertEquals(0, specItem.specularTexGlId)
+        assertFalse(specItem.hasSpecularMap)
+        assertFalse(specItem.specularTexFlipY)
+        val objItem = frame2Buckets.opaque.first { it.mesh == "obj_face_both" }
+        assertEquals(0, objItem.normalTexGlId)
+        assertFalse(objItem.hasNormalMap)
+        assertEquals(0, objItem.specularTexGlId)
+        assertFalse(objItem.hasSpecularMap)
+        assertTrue("Mid-build bump/specular eviction must invalidate retainedDrawCache for next frame", cache.isDirty)
+
+        // Frame 3: cache must rebuild because mid-build bump/specular eviction invalidated it.
+        var frame3Rebuilt = false
+        val _ =
+            cache.getOrRebuild(2L, true, 0f, 0f, 0f, hasPendingTextures = false) {
+                frame3Rebuilt = true
+                listOf(drawItem(localId = 1L, mesh = "rebuilt_face", textureGlId = 100, normalTexGlId = 900, specularTexGlId = 910))
+            }
+        assertTrue("Next frame must rebuild after mid-build bump/specular eviction", frame3Rebuilt)
+        assertFalse(cache.isDirty)
     }
 
     @Test

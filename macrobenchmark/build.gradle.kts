@@ -1,12 +1,10 @@
-import java.io.File
-
 plugins {
+    id("linkpoint.android-signing")
     id("linkpoint.lint-limiter")
+    id("linkpoint.verification-dependencies")
     alias(libs.plugins.android.test)
     // AGP 9 has built-in Kotlin support: do NOT apply org.jetbrains.kotlin.android.
 }
-
-apply(from = rootProject.file("gradle/signing.gradle.kts"))
 
 android {
     namespace = "app.linkpoint.macrobenchmark"
@@ -18,19 +16,13 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
-    val hasDebugSigning = project.extra["linkpointHasDebugSigning"] as Boolean
-    val debugKeystoreFile = project.extra["linkpointDebugKeystoreFile"] as File?
-    val debugKeystorePassword = project.extra["linkpointDebugKeystorePassword"] as String?
-    val debugKeyAlias = project.extra["linkpointDebugKeyAlias"] as String?
-    val debugKeyPassword = project.extra["linkpointDebugKeyPassword"] as String?
-
     signingConfigs {
-        if (hasDebugSigning) {
+        linkpointSigning.debug?.let { debugSigning ->
             getByName("debug") {
-                storeFile = debugKeystoreFile
-                storePassword = debugKeystorePassword
-                keyAlias = debugKeyAlias
-                keyPassword = debugKeyPassword
+                storeFile = debugSigning.storeFile
+                storePassword = debugSigning.storePassword
+                keyAlias = debugSigning.keyAlias
+                keyPassword = debugSigning.keyPassword
             }
         }
     }
@@ -89,6 +81,7 @@ androidComponents {
 
 dependencies {
     implementation(project(":core"))
+    implementation(testFixtures(project(":core")))
     implementation(libs.androidx.benchmark.macro.junit4)
     implementation(libs.androidx.test.ext.junit)
     implementation(libs.androidx.test.runner)

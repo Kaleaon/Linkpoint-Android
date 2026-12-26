@@ -71,6 +71,7 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.ExperiencePermissionDecision
 import app.linkpoint.core.model.ExperiencePermissionPrompt
 import app.linkpoint.core.model.GroupNotice
+import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.LoadUrlValidationResult
 import app.linkpoint.core.model.LoadUrlValidator
 import app.linkpoint.core.model.MuteType
@@ -91,6 +92,7 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.ContrastSafeContainerColors
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -134,12 +136,17 @@ import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
+import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.themedContainerOutlinedButtonBorder
 import app.linkpoint.viewer.ui.components.themedContainerOutlinedButtonColors
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
 
 /** Filter tabs for [NotificationCenterDrawer], matching the approved Stitch layout. */
@@ -215,7 +222,7 @@ fun NotificationBellButton(
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
+                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.microSpacing, vertical = 1.dp),
                     )
                 }
             }
@@ -365,7 +372,7 @@ fun ScriptCautionModal(
                 role = ThemedSurfaceRole.BADGE,
                 shape = look.badgeShape,
                 containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
-                border = LocalLinkpointLook.current.borderStroke(color = cs.error.copy(alpha = 0.45f)),
+                border = LocalLinkpointLook.current.borderStroke(color = cs.error),
                 modifier = Modifier.size(40.dp),
             ) {
                 Box(contentAlignment = Alignment.Center) {
@@ -434,7 +441,7 @@ fun ScriptCautionModal(
                         .testTag("script_caution_block_object"),
                 ) {
                     Icon(LinkpointIcons.Action.BlockBan, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                     Text(stringResource(R.string.system_dialog_block_object))
                 }
             }
@@ -536,8 +543,7 @@ fun AlertToastHost(
                 else -> cs.primary
             }
             ThemedSurface(
-                role = ThemedSurfaceRole.PANEL,
-                containerColor = cs.hudOverlaySurface(LocalLinkpointLook.current),
+                role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
                 contentColor = cs.onSurface,
                 modifier = with(AlertToastAccessibility) {
                     Modifier
@@ -575,7 +581,7 @@ fun AlertToastHost(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = LocalLinkpointLook.current.densityTokens.cardPadding, top = LocalLinkpointLook.current.densityTokens.listSpacing, end = 6.dp, bottom = LocalLinkpointLook.current.densityTokens.listSpacing),
+                        .padding(start = LocalLinkpointLook.current.densityTokens.cardPadding, top = LocalLinkpointLook.current.densityTokens.listSpacing, end = LocalLinkpointLook.current.densityTokens.compactSpacing, bottom = LocalLinkpointLook.current.densityTokens.listSpacing),
                     verticalAlignment = Alignment.Top,
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
@@ -898,7 +904,7 @@ fun LoadUrlCautionModal(
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                         )
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                         Text(stringResource(if (linkCopied) R.string.shell_action_link_copied else R.string.shell_action_copy_link))
                     }
                 }
@@ -911,7 +917,25 @@ fun LoadUrlCautionModal(
 internal enum class NotificationAlertSeverity {
     CRITICAL,
     WARNING,
+    SUCCESS,
     INFO,
+}
+
+private val POSITIVE_SYSTEM_CONFIRMATION_REGEX = Regex(
+    "\\b(complete|completed|saved|succeeded|success|confirmed|verified|restored|ready)\\b",
+    RegexOption.IGNORE_CASE,
+)
+
+private val NEGATIVE_SYSTEM_ALERT_REGEX = Regex(
+    "\\b(fail|failed|failure|error|warn|warning|unable|cannot|denied|rejected|lost|disconnected|restart|restarting|offline|timeout|timed out)\\b",
+    RegexOption.IGNORE_CASE,
+)
+
+private fun isPositiveSystemConfirmation(item: NotificationRecord): Boolean {
+    if (item.kind != NotificationKind.SIMULATOR_ALERT) return false
+    val combined = "${item.title} ${item.body}"
+    return POSITIVE_SYSTEM_CONFIRMATION_REGEX.containsMatchIn(combined) &&
+        !NEGATIVE_SYSTEM_ALERT_REGEX.containsMatchIn(combined)
 }
 
 /** Classifies [NotificationCategory.ALERTS] records into severity accents for `SYSTEM` cards. */
@@ -924,6 +948,12 @@ internal fun resolveNotificationAlertSeverity(item: NotificationRecord): Notific
             (item.kind == NotificationKind.SIMULATOR_ALERT && RegionRestartAlertDetector.isRegionRestartAlert(item)) -> {
             NotificationAlertSeverity.CRITICAL
         }
+
+        item.kind == NotificationKind.FRIEND_PRESENCE && item.referenceId != NotificationRecord.FRIEND_PRESENCE_OFFLINE -> {
+            NotificationAlertSeverity.SUCCESS
+        }
+
+        isPositiveSystemConfirmation(item) -> NotificationAlertSeverity.SUCCESS
 
         item.kind == NotificationKind.SIMULATOR_ALERT -> NotificationAlertSeverity.WARNING
 
@@ -1199,7 +1229,7 @@ internal fun NotificationHubSummaryBanner(
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier
-                                    .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp)
+                                    .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing)
                                     .testTag("notices_unread_count"),
                             )
                         }
@@ -1227,7 +1257,7 @@ internal fun NotificationHubSummaryBanner(
                             containerColor = cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f),
                             contentColor = cs.primary,
                         ),
-                        border = LocalLinkpointLook.current.borderStroke(color = if (unreadCount > 0) cs.primary.copy(alpha = 0.4f) else cs.outlineVariant),
+                        border = LocalLinkpointLook.current.borderStroke(color = if (unreadCount > 0) cs.primary else cs.outlineVariant),
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("notification_mark_all_read"),
@@ -1239,6 +1269,7 @@ internal fun NotificationHubSummaryBanner(
                             fontWeight = FontWeight.SemiBold,
                         )
                     }
+                    val clearReadStateTokens = rememberThemedControlStateTokens()
                     ThemedButton(
                         onClick = onClearRead,
                         enabled = hasClearableNotifications,
@@ -1252,7 +1283,7 @@ internal fun NotificationHubSummaryBanner(
                             color = if (hasClearableNotifications) {
                                 cs.onSurfaceVariant
                             } else {
-                                cs.onSurfaceVariant.copy(alpha = 0.38f)
+                                clearReadStateTokens.listRowDisabledTitleColor
                             },
                             fontWeight = FontWeight.Medium,
                         )
@@ -1278,7 +1309,7 @@ internal fun NotificationHubSummaryBanner(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = if (isCompactScale) 2.dp else 6.dp),
+                    .padding(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = if (isCompactScale) 2.dp else LocalLinkpointDensity.current.compactSpacing),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
             ) {
@@ -1533,7 +1564,7 @@ private fun NotificationCardTitleRow(
                     text = stringResource(R.string.shell_notification_badge_new),
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 2.dp),
                 )
             }
         }
@@ -1547,7 +1578,7 @@ private fun NotificationCardTitleRow(
                 Text(
                     text = summary,
                     style = MaterialTheme.typography.labelSmall,
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 2.dp),
                 )
             }
         }
@@ -1561,6 +1592,32 @@ internal data class NotificationCardSurfaceStyle(
     val accentBarColor: Color?,
 )
 
+private fun resolveSubtleSuccessCardBg(
+    colorScheme: ColorScheme,
+    successColor: Color,
+): Color {
+    val baseSuccess = successColor.copy(alpha = 1f)
+    val backdrops = listOf(colorScheme.surface, colorScheme.surfaceContainerHigh)
+    val foregrounds = listOf(
+        colorScheme.onSurface,
+        colorScheme.onSurfaceVariant,
+        colorScheme.primary,
+    )
+    var candidateAlpha = 0.16f
+    while (candidateAlpha > 0f) {
+        val tint = baseSuccess.copy(alpha = candidateAlpha)
+        val meetsAa = backdrops.all { bg ->
+            val composited = ColorContrast.compositeOver(tint, bg)
+            foregrounds.all { fg -> ColorContrast.contrastRatio(fg, composited) >= ColorContrast.WCAG_AA_TEXT }
+        }
+        if (meetsAa) {
+            return ColorContrast.compositeOver(tint, colorScheme.surfaceContainerHigh)
+        }
+        candidateAlpha -= 0.02f
+    }
+    return colorScheme.surfaceContainerHigh
+}
+
 internal fun resolveNotificationCardSurfaceStyle(
     look: ResolvedLook,
     colorScheme: ColorScheme,
@@ -1568,10 +1625,12 @@ internal fun resolveNotificationCardSurfaceStyle(
     isUnread: Boolean,
     isCautionCard: Boolean,
     alertSeverity: NotificationAlertSeverity?,
+    successColor: Color = colorScheme.secondary,
 ): NotificationCardSurfaceStyle {
     val severityAccentColor = when (alertSeverity) {
         NotificationAlertSeverity.CRITICAL -> colorScheme.error
         NotificationAlertSeverity.WARNING -> colorScheme.tertiary
+        NotificationAlertSeverity.SUCCESS -> successColor
         NotificationAlertSeverity.INFO -> colorScheme.primary
         null -> null
     }
@@ -1595,6 +1654,10 @@ internal fun resolveNotificationCardSurfaceStyle(
 
         alertSeverity == NotificationAlertSeverity.WARNING && isActive -> {
             colorScheme.subtleContainerTint(ContainerTone.TERTIARY)
+        }
+
+        alertSeverity == NotificationAlertSeverity.SUCCESS && isActive -> {
+            resolveSubtleSuccessCardBg(colorScheme, successColor)
         }
 
         alertSeverity == NotificationAlertSeverity.INFO && isActive -> {
@@ -1638,7 +1701,7 @@ internal fun resolveNotificationCardSurfaceStyle(
     val cardBorder = when {
         isCautionCard && isActive -> colorScheme.error
         severityAccentColor != null && isActive -> severityAccentColor.copy(alpha = 0.6f)
-        isUnread -> colorScheme.primary.copy(alpha = 0.4f)
+        isUnread -> colorScheme.primary
         else -> colorScheme.outlineVariant
     }
     return NotificationCardSurfaceStyle(
@@ -1659,12 +1722,14 @@ private fun NotificationCard(
     liveGroupNotices: List<GroupNotice>,
 ) {
     val cs = MaterialTheme.colorScheme
+    val lpColors = LocalLinkpoint.current
     val look = LocalLinkpointLook.current
     val isCautionCard = item.kind == NotificationKind.SCRIPT_PERMISSION && item.requiresCaution
     val alertSeverity = resolveNotificationAlertSeverity(item)
     val severityAccentColor = when (alertSeverity) {
         NotificationAlertSeverity.CRITICAL -> cs.error
         NotificationAlertSeverity.WARNING -> cs.tertiary
+        NotificationAlertSeverity.SUCCESS -> lpColors.ok
         NotificationAlertSeverity.INFO -> cs.primary
         null -> null
     }
@@ -1676,6 +1741,7 @@ private fun NotificationCard(
         isUnread = isUnread,
         isCautionCard = isCautionCard,
         alertSeverity = alertSeverity,
+        successColor = lpColors.ok,
     )
 
     val livePermission = remember(item.referenceId, livePermissions) {
@@ -1757,16 +1823,20 @@ private fun NotificationCard(
                         .testTag("notification_severity_accent_${item.id}"),
                 )
             }
-            val icon = when (item.kind) {
-                NotificationKind.SCRIPT_PERMISSION -> if (item.requiresCaution) LinkpointIcons.Status.SecurityAlert else Icons.Filled.Security
-                NotificationKind.EXPERIENCE_PERMISSION -> Icons.Filled.Security
-                NotificationKind.WEB_LINK -> LinkpointIcons.Action.LinkSlurl
-                NotificationKind.OFFER -> offerNotificationIcon(liveOffer, item.offerSubtype)
-                NotificationKind.SCRIPT_DIALOG -> LinkpointIcons.Nav.Menu
-                NotificationKind.SIMULATOR_ALERT -> LinkpointIcons.Status.Warning
-                NotificationKind.MISSED_VOICE_CALL -> Icons.AutoMirrored.Filled.PhoneMissed
-                NotificationKind.GROUP_NOTICE -> LinkpointIcons.Comms.GroupNotice
-                NotificationKind.FRIEND_PRESENCE -> LinkpointIcons.Avatar.Profile
+            val icon = if (alertSeverity == NotificationAlertSeverity.SUCCESS) {
+                LinkpointIcons.Status.Confirm
+            } else {
+                when (item.kind) {
+                    NotificationKind.SCRIPT_PERMISSION -> if (item.requiresCaution) LinkpointIcons.Status.SecurityAlert else Icons.Filled.Security
+                    NotificationKind.EXPERIENCE_PERMISSION -> Icons.Filled.Security
+                    NotificationKind.WEB_LINK -> LinkpointIcons.Action.LinkSlurl
+                    NotificationKind.OFFER -> offerNotificationIcon(liveOffer, item.offerSubtype)
+                    NotificationKind.SCRIPT_DIALOG -> LinkpointIcons.Nav.Menu
+                    NotificationKind.SIMULATOR_ALERT -> LinkpointIcons.Status.Warning
+                    NotificationKind.MISSED_VOICE_CALL -> Icons.AutoMirrored.Filled.PhoneMissed
+                    NotificationKind.GROUP_NOTICE -> LinkpointIcons.Comms.GroupNotice
+                    NotificationKind.FRIEND_PRESENCE -> LinkpointIcons.Avatar.Profile
+                }
             }
             val iconTint = when {
                 isCautionCard -> cs.error
@@ -1862,7 +1932,11 @@ private fun NotificationCard(
                                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             ) {
                                 Icon(
-                                    imageVector = LinkpointIcons.Comms.Attach,
+                                    imageVector = if (attachmentAssetType == LANDMARK_ASSET_TYPE) {
+                                        LinkpointIcons.World.LandmarkPin
+                                    } else {
+                                        LinkpointIcons.Comms.Attach
+                                    },
                                     contentDescription = null,
                                     tint = cs.primary,
                                     modifier = Modifier.size(18.dp),
@@ -1909,6 +1983,57 @@ private fun NotificationCard(
                                     verticalSpacing = attachmentSpacing,
                                 )
                             }
+                        }
+                    }
+                }
+
+                val showInventoryOfferPreview = item.kind == NotificationKind.OFFER &&
+                    (liveOffer is PendingOffer.InventoryOffer || item.offerSubtype == NotificationOfferSubtype.INVENTORY)
+                if (showInventoryOfferPreview) {
+                    val offerAssetType = (liveOffer as? PendingOffer.InventoryOffer)?.assetType
+                        ?: item.attachmentAssetType
+                    val offerItemName = (liveOffer as? PendingOffer.InventoryOffer)?.text?.trim()?.takeIf { it.isNotBlank() }
+                        ?: item.attachmentName?.trim()?.takeIf { it.isNotBlank() }
+                        ?: item.title.takeIf { it.isNotBlank() }
+                        ?: stringResource(R.string.social_notice_item_fallback)
+                    val offerAssetTypeLabel = offerAssetType?.takeIf { it >= 0 }?.let {
+                        stringResource(NotecardReaderLogic.typeLabelResForAssetType(it))
+                    }
+                        ?: item.attachmentTypeLabel?.takeIf { it.isNotBlank() }
+                        ?: stringResource(R.string.social_notice_item_fallback)
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.TILE,
+                        containerColor = cs.surfaceContainerHighest,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("notif_offer_inventory_preview_${item.id}"),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(LocalLinkpointLook.current.densityTokens.cardPadding),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                        ) {
+                            Icon(
+                                imageVector = if (offerAssetType == LANDMARK_ASSET_TYPE) {
+                                    LinkpointIcons.World.LandmarkPin
+                                } else {
+                                    LinkpointIcons.Inventory.Object
+                                },
+                                contentDescription = null,
+                                tint = cs.primary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Text(
+                                text = "$offerItemName ($offerAssetTypeLabel)",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = cs.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
                         }
                     }
                 }
@@ -2025,7 +2150,7 @@ private fun NotificationCard(
                                 isolatedExpOwner,
                             )
                             FlowRow(
-                                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                                modifier = Modifier.fillMaxWidth().padding(top = LocalLinkpointDensity.current.microSpacing),
                                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             ) {
@@ -2077,7 +2202,7 @@ private fun NotificationCard(
 
                         NotificationKind.WEB_LINK -> {
                             Row(
-                                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                                modifier = Modifier.fillMaxWidth().padding(top = LocalLinkpointDensity.current.microSpacing),
                                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             ) {
                                 ThemedButton(
@@ -2105,10 +2230,12 @@ private fun NotificationCard(
                             } else {
                                 liveOffer.fromAgentId?.takeIf { it != UUID(0, 0) && it != host.session.selfId }
                             }
+                            val acceptSpec = resolveOfferAcceptActionSpec(liveOffer)
                             val offerActions = buildList {
                                 add(
                                     AdaptiveCardButtonAction(
-                                        label = stringResource(R.string.shell_notification_center_accept),
+                                        label = stringResource(acceptSpec.labelRes),
+                                        icon = acceptSpec.icon,
                                         onClick = {
                                             if (runConnectedSessionAction(host.session, disconnectedMsg, onDisconnected) {
                                                     host.session.acceptOffer(liveOffer)
@@ -2154,7 +2281,7 @@ private fun NotificationCard(
                                             enabled = isConnected,
                                             destructive = true,
                                             border = LocalLinkpointLook.current.borderStroke(
-                                                color = cs.error.copy(alpha = 0.6f),
+                                                color = cs.error,
                                                 width = LocalLinkpointLook.current.controlBorderWidth,
                                             ),
                                             colors = calibrateThemedButtonColors(
@@ -2174,7 +2301,7 @@ private fun NotificationCard(
                                 strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
                                 horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
                                 verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
-                                modifier = Modifier.padding(top = 4.dp),
+                                modifier = Modifier.padding(top = LocalLinkpointDensity.current.microSpacing),
                             )
                         } else {
                             DismissActionRow { host.session.dismissNotification(item.id) }
@@ -2238,7 +2365,7 @@ private fun NotificationCard(
                             val callerUuid = item.senderId?.let { runCatching { UUID.fromString(it) }.getOrNull() }
                             if (sessionUuid != null) {
                                 Row(
-                                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                                    modifier = Modifier.fillMaxWidth().padding(top = LocalLinkpointDensity.current.microSpacing),
                                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                                 ) {
                                     ThemedButton(
@@ -2272,8 +2399,123 @@ private fun NotificationCard(
                         }
 
                         NotificationKind.GROUP_NOTICE -> {
-                            if (!showGroupAttachmentActions) {
-                                DismissActionRow { host.session.dismissNotification(item.id) }
+                            val resolvedGroupId = liveGroupNotice?.groupId
+                                ?.takeIf { it != ZERO_UUID }
+                                ?: item.groupId
+                                    ?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+                                    ?.takeIf { it != ZERO_UUID }
+                            val groupNoticeFallbackLabel = stringResource(R.string.social_info_group_notice_fallback)
+                            val resolvedGroupName = liveGroupNotice?.groupName?.takeIf { it.isNotBlank() }
+                                ?: resolvedGroupId?.let { gid ->
+                                    host.session.groups.value.firstOrNull { it.id == gid }?.name?.takeIf { it.isNotBlank() }
+                                }
+                                ?: item.subtitle.takeIf { it.isNotBlank() }
+                                ?: groupNoticeFallbackLabel
+                            val noticeAttachmentAssetType = liveGroupNotice?.attachmentAssetType
+                                ?: item.attachmentAssetType
+                            val isLandmarkNotice = (liveGroupNotice?.hasAttachment == true || item.hasAttachment) &&
+                                noticeAttachmentAssetType == LANDMARK_ASSET_TYPE
+                            val landmarkAttachmentName = (liveGroupNotice?.attachmentName ?: item.attachmentName)
+                                ?.trim()
+                                ?.takeIf { it.isNotBlank() }
+                            val allLandmarks by host.session.allLandmarks.collectAsStateWithLifecycle()
+                            val matchingLandmark = remember(isLandmarkNotice, allLandmarks, landmarkAttachmentName) {
+                                if (isLandmarkNotice) {
+                                    findMatchingLandmark(allLandmarks, landmarkAttachmentName)
+                                } else {
+                                    null
+                                }
+                            }
+                            val canAcceptLandmarkAttachment = isLandmarkNotice &&
+                                liveGroupNotice != null &&
+                                liveGroupNotice.hasAttachment &&
+                                liveGroupNotice.attachmentState == NoticeAttachmentState.AVAILABLE
+                            val showTeleportNow = isLandmarkNotice && (matchingLandmark != null || canAcceptLandmarkAttachment)
+                            var pendingLandmarkTeleport by remember(item.id) { mutableStateOf(false) }
+                            val groupActionSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
+                            val groupActions = buildList {
+                                if (showTeleportNow) {
+                                    add(
+                                        AdaptiveCardButtonAction(
+                                            label = stringResource(R.string.shell_notification_center_teleport_now),
+                                            icon = LinkpointIcons.World.TeleportZap,
+                                            enabled = isConnected && !pendingLandmarkTeleport,
+                                            variant = ThemedButtonVariant.PRIMARY,
+                                            onClick = {
+                                                val directAssetId = matchingLandmark?.assetId
+                                                if (matchingLandmark != null && directAssetId != null) {
+                                                    val _ = runConnectedSessionAction(host.session, disconnectedMsg, onDisconnected) {
+                                                        host.session.teleportToLandmark(directAssetId, matchingLandmark.name)
+                                                    }
+                                                } else if (liveGroupNotice != null && canAcceptLandmarkAttachment && !pendingLandmarkTeleport) {
+                                                    val _ = runConnectedSessionAction(host.session, disconnectedMsg, onDisconnected) {
+                                                        pendingLandmarkTeleport = true
+                                                        val _ = host.scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                                                            try {
+                                                                val delivered = withTimeoutOrNull(LANDMARK_DELIVERY_TELEPORT_TIMEOUT_MS) {
+                                                                    host.session.inventoryDeliveries
+                                                                        .mapNotNull { event ->
+                                                                            findDeliveredLandmark(event.items, landmarkAttachmentName)
+                                                                        }
+                                                                        .first()
+                                                                }
+                                                                val deliveredAssetId = delivered?.assetId
+                                                                if (delivered != null && deliveredAssetId != null) {
+                                                                    val _ = runConnectedSessionAction(host.session, disconnectedMsg, onDisconnected) {
+                                                                        host.session.teleportToLandmark(deliveredAssetId, delivered.name)
+                                                                    }
+                                                                }
+                                                            } catch (e: CancellationException) {
+                                                                throw e
+                                                            } finally {
+                                                                pendingLandmarkTeleport = false
+                                                            }
+                                                        }
+                                                        host.session.acceptGroupNoticeAttachment(liveGroupNotice)
+                                                    }
+                                                }
+                                            },
+                                            testTag = "notif_group_notice_teleport_${item.id}",
+                                        ),
+                                    )
+                                }
+                                if (resolvedGroupId != null) {
+                                    add(
+                                        AdaptiveCardButtonAction(
+                                            label = stringResource(R.string.shell_notification_center_open_group_chat),
+                                            icon = LinkpointIcons.Comms.Chat,
+                                            variant = ThemedButtonVariant.PRIMARY,
+                                            onClick = {
+                                                host.groupTarget.value = resolvedGroupId to resolvedGroupName
+                                                host.closeNotificationDrawer()
+                                                host.requestAppNavigation(tab = "CHAT")
+                                            },
+                                            testTag = "notif_group_notice_open_chat_${item.id}",
+                                        ),
+                                    )
+                                }
+                                add(
+                                    AdaptiveCardButtonAction(
+                                        label = stringResource(R.string.shell_notification_center_dismiss),
+                                        variant = ThemedButtonVariant.OUTLINED,
+                                        onClick = { host.session.dismissNotification(item.id) },
+                                        testTag = "notif_group_notice_dismiss_${item.id}",
+                                    ),
+                                )
+                            }
+                            if (groupActions.size == 1) {
+                                DismissActionRow(
+                                    buttonTestTag = "notif_group_notice_dismiss_${item.id}",
+                                    onDismiss = { host.session.dismissNotification(item.id) },
+                                )
+                            } else {
+                                AdaptiveCardActionBar(
+                                    actions = groupActions,
+                                    strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+                                    horizontalSpacing = groupActionSpacing,
+                                    verticalSpacing = groupActionSpacing,
+                                    modifier = Modifier.padding(top = LocalLinkpointDensity.current.microSpacing),
+                                )
                             }
                         }
 
@@ -2366,7 +2608,7 @@ internal fun ScriptPermissionNotificationActions(
     val blockObjectCd = stringResource(R.string.social_script_perm_block_object_cd, isolatedObjectLabel, isolatedOwnerLabel)
 
     Column(
-        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+        modifier = Modifier.fillMaxWidth().padding(top = LocalLinkpointDensity.current.microSpacing),
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
     ) {
         Row(
@@ -2472,7 +2714,7 @@ internal fun ScriptPermissionNotificationActions(
                     .testTag("notif_script_perm_block_object_$itemId"),
             ) {
                 Icon(LinkpointIcons.Action.BlockBan, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(4.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                 Text(stringResource(R.string.system_dialog_block_object))
             }
             ThemedButton(
@@ -2492,19 +2734,99 @@ internal fun ScriptPermissionNotificationActions(
 }
 
 @Composable
-private fun DismissActionRow(onDismiss: () -> Unit) {
+private fun DismissActionRow(
+    buttonTestTag: String? = null,
+    onDismiss: () -> Unit,
+) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+        modifier = Modifier.fillMaxWidth().padding(top = LocalLinkpointDensity.current.microSpacing),
         horizontalArrangement = Arrangement.End,
     ) {
         ThemedButton(
             onClick = onDismiss,
-            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .then(if (buttonTestTag != null) Modifier.testTag(buttonTestTag) else Modifier),
             variant = ThemedButtonVariant.OUTLINED,
         ) {
             Text(stringResource(R.string.shell_notification_center_dismiss))
         }
     }
+}
+
+private const val LANDMARK_ASSET_TYPE = 3
+private const val LANDMARK_DELIVERY_TELEPORT_TIMEOUT_MS = 15_000L
+private val ZERO_UUID = UUID(0L, 0L)
+
+private fun findMatchingLandmark(
+    landmarks: List<InventoryItem>,
+    attachmentName: String?,
+): InventoryItem? {
+    val targetName = attachmentName?.trim()?.takeIf { it.isNotBlank() } ?: return null
+    return landmarks.firstOrNull { lm ->
+        lm.assetType == LANDMARK_ASSET_TYPE &&
+            lm.assetId != null &&
+            lm.assetId != ZERO_UUID &&
+            lm.name.equals(targetName, ignoreCase = true)
+    }
+}
+
+private fun findDeliveredLandmark(
+    deliveredItems: List<InventoryItem>,
+    attachmentName: String?,
+): InventoryItem? {
+    val validLandmarks = deliveredItems.filter { lm ->
+        lm.assetType == LANDMARK_ASSET_TYPE &&
+            lm.assetId != null &&
+            lm.assetId != ZERO_UUID
+    }
+    if (validLandmarks.isEmpty()) return null
+    val targetName = attachmentName?.trim()?.takeIf { it.isNotBlank() }
+    return if (targetName != null) {
+        validLandmarks.firstOrNull { it.name.equals(targetName, ignoreCase = true) } ?: validLandmarks.first()
+    } else {
+        validLandmarks.first()
+    }
+}
+
+/** Label and leading icon spec for the primary accept CTA of a [PendingOffer] card. */
+@Immutable
+internal data class OfferAcceptActionSpec(
+    @param:StringRes val labelRes: Int,
+    val icon: ImageVector,
+)
+
+/** Maps each [PendingOffer] subtype to its typed CTA label resource and leading icon. */
+internal fun resolveOfferAcceptActionSpec(offer: PendingOffer): OfferAcceptActionSpec = when (offer) {
+    is PendingOffer.Lure -> OfferAcceptActionSpec(
+        labelRes = R.string.shell_notification_center_accept_teleport,
+        icon = LinkpointIcons.World.TeleportZap,
+    )
+
+    is PendingOffer.TeleportRequest -> OfferAcceptActionSpec(
+        labelRes = R.string.shell_notification_center_send_teleport,
+        icon = LinkpointIcons.World.TeleportZap,
+    )
+
+    is PendingOffer.InventoryOffer -> OfferAcceptActionSpec(
+        labelRes = R.string.shell_notification_center_accept_item,
+        icon = LinkpointIcons.Inventory.Object,
+    )
+
+    is PendingOffer.Friend -> OfferAcceptActionSpec(
+        labelRes = R.string.shell_notification_center_accept_friend,
+        icon = LinkpointIcons.Avatar.AddFriend,
+    )
+
+    is PendingOffer.GroupInvitation -> OfferAcceptActionSpec(
+        labelRes = R.string.shell_notification_center_join_group,
+        icon = LinkpointIcons.Avatar.NearbyGroup,
+    )
+
+    is PendingOffer.ConferenceInvitation -> OfferAcceptActionSpec(
+        labelRes = R.string.shell_notification_center_join_chat,
+        icon = LinkpointIcons.Comms.Chat,
+    )
 }
 
 internal fun offerNotificationIcon(

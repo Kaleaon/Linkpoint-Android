@@ -44,9 +44,14 @@ import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.drawFrutigerAeroCanvasGloss
+import app.linkpoint.viewer.ui.components.drawLiquidGlassCanvasFrame
+import app.linkpoint.viewer.ui.components.drawMacAquaPorcelainCanvasFrame
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossBase
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossColors
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroOuterRimColor
+import app.linkpoint.viewer.ui.components.resolveLiquidGlassCanvasTokens
+import app.linkpoint.viewer.ui.components.resolveMacAquaGelStyle
+import app.linkpoint.viewer.ui.components.resolveMacAquaPorcelainEnvelope
 import app.linkpoint.viewer.world.ViewportHoverTarget
 import kotlinx.coroutines.flow.StateFlow
 import kotlin.math.roundToInt
@@ -175,19 +180,7 @@ fun ViewportHoverTooltipOverlay(
             }
 
             HudOverlayCornerStyle.ROUNDED -> {
-                if (frameStyle.useAeroGloss) {
-                    drawFrutigerAeroCanvasGloss(
-                        topLeft = topLeft,
-                        size = pillSize,
-                        cornerRadiusPx = cornerSizePx,
-                        base = frameStyle.fillColor,
-                        accent = frameStyle.aeroAccent,
-                        highlight = frameStyle.aeroHighlight,
-                        glassEnabled = glassEnabled,
-                        borderColor = frameStyle.borderColor,
-                        borderWidthPx = borderWidth,
-                    )
-                } else {
+                if (!frameStyle.useAeroGloss && !frameStyle.useFrostedGlass && !frameStyle.useAquaPorcelain) {
                     val radius = CornerRadius(cornerSizePx, cornerSizePx)
                     drawRoundRect(color = frameStyle.fillColor, topLeft = topLeft, size = pillSize, cornerRadius = radius)
                     if (borderWidth > 0f) {
@@ -199,6 +192,43 @@ fun ViewportHoverTooltipOverlay(
                             style = Stroke(width = borderWidth),
                         )
                     }
+                } else if (frameStyle.useAeroGloss) {
+                    drawFrutigerAeroCanvasGloss(
+                        topLeft = topLeft,
+                        size = pillSize,
+                        cornerRadiusPx = cornerSizePx,
+                        base = frameStyle.fillColor,
+                        accent = frameStyle.aeroAccent,
+                        highlight = frameStyle.aeroHighlight,
+                        glassEnabled = glassEnabled,
+                        borderColor = frameStyle.borderColor,
+                        borderWidthPx = borderWidth,
+                    )
+                } else if (frameStyle.useFrostedGlass) {
+                    drawLiquidGlassCanvasFrame(
+                        topLeft = topLeft,
+                        size = pillSize,
+                        cornerRadiusPx = cornerSizePx,
+                        fillTint = frameStyle.fillColor,
+                        highlight = frameStyle.frostedHighlight,
+                        borderColor = frameStyle.borderColor,
+                        isLight = frameStyle.frostedIsLight,
+                        glassEnabled = glassEnabled,
+                        borderWidthPx = borderWidth,
+                    )
+                } else {
+                    drawMacAquaPorcelainCanvasFrame(
+                        topLeft = topLeft,
+                        size = pillSize,
+                        cornerRadiusPx = cornerSizePx,
+                        fillColor = frameStyle.fillColor,
+                        highlight = frameStyle.aquaHighlight,
+                        shadow = frameStyle.aquaShadow,
+                        borderColor = frameStyle.borderColor,
+                        isLight = frameStyle.aquaIsLight,
+                        glassEnabled = glassEnabled,
+                        borderWidthPx = borderWidth,
+                    )
                 }
             }
         }
@@ -225,6 +255,13 @@ internal data class ViewportHoverTooltipFrameStyle(
     val useAeroGloss: Boolean = false,
     val aeroAccent: Color = Color.Unspecified,
     val aeroHighlight: Color = Color.Unspecified,
+    val useFrostedGlass: Boolean = false,
+    val frostedHighlight: Color = Color.Unspecified,
+    val frostedIsLight: Boolean = false,
+    val useAquaPorcelain: Boolean = false,
+    val aquaHighlight: Color = Color.Unspecified,
+    val aquaShadow: Color = Color.Unspecified,
+    val aquaIsLight: Boolean = false,
 )
 
 internal fun resolveViewportHoverTooltipFrameStyle(
@@ -236,7 +273,7 @@ internal fun resolveViewportHoverTooltipFrameStyle(
 ): ViewportHoverTooltipFrameStyle = when {
     layout.look.card == CardStyle.CHAMFER -> ViewportHoverTooltipFrameStyle(
         cornerStyle = HudOverlayCornerStyle.CHAMFER,
-        fillColor = look.panelSurface,
+        fillColor = if (glassEnabled) look.panelSurface else look.panelSurface.copy(alpha = 1f),
         borderColor = (look.panelBorder?.brush as? SolidColor)?.value ?: look.controlBorder,
         borderWidthDp = look.panelBorder?.width ?: look.controlBorderWidth,
         cornerSizeDp = layout.cornerSmall.coerceAtLeast(4.dp),
@@ -257,11 +294,11 @@ internal fun resolveViewportHoverTooltipFrameStyle(
 
     layout.collapsesToZeroCornerRadius -> ViewportHoverTooltipFrameStyle(
         cornerStyle = HudOverlayCornerStyle.SHARP,
-        fillColor = colorScheme.hudOverlaySurface(look),
+        fillColor = colorScheme.hudOverlaySurface(look, glassEnabled = glassEnabled),
         borderColor = if (look.look.card == CardStyle.TONAL) {
             Color.Transparent
         } else {
-            colorScheme.hudOverlayBorderColor(look, minAlpha = 0.65f)
+            colorScheme.hudOverlayBorderColor(look, minAlpha = 0.65f, glassEnabled = glassEnabled)
         },
         borderWidthDp = if (look.look.card == CardStyle.TONAL) 0.dp else 1.dp,
         cornerSizeDp = 0.dp,
@@ -271,7 +308,7 @@ internal fun resolveViewportHoverTooltipFrameStyle(
     look.surfaceTreatment == SurfaceTreatment.GLOSS -> {
         val aeroColors = resolveFrutigerAeroGlossColors(colorScheme, extraColors)
         val fill = resolveFrutigerAeroGlossBase(
-            base = colorScheme.hudOverlaySurface(look),
+            base = colorScheme.hudOverlaySurface(look, glassEnabled = glassEnabled),
             glassEnabled = glassEnabled,
         )
         ViewportHoverTooltipFrameStyle(
@@ -293,13 +330,90 @@ internal fun resolveViewportHoverTooltipFrameStyle(
         )
     }
 
+    look.surfaceTreatment == SurfaceTreatment.FROSTED -> {
+        val baseFill = colorScheme.hudOverlaySurface(look, glassEnabled = glassEnabled)
+        val tokens = resolveLiquidGlassCanvasTokens(
+            baseTint = baseFill,
+            look = look,
+            colorScheme = colorScheme,
+            extraColors = extraColors,
+            glassEnabled = glassEnabled,
+            alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+            refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+            rimBorderBaseColor = look.liquidGlassRimBorder,
+        )
+        val textColor = ColorContrast.ensureMinContrastAgainstAll(
+            fg = look.liquidGlassForeground,
+            backgrounds = tokens.compositeEnvelope,
+            minRatio = ColorContrast.WCAG_AA_TEXT,
+        )
+        ViewportHoverTooltipFrameStyle(
+            cornerStyle = HudOverlayCornerStyle.ROUNDED,
+            fillColor = tokens.fillTint,
+            borderColor = tokens.rimBorderColor,
+            borderWidthDp = 1.dp,
+            cornerSizeDp = resolveHud2dEditorCornerRadius(layout.cornerSmall, 8.dp),
+            textColor = textColor,
+            useFrostedGlass = glassEnabled,
+            frostedHighlight = tokens.highlight,
+            frostedIsLight = tokens.isLight,
+        )
+    }
+
+    look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN -> {
+        val isLight = extraColors?.isLight ?: (ColorContrast.relativeLuminance(colorScheme.surface) >= 0.5)
+        val specularHighlight = extraColors?.specularHighlight ?: Color.White
+        val porcelainHighlight = if (isLight) colorScheme.surfaceContainerLowest else specularHighlight
+        val baseFill = colorScheme.hudOverlaySurface(look, glassEnabled = glassEnabled)
+        val gel = resolveMacAquaGelStyle(
+            containerColor = baseFill,
+            primary = colorScheme.primary,
+            scrim = colorScheme.scrim,
+            specularHighlight = specularHighlight,
+            foreground = colorScheme.onSurface,
+            alternateForeground = colorScheme.onPrimaryContainer,
+            minContrastRatio = ColorContrast.WCAG_AA_TEXT,
+        )
+        val resolvedFill = if (glassEnabled) gel.base else gel.base.copy(alpha = 1f)
+        val envelope = resolveMacAquaPorcelainEnvelope(
+            fill = resolvedFill,
+            highlight = porcelainHighlight,
+            shadow = colorScheme.scrim,
+            specularPeak = gel.specularPeakSurface,
+            isLight = isLight,
+            glassEnabled = glassEnabled,
+        )
+        val textColor = ColorContrast.ensureMinContrastAgainstAll(
+            fg = colorScheme.onSurface,
+            backgrounds = envelope,
+            minRatio = ColorContrast.WCAG_AA_TEXT,
+        )
+        val borderColor = ColorContrast.ensureMinContrastAgainstAll(
+            fg = colorScheme.outline,
+            backgrounds = envelope,
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        )
+        ViewportHoverTooltipFrameStyle(
+            cornerStyle = HudOverlayCornerStyle.ROUNDED,
+            fillColor = resolvedFill,
+            borderColor = borderColor,
+            borderWidthDp = 1.dp,
+            cornerSizeDp = resolveHud2dEditorCornerRadius(layout.cornerSmall, 8.dp),
+            textColor = textColor,
+            useAquaPorcelain = true,
+            aquaHighlight = porcelainHighlight,
+            aquaShadow = colorScheme.scrim,
+            aquaIsLight = isLight,
+        )
+    }
+
     else -> ViewportHoverTooltipFrameStyle(
         cornerStyle = HudOverlayCornerStyle.ROUNDED,
-        fillColor = colorScheme.hudOverlaySurface(look),
+        fillColor = colorScheme.hudOverlaySurface(look, glassEnabled = glassEnabled),
         borderColor = if (look.look.card == CardStyle.TONAL) {
             Color.Transparent
         } else {
-            colorScheme.hudOverlayBorderColor(look, minAlpha = 0.65f)
+            colorScheme.hudOverlayBorderColor(look, minAlpha = 0.65f, glassEnabled = glassEnabled)
         },
         borderWidthDp = if (look.look.card == CardStyle.TONAL) 0.dp else 1.dp,
         cornerSizeDp = resolveHud2dEditorCornerRadius(layout.cornerSmall, 8.dp),
@@ -345,15 +459,83 @@ internal fun resolveMinimapResidentCalloutChrome(
     layout: LayoutPack,
     look: ResolvedLook,
     colorScheme: ColorScheme,
-): MinimapResidentCalloutChrome = MinimapResidentCalloutChrome(
-    containerColor = if (layout.look.card == CardStyle.CHAMFER) {
-        look.panelSurface
-    } else {
-        colorScheme.hudOverlaySurface(look)
-    },
-    border = if (look.look.card == CardStyle.TONAL) {
-        null
-    } else {
-        look.panelBorder ?: look.borderStroke(color = colorScheme.hudOverlayBorderColor(look, minAlpha = 0.65f))
-    },
-)
+    extraColors: LinkpointColors? = null,
+    glassEnabled: Boolean = true,
+): MinimapResidentCalloutChrome = when {
+    layout.look.card == CardStyle.CHAMFER -> MinimapResidentCalloutChrome(
+        containerColor = if (glassEnabled) look.panelSurface else look.panelSurface.copy(alpha = 1f),
+        border = look.panelBorder ?: look.borderStroke(
+            color = colorScheme.hudOverlayBorderColor(look, minAlpha = 0.65f, glassEnabled = glassEnabled),
+        ),
+    )
+
+    look.surfaceTreatment == SurfaceTreatment.FROSTED -> {
+        val tokens = resolveLiquidGlassCanvasTokens(
+            baseTint = colorScheme.hudOverlaySurface(look, glassEnabled = glassEnabled),
+            look = look,
+            colorScheme = colorScheme,
+            extraColors = extraColors,
+            glassEnabled = glassEnabled,
+            alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+            refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+            rimBorderBaseColor = look.liquidGlassRimBorder,
+        )
+        MinimapResidentCalloutChrome(
+            containerColor = tokens.fillTint,
+            border = if (look.look.card == CardStyle.TONAL) {
+                null
+            } else {
+                look.borderStroke(color = tokens.rimBorderColor)
+            },
+        )
+    }
+
+    look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN -> {
+        val isLight = extraColors?.isLight ?: (ColorContrast.relativeLuminance(colorScheme.surface) >= 0.5)
+        val specularHighlight = extraColors?.specularHighlight ?: Color.White
+        val porcelainHighlight = if (isLight) colorScheme.surfaceContainerLowest else specularHighlight
+        val baseFill = colorScheme.hudOverlaySurface(look, glassEnabled = glassEnabled)
+        val gel = resolveMacAquaGelStyle(
+            containerColor = baseFill,
+            primary = colorScheme.primary,
+            scrim = colorScheme.scrim,
+            specularHighlight = specularHighlight,
+            foreground = colorScheme.onSurface,
+            alternateForeground = colorScheme.onPrimaryContainer,
+            minContrastRatio = ColorContrast.WCAG_AA_TEXT,
+        )
+        val resolvedFill = if (glassEnabled) gel.base else gel.base.copy(alpha = 1f)
+        val envelope = resolveMacAquaPorcelainEnvelope(
+            fill = resolvedFill,
+            highlight = porcelainHighlight,
+            shadow = colorScheme.scrim,
+            specularPeak = gel.specularPeakSurface,
+            isLight = isLight,
+            glassEnabled = glassEnabled,
+        )
+        val borderColor = ColorContrast.ensureMinContrastAgainstAll(
+            fg = colorScheme.outline,
+            backgrounds = envelope,
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        )
+        MinimapResidentCalloutChrome(
+            containerColor = resolvedFill,
+            border = if (look.look.card == CardStyle.TONAL) {
+                null
+            } else {
+                look.borderStroke(color = borderColor)
+            },
+        )
+    }
+
+    else -> MinimapResidentCalloutChrome(
+        containerColor = colorScheme.hudOverlaySurface(look, glassEnabled = glassEnabled),
+        border = if (look.look.card == CardStyle.TONAL) {
+            null
+        } else {
+            look.panelBorder ?: look.borderStroke(
+                color = colorScheme.hudOverlayBorderColor(look, minAlpha = 0.65f, glassEnabled = glassEnabled),
+            )
+        },
+    )
+}

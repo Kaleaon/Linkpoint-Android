@@ -17,6 +17,7 @@ import app.linkpoint.core.inventory.InventoryFetchException
 import app.linkpoint.core.inventory.LinkBulkFailureKind
 import app.linkpoint.core.inventory.LinkBulkOperationError
 import app.linkpoint.core.login.LoginFailureReason
+import app.linkpoint.core.model.AccountMaturityError
 import app.linkpoint.core.model.AppearanceBakeStage
 import app.linkpoint.core.model.AppearanceSyncFailureReason
 import app.linkpoint.core.model.AppearanceSyncState
@@ -53,6 +54,7 @@ import app.linkpoint.core.scene.StudioPlanRezInterruptionReason
 import app.linkpoint.core.scene.StudioPlanRezOutcome
 import app.linkpoint.core.tools.LinkResult
 import app.linkpoint.core.tools.LinkValidationError
+import app.linkpoint.core.tools.LovenseError
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import kotlinx.coroutines.TimeoutCancellationException
@@ -753,6 +755,9 @@ private fun SessionNoticeReason.toSpec(locale: Locale = Locale.getDefault()): Lo
     is SessionNoticeReason.NoCopyPermission ->
         LocalizedStringSpec(R.string.core_notice_no_copy_permission, listOf(itemName))
 
+    is SessionNoticeReason.NoTransferPermissionForObjectDrop ->
+        LocalizedStringSpec(R.string.core_notice_no_transfer_object_drop, listOf(itemName))
+
     is SessionNoticeReason.InventoryMutationFailed -> LocalizedStringSpec(
         when (operation) {
             InventoryMutationOp.PIN_FAVORITE -> R.string.core_notice_inv_pin_favorite_failed
@@ -767,6 +772,7 @@ private fun SessionNoticeReason.toSpec(locale: Locale = Locale.getDefault()): Lo
             InventoryMutationOp.DELETE_ITEM -> R.string.core_notice_inv_delete_item_failed
             InventoryMutationOp.EMPTY_FOLDER -> R.string.core_notice_inv_empty_folder_failed
             InventoryMutationOp.REMOVE_OUTFIT_ITEM -> R.string.core_notice_inv_remove_outfit_item_failed
+            InventoryMutationOp.UPDATE_ITEM_PERMISSIONS -> R.string.core_notice_inv_update_item_permissions_failed
         },
     )
 
@@ -1939,6 +1945,34 @@ private fun StudioPlanCompatibilityWarning.toSpec(): LocalizedPluralSpec = when 
             affectedPrimCount,
             listOf(affectedPrimCount),
         )
+
+    StudioPlanCompatibilityWarningKind.STAGED_CONTENTS ->
+        LocalizedPluralSpec(
+            R.plurals.world_build_rez_studio_plan_compat_staged_contents,
+            affectedPrimCount,
+            listOf(affectedPrimCount),
+        )
+
+    StudioPlanCompatibilityWarningKind.MISSING_MODIFY_MATERIAL_PARAMS_CAPABILITY ->
+        LocalizedPluralSpec(
+            R.plurals.world_build_rez_studio_plan_compat_missing_pbr_cap,
+            affectedPrimCount,
+            listOf(affectedPrimCount),
+        )
+
+    StudioPlanCompatibilityWarningKind.MISSING_RENDER_MATERIALS_CAPABILITY ->
+        LocalizedPluralSpec(
+            R.plurals.world_build_rez_studio_plan_compat_missing_legacy_mat_cap,
+            affectedPrimCount,
+            listOf(affectedPrimCount),
+        )
+
+    StudioPlanCompatibilityWarningKind.MISSING_OBJECT_MEDIA_CAPABILITY ->
+        LocalizedPluralSpec(
+            R.plurals.world_build_rez_studio_plan_compat_missing_media_cap,
+            affectedPrimCount,
+            listOf(affectedPrimCount),
+        )
 }
 
 internal fun StudioPlanCompatibilityWarning.formatLocalized(context: Context): String = toSpec().resolve(context)
@@ -2009,3 +2043,89 @@ internal fun GroupModerationFailureReason.formatLocalized(context: Context): Str
 
 @Composable
 internal fun GroupModerationFailureReason.formatLocalized(): String = stringResource(toStringResId())
+
+private fun AccountMaturityError.toSpec(): LocalizedStringSpec = when (this) {
+    AccountMaturityError.Disconnected ->
+        LocalizedStringSpec(R.string.settings_maturity_error_disconnected)
+
+    AccountMaturityError.MissingGridLimit ->
+        LocalizedStringSpec(R.string.settings_maturity_error_missing_grid_limit)
+
+    is AccountMaturityError.ExceedsEligibility ->
+        LocalizedStringSpec(
+            R.string.settings_maturity_error_exceeds_eligibility,
+            listOf(
+                LocalizedStringSpec(requested.labelRes()),
+                LocalizedStringSpec(maxAllowed.labelRes()),
+            ),
+        )
+
+    AccountMaturityError.UnsupportedCapabilities ->
+        LocalizedStringSpec(R.string.settings_maturity_error_unsupported_capabilities)
+
+    is AccountMaturityError.HttpRejected ->
+        LocalizedStringSpec(R.string.settings_maturity_error_http_rejected, listOf(statusCode))
+
+    is AccountMaturityError.UpdateFailed -> {
+        val cleanDetail = detail?.trim()?.takeIf { it.isNotEmpty() }
+        if (cleanDetail != null) {
+            LocalizedStringSpec(R.string.settings_maturity_error_update_failed_detail, listOf(cleanDetail))
+        } else {
+            LocalizedStringSpec(R.string.settings_maturity_error_update_failed)
+        }
+    }
+}
+
+internal fun AccountMaturityError.formatLocalized(context: Context): String = toSpec().resolve(context)
+
+@Composable
+internal fun AccountMaturityError.formatLocalized(): String = toSpec().resolveComposable()
+
+private fun LovenseError.toSpec(): LocalizedStringSpec = when (this) {
+    LovenseError.Disabled ->
+        LocalizedStringSpec(R.string.settings_lovense_error_disabled)
+
+    is LovenseError.CompanionUnreachable -> {
+        val cleanDetail = detail?.trim()?.takeIf { it.isNotEmpty() }
+        if (cleanDetail != null) {
+            LocalizedStringSpec(R.string.settings_lovense_error_companion_unreachable_detail, listOf(cleanDetail))
+        } else {
+            LocalizedStringSpec(R.string.settings_lovense_error_companion_unreachable)
+        }
+    }
+
+    is LovenseError.HttpStatus ->
+        LocalizedStringSpec(R.string.settings_lovense_error_http_status, listOf(statusCode))
+
+    is LovenseError.ApiError -> {
+        val cleanDetail = detail?.trim()?.takeIf { it.isNotEmpty() }
+        if (cleanDetail != null) {
+            LocalizedStringSpec(R.string.settings_lovense_error_api_code_detail, listOf(code, cleanDetail))
+        } else {
+            LocalizedStringSpec(R.string.settings_lovense_error_api_code, listOf(code))
+        }
+    }
+
+    is LovenseError.TestPulseFailed -> {
+        val cleanDetail = detail?.trim()?.takeIf { it.isNotEmpty() }
+        if (cleanDetail != null) {
+            LocalizedStringSpec(R.string.settings_lovense_error_test_pulse_failed_detail, listOf(cleanDetail))
+        } else {
+            LocalizedStringSpec(R.string.settings_lovense_error_test_pulse_failed)
+        }
+    }
+
+    is LovenseError.CommandFailed -> {
+        val cleanDetail = detail?.trim()?.takeIf { it.isNotEmpty() }
+        if (cleanDetail != null) {
+            LocalizedStringSpec(R.string.settings_lovense_error_command_failed_detail, listOf(cleanDetail))
+        } else {
+            LocalizedStringSpec(R.string.settings_lovense_error_command_failed)
+        }
+    }
+}
+
+internal fun LovenseError.formatLocalized(context: Context): String = toSpec().resolve(context)
+
+@Composable
+internal fun LovenseError.formatLocalized(): String = toSpec().resolveComposable()

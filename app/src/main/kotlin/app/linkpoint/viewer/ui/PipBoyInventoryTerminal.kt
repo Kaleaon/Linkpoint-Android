@@ -44,9 +44,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -64,6 +62,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.inventory.NotecardEmbeddedItem
 import app.linkpoint.core.model.BulkInventoryResult
 import app.linkpoint.core.model.InventoryCrawlProgress
@@ -74,6 +73,7 @@ import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
+import app.linkpoint.core.net.GridPlatform
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.SubViewEntry
@@ -111,7 +111,7 @@ import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
-import app.linkpoint.viewer.ui.components.themedBorder
+import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -150,7 +150,7 @@ internal fun computePipBoyCompactInspectorBudget(
         maxFieldsHeight = maxFieldsHeight,
     )
 }
-internal val PIPBOY_COMMAND_BAR_WIDE_MIN_WIDTH = 480.dp
+internal val PIPBOY_COMMAND_BAR_WIDE_MIN_WIDTH = 680.dp
 internal const val PIPBOY_COMMAND_BAR_LARGE_FONT_SCALE = 1.35f
 
 internal fun shouldUseTwoRowPipBoyCommandBar(
@@ -229,6 +229,11 @@ internal fun PipBoyInventoryCommandBar(
     onEmptyTrash: () -> Unit,
     onEmptyLostAndFound: () -> Unit,
     onManualRefresh: (UUID) -> Unit,
+    onOpenProtectedFolders: () -> Unit = {},
+    canOpenNewWindow: Boolean = false,
+    hasMultipleWindows: Boolean = false,
+    onOpenNewWindow: (() -> Unit)? = null,
+    onCloseAllWindows: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -403,6 +408,11 @@ internal fun PipBoyInventoryCommandBar(
                             onEmptyTrash = onEmptyTrash,
                             onEmptyLostAndFound = onEmptyLostAndFound,
                             onManualRefresh = onManualRefresh,
+                            onOpenProtectedFolders = onOpenProtectedFolders,
+                            canOpenNewWindow = canOpenNewWindow,
+                            hasMultipleWindows = hasMultipleWindows,
+                            onOpenNewWindow = onOpenNewWindow,
+                            onCloseAllWindows = onCloseAllWindows,
                         )
                     }
                 }
@@ -453,6 +463,24 @@ internal fun PipBoyInventoryCommandBar(
                         onToggleSort = onToggleSort,
                         onToggleFilters = onToggleFilters,
                     )
+                    if (!isLibraryTab) {
+                        ThemedIconButton(
+                            onClick = onOpenProtectedFolders,
+                            enabled = !mutationBusy,
+                            modifier = Modifier
+                                .defaultMinSize(
+                                    minWidth = PIP_BOY_MIN_TOUCH_TARGET,
+                                    minHeight = PIP_BOY_MIN_TOUCH_TARGET,
+                                )
+                                .testTag("inventory_protected_folders_button"),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.System.PermissionsShield,
+                                contentDescription = stringResource(R.string.inventory_protected_folders_title),
+                                tint = cs.primary,
+                            )
+                        }
+                    }
                     PipBoyFolderActionsOverflowMenu(
                         isLibraryTab = isLibraryTab,
                         layoutMode = layoutMode,
@@ -473,6 +501,11 @@ internal fun PipBoyInventoryCommandBar(
                         onEmptyTrash = onEmptyTrash,
                         onEmptyLostAndFound = onEmptyLostAndFound,
                         onManualRefresh = onManualRefresh,
+                        onOpenProtectedFolders = onOpenProtectedFolders,
+                        canOpenNewWindow = canOpenNewWindow,
+                        hasMultipleWindows = hasMultipleWindows,
+                        onOpenNewWindow = onOpenNewWindow,
+                        onCloseAllWindows = onCloseAllWindows,
                     )
                 }
             }
@@ -833,6 +866,11 @@ private fun PipBoyFolderActionsOverflowMenu(
     onEmptyTrash: () -> Unit,
     onEmptyLostAndFound: () -> Unit,
     onManualRefresh: (UUID) -> Unit,
+    onOpenProtectedFolders: () -> Unit = {},
+    canOpenNewWindow: Boolean = false,
+    hasMultipleWindows: Boolean = false,
+    onOpenNewWindow: (() -> Unit)? = null,
+    onCloseAllWindows: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     Box {
@@ -932,6 +970,20 @@ private fun PipBoyFolderActionsOverflowMenu(
                     modifier = Modifier.testTag("inventory_upload_asset"),
                 )
                 ThemedHorizontalDivider()
+                if (!isLibraryTab) {
+                    ThemedDropdownMenuItem(
+                        text = { Text(stringResource(R.string.inventory_protected_folders_title)) },
+                        leadingIcon = { Icon(LinkpointIcons.System.PermissionsShield, contentDescription = null) },
+                        enabled = !mutationBusy,
+                        onClick = {
+                            onFolderActionsMenuExpandedChange(false)
+                            onOpenProtectedFolders()
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = PIP_BOY_MIN_TOUCH_TARGET)
+                            .testTag("inventory_menu_protected_folders"),
+                    )
+                }
                 ThemedDropdownMenuItem(
                     text = { Text(stringResource(R.string.inventory_action_cleanup_broken_links)) },
                     leadingIcon = { Icon(LinkpointIcons.Action.Unlink, contentDescription = null) },
@@ -940,6 +992,20 @@ private fun PipBoyFolderActionsOverflowMenu(
                         onCleanupBrokenLinks()
                     },
                     modifier = Modifier.testTag("inventory_menu_broken_links"),
+                )
+            } else if (!isLibraryTab) {
+                ThemedHorizontalDivider()
+                ThemedDropdownMenuItem(
+                    text = { Text(stringResource(R.string.inventory_protected_folders_title)) },
+                    leadingIcon = { Icon(LinkpointIcons.System.PermissionsShield, contentDescription = null) },
+                    enabled = !mutationBusy,
+                    onClick = {
+                        onFolderActionsMenuExpandedChange(false)
+                        onOpenProtectedFolders()
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = PIP_BOY_MIN_TOUCH_TARGET)
+                        .testTag("inventory_menu_protected_folders"),
                 )
             }
             if (tabContext.canEmptyLostAndFound) {
@@ -964,6 +1030,37 @@ private fun PipBoyFolderActionsOverflowMenu(
                     },
                     modifier = Modifier.testTag("inventory_pipboy_menu_empty_trash"),
                 )
+            }
+            if (onOpenNewWindow != null || onCloseAllWindows != null) {
+                ThemedHorizontalDivider()
+                onOpenNewWindow?.let { openNewWindow ->
+                    ThemedDropdownMenuItem(
+                        text = { Text(stringResource(R.string.inventory_menu_new_window)) },
+                        leadingIcon = { Icon(LinkpointIcons.Action.Add, contentDescription = null) },
+                        enabled = !mutationBusy && canOpenNewWindow,
+                        onClick = {
+                            onFolderActionsMenuExpandedChange(false)
+                            openNewWindow()
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = PIP_BOY_MIN_TOUCH_TARGET)
+                            .testTag("inventory_menu_new_window"),
+                    )
+                }
+                onCloseAllWindows?.let { closeAllWindows ->
+                    ThemedDropdownMenuItem(
+                        text = { Text(stringResource(R.string.inventory_menu_close_all_windows)) },
+                        leadingIcon = { Icon(LinkpointIcons.Action.Close, contentDescription = null) },
+                        enabled = !mutationBusy && hasMultipleWindows,
+                        onClick = {
+                            onFolderActionsMenuExpandedChange(false)
+                            closeAllWindows()
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = PIP_BOY_MIN_TOUCH_TARGET)
+                            .testTag("inventory_menu_close_all_windows"),
+                    )
+                }
             }
             ThemedDropdownMenuItem(
                 text = { Text(stringResource(R.string.commerce_linden_payment_modal_refresh)) },
@@ -1003,7 +1100,13 @@ private fun PipBoyCommandButton(
         color = if (active) cs.primary else contrastTokens.inactiveBorder,
         width = look.panelBorder?.width ?: 1.dp,
     )
-    Box(
+    ThemedSurface(
+        role = ThemedSurfaceRole.TILE,
+        shape = look.buttonShape,
+        containerColor = bg,
+        contentColor = fg,
+        border = border,
+        applySurfaceTreatment = false,
         modifier = modifier
             .defaultMinSize(minWidth = PIP_BOY_MIN_TOUCH_TARGET, minHeight = PIP_BOY_MIN_TOUCH_TARGET)
             .audioClickable(
@@ -1013,22 +1116,23 @@ private fun PipBoyCommandButton(
                 onClick = onClick,
             )
             .padding(vertical = 4.dp)
-            .background(bg)
-            .themedBorder(border = border, shape = RectangleShape)
-            .alpha(if (enabled) 1f else 0.45f)
-            .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
-        contentAlignment = Alignment.Center,
+            .themedEnabledState(enabled),
     ) {
-        PipBoyBracketedLabel(
-            label = label,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 0.6.sp,
-            color = fg,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            softWrap = false,
-        )
+        Box(
+            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            PipBoyBracketedLabel(
+                label = label,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.6.sp,
+                color = fg,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                softWrap = false,
+            )
+        }
     }
 }
 
@@ -1056,6 +1160,7 @@ internal fun PipBoyInventoryInspectorPane(
     onOutfitError: (String) -> Unit,
     modifier: Modifier = Modifier,
     compactMaxFieldsHeight: Dp = PIPBOY_COMPACT_INSPECTOR_MAX_FIELDS_DP.dp,
+    isOpenSimGrid: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -1193,13 +1298,42 @@ internal fun PipBoyInventoryInspectorPane(
                 when (target) {
                     is InventoryTarget.Folder -> {
                         val folder = target.folder
-                        typeValue = stringResource(R.string.inventory_pipboy_state_folder)
+                        val isUserProtected = inv.isUserProtectedFolder(folder.id)
+                        val isSuitcaseFolder = isOpenSimGrid && folder.isSuitcase
+                        typeValue = if (isSuitcaseFolder) {
+                            "${stringResource(R.string.inventory_pipboy_state_folder)} · ${
+                                stringResource(R.string.inventory_suitcase_badge).uppercase(Locale.getDefault())
+                            }"
+                        } else {
+                            stringResource(R.string.inventory_pipboy_state_folder)
+                        }
                         val childCount = InventoryActionLogic.directChildren(inv, folder.id).size +
                             (inv.items[folder.id]?.size ?: 0)
-                        stateValue = pluralStringResource(R.plurals.inventory_folder_item_count, childCount, childCount)
-                        permsValue = "—"
+                        val countText = pluralStringResource(R.plurals.inventory_folder_item_count, childCount, childCount)
+                        val statusTokens = buildList {
+                            if (isUserProtected) {
+                                add(stringResource(R.string.inventory_protected_folder_lock_cd).uppercase(Locale.getDefault()))
+                            }
+                            if (isSuitcaseFolder) {
+                                add(stringResource(R.string.inventory_suitcase_badge).uppercase(Locale.getDefault()))
+                            }
+                        }
+                        stateValue = if (statusTokens.isEmpty()) {
+                            countText
+                        } else {
+                            "$countText · ${statusTokens.joinToString(" · ")}"
+                        }
+                        permsValue = if (isUserProtected) {
+                            stringResource(R.string.inventory_protected_folder_lock_cd).uppercase(Locale.getDefault())
+                        } else {
+                            "—"
+                        }
                         pathValue = inv.folderBreadcrumb(folder.id).ifBlank { "—" }
-                        descValue = "—"
+                        descValue = if (isSuitcaseFolder) {
+                            stringResource(R.string.inventory_suitcase_badge_cd)
+                        } else {
+                            "—"
+                        }
                     }
 
                     is InventoryTarget.Item -> {
@@ -1635,7 +1769,7 @@ private fun PipBoyInspectorActionButton(
                 onClick = onClick,
             )
             .padding(vertical = 4.dp)
-            .alpha(if (enabled) 1f else 0.45f),
+            .themedEnabledState(enabled),
     ) {
         Box(
             modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
@@ -1868,6 +2002,9 @@ internal class InventoryUiState(
     var propertiesFeedback by mutableStateOf<AsyncActionFeedback>(AsyncActionFeedback.Idle)
     var createFolderParentId by mutableStateOf<UUID?>(null)
     var newFolderName by mutableStateOf("")
+    var showBulkCreateFolderDialog by mutableStateOf(false)
+    var bulkCreateFolderName by mutableStateOf("")
+    var confirmUngroupFolder by mutableStateOf<InventoryFolder?>(null)
     var renamingTarget by mutableStateOf<InventoryTarget?>(null)
     var renameText by mutableStateOf("")
     var movingTarget by mutableStateOf<InventoryTarget?>(null)
@@ -1967,6 +2104,17 @@ internal fun PipBoyInventoryTerminalBody(
     libraryPath: List<UUID>,
     onPathChange: (List<UUID>) -> Unit,
     onLibraryPathChange: (List<UUID>) -> Unit,
+    onSelectSubView: (String, Boolean) -> Unit = { key, recordHistory ->
+        host.inventoryNavigation.selectTab(key, recordHistory = recordHistory)
+    },
+    onNavigateToLocation: (InventoryNavigationLocation) -> Unit = { target ->
+        host.inventoryNavigation.navigateToLocation(target)
+        when (target.tab) {
+            InventoryTab.LIBRARY -> onLibraryPathChange(target.path)
+            InventoryTab.ALL -> onPathChange(target.path)
+            else -> Unit
+        }
+    },
     canGoBack: Boolean = false,
     canGoForward: Boolean = false,
     onNavigateBack: () -> Unit = {},
@@ -2011,8 +2159,30 @@ internal fun PipBoyInventoryTerminalBody(
     showOutfitError: (String) -> Unit,
 ) {
     with(uiState) {
-        val pipBoySubEntries = remember(host) {
+        val inventoryHostContext = LocalInventoryHostContext.current
+        val gridProfile by host.session.gridCapabilityProfile.collectAsStateWithLifecycle()
+        val isOpenSimGrid = gridProfile.platform == GridPlatform.OPENSIM ||
+            gridProfile.platform == GridPlatform.LOCAL
+        val hideMarketplaceTab = isOpenSimGrid
+        val allPipBoySubEntries = remember(host) {
             host.subViews.entriesFor(ScreenSubViewRegistry.SCREEN_INVENTORY)
+        }
+        val pipBoySubEntries = remember(allPipBoySubEntries, hideMarketplaceTab) {
+            if (hideMarketplaceTab) {
+                allPipBoySubEntries.filterNot { it.id == "marketplace" }
+            } else {
+                allPipBoySubEntries
+            }
+        }
+        LaunchedEffect(hideMarketplaceTab, activeSubView) {
+            if (hideMarketplaceTab && activeSubView == "marketplace") {
+                onSelectSubView("all", false)
+            }
+        }
+        val effectiveActiveSubId = if (hideMarketplaceTab && activeSubView == "marketplace") {
+            pipBoySubEntries.firstOrNull()?.id ?: "all"
+        } else {
+            activeSubView
         }
         val pipBoyInboxCount = remember(inv) {
             inv.receivedItemsFolderId()?.let { inv.items[it]?.size ?: 0 } ?: 0
@@ -2103,10 +2273,9 @@ internal fun PipBoyInventoryTerminalBody(
                 }
             } else if (filterState.tab != InventoryTab.ALL) {
                 val targetPath = inv.navigationPathTo(folder.id)
-                host.inventoryNavigation.navigateToLocation(
+                onNavigateToLocation(
                     InventoryNavigationLocation(tab = InventoryTab.ALL, path = targetPath),
                 )
-                onPathChange(targetPath)
                 clearSearchAndFilters()
             } else if (visible.isGlobalSearch) {
                 onPathChange(inv.navigationPathTo(folder.id))
@@ -2119,8 +2288,6 @@ internal fun PipBoyInventoryTerminalBody(
         val imeOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
         val splitSelection = LocalNonWorldSplitSelection.current
         val isSplitHostActive = splitSelection?.isSplitDetailPaneActive == true
-        val isSplitSecondaryPaneVisible =
-            splitSelection?.isSplitSecondaryPaneVisible == true || isSplitHostActive
         val dockInventoryThumbTabsAtBottom = shouldDockInventoryThumbTabsAtBottom(
             useStartRail = LocalShellCompactHeightPolicy.current.useStartRail,
             inSplitPane = LocalInSplitCockpitPane.current,
@@ -2130,7 +2297,7 @@ internal fun PipBoyInventoryTerminalBody(
                 .fillMaxSize()
                 .testTag("inventory_screen_content"),
         ) {
-            val isWidePipBoy = !isSplitSecondaryPaneVisible && maxWidth >= PIPBOY_TERMINAL_WIDE_MIN_WIDTH
+            val isWidePipBoy = LocalWindowLayoutClass.current.canUseInternalTwoPaneSplit(maxWidth, splitSelection)
             LaunchedEffect(imeOpen, isWidePipBoy) {
                 if (imeOpen && !isWidePipBoy) {
                     pipBoyInspectorExpanded = false
@@ -2145,10 +2312,10 @@ internal fun PipBoyInventoryTerminalBody(
                 if (!dockInventoryThumbTabsAtBottom) {
                     PipBoyInventoryThumbTabs(
                         entries = pipBoySubEntries,
-                        activeSubId = activeSubView,
+                        activeSubId = effectiveActiveSubId,
                         inboxCount = pipBoyInboxCount,
                         onSelect = { selectedSubId ->
-                            host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, selectedSubId)
+                            onSelectSubView(selectedSubId, true)
                         },
                         dockedAtTop = true,
                     )
@@ -2324,6 +2491,11 @@ internal fun PipBoyInventoryTerminalBody(
                             onEmptyTrash = { confirmEmptyTrash = true },
                             onEmptyLostAndFound = { confirmEmptyLostAndFound = true },
                             onManualRefresh = triggerManualRefresh,
+                            onOpenProtectedFolders = { showProtectedFoldersSheet = true },
+                            canOpenNewWindow = inventoryHostContext.canOpenNewWindow,
+                            hasMultipleWindows = inventoryHostContext.hasMultipleWindows,
+                            onOpenNewWindow = inventoryHostContext.onOpenNewWindow,
+                            onCloseAllWindows = inventoryHostContext.onCloseAllWindows,
                         )
                     }
                     InventorySearchAndStatusSection(
@@ -2390,6 +2562,7 @@ internal fun PipBoyInventoryTerminalBody(
                                     libraryPath = libraryPath,
                                     onPathChange = onPathChange,
                                     onLibraryPathChange = onLibraryPathChange,
+                                    onNavigateToLocation = onNavigateToLocation,
                                     filterQuery = filterQuery,
                                     onFilterQueryChange = onFilterQueryChange,
                                     nowEpochSec = nowEpochSec,
@@ -2431,6 +2604,7 @@ internal fun PipBoyInventoryTerminalBody(
                                 onOpenMoreSheet = { target -> activeSheetTarget = target },
                                 onOutfitNotice = showOutfitNotice,
                                 onOutfitError = showOutfitError,
+                                isOpenSimGrid = isOpenSimGrid,
                                 modifier = Modifier
                                     .weight(0.85f)
                                     .fillMaxHeight(),
@@ -2464,6 +2638,7 @@ internal fun PipBoyInventoryTerminalBody(
                                     libraryPath = libraryPath,
                                     onPathChange = onPathChange,
                                     onLibraryPathChange = onLibraryPathChange,
+                                    onNavigateToLocation = onNavigateToLocation,
                                     filterQuery = filterQuery,
                                     onFilterQueryChange = onFilterQueryChange,
                                     nowEpochSec = nowEpochSec,
@@ -2505,6 +2680,7 @@ internal fun PipBoyInventoryTerminalBody(
                                         onOpenMoreSheet = { target -> activeSheetTarget = target },
                                         onOutfitNotice = showOutfitNotice,
                                         onOutfitError = showOutfitError,
+                                        isOpenSimGrid = isOpenSimGrid,
                                         modifier = if (effectiveInspectorExpanded) {
                                             Modifier
                                                 .fillMaxWidth()
@@ -2522,10 +2698,10 @@ internal fun PipBoyInventoryTerminalBody(
                 if (dockInventoryThumbTabsAtBottom && !imeOpen) {
                     PipBoyInventoryThumbTabs(
                         entries = pipBoySubEntries,
-                        activeSubId = activeSubView,
+                        activeSubId = effectiveActiveSubId,
                         inboxCount = pipBoyInboxCount,
                         onSelect = { selectedSubId ->
-                            host.inventoryNavigation.selectTab(selectedSubId)
+                            onSelectSubView(selectedSubId, true)
                         },
                     )
                 }
@@ -2832,19 +3008,76 @@ internal fun PipBoyFolderRow(
     busy: Boolean,
     onOpenActions: () -> Unit,
     modifier: Modifier = Modifier,
+    isUserProtected: Boolean = false,
+    showSuitcaseBadge: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    val density = LocalLinkpointLook.current.densityTokens
+    val contrastTokens = resolvePipBoyRuntimeContrastTokens(
+        colorScheme = cs,
+        isLight = lp.isLight,
+        trackOutline = lp.trackOutline,
+    )
     val fgColor = if (isPipBoyInverted) cs.onPrimary else cs.onSurface
     val secondaryColor = if (isPipBoyInverted) cs.onPrimary else cs.onSurfaceVariant
+    val accentColor = if (isPipBoyInverted) cs.onPrimary else cs.primary
+    val folderIcon = if (showSuitcaseBadge) {
+        LinkpointIcons.Inventory.FolderFavorites
+    } else {
+        LinkpointIcons.Inventory.Folder
+    }
     SafeListItem(
         headlineContent = {
-            Text(
-                text = folder.name,
-                color = fgColor,
-                fontWeight = if (isPipBoyInverted) FontWeight.Bold else FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+            ) {
+                Text(
+                    text = folder.name,
+                    color = fgColor,
+                    fontWeight = if (isPipBoyInverted) FontWeight.Bold else FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (showSuitcaseBadge) {
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.BADGE,
+                        shape = LocalLinkpointLook.current.badgeShape,
+                        containerColor = if (isPipBoyInverted) {
+                            cs.onPrimary.copy(alpha = 0.18f)
+                        } else {
+                            cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f)
+                        },
+                        borderColor = if (isPipBoyInverted) cs.onPrimary else contrastTokens.badgeBorder,
+                        modifier = Modifier.testTag("inventory_suitcase_badge_${folder.id}"),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(
+                                horizontal = density.compactSpacing,
+                                vertical = 2.dp,
+                            ),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(density.microSpacing),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Inventory.Package,
+                                contentDescription = stringResource(R.string.inventory_suitcase_badge_cd),
+                                tint = accentColor,
+                                modifier = Modifier.size(14.dp),
+                            )
+                            Text(
+                                text = stringResource(R.string.inventory_suitcase_badge),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = accentColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
         },
         supportingContent = if (parentPath != null) {
             {
@@ -2861,7 +3094,7 @@ internal fun PipBoyFolderRow(
         leadingContent = {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                horizontalArrangement = Arrangement.spacedBy(density.microSpacing),
             ) {
                 PipBoyTerminalPromptPrefix(
                     glyph = if (isPipBoyInverted) ">" else " ",
@@ -2874,25 +3107,53 @@ internal fun PipBoyFolderRow(
                     SkinCheckboxIndicator(checked = isSelected, enabled = !busy)
                 }
                 Icon(
-                    imageVector = LinkpointIcons.Inventory.Folder,
+                    imageVector = folderIcon,
                     contentDescription = stringResource(R.string.notecard_asset_type_folder),
-                    tint = if (isPipBoyInverted) cs.onPrimary else cs.primary,
+                    tint = accentColor,
                     modifier = Modifier.size(18.dp),
                 )
             }
         },
         trailingContent = if (isMultiSelectMode) {
-            null
+            if (isUserProtected) {
+                {
+                    Icon(
+                        imageVector = LinkpointIcons.System.Locked,
+                        contentDescription = stringResource(R.string.inventory_protected_folder_lock_cd),
+                        tint = accentColor,
+                        modifier = Modifier
+                            .size(18.dp)
+                            .testTag("inventory_folder_protected_icon_${folder.id}"),
+                    )
+                }
+            } else {
+                null
+            }
         } else {
             {
-                ThemedEntityIconButton(
-                    icon = LinkpointIcons.Action.MoreVertical,
-                    actionLabel = stringResource(R.string.social_info_folder_actions),
-                    entityName = folder.name,
-                    enabled = !busy,
-                    tint = fgColor,
-                    onClick = onOpenActions,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(density.microSpacing),
+                ) {
+                    if (isUserProtected) {
+                        Icon(
+                            imageVector = LinkpointIcons.System.Locked,
+                            contentDescription = stringResource(R.string.inventory_protected_folder_lock_cd),
+                            tint = accentColor,
+                            modifier = Modifier
+                                .size(18.dp)
+                                .testTag("inventory_folder_protected_icon_${folder.id}"),
+                        )
+                    }
+                    ThemedEntityIconButton(
+                        icon = LinkpointIcons.Action.MoreVertical,
+                        actionLabel = stringResource(R.string.social_info_folder_actions),
+                        entityName = folder.name,
+                        enabled = !busy,
+                        tint = fgColor,
+                        onClick = onOpenActions,
+                    )
+                }
             }
         },
         containerColor = if (isPipBoyInverted) cs.primary else Color.Transparent,

@@ -11,6 +11,7 @@ import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.MouselookSelfVisibilitySnapshot
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.SpatialPin
 import app.linkpoint.core.scene.Vec3
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -211,6 +212,28 @@ class SharedProjectedWorldLabelCoordinator {
             }
         }
 
+    @Volatile var showSpatialPinLabels: Boolean = true
+        set(value) {
+            if (field != value) {
+                field = value
+                lastProjectedLabelsNanos = 0L
+                if (!value) {
+                    pruneProjectedLabelsImmediate()
+                }
+            }
+        }
+
+    @Volatile var spatialPins: List<SpatialPin> = emptyList()
+        set(value) {
+            if (field != value) {
+                field = value
+                lastProjectedLabelsNanos = 0L
+                if (value.isEmpty()) {
+                    pruneProjectedLabelsImmediate()
+                }
+            }
+        }
+
     /** Reset throttle state and clear any published projected labels (called when rendering stops). */
     fun reset() {
         lastProjectedLabelsNanos = 0L
@@ -364,6 +387,8 @@ class SharedProjectedWorldLabelCoordinator {
         val allowVoiceBubbles = allowVoiceCaptionBubbles
         val activeVoiceInputs = voiceCaptionInputs
         val includeVoiceBubbles = showVoiceBubbles && allowVoiceBubbles && activeVoiceInputs.isNotEmpty()
+        val activeSpatialPins = spatialPins
+        val includeSpatialPins = showSpatialPinLabels && activeSpatialPins.isNotEmpty()
         val hasScriptErrors = scriptDebugGroups.isNotEmpty()
         val wantLookAt = showLookAtCrosshairs && lookAtTargets.isNotEmpty()
         if (destroyed || cubemapPoseOverride != null || viewportWidth <= 0 || viewportHeight <= 0) {
@@ -378,7 +403,7 @@ class SharedProjectedWorldLabelCoordinator {
             }
             return
         }
-        if (!allowHover && !allowAvatars && !includeBubbles && !includeVoiceBubbles) {
+        if (!allowHover && !allowAvatars && !includeBubbles && !includeVoiceBubbles && !includeSpatialPins) {
             if (_projectedWorldLabels.value.isNotEmpty()) {
                 _projectedWorldLabels.value = emptyList()
             }
@@ -402,7 +427,7 @@ class SharedProjectedWorldLabelCoordinator {
         val isStereo = stereoPreviewEnabled && viewportWidth >= 2
         val activePose = if (isStereo) lastStereoEyes?.first ?: pose else pose
         val vpWidth = if (isStereo) (viewportWidth / 2).coerceAtLeast(1) else viewportWidth
-        if (allowHover || allowAvatars || includeBubbles || includeVoiceBubbles) {
+        if (allowHover || allowAvatars || includeBubbles || includeVoiceBubbles || includeSpatialPins) {
             val worldLabels = WorldLabelProjector.projectLabels(
                 scene = scene,
                 selfAvatarId = selfAvatarId,
@@ -443,6 +468,8 @@ class SharedProjectedWorldLabelCoordinator {
                 voiceCaptionFadeDurationMs = voiceCaptionFadeDurationMs,
                 isRiggedProvider = isRiggedProvider,
                 riggedHalfExtentsProvider = riggedHalfExtentsProvider,
+                showSpatialPins = showSpatialPinLabels,
+                spatialPins = activeSpatialPins,
             )
             val hudLabels = if (allowHover && !stereoPreviewEnabled && hudHoverLabelsProvider != null) {
                 hudHoverLabelsProvider()
@@ -546,7 +573,8 @@ class SharedProjectedWorldLabelCoordinator {
         val allowAvatars = (showAvatarNameplateLabels && allowAvatarNameplateLabels) || showComplexityXRay
         val allowBubbles = showChatBubbleLabels && allowChatBubbleLabels
         val allowVoiceBubbles = showVoiceCaptionBubbles && allowVoiceCaptionBubbles && voiceCaptionInputs.isNotEmpty()
-        val filtered = if (!allowHover && !allowAvatars && !allowBubbles && !allowVoiceBubbles) {
+        val allowSpatialPins = showSpatialPinLabels && spatialPins.isNotEmpty()
+        val filtered = if (!allowHover && !allowAvatars && !allowBubbles && !allowVoiceBubbles && !allowSpatialPins) {
             emptyList()
         } else {
             current.mapNotNull { label ->
@@ -564,8 +592,8 @@ class SharedProjectedWorldLabelCoordinator {
                             } else {
                                 label
                             }
-                            if (!allowAvatarNameplateLabels && stripped.text.isNotEmpty()) {
-                                stripped.copy(text = "")
+                            if (!allowAvatarNameplateLabels && (stripped.text.isNotEmpty() || stripped.isTyping)) {
+                                stripped.copy(text = "", isTyping = false)
                             } else {
                                 stripped
                             }
@@ -575,6 +603,8 @@ class SharedProjectedWorldLabelCoordinator {
                     ProjectedWorldLabelKind.CHAT_BUBBLE -> label.takeIf { allowBubbles }
 
                     ProjectedWorldLabelKind.VOICE_CAPTION_BUBBLE -> label.takeIf { allowVoiceBubbles }
+
+                    ProjectedWorldLabelKind.SPATIAL_PIN -> label.takeIf { allowSpatialPins }
                 }
             }
         }

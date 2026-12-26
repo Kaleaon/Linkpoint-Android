@@ -12,12 +12,16 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: >-
+    ${{
+      (github.event_name == 'pull_request' && (github.event.action == 'labeled' || github.event.action == 'unlabeled') && github.event.label.name != 'duplicate-pr') && format('ci-noop-{0}', github.run_id) ||
+      format('ci-{0}-{1}', github.workflow, github.event.pull_request.number || github.ref)
+    }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}  # cancel superseded PR runs immediately; serialize main push, merge_group, and workflow_dispatch runs with latest-wins coalescing
 
 jobs:
   verify:
-    if: github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.event.action != 'closed' && github.event.pull_request.state != 'closed' && !github.event.pull_request.merged && !contains(github.event.pull_request.labels.*.name, 'duplicate-pr'))
+    if: github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.event.action != 'closed' && github.event.pull_request.state != 'closed' && !github.event.pull_request.merged && !contains(github.event.pull_request.labels.*.name, 'duplicate-pr') && ((github.event.action != 'labeled' && github.event.action != 'unlabeled') || github.event.label.name == 'duplicate-pr'))
     uses: ./.github/workflows/reusable-verify.yml
     with:
       assemble_apks: ${{ github.event_name != 'pull_request' }}
@@ -36,6 +40,7 @@ jobs:
       - name: Check out cache pruning helper
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           sparse-checkout: tools/ci
 
       - name: Delete superseded Gradle and OpenSim caches

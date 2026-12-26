@@ -22,6 +22,7 @@ import app.linkpoint.core.scene.LinksetRules
 import app.linkpoint.core.scene.MaterialOverride
 import app.linkpoint.core.scene.MediaEntry
 import app.linkpoint.core.scene.ObjectPhysicsData
+import app.linkpoint.core.scene.PhysicalMaterial
 import app.linkpoint.core.scene.PlanarAlignResult
 import app.linkpoint.core.scene.PlanarTextureAlignSolver
 import app.linkpoint.core.scene.PrimAlignSolver
@@ -37,7 +38,7 @@ import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.TextureTransformOverride
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WIRE_OVERRIDE_TEXTURE_SLOTS
-import java.util.Locale
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import java.util.UUID
 
 /**
@@ -200,7 +201,7 @@ internal class OfflineSceneBuildBackend(
         val maxDistance = LinksetRules.maxLinkDistanceMeters(worldById.values.map { it.first })
         if (!maxDistance.isFinite() || maxDistance > LinksetRules.MAX_LINK_DISTANCE_METERS) {
             val spanLabel = if (maxDistance.isFinite()) {
-                "${String.format(Locale.US, "%.1f", maxDistance)} m"
+                LocaleFormatters.formatMeters(maxDistance)
             } else {
                 "non-finite distance"
             }
@@ -711,6 +712,22 @@ internal class OfflineSceneBuildBackend(
         }
     }
 
+    override fun updateObjectMaterial(
+        localId: Long,
+        material: Int,
+        onError: (String) -> Unit,
+    ): Boolean {
+        if (scene.get(localId) == null) return false
+        val normalized = material and PhysicalMaterial.MASK
+        return state.commitMutation(
+            kind = OfflineSceneEditKind.FEATURES,
+            affectedLocalIds = listOf(localId),
+            label = "Physical Material",
+        ) {
+            scene.updateObjectLocal(localId) { it.copy(physicalMaterial = normalized) }
+        }
+    }
+
     override fun updateObjectSale(
         localId: Long,
         saleType: Int,
@@ -895,6 +912,17 @@ internal class OfflineSceneBuildBackend(
     override fun copyInventoryToTask(
         localId: Long,
         item: InventoryItem,
+        onError: (String) -> Unit,
+    ): Boolean {
+        onError(OFFLINE_SIMULATOR_ONLY_MESSAGE)
+        return false
+    }
+
+    override fun updateTaskInventoryItemPermissions(
+        localId: Long,
+        objectId: UUID,
+        item: TaskInventoryItem,
+        desiredNextOwnerMask: Long,
         onError: (String) -> Unit,
     ): Boolean {
         onError(OFFLINE_SIMULATOR_ONLY_MESSAGE)

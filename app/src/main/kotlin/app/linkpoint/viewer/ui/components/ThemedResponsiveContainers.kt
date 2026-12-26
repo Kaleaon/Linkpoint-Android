@@ -71,29 +71,70 @@ fun ThemedContentColumn(
 val DEFAULT_RESPONSIVE_SCREEN_MAX_WIDTH: Dp = 760.dp
 
 /**
+ * Shared content-width policy for [ResponsiveScreenContainer] and [ThemedToolPanel].
+ *
+ * - [READING]: Preserves single-column reading-measure clamping (`LocalLinkpointLook.current.measure`,
+ *   such as Press's `520.dp`) and the container's `maxWidth` cap (default `760.dp`).
+ * - [WIDE_GRID]: Bypasses the layout pack's single-column reading measure so multi-column grids
+ *   and tile views fill their container width (or an explicit `maxWidth` cap when provided).
+ * - [FULL_WORKSPACE]: Bypasses both the layout pack's reading measure and the default `760.dp`
+ *   screen cap so wide tool workspaces, canvases, and embedded web views span the available
+ *   viewport width.
+ */
+enum class PanelContentWidthPolicy(
+    val defaultMaxWidth: Dp,
+    val respectLookMeasure: Boolean,
+) {
+    READING(defaultMaxWidth = DEFAULT_RESPONSIVE_SCREEN_MAX_WIDTH, respectLookMeasure = true),
+    WIDE_GRID(defaultMaxWidth = Dp.Unspecified, respectLookMeasure = false),
+    FULL_WORKSPACE(defaultMaxWidth = Dp.Unspecified, respectLookMeasure = false),
+}
+
+/**
+ * Resolves the effective reading-measure cap for [ThemedToolPanel].
+ *
+ * Returns [lookMeasure] only when [applyReadingMeasure] is `true` and [widthPolicy] respects
+ * the layout pack's single-column reading measure ([PanelContentWidthPolicy.READING]).
+ */
+fun resolvePanelReadingMeasure(
+    lookMeasure: Dp?,
+    applyReadingMeasure: Boolean = true,
+    widthPolicy: PanelContentWidthPolicy = PanelContentWidthPolicy.READING,
+): Dp? = if (applyReadingMeasure && widthPolicy.respectLookMeasure) lookMeasure else null
+
+/**
  * Resolves the effective maximum content width for a responsive screen container by taking the
  * smaller of [maxWidth] and the active layout pack's reading [lookMeasure] (such as Press's
- * `520.dp`) whenever [respectLookMeasure] is `true` and both are specified. Multi-column splits,
- * adaptive grids, and full-width workspaces can pass `respectLookMeasure = false` to preserve
- * [maxWidth] without single-column reading-measure clamping.
+ * `520.dp`) whenever [respectLookMeasure] is `true` and [widthPolicy] is
+ * [PanelContentWidthPolicy.READING]. Multi-column splits, adaptive grids
+ * ([PanelContentWidthPolicy.WIDE_GRID]), and full-width workspaces
+ * ([PanelContentWidthPolicy.FULL_WORKSPACE]) bypass single-column reading-measure clamping;
+ * [PanelContentWidthPolicy.FULL_WORKSPACE] also bypasses the screen `maxWidth` cap.
  */
 fun effectiveResponsiveMaxWidth(
     maxWidth: Dp,
     lookMeasure: Dp?,
     respectLookMeasure: Boolean = true,
-): Dp = when {
-    !respectLookMeasure -> maxWidth
-    lookMeasure != null && maxWidth != Dp.Unspecified -> minOf(maxWidth, lookMeasure)
-    lookMeasure != null -> lookMeasure
-    else -> maxWidth
+    widthPolicy: PanelContentWidthPolicy = PanelContentWidthPolicy.READING,
+): Dp {
+    if (widthPolicy == PanelContentWidthPolicy.FULL_WORKSPACE) {
+        return Dp.Unspecified
+    }
+    val effectiveRespectLookMeasure = respectLookMeasure && widthPolicy.respectLookMeasure
+    return when {
+        !effectiveRespectLookMeasure -> maxWidth
+        lookMeasure != null && maxWidth != Dp.Unspecified -> minOf(maxWidth, lookMeasure)
+        lookMeasure != null -> lookMeasure
+        else -> maxWidth
+    }
 }
 
 /**
  * Shared responsive screen container that centers its child on wide viewports and applies
  * `Modifier.widthIn(max = effectiveMaxWidth)` BEFORE `fillMaxWidth()`, honoring both the screen's
  * [maxWidth] cap and `LocalLinkpointLook.current.measure` (e.g. Press `520.dp`) unless
- * [respectLookMeasure] is explicitly set to `false` for multi-column splits, wide grids, or
- * full-width workspaces.
+ * [respectLookMeasure] is explicitly set to `false` or [widthPolicy] opts into
+ * [PanelContentWidthPolicy.WIDE_GRID] or [PanelContentWidthPolicy.FULL_WORKSPACE].
  */
 @Composable
 fun ResponsiveScreenContainer(
@@ -105,6 +146,7 @@ fun ResponsiveScreenContainer(
     recessed: Boolean = false,
     highlighted: Boolean = false,
     contentModifier: Modifier = Modifier,
+    widthPolicy: PanelContentWidthPolicy = PanelContentWidthPolicy.READING,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val look = LocalLinkpointLook.current
@@ -113,6 +155,7 @@ fun ResponsiveScreenContainer(
         maxWidth = maxWidth,
         lookMeasure = look.measure,
         respectLookMeasure = respectLookMeasure,
+        widthPolicy = widthPolicy,
     )
     val backdropModifier = when {
         highlighted -> Modifier.background(look.highlightedSurface)

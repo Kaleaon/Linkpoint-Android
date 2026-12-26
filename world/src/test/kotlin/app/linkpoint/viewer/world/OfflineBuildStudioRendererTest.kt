@@ -18,6 +18,8 @@ import app.linkpoint.core.scene.FilamentEngineWorkload
 import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.FlexibleParams
 import app.linkpoint.core.scene.GltfMaterial
+import app.linkpoint.core.scene.LegacyAlphaMode
+import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.LightImageParams
 import app.linkpoint.core.scene.LightParams
 import app.linkpoint.core.scene.LlMesh
@@ -3362,5 +3364,388 @@ class OfflineBuildStudioRendererTest {
         val defaultRig = resolveStudioPointLightRig(DressingRoomLightingPreset.SOFT_STUDIO)
         assertEquals(defaultRig.fillLight.position, sanitizedRig.fillLight.position)
         assertEquals(defaultRig.rimLight.position, sanitizedRig.rimLight.position)
+    }
+
+    @Test
+    fun buildStudioTrimCoordinatorExecuteGpuCacheFlushDrainsSignalEvictsTexturesAndClearsResolverAndSession() {
+        val signal = PendingGpuCacheFlushSignal()
+        signal.request(flushTextures = true, flushGeometry = false)
+        signal.request(flushTextures = false, flushGeometry = true)
+        val request = signal.consume()
+        assertNotNull(request)
+        assertTrue(request!!.flushTextures)
+        assertTrue(request.flushGeometry)
+        assertFalse(signal.isPending)
+
+        val cache = DressingRoomTextureCache<String>(supportsSrgbTextureUpload = true)
+        val controller = BuildStudioTextureBudgetController(cache)
+        val coordinator = BuildStudioTrimCoordinator(controller)
+        val texId = UUID.randomUUID()
+        val texData = TextureData(
+            width = 8,
+            height = 8,
+            hasAlpha = false,
+            levels = listOf(ByteArray(8 * 8 * 4)),
+            isFullyTransparent = false,
+            isTopDown = true,
+        )
+        assertEquals(
+            1,
+            controller.commitDecodedTextures(
+                decoded = mapOf(texId to texData),
+                deviceTier = DeviceTier.STANDARD,
+            ) { _, _ -> "studio-$texId" },
+        )
+        assertEquals(1, controller.residentCount)
+
+        var clearSessionCalls = 0
+        var clearResolverCalls = 0
+        var dirtyCalls = 0
+        var frameRequestCalls = 0
+        val events = ArrayList<String>()
+
+        // Timeout preserves GPU textures while clearing CPU session/resolver caches and returning completed = false.
+        val timedOut = coordinator.executeGpuCacheFlush(
+            flushTextures = request.flushTextures,
+            flushGeometry = request.flushGeometry,
+            cancelTextureLoad = {},
+            clearPrimScene = { val _ = events.add("clearScene") },
+            flushAndWait = { false },
+            onBeforeDestroyTexture = { tex -> val _ = events.add("unbind:$tex") },
+            destroyTexture = { tex -> val _ = events.add("destroy:$tex") },
+            trimMaterials = { val _ = events.add("trimMaterials") },
+            reclaimRetiredMaterials = { val _ = events.add("reclaim") },
+            clearStagingPool = {},
+            clearSessionCaches = {
+                clearSessionCalls++
+                clearResolverCalls++
+            },
+            releaseScratchBuffers = {},
+            markSceneGeometryDirty = { dirtyCalls++ },
+            requestActiveFrameIfVisible = { frameRequestCalls++ },
+        )
+        assertFalse(timedOut.completed)
+        assertEquals(0, timedOut.evictedTextures)
+        assertEquals(1, controller.residentCount)
+        assertEquals(1, clearSessionCalls)
+        assertEquals(1, clearResolverCalls)
+        assertTrue(events.isEmpty())
+
+        // Retry with successful flushAndWait destroys GPU textures in unbind-before-destroy order and flags reload.
+        val completed = coordinator.executeGpuCacheFlush(
+            flushTextures = request.flushTextures,
+            flushGeometry = request.flushGeometry,
+            cancelTextureLoad = {},
+            clearPrimScene = { val _ = events.add("clearScene") },
+            flushAndWait = { true },
+            onBeforeDestroyTexture = { tex -> val _ = events.add("unbind:$tex") },
+            destroyTexture = { tex -> val _ = events.add("destroy:$tex") },
+            trimMaterials = { val _ = events.add("trimMaterials") },
+            reclaimRetiredMaterials = { val _ = events.add("reclaim") },
+            clearStagingPool = {},
+            clearSessionCaches = {
+                clearSessionCalls++
+                clearResolverCalls++
+            },
+            releaseScratchBuffers = {},
+            markSceneGeometryDirty = { dirtyCalls++ },
+            requestActiveFrameIfVisible = { frameRequestCalls++ },
+        )
+        assertTrue(completed.completed)
+        assertEquals(1, completed.evictedTextures)
+        assertEquals(0, controller.residentCount)
+        assertEquals(
+            listOf("clearScene", "unbind:studio-$texId", "destroy:studio-$texId", "trimMaterials", "reclaim"),
+            events,
+        )
+        assertEquals(2, clearSessionCalls)
+        assertEquals(2, clearResolverCalls)
+        assertEquals(1, dirtyCalls)
+        assertEquals(1, frameRequestCalls)
+        assertTrue(coordinator.texturesEvictedByTrim)
+    }
+
+    @Test
+    fun collectActiveBuildStudioTextureColorSpacesCollectsLinearLegacyMapsAndEnforcesGltfPbrPrecedence() {
+        val diffuseTex = UUID.randomUUID()
+        val activeNormTex = UUID.randomUUID()
+        val activeSpecTex = UUID.randomUUID()
+        val shadowedByBaseNormTex = UUID.randomUUID()
+        val shadowedByBaseSpecTex = UUID.randomUUID()
+        val shadowedByOverrideNormTex = UUID.randomUUID()
+        val shadowedByOverrideSpecTex = UUID.randomUUID()
+        val pbrBaseMatId = UUID.randomUUID()
+        val pbrBaseNormalTex = UUID.randomUUID()
+        val pbrOverrideMrTex = UUID.randomUUID()
+
+        val scene = SceneStore()
+        val prim = SimObject(
+            localId = 77L,
+            fullId = UUID.randomUUID(),
+            pcode = PCode.PRIM,
+            position = Vec3.ZERO,
+            rotation = Quat.IDENTITY,
+            scale = Vec3(1f, 1f, 1f),
+            params = PrimParams(),
+            textures = TextureEntry(
+                default = FaceAppearance(
+                    textureId = diffuseTex,
+                    color = floatArrayOf(1f, 1f, 1f, 1f),
+                    repeatU = 1f,
+                    repeatV = 1f,
+                    glow = 0f,
+                ),
+                faces = emptyMap(),
+            ),
+            // Face 0: no PBR, Face 1: glTF PBR base material, Face 2: no base material (override below)
+            materialIds = listOf(FaceAppearance.NULL_ID, pbrBaseMatId, FaceAppearance.NULL_ID),
+        )
+        scene.putObject(prim)
+        scene.setLocalFaceOverride(
+            localId = 77L,
+            faceIndex = 2,
+            override = MaterialOverride(
+                textures = listOf(null, null, pbrOverrideMrTex),
+            ),
+        )
+        // Face 0: active legacy material (shares diffuseTex as specMap? Use distinct + also test dual use on face 3)
+        scene.setLocalLegacyMaterial(
+            localId = 77L,
+            faceIndex = 0,
+            material = LegacyMaterial(
+                normMap = activeNormTex,
+                specMap = activeSpecTex,
+                specExp = 128,
+            ),
+        )
+        // Face 1: shadowed by glTF PBR base material
+        scene.setLocalLegacyMaterial(
+            localId = 77L,
+            faceIndex = 1,
+            material = LegacyMaterial(
+                normMap = shadowedByBaseNormTex,
+                specMap = shadowedByBaseSpecTex,
+            ),
+        )
+        // Face 2: shadowed by glTF PBR override
+        scene.setLocalLegacyMaterial(
+            localId = 77L,
+            faceIndex = 2,
+            material = LegacyMaterial(
+                normMap = shadowedByOverrideNormTex,
+                specMap = shadowedByOverrideSpecTex,
+            ),
+        )
+        // Face 3: legacy normMap reuses diffuseTex UUID -> must request both SRGB and LINEAR
+        scene.setLocalLegacyMaterial(
+            localId = 77L,
+            faceIndex = 3,
+            material = LegacyMaterial(
+                normMap = diffuseTex,
+                specMap = null,
+            ),
+        )
+
+        val baseMaterials = mapOf(
+            pbrBaseMatId to GltfMaterial(
+                textures = mapOf(TextureSlot.NORMAL to pbrBaseNormalTex),
+            ),
+        )
+
+        val colorSpaces = collectActiveBuildStudioTextureColorSpaces(
+            objects = scene.snapshot(),
+            overridesForObject = scene::overridesFor,
+            baseMaterialLookup = baseMaterials::get,
+            legacyMaterialsForObject = scene::localLegacyMaterialsFor,
+        )
+
+        assertEquals(setOf(TextureColorSpace.SRGB, TextureColorSpace.LINEAR), colorSpaces[diffuseTex])
+        assertEquals(setOf(TextureColorSpace.LINEAR), colorSpaces[activeNormTex])
+        assertEquals(setOf(TextureColorSpace.LINEAR), colorSpaces[activeSpecTex])
+        assertEquals(setOf(TextureColorSpace.LINEAR), colorSpaces[pbrBaseNormalTex])
+        assertEquals(setOf(TextureColorSpace.LINEAR), colorSpaces[pbrOverrideMrTex])
+        assertNull(colorSpaces[shadowedByBaseNormTex])
+        assertNull(colorSpaces[shadowedByBaseSpecTex])
+        assertNull(colorSpaces[shadowedByOverrideNormTex])
+        assertNull(colorSpaces[shadowedByOverrideSpecTex])
+
+        val activeIds = collectActiveBuildStudioTextureIds(
+            objects = scene.snapshot(),
+            overridesForObject = scene::overridesFor,
+            baseMaterialLookup = baseMaterials::get,
+            legacyMaterialsForObject = scene::localLegacyMaterialsFor,
+        )
+        assertEquals(
+            setOf(diffuseTex, pbrBaseNormalTex, pbrOverrideMrTex, activeNormTex, activeSpecTex),
+            activeIds,
+        )
+    }
+
+    @Test
+    fun resolveBuildStudioFaceDecisionRoutesLegacyAlphaModesAndPreservesPbrPrecedence() {
+        val opaqueFace = FaceAppearance(
+            textureId = UUID.randomUUID(),
+            color = floatArrayOf(1f, 1f, 1f, 1f),
+            repeatU = 1f,
+            repeatV = 1f,
+            glow = 0f,
+        )
+
+        val legacyNone = resolveBuildStudioFaceDecision(
+            faceApp = opaqueFace,
+            textureHasAlpha = true,
+            textureFullyTransparent = false,
+            legacyAlphaMode = LegacyAlphaMode.NONE,
+        )
+        assertEquals(WorldRenderOptimization.FilamentFaceShader.OPAQUE_LIT, legacyNone.shader)
+
+        val legacyBlend = resolveBuildStudioFaceDecision(
+            faceApp = opaqueFace,
+            textureHasAlpha = true,
+            textureFullyTransparent = false,
+            legacyAlphaMode = LegacyAlphaMode.BLEND,
+        )
+        assertEquals(WorldRenderOptimization.FilamentFaceShader.BLEND_LIT, legacyBlend.shader)
+
+        val legacyMaskMat = LegacyMaterial(
+            diffuseAlphaMode = LegacyAlphaMode.MASK,
+            alphaMaskCutoff = 128,
+        )
+        val legacyMask = resolveBuildStudioFaceDecision(
+            faceApp = opaqueFace,
+            textureHasAlpha = true,
+            textureFullyTransparent = false,
+            legacyAlphaMode = legacyMaskMat.diffuseAlphaMode,
+            legacyAlphaCutoff = legacyMaskMat.normalizedAlphaCutoff,
+        )
+        assertEquals(WorldRenderOptimization.FilamentFaceShader.MASKED_LIT, legacyMask.shader)
+        assertEquals(128f / 255f, legacyMask.resolvedAlpha.alphaCutoff, 1e-4f)
+
+        val legacyEmissive = resolveBuildStudioFaceDecision(
+            faceApp = opaqueFace,
+            textureHasAlpha = true,
+            textureFullyTransparent = false,
+            legacyAlphaMode = LegacyAlphaMode.EMISSIVE,
+        )
+        assertEquals(WorldRenderOptimization.FilamentFaceShader.OPAQUE_LIT, legacyEmissive.shader)
+
+        // Explicit glTF PBR alpha mode takes strict precedence over legacy alpha mode.
+        val pbrOverridesLegacy = resolveBuildStudioFaceDecision(
+            faceApp = opaqueFace,
+            textureHasAlpha = true,
+            textureFullyTransparent = false,
+            pbrAlphaMode = AlphaMode.OPAQUE,
+            legacyAlphaMode = LegacyAlphaMode.MASK,
+            legacyAlphaCutoff = 0.6f,
+        )
+        assertEquals(WorldRenderOptimization.FilamentFaceShader.OPAQUE_LIT, pbrOverridesLegacy.shader)
+    }
+
+    @Test
+    fun resolveBuildStudioFaceMaterialResolvesLegacyDielectricPbrOverridesAndFallback() {
+        val diffuseTex = UUID.randomUUID()
+        val legacyNormTex = UUID.randomUUID()
+        val legacySpecTex = UUID.randomUUID()
+        val normTransform = TextureTransform(offsetU = 0.1f, offsetV = 0.2f, scaleU = 2f, scaleV = 3f, rotation = 0.5f)
+        val specTransform = TextureTransform(offsetU = 0.3f, offsetV = 0.4f, scaleU = 4f, scaleV = 5f, rotation = 0.25f)
+        val faceApp = FaceAppearance(
+            textureId = diffuseTex,
+            color = floatArrayOf(1f, 1f, 1f, 1f),
+            repeatU = 1f,
+            repeatV = 1f,
+            glow = 0f,
+        )
+        val legacyMat = LegacyMaterial(
+            normMap = legacyNormTex,
+            normTransform = normTransform,
+            specMap = legacySpecTex,
+            specTransform = specTransform,
+            specColorR = 0.8f,
+            specColorG = 0.6f,
+            specColorB = 0.4f,
+            specExp = 192,
+            envIntensity = 120,
+            diffuseAlphaMode = LegacyAlphaMode.EMISSIVE,
+            alphaMaskCutoff = 100,
+        )
+
+        // 1. Legacy material without glTF PBR converts to dielectric PBR and forwards maps, transforms, and flags.
+        val legacyResolved = resolveBuildStudioFaceMaterial(
+            faceApp = faceApp,
+            pbr = null,
+            legacyMaterial = legacyMat,
+        )
+        assertEquals(diffuseTex, legacyResolved.baseTextureId)
+        assertEquals(legacyNormTex, legacyResolved.normalTextureId)
+        assertEquals(legacySpecTex, legacyResolved.mrOrSpecTextureId)
+        assertNull(legacyResolved.emissiveTextureId)
+        assertNull(legacyResolved.occlusionTextureId)
+        assertEquals(0f, legacyResolved.effectivePbr.metallic, 1e-6f)
+        assertNotNull(legacyResolved.effectivePbr.legacySpecular)
+        assertEquals(192, legacyResolved.effectivePbr.legacySpecular!!.specExp)
+        assertEquals(120, legacyResolved.effectivePbr.legacySpecular!!.envIntensity)
+        assertEquals(normTransform, legacyResolved.normalKhr)
+        assertEquals(specTransform, legacyResolved.mrKhr)
+        assertTrue(legacyResolved.emissiveMask)
+        assertTrue(legacyResolved.legacyNormalUv)
+        assertEquals(LegacyAlphaMode.EMISSIVE, legacyResolved.legacyAlphaMode)
+        assertEquals(legacyMat.normalizedAlphaCutoff, legacyResolved.legacyAlphaCutoff, 1e-6f)
+
+        // 2. Active glTF PBR overrides legacy material completely.
+        val pbrBaseTex = UUID.randomUUID()
+        val pbrNormTex = UUID.randomUUID()
+        val pbrMrTex = UUID.randomUUID()
+        val pbrNormTransform = TextureTransform(scaleU = 7f, scaleV = 7f)
+        val pbrMrTransform = TextureTransform(scaleU = 8f, scaleV = 8f)
+        val pbr = ResolvedPbr(
+            baseColor = floatArrayOf(1f, 1f, 1f, 1f),
+            metallic = 0.9f,
+            roughness = 0.25f,
+            emissive = floatArrayOf(0f, 0f, 0f),
+            alphaMode = AlphaMode.MASK,
+            alphaCutoff = 0.4f,
+            doubleSided = false,
+            textures = mapOf(
+                TextureSlot.BASE_COLOR to pbrBaseTex,
+                TextureSlot.NORMAL to pbrNormTex,
+                TextureSlot.METALLIC_ROUGHNESS to pbrMrTex,
+            ),
+            transforms = mapOf(
+                TextureSlot.NORMAL to pbrNormTransform,
+                TextureSlot.METALLIC_ROUGHNESS to pbrMrTransform,
+            ),
+        )
+        val pbrResolved = resolveBuildStudioFaceMaterial(
+            faceApp = faceApp,
+            pbr = pbr,
+            legacyMaterial = legacyMat,
+        )
+        assertSame(pbr, pbrResolved.effectivePbr)
+        assertEquals(pbrBaseTex, pbrResolved.baseTextureId)
+        assertEquals(pbrNormTex, pbrResolved.normalTextureId)
+        assertEquals(pbrMrTex, pbrResolved.mrOrSpecTextureId)
+        assertEquals(pbrNormTransform, pbrResolved.normalKhr)
+        assertEquals(pbrMrTransform, pbrResolved.mrKhr)
+        assertFalse(pbrResolved.emissiveMask)
+        assertFalse(pbrResolved.legacyNormalUv)
+        assertNull(pbrResolved.legacyAlphaMode)
+        assertEquals(0f, pbrResolved.legacyAlphaCutoff, 1e-6f)
+
+        // 3. Clearing legacy material returns matte dielectric fallback with no legacy flags or maps.
+        val fallbackResolved = resolveBuildStudioFaceMaterial(
+            faceApp = faceApp,
+            pbr = null,
+            legacyMaterial = null,
+        )
+        assertSame(LitMaterial.LEGACY_PRIM_PBR, fallbackResolved.effectivePbr)
+        assertEquals(diffuseTex, fallbackResolved.baseTextureId)
+        assertNull(fallbackResolved.normalTextureId)
+        assertNull(fallbackResolved.mrOrSpecTextureId)
+        assertNull(fallbackResolved.normalKhr)
+        assertNull(fallbackResolved.mrKhr)
+        assertFalse(fallbackResolved.emissiveMask)
+        assertFalse(fallbackResolved.legacyNormalUv)
+        assertNull(fallbackResolved.legacyAlphaMode)
+        assertEquals(0f, fallbackResolved.legacyAlphaCutoff, 1e-6f)
     }
 }

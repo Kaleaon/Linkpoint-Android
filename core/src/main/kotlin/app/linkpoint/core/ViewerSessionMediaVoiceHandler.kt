@@ -365,7 +365,8 @@ internal class ViewerSessionMediaVoiceHandler(
             autoPilotLastProgressAtMs = 0L
             autoPilotBestVerticalDist = Float.POSITIVE_INFINITY
             autoPilotLastVerticalProgressAtMs = 0L
-            autoPilotFlightSuppressed = false
+            autoPilotFlightSuppression = null
+            autoPilotLastParcelAllowsFly = null
             autoPilotTrackedTargetX = Float.NaN
             autoPilotTrackedTargetY = Float.NaN
             autoPilotTrackedTargetZ = Float.NaN
@@ -464,19 +465,35 @@ internal class ViewerSessionMediaVoiceHandler(
         with(session) {
             if (from == Messages.NULL_UUID || from == agentIdBacking) return
             if (!typing) {
-                localTypingPeerTracker.noteStop(from)
-                _localTypingPeers.update { current -> if (from in current) current - from else current }
+                synchronized(localTypingLock) {
+                    localTypingPeerTracker.noteStop(from)
+                    _localTypingPeers.update { current -> if (from in current) current - from else current }
+                }
                 return
             }
             val resolvedName = fromName.trim().ifEmpty { names[from]?.trim().orEmpty() }
-            val deadline = localTypingPeerTracker.noteStart(from, clock())
-            _localTypingPeers.update { it + (from to resolvedName) }
+            val deadline = synchronized(localTypingLock) {
+                val nextDeadline = localTypingPeerTracker.noteStart(from, clock())
+                _localTypingPeers.update { it + (from to resolvedName) }
+                nextDeadline
+            }
             scope.launch {
                 delay((deadline - clock()).coerceAtLeast(1L))
-                val expired = localTypingPeerTracker.expireDue(clock())
-                if (expired.isNotEmpty()) {
-                    _localTypingPeers.update { it - expired }
+                synchronized(localTypingLock) {
+                    val expired = localTypingPeerTracker.expireDue(clock())
+                    if (expired.isNotEmpty()) {
+                        _localTypingPeers.update { it - expired }
+                    }
                 }
+            }
+        }
+    }
+
+    fun clearLocalTypingPeers() {
+        with(session) {
+            synchronized(localTypingLock) {
+                localTypingPeerTracker.clear()
+                _localTypingPeers.value = emptyMap()
             }
         }
     }
@@ -485,8 +502,7 @@ internal class ViewerSessionMediaVoiceHandler(
         with(session) {
             typingPeerTracker.clear()
             _typingPeers.value = emptySet()
-            localTypingPeerTracker.clear()
-            _localTypingPeers.value = emptyMap()
+            clearLocalTypingPeers()
         }
     }
 
@@ -519,15 +535,16 @@ internal class ViewerSessionMediaVoiceHandler(
     fun updateTypingSettings(settings: OutgoingTypingSettings) {
         with(session) {
             var sendStopLocalChat = false
-            var agentStateChanged = false
+            var typingStateChanged = false
             var animToStop: Pair<UUID, Boolean>? = null
             var imPeersToStop: List<UUID> = emptyList()
             synchronized(outgoingTypingLock) {
                 typingSettingsBacking = settings
                 if (!settings.sendLocalTypingIndicators && localTypingIndicatorSent) {
                     localTypingIndicatorSent = false
+                    updateTypingAgentStateLocked(false)
                     sendStopLocalChat = true
-                    agentStateChanged = updateTypingAgentStateLocked(false)
+                    typingStateChanged = true
                 }
                 if (!settings.playTypingAnimation) {
                     activeTypingAnimationId?.let { prevAnim ->
@@ -544,11 +561,11 @@ internal class ViewerSessionMediaVoiceHandler(
             if (sendStopLocalChat && rlva.canSendChat(0)) {
                 c.send(Messages.chatFromViewer(agentId, sessionId, "", ChatType.STOP_TYPING, 0))
             }
-            if (agentStateChanged) {
-                sendAgentUpdate()
-            }
             animToStop?.let { anim ->
                 c.send(Messages.agentAnimations(agentId, sessionId, listOf(anim)))
+            }
+            if (typingStateChanged) {
+                sendAgentUpdate()
             }
             if (imPeersToStop.isNotEmpty()) {
                 val fromName = login?.fullName
@@ -565,12 +582,13 @@ internal class ViewerSessionMediaVoiceHandler(
         with(session) {
             synchronized(outgoingTypingLock) {
                 localTypingIndicatorSent = false
+                updateTypingAgentStateLocked(false)
                 activeTypingAnimationId = null
                 outgoingImTypingPeers.clear()
-                agentStateFlags = 0
             }
             _selfAnimationSources.value = emptyList()
             _selfActiveAnimations.value = emptySet()
+            localOneShotAnimationCoordinator.reset()
             advanceSimulatorAnimationEpoch()
         }
     }
@@ -1878,6 +1896,13 @@ internal class ViewerSessionMediaVoiceHandler(
                 scriptsTimeMs = stats[SimStatId.SCRIPTS_TIME] ?: prev.scriptsTimeMs,
                 agentTimeMs = stats[SimStatId.AGENT_TIME] ?: prev.agentTimeMs,
                 imageTimeMs = stats[SimStatId.IMAGE_TIME] ?: prev.imageTimeMs,
+                simObjects = stats[SimStatId.SIM_OBJECTS]?.toInt() ?: prev.simObjects,
+                activeObjects = stats[SimStatId.SIM_ACTIVE_OBJECTS]?.toInt() ?: prev.activeObjects,
+                spareTimeMs = stats[SimStatId.SIM_SPARE_MS] ?: prev.spareTimeMs,
+                sleepTimeMs = stats[SimStatId.SIM_SLEEP_MS] ?: prev.sleepTimeMs,
+                scriptIps = stats[SimStatId.SIM_SCRIPT_IPS] ?: prev.scriptIps,
+                inPps = stats[SimStatId.SIM_IN_PPS] ?: prev.inPps,
+                outPps = stats[SimStatId.SIM_OUT_PPS] ?: prev.outPps,
             )
             return true
         }

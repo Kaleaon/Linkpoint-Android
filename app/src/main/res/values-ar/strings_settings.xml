@@ -816,9 +816,11 @@
     <string name="settings_cache_shared_offline_outbox_label">قائمة انتظار الصادر دون اتصال</string>
     <string name="settings_cache_shared_offline_studio_project_label">مشروع الاستوديو دون اتصال</string>
     <string name="settings_cache_shared_outfit_lookbook_label">مصغرات كتاب الأزياء</string>
+    <string name="settings_cache_shared_performance_deck_label">لوحة الأداء</string>
     <string name="settings_cache_shared_rent_leases_label">عقود الإيجار</string>
     <string name="settings_cache_shared_snapshot_journal_index_label">فهرس سجل السفر</string>
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">صور سجل السفر المصغرة</string>
+    <string name="settings_cache_shared_spatial_pins_label">الدبابيس المكانية</string>
     <string name="settings_cache_shared_storage_subtitle">%1$s مشتركة عبر جميع الشبكات</string>
     <string name="settings_cache_shared_storage_title">تخزين التطبيق المشترك</string>
     <string name="settings_cache_shared_studio_build_sync_label">بيانات مزامنة استوديو البناء</string>
@@ -1663,6 +1665,16 @@
     <string name="settings_graphics_status_preset">ملف جاهز: %1$s</string>
     <string name="settings_graphics_subtitle_custom">مخصص (~%1$s)</string>
     <string name="settings_graphics_subtitle_eco">%1$s · 30 FPS اقتصادي</string>
+    <string name="settings_graphics_telemetry_verbosity_advanced_summary">عدادات خام مثل مسافة الرسم والكائنات وذاكرة VRAM وزمن الاستجابة بالملي ثانية.</string>
+    <string name="settings_graphics_telemetry_verbosity_advanced_title">متقدم (تقني)</string>
+    <string name="settings_graphics_telemetry_verbosity_preview_advanced">مدى %1$d م · 1,420 كائن · 412 م.ب VRAM · 48 م.ث</string>
+    <string name="settings_graphics_telemetry_verbosity_preview_label">معاينة قراءة العالم</string>
+    <string name="settings_graphics_telemetry_verbosity_preview_region">هليوتروب (المركز)</string>
+    <string name="settings_graphics_telemetry_verbosity_preview_simple">مسافة الرؤية %1$d م · سلس (34 إطار/ث)</string>
+    <string name="settings_graphics_telemetry_verbosity_simple_summary">تسميات واضحة مثل مسافة الرؤية ومعدل الإطارات وسلس.</string>
+    <string name="settings_graphics_telemetry_verbosity_simple_title">بسيط (ودود)</string>
+    <string name="settings_graphics_telemetry_verbosity_summary">اختر تسميات بلغة بسيطة أو قياسات بروتوكول خام لتراكبات العالم.</string>
+    <string name="settings_graphics_telemetry_verbosity_title">تفصيل بيانات القياس عن بُعد</string>
     <string name="settings_graphics_tier_budget">اقتصادي</string>
     <string name="settings_graphics_tier_high_end">عالٍ</string>
     <string name="settings_graphics_tier_low_ram">ذاكرة محدودة</string>
@@ -1795,6 +1807,17 @@
     <string name="settings_lovense_enable_title">تفعيل Lovense Standard API</string>
     <string name="settings_lovense_endpoint_host_invalid">يجب أن يكون المضيف 127.0.0.1 أو localhost أو IP شبكة محلية خاصة / مضيف .lovense.club.</string>
     <string name="settings_lovense_endpoint_saved">تم حفظ نقطة النهاية: %1$s</string>
+    <string name="settings_lovense_error_api_code">خطأ في واجهة Lovense ‏(%1$d).</string>
+    <string name="settings_lovense_error_api_code_detail">خطأ في واجهة Lovense ‏(%1$d): %2$s</string>
+    <string name="settings_lovense_error_command_failed">فشل أمر Lovense.</string>
+    <string name="settings_lovense_error_command_failed_detail">فشل أمر Lovense: %1$s</string>
+    <string name="settings_lovense_error_companion_unreachable">تعذّر الوصول إلى تطبيق Lovense المرافق.</string>
+    <string name="settings_lovense_error_companion_unreachable_detail">تعذّر الوصول إلى تطبيق Lovense المرافق: %1$s</string>
+    <string name="settings_lovense_error_disabled">تكامل Lovense معطّل.</string>
+    <string name="settings_lovense_error_http_status">أرجع تطبيق Lovense المرافق رمز HTTP %1$d.</string>
+    <string name="settings_lovense_error_status">خطأ: %1$s</string>
+    <string name="settings_lovense_error_test_pulse_failed">فشلت نبضة الاختبار.</string>
+    <string name="settings_lovense_error_test_pulse_failed_detail">فشلت نبضة الاختبار: %1$s</string>
     <plurals name="settings_lovense_found_toys">
         <item quantity="zero">تم العثور على %1$d لعبة: %2$s</item>
         <item quantity="one">تم العثور على %1$d لعبة: %2$s</item>
@@ -1871,6 +1894,8 @@
     <string name="settings_lsl_preproc_lazy_lists_summary">تحويل قراءات وتعيينات list[index] إلى استدعاءات قوائم LSL قياسية.</string>
     <string name="settings_lsl_preproc_lazy_lists_title">القوائم الكسولة</string>
     <string name="settings_lsl_preproc_local_folder_not_set">غير محدد (الحل من المخزون فقط)</string>
+    <string name="settings_lsl_preproc_local_folder_permission_revoked">تم إبطال الوصول إلى هذا المجلد. اختر المجلد مرة أخرى أو قم بمسحه.</string>
+    <string name="settings_lsl_preproc_local_folder_persist_failed">تعذّر الاحتفاظ بالوصول إلى المجلد المحدد. تم الإبقاء على إعداد المجلد السابق.</string>
     <string name="settings_lsl_preproc_local_folder_title">مجلد #include المحلي</string>
     <string name="settings_lsl_preproc_optimizer_summary">إزالة المتغيرات العامة والدوال غير المستخدمة قبل الرفع.</string>
     <string name="settings_lsl_preproc_optimizer_title">محسّن الشيفرة غير المستخدمة</string>
@@ -1884,6 +1909,13 @@
     <string name="settings_maturity_desc_adult">المناطق ونتائج البحث المصنفة عام ومتوسط وللبالغين.</string>
     <string name="settings_maturity_desc_general">المناطق وقطع الأراضي ونتائج البحث المصنفة عام فقط.</string>
     <string name="settings_maturity_desc_moderate">المناطق والفعاليات ونتائج البحث المصنفة عام ومتوسط.</string>
+    <string name="settings_maturity_error_disconnected">اتصل بشبكة قبل تغيير تصنيف نضج الحساب.</string>
+    <string name="settings_maturity_error_exceeds_eligibility">التصنيف المطلوب (%1$s) يتجاوز أهلية الحساب (%2$s).</string>
+    <string name="settings_maturity_error_http_rejected">تم رفض تحديث التصنيف (HTTP %1$d).</string>
+    <string name="settings_maturity_error_missing_grid_limit">لا تبلّغ هذه الشبكة عن حدّ تصنيف نضج الحساب.</string>
+    <string name="settings_maturity_error_unsupported_capabilities">لا تعلن هذه الشبكة عن تحديثات تفضيل تصنيف النضج.</string>
+    <string name="settings_maturity_error_update_failed">فشل تحديث تصنيف نضج الحساب.</string>
+    <string name="settings_maturity_error_update_failed_detail">فشل تحديث تصنيف نضج الحساب: %1$s</string>
     <string name="settings_maturity_ineligible">غير متاح لهذا الحساب (مؤهل حتى %1$s).</string>
     <string name="settings_maturity_notice_disconnected">اتصل بشبكة لعرض تصنيف نضج حسابك المتزامن مع الخادم أو تحديثه.</string>
     <string name="settings_maturity_notice_unsupported">لم تعلن هذه الشبكة عن عناصر تحكم لتفضيلات النضج. تغيير التصنيف غير متاح هنا.</string>
@@ -2381,6 +2413,7 @@
     <string name="settings_parcel_admin_auto_return_confirmed">تم تحديث مؤقت الإرجاع التلقائي للقطعة (بتأكيد المحاكي).</string>
     <string name="settings_parcel_admin_auto_return_invalid">أدخل 0 أو عدداً موجباً من الدقائق.</string>
     <string name="settings_parcel_admin_auto_return_label">دقائق الإرجاع التلقائي (0 = إيقاف)</string>
+    <string name="settings_parcel_admin_avatar_privacy_title">خصوصية الصور الرمزية</string>
     <string name="settings_parcel_admin_ban_duration_always">دائماً</string>
     <string name="settings_parcel_admin_ban_duration_always_summary">حظر دائم حتى تتم إزالته يدوياً</string>
     <string name="settings_parcel_admin_ban_duration_expired">منتهي الصلاحية</string>
@@ -2495,6 +2528,10 @@
     <string name="settings_parcel_admin_search_show_directory">إظهار المكان في البحث</string>
     <string name="settings_parcel_admin_search_snapshot">لقطة المكان</string>
     <string name="settings_parcel_admin_search_snapshot_picker_title">اختيار لقطة المكان</string>
+    <string name="settings_parcel_admin_see_avatars_private_caption">قطعة أرض خاصة: مخفية عن الجيران</string>
+    <string name="settings_parcel_admin_see_avatars_summary">أوقف التشغيل لإخفاء الصور الرمزية والدردشة المحلية عن القطع المجاورة</string>
+    <string name="settings_parcel_admin_see_avatars_title">يمكن للصور الرمزية في القطع الأخرى رؤية الصور الرمزية في هذه القطعة والدردشة معها</string>
+    <string name="settings_parcel_admin_see_avatars_unsupported">لا تدعم هذه المنطقة خصوصية الصور الرمزية لقطع الأراضي.</string>
     <string name="settings_parcel_admin_selected_resident">المحدد: %1$s</string>
     <string name="settings_parcel_admin_sound_local_summary">يبقي أصوات الإيماءات والكائنات داخل حدود القطعة</string>
     <string name="settings_parcel_admin_sound_local_title">قصر الصوت على هذه القطعة</string>
@@ -2685,6 +2722,9 @@
     <string name="settings_theme_combo_metro_zune_hd_label">مترو Zune</string>
     <string name="settings_theme_combo_mojave_amber_label">كهرمان موهافي</string>
     <string name="settings_theme_combo_pipboy_3000_label">Pip-Boy 3000</string>
+    <string name="settings_theme_combo_pipboy_field_manual_label">دليل الميدان</string>
+    <string name="settings_theme_combo_pipboy_monochrome_label">أحادي اللون</string>
+    <string name="settings_theme_combo_pipboy_vault_blue_label">أزرق الملجأ</string>
     <string name="settings_theme_combo_psp_xmb_wave_label">PSP XMB</string>
     <string name="settings_theme_combo_skeuomorph_cassette_label">محاكاة واقعية</string>
     <string name="settings_theme_combo_stargate_atlantis_label">ستارغيت أتلانتس</string>
@@ -3052,4 +3092,8 @@
     <string name="theme_studio_unsaved_message">احفظ تغييرات السمة المخصصة قبل الإغلاق، أو تجاهلها لاستعادة آخر سمة محفوظة.</string>
     <string name="theme_studio_unsaved_save">حفظ</string>
     <string name="theme_studio_unsaved_title">تغييرات غير محفوظة في السمة</string>
+    <string name="theme_studio_void_override_badge">تجاوز الفراغ: %1$s</string>
+    <string name="theme_studio_void_override_banner_dark">يطبق %1$s أسطح OLED Void. تبقى ألوان الأسطح المحفوظة سليمة للتخطيطات الأخرى.</string>
+    <string name="theme_studio_void_override_banner_light">يطبق %1$s أسطح OLED Void وتجاوزات نص اللوحة الفاتحة. تبقى ألوانك المحفوظة سليمة للتخطيطات الأخرى.</string>
+    <string name="theme_studio_void_override_layout_fallback">هذا التخطيط</string>
 </resources>

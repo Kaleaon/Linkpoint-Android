@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -46,6 +47,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -96,6 +98,7 @@ import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.LocalAdaptiveSheetSpec
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
@@ -126,6 +129,16 @@ data class RoutineOutfitOption(
     val name: String,
     val folderUuid: String? = null,
 )
+
+/** Fraction of the resolved sheet max width the routine/rule studio forms use. */
+internal fun routinesStudioFormWidthFraction(twoColumn: Boolean): Float = if (twoColumn) 0.75f else 1.0f
+
+/** Cap the wide form before filling the remaining bounded width. Phones stay full-width. */
+internal fun Modifier.routinesStudioFormWidth(maxWidth: Dp, twoColumn: Boolean): Modifier = if (twoColumn && maxWidth != Dp.Unspecified) {
+    widthIn(max = maxWidth * routinesStudioFormWidthFraction(twoColumn)).fillMaxWidth()
+} else {
+    fillMaxWidth()
+}
 
 internal fun buildRoutineOutfitOptions(
     inventory: InventoryState,
@@ -405,6 +418,7 @@ fun RoutinesAndRulesContent(
             ) {
                 if (showTopBar) {
                     Row(
+                        modifier = Modifier.weight(1f),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     ) {
@@ -489,7 +503,7 @@ fun RoutinesAndRulesContent(
                 ThemedSurface(
                     containerColor = errorColors.container,
                     shape = MaterialTheme.shapes.medium,
-                    border = LocalLinkpointLook.current.borderStroke(color = cs.error.copy(alpha = 0.5f)),
+                    border = LocalLinkpointLook.current.borderStroke(color = cs.error),
                     modifier = Modifier
                         .fillMaxWidth()
                         .linkpointPoliteStatus(stringResource(R.string.quick_routines_kill_switch_notice))
@@ -694,7 +708,7 @@ fun RoutinesAndRulesContent(
                 ThemedSurface(
                     containerColor = cs.subtleContainerTint(ContainerTone.PRIMARY),
                     shape = MaterialTheme.shapes.medium,
-                    border = LocalLinkpointLook.current.borderStroke(color = cs.primary.copy(alpha = 0.55f)),
+                    border = LocalLinkpointLook.current.borderStroke(color = cs.primary),
                     modifier = Modifier
                         .fillMaxWidth()
                         .linkpointPoliteStatus(runningText).testTag("routines_studio_running_banner"),
@@ -733,7 +747,7 @@ fun RoutinesAndRulesContent(
                 ThemedSurface(
                     containerColor = cs.surfaceContainerHigh,
                     shape = MaterialTheme.shapes.medium,
-                    border = LocalLinkpointLook.current.borderStroke(color = cs.primary.copy(alpha = 0.55f)),
+                    border = LocalLinkpointLook.current.borderStroke(color = cs.primary),
                     modifier = Modifier
                         .fillMaxWidth()
                         .linkpointPoliteStatus(bannerState.message)
@@ -1388,9 +1402,10 @@ private fun RoutineBuilderSheet(
         modifier = Modifier.testTag("routine_builder_sheet"),
         archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
     ) {
+        val adaptiveSpec = LocalAdaptiveSheetSpec.current
         Column(
             modifier = Modifier
-                .fillMaxWidth()
+                .routinesStudioFormWidth(adaptiveSpec.maxWidth, adaptiveSpec.twoColumn)
                 .padding(bottom = LocalLinkpointDensity.current.sectionSpacing),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
@@ -2155,9 +2170,10 @@ private fun AutomationRuleEditorSheet(
         modifier = Modifier.testTag("rule_editor_sheet"),
         archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
     ) {
+        val adaptiveSpec = LocalAdaptiveSheetSpec.current
         Column(
             modifier = Modifier
-                .fillMaxWidth()
+                .routinesStudioFormWidth(adaptiveSpec.maxWidth, adaptiveSpec.twoColumn)
                 .padding(bottom = LocalLinkpointDensity.current.sectionSpacing),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
@@ -2271,6 +2287,7 @@ private fun AutomationRuleEditorSheet(
                     .fillMaxWidth()
                     .testTag("rule_guards_card"),
             ) {
+                val guardListSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -2856,6 +2873,7 @@ private fun CrowdThresholdEditor(
     tagPrefix: String,
 ) {
     val cs = MaterialTheme.colorScheme
+    val densityTokens = LocalLinkpointLook.current.densityTokens
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -3103,6 +3121,7 @@ private fun ScheduleWindowEditor(
     val startInvalid = AutomationScheduleWindow.parseTimeToMinute(startText) == null
     val endInvalid = AutomationScheduleWindow.parseTimeToMinute(endText) == null
 
+    val densityTokens = LocalLinkpointLook.current.densityTokens
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),

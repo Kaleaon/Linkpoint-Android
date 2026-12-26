@@ -41,6 +41,19 @@ enum class MaturityRating(
     }
 }
 
+/** Typed failure reason for server-synced account maturity updates (pure JVM, localized in `:app`). */
+sealed interface AccountMaturityError {
+    data object Disconnected : AccountMaturityError
+    data object MissingGridLimit : AccountMaturityError
+    data class ExceedsEligibility(
+        val requested: MaturityRating,
+        val maxAllowed: MaturityRating,
+    ) : AccountMaturityError
+    data object UnsupportedCapabilities : AccountMaturityError
+    data class HttpRejected(val statusCode: Int) : AccountMaturityError
+    data class UpdateFailed(val detail: String? = null) : AccountMaturityError
+}
+
 /** Server-synced account maturity state initialized from login and updated via capabilities. */
 data class AccountMaturityState(
     val current: MaturityRating? = null,
@@ -48,7 +61,9 @@ data class AccountMaturityState(
     val serverBacked: Boolean = false,
     val canUpdate: Boolean = false,
     val updating: Boolean = false,
+    /** Non-UI diagnostic error message; UI surfaces must localize [lastErrorReason] instead. */
     val lastError: String? = null,
+    val lastErrorReason: AccountMaturityError? = null,
     val lastConfirmedAtMs: Long = 0L,
 ) {
     val canRaise: Boolean
@@ -513,6 +528,7 @@ enum class InventoryMutationOp {
     DELETE_ITEM,
     EMPTY_FOLDER,
     REMOVE_OUTFIT_ITEM,
+    UPDATE_ITEM_PERMISSIONS,
 }
 
 /** Pure-JVM outfit folder action for COF/Trash validation notices. */
@@ -655,6 +671,7 @@ sealed interface SessionNoticeReason {
     data class ItemInTrashBeforeAction(val itemName: String, val action: TrashBlockedAction) : SessionNoticeReason
     data class CannotCopyInventoryLink(val itemName: String) : SessionNoticeReason
     data class NoCopyPermission(val itemName: String) : SessionNoticeReason
+    data class NoTransferPermissionForObjectDrop(val itemName: String) : SessionNoticeReason
     data class InventoryMutationFailed(val operation: InventoryMutationOp, val detail: String? = null) : SessionNoticeReason
     data object PersonalInventoryNotReady : SessionNoticeReason
     data object InventoryRootUnavailable : SessionNoticeReason
@@ -2493,7 +2510,7 @@ data class InventoryState(
     private val itemIndex: InventoryItemIndex
         get() = precomputedItemIndex ?: itemIndexLazy.value
 
-    internal fun isItemByIdInitialized(): Boolean = precomputedItemIndex != null || itemIndexLazy.isInitialized()
+    fun isItemByIdInitialized(): Boolean = precomputedItemIndex != null || itemIndexLazy.isInitialized()
 
     internal fun itemIndexIfInitialized(): InventoryItemIndex? = precomputedItemIndex
         ?: if (itemIndexLazy.isInitialized()) itemIndexLazy.value else null
@@ -2847,10 +2864,16 @@ data class InventoryState(
     fun findItem(itemId: UUID): InventoryItem? = if (items.isEmpty()) null else itemIndex.find(itemId)
 
     /**
+     * Find a tracked landmark (`assetType == 3`) or link (`assetType == 24`) item by its [itemId]
+     * using [landmarkIndex] without triggering [itemIndex] initialization.
+     */
+    fun findLandmarkItem(itemId: UUID): InventoryItem? = landmarkIndex.targetById[itemId]
+
+    /**
      * Resolve `AT_LINK` (`assetType == 24`) chains for landmarks using [landmarkIndex] without
      * triggering [itemIndex] initialization when the target landmark is not yet loaded.
      */
-    internal fun resolveLandmarkItem(item: InventoryItem): InventoryItem = landmarkIndex.resolveItem(item)
+    fun resolveLandmarkItem(item: InventoryItem): InventoryItem = landmarkIndex.resolveItem(item)
 
     /**
      * Follow `AT_LINK` (`assetType == 24`) targets when the linked target item is loaded in
@@ -4754,6 +4777,10 @@ data class ParcelInfo(
     val category: Int = 0,
     /** Place snapshot texture UUID shown in search and About Land (`ParcelProperties.SnapshotID`). */
     val snapshotId: UUID? = null,
+    /** When true, avatars on other parcels can see and chat with avatars on this parcel (`ParcelData.SeeAVs`). */
+    val seeAvatars: Boolean = true,
+    /** True when the simulator provided `ParcelData.SeeAVs` (modern parcel limit data support). */
+    val haveNewParcelLimitData: Boolean = false,
 )
 
 /** Official Second Life parcel search directory categories (`LLParcel::ECategory`). */
@@ -6962,8 +6989,15 @@ object SimStatId {
     const val AGENT_TIME = 8
     const val IMAGE_TIME = 9
     const val SCRIPTS_TIME = 10
+    const val SIM_OBJECTS = 11
+    const val SIM_ACTIVE_OBJECTS = 12
     const val AGENTS = 13
     const val ACTIVE_SCRIPTS = 15
+    const val SIM_SCRIPT_IPS = 16
+    const val SIM_IN_PPS = 17
+    const val SIM_OUT_PPS = 18
+    const val SIM_SPARE_MS = 32
+    const val SIM_SLEEP_MS = 33
     const val MIN_TELEMETRY_INTERVAL_MS = 1_000L
 }
 
@@ -6986,6 +7020,13 @@ data class SimTelemetry(
     val scriptsTimeMs: Float? = null,
     val agentTimeMs: Float? = null,
     val imageTimeMs: Float? = null,
+    val simObjects: Int? = null,
+    val activeObjects: Int? = null,
+    val spareTimeMs: Float? = null,
+    val sleepTimeMs: Float? = null,
+    val scriptIps: Float? = null,
+    val inPps: Float? = null,
+    val outPps: Float? = null,
 ) {
     val hasLiveSample: Boolean get() = updatedAtMs > 0L
 
@@ -7493,6 +7534,7 @@ data class ObjectInspectInfo(
     val description: String = "",
     val touchName: String = "",
     val sitName: String = "",
+    val creationDate: Long = 0L,
 ) {
     val isForSale: Boolean get() = saleType in 1..3 && salePrice >= 0
     val saleTypeLabel: String get() =
@@ -7991,9 +8033,16 @@ data class TaskInventoryItem(
     val groupMask: Long = 0L,
     val everyoneMask: Long = 0L,
     val groupId: UUID? = null,
+    val creatorId: UUID? = null,
+    val lastOwnerId: UUID? = null,
+    val saleType: Int = 0,
+    val salePrice: Int = 0,
+    val creationDate: Int = 0,
+    val groupOwned: Boolean = false,
 ) {
     val isScript: Boolean get() = assetType == 10
     val isNotecard: Boolean get() = assetType == 7
+    val isLandmark: Boolean get() = assetType == 3
 
     /** True when the owner permission mask grants modify (`PERM_MODIFY = 0x4000L`). */
     val canModify: Boolean get() = (ownerMask and InventoryPermissions.PERM_MODIFY) != 0L
@@ -8188,9 +8237,28 @@ object TaskInventoryParser {
         var nextMask = 0L
         var ownerId: UUID? = null
         var groupId: UUID? = null
+        var creatorId: UUID? = null
+        var lastOwnerId: UUID? = null
+        var saleType = 0
+        var salePrice = 0
+        var creationDate = 0
+        var explicitGroupOwned: Boolean? = null
+
+        fun parseSaleType(rawValue: String): Int = when (rawValue.trim().lowercase()) {
+            "not", "none", "0" -> 0
+            "orig", "original", "1" -> 1
+            "copy", "2" -> 2
+            "cntn", "contents", "3" -> 3
+            else -> rawValue.trim().toIntOrNull() ?: 0
+        }
 
         fun flush() {
             val id = itemId ?: return
+            val resolvedOwnerId = ownerId?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L }
+            val resolvedGroupId = groupId?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L }
+            val resolvedCreatorId = creatorId?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L }
+            val resolvedLastOwnerId = lastOwnerId?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L }
+            val resolvedGroupOwned = explicitGroupOwned ?: ObjectPermissionsLogic.isGroupOwned(resolvedOwnerId, resolvedGroupId)
             items += TaskInventoryItem(
                 itemId = id,
                 parentId = parentId,
@@ -8202,11 +8270,17 @@ object TaskInventoryParser {
                 flags = flags,
                 ownerMask = ownerMask,
                 nextOwnerMask = nextMask,
-                ownerId = ownerId?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L },
+                ownerId = resolvedOwnerId,
                 baseMask = baseMask,
                 groupMask = groupMask,
                 everyoneMask = everyoneMask,
-                groupId = groupId?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L },
+                groupId = resolvedGroupId,
+                creatorId = resolvedCreatorId,
+                lastOwnerId = resolvedLastOwnerId,
+                saleType = saleType,
+                salePrice = salePrice,
+                creationDate = creationDate,
+                groupOwned = resolvedGroupOwned,
             )
             itemId = null
             parentId = UUID(0, 0)
@@ -8223,6 +8297,12 @@ object TaskInventoryParser {
             nextMask = 0L
             ownerId = null
             groupId = null
+            creatorId = null
+            lastOwnerId = null
+            saleType = 0
+            salePrice = 0
+            creationDate = 0
+            explicitGroupOwned = null
         }
 
         for (raw in rawText.lineSequence()) {
@@ -8273,6 +8353,12 @@ object TaskInventoryParser {
                         "next_owner_mask", "next_mask" -> nextMask = value.toLongOrNull(16) ?: value.toLongOrNull() ?: 0L
                         "owner_id" -> ownerId = runCatching { UUID.fromString(value) }.getOrNull()
                         "group_id" -> groupId = runCatching { UUID.fromString(value) }.getOrNull()
+                        "creator_id" -> creatorId = runCatching { UUID.fromString(value) }.getOrNull()
+                        "last_owner_id" -> lastOwnerId = runCatching { UUID.fromString(value) }.getOrNull()
+                        "sale_type" -> saleType = parseSaleType(value)
+                        "sale_price" -> salePrice = value.toIntOrNull() ?: 0
+                        "creation_date" -> creationDate = value.toIntOrNull() ?: 0
+                        "is_owner_group" -> explicitGroupOwned = value == "1" || value.equals("true", ignoreCase = true)
                     }
                 }
             }

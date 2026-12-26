@@ -41,6 +41,8 @@
         <item quantity="other">%1$d non letti</item>
     </plurals>
     <string name="alt_monitor_you_label">Tu</string>
+    <string name="camera_permission_recovery_ar_inspector_body">L\'autorizzazione della fotocamera è disattivata. Apri le impostazioni di Android per consentire l\'accesso alla fotocamera e posizionare e ispezionare oggetti in AR.</string>
+    <string name="camera_permission_recovery_ar_inspector_title">Accesso alla fotocamera per l\'ispettore spaziale AR</string>
     <string name="camera_permission_recovery_color_eyedropper_body">L\'autorizzazione della fotocamera è disattivata. Apri le impostazioni di Android per consentire l\'accesso alla fotocamera e campionare colori dal vivo con il contagocce fotocamera.</string>
     <string name="camera_permission_recovery_color_eyedropper_title">Accesso alla fotocamera per contagocce colore</string>
     <string name="camera_permission_recovery_eep_lighting_body">L\'autorizzazione fotocamera è disattivata. Apri le impostazioni di Android per consentire l\'accesso alla fotocamera e campionare la luce reale per il cielo EEP.</string>
@@ -190,10 +192,8 @@
     <string name="chat_im_compose_action_pending_cd">Invio richiesta di amicizia a %1$s</string>
     <string name="chat_im_compose_clear_search_cd">Cancella ricerca residenti</string>
     <string name="chat_im_compose_disconnected_add_friend">Connettiti alla grid per inviare una richiesta di amicizia.</string>
-    <string name="chat_im_compose_empty">Nessun residente corrispondente trovato. Prova un altro nome o incolla un UUID residente.</string>
     <string name="chat_im_compose_empty_friends">Nessun amico ancora. Passa a Cerca o Vicini per scrivere a un residente.</string>
     <string name="chat_im_compose_empty_friends_filtered">Nessun amico corrispondente trovato.</string>
-    <string name="chat_im_compose_empty_initial">Ancora nessun amico o residente nelle vicinanze. Digita un nome per cercare nella directory o incolla un UUID residente.</string>
     <string name="chat_im_compose_empty_nearby">Nessuno nelle vicinanze al momento.</string>
     <string name="chat_im_compose_empty_nearby_filtered">Nessun residente vicino corrispondente trovato.</string>
     <string name="chat_im_compose_empty_search_no_results">Nessun residente corrispondente trovato nella directory della grid.</string>
@@ -204,7 +204,6 @@
     <string name="chat_im_compose_meta_friend_online">Amico · Online</string>
     <string name="chat_im_compose_meta_nearby_resident">Residente vicino</string>
     <string name="chat_im_compose_search_people_placeholder">Nome residente (min. 2 caratteri)</string>
-    <string name="chat_im_compose_search_placeholder">Cerca amici, vicini, directory o UUID</string>
     <string name="chat_im_compose_searching">Ricerca nella directory della grid…</string>
     <string name="chat_im_compose_subtitle">Scegli un amico, un residente nelle vicinanze o cerca nella directory della grid</string>
     <string name="chat_im_compose_tab_friends">AMICI</string>
@@ -500,6 +499,10 @@
     <string name="notif_channel_vip_friend_im_name">IM amici VIP</string>
     <string name="notif_channel_world_alerts_desc">Inviti di teletrasporto, richieste di amicizia, inviti di gruppo, finestre script e avvisi del simulatore in background</string>
     <string name="notif_channel_world_alerts_name">Avvisi del mondo</string>
+    <string name="notif_companion_disconnected_kicked">Sessione disconnessa dal simulatore.</string>
+    <string name="notif_companion_reconnect_auth_refused">Accesso in pausa: le credenziali dell\'account o i termini della grid richiedono attenzione.</string>
+    <string name="notif_companion_reconnect_exhausted">Sessione disconnessa dopo i tentativi di riconnessione. Tocca per riconnettere.</string>
+    <string name="notif_companion_reconnect_mfa_required">Accesso in pausa: autenticazione a più fattori richiesta.</string>
     <plurals name="notif_conversations_count">
         <item quantity="one">%1$d conversazione</item>
         <item quantity="many">%1$d conversazioni</item>
@@ -1763,10 +1766,8 @@
     <string name="social_voice_captions_copied">Trascrizione copiata</string>
     <string name="social_voice_captions_copy_action">Copia trascrizione</string>
     <string name="social_voice_captions_copy_cd">Copia trascrizione vocale</string>
-    <string name="social_voice_captions_cycle_position_cd">Cambia posizione dei sottotitoli dal vivo</string>
     <string name="social_voice_captions_display_bilingual">Bilingue</string>
     <string name="social_voice_captions_display_translated_only">Solo traduzione</string>
-    <string name="social_voice_captions_drag_cd">Trascina sovrapposizione sottotitoli dal vivo</string>
     <string name="social_voice_captions_error_audio_interrupted">Flusso audio dei sottotitoli vocali interrotto.</string>
     <string name="social_voice_captions_error_language_unavailable">Pacchetto lingua vocale sul dispositivo non disponibile.</string>
     <string name="social_voice_captions_error_recognizer_busy">Il riconoscimento vocale sul dispositivo è occupato.</string>

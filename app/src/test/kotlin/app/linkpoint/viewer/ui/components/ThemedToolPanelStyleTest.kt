@@ -236,8 +236,8 @@ class ThemedToolPanelStyleTest {
             assertFalse("$key BEVEL must have elevatedChrome = false", bevelStyle.elevatedChrome)
         }
 
-        // Brutalist, LCARS, and Metro use NONE shadowPolicy
-        for (key in listOf(LayoutPacks.BRUTALIST.key, LayoutPacks.LCARS.key, LayoutPacks.METRO.key)) {
+        // Brutalist, LCARS, Metro, and Pip-Boy use NONE shadowPolicy
+        for (key in listOf(LayoutPacks.BRUTALIST.key, LayoutPacks.LCARS.key, LayoutPacks.METRO.key, LayoutPacks.PIP_BOY.key)) {
             val style = stylesByKey.getValue(key)
             assertEquals("$key must have ShadowPolicy.NONE", ShadowPolicy.NONE, style.shadowPolicy)
             assertFalse("$key NONE must have elevatedChrome = false", style.elevatedChrome)
@@ -257,17 +257,24 @@ class ThemedToolPanelStyleTest {
         val src = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedToolChrome.kt")
         val panelBody = src
             .substringAfter("fun ThemedToolPanel(")
-            .substringBefore("private fun PanelSpineDecoration(")
+            .substringBefore("internal fun PanelChromeHeader(")
+        val headerBody = src
+            .substringAfter("internal fun PanelChromeHeader(")
+            .substringBefore("fun ThemedToolPanelCollapseButton(")
 
         assertEquals(
             "ThemedToolPanel must render through a single Surface skeleton",
             1,
             Regex("""Surface\s*\(""").findAll(panelBody).count(),
         )
+        assertTrue(
+            "ThemedToolPanel must delegate its header (and close affordance) to PanelChromeHeader",
+            "PanelChromeHeader(" in panelBody,
+        )
         assertEquals(
-            "ThemedToolPanel must delegate close affordance to a single ToolPanelCloseButton call",
+            "PanelChromeHeader must delegate close affordance to a single ToolPanelCloseButton call",
             1,
-            Regex("""ToolPanelCloseButton\s*\(""").findAll(panelBody).count(),
+            Regex("""ToolPanelCloseButton\s*\(""").findAll(headerBody).count(),
         )
         assertTrue(
             "ToolPanelCloseButton must preserve tool_panel_close testTag",
@@ -285,23 +292,23 @@ class ThemedToolPanelStyleTest {
 
         assertTrue(
             "ThemedToolChrome must expose LocalPanelHeaderFocusRequester",
-            src.contains("val LocalPanelHeaderFocusRequester = staticCompositionLocalOf<FocusRequester?>"),
+            "val LocalPanelHeaderFocusRequester = staticCompositionLocalOf<FocusRequester?>" in src,
         )
         assertTrue(
             "ThemedToolPanel must accept optional headerFocusRequester defaulting to LocalPanelHeaderFocusRequester",
-            panelBody.contains("headerFocusRequester: FocusRequester? = LocalPanelHeaderFocusRequester.current"),
+            "headerFocusRequester: FocusRequester? = LocalPanelHeaderFocusRequester.current" in panelBody,
         )
         assertTrue(
             "ThemedToolPanel shared Surface must set paneTitle = title for all 21 NavChrome packs",
-            panelBody.contains("semantics { paneTitle = title }"),
+            "semantics { paneTitle = title }" in panelBody,
         )
         assertTrue(
             "ThemedToolPanel must attach focusable header modifier when headerFocusRequester is provided",
-            panelBody.contains(".linkpointFocusableHeader(headerFocusRequester)"),
+            ".linkpointFocusableHeader(headerFocusRequester)" in panelBody,
         )
         assertTrue(
             "ThemedToolPanel must reset LocalPanelHeaderFocusRequester to null for nested content",
-            panelBody.contains("LocalPanelHeaderFocusRequester provides null"),
+            "LocalPanelHeaderFocusRequester provides null" in panelBody,
         )
     }
 
@@ -924,8 +931,8 @@ class ThemedToolPanelStyleTest {
                 )
 
                 pack.look.card == CardStyle.CAP -> assertEquals(
-                    "${pack.key} LCARS inactive HUD chip must keep 1.5.dp border",
-                    BorderStroke(1.5.dp, chipBorderColor),
+                    "${pack.key} LCARS inactive HUD chip must keep tokenized LCARS HUD surface border",
+                    resolved.borderStroke(color = chipBorderColor, width = resolved.lcars.hudSurfaceBorderWidth),
                     inactiveBorder,
                 )
 
@@ -1249,7 +1256,7 @@ class ThemedToolPanelStyleTest {
             ),
         )
 
-        // Pip-Boy (CardStyle.CRT) uses its own 1.3.sp tracking, keeps // subtitles, and retains elevated shadow
+        // Pip-Boy (CardStyle.CRT) uses its own 1.3.sp tracking, keeps // subtitles, and resolves flat 0.dp CRT chrome (ShadowPolicy.NONE)
         val pipBoyPack = LayoutPacks.PIP_BOY
         val pipBoyCs = buildLinkpointColorScheme(inkPalette, pipBoyPack)
         val pipBoyExtra = buildLinkpointExtraColors(inkPalette, pipBoyPack)
@@ -1265,7 +1272,7 @@ class ThemedToolPanelStyleTest {
         assertEquals(1.3.sp, pipBoyStyle.titleStyle.letterSpacing)
         assertEquals("// telemetry", pipBoyStyle.formatSubtitle("telemetry"))
         assertEquals(
-            ChromeElevation(tonal = 6.dp, shadow = 8.dp),
+            ChromeElevation(tonal = 0.dp, shadow = 0.dp),
             chromeElevationFor(
                 shadowPolicy = pipBoyStyle.shadowPolicy,
                 elevatedShadow = 8.dp,
@@ -2180,12 +2187,18 @@ class ThemedToolPanelStyleTest {
     fun shouldUseCompactTwoRowPanelHeaderSplitsOnlyBelowCompactBreakpointWithActions() {
         assertTrue(shouldUseCompactTwoRowPanelHeader(maxWidth = 296.dp, hasHeaderActions = true))
         assertTrue(shouldUseCompactTwoRowPanelHeader(maxWidth = 320.dp, hasHeaderActions = true))
-        assertTrue(shouldUseCompactTwoRowPanelHeader(maxWidth = 329.dp, hasHeaderActions = true))
-        assertFalse(shouldUseCompactTwoRowPanelHeader(maxWidth = 330.dp, hasHeaderActions = true))
-        assertFalse(shouldUseCompactTwoRowPanelHeader(maxWidth = 336.dp, hasHeaderActions = true))
-        assertFalse(shouldUseCompactTwoRowPanelHeader(maxWidth = 360.dp, hasHeaderActions = true))
+        assertTrue(shouldUseCompactTwoRowPanelHeader(maxWidth = 360.dp, hasHeaderActions = true))
+        assertTrue(shouldUseCompactTwoRowPanelHeader(maxWidth = 379.dp, hasHeaderActions = true))
+        assertFalse(shouldUseCompactTwoRowPanelHeader(maxWidth = 380.dp, hasHeaderActions = true))
         assertFalse(shouldUseCompactTwoRowPanelHeader(maxWidth = 412.dp, hasHeaderActions = true))
+        assertFalse(shouldUseCompactTwoRowPanelHeader(maxWidth = 412.dp, hasHeaderActions = true, fontScale = 1.49f))
+        assertTrue(shouldUseCompactTwoRowPanelHeader(maxWidth = 412.dp, hasHeaderActions = true, fontScale = 1.5f))
+        assertTrue(shouldUseCompactTwoRowPanelHeader(maxWidth = 412.dp, hasHeaderActions = true, fontScale = 2.0f))
+        assertTrue(shouldUseCompactTwoRowPanelHeader(maxWidth = 599.dp, hasHeaderActions = true, fontScale = 1.5f))
+        assertFalse(shouldUseCompactTwoRowPanelHeader(maxWidth = 600.dp, hasHeaderActions = true, fontScale = 1.5f))
+        assertFalse(shouldUseCompactTwoRowPanelHeader(maxWidth = 800.dp, hasHeaderActions = true, fontScale = 2.0f))
         assertFalse(shouldUseCompactTwoRowPanelHeader(maxWidth = 320.dp, hasHeaderActions = false))
+        assertFalse(shouldUseCompactTwoRowPanelHeader(maxWidth = 412.dp, hasHeaderActions = false, fontScale = 2.0f))
     }
 
     @Test
@@ -2770,7 +2783,7 @@ class ThemedToolPanelStyleTest {
             ),
         )
 
-        for (pack in listOf(LayoutPacks.COMPACT, LayoutPacks.PIP_BOY, LayoutPacks.SKEUOMORPH, LayoutPacks.MAC_AQUA)) {
+        for (pack in listOf(LayoutPacks.COMPACT, LayoutPacks.SKEUOMORPH, LayoutPacks.MAC_AQUA)) {
             val cs = buildLinkpointColorScheme(palette, pack)
             val extra = buildLinkpointExtraColors(palette, pack)
             val style = panelChromeStyle(
@@ -2793,5 +2806,26 @@ class ThemedToolPanelStyleTest {
                 ),
             )
         }
+        val pipBoyCs = buildLinkpointColorScheme(palette, LayoutPacks.PIP_BOY)
+        val pipBoyExtra = buildLinkpointExtraColors(palette, LayoutPacks.PIP_BOY)
+        val pipBoyStyle = panelChromeStyle(
+            pack = LayoutPacks.PIP_BOY,
+            accentColor = pipBoyCs.primary,
+            colorScheme = pipBoyCs,
+            typography = typo,
+            extra = pipBoyExtra,
+        )
+        assertFalse("pipboy must keep suppressTonalElevation = false", pipBoyStyle.suppressTonalElevation)
+        assertEquals(
+            "pipboy uses ShadowPolicy.NONE so panel/HUD elevation must resolve flat 0.dp",
+            ChromeElevation(tonal = 0.dp, shadow = 0.dp),
+            chromeElevationFor(
+                shadowPolicy = pipBoyStyle.shadowPolicy,
+                elevatedShadow = 8.dp,
+                bevelShadow = 2.dp,
+                flatOverlayChrome = pipBoyStyle.flatOverlayChrome,
+                suppressTonalElevation = pipBoyStyle.suppressTonalElevation,
+            ),
+        )
     }
 }

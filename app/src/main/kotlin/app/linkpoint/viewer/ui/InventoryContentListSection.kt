@@ -74,6 +74,14 @@ internal fun ColumnScope.InventoryContentListSection(
     libraryPath: List<UUID>,
     onPathChange: (List<UUID>) -> Unit,
     onLibraryPathChange: (List<UUID>) -> Unit,
+    onNavigateToLocation: (InventoryNavigationLocation) -> Unit = { target ->
+        host.inventoryNavigation.navigateToLocation(target)
+        when (target.tab) {
+            InventoryTab.LIBRARY -> onLibraryPathChange(target.path)
+            InventoryTab.ALL -> onPathChange(target.path)
+            else -> Unit
+        }
+    },
     filterQuery: String,
     onFilterQueryChange: (String) -> Unit,
     nowEpochSec: Long,
@@ -270,9 +278,11 @@ internal fun ColumnScope.InventoryContentListSection(
                         folder = f,
                         inv = inv,
                         showLocation = visible.isGlobalSearch,
+                        isOpenSimGrid = isOpenSimGrid,
                         isMultiSelectMode = selectionState.isMultiSelectMode,
                         isSelected = f.id in selectionState.selectedIds,
                         isHighlighted = f.id == highlightedEntryId,
+                        isFocused = f.id == focusedEntryId,
                         busy = mutationBusy,
                         onOpen = {
                             clearActiveSelection()
@@ -285,10 +295,9 @@ internal fun ColumnScope.InventoryContentListSection(
                                 }
                             } else if (filterState.tab != InventoryTab.ALL) {
                                 val targetPath = inv.navigationPathTo(f.id)
-                                host.inventoryNavigation.navigateToLocation(
+                                onNavigateToLocation(
                                     InventoryNavigationLocation(tab = InventoryTab.ALL, path = targetPath),
                                 )
-                                onPathChange(targetPath)
                                 clearSearchAndFilters()
                             } else if (visible.isGlobalSearch) {
                                 onPathChange(inv.navigationPathTo(f.id))
@@ -322,6 +331,7 @@ internal fun ColumnScope.InventoryContentListSection(
                         isMultiSelectMode = selectionState.isMultiSelectMode,
                         isSelected = i.id in selectionState.selectedIds,
                         isHighlighted = i.id == highlightedEntryId,
+                        isFocused = i.id == focusedEntryId,
                         busy = mutationBusy,
                         enableCrossPaneDrag = enableCrossPaneDrag,
                         onPrimaryTap = { handlePrimaryItemTap(i) },
@@ -368,10 +378,9 @@ internal fun ColumnScope.InventoryContentListSection(
                                 }
                             } else if (filterState.tab != InventoryTab.ALL) {
                                 val targetPath = inv.navigationPathTo(f.id)
-                                host.inventoryNavigation.navigateToLocation(
+                                onNavigateToLocation(
                                     InventoryNavigationLocation(tab = InventoryTab.ALL, path = targetPath),
                                 )
-                                onPathChange(targetPath)
                                 clearSearchAndFilters()
                             } else if (visible.isGlobalSearch) {
                                 onPathChange(inv.navigationPathTo(f.id))
@@ -434,6 +443,9 @@ internal fun ColumnScope.InventoryContentListSection(
         }
         if (showBulkActionBar) {
             val activeGridCacheKey by host.activeGridCacheKey.collectAsStateWithLifecycle()
+            val crossPanePlan = otherPaneTarget?.let { target ->
+                InventoryActionLogic.planCrossPaneBulkTransfer(inv, selectedTargets, target.folder.id)
+            }
             InventoryBulkActionBar(
                 capabilities = bulkCaps,
                 busy = mutationBusy,
@@ -460,6 +472,10 @@ internal fun ColumnScope.InventoryContentListSection(
                 },
                 onMove = {
                     showBulkMovePicker = true
+                },
+                onCreateFolderFromSelection = {
+                    bulkCreateFolderName = ""
+                    showBulkCreateFolderDialog = true
                 },
                 onDeleteToTrash = { confirmBulkDelete = true },
                 onRestoreFromTrash = {
@@ -505,14 +521,9 @@ internal fun ColumnScope.InventoryContentListSection(
                 onShare = { showBulkSharePicker = true },
                 onPermissions = { showBulkPermissionsSheet = true },
                 otherPaneTarget = otherPaneTarget,
-                canCopyToOtherPane = selectedTargets.any { target ->
-                    val item = (target as? InventoryTarget.Item)?.item ?: return@any false
-                    item.canOwnerCopy && !item.isLink
-                },
-                canLinkToOtherPane = selectedTargets.any { target ->
-                    val item = (target as? InventoryTarget.Item)?.item ?: return@any false
-                    !item.isLink
-                },
+                canMoveToOtherPane = crossPanePlan?.canMove == true,
+                canCopyToOtherPane = crossPanePlan?.canCopy == true,
+                canLinkToOtherPane = crossPanePlan?.canLink == true,
                 onMoveToOtherPane = otherPaneTarget?.let { target ->
                     onMoveSelectionToOtherPane?.let { cb -> { cb(target) } }
                 },
@@ -579,12 +590,14 @@ private fun InventoryTargetFolderBanner(
 internal fun InventoryBulkActionBar(
     capabilities: InventoryBulkCapabilities,
     busy: Boolean,
+    modifier: Modifier = Modifier,
     outfitMutationBusy: Boolean = false,
     progress: Pair<Int, Int>?,
     progressVerb: String?,
     canCopySelection: Boolean,
     onCopySelection: () -> Unit,
     onMove: () -> Unit,
+    onCreateFolderFromSelection: () -> Unit = {},
     onDeleteToTrash: () -> Unit,
     onRestoreFromTrash: () -> Unit,
     onRestoreToWorld: () -> Unit = {},
@@ -594,12 +607,12 @@ internal fun InventoryBulkActionBar(
     onShare: () -> Unit,
     onPermissions: () -> Unit,
     otherPaneTarget: InventoryOtherPaneTarget? = null,
+    canMoveToOtherPane: Boolean = capabilities.canMove,
     canCopyToOtherPane: Boolean = false,
     canLinkToOtherPane: Boolean = false,
     onMoveToOtherPane: (() -> Unit)? = null,
     onCopyToOtherPane: (() -> Unit)? = null,
     onLinkToOtherPane: (() -> Unit)? = null,
-    modifier: Modifier = Modifier,
 ) {
     ThemedSurface(
         role = ThemedSurfaceRole.PANEL,
@@ -647,7 +660,7 @@ internal fun InventoryBulkActionBar(
                         if (onMoveToOtherPane != null) {
                             ThemedButton(
                                 onClick = onMoveToOtherPane,
-                                enabled = !busy && capabilities.canMove,
+                                enabled = !busy && canMoveToOtherPane,
                                 variant = ThemedButtonVariant.PRIMARY,
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
@@ -715,6 +728,24 @@ internal fun InventoryBulkActionBar(
                             )
                             Spacer(Modifier.width(4.dp))
                             Text(stringResource(R.string.world_inventory_restore_to_world))
+                        }
+                    }
+                    if (capabilities.canCreateFolderFromSelection) {
+                        ThemedButton(
+                            onClick = onCreateFolderFromSelection,
+                            enabled = !busy,
+                            variant = ThemedButtonVariant.TONAL,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("inventory_bulk_new_folder"),
+                        ) {
+                            Icon(
+                                LinkpointIcons.Inventory.FolderCreate,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(stringResource(R.string.social_info_new_folder))
                         }
                     }
                     ThemedButton(

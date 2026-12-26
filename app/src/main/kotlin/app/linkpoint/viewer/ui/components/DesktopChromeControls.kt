@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui.components
 
+import android.graphics.BlurMaskFilter
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
@@ -8,6 +9,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -34,21 +36,24 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.withSave
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -83,6 +88,7 @@ import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.theme.metadataFontSize
 import app.linkpoint.viewer.theme.metadataLineHeight
+import app.linkpoint.viewer.ui.StargateChevronLockBar
 
 /**
  * Android minimum touch target size (48dp x 48dp) for desktop chrome controls
@@ -297,33 +303,40 @@ internal fun resolveDesktopBarForegroundColors(
 
 /**
  * Applies a [DesktopShadowSpec] to desktop chrome surfaces (floaters, dropdowns, and camera HUD).
- * Renders hard-offset shadows (`blurRadius <= 0.dp`) directly via [drawBehind] and soft shadows
- * via [Modifier.shadow].
+ * Caches the shape outline per size change via [drawWithCache] and renders both hard-offset
+ * (`blurRadius <= 0.dp`) and blurred soft shadows (`blurRadius > 0.dp`) translated by
+ * [DesktopShadowSpec.offsetX] and [DesktopShadowSpec.offsetY].
  */
 internal fun Modifier.desktopShadow(
     spec: DesktopShadowSpec,
     shape: Shape,
 ): Modifier {
     if (!spec.enabled || spec.color.alpha <= 0f) return this
-    return if (spec.blurRadius <= 0.dp) {
-        this.drawBehind {
-            val outline = shape.createOutline(size, layoutDirection, this)
-            translate(left = spec.offsetX.toPx(), top = spec.offsetY.toPx()) {
-                drawOutline(outline = outline, color = spec.color)
+    return this.drawWithCache {
+        val outline = shape.createOutline(size, layoutDirection, this)
+        val offsetXPx = spec.offsetX.toPx()
+        val offsetYPx = spec.offsetY.toPx()
+        val blurPx = spec.blurRadius.toPx()
+        if (!blurPx.isFinite() || blurPx <= 0f) {
+            onDrawBehind {
+                translate(left = offsetXPx, top = offsetYPx) {
+                    drawOutline(outline = outline, color = spec.color)
+                }
             }
-        }
-    } else {
-        val elevation = LookResolver.resolveDesktopShadowElevation(spec)
-        if (elevation <= 0.dp) {
-            this
         } else {
-            this.shadow(
-                elevation = elevation,
-                shape = shape,
-                clip = false,
-                ambientColor = spec.color,
-                spotColor = spec.color,
-            )
+            val paint = Paint().apply {
+                isAntiAlias = true
+                color = spec.color
+                asFrameworkPaint().maskFilter = BlurMaskFilter(blurPx, BlurMaskFilter.Blur.NORMAL)
+            }
+            onDrawBehind {
+                drawIntoCanvas { canvas ->
+                    canvas.withSave {
+                        canvas.translate(offsetXPx, offsetYPx)
+                        canvas.drawOutline(outline, paint)
+                    }
+                }
+            }
         }
     }
 }
@@ -438,6 +451,13 @@ internal fun DesktopMenuBarTrigger(
             .linkpointExpandableSemantics(
                 expanded = expanded,
                 role = Role.Button,
+            )
+            .themedInteractiveState(
+                interactionSource = interactionSource,
+                enabled = true,
+                shape = shape,
+                pointerIcon = PointerIcon.Hand,
+                drawBorder = !isSharpBevel && !hasCustomFrameModifier,
             )
             .linkpointFocusRingIndicator(interactionSource = interactionSource, shape = shape)
             .audioClickable(
@@ -556,8 +576,14 @@ internal fun DesktopDropdownMenuItemRow(
                 interactionSource = interactionSource,
             )
             .then(interactiveModifier)
+            .themedInteractiveState(
+                interactionSource = interactionSource,
+                enabled = enabled,
+                shape = shape,
+                pointerIcon = PointerIcon.Hand,
+            )
             .linkpointFocusRingIndicator(interactionSource = interactionSource, shape = shape)
-            .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
+            .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.microSpacing),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
     ) {
@@ -624,6 +650,12 @@ internal fun DesktopStatusActionButton(
         modifier = modifier
             .defaultMinSize(minWidth = DESKTOP_MIN_TARGET_SIZE, minHeight = DESKTOP_MIN_TARGET_SIZE)
             .clip(shape)
+            .themedInteractiveState(
+                interactionSource = interactionSource,
+                enabled = true,
+                shape = shape,
+                pointerIcon = PointerIcon.Hand,
+            )
             .linkpointFocusRingIndicator(interactionSource = interactionSource, shape = shape)
             .audioClickable(
                 interactionSource = interactionSource,
@@ -651,7 +683,7 @@ internal fun DesktopInlineChatInput(
     value: String,
     onValueChange: (String) -> Unit,
     onSubmit: () -> Unit,
-    onFocusChanged: (Boolean) -> Unit,
+    onFocusChanged: (Boolean) -> Unit = {},
     minWidth: Dp,
     maxWidth: Dp,
     height: Dp,
@@ -734,6 +766,14 @@ internal fun DesktopInlineChatInput(
             .heightIn(min = effectiveHeight)
             .height(IntrinsicSize.Min)
             .then(frameModifier ?: Modifier)
+            .themedInteractiveState(
+                interactionSource = inputInteractionSource,
+                enabled = true,
+                shape = shape,
+                pointerIcon = null,
+                drawBorder = !isSharpBevel && !hasCustomFrameModifier,
+                enableHover = false,
+            )
             .linkpointFocusRingIndicator(interactionSource = inputInteractionSource, shape = shape)
             .testTag("desktop_taskbar_chat_form"),
         role = ThemedSurfaceRole.BADGE,
@@ -789,9 +829,17 @@ internal fun DesktopInlineChatInput(
                     .weight(1f)
                     .defaultMinSize(minWidth = DESKTOP_MIN_TARGET_SIZE, minHeight = effectiveHeight)
                     .fillMaxHeight()
+                    .themedInteractiveState(
+                        interactionSource = inputInteractionSource,
+                        enabled = true,
+                        shape = shape,
+                        pointerIcon = PointerIcon.Text,
+                        drawBorder = false,
+                    )
                     .semantics {
                         contentDescription = chatInputLabel
                     }
+                    .autoWorldTextInputFocus()
                     .onFocusChanged { focusState ->
                         onFocusChanged(focusState.isFocused)
                     }
@@ -828,6 +876,13 @@ internal fun DesktopInlineChatInput(
                     .semantics {
                         contentDescription = sayButtonDescription
                     }
+                    .themedInteractiveState(
+                        interactionSource = sayInteractionSource,
+                        enabled = true,
+                        shape = sayPillShape,
+                        pointerIcon = PointerIcon.Hand,
+                        drawBorder = sayAquaGelStyle == null && submitFrameModifier == Modifier,
+                    )
                     .linkpointFocusRingIndicator(interactionSource = sayInteractionSource, shape = sayPillShape)
                     .audioClickable(
                         interactionSource = sayInteractionSource,
@@ -1141,6 +1196,8 @@ internal fun DesktopTaskbarWindowPill(
     ),
     frameModifier: Modifier? = null,
     sound: UiInteractionSound? = UiInteractionSound.BUTTON_TAP,
+    useStargateLockBar: Boolean = false,
+    lockBarTestTag: String? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -1243,6 +1300,13 @@ internal fun DesktopTaskbarWindowPill(
                 selected = isFocused
                 stateDescription = windowStateLabel
             }
+            .themedInteractiveState(
+                interactionSource = interactionSource,
+                enabled = true,
+                shape = shape,
+                pointerIcon = PointerIcon.Hand,
+                drawBorder = !hasCustomFrameModifier && !isSharpBevel,
+            )
             .linkpointFocusRingIndicator(interactionSource = interactionSource, shape = shape)
             .audioClickable(
                 interactionSource = interactionSource,
@@ -1262,40 +1326,68 @@ internal fun DesktopTaskbarWindowPill(
         applySurfaceTreatment = applyTreatment,
         bevelRaised = !isFocused,
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(compactGap, Alignment.CenterHorizontally),
-        ) {
-            when {
-                isFocused -> {
-                    Box(
-                        modifier = Modifier
-                            .size(6.dp)
-                            .clip(focusIndicatorShape)
-                            .background(pillContentColor),
-                    )
-                }
-
-                isMinimized -> {
-                    Icon(
-                        imageVector = LinkpointIcons.Action.Decrease,
-                        contentDescription = null,
-                        tint = pillContentColor,
-                        modifier = Modifier.size(12.dp),
-                    )
-                }
-            }
-            Text(
-                text = title,
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontStyle = if (isMinimized) FontStyle.Italic else FontStyle.Normal,
-                ),
-                fontWeight = if (isFocused) FontWeight.SemiBold else FontWeight.Normal,
-                color = pillContentColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+        if (useStargateLockBar && !isMinimized) {
+            val inactiveLockBarColor = ColorContrast.ensureMinContrast(
+                fg = cs.outlineVariant,
+                bg = basePillColor.copy(alpha = 1f),
+                minRatio = ColorContrast.WCAG_AA_CHROME,
             )
+            Column(
+                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing, Alignment.CenterVertically),
+            ) {
+                StargateChevronLockBar(
+                    active = isFocused,
+                    activeColor = pillContentColor,
+                    inactiveColor = inactiveLockBarColor,
+                    modifier = if (lockBarTestTag != null) Modifier.testTag(lockBarTestTag) else Modifier,
+                )
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = if (isFocused) FontWeight.SemiBold else FontWeight.Normal,
+                    color = pillContentColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        } else {
+            Row(
+                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(compactGap, Alignment.CenterHorizontally),
+            ) {
+                when {
+                    isFocused -> {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(focusIndicatorShape)
+                                .background(pillContentColor),
+                        )
+                    }
+
+                    isMinimized -> {
+                        Icon(
+                            imageVector = LinkpointIcons.Action.Decrease,
+                            contentDescription = null,
+                            tint = pillContentColor,
+                            modifier = Modifier.size(12.dp),
+                        )
+                    }
+                }
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontStyle = if (isMinimized) FontStyle.Italic else FontStyle.Normal,
+                    ),
+                    fontWeight = if (isFocused) FontWeight.SemiBold else FontWeight.Normal,
+                    color = pillContentColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }
@@ -1411,6 +1503,13 @@ internal fun DesktopTaskbarToggleButton(
             .semantics {
                 contentDescription = accessibleLabel
             }
+            .themedInteractiveState(
+                interactionSource = interactionSource,
+                enabled = enabled,
+                shape = shape,
+                pointerIcon = PointerIcon.Hand,
+                drawBorder = !hasCustomFrameModifier && !isSharpBevel,
+            )
             .linkpointFocusRingIndicator(interactionSource = interactionSource, shape = shape)
             .audioToggleable(
                 value = active,

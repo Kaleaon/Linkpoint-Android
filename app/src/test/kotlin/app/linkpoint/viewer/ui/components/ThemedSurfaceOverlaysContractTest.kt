@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -34,6 +35,7 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
@@ -51,6 +53,7 @@ import app.linkpoint.viewer.QuickReplyToastCandidate
 import app.linkpoint.viewer.QuickReplyToastContext
 import app.linkpoint.viewer.QuickReplyToastController
 import app.linkpoint.viewer.QuickReplyToastKind
+import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.audio.AudioSettings
 import app.linkpoint.viewer.audio.ParcelAudioState
@@ -72,12 +75,15 @@ import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.theme.hudOverlaySurface
+import app.linkpoint.viewer.ui.DecoratedScrollableShellRail
 import app.linkpoint.viewer.ui.M3ExpressiveShell
 import app.linkpoint.viewer.ui.MoreProfileCard
 import app.linkpoint.viewer.ui.NavDestination
 import app.linkpoint.viewer.ui.PrivacyShieldScreenshotBanner
 import app.linkpoint.viewer.ui.RegionRestartCountdownBadge
+import app.linkpoint.viewer.ui.ShellBottomBarContainer
 import app.linkpoint.viewer.ui.ShellChromeState
+import app.linkpoint.viewer.ui.ShellTopBarFrame
 import app.linkpoint.viewer.ui.resolveMoreHubChromeConfig
 import app.linkpoint.viewer.ui.resolveShellChromeElevation
 import app.linkpoint.viewer.ui.resolveWorldChatBarSurfaceConfig
@@ -852,7 +858,7 @@ class ThemedSurfaceOverlaysContractTest {
             assertEquals("$paletteKey ThemedCard explicit tonalElevation override must apply", 2.dp, overrideCardPolicy.tonalElevation)
             assertEquals("$paletteKey ThemedCard shadowElevation must remain 4.dp", 4.dp, overrideCardPolicy.shadowElevation)
 
-            for (role in listOf(ThemedSurfaceRole.CARD, ThemedSurfaceRole.PANEL, ThemedSurfaceRole.TILE, ThemedSurfaceRole.BADGE)) {
+            for (role in ThemedSurfaceRole.entries) {
                 val (style, policy) = resolveThemedSurfacePolicy(
                     look = look,
                     colorScheme = scheme,
@@ -862,7 +868,7 @@ class ThemedSurfaceOverlaysContractTest {
                 assertEquals("$paletteKey [$role] style tonalElevation must be 0.dp", 0.dp, style.tonalElevation)
                 assertEquals("$paletteKey [$role] policy tonalElevation must be 0.dp", 0.dp, policy.tonalElevation)
                 val expectedShadow = when (role) {
-                    ThemedSurfaceRole.CARD, ThemedSurfaceRole.PANEL -> 4.dp
+                    ThemedSurfaceRole.CARD, ThemedSurfaceRole.PANEL, ThemedSurfaceRole.VIEWPORT_OVERLAY -> 4.dp
                     ThemedSurfaceRole.TILE, ThemedSurfaceRole.BADGE -> 0.dp
                 }
                 assertEquals("$paletteKey [$role] policy shadowElevation mismatch", expectedShadow, policy.shadowElevation)
@@ -2510,6 +2516,348 @@ class ThemedSurfaceOverlaysContractTest {
             expected = outerBackdrop,
             actual = treatedBitmap.pixelColor(6, 6),
         )
+    }
+
+    @Test
+    fun nestedInteractiveFrostedControlsSkipSecondShaderAndSegmentedBarNeverDoubleStacks() {
+        val entries = listOf(
+            SubViewEntry(id = "first", label = "First"),
+            SubViewEntry(id = "second", label = "Second"),
+        )
+        val palette = Palettes.byKey("noir")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = LayoutPacks.LIQUID_GLASS) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides true) {
+                    Column(modifier = Modifier.width(360.dp)) {
+                        Box(modifier = Modifier.testTag("standalone_segmented_bar_wrapper")) {
+                            ThemedSegmentedSubViewBar(
+                                entries = entries,
+                                selectedId = "first",
+                                onSelect = {},
+                                rowTestTag = "standalone_segmented_row",
+                                testTagProvider = { "standalone_seg_${it.id}" },
+                            )
+                        }
+                        Box(modifier = Modifier.testTag("standalone_tab_row_wrapper")) {
+                            ThemedTabRow(selectedTabIndex = 0) {
+                                ThemedTab(selected = true, onClick = {}, label = "One")
+                                ThemedTab(selected = false, onClick = {}, label = "Two")
+                            }
+                        }
+                        ThemedDockedSheetSurface(paneTitleText = "Nested Sheet") {
+                            Column {
+                                ThemedClickableSurface(
+                                    onClick = {},
+                                    playInteractionSound = false,
+                                    modifier = Modifier.testTag("nested_in_sheet_clickable"),
+                                ) {
+                                    Text("Sheet Clickable")
+                                }
+                                ThemedSurface(
+                                    onClick = {},
+                                    playInteractionSound = false,
+                                    modifier = Modifier.testTag("nested_in_sheet_clickable_surface"),
+                                ) {
+                                    Text("Sheet Clickable Surface")
+                                }
+                                Box(modifier = Modifier.testTag("nested_in_sheet_tab_row_wrapper")) {
+                                    ThemedTabRow(selectedTabIndex = 0) {
+                                        ThemedTab(selected = true, onClick = {}, label = "Tab A")
+                                        ThemedTab(selected = false, onClick = {}, label = "Tab B")
+                                    }
+                                }
+                                Box(modifier = Modifier.testTag("nested_in_sheet_segmented_wrapper")) {
+                                    ThemedSegmentedSubViewBar(
+                                        entries = entries,
+                                        selectedId = "first",
+                                        onSelect = {},
+                                        rowTestTag = "nested_segmented_row",
+                                        testTagProvider = { "nested_seg_${it.id}" },
+                                    )
+                                }
+                            }
+                        }
+                        ThemedCard {
+                            ThemedClickableSurface(
+                                onClick = {},
+                                playInteractionSound = false,
+                                modifier = Modifier.testTag("nested_in_card_clickable"),
+                            ) {
+                                Text("Card Clickable")
+                            }
+                        }
+                        ThemedSurface(role = ThemedSurfaceRole.CARD) {
+                            ThemedClickableSurface(
+                                onClick = {},
+                                playInteractionSound = false,
+                                modifier = Modifier.testTag("nested_in_surface_clickable"),
+                            ) {
+                                Text("Surface Clickable")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(
+            "Standalone ThemedSegmentedSubViewBar must apply exactly 1 frosted shader pass (never 2 on selected pill)",
+            1,
+            countFrostedShaderModifiersInSubtree(
+                composeRule.onNodeWithTag("standalone_segmented_bar_wrapper").fetchSemanticsNode(),
+            ),
+        )
+        assertEquals(
+            "Standalone ThemedTabRow must apply exactly 1 frosted shader pass",
+            1,
+            countFrostedShaderModifiersInSubtree(
+                composeRule.onNodeWithTag("standalone_tab_row_wrapper").fetchSemanticsNode(),
+            ),
+        )
+        assertEquals(
+            "Nested ThemedClickableSurface inside ThemedDockedSheetSurface must apply 0 frosted shader passes",
+            0,
+            countFrostedShaderModifiersInSubtree(
+                composeRule.onNodeWithTag("nested_in_sheet_clickable").fetchSemanticsNode(),
+            ),
+        )
+        assertEquals(
+            "Nested clickable ThemedSurface inside ThemedDockedSheetSurface must apply 0 frosted shader passes",
+            0,
+            countFrostedShaderModifiersInSubtree(
+                composeRule.onNodeWithTag("nested_in_sheet_clickable_surface").fetchSemanticsNode(),
+            ),
+        )
+        assertEquals(
+            "Nested ThemedTabRow inside ThemedDockedSheetSurface must apply 0 frosted shader passes",
+            0,
+            countFrostedShaderModifiersInSubtree(
+                composeRule.onNodeWithTag("nested_in_sheet_tab_row_wrapper").fetchSemanticsNode(),
+            ),
+        )
+        assertEquals(
+            "Nested ThemedSegmentedSubViewBar inside ThemedDockedSheetSurface must apply 0 frosted shader passes",
+            0,
+            countFrostedShaderModifiersInSubtree(
+                composeRule.onNodeWithTag("nested_in_sheet_segmented_wrapper").fetchSemanticsNode(),
+            ),
+        )
+        assertEquals(
+            "Nested ThemedClickableSurface inside ThemedCard must apply 0 frosted shader passes",
+            0,
+            countFrostedShaderModifiersInSubtree(
+                composeRule.onNodeWithTag("nested_in_card_clickable").fetchSemanticsNode(),
+            ),
+        )
+        assertEquals(
+            "Nested ThemedClickableSurface inside ThemedSurface must apply 0 frosted shader passes",
+            0,
+            countFrostedShaderModifiersInSubtree(
+                composeRule.onNodeWithTag("nested_in_surface_clickable").fetchSemanticsNode(),
+            ),
+        )
+    }
+
+    @Test
+    fun decoratedChromeShellContainersOmitCardBorderAndFallbackSheenWhenFrostedAndPreserveExplicitBordersWhenGlassDisabled() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val palette = Palettes.byKey("noir")
+        val frostedPacks = listOf(
+            LayoutPacks.POLISHED,
+            LayoutPacks.ORBITAL,
+            LayoutPacks.PSP_XMB,
+        )
+        val explicitBorderColor = Color(0xFFFF00FF)
+        val explicitBorder = BorderStroke(2.dp, explicitBorderColor)
+
+        val currentPack = mutableStateOf(LayoutPacks.POLISHED)
+        val glassEnabled = mutableStateOf(true)
+        val callerBorder = mutableStateOf<BorderStroke?>(null)
+        lateinit var rootView: View
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            LinkpointTheme(palette = palette, layout = currentPack.value) {
+                val cs = MaterialTheme.colorScheme
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled.value) {
+                    Column(modifier = Modifier.width(320.dp)) {
+                        Box(modifier = Modifier.testTag("chrome_top_bar_wrapper")) {
+                            ShellTopBarFrame(
+                                host = app.host,
+                                applyStatusBarsPadding = false,
+                                applySurfaceTreatment = true,
+                                containerColor = cs.surfaceContainerHigh,
+                                contentColor = cs.onSurface,
+                                shape = RectangleShape,
+                                border = callerBorder.value,
+                                containerModifier = Modifier
+                                    .height(48.dp)
+                                    .testTag("chrome_top_bar_surface"),
+                            ) {
+                                Text("Top Bar")
+                            }
+                        }
+                        Box(modifier = Modifier.testTag("chrome_bottom_bar_wrapper")) {
+                            ShellBottomBarContainer(
+                                minHeight = 56.dp,
+                                color = cs.surfaceContainerHigh,
+                                shape = RoundedCornerShape(16.dp),
+                                border = callerBorder.value,
+                                applySystemBarPadding = false,
+                                applySurfaceTreatment = true,
+                                containerModifier = Modifier.testTag("chrome_bottom_bar_surface"),
+                            ) {
+                                Text("Bottom Bar")
+                            }
+                        }
+                        Box(
+                            modifier = Modifier
+                                .height(120.dp)
+                                .testTag("chrome_rail_wrapper"),
+                        ) {
+                            DecoratedScrollableShellRail(
+                                color = cs.surfaceContainerHigh,
+                                shape = RectangleShape,
+                                border = callerBorder.value,
+                                applySystemBarPadding = false,
+                                applySurfaceTreatment = true,
+                                modifier = Modifier.testTag("chrome_rail_surface"),
+                            ) {
+                                Text("Rail")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        val surfaceTags = listOf(
+            "ShellTopBarFrame" to "chrome_top_bar_surface",
+            "ShellBottomBarContainer" to "chrome_bottom_bar_surface",
+            "DecoratedScrollableShellRail" to "chrome_rail_surface",
+        )
+
+        for (pack in frostedPacks) {
+            // 1. glassEnabled = true, border = null: no look.cardBorder, no 1dp DrawBehind sheen, single frosted shader.
+            currentPack.value = pack
+            glassEnabled.value = true
+            callerBorder.value = null
+            composeRule.waitForIdle()
+
+            for ((label, surfaceTag) in surfaceTags) {
+                val surfaceNode = composeRule.onNodeWithTag(surfaceTag, useUnmergedTree = true).fetchSemanticsNode()
+                val surfaceModifierNames = collectNodeModifierClassNames(surfaceNode.layoutInfo)
+                val innerBoxModifierNames = collectDirectChildrenModifierClassNames(surfaceNode.layoutInfo)
+                assertEquals(
+                    "${pack.key} $label (glassEnabled=true, border=null) must not attach look.cardBorder via ThemedSurface (modifiers=$surfaceModifierNames)",
+                    0,
+                    surfaceModifierNames.count { it.contains("Border") },
+                )
+                assertEquals(
+                    "${pack.key} $label (glassEnabled=true, border=null) must not attach 1dp DrawBehind sheen fallback from themedSurfaceTreatment (innerBoxModifiers=$innerBoxModifierNames)",
+                    0,
+                    innerBoxModifierNames.count { it == "DrawBehindElement" },
+                )
+                assertEquals(
+                    "${pack.key} $label (glassEnabled=true, border=null) must apply exactly 1 frosted shader decoration",
+                    1,
+                    surfaceModifierNames.count { it == "ThemedLiquidGlassElement" || it == "LiquidGlassSurfaceElement" },
+                )
+            }
+
+            // 2. glassEnabled = false, border = null: still omits look.cardBorder (no unintended 4-sided card border).
+            glassEnabled.value = false
+            callerBorder.value = null
+            composeRule.waitForIdle()
+
+            for ((label, surfaceTag) in surfaceTags) {
+                val surfaceNode = composeRule.onNodeWithTag(surfaceTag, useUnmergedTree = true).fetchSemanticsNode()
+                val surfaceModifierNames = collectNodeModifierClassNames(surfaceNode.layoutInfo)
+                assertEquals(
+                    "${pack.key} $label (glassEnabled=false, border=null) must not reintroduce look.cardBorder (modifiers=$surfaceModifierNames)",
+                    0,
+                    surfaceModifierNames.count { it.contains("Border") },
+                )
+            }
+
+            // 3. glassEnabled = false, explicit caller border: restores and paints the explicit caller border.
+            glassEnabled.value = false
+            callerBorder.value = explicitBorder
+            composeRule.waitForIdle()
+
+            for ((label, surfaceTag) in surfaceTags) {
+                val surfaceNode = composeRule.onNodeWithTag(surfaceTag, useUnmergedTree = true).fetchSemanticsNode()
+                val surfaceModifierNames = collectNodeModifierClassNames(surfaceNode.layoutInfo)
+                assertEquals(
+                    "${pack.key} $label (glassEnabled=false, explicit border) must attach caller BorderStroke (modifiers=$surfaceModifierNames)",
+                    1,
+                    surfaceModifierNames.count { it.contains("Border") },
+                )
+                val bitmap = captureNodeBitmap(rootView, surfaceTag)
+                assertColorClose(
+                    "${pack.key} $label (glassEnabled=false, explicit border) must paint explicit border along top edge",
+                    expected = explicitBorderColor,
+                    actual = bitmap.pixelColor(bitmap.width / 2, 0),
+                    tolerance = 0.08f,
+                )
+            }
+        }
+    }
+
+    private fun collectNodeModifierClassNames(layoutNode: Any): List<String> {
+        val modifierInfoMethod = layoutNode.javaClass.methods.firstOrNull {
+            it.name == "getModifierInfo" && it.parameterCount == 0
+        }
+        val modifierInfos = modifierInfoMethod?.invoke(layoutNode) as? List<*> ?: return emptyList()
+        return modifierInfos.mapNotNull { entry ->
+            if (entry == null) return@mapNotNull null
+            val modMethod = entry.javaClass.methods.firstOrNull {
+                it.name == "getModifier" && it.parameterCount == 0
+            }
+            modMethod?.invoke(entry)?.javaClass?.simpleName
+        }
+    }
+
+    private fun collectDirectChildrenModifierClassNames(layoutNode: Any): List<String> {
+        val childrenMethod = layoutNode.javaClass.methods.firstOrNull {
+            (it.name == "getChildren" || it.name.startsWith("getChildren\$")) && it.parameterCount == 0
+        }
+        val children = childrenMethod?.invoke(layoutNode) as? List<*> ?: return emptyList()
+        return children.filterNotNull().flatMap(::collectNodeModifierClassNames)
+    }
+
+    private fun countFrostedShaderModifiersInSubtree(root: SemanticsNode): Int {
+        val seenLayoutNodes = mutableSetOf<Any>()
+        var count = 0
+        fun visitLayoutNode(layoutNode: Any) {
+            if (!seenLayoutNodes.add(layoutNode)) return
+            val modifierInfoMethod = layoutNode.javaClass.methods.firstOrNull {
+                it.name == "getModifierInfo" && it.parameterCount == 0
+            }
+            val modifierInfos = modifierInfoMethod?.invoke(layoutNode) as? List<*>
+            if (modifierInfos != null) {
+                for (entry in modifierInfos) {
+                    if (entry == null) continue
+                    val modMethod = entry.javaClass.methods.firstOrNull {
+                        it.name == "getModifier" && it.parameterCount == 0
+                    }
+                    val modifier = modMethod?.invoke(entry) ?: continue
+                    val name = modifier.javaClass.simpleName
+                    if (name == "ThemedLiquidGlassElement" || name == "LiquidGlassSurfaceElement") {
+                        count += 1
+                    }
+                }
+            }
+            val childrenMethod = layoutNode.javaClass.methods.firstOrNull {
+                (it.name == "getChildren" || it.name.startsWith("getChildren\$")) && it.parameterCount == 0
+            }
+            val children = childrenMethod?.invoke(layoutNode) as? List<*>
+            children?.filterNotNull()?.forEach(::visitLayoutNode)
+        }
+        visitLayoutNode(root.layoutInfo)
+        return count
     }
 
     private fun extractModifierShadowElevations(modifiers: List<Modifier>): List<Float> = modifiers.mapNotNull { modifier ->

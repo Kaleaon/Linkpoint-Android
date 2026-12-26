@@ -111,6 +111,7 @@
     <string name="dest_grid_console_empty_all_severities_off">Todos os filtros de gravidade estão desativados. Ative um nível ou limpe os filtros para ver os registros em buffer.</string>
     <string name="dest_grid_console_empty_filter_no_match">Nenhum registro em buffer corresponde aos filtros ativos de gravidade e busca.</string>
     <string name="dest_grid_console_empty_query_no_match">Nenhum registro em buffer corresponde a \"%1$s\".</string>
+    <string name="dest_grid_console_empty_title">Nenhum registro de telemetria</string>
     <string name="dest_grid_console_errors_count">ERRO: %1$d</string>
     <string name="dest_grid_console_errors_empty">Nenhuma entrada de telemetria de erro registrada.</string>
     <string name="dest_grid_console_export_create_failed">O MediaStore recusou criar %1$s em Downloads.</string>
@@ -118,6 +119,7 @@
     <string name="dest_grid_console_export_unknown_error">Erro desconhecido</string>
     <string name="dest_grid_console_filter_label">Filtrar registros de telemetria</string>
     <string name="dest_grid_console_info_count">INFO: %1$d</string>
+    <string name="dest_grid_console_no_match_title">Nenhum registro correspondente</string>
     <string name="dest_grid_console_pause">PAUSAR</string>
     <string name="dest_grid_console_resume">RETOMAR</string>
     <plurals name="dest_grid_console_resume_buffered">
@@ -227,6 +229,36 @@
     <string name="event_planner_reminder_meta">%1$s · Alerta %2$d min antes</string>
     <string name="event_planner_upcoming_empty">Nenhum lembrete agendado ainda. Salve um lembrete na busca do grid ou em um aviso de grupo.</string>
     <string name="event_planner_upcoming_title">Próximos eventos</string>
+    <string name="event_ready_kit_accordion_title">Kit pronto (Opcional)</string>
+    <string name="event_ready_kit_clear_none">Nenhum</string>
+    <plurals name="event_ready_kit_friends_chip">
+        <item quantity="one">%1$s amigo</item>
+        <item quantity="many">%1$s amigos</item>
+        <item quantity="other">%1$s amigos</item>
+    </plurals>
+    <string name="event_ready_kit_friends_empty">Nenhum amigo disponível</string>
+    <string name="event_ready_kit_friends_label">Amigos para convidar</string>
+    <string name="event_ready_kit_friends_picker_subtitle">%1$s / %2$s selecionados</string>
+    <string name="event_ready_kit_friends_picker_title">Selecionar amigos para convidar</string>
+    <plurals name="event_ready_kit_friends_selected">
+        <item quantity="one">%1$s amigo selecionado</item>
+        <item quantity="many">%1$s amigos selecionados</item>
+        <item quantity="other">%1$s amigos selecionados</item>
+    </plurals>
+    <string name="event_ready_kit_invite_message_default">Venha comigo neste evento</string>
+    <string name="event_ready_kit_invite_message_with_title">Venha comigo em %1$s</string>
+    <string name="event_ready_kit_look_empty">Nenhuma predefinição de visual salva</string>
+    <string name="event_ready_kit_look_label">Predefinição de visual</string>
+    <string name="event_ready_kit_look_picker_title">Selecionar predefinição de visual</string>
+    <string name="event_ready_kit_missing_look_notice">A predefinição de visual \"%1$s\" não está mais salva; continuando o kit.</string>
+    <string name="event_ready_kit_missing_outfit_notice">O traje \"%1$s\" está indisponível; continuando o kit.</string>
+    <string name="event_ready_kit_offline_slurl_toggle">Enviar MI com SLURL para amigos offline</string>
+    <string name="event_ready_kit_outfit_empty">Nenhum traje salvo disponível</string>
+    <string name="event_ready_kit_outfit_label">Traje</string>
+    <string name="event_ready_kit_outfit_picker_title">Selecionar traje</string>
+    <string name="event_ready_kit_picker_done">Concluído</string>
+    <string name="event_reminder_action_edit_kit">Editar kit</string>
+    <string name="event_reminder_action_launch_ready_kit">Iniciar kit pronto</string>
     <string name="event_reminder_action_snooze_10_min">Adiar 10 min</string>
     <string name="event_reminder_action_teleport_now">Teleportar agora</string>
     <string name="event_reminder_cancel_action">Cancelar lembrete</string>
@@ -251,6 +283,7 @@
     <string name="event_reminder_notification_body">Começa às %1$s · %2$s</string>
     <string name="event_reminder_permission_denied_notice">As notificações estão desativadas nas configurações do Android. Lembrete salvo, mas os alertas só aparecerão quando forem permitidos.</string>
     <string name="event_reminder_picker_title">Agendar lembrete de teleporte</string>
+    <string name="event_reminder_save_action">Salvar lembrete</string>
     <string name="event_reminder_scheduled_approximate_feedback">Lembrete de teletransporte salvo com horário aproximado. Permita Alarmes e lembretes nas configurações do Android para alertas exatos.</string>
     <string name="event_reminder_scheduled_feedback">Lembrete de teleporte agendado.</string>
     <string name="event_reminder_starts_at">Início: %1$s</string>
@@ -1519,9 +1552,14 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_dest_oar_import_failed">Falha ao importar OAR: %1$s</string>
     <string name="shell_dest_oar_import_open_failed">Não foi possível abrir o arquivo OAR selecionado</string>
     <plurals name="shell_dest_oar_imported">
-        <item quantity="one">%1$d prim importado (%2$d entradas de arquivo) de %3$s.</item>
-        <item quantity="many">%1$d prims importados (%2$d entradas de arquivo) de %3$s.</item>
-        <item quantity="other">%1$d prims importados (%2$d entradas de arquivo) de %3$s.</item>
+        <item quantity="one">%1$d prim importado (%2$d recursos carregados) de %3$s.</item>
+        <item quantity="many">%1$d prims importados (%2$d recursos carregados) de %3$s.</item>
+        <item quantity="other">%1$d prims importados (%2$d recursos carregados) de %3$s.</item>
+    </plurals>
+    <plurals name="shell_dest_oar_imported_with_skipped">
+        <item quantity="one">%1$d prim importado (%2$d recursos carregados, %3$d ignorados) de %4$s.</item>
+        <item quantity="many">%1$d prims importados (%2$d recursos carregados, %3$d ignorados) de %4$s.</item>
+        <item quantity="other">%1$d prims importados (%2$d recursos carregados, %3$d ignorados) de %4$s.</item>
     </plurals>
     <string name="shell_dest_oar_limit_entries">O arquivo excede o limite de %1$s entradas deste dispositivo.</string>
     <string name="shell_dest_oar_limit_entry_size">Uma entrada do arquivo excede o limite de tamanho de arquivo de %1$s deste dispositivo.</string>
@@ -1877,7 +1915,9 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_notification_badge_new">NOVO</string>
     <string name="shell_notification_bell_do_not_disturb_cd">Não perturbe ativado</string>
     <string name="shell_notification_bell_security_warning_cd">aviso de segurança pendente</string>
-    <string name="shell_notification_center_accept">Aceitar</string>
+    <string name="shell_notification_center_accept_friend">Aceitar amizade</string>
+    <string name="shell_notification_center_accept_item">Aceitar item</string>
+    <string name="shell_notification_center_accept_teleport">Aceitar teleporte</string>
     <string name="shell_notification_center_blocked_unsafe_link">Elo inseguro bloqueado: %1$s</string>
     <string name="shell_notification_center_call_back">Retornar chamada</string>
     <string name="shell_notification_center_clear_read">Leitura Livre</string>
@@ -1893,17 +1933,22 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_notification_center_do_not_disturb">Não perturbe.</string>
     <string name="shell_notification_center_from">De: %1$s</string>
     <string name="shell_notification_center_grant">Conceder</string>
+    <string name="shell_notification_center_join_chat">Entrar no chat</string>
+    <string name="shell_notification_center_join_group">Entrar no grupo</string>
     <string name="shell_notification_center_mark_all_read">Marcar todos lidos</string>
     <string name="shell_notification_center_no_notifications_in">Sem notificações no %1$s.</string>
     <string name="shell_notification_center_notifications">Notificações</string>
     <string name="shell_notification_center_ok">Está bem.</string>
     <string name="shell_notification_center_open_external_web_link">Abrir o link externo da Web?</string>
+    <string name="shell_notification_center_open_group_chat">Abrir chat do grupo</string>
     <string name="shell_notification_center_open_link">Abra o Link.</string>
     <string name="shell_notification_center_owner">%1$s · Proprietário: %2$s</string>
     <string name="shell_notification_center_requested">Pedido: %1$s</string>
     <string name="shell_notification_center_response">Resposta</string>
+    <string name="shell_notification_center_send_teleport">Enviar teleporte</string>
     <string name="shell_notification_center_show_all">Mostrar tudo</string>
     <string name="shell_notification_center_submit">Submeta-se.</string>
+    <string name="shell_notification_center_teleport_now">Teleportar agora</string>
     <string name="shell_notification_center_this_link_will_open_in">Este link será aberto no seu navegador de dispositivos fora do Linkpoint.</string>
     <string name="shell_notification_drawer_open_full_screen_cd">Abrir tela completa de avisos</string>
     <string name="shell_notification_hub_empty_im">Nenhum aviso social ou acionável</string>
@@ -2071,6 +2116,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_subview_people_offline_short">DESC</string>
     <string name="shell_subview_people_online_short">CON</string>
     <string name="shell_subview_search_classifieds_short">ANÚN</string>
+    <string name="shell_subview_search_destinations_short">GUIA</string>
     <string name="shell_subview_search_events_short">EVEN</string>
     <string name="shell_subview_search_people_short">PESS</string>
     <string name="shell_subview_search_places_short">LUG</string>
@@ -2167,7 +2213,6 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="split_detail_empty_transactions">Selecione uma transação para inspecionar o recibo e ações.</string>
     <string name="split_detail_inventory_rename_failed">Não foi possível renomear \"%1$s\"</string>
     <string name="split_detail_inventory_renamed_notice">Renomeado para \"%1$s\"</string>
-    <string name="split_detail_inventory_restore_failed">Não foi possível restaurar \"%1$s\"</string>
     <string name="split_detail_inventory_restored_notice">\"%1$s\" restaurado</string>
     <string name="split_detail_inventory_rez_failed">Não foi possível materializar \"%1$s\"</string>
     <string name="split_detail_inventory_rezzed_notice">\"%1$s\" materializado</string>

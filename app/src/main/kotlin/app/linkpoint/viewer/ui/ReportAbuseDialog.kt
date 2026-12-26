@@ -20,7 +20,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -141,10 +140,6 @@ fun ReportAbuseDialog(
         }
     }
 
-    DisposableEffect(host.worldInput) {
-        onDispose { host.worldInput.textInputFocused = false }
-    }
-
     val offenderDisplay = remember(target) {
         when {
             !target.abuserName.isNullOrBlank() && target.abuserId != null ->
@@ -213,7 +208,7 @@ fun ReportAbuseDialog(
                 ) {
                     MetadataRow(
                         label = stringResource(R.string.report_abuse_offender_label),
-                        value = offenderDisplay,
+                        value = offenderDisplay.orEmpty(),
                     )
                     if (objectDisplay != null) {
                         MetadataRow(
@@ -235,7 +230,7 @@ fun ReportAbuseDialog(
                 ThemedSurface(
                     containerColor = cs.surfaceContainerHigh,
                     shape = MaterialTheme.shapes.small,
-                    border = LocalLinkpointLook.current.borderStroke(color = if (selectedCategory != null) cs.primary.copy(alpha = 0.6f) else cs.outlineVariant),
+                    border = LocalLinkpointLook.current.borderStroke(color = if (selectedCategory != null) cs.primary else cs.outlineVariant),
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)

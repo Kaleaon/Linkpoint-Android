@@ -1,11 +1,16 @@
 package app.linkpoint.viewer.ui
 
+import android.app.Activity
+import android.os.Build
 import android.view.KeyEvent
+import android.view.WindowManager
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -32,6 +37,8 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.ScriptControlState
 import app.linkpoint.core.scene.CameraLookPreferences
@@ -43,7 +50,13 @@ import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.input.WorldInputController
+import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.ui.components.DpadCaptureActiveKey
+import app.linkpoint.viewer.ui.components.shouldDrawHudIconButtonExplicitBorder
 import app.linkpoint.viewer.world.ExternalPresentationDisplay
 import app.linkpoint.viewer.world.ExternalPresentationPolicy
 import app.linkpoint.viewer.world.ExternalPresentationState
@@ -55,6 +68,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowSystemClock
@@ -108,6 +122,92 @@ class WorldPresentationAndCockpitTest {
         assertFalse(state.isPresentingExternally)
         assertNull(state.activeDisplayId)
         assertFalse(state.externalSurfaceReady)
+    }
+
+    @Test
+    @Suppress("DEPRECATION")
+    fun `ExternalPresentationPolicy configures edge-to-edge, immersive bars, contrast scrims, and API 29 vs 30+ cutout modes`() {
+        assertEquals(
+            WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES,
+            ExternalPresentationPolicy.resolveDisplayCutoutMode(Build.VERSION_CODES.Q),
+        )
+        assertEquals(
+            WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS,
+            ExternalPresentationPolicy.resolveDisplayCutoutMode(Build.VERSION_CODES.R),
+        )
+        assertEquals(
+            WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS,
+            ExternalPresentationPolicy.resolveDisplayCutoutMode(Build.VERSION_CODES.VANILLA_ICE_CREAM),
+        )
+
+        val activity = Robolectric.buildActivity(Activity::class.java).create().get()
+        val window = activity.window
+
+        // API 29: short-edges cutout mode, contrast scrims disabled, transient immersive bars.
+        window.isStatusBarContrastEnforced = true
+        window.isNavigationBarContrastEnforced = true
+        window.attributes = WindowManager.LayoutParams().apply {
+            val _ = copyFrom(window.attributes)
+            flags = flags or WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+            layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT
+        }
+        val expectedFlags = window.attributes.flags
+
+        ExternalPresentationPolicy.configurePresentationWindow(
+            window = window,
+            view = window.decorView,
+            sdkInt = Build.VERSION_CODES.Q,
+        )
+        assertEquals(
+            WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES,
+            window.attributes.layoutInDisplayCutoutMode,
+        )
+        assertEquals(expectedFlags, window.attributes.flags)
+        assertFalse(window.isStatusBarContrastEnforced)
+        assertFalse(window.isNavigationBarContrastEnforced)
+        assertEquals(
+            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE,
+            WindowCompat.getInsetsController(window, window.decorView).systemBarsBehavior,
+        )
+
+        // API 30-34: always cutout mode, contrast scrims disabled.
+        window.isStatusBarContrastEnforced = true
+        window.isNavigationBarContrastEnforced = true
+        window.attributes = WindowManager.LayoutParams().apply {
+            val _ = copyFrom(window.attributes)
+            layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT
+        }
+        ExternalPresentationPolicy.configurePresentationWindow(
+            window = window,
+            view = window.decorView,
+            sdkInt = Build.VERSION_CODES.R,
+        )
+        assertEquals(
+            WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS,
+            window.attributes.layoutInDisplayCutoutMode,
+        )
+        assertEquals(expectedFlags, window.attributes.flags)
+        assertFalse(window.isStatusBarContrastEnforced)
+        assertFalse(window.isNavigationBarContrastEnforced)
+
+        // API 35+: always cutout mode, deprecated contrast scrim setters skipped.
+        window.isStatusBarContrastEnforced = true
+        window.isNavigationBarContrastEnforced = true
+        window.attributes = WindowManager.LayoutParams().apply {
+            val _ = copyFrom(window.attributes)
+            layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT
+        }
+        ExternalPresentationPolicy.configurePresentationWindow(
+            window = window,
+            view = window.decorView,
+            sdkInt = Build.VERSION_CODES.VANILLA_ICE_CREAM,
+        )
+        assertEquals(
+            WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS,
+            window.attributes.layoutInDisplayCutoutMode,
+        )
+        assertTrue(window.isStatusBarContrastEnforced)
+        assertTrue(window.isNavigationBarContrastEnforced)
     }
 
     @Test
@@ -1693,7 +1793,7 @@ class WorldPresentationAndCockpitTest {
     @Test
     fun `CameraTrackpadPane preserves active touch input when driveCallbacks changes on recomposition and disposes with latest callbacks on tab switch`() {
         val cameraRig = CameraRig()
-        var callbackGeneration by mutableStateOf(0)
+        var callbackGeneration by mutableIntStateOf(0)
         val staleJoystickUpdates = mutableListOf<TouchJoystickState>()
         var staleCancelVerticalCalls = 0
         val staleFireUpdates = mutableListOf<Boolean>()
@@ -1793,7 +1893,7 @@ class WorldPresentationAndCockpitTest {
     fun `WorldTouchCockpit invokes latest disposal callbacks when removed from composition after driveCallbacks update`() {
         val cameraRig = CameraRig()
         var showCockpit by mutableStateOf(true)
-        var callbackGeneration by mutableStateOf(0)
+        var callbackGeneration by mutableIntStateOf(0)
 
         val staleJoystickUpdates = mutableListOf<TouchJoystickState>()
         var staleCancelVerticalCalls = 0
@@ -2520,5 +2620,145 @@ class WorldPresentationAndCockpitTest {
             CameraMode.ORBIT,
             cameraRig.mode,
         )
+    }
+
+    @Test
+    fun `WorldTouchCockpit gates HUD toggle borders under frosted glass while preserving touch targets and states`() {
+        assertFalse(shouldDrawHudIconButtonExplicitBorder(SurfaceTreatment.FROSTED, glassEnabled = true))
+        assertTrue(shouldDrawHudIconButtonExplicitBorder(SurfaceTreatment.FROSTED, glassEnabled = false))
+        assertTrue(shouldDrawHudIconButtonExplicitBorder(SurfaceTreatment.GLOSS, glassEnabled = true))
+        assertTrue(shouldDrawHudIconButtonExplicitBorder(SurfaceTreatment.BEVEL, glassEnabled = true))
+        assertTrue(shouldDrawHudIconButtonExplicitBorder(SurfaceTreatment.AQUA_PORCELAIN, glassEnabled = true))
+        assertTrue(shouldDrawHudIconButtonExplicitBorder(SurfaceTreatment.STANDARD, glassEnabled = true))
+
+        val cameraRig = CameraRig()
+        val presentationState = ExternalPresentationState(
+            availableDisplays = listOf(
+                ExternalPresentationDisplay(
+                    displayId = 7,
+                    name = "AR Glasses",
+                    widthPx = 1920,
+                    heightPx = 1080,
+                    refreshRateHz = 60f,
+                ),
+            ),
+            theaterModeEnabled = true,
+            activeDisplayId = 7,
+            activeDisplayName = "AR Glasses",
+            activeDisplayWidthPx = 1920,
+            activeDisplayHeightPx = 1080,
+            externalSurfaceReady = true,
+        )
+        var activePack by mutableStateOf(LayoutPacks.LIQUID_GLASS)
+        var glassEnabled by mutableStateOf(true)
+        var driveState by mutableStateOf(
+            TouchCockpitDriveState(
+                isConnected = true,
+                inputEnabled = true,
+                movementControlStyle = MovementControlStyle.DPAD,
+                joystickHorizontalMode = JoystickHorizontalMode.TURN,
+                alwaysRun = false,
+                rlvaCanAlwaysRun = true,
+            ),
+        )
+        var styleToggles = 0
+        var horizontalToggles = 0
+        var runToggles = 0
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = activePack,
+            ) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                    WorldTouchCockpit(
+                        presentationState = presentationState,
+                        cameraRig = cameraRig,
+                        bodyYawRadiansProvider = { 0f },
+                        onToggleShowWornHuds = {},
+                        onExitTheaterMode = {},
+                        chatContent = { Text("Mock Chat Pane") },
+                        radarContent = { Text("Mock Radar Pane") },
+                        inventoryContent = { Text("Mock Inventory Pane") },
+                        phototoolsContent = { Text("Mock Phototools Pane") },
+                        driveState = driveState,
+                        driveCallbacks = TouchCockpitDriveCallbacks(
+                            onToggleMovementStyle = {
+                                styleToggles++
+                                val nextStyle = if (driveState.movementControlStyle == MovementControlStyle.JOYSTICK) {
+                                    MovementControlStyle.DPAD
+                                } else {
+                                    MovementControlStyle.JOYSTICK
+                                }
+                                driveState = driveState.copy(movementControlStyle = nextStyle)
+                            },
+                            onToggleHorizontalMode = {
+                                horizontalToggles++
+                                val nextMode = if (driveState.joystickHorizontalMode == JoystickHorizontalMode.TURN) {
+                                    JoystickHorizontalMode.STRAFE
+                                } else {
+                                    JoystickHorizontalMode.TURN
+                                }
+                                driveState = driveState.copy(joystickHorizontalMode = nextMode)
+                            },
+                            onToggleAlwaysRun = {
+                                runToggles++
+                                driveState = driveState.copy(alwaysRun = !driveState.alwaysRun)
+                            },
+                        ),
+                    )
+                }
+            }
+        }
+
+        val toggleTags = listOf(
+            "world_touch_cockpit_movement_style_toggle",
+            "world_touch_cockpit_horizontal_mode_toggle",
+            "world_touch_cockpit_always_run_toggle",
+        )
+        val configurations = listOf(
+            LayoutPacks.LIQUID_GLASS to true,
+            LayoutPacks.LIQUID_GLASS to false,
+            LayoutPacks.FRUTIGER_AERO to true,
+            LayoutPacks.WIN95 to true,
+            LayoutPacks.M3_EXPRESSIVE to true,
+        )
+        configurations.forEachIndexed { index, (pack, glass) ->
+            composeRule.runOnUiThread {
+                activePack = pack
+                glassEnabled = glass
+                driveState = driveState.copy(
+                    camMode = CameraMode.ORBIT,
+                    rlvaCanAlwaysRun = true,
+                )
+            }
+            composeRule.waitForIdle()
+            for (tag in toggleTags) {
+                val _ = composeRule.onNodeWithTag(tag)
+                    .assertIsDisplayed()
+                    .assertIsEnabled()
+                    .assertWidthIsAtLeast(48.dp)
+                    .assertHeightIsAtLeast(48.dp)
+                    .performClick()
+            }
+            composeRule.waitForIdle()
+            val expected = index + 1
+            assertEquals("styleToggles mismatch for ${pack.key} glass=$glass", expected, styleToggles)
+            assertEquals("horizontalToggles mismatch for ${pack.key} glass=$glass", expected, horizontalToggles)
+            assertEquals("runToggles mismatch for ${pack.key} glass=$glass", expected, runToggles)
+        }
+
+        // Disabled states under frosted glass remain non-interactive and preserve tags.
+        composeRule.runOnUiThread {
+            activePack = LayoutPacks.LIQUID_GLASS
+            glassEnabled = true
+            driveState = driveState.copy(
+                camMode = CameraMode.MOUSELOOK,
+                rlvaCanAlwaysRun = false,
+            )
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("world_touch_cockpit_horizontal_mode_toggle").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("world_touch_cockpit_always_run_toggle").assertIsNotEnabled()
     }
 }

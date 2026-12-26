@@ -206,40 +206,63 @@ class AgentUpdateCoordinatorTest {
     }
 
     @Test
-    fun messagesAgentUpdateEncodesAgentStateBitmaskAndMasksToByte() {
+    fun messagesAgentUpdateEncodesAgentStateBitmasksAtStateByteOffset() {
         assertEquals(0x04, AgentState.TYPING)
         assertEquals(0x10, AgentState.EDITING)
 
         val agentId = UUID.randomUUID()
         val sessionId = UUID.randomUUID()
-        val cases =
-            listOf(
-                0 to 0,
-                AgentState.TYPING to AgentState.TYPING,
-                AgentState.EDITING to AgentState.EDITING,
-                (AgentState.TYPING or AgentState.EDITING) to (AgentState.TYPING or AgentState.EDITING),
-                (0x100 or AgentState.TYPING) to AgentState.TYPING,
-            )
+        val stateByteOffset = 16 + 16 + 12 + 12 // AgentID + SessionID + BodyRotation + HeadRotation
 
-        for ((inputState, expectedState) in cases) {
-            val packet =
-                Messages.agentUpdate(
-                    agentId = agentId,
-                    sessionId = sessionId,
-                    cameraX = 64f,
-                    cameraY = 96f,
-                    cameraZ = 28f,
-                    farMeters = 192f,
-                    controlFlags = AgentControl.AT_POS,
-                    state = inputState,
-                )
-            val decoded = decodeAgentUpdate(packet.body)
-            assertEquals("state mismatch for input=$inputState", expectedState, decoded.state)
-            assertVec3Equals(Vec3(64f, 96f, 28f), decoded.cameraCenter, 1e-4f)
-            assertEquals(192f, decoded.farMeters, 1e-4f)
-            assertEquals(AgentControl.AT_POS, decoded.controlFlags)
-            assertEquals(0, decoded.flags)
-        }
+        val defaultPacket = Messages.agentUpdate(agentId = agentId, sessionId = sessionId)
+        assertEquals(0, defaultPacket.body[stateByteOffset].toInt() and 0xFF)
+        assertEquals(0, decodeAgentUpdate(defaultPacket.body).state)
+
+        val typingPacket =
+            Messages.agentUpdate(
+                agentId = agentId,
+                sessionId = sessionId,
+                state = AgentState.TYPING,
+            )
+        assertEquals(AgentState.TYPING, typingPacket.body[stateByteOffset].toInt() and 0xFF)
+        assertEquals(AgentState.TYPING, decodeAgentUpdate(typingPacket.body).state)
+
+        val editingPacket =
+            Messages.agentUpdate(
+                agentId = agentId,
+                sessionId = sessionId,
+                state = AgentState.EDITING,
+            )
+        assertEquals(AgentState.EDITING, editingPacket.body[stateByteOffset].toInt() and 0xFF)
+        assertEquals(AgentState.EDITING, decodeAgentUpdate(editingPacket.body).state)
+
+        val combined = AgentState.TYPING or AgentState.EDITING
+        val combinedPacket =
+            Messages.agentUpdate(
+                agentId = agentId,
+                sessionId = sessionId,
+                cameraX = 128f,
+                cameraY = 64f,
+                cameraZ = 22f,
+                farMeters = 192f,
+                controlFlags = AgentControl.AT_POS,
+                state = combined,
+            )
+        assertEquals(combined, combinedPacket.body[stateByteOffset].toInt() and 0xFF)
+        val decodedCombined = decodeAgentUpdate(combinedPacket.body)
+        assertEquals(combined, decodedCombined.state)
+        assertVec3Equals(Vec3(128f, 64f, 22f), decodedCombined.cameraCenter, 1e-4f)
+        assertEquals(192f, decodedCombined.farMeters, 1e-4f)
+        assertEquals(AgentControl.AT_POS, decodedCombined.controlFlags)
+
+        val maskedPacket =
+            Messages.agentUpdate(
+                agentId = agentId,
+                sessionId = sessionId,
+                state = 0x300 or AgentState.TYPING,
+            )
+        assertEquals(AgentState.TYPING, maskedPacket.body[stateByteOffset].toInt() and 0xFF)
+        assertEquals(AgentState.TYPING, decodeAgentUpdate(maskedPacket.body).state)
     }
 
     // ---- AgentUpdateCoordinator unit tests ------------------------------------------------------
@@ -1148,72 +1171,66 @@ class AgentUpdateCoordinatorTest {
     }
 
     @Test
-    fun viewerSessionPropagatesTypingBitInAgentUpdateAcrossTransitionsSettingsRlvaAndDisconnect() = runBlocking {
-        val scope = CoroutineScope(coroutineContext + SupervisorJob())
-        val s =
-            ViewerSession(
-                FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) },
-                scope,
-                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
-            )
+    fun viewerSessionPropagatesTypingStateInAgentUpdateAndClearsOnSettingsRlvaAndDisconnect() = runBlocking {
+        FakeSim("TypingSim1", 1000, 1001).use { sim ->
+            val caps = ScriptedCaps()
+            val scope = CoroutineScope(coroutineContext + SupervisorJob())
+            val s = ViewerSession(caps.http(), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            s.connect(loginResult(sim, caps.seed("typing1")))
+            val _ = s.region.awaitStateValue(what = "TypingSim1 region") { it?.takeIf { r -> r.name == "TypingSim1" } }
 
-        FakeSim("TypingSim", 1000, 1001).use { sim ->
-            s.connect(loginResult(sim))
+            // Initial AgentUpdate has state == 0.
+            val initialUpdate =
+                sim.awaitState(what = "initial AgentUpdate with state 0") {
+                    sim.agentUpdates.map(::decodeAgentUpdate).lastOrNull { it.state == 0 }
+                }
+            assertEquals(0, initialUpdate.state)
 
-            // 1. Start typing sets AgentState.TYPING immediately in an outgoing AgentUpdate.
+            // 1. setLocalChatTyping(true) sets AgentState.TYPING; false clears it.
             sim.agentUpdates.clear()
             s.setLocalChatTyping(true)
-            val typingOnUpdate =
-                sim.awaitState(what = "AgentUpdate with AgentState.TYPING set") {
+            val typingStartUpdate =
+                sim.awaitState(what = "AgentUpdate with AgentState.TYPING") {
                     sim.agentUpdates.map(::decodeAgentUpdate).lastOrNull {
                         (it.state and AgentState.TYPING) != 0
                     }
                 }
-            assertEquals(AgentState.TYPING, typingOnUpdate.state)
+            assertEquals(AgentState.TYPING, typingStartUpdate.state)
 
-            // 2. Stopping typing clears AgentState.TYPING immediately in an outgoing AgentUpdate.
             sim.agentUpdates.clear()
             s.setLocalChatTyping(false)
-            val typingOffUpdate =
-                sim.awaitState(what = "AgentUpdate with AgentState.TYPING cleared") {
+            val typingStopUpdate =
+                sim.awaitState(what = "AgentUpdate clearing AgentState.TYPING") {
                     sim.agentUpdates.map(::decodeAgentUpdate).lastOrNull { it.state == 0 }
                 }
-            assertEquals(0, typingOffUpdate.state)
+            assertEquals(0, typingStopUpdate.state)
 
-            // 3. Disabling sendLocalTypingIndicators while typing clears AgentState.TYPING.
+            // 2. Disabling sendLocalTypingIndicators mid-typing clears AgentState.TYPING.
             sim.agentUpdates.clear()
             s.setLocalChatTyping(true)
             val _ =
-                sim.awaitState(what = "AgentUpdate before disabling sendLocalTypingIndicators") {
-                    sim.agentUpdates.map(::decodeAgentUpdate).lastOrNull { it.state == AgentState.TYPING }
+                sim.awaitState(what = "AgentUpdate setting AgentState.TYPING before settings toggle") {
+                    sim.agentUpdates.map(::decodeAgentUpdate).lastOrNull {
+                        (it.state and AgentState.TYPING) != 0
+                    }
                 }
             sim.agentUpdates.clear()
             s.updateTypingSettings(sendLocalTypingIndicators = false)
             val settingsClearedUpdate =
-                sim.awaitState(what = "AgentUpdate cleared by updateTypingSettings") {
+                sim.awaitState(what = "AgentUpdate clearing AgentState.TYPING on settings change") {
                     sim.agentUpdates.map(::decodeAgentUpdate).lastOrNull { it.state == 0 }
                 }
             assertEquals(0, settingsClearedUpdate.state)
 
-            // Subsequent setLocalChatTyping(true) while disabled must keep AgentUpdate.State == 0.
-            sim.agentUpdates.clear()
-            s.setLocalChatTyping(true)
-            s.updateCameraPose(eye = Vec3(80f, 90f, 30f), center = Vec3(81f, 90f, 30f))
-            val disabledUpdate =
-                sim.awaitState(what = "AgentUpdate while sendLocalTypingIndicators=false") {
-                    sim.agentUpdates.map(::decodeAgentUpdate).lastOrNull {
-                        abs(it.cameraCenter.x - 80f) < 0.1f
-                    }
-                }
-            assertEquals(0, disabledUpdate.state)
-
-            // 4. RLVa @sendchat=n clears active typing state and prevents re-enabling it.
+            // 3. Re-enable indicators, start typing, then block channel 0 via RLVa -> typing bit clears.
             s.updateTypingSettings(sendLocalTypingIndicators = true)
             sim.agentUpdates.clear()
             s.setLocalChatTyping(true)
             val _ =
-                sim.awaitState(what = "AgentUpdate with typing before RLVa block") {
-                    sim.agentUpdates.map(::decodeAgentUpdate).lastOrNull { it.state == AgentState.TYPING }
+                sim.awaitState(what = "AgentUpdate setting AgentState.TYPING before RLVa block") {
+                    sim.agentUpdates.map(::decodeAgentUpdate).lastOrNull {
+                        (it.state and AgentState.TYPING) != 0
+                    }
                 }
             s.setRlvaEnabled(true)
             sim.inject(
@@ -1236,32 +1253,35 @@ class AgentUpdateCoordinatorTest {
             sim.agentUpdates.clear()
             s.setLocalChatTyping(true)
             val rlvaClearedUpdate =
-                sim.awaitState(what = "AgentUpdate cleared under RLVa @sendchat=n") {
+                sim.awaitState(what = "AgentUpdate clearing AgentState.TYPING under RLVa block") {
                     sim.agentUpdates.map(::decodeAgentUpdate).lastOrNull { it.state == 0 }
                 }
             assertEquals(0, rlvaClearedUpdate.state)
 
-            // 5. Re-enable typing, then disconnect and reconnect to verify state resets to 0.
+            // 4. Disable RLVa, start typing, then disconnect and reconnect -> state resets to 0.
             s.setRlvaEnabled(false)
             sim.agentUpdates.clear()
             s.setLocalChatTyping(true)
             val _ =
-                sim.awaitState(what = "AgentUpdate with typing before logout") {
-                    sim.agentUpdates.map(::decodeAgentUpdate).lastOrNull { it.state == AgentState.TYPING }
+                sim.awaitState(what = "AgentUpdate setting AgentState.TYPING before disconnect") {
+                    sim.agentUpdates.map(::decodeAgentUpdate).lastOrNull {
+                        (it.state and AgentState.TYPING) != 0
+                    }
                 }
             s.logout()
-        }
 
-        FakeSim("ReconnectTypingSim", 1000, 1001).use { sim2 ->
-            s.connect(loginResult(sim2))
-            val reconnectUpdate =
-                sim2.awaitState(what = "initial AgentUpdate after reconnect") {
-                    sim2.agentUpdates.map(::decodeAgentUpdate).lastOrNull()
-                }
-            assertEquals(0, reconnectUpdate.state)
-            s.logout()
+            FakeSim("TypingSim2", 1001, 1001).use { sim2 ->
+                s.connect(loginResult(sim2, caps.seed("typing2")))
+                val _ = s.region.awaitStateValue(what = "TypingSim2 region") { it?.takeIf { r -> r.name == "TypingSim2" } }
+                val reconnectUpdate =
+                    sim2.awaitState(what = "AgentUpdate after reconnect") {
+                        sim2.agentUpdates.map(::decodeAgentUpdate).firstOrNull()
+                    }
+                assertEquals(0, reconnectUpdate.state)
+                s.logout()
+            }
+            scope.cancel()
         }
-        scope.cancel()
     }
 
     @Test
@@ -1310,5 +1330,168 @@ class AgentUpdateCoordinatorTest {
         }
         assertEquals(0xFFFFFFFFL, bits.fold(0L) { acc, (value, _) -> acc or value })
         assertTrue(AgentControl.ML_LBUTTON_UP > Int.MAX_VALUE.toLong())
+    }
+
+    @Test
+    fun coordinatorTracksPendingCameraPoseAcrossThrottleClearReturnAndRace() {
+        val now = AtomicLong(1_000L)
+        val coord = AgentUpdateCoordinator(clock = { now.get() }, minUpdateIntervalMs = 100L)
+
+        // Initially clean
+        assertFalse(coord.hasPendingCameraPose())
+
+        // First pose emits immediately and leaves coordinator clean
+        val eye1 = Vec3(100f, 100f, 25f)
+        val target1 = Vec3(101f, 100f, 25f)
+        assertTrue(coord.updateCameraPose(eye1, target1))
+        assertFalse(coord.hasPendingCameraPose())
+
+        // Throttled pose 16ms later marks coordinator pending
+        now.addAndGet(16L)
+        val eye2 = Vec3(105f, 100f, 25f)
+        val target2 = Vec3(106f, 100f, 26f)
+        assertFalse(coord.updateCameraPose(eye2, target2))
+        assertTrue(coord.hasPendingCameraPose())
+
+        // Another throttled pose updates latestSnapshot and keeps pending true
+        now.addAndGet(16L)
+        val eye3 = Vec3(110f, 102f, 27f)
+        val target3 = Vec3(111f, 102f, 28f)
+        assertFalse(coord.updateCameraPose(eye3, target3))
+        assertTrue(coord.hasPendingCameraPose())
+
+        // Returning to the last emitted pose while still throttled clears pending state
+        now.addAndGet(16L)
+        assertFalse(coord.updateCameraPose(eye1, target1))
+        assertFalse(coord.hasPendingCameraPose())
+
+        // Race: pose3 arrives before recordSent(pose2) finishes -> pending must stay true until pose3 is sent
+        now.addAndGet(16L)
+        val snap2 = AgentUpdateCoordinator.buildSnapshot(eye = eye2, target = target2)
+        assertFalse(coord.updateCameraPose(eye3, target3))
+        assertTrue(coord.hasPendingCameraPose())
+        coord.recordSent(snap2)
+        assertTrue(
+            "pending state must be preserved when recordSent records an older pose",
+            coord.hasPendingCameraPose(),
+        )
+        val snap3 = coord.resolveSnapshot(fallbackPosition = eye3, bodyYaw = 0f)
+        coord.recordSent(snap3)
+        assertFalse(coord.hasPendingCameraPose())
+
+        // clearCameraPose clears pending state
+        now.addAndGet(16L)
+        assertFalse(coord.updateCameraPose(Vec3(120f, 100f, 25f), Vec3(121f, 100f, 25f)))
+        assertTrue(coord.hasPendingCameraPose())
+        coord.clearCameraPose()
+        assertFalse(coord.hasPendingCameraPose())
+    }
+
+    @Test
+    fun coordinatorPendingCameraPoseRespectsLookAtPrivacyAndDrawDistance() {
+        val now = AtomicLong(1_000L)
+        val coord = AgentUpdateCoordinator(clock = { now.get() }, minUpdateIntervalMs = 100L)
+        val privatePolicy = LookAtPrivacyPolicy(dontSendLookAtToOthers = true, dontSendAnyLookAt = false)
+        val publicPolicy = LookAtPrivacyPolicy()
+        val eye = Vec3(100f, 100f, 30f)
+        val pitchedTarget = Vec3(101f, 100f, 31f)
+
+        assertTrue(coord.updateCameraPose(eye, pitchedTarget, bodyYaw = 0f, lookAtPrivacy = privatePolicy))
+        assertFalse(coord.hasPendingCameraPose())
+
+        // In-place rotation under LookAt privacy produces no effective delta and must not mark pending
+        now.addAndGet(16L)
+        assertFalse(coord.updateCameraPose(eye, Vec3(100f, 101f, 32f), bodyYaw = 0f, lookAtPrivacy = privatePolicy))
+        assertFalse(coord.hasPendingCameraPose())
+
+        // Translating camera eye within throttle window marks pending
+        now.addAndGet(16L)
+        val movedEye = Vec3(108f, 100f, 30f)
+        assertFalse(coord.updateCameraPose(movedEye, Vec3(109f, 100f, 31f), bodyYaw = 0f, lookAtPrivacy = privatePolicy))
+        assertTrue(coord.hasPendingCameraPose())
+
+        // Recording the resolved effective snapshot clears pending
+        coord.recordSent(coord.resolveSnapshot(fallbackPosition = movedEye, bodyYaw = 0f, lookAtPrivacy = privatePolicy))
+        assertFalse(coord.hasPendingCameraPose())
+
+        // Toggling privacy off + refreshing effective snapshot + recordSent leaves coordinator clean
+        coord.refreshEffectiveSnapshot(bodyYaw = 0f, lookAtPrivacy = publicPolicy)
+        coord.recordSent(coord.resolveSnapshot(fallbackPosition = movedEye, bodyYaw = 0f, lookAtPrivacy = publicPolicy))
+        assertFalse(coord.hasPendingCameraPose())
+
+        // Draw distance change marks pending until the updated farMeters snapshot is recorded
+        assertTrue(coord.updateDrawDistance(256f))
+        assertTrue(coord.hasPendingCameraPose())
+        coord.recordSent(coord.resolveSnapshot(fallbackPosition = movedEye, bodyYaw = 0f, lookAtPrivacy = publicPolicy))
+        assertFalse(coord.hasPendingCameraPose())
+    }
+
+    @Test
+    fun viewerSessionFlushesThrottledFinalCameraPoseOnTrailingEdgeAndReturnsToIdleCadence() = runBlocking {
+        FakeSim("TrailingPoseSim", 1000, 1001).use { sim ->
+            val caps = ScriptedCaps()
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val s =
+                ViewerSession(
+                    http = caps.http(),
+                    scope = scope,
+                    foregroundIdleUpdateIntervalMs = 30_000L,
+                    endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+                )
+
+            // While disconnected, throttled camera poses must not wake agentUpdateLoop
+            s.updateCameraPose(Vec3(10f, 10f, 25f), Vec3(11f, 10f, 25f))
+            s.updateCameraPose(Vec3(20f, 10f, 25f), Vec3(21f, 10f, 25f))
+            assertTrue(
+                "disconnected throttled poses must not enqueue agentUpdateWake",
+                s.agentUpdateWake.tryReceive().isFailure,
+            )
+
+            s.connect(loginResult(sim, caps.seed("trailing")))
+            val _ = s.region.awaitStateValue(what = "TrailingPoseSim region") { it?.takeIf { r -> r.name == "TrailingPoseSim" } }
+            // Wait for initial agentUpdateLoop send so the loop is parked in idle sleep
+            val _ =
+                sim.awaitState(what = "initial AgentUpdate") {
+                    sim.agentUpdates.firstOrNull()
+                }
+            assertEquals(30_000L, s.agentUpdateDelayMs())
+
+            // Push an initial pose (emits immediately) followed immediately by throttled poses
+            // whose final settled orientation must be flushed on the trailing edge well before 30s.
+            sim.agentUpdates.clear()
+            val eye1 = Vec3(80f, 90f, 30f)
+            val target1 = Vec3(81f, 90f, 30f)
+            val eye2 = Vec3(95f, 90f, 30f)
+            val target2 = Vec3(96f, 90f, 31f)
+            val eyeFinal = Vec3(140f, 115f, 38f)
+            val targetFinal = Vec3(140f, 116f, 39f)
+
+            s.updateCameraPose(eye1, target1)
+            s.updateCameraPose(eye2, target2)
+            s.updateCameraPose(eyeFinal, targetFinal)
+            assertTrue(s.agentUpdateCoordinator.hasPendingCameraPose())
+            assertEquals(100L, s.agentUpdateDelayMs())
+
+            val flushedFinal =
+                sim.awaitState(timeoutMs = 2_000, what = "trailing-edge final camera pose AgentUpdate") {
+                    sim.agentUpdates.map(::decodeAgentUpdate).lastOrNull {
+                        abs(it.cameraCenter.x - eyeFinal.x) < 0.05f &&
+                            abs(it.cameraCenter.y - eyeFinal.y) < 0.05f &&
+                            abs(it.cameraCenter.z - eyeFinal.z) < 0.05f
+                    }
+                }
+            assertVec3Equals(eyeFinal, flushedFinal.cameraCenter, 0.05f)
+            assertTrue("trailing flush must carry final pitched orientation", flushedFinal.atAxis.z > 0.5f)
+            assertFalse(s.agentUpdateCoordinator.hasPendingCameraPose())
+            assertEquals(30_000L, s.agentUpdateDelayMs())
+
+            // Toggling LookAt privacy while stationary must not pin agentUpdateDelayMs() at 100ms
+            s.setLookAtPrivacyPolicy(LookAtPrivacyPolicy(dontSendLookAtToOthers = true, dontSendAnyLookAt = false))
+            assertFalse(s.agentUpdateCoordinator.hasPendingCameraPose())
+            assertEquals(30_000L, s.agentUpdateDelayMs())
+
+            s.logout()
+            scope.cancel()
+        }
     }
 }

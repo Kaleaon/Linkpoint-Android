@@ -1,11 +1,21 @@
 package app.linkpoint.viewer.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.Typography
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -20,6 +30,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -28,26 +39,47 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.scene.CameraRig
+import app.linkpoint.core.scene.PredictivePreloadTelemetry
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.audio.AudioSettings
+import app.linkpoint.viewer.audio.ParcelAudioState
+import app.linkpoint.viewer.audio.StreamMeta
+import app.linkpoint.viewer.audio.StreamStatus
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.CornerProfile
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LocalLinkpointMotion
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.MetallicVariant
+import app.linkpoint.viewer.theme.MotionProfile
+import app.linkpoint.viewer.theme.MotionResolver
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.PreviewCardChrome
 import app.linkpoint.viewer.theme.SurfaceCornerFrame
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.AppearanceBottomSheet
+import app.linkpoint.viewer.ui.Composer
 import app.linkpoint.viewer.ui.SettingsThemeStyle
+import app.linkpoint.viewer.ui.ShellBottomBarContainer
 import app.linkpoint.viewer.ui.WorldChatBar
+import app.linkpoint.viewer.ui.WorldStatsAndPerformanceOverlay
+import app.linkpoint.viewer.ui.WorldTouchCockpit
 import app.linkpoint.viewer.ui.resolveFeaturedComboChipShape
+import app.linkpoint.viewer.ui.resolveTouchCockpitHeaderFrameStyle
+import app.linkpoint.viewer.world.ExternalPresentationState
+import app.linkpoint.viewer.world.WorldStats
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -493,5 +525,718 @@ class ArtDecoChromeTest {
             .performSemanticsAction(SemanticsActions.RequestFocus)
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("world_chat_input").assertIsDisplayed()
+    }
+
+    @Test
+    fun lookResolverFrameOwnsOuterBorderPolicyMatchesStargateAndArtDecoAcrossAllPacks() {
+        val expectedFrameOwned = setOf(
+            NavChrome.STARGATE_COMMAND,
+            NavChrome.LEFT_RAIL,
+        )
+        for (pack in LayoutPacks.ALL) {
+            val tokens = LookResolver.toolPanelChromeFor(pack)
+            val expected = pack.navChrome in expectedFrameOwned
+            assertEquals(
+                "${pack.key} frameOwnsOuterBorder must match expected frame-owned packs",
+                expected,
+                tokens.frameOwnsOuterBorder,
+            )
+            assertEquals(
+                "${pack.key} surfaceCornerFrame.ownsOuterBorder must match frameOwnsOuterBorder",
+                tokens.frameOwnsOuterBorder,
+                tokens.surfaceCornerFrame.ownsOuterBorder,
+            )
+        }
+    }
+
+    @Test
+    fun sharedChromeBorderResolversSuppressFlatBordersForRuleRailAcrossMetallicAndNonMetallicPalettes() {
+        val typography = Typography()
+        for (paletteKey in listOf("deco", "ink")) {
+            val palette = Palettes.byKey(paletteKey)
+            val cs = buildLinkpointColorScheme(palette, LayoutPacks.RULE_RAIL)
+            val extra = buildLinkpointExtraColors(palette, LayoutPacks.RULE_RAIL)
+            val resolved = LookResolver.resolve(LayoutPacks.RULE_RAIL, cs, extra)
+            val fallbackBorder = BorderStroke(1.dp, cs.outlineVariant)
+
+            val panelStyle = panelChromeStyle(
+                pack = LayoutPacks.RULE_RAIL,
+                accentColor = cs.primary,
+                colorScheme = cs,
+                typography = typography,
+                extra = extra,
+                resolvedLook = resolved,
+            )
+            assertNull(
+                "$paletteKey RULE_RAIL panelChromeStyle.border must be null so artDecoSteppedFrame owns perimeter",
+                panelStyle.border,
+            )
+
+            val modalTokens = modalChromeTokens(
+                pack = LayoutPacks.RULE_RAIL,
+                accentColor = cs.primary,
+                colorScheme = cs,
+                typography = typography,
+                extra = extra,
+                resolvedLook = resolved,
+            )
+            assertNull(
+                "$paletteKey RULE_RAIL modalChromeTokens.border must be null so artDecoSteppedFrame owns perimeter",
+                modalTokens.border,
+            )
+
+            assertNull(
+                "$paletteKey RULE_RAIL resolveChromeSurfaceBorder must suppress default flat border",
+                resolveChromeSurfaceBorder(
+                    pack = LayoutPacks.RULE_RAIL,
+                    border = fallbackBorder,
+                ),
+            )
+        }
+
+        // Non-frame-owned flat packs must preserve their flat border in resolveChromeSurfaceBorder.
+        val nonFrameBorder = BorderStroke(1.dp, Color.Gray)
+        assertEquals(
+            nonFrameBorder,
+            resolveChromeSurfaceBorder(
+                pack = LayoutPacks.BRUTALIST,
+                border = nonFrameBorder,
+            ),
+        )
+    }
+
+    @Test
+    fun rememberChromeArtDecoMetallicStyleResolvesMetallicGradientAndDegradesOnCollapsedMotion() {
+        var activePaletteKey by mutableStateOf("deco")
+        var activeLayout by mutableStateOf(LayoutPacks.RULE_RAIL)
+        var collapseMotion by mutableStateOf(false)
+        var observedStyle: ArtDecoMetallicStyle? = null
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey(activePaletteKey),
+                layout = activeLayout,
+            ) {
+                val motion = if (collapseMotion) {
+                    MotionResolver.collapsedFor(MotionProfile.EXPRESSIVE)
+                } else {
+                    LocalLinkpointMotion.current
+                }
+                CompositionLocalProvider(LocalLinkpointMotion provides motion) {
+                    observedStyle = rememberChromeArtDecoMetallicStyle(
+                        pack = activeLayout,
+                        accentColor = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val decoNormal = observedStyle
+        assertNotNull("RULE_RAIL + deco must resolve an ArtDecoMetallicStyle", decoNormal)
+        assertTrue("RULE_RAIL + deco normal motion must enable metallic gradient", decoNormal!!.useGradient)
+        assertEquals(MetallicVariant.GOLD, decoNormal.variant)
+        assertTrue("Metallic gradient must have multiple stops", decoNormal.gradientStops.size >= 4)
+
+        collapseMotion = true
+        composeRule.waitForIdle()
+        val decoReduced = observedStyle
+        assertNotNull("RULE_RAIL + deco collapsed motion must still resolve style", decoReduced)
+        assertFalse("RULE_RAIL + deco collapsed motion must degrade metallic gradient to solid", decoReduced!!.useGradient)
+        assertEquals(1, decoReduced.gradientStops.size)
+
+        collapseMotion = false
+        activePaletteKey = "ink"
+        composeRule.waitForIdle()
+        val inkNormal = observedStyle
+        assertNotNull("RULE_RAIL + non-metallic ink must resolve fallback style", inkNormal)
+        assertFalse("Non-metallic palette must not enable metallic gradient", inkNormal!!.useGradient)
+
+        activePaletteKey = "deco"
+        activeLayout = LayoutPacks.BRUTALIST
+        composeRule.waitForIdle()
+        assertNull("Non-Art-Deco pack must return null from rememberChromeArtDecoMetallicStyle", observedStyle)
+    }
+
+    @Test
+    fun artDecoSharedChromeSurfacesRenderAcrossDecoInkAndCollapsedMotion() {
+        var activePaletteKey by mutableStateOf("deco")
+        var collapseMotion by mutableStateOf(false)
+        var showDialog by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey(activePaletteKey),
+                layout = LayoutPacks.RULE_RAIL,
+            ) {
+                val motion = if (collapseMotion) {
+                    MotionResolver.collapsedFor(MotionProfile.EXPRESSIVE)
+                } else {
+                    LocalLinkpointMotion.current
+                }
+                CompositionLocalProvider(LocalLinkpointMotion provides motion) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        ThemedToolPanel(
+                            title = "Art Deco Panel",
+                            modifier = Modifier.testTag("art_deco_tool_panel"),
+                        ) {
+                            Text("Panel Content ($activePaletteKey)")
+                        }
+                        ThemedDockedSheetSurface(
+                            modifier = Modifier.testTag("art_deco_bottom_sheet"),
+                            paneTitleText = "Art Deco Sheet",
+                            applyNavigationBarsPadding = false,
+                            applyImePadding = false,
+                        ) {
+                            Text(
+                                text = "Sheet Content ($activePaletteKey)",
+                                modifier = Modifier.padding(12.dp),
+                            )
+                        }
+                        ShellBottomBarContainer(
+                            minHeight = 48.dp,
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            shape = RoundedCornerShape(4.dp),
+                            applySystemBarPadding = false,
+                            applySurfaceTreatment = true,
+                            containerModifier = Modifier.testTag("art_deco_decorated_chrome_surface"),
+                        ) {
+                            Text("Shell Chrome ($activePaletteKey)")
+                        }
+                    }
+                    if (showDialog) {
+                        ThemedDialog(
+                            onDismissRequest = { showDialog = false },
+                            title = "Art Deco Dialog",
+                            content = {
+                                Text("Dialog Body ($activePaletteKey)")
+                            },
+                            confirmButton = {
+                                Text("OK")
+                            },
+                        )
+                    }
+                }
+            }
+        }
+
+        for ((paletteKey, reduced) in listOf("deco" to false, "deco" to true, "ink" to false)) {
+            activePaletteKey = paletteKey
+            collapseMotion = reduced
+            showDialog = false
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("art_deco_tool_panel").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("art_deco_bottom_sheet").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("art_deco_decorated_chrome_surface").assertIsDisplayed()
+
+            showDialog = true
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithText("Dialog Body ($paletteKey)").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun artDecoTouchCockpitHeaderFrameStyleSuppressesBorderAndUsesRectangleShape() {
+        val fallbackBorder = BorderStroke(1.dp, Color(0xFFD4AF37))
+        val artDecoStyle = resolveTouchCockpitHeaderFrameStyle(
+            isStargate = false,
+            fallbackBorder = fallbackBorder,
+            isArtDeco = true,
+        )
+        assertEquals(RectangleShape, artDecoStyle.shape)
+        assertNull(
+            "Art Deco TouchCockpitHeader must suppress flat fallbackBorder when artDecoSteppedFrame owns perimeter",
+            artDecoStyle.border,
+        )
+        assertEquals(0.dp, artDecoStyle.chamferSize)
+
+        val defaultStyle = resolveTouchCockpitHeaderFrameStyle(
+            isStargate = false,
+            fallbackBorder = fallbackBorder,
+            isArtDeco = false,
+        )
+        assertEquals(RectangleShape, defaultStyle.shape)
+        assertEquals(fallbackBorder, defaultStyle.border)
+        assertEquals(0.dp, defaultStyle.chamferSize)
+
+        val stargateStyle = resolveTouchCockpitHeaderFrameStyle(
+            isStargate = true,
+            fallbackBorder = fallbackBorder,
+            isArtDeco = true,
+        )
+        assertEquals(CutCornerShape(6.dp), stargateStyle.shape)
+        assertNull(stargateStyle.border)
+        assertEquals(6.dp, stargateStyle.chamferSize)
+    }
+
+    @Test
+    fun artDecoWorldStatsCompactRenderStripRendersUnderRuleRail() {
+        val statsFlow = MutableStateFlow(
+            WorldStats(
+                fps = 45,
+                drawn = 120,
+                objectsInRegion = 180,
+                avatars = 4,
+                vramUsedMb = 96,
+            ),
+        )
+        val preloadFlow = MutableStateFlow(PredictivePreloadTelemetry())
+        var activePaletteKey by mutableStateOf("deco")
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey(activePaletteKey),
+                layout = LayoutPacks.RULE_RAIL,
+            ) {
+                WorldStatsAndPerformanceOverlay(
+                    perfMonitorEnabled = false,
+                    showRenderStats = true,
+                    latestWorldStatsFlow = statsFlow,
+                    preloadTelemetryFlow = preloadFlow,
+                    vramBudgetMb = 512,
+                    developerMode = false,
+                    onDisablePerfMonitor = {},
+                )
+            }
+        }
+
+        for (paletteKey in listOf("deco", "ink")) {
+            activePaletteKey = paletteKey
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("world_render_stats_overlay").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun artDecoWorldChatMiniFeedRendersCleanlyUnderRuleRail() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.setContent {
+            val focusRequester = remember { FocusRequester() }
+            LinkpointTheme(
+                palette = Palettes.byKey("deco"),
+                layout = LayoutPacks.RULE_RAIL,
+            ) {
+                WorldChatBar(
+                    host = app.host,
+                    focusRequester = focusRequester,
+                    onOpenFullChat = {},
+                    feedExpanded = true,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("world_chat_feed").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("world_chat_input").assertIsDisplayed()
+    }
+
+    @Test
+    fun artDecoWorldTouchCockpitRendersCleanlyUnderRuleRail() {
+        val cameraRig = CameraRig()
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("deco"),
+                layout = LayoutPacks.RULE_RAIL,
+            ) {
+                WorldTouchCockpit(
+                    presentationState = ExternalPresentationState(
+                        activeDisplayName = "Theater Display",
+                    ),
+                    cameraRig = cameraRig,
+                    bodyYawRadiansProvider = { 0f },
+                    onToggleShowWornHuds = {},
+                    onExitTheaterMode = {},
+                    chatContent = { Text("Chat") },
+                    radarContent = { Text("Radar") },
+                    inventoryContent = { Text("Inventory") },
+                    phototoolsContent = { Text("Phototools") },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("world_touch_cockpit").assertIsDisplayed()
+    }
+
+    @Test
+    fun resolveChromeSurfaceFramingSpecSuppressesBordersForArtDecoAndStargateAndPreservesOthers() {
+        val sampleBorder = BorderStroke(1.dp, Color(0xFFD4AF37))
+        val decoPalette = Palettes.byKey("deco")
+
+        for (frameOwnedPack in listOf(LayoutPacks.RULE_RAIL, LayoutPacks.STARGATE)) {
+            val cs = buildLinkpointColorScheme(decoPalette, frameOwnedPack)
+            val spec = resolveChromeSurfaceFramingSpec(
+                pack = frameOwnedPack,
+                colorScheme = cs,
+                containerColor = cs.surfaceContainerLow,
+                border = sampleBorder,
+            )
+            assertTrue(
+                "Expected frameOwnsOuterBorder=true for ${frameOwnedPack.key}",
+                spec.frameOwnsOuterBorder,
+            )
+            assertNull(
+                "Expected flat outer border suppressed for ${frameOwnedPack.key}",
+                spec.surfaceBorder,
+            )
+            if (frameOwnedPack == LayoutPacks.STARGATE) {
+                assertEquals(SurfaceCornerFrame.STARGATE_TACTICAL_FRAME, spec.surfaceCornerFrame)
+                assertNotNull("Expected Stargate tactical colors", spec.stargateTacticalColors)
+            } else {
+                assertEquals(SurfaceCornerFrame.ART_DECO_STEPPED_FRAME, spec.surfaceCornerFrame)
+                assertNull("Expected null Stargate tactical colors for Art Deco", spec.stargateTacticalColors)
+            }
+        }
+
+        val preservedPacks = listOf(
+            LayoutPacks.PIP_BOY,
+            LayoutPacks.CYBERPUNK,
+            LayoutPacks.LIQUID_GLASS,
+            LayoutPacks.METRO,
+            LayoutPacks.DEFAULT,
+        )
+        for (pack in preservedPacks) {
+            val cs = buildLinkpointColorScheme(decoPalette, pack)
+            val spec = resolveChromeSurfaceFramingSpec(
+                pack = pack,
+                colorScheme = cs,
+                containerColor = cs.surfaceContainerLow,
+                border = sampleBorder,
+            )
+            assertFalse(
+                "Expected frameOwnsOuterBorder=false for ${pack.key}",
+                spec.frameOwnsOuterBorder,
+            )
+            assertEquals(
+                "Expected flat outer border preserved for ${pack.key}",
+                sampleBorder,
+                spec.surfaceBorder,
+            )
+            assertNull(
+                "Expected null Stargate tactical colors for ${pack.key}",
+                spec.stargateTacticalColors,
+            )
+        }
+    }
+
+    @Test
+    fun chromeSurfaceFrameDispatchesExhaustivelyAcrossAllCornerFrames() {
+        val decoPalette = Palettes.byKey("deco")
+        val artDecoCs = buildLinkpointColorScheme(decoPalette, LayoutPacks.RULE_RAIL)
+        val artDecoModifier = Modifier.chromeSurfaceFrame(
+            pack = LayoutPacks.RULE_RAIL,
+            colorScheme = artDecoCs,
+            containerColor = artDecoCs.surfaceContainerLow,
+        )
+        assertNotEquals(
+            "Expected chromeSurfaceFrame to attach Art Deco stepped frame modifier",
+            Modifier,
+            artDecoModifier,
+        )
+
+        val stargateCs = buildLinkpointColorScheme(decoPalette, LayoutPacks.STARGATE)
+        val stargateModifier = Modifier.chromeSurfaceFrame(
+            pack = LayoutPacks.STARGATE,
+            colorScheme = stargateCs,
+            containerColor = stargateCs.surfaceContainerLow,
+        )
+        assertNotEquals(
+            "Expected chromeSurfaceFrame to attach Stargate tactical frame modifier",
+            Modifier,
+            stargateModifier,
+        )
+
+        val pipBoyCs = buildLinkpointColorScheme(decoPalette, LayoutPacks.PIP_BOY)
+        val pipBoyBase = Modifier
+        assertSame(
+            "Expected Pip-Boy chromeSurfaceFrame to be a no-op when includePipBoyBrackets=false",
+            pipBoyBase,
+            pipBoyBase.chromeSurfaceFrame(
+                pack = LayoutPacks.PIP_BOY,
+                colorScheme = pipBoyCs,
+                containerColor = pipBoyCs.background,
+                includePipBoyBrackets = false,
+            ),
+        )
+        assertNotEquals(
+            "Expected Pip-Boy chromeSurfaceFrame to attach brackets when includePipBoyBrackets=true",
+            Modifier,
+            Modifier.chromeSurfaceFrame(
+                pack = LayoutPacks.PIP_BOY,
+                colorScheme = pipBoyCs,
+                containerColor = pipBoyCs.background,
+                includePipBoyBrackets = true,
+            ),
+        )
+
+        val cyberpunkCs = buildLinkpointColorScheme(decoPalette, LayoutPacks.CYBERPUNK)
+        val cyberpunkBase = Modifier
+        assertSame(
+            "Expected Cyberpunk chromeSurfaceFrame to be a no-op when includeCyberpunkCornerTicks=false",
+            cyberpunkBase,
+            cyberpunkBase.chromeSurfaceFrame(
+                pack = LayoutPacks.CYBERPUNK,
+                colorScheme = cyberpunkCs,
+                containerColor = cyberpunkCs.surfaceContainerLow,
+                includeCyberpunkCornerTicks = false,
+            ),
+        )
+        assertNotEquals(
+            "Expected Cyberpunk chromeSurfaceFrame to attach corner ticks when includeCyberpunkCornerTicks=true",
+            Modifier,
+            Modifier.chromeSurfaceFrame(
+                pack = LayoutPacks.CYBERPUNK,
+                colorScheme = cyberpunkCs,
+                containerColor = cyberpunkCs.surfaceContainerLow,
+                includeCyberpunkCornerTicks = true,
+            ),
+        )
+
+        for (nonePack in listOf(LayoutPacks.LIQUID_GLASS, LayoutPacks.DEFAULT)) {
+            val cs = buildLinkpointColorScheme(decoPalette, nonePack)
+            val base = Modifier
+            assertSame(
+                "Expected chromeSurfaceFrame to be a no-op for ${nonePack.key}",
+                base,
+                base.chromeSurfaceFrame(
+                    pack = nonePack,
+                    colorScheme = cs,
+                    containerColor = cs.surfaceContainerLow,
+                    includePipBoyBrackets = true,
+                    includeCyberpunkCornerTicks = true,
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun artDecoDropdownAndSnackbarSuppressFlatBordersAndAttachSharedFrameModifier() {
+        val palettes = listOf(Palettes.byKey("deco"), Palettes.byKey("ink"))
+        for (palette in palettes) {
+            for (frameOwnedPack in listOf(LayoutPacks.RULE_RAIL, LayoutPacks.STARGATE)) {
+                val cs = buildLinkpointColorScheme(palette, frameOwnedPack)
+                val extra = buildLinkpointExtraColors(palette, frameOwnedPack)
+                val look = LookResolver.resolve(frameOwnedPack, cs, extra)
+
+                val dropdownStyle = resolveThemedDropdownContainerStyle(look)
+                assertNull(
+                    "${palette.key}/${frameOwnedPack.key} dropdown must suppress flat outer border",
+                    dropdownStyle.border,
+                )
+
+                val snackbarStyle = resolveLinkpointSnackbarStyle(look, cs, frameOwnedPack)
+                assertNull(
+                    "${palette.key}/${frameOwnedPack.key} snackbar must suppress flat outer border",
+                    snackbarStyle.border,
+                )
+            }
+
+            for (borderedPack in listOf(LayoutPacks.PIP_BOY, LayoutPacks.CYBERPUNK, LayoutPacks.LIQUID_GLASS)) {
+                val cs = buildLinkpointColorScheme(palette, borderedPack)
+                val extra = buildLinkpointExtraColors(palette, borderedPack)
+                val look = LookResolver.resolve(borderedPack, cs, extra)
+
+                val dropdownStyle = resolveThemedDropdownContainerStyle(look)
+                assertNotNull(
+                    "${palette.key}/${borderedPack.key} dropdown must preserve flat outer border",
+                    dropdownStyle.border,
+                )
+            }
+        }
+
+        var capturedDropdownModifier: Modifier = Modifier
+        var capturedSharedFrameModifier: Modifier = Modifier
+        var reducedMotion by mutableStateOf(false)
+
+        composeRule.setContent {
+            val motion = MotionResolver.resolve(if (reducedMotion) MotionProfile.REDUCED else MotionProfile.STANDARD)
+            CompositionLocalProvider(LocalLinkpointMotion provides motion) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("deco"),
+                    layout = LayoutPacks.RULE_RAIL,
+                ) {
+                    val look = LocalLinkpointLook.current
+                    val cs = MaterialTheme.colorScheme
+                    val (style, policy) = resolveThemedDropdownSurfacePolicy(
+                        look = look,
+                        colorScheme = cs,
+                        glassEnabled = true,
+                    )
+                    capturedDropdownModifier = Modifier.themedDropdownSurfaceTreatment(
+                        style = style,
+                        containerColor = style.containerColor,
+                        surfacePolicy = policy,
+                        shape = style.shape,
+                    )
+                    capturedSharedFrameModifier = Modifier.rememberChromeSurfaceFrame(
+                        pack = LayoutPacks.RULE_RAIL,
+                        colorScheme = cs,
+                        containerColor = cs.surfaceContainerLow,
+                    )
+                }
+            }
+        }
+
+        for (isReduced in listOf(false, true)) {
+            reducedMotion = isReduced
+            composeRule.waitForIdle()
+            assertNotEquals(
+                "Expected Art Deco themedDropdownSurfaceTreatment to attach stepped frame (reducedMotion=$isReduced)",
+                Modifier,
+                capturedDropdownModifier,
+            )
+            assertNotEquals(
+                "Expected Art Deco rememberChromeSurfaceFrame to attach stepped frame (reducedMotion=$isReduced)",
+                Modifier,
+                capturedSharedFrameModifier,
+            )
+        }
+    }
+
+    @Test
+    fun artDecoParcelAudioBarChatComposerSnackbarAndDropdownRenderWithPreservedTagsAndTouchTargets() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var paletteKey by mutableStateOf("deco")
+        var reducedMotion by mutableStateOf(false)
+        val snackbarHostState = SnackbarHostState()
+        val audioState = ParcelAudioState(
+            activeMusicUrl = "https://radio.example.com/deco",
+            music = StreamStatus.PLAYING,
+            musicMeta = StreamMeta(nowPlaying = "Gatsby Lounge", station = "Empire Radio"),
+        )
+        val audioSettings = AudioSettings(musicOn = true, musicVolume = 0.7f)
+
+        composeRule.setContent {
+            val motion = MotionResolver.resolve(if (reducedMotion) MotionProfile.REDUCED else MotionProfile.STANDARD)
+            CompositionLocalProvider(LocalLinkpointMotion provides motion) {
+                LinkpointTheme(
+                    palette = Palettes.byKey(paletteKey),
+                    layout = LayoutPacks.RULE_RAIL,
+                ) {
+                    LaunchedEffect(Unit) {
+                        val _ = snackbarHostState.showSnackbar(
+                            message = "Layout saved",
+                            actionLabel = "Undo",
+                            withDismissAction = true,
+                            duration = SnackbarDuration.Indefinite,
+                        )
+                    }
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            ParcelAudioBarContent(
+                                audioState = audioState,
+                                audioSettings = audioSettings,
+                                compact = false,
+                                onPrimaryAction = {},
+                                onToggleMusicMute = {},
+                                onVolumeChange = {},
+                            )
+                            Composer(
+                                host = app.host,
+                                text = "",
+                                onText = {},
+                                hint = "Send message",
+                                onSend = {},
+                            )
+                            ThemedDropdownMenu(
+                                expanded = true,
+                                onDismissRequest = {},
+                                modifier = Modifier.testTag("art_deco_dropdown_menu"),
+                            ) {
+                                ThemedDropdownMenuItem(
+                                    text = { Text("Export Preset") },
+                                    onClick = {},
+                                )
+                            }
+                        }
+                        LinkpointSnackbarHost(hostState = snackbarHostState)
+                    }
+                }
+            }
+        }
+
+        for (targetPalette in listOf("deco", "ink")) {
+            for (isReduced in listOf(false, true)) {
+                composeRule.runOnIdle {
+                    paletteKey = targetPalette
+                    reducedMotion = isReduced
+                }
+                composeRule.waitForIdle()
+                val _ = composeRule.onNodeWithTag("parcel_audio_bar").assertIsDisplayed()
+                val _ = composeRule.onNodeWithTag("chat_composer_bar").assertIsDisplayed()
+                val _ = composeRule.onNodeWithTag("linkpoint_snackbar_surface").assertIsDisplayed()
+                val _ = composeRule.onNodeWithTag("undo_snackbar_action")
+                    .assertIsDisplayed()
+                    .assertWidthIsAtLeast(48.dp)
+                    .assertHeightIsAtLeast(48.dp)
+                val _ = composeRule.onNodeWithTag("undo_snackbar_dismiss")
+                    .assertIsDisplayed()
+                    .assertWidthIsAtLeast(48.dp)
+                    .assertHeightIsAtLeast(48.dp)
+                val _ = composeRule.onNodeWithTag("art_deco_dropdown_menu").assertIsDisplayed()
+                val _ = composeRule.onNodeWithText("Export Preset").assertIsDisplayed()
+            }
+        }
+    }
+
+    @Test
+    fun rememberHighContrastEnabledAndChromeArtDecoMetallicStyleRecomposeOnHighContrastOverrideToggle() {
+        var highContrastOverride by mutableStateOf<Boolean?>(false)
+        var observedHighContrast = true
+        var observedStyle: ArtDecoMetallicStyle? = null
+        val fallbackAccent = Color(0xFFE8BD38)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("deco"),
+                layout = LayoutPacks.RULE_RAIL,
+                highContrastOverride = highContrastOverride,
+            ) {
+                observedHighContrast = rememberHighContrastEnabled()
+                observedStyle = rememberChromeArtDecoMetallicStyle(
+                    pack = LayoutPacks.RULE_RAIL,
+                    accentColor = fallbackAccent,
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertFalse("rememberHighContrastEnabled must be false when highContrastOverride=false", observedHighContrast)
+        val initialStyle = requireNotNull(observedStyle)
+        assertTrue("Art Deco metallic style must use gradient when high contrast is off", initialStyle.useGradient)
+        assertEquals(Color(0xFFD4AF37), initialStyle.solidColor)
+        assertNotEquals("Expected attenuated subtleColor when high contrast is off", initialStyle.solidColor, initialStyle.subtleColor)
+        assertTrue("Expected multi-stop metallic gradient when high contrast is off", initialStyle.gradientStops.size >= 4)
+
+        highContrastOverride = true
+        composeRule.waitForIdle()
+        assertTrue("rememberHighContrastEnabled must recompose to true on highContrastOverride=true", observedHighContrast)
+        val highContrastStyle = requireNotNull(observedStyle)
+        assertFalse("Art Deco metallic style must disable gradient when high contrast is active", highContrastStyle.useGradient)
+        assertEquals(Color(0xFFD4AF37), highContrastStyle.solidColor)
+        assertEquals("Subtle stroke must upgrade to full solid stroke color in high contrast", highContrastStyle.solidColor, highContrastStyle.subtleColor)
+        assertEquals(listOf(Color(0xFFD4AF37)), highContrastStyle.gradientStops)
+
+        highContrastOverride = false
+        composeRule.waitForIdle()
+        assertFalse("rememberHighContrastEnabled must recompose back to false on highContrastOverride=false", observedHighContrast)
+        val restoredStyle = requireNotNull(observedStyle)
+        assertTrue("Art Deco metallic style must restore gradient when high contrast turns off", restoredStyle.useGradient)
+        assertEquals(Color(0xFFD4AF37), restoredStyle.solidColor)
+        assertNotEquals("Expected attenuated subtleColor when high contrast turns off", restoredStyle.solidColor, restoredStyle.subtleColor)
+        assertTrue("Expected multi-stop metallic gradient when high contrast turns off", restoredStyle.gradientStops.size >= 4)
+    }
+
+    @Test
+    fun rememberHighContrastEnabledDefaultsToFalseOutsideLinkpointTheme() {
+        var observedHighContrast = true
+
+        composeRule.setContent {
+            observedHighContrast = rememberHighContrastEnabled()
+        }
+
+        composeRule.waitForIdle()
+        assertFalse("rememberHighContrastEnabled must default to false outside LinkpointTheme", observedHighContrast)
     }
 }

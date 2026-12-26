@@ -1629,6 +1629,172 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
             self.assertIn("Upstream instrumentation step outcome: `failure`", md_partial)
             self.assertIn("`filament`", md_partial)
             self.assertNotIn("**MISSING**", md_partial)
+            self.assertNotIn("### Validation Errors", md_partial)
+
+    def test_step_outcome_failure_preserves_corrupt_json_and_invalid_baseline_errors(self) -> None:
+        baseline_path = os.path.join(os.path.dirname(__file__), "thermal_stability_baseline.json")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+
+            # Corrupt JSON report with valid baseline: exits 0, shows parse error, suppresses
+            # missing-artifact and missing-baseline errors, and does not claim no JSON reports were produced.
+            corrupt_dir = root / "corrupt"
+            corrupt_dir.mkdir()
+            (corrupt_dir / "thermal-stability-report-filament.json").write_text(
+                "{not valid json", encoding="utf-8"
+            )
+            summary_corrupt = root / "summary_corrupt.md"
+            err_corrupt = io.StringIO()
+            with contextlib.redirect_stderr(err_corrupt):
+                rc_corrupt = verifier.main([
+                    "--results-dir",
+                    str(corrupt_dir),
+                    "--baseline",
+                    baseline_path,
+                    "--step-outcome",
+                    "failure",
+                    "--summary-file",
+                    str(summary_corrupt),
+                ])
+            self.assertEqual(rc_corrupt, 0)
+            self.assertEqual(err_corrupt.getvalue(), "")
+            md_corrupt = summary_corrupt.read_text(encoding="utf-8")
+            self.assertIn("Upstream instrumentation step outcome: `failure`", md_corrupt)
+            self.assertNotIn("produced no thermal stability JSON reports", md_corrupt)
+            self.assertIn("no valid thermal stability summaries", md_corrupt)
+            self.assertIn("see validation errors below", md_corrupt)
+            self.assertIn("### Validation Errors", md_corrupt)
+            self.assertIn("failed to parse JSON", md_corrupt)
+            self.assertNotIn("No SceneDiagnostics snapshots", md_corrupt)
+            self.assertNotIn("Missing thermal stability", md_corrupt)
+
+            # Invalid baseline file with empty results dir: exits 0, shows baseline error,
+            # suppresses missing-report errors, and does not claim no JSON reports were produced.
+            empty_dir = root / "empty"
+            empty_dir.mkdir()
+            bad_baseline = root / "bad_baseline.json"
+            bad_baseline.write_text("{broken baseline", encoding="utf-8")
+            summary_bad_baseline = root / "summary_bad_baseline.md"
+            err_bad_baseline = io.StringIO()
+            with contextlib.redirect_stderr(err_bad_baseline):
+                rc_bad_baseline = verifier.main([
+                    "--results-dir",
+                    str(empty_dir),
+                    "--baseline",
+                    str(bad_baseline),
+                    "--step-outcome",
+                    "failure",
+                    "--summary-file",
+                    str(summary_bad_baseline),
+                ])
+            self.assertEqual(rc_bad_baseline, 0)
+            self.assertEqual(err_bad_baseline.getvalue(), "")
+            md_bad_baseline = summary_bad_baseline.read_text(encoding="utf-8")
+            self.assertNotIn("produced no thermal stability JSON reports", md_bad_baseline)
+            self.assertIn("no valid thermal stability summaries", md_bad_baseline)
+            self.assertIn("### Validation Errors", md_bad_baseline)
+            self.assertIn(str(bad_baseline), md_bad_baseline)
+            self.assertNotIn("No thermal stability reports", md_bad_baseline)
+
+    def test_step_outcome_failure_preserves_partial_validation_regression_and_breach_warnings(self) -> None:
+        baseline_path = os.path.join(os.path.dirname(__file__), "thermal_stability_baseline.json")
+        baseline = verifier.load_baseline(baseline_path)
+        assert baseline is not None
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+
+            # Partial report (filament only; gles missing) with a schema/validation error and a
+            # soft regression warning: exits 0, omits missing-backend errors and MISSING rows,
+            # and preserves both validation errors and soft regression warnings.
+            partial_dir = root / "partial_warn_err"
+            partial_dir.mkdir()
+            report = _valid_report("filament")
+            baseline_nominal_final = baseline["backends"]["filament"]["phases"]["nominal"]["finalEmaFrameTimeMs"]
+            # Push finalEmaFrameTimeMs by +25% (between default 20% soft and 30% hard thresholds)
+            # while keeping pacingRatio within ceiling.
+            elevated_ema = round(baseline_nominal_final * 1.25, 2)
+            report["phases"][0]["finalEmaFrameTimeMs"] = elevated_ema
+            report["phases"][0]["emaFrameTimeMs"] = elevated_ema
+            report["phases"][0]["maxEmaFrameTimeMs"] = max(report["phases"][0]["maxEmaFrameTimeMs"], elevated_ema)
+            report["passed"] = False
+            report["violations"] = ["[filament] synthetic validation violation"]
+            (partial_dir / "thermal-stability-report-filament.json").write_text(
+                json.dumps(report), encoding="utf-8"
+            )
+            summary_partial = root / "summary_partial.md"
+            err_partial = io.StringIO()
+            with contextlib.redirect_stderr(err_partial):
+                rc_partial = verifier.main([
+                    "--results-dir",
+                    str(partial_dir),
+                    "--baseline",
+                    baseline_path,
+                    "--step-outcome",
+                    "failure",
+                    "--summary-file",
+                    str(summary_partial),
+                ])
+            self.assertEqual(rc_partial, 0)
+            self.assertEqual(err_partial.getvalue(), "")
+            md_partial = summary_partial.read_text(encoding="utf-8")
+            self.assertIn("`filament`", md_partial)
+            self.assertNotIn("**MISSING**", md_partial)
+            self.assertNotIn("Missing thermal stability", md_partial)
+            self.assertNotIn("No SceneDiagnostics snapshots", md_partial)
+            self.assertIn("### Soft Regression Warnings", md_partial)
+            self.assertIn("Soft thermal pacing regression in filament phase=nominal", md_partial)
+            self.assertIn("metric=finalEmaFrameTimeMs", md_partial)
+            self.assertIn("### Validation Errors", md_partial)
+            self.assertIn("report passed=False", md_partial)
+
+            # Partial report with breach warnings in candidate refresh mode on upstream failure:
+            # exits 0, does not write baseline, suppresses missing-backend errors, and renders breach warnings.
+            breach_dir = root / "partial_breach"
+            breach_dir.mkdir()
+            breached_report = _valid_report(
+                "filament",
+                oscillation_count=6,
+                recovery_tier="BALANCED",
+                saw_balanced_to_full=False,
+            )
+            breached_report["passed"] = False
+            breached_report["phases"][0]["pacingBudgetPassed"] = False
+            breached_report["phases"][0]["finalEmaFrameTimeMs"] = 60.0
+            breached_report["phases"][0]["emaFrameTimeMs"] = 60.0
+            breached_report["phases"][0]["maxEmaFrameTimeMs"] = 65.0
+            breached_report["phases"][0]["pacingRatio"] = 60.0 / 16.67
+            breached_report["violations"] = [
+                "[filament] Phase nominal exceeded pacing budget: ratio=3.60, limit=2.60"
+            ]
+            (breach_dir / "thermal-stability-report-filament.json").write_text(
+                json.dumps(breached_report), encoding="utf-8"
+            )
+            out_baseline = root / "candidate_suppressed.json"
+            summary_breach = root / "summary_breach.md"
+            err_breach = io.StringIO()
+            with contextlib.redirect_stderr(err_breach):
+                rc_breach = verifier.main([
+                    "--results-dir",
+                    str(breach_dir),
+                    "--baseline",
+                    baseline_path,
+                    "--write-baseline",
+                    str(out_baseline),
+                    "--allow-ceiling-breach-candidate",
+                    "--no-fail-on-regression",
+                    "--step-outcome",
+                    "failure",
+                    "--summary-file",
+                    str(summary_breach),
+                ])
+            self.assertEqual(rc_breach, 0)
+            self.assertFalse(out_baseline.exists())
+            self.assertEqual(err_breach.getvalue(), "")
+            md_breach = summary_breach.read_text(encoding="utf-8")
+            self.assertIn("### Candidate Baseline Threshold & Pacing Violations (Review Required)", md_breach)
+            self.assertIn("exceeded pacing budget", md_breach)
+            self.assertNotIn("Missing thermal stability", md_breach)
+            self.assertNotIn("**MISSING**", md_breach)
 
     def test_step_outcome_success_still_fails_when_reports_missing_and_renders_outcome(self) -> None:
         baseline_path = os.path.join(os.path.dirname(__file__), "thermal_stability_baseline.json")
@@ -1934,6 +2100,169 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
                     "--allow-ceiling-breach-candidate",
                 ])
             self.assertEqual(rc_no_diag, 1)
+
+    def _valid_live_soak_report(
+        self,
+        backend: str = "filament-vulkan",
+        *,
+        thermal_override_active: bool = False,
+        include_headroom: bool = True,
+        final_ema_ms: float = 15.2,
+        max_ema_ms: float = 21.4,
+        target_ms: float = 16.67,
+        max_allowed_pacing_ratio: float = 2.00,
+        oscillation_count: int = 2,
+        max_allowed_oscillations: int = 12,
+        passed: bool = True,
+    ) -> dict:
+        return {
+            "schemaVersion": 1,
+            "suiteName": "ThermalStabilityInstrumentationTest",
+            "mode": "live_sensor_soak",
+            "thermalOverrideActive": thermal_override_active,
+            "backend": backend,
+            "activeGraphicsApi": "VULKAN" if "vulkan" in backend else "OPENGL_ES",
+            "deviceSdkInt": 34,
+            "deviceTier": "HIGH_END",
+            "executionProfile": "physical_device",
+            "viewportWidthPx": 1080,
+            "viewportHeightPx": 2400,
+            "workload": {
+                "textureSizePx": 512,
+                "primTexturesPerRegion": 32,
+                "meshesPerRegion": 8,
+                "extraAvatarsPerRegion": 6,
+                "regionCount": 8,
+            },
+            "durationMs": 180500,
+            "sampleCount": 180,
+            "teleportsCompleted": 3,
+            "cameraOrbitSteps": 180,
+            "thermalTelemetry": {
+                "initialThermalHeadroom": 0.22 if include_headroom else None,
+                "finalThermalHeadroom": 0.68 if include_headroom else None,
+                "minThermalHeadroom": 0.21 if include_headroom else None,
+                "maxThermalHeadroom": 0.74 if include_headroom else None,
+                "headroomDelta": 0.46 if include_headroom else None,
+                "validHeadroomSampleCount": 180 if include_headroom else 0,
+                "maxOsThermalStatus": 1,
+                "observedThermalPressures": ["NONE", "ELEVATED"],
+                "observedHeadroomTiers": ["NORMAL"],
+                "sawPreferPowerEfficiencyTrue": False,
+            },
+            "framePacing": {
+                "finalEmaFrameTimeMs": final_ema_ms,
+                "maxEmaFrameTimeMs": max_ema_ms,
+                "meanEmaFrameTimeMs": 14.8,
+                "targetFrameTimeMs": target_ms,
+                "finalPacingRatio": final_ema_ms / target_ms,
+                "maxAllowedPacingRatio": max_allowed_pacing_ratio,
+                "jankPercent": 1.2,
+                "p95Ms": 19.5,
+                "p99Ms": 24.0,
+                "gpuSampleCount": 120,
+            },
+            "oscillationCount": oscillation_count,
+            "maxAllowedOscillations": max_allowed_oscillations,
+            "tierTransitions": ["FULL", "BALANCED", "FULL"],
+            "diagnosticsArtifact": f"thermal-live-soak-diagnostics-{backend}.json",
+            "passed": passed,
+            "violations": [],
+        }
+
+    def test_optional_live_soak_report_is_validated_and_rendered(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "thermal-stability-report-filament.json").write_text(
+                json.dumps(_valid_report("filament")), encoding="utf-8"
+            )
+            (root / "thermal-stability-diagnostics-filament-nominal.json").write_text(
+                json.dumps(_valid_diagnostics_snapshot()), encoding="utf-8"
+            )
+            (root / "thermal-live-soak-report-filament-vulkan.json").write_text(
+                json.dumps(self._valid_live_soak_report("filament-vulkan", include_headroom=True)),
+                encoding="utf-8",
+            )
+            (root / "thermal-live-soak-diagnostics-filament-vulkan.json").write_text(
+                json.dumps(_valid_diagnostics_snapshot()), encoding="utf-8"
+            )
+
+            summaries, diag_count, errors, warnings, comparison = verifier.verify_directory_with_baseline(str(root))
+            self.assertEqual(errors, [])
+            self.assertEqual(warnings, [])
+            self.assertEqual(len(summaries), 1)
+            self.assertEqual(diag_count, 1)
+            self.assertEqual(len(comparison["liveSoakSummaries"]), 1)
+            self.assertEqual(comparison["liveSoakDiagnosticsCount"], 1)
+            self.assertTrue(comparison["liveSoakSummaries"][0]["passed"])
+
+            md = verifier.render_markdown_summary(
+                "Physical Lab Thermal",
+                summaries,
+                diag_count,
+                errors,
+                comparison=comparison,
+            )
+            self.assertIn("Live-sensor sustained soak reports validated: **1**", md)
+            self.assertIn("### Live-Sensor Sustained Thermal Soak", md)
+            self.assertIn("`filament-vulkan`", md)
+            self.assertIn("1080x2400", md)
+            self.assertIn("0.22 -> 0.68 (max 0.74)", md)
+
+    def test_live_soak_report_with_unavailable_headroom_still_passes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "thermal-stability-report-filament.json").write_text(
+                json.dumps(_valid_report("filament")), encoding="utf-8"
+            )
+            (root / "thermal-stability-diagnostics-filament-nominal.json").write_text(
+                json.dumps(_valid_diagnostics_snapshot()), encoding="utf-8"
+            )
+            (root / "thermal-live-soak-report-filament.json").write_text(
+                json.dumps(self._valid_live_soak_report("filament", include_headroom=False)),
+                encoding="utf-8",
+            )
+
+            summaries, diag_count, errors, _, comparison = verifier.verify_directory_with_baseline(str(root))
+            self.assertEqual(errors, [])
+            self.assertEqual(len(comparison["liveSoakSummaries"]), 1)
+            md = verifier.render_markdown_summary(
+                "Physical Lab Thermal",
+                summaries,
+                diag_count,
+                errors,
+                comparison=comparison,
+            )
+            self.assertIn("unavailable", md)
+
+    def test_live_soak_report_rejects_active_override_and_pacing_or_oscillation_breach(self) -> None:
+        bad_override = self._valid_live_soak_report(thermal_override_active=True)
+        _, override_errors = verifier.validate_live_soak_report_payload(bad_override, "override.json")
+        self.assertTrue(any("thermalOverrideActive must be False" in e for e in override_errors), override_errors)
+
+        bad_pacing = self._valid_live_soak_report(
+            final_ema_ms=42.0,
+            max_ema_ms=45.0,
+            target_ms=16.67,
+            max_allowed_pacing_ratio=2.00,
+            oscillation_count=20,
+            max_allowed_oscillations=12,
+            passed=False,
+        )
+        _, pacing_errors = verifier.validate_live_soak_report_payload(bad_pacing, "pacing.json")
+        self.assertTrue(any("exceeds maxAllowedPacingRatio" in e for e in pacing_errors), pacing_errors)
+        self.assertTrue(any("exceeds maxAllowedOscillations" in e for e in pacing_errors), pacing_errors)
+
+        # In refresh candidate mode, soft breaches become warnings rather than hard errors.
+        breach_warnings: list[str] = []
+        _, candidate_errors = verifier.validate_live_soak_report_payload(
+            bad_pacing,
+            "pacing.json",
+            allow_ceiling_breach_candidate=True,
+            breach_warnings_out=breach_warnings,
+        )
+        self.assertEqual(candidate_errors, [])
+        self.assertTrue(any("exceeds maxAllowedPacingRatio" in w for w in breach_warnings), breach_warnings)
 
 
 if __name__ == "__main__":

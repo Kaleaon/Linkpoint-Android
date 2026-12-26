@@ -105,6 +105,7 @@
     <string name="dest_grid_console_empty_all_severities_off">All severity filters are off. Enable a level or clear filters to view buffered logs.</string>
     <string name="dest_grid_console_empty_filter_no_match">No buffered logs match the active severity and search filters.</string>
     <string name="dest_grid_console_empty_query_no_match">No buffered logs match \"%1$s\".</string>
+    <string name="dest_grid_console_empty_title">No Telemetry Logs</string>
     <string name="dest_grid_console_errors_count">ERRORS: %1$d</string>
     <string name="dest_grid_console_errors_empty">No error telemetry entries recorded.</string>
     <string name="dest_grid_console_export_create_failed">MediaStore declined creating %1$s in Downloads.</string>
@@ -112,6 +113,7 @@
     <string name="dest_grid_console_export_unknown_error">Unknown error</string>
     <string name="dest_grid_console_filter_label">Filter telemetry logs</string>
     <string name="dest_grid_console_info_count">INFO: %1$d</string>
+    <string name="dest_grid_console_no_match_title">No Matching Logs</string>
     <string name="dest_grid_console_pause">PAUSE</string>
     <string name="dest_grid_console_resume">RESUME</string>
     <plurals name="dest_grid_console_resume_buffered">
@@ -219,6 +221,34 @@
     <string name="event_planner_reminder_meta">%1$s · Alert %2$d min before</string>
     <string name="event_planner_upcoming_empty">No scheduled event reminders yet. Save a reminder from Grid Search or a group notice to see it here.</string>
     <string name="event_planner_upcoming_title">Upcoming Events</string>
+    <string name="event_ready_kit_accordion_title">Ready Kit (Optional)</string>
+    <string name="event_ready_kit_clear_none">None</string>
+    <plurals name="event_ready_kit_friends_chip">
+        <item quantity="one">%1$s friend</item>
+        <item quantity="other">%1$s friends</item>
+    </plurals>
+    <string name="event_ready_kit_friends_empty">No friends available</string>
+    <string name="event_ready_kit_friends_label">Friends to Invite</string>
+    <string name="event_ready_kit_friends_picker_subtitle">%1$s / %2$s selected</string>
+    <string name="event_ready_kit_friends_picker_title">Select Friends to Invite</string>
+    <plurals name="event_ready_kit_friends_selected">
+        <item quantity="one">%1$s friend selected</item>
+        <item quantity="other">%1$s friends selected</item>
+    </plurals>
+    <string name="event_ready_kit_invite_message_default">Join me at this event</string>
+    <string name="event_ready_kit_invite_message_with_title">Join me at %1$s</string>
+    <string name="event_ready_kit_look_empty">No saved look presets</string>
+    <string name="event_ready_kit_look_label">Look Preset</string>
+    <string name="event_ready_kit_look_picker_title">Select Look Preset</string>
+    <string name="event_ready_kit_missing_look_notice">Look preset \"%1$s\" is no longer saved; continuing Ready Kit.</string>
+    <string name="event_ready_kit_missing_outfit_notice">Outfit \"%1$s\" is unavailable; continuing Ready Kit.</string>
+    <string name="event_ready_kit_offline_slurl_toggle">Send SLURL IM to offline friends</string>
+    <string name="event_ready_kit_outfit_empty">No saved outfits available</string>
+    <string name="event_ready_kit_outfit_label">Outfit</string>
+    <string name="event_ready_kit_outfit_picker_title">Select Outfit</string>
+    <string name="event_ready_kit_picker_done">Done</string>
+    <string name="event_reminder_action_edit_kit">Edit Kit</string>
+    <string name="event_reminder_action_launch_ready_kit">Launch Ready Kit</string>
     <string name="event_reminder_action_snooze_10_min">Snooze 10 min</string>
     <string name="event_reminder_action_teleport_now">Teleport Now</string>
     <string name="event_reminder_cancel_action">Cancel Reminder</string>
@@ -243,6 +273,7 @@
     <string name="event_reminder_notification_body">Starts at %1$s · %2$s</string>
     <string name="event_reminder_permission_denied_notice">Notifications are disabled in Android settings. Reminder saved, but alerts will not appear until notifications are allowed.</string>
     <string name="event_reminder_picker_title">Schedule Teleport Reminder</string>
+    <string name="event_reminder_save_action">Save Reminder</string>
     <string name="event_reminder_scheduled_approximate_feedback">Teleport reminder saved with approximate timing. Allow Alarms &amp; reminders in Android settings for exact alerts.</string>
     <string name="event_reminder_scheduled_feedback">Teleport reminder scheduled.</string>
     <string name="event_reminder_starts_at">Starts: %1$s</string>
@@ -1470,8 +1501,12 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_dest_oar_import_failed">OAR import failed: %1$s</string>
     <string name="shell_dest_oar_import_open_failed">Unable to open selected OAR archive</string>
     <plurals name="shell_dest_oar_imported">
-        <item quantity="one">Imported %1$d prim (%2$d archive entries) from %3$s.</item>
-        <item quantity="other">Imported %1$d prims (%2$d archive entries) from %3$s.</item>
+        <item quantity="one">Imported %1$d prim (%2$d assets loaded) from %3$s.</item>
+        <item quantity="other">Imported %1$d prims (%2$d assets loaded) from %3$s.</item>
+    </plurals>
+    <plurals name="shell_dest_oar_imported_with_skipped">
+        <item quantity="one">Imported %1$d prim (%2$d assets loaded, %3$d skipped) from %4$s.</item>
+        <item quantity="other">Imported %1$d prims (%2$d assets loaded, %3$d skipped) from %4$s.</item>
     </plurals>
     <string name="shell_dest_oar_limit_entries">Archive exceeds this device\'s %1$s entry limit.</string>
     <string name="shell_dest_oar_limit_entry_size">An archive entry exceeds this device\'s %1$s file size limit.</string>
@@ -1822,7 +1857,9 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_notification_badge_new">NEW</string>
     <string name="shell_notification_bell_do_not_disturb_cd">Do Not Disturb enabled</string>
     <string name="shell_notification_bell_security_warning_cd">security warning pending</string>
-    <string name="shell_notification_center_accept">Accept</string>
+    <string name="shell_notification_center_accept_friend">Accept Friend</string>
+    <string name="shell_notification_center_accept_item">Accept Item</string>
+    <string name="shell_notification_center_accept_teleport">Accept Teleport</string>
     <string name="shell_notification_center_blocked_unsafe_link">Blocked unsafe link: %1$s</string>
     <string name="shell_notification_center_call_back">Call Back</string>
     <string name="shell_notification_center_clear_read">Clear Read</string>
@@ -1837,17 +1874,22 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_notification_center_do_not_disturb">Do Not Disturb</string>
     <string name="shell_notification_center_from">From: %1$s</string>
     <string name="shell_notification_center_grant">Grant</string>
+    <string name="shell_notification_center_join_chat">Join Chat</string>
+    <string name="shell_notification_center_join_group">Join Group</string>
     <string name="shell_notification_center_mark_all_read">Mark All Read</string>
     <string name="shell_notification_center_no_notifications_in">No notifications in %1$s</string>
     <string name="shell_notification_center_notifications">Notifications</string>
     <string name="shell_notification_center_ok">OK</string>
     <string name="shell_notification_center_open_external_web_link">Open External Web Link?</string>
+    <string name="shell_notification_center_open_group_chat">Open Group Chat</string>
     <string name="shell_notification_center_open_link">Open Link</string>
     <string name="shell_notification_center_owner">%1$s · Owner: %2$s</string>
     <string name="shell_notification_center_requested">Requested: %1$s</string>
     <string name="shell_notification_center_response">Response</string>
+    <string name="shell_notification_center_send_teleport">Send Teleport</string>
     <string name="shell_notification_center_show_all">Show all</string>
     <string name="shell_notification_center_submit">Submit</string>
+    <string name="shell_notification_center_teleport_now">Teleport Now</string>
     <string name="shell_notification_center_this_link_will_open_in">This link will open in your device browser outside Linkpoint. Verify the host before continuing.</string>
     <string name="shell_notification_drawer_open_full_screen_cd">Open full Notices screen</string>
     <string name="shell_notification_hub_empty_im">No social or actionable notices</string>
@@ -2016,6 +2058,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_subview_people_offline_short">OFF</string>
     <string name="shell_subview_people_online_short">ONL</string>
     <string name="shell_subview_search_classifieds_short">ADS</string>
+    <string name="shell_subview_search_destinations_short">DEST</string>
     <string name="shell_subview_search_events_short">EVT</string>
     <string name="shell_subview_search_people_short">PPL</string>
     <string name="shell_subview_search_places_short">PLC</string>
@@ -2107,7 +2150,6 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="split_detail_empty_transactions">Select a transaction to inspect its receipt and actions.</string>
     <string name="split_detail_inventory_rename_failed">Could not rename \"%1$s\"</string>
     <string name="split_detail_inventory_renamed_notice">Renamed to \"%1$s\"</string>
-    <string name="split_detail_inventory_restore_failed">Could not restore \"%1$s\"</string>
     <string name="split_detail_inventory_restored_notice">Restored \"%1$s\"</string>
     <string name="split_detail_inventory_rez_failed">Could not rez \"%1$s\"</string>
     <string name="split_detail_inventory_rezzed_notice">Rezzed \"%1$s\"</string>

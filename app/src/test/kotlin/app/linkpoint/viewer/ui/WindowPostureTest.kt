@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import android.graphics.Rect
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.window.layout.FoldingFeature
@@ -170,7 +171,7 @@ class WindowPostureTest {
     }
 
     @Test
-    fun shouldUseWideNavChrome_defersBookPostureBelow840dpAndPreservesFlatAndWideTablets() {
+    fun shouldUseWideNavChrome_suppressesTabletopDefersBookBelow840dpAndPreservesFlatTablets() {
         val bookPosture =
             WindowPostureState(
                 kind = DevicePostureKind.BOOK,
@@ -187,6 +188,22 @@ class WindowPostureTest {
                 occlusionType = FoldingFeature.OcclusionType.NONE,
                 foldState = FoldingFeature.State.HALF_OPENED,
             )
+        val opaqueTabletopPosture =
+            WindowPostureState(
+                kind = DevicePostureKind.TABLETOP,
+                hingeBoundsPx = HingeBoundsPx(0, 440, 1024, 460),
+                isSeparating = true,
+                occlusionType = FoldingFeature.OcclusionType.FULL,
+                foldState = FoldingFeature.State.HALF_OPENED,
+            )
+        val nonSeparatingTabletopPosture =
+            WindowPostureState(
+                kind = DevicePostureKind.TABLETOP,
+                hingeBoundsPx = HingeBoundsPx(0, 440, 720, 460),
+                isSeparating = false,
+                occlusionType = FoldingFeature.OcclusionType.NONE,
+                foldState = FoldingFeature.State.FLAT,
+            )
 
         // Flat viewports use the unified 720dp wide rail threshold.
         assertFalse(shouldUseWideNavChrome(599.9f, WindowPostureState.FLAT))
@@ -195,10 +212,19 @@ class WindowPostureTest {
         assertTrue(shouldUseWideNavChrome(720f, WindowPostureState.FLAT))
         assertTrue(shouldUseWideNavChrome(840f, WindowPostureState.FLAT))
 
-        // Tabletop foldables use the unified 720dp wide rail threshold.
-        assertFalse(shouldUseWideNavChrome(599.9f, tabletopPosture))
-        assertFalse(shouldUseWideNavChrome(719.9f, tabletopPosture))
-        assertTrue(shouldUseWideNavChrome(720f, tabletopPosture))
+        // Separating tabletop foldables always suppress the wide rail regardless of viewport width.
+        for (posture in listOf(tabletopPosture, opaqueTabletopPosture)) {
+            assertFalse(shouldUseWideNavChrome(599.9f, posture))
+            assertFalse(shouldUseWideNavChrome(719.9f, posture))
+            assertFalse(shouldUseWideNavChrome(720f, posture))
+            assertFalse(shouldUseWideNavChrome(840f, posture))
+            assertFalse(shouldUseWideNavChrome(1024f, posture))
+            assertFalse(shouldUseWideNavChrome(1440f, posture))
+        }
+
+        // Non-separating tabletop features are not active tabletop postures and keep flat thresholds.
+        assertFalse(nonSeparatingTabletopPosture.isTabletop)
+        assertTrue(shouldUseWideNavChrome(720f, nonSeparatingTabletopPosture))
 
         // Book-posture foldables below 840dp defer the wide rail to compact bottom navigation.
         assertFalse(shouldUseWideNavChrome(600f, bookPosture))
@@ -207,9 +233,12 @@ class WindowPostureTest {
         assertTrue(shouldUseWideNavChrome(840f, bookPosture))
         assertTrue(shouldUseWideNavChrome(1024f, bookPosture))
 
-        // classifyLinkpointWindowClass.useWideRail delegates to the same book deferral rule.
+        // classifyLinkpointWindowClass.useWideRail delegates to the same book and tabletop rules.
         assertFalse(classifyLinkpointWindowClass(widthDp = 720f, heightDp = 900f, posture = bookPosture).useWideRail)
         assertTrue(classifyLinkpointWindowClass(widthDp = 840f, heightDp = 900f, posture = bookPosture).useWideRail)
+        val wideTabletopClass = classifyLinkpointWindowClass(widthDp = 1024f, heightDp = 800f, posture = tabletopPosture)
+        assertFalse(wideTabletopClass.useWideRail)
+        assertEquals(SplitCockpitMode.TABLETOP, wideTabletopClass.splitMode)
     }
 
     @Test
@@ -841,6 +870,31 @@ class WindowPostureTest {
         assertFalse(compactHeightLayout.canUseInternalTwoPaneSplit(640.dp, activeHostSelection))
         assertFalse(compactHeightLayout.canUseInternalTwoPaneSplit(640.dp, collapsedHostSelection))
         assertFalse(compactHeightLayout.canUseInternalTwoPaneSplit(640.dp, null))
+
+        // Separating BOOK posture always blocks non-hinge-aware internal two-pane splits,
+        // even when the host side pane is collapsed or absent and container width is >= 600dp.
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = HingeBoundsPx(left = 350, top = 0, right = 370, bottom = 900),
+            isSeparating = true,
+        )
+        val bookLayout = classifyWindowLayout(widthDp = 840f, heightDp = 900f, posture = bookPosture)
+        assertFalse(bookLayout.canUseInternalTwoPaneSplit(600.dp, collapsedHostSelection))
+        assertFalse(bookLayout.canUseInternalTwoPaneSplit(840.dp, collapsedHostSelection))
+        assertFalse(bookLayout.canUseInternalTwoPaneSplit(600.dp, null))
+        assertFalse(bookLayout.canUseInternalTwoPaneSplit(840.dp, null))
+        assertFalse(bookLayout.canUseInternalTwoPaneSplit(840.dp, activeHostSelection))
+        // OfflineBuildStudioScreen handles posture.isBook before canUseInternalTwoPaneSplit,
+        // so its hinge-aligned BOOK split stays intact.
+        assertEquals(
+            SplitCockpitMode.BOOK,
+            resolveOfflineBuildStudioSplitMode(
+                maxWidthDp = 840f,
+                posture = bookPosture,
+                windowLayoutClass = bookLayout,
+                splitSelection = collapsedHostSelection,
+            ),
+        )
     }
 
     @Test
@@ -1070,6 +1124,219 @@ class WindowPostureTest {
     }
 
     @Test
+    fun resolveShellRootPostRailSplitState_preservesPostRailWidthAcrossFontScaleLargeTypeDesktopFloatersAndImeHeight() {
+        // Body measures 760dp post-rail width on an 840x1280 portrait tablet (80dp wide rail).
+        val baselinePortrait = classifyLinkpointWindowClass(
+            widthDp = 840f,
+            heightDp = 1280f,
+            posture = WindowPostureState.FLAT,
+            fontScale = 1.0f,
+            largeTypeEnabled = false,
+            desktopFloatersEnabled = false,
+        )
+        val measuredBodyState = resolveRootPostRailSplitState(
+            windowClass = baselinePortrait,
+            containerWidthDp = 760f,
+            desktopFloatersEnabled = false,
+        )
+        assertEquals(SplitCockpitMode.PORTRAIT_STACKED, measuredBodyState.worldSplitMode)
+
+        // Custom font scale (1.2f) keeps the measured 760dp post-rail width and PORTRAIT_STACKED mode.
+        val fontScaledPortrait = classifyLinkpointWindowClass(
+            widthDp = 840f,
+            heightDp = 1280f,
+            posture = WindowPostureState.FLAT,
+            fontScale = 1.2f,
+            largeTypeEnabled = false,
+        )
+        assertTrue(hasMatchingPostRailGeometry(measuredBodyState.windowClass, fontScaledPortrait))
+        val fontScaledShellState = resolveShellRootPostRailSplitState(
+            windowClass = fontScaledPortrait,
+            activePostRailSplitState = measuredBodyState,
+            desktopFloatersEnabled = false,
+        )
+        assertEquals(760f, fontScaledShellState.containerWidthDp, 0.01f)
+        assertEquals(SplitCockpitMode.PORTRAIT_STACKED, fontScaledShellState.worldSplitMode)
+        assertEquals(
+            ORBITAL_WIDE_CANOPY_MAX_WIDTH,
+            resolveOrbitalWideCanopyMaxWidth(
+                splitMode = fontScaledShellState.worldSplitMode,
+                viewportWidthDp = 840.dp,
+                startInset = 80.dp,
+                horizontalPadding = 16.dp,
+            ),
+        )
+
+        // Large Type enabled (changes effectiveFontScale and collapseHeaderActions) keeps 760dp post-rail width.
+        val largeTypePortrait = classifyLinkpointWindowClass(
+            widthDp = 840f,
+            heightDp = 1280f,
+            posture = WindowPostureState.FLAT,
+            fontScale = 1.0f,
+            largeTypeEnabled = true,
+        )
+        assertTrue(largeTypePortrait.collapseHeaderActions)
+        assertTrue(hasMatchingPostRailGeometry(measuredBodyState.windowClass, largeTypePortrait))
+        val largeTypeShellState = resolveShellRootPostRailSplitState(
+            windowClass = largeTypePortrait,
+            activePostRailSplitState = measuredBodyState,
+            desktopFloatersEnabled = false,
+        )
+        assertEquals(760f, largeTypeShellState.containerWidthDp, 0.01f)
+        assertEquals(SplitCockpitMode.PORTRAIT_STACKED, largeTypeShellState.worldSplitMode)
+        assertEquals(
+            ORBITAL_WIDE_CANOPY_MAX_WIDTH,
+            resolveOrbitalWideCanopyMaxWidth(
+                splitMode = largeTypeShellState.worldSplitMode,
+                viewportWidthDp = 840.dp,
+                startInset = 80.dp,
+                horizontalPadding = 16.dp,
+            ),
+        )
+
+        // Vertical IME height reduction without width/orientation change retains measured 760dp post-rail width.
+        val imeShrunkPortrait = classifyLinkpointWindowClass(
+            widthDp = 840f,
+            heightDp = 960f,
+            posture = WindowPostureState.FLAT,
+            fontScale = 1.2f,
+            largeTypeEnabled = true,
+        )
+        assertTrue(hasMatchingPostRailGeometry(measuredBodyState.windowClass, imeShrunkPortrait))
+        val imeShellState = resolveShellRootPostRailSplitState(
+            windowClass = imeShrunkPortrait,
+            activePostRailSplitState = measuredBodyState,
+            desktopFloatersEnabled = false,
+        )
+        assertEquals(760f, imeShellState.containerWidthDp, 0.01f)
+        assertEquals(SplitCockpitMode.PORTRAIT_STACKED, imeShellState.worldSplitMode)
+
+        // 1440dp desktop-class viewport with desktopFloatersEnabled = true preserves post-rail width
+        // even when windowClass.splitMode differs from desktopFloatersEnabled-derived splitMode.
+        val desktopBodyWindowClass = classifyLinkpointWindowClass(
+            widthDp = 1440f,
+            heightDp = 900f,
+            posture = WindowPostureState.FLAT,
+            fontScale = 1.2f,
+            largeTypeEnabled = true,
+            desktopFloatersEnabled = false,
+        )
+        val desktopBodyState = resolveRootPostRailSplitState(
+            windowClass = desktopBodyWindowClass,
+            containerWidthDp = 1360f,
+            desktopFloatersEnabled = true,
+        )
+        val desktopShellWindowClass = classifyLinkpointWindowClass(
+            widthDp = 1440f,
+            heightDp = 900f,
+            posture = WindowPostureState.FLAT,
+            fontScale = 1.0f,
+            largeTypeEnabled = false,
+            desktopFloatersEnabled = true,
+        )
+        assertTrue(hasMatchingPostRailGeometry(desktopBodyState.windowClass, desktopShellWindowClass))
+        val desktopShellState = resolveShellRootPostRailSplitState(
+            windowClass = desktopShellWindowClass,
+            activePostRailSplitState = desktopBodyState,
+            desktopFloatersEnabled = true,
+        )
+        assertEquals(1360f, desktopShellState.containerWidthDp, 0.01f)
+        assertEquals(SplitCockpitMode.DESKTOP_FLOATERS, desktopBodyState.worldSplitMode)
+        assertEquals(SplitCockpitMode.DESKTOP_FLOATERS, desktopShellState.worldSplitMode)
+    }
+
+    @Test
+    fun resolveShellRootPostRailSplitState_fallsBackToCanonicalWidthOnResizeRotationOrPostureChange() {
+        val portrait840 = classifyLinkpointWindowClass(
+            widthDp = 840f,
+            heightDp = 1280f,
+            posture = WindowPostureState.FLAT,
+        )
+        val measuredPortraitState = resolveRootPostRailSplitState(
+            windowClass = portrait840,
+            containerWidthDp = 760f,
+            desktopFloatersEnabled = false,
+        )
+
+        // Horizontal resize invalidates stale 760dp post-rail measurement.
+        val resized1024 = classifyLinkpointWindowClass(
+            widthDp = 1024f,
+            heightDp = 1280f,
+            posture = WindowPostureState.FLAT,
+        )
+        assertFalse(hasMatchingPostRailGeometry(measuredPortraitState.windowClass, resized1024))
+        assertEquals(
+            1024f,
+            resolveEffectiveShellPostRailWidthDp(resized1024, measuredPortraitState),
+            0.01f,
+        )
+        assertEquals(
+            SplitCockpitMode.WIDE_HORIZONTAL,
+            resolveShellRootPostRailSplitState(resized1024, measuredPortraitState).worldSplitMode,
+        )
+
+        // Rotation (orientation change) invalidates stale post-rail measurement even at same width.
+        val rotatedLandscapeSameWidth = classifyLinkpointWindowClass(
+            widthDp = 840f,
+            heightDp = 600f,
+            posture = WindowPostureState.FLAT,
+        )
+        assertFalse(hasMatchingPostRailGeometry(measuredPortraitState.windowClass, rotatedLandscapeSameWidth))
+        assertEquals(
+            840f,
+            resolveEffectiveShellPostRailWidthDp(rotatedLandscapeSameWidth, measuredPortraitState),
+            0.01f,
+        )
+
+        val rotatedLandscape1280 = classifyLinkpointWindowClass(
+            widthDp = 1280f,
+            heightDp = 840f,
+            posture = WindowPostureState.FLAT,
+        )
+        assertFalse(hasMatchingPostRailGeometry(measuredPortraitState.windowClass, rotatedLandscape1280))
+        assertEquals(
+            1280f,
+            resolveEffectiveShellPostRailWidthDp(rotatedLandscape1280, measuredPortraitState),
+            0.01f,
+        )
+
+        // Foldable posture change (FLAT -> BOOK / TABLETOP) invalidates stale measurement.
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            isSeparating = true,
+            hingeBoundsPx = HingeBoundsPx(left = 416, top = 0, right = 424, bottom = 1280),
+        )
+        val book840 = classifyLinkpointWindowClass(
+            widthDp = 840f,
+            heightDp = 1280f,
+            posture = bookPosture,
+        )
+        assertFalse(hasMatchingPostRailGeometry(measuredPortraitState.windowClass, book840))
+        assertEquals(840f, resolveEffectiveShellPostRailWidthDp(book840, measuredPortraitState), 0.01f)
+        assertEquals(
+            SplitCockpitMode.BOOK,
+            resolveShellRootPostRailSplitState(book840, measuredPortraitState).worldSplitMode,
+        )
+
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            isSeparating = true,
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 636, right = 840, bottom = 644),
+        )
+        val tabletop840 = classifyLinkpointWindowClass(
+            widthDp = 840f,
+            heightDp = 1280f,
+            posture = tabletopPosture,
+        )
+        assertFalse(hasMatchingPostRailGeometry(measuredPortraitState.windowClass, tabletop840))
+        assertEquals(840f, resolveEffectiveShellPostRailWidthDp(tabletop840, measuredPortraitState), 0.01f)
+        assertEquals(
+            SplitCockpitMode.TABLETOP,
+            resolveShellRootPostRailSplitState(tabletop840, measuredPortraitState).worldSplitMode,
+        )
+    }
+
+    @Test
     fun resolveNonWorldSplitWeights_rebalancesPortraitStackedWhenImeIsActive() {
         val normalPortrait = resolveNonWorldSplitWeights(
             splitMode = SplitCockpitMode.PORTRAIT_STACKED,
@@ -1276,5 +1543,201 @@ class WindowPostureTest {
         )
         assertEquals(0f, oversizedBottomChrome.primaryHeightDp, 0.01f)
         assertEquals(0f, oversizedBottomChrome.secondaryHeightDp, 0.01f)
+    }
+
+    @Test
+    fun resolveTabletopSplitLayout_usesStructuralPreImeHeightAndClampsOnlyOnExtremeShrinkage() {
+        val centeredHinge = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 390, right = 600, bottom = 410),
+            isSeparating = true,
+        )
+
+        // Pre-IME: structural height is 720px (800 - 80), trailing bar stays visible.
+        val preIme = resolveTabletopSplitLayout(
+            posture = centeredHinge,
+            density = 1f,
+            containerOriginInWindowYPx = 0f,
+            liveContainerHeightPx = 720f,
+            structuralWindowHeightDp = 800f,
+            useWindowLayoutHeight = true,
+            bottomChromeHeightDp = 80f,
+            showSecondary = true,
+            hasTrailingTabletopBar = true,
+        )
+        val preImeGeometry = requireNotNull(preIme.structuralGeometry)
+        assertEquals(390f, preImeGeometry.leadingSizePx, 0.01f)
+        assertEquals(20f, preImeGeometry.hingeGapPx, 0.01f)
+        assertEquals(310f, preImeGeometry.trailingSizePx, 0.01f)
+        assertEquals(390f, requireNotNull(preIme.effectiveLeadingSizePx), 0.01f)
+        assertEquals(20f, preIme.effectiveHingeGapPx, 0.01f)
+        assertTrue(preIme.showTrailingTabletopBar)
+
+        // Typical IME shrinkage (720 -> 460): structural geometry stays valid, leading stays pinned
+        // at 390, hinge stays 20, and trailing tabletop bar is suppressed because 50dp < 169dp.
+        val imeShrunk = resolveTabletopSplitLayout(
+            posture = centeredHinge,
+            density = 1f,
+            containerOriginInWindowYPx = 0f,
+            liveContainerHeightPx = 460f,
+            structuralWindowHeightDp = 800f,
+            useWindowLayoutHeight = true,
+            bottomChromeHeightDp = 80f,
+            showSecondary = true,
+            hasTrailingTabletopBar = true,
+        )
+        assertEquals(preImeGeometry, imeShrunk.structuralGeometry)
+        assertEquals(390f, requireNotNull(imeShrunk.effectiveLeadingSizePx), 0.01f)
+        assertEquals(20f, imeShrunk.effectiveHingeGapPx, 0.01f)
+        assertFalse(imeShrunk.showTrailingTabletopBar)
+
+        // Collapsed secondary keeps trailing toggle bar visible even when live height is smaller.
+        val collapsedIme = resolveTabletopSplitLayout(
+            posture = centeredHinge,
+            density = 1f,
+            containerOriginInWindowYPx = 0f,
+            liveContainerHeightPx = 460f,
+            structuralWindowHeightDp = 800f,
+            useWindowLayoutHeight = true,
+            bottomChromeHeightDp = 80f,
+            showSecondary = false,
+            hasTrailingTabletopBar = true,
+        )
+        assertTrue(collapsedIme.showTrailingTabletopBar)
+
+        // Extreme IME shrinkage (< leading + hingeGap): clamps leading so leading + gap <= liveHeight.
+        val extremeIme = resolveTabletopSplitLayout(
+            posture = centeredHinge,
+            density = 1f,
+            containerOriginInWindowYPx = 0f,
+            liveContainerHeightPx = 300f,
+            structuralWindowHeightDp = 800f,
+            useWindowLayoutHeight = true,
+            bottomChromeHeightDp = 80f,
+            showSecondary = true,
+            hasTrailingTabletopBar = true,
+        )
+        assertEquals(preImeGeometry, extremeIme.structuralGeometry)
+        assertEquals(280f, requireNotNull(extremeIme.effectiveLeadingSizePx), 0.01f)
+        assertEquals(20f, extremeIme.effectiveHingeGapPx, 0.01f)
+        assertFalse(extremeIme.showTrailingTabletopBar)
+
+        // Without a valid structural hinge, structuralGeometry remains null so single-pane fallback still works.
+        val noHinge = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = null,
+            isSeparating = true,
+        )
+        val noHingeLayout = resolveTabletopSplitLayout(
+            posture = noHinge,
+            density = 1f,
+            containerOriginInWindowYPx = 0f,
+            liveContainerHeightPx = 460f,
+            structuralWindowHeightDp = 800f,
+            useWindowLayoutHeight = true,
+            bottomChromeHeightDp = 80f,
+            showSecondary = true,
+            hasTrailingTabletopBar = true,
+        )
+        assertNull(noHingeLayout.structuralGeometry)
+        assertNull(noHingeLayout.effectiveLeadingSizePx)
+    }
+
+    @Test
+    fun resolveBookLeadingPaneWidthDp_computesDirectionalLeadingPaneAndFallsBackCleanly() {
+        val density = Density(density = 2f)
+        val book640 = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.FULL,
+            foldState = FoldingFeature.State.HALF_OPENED,
+            hingeBoundsPx = HingeBoundsPx(left = 624, top = 0, right = 656, bottom = 1200),
+        )
+        val ltr640 = resolveBookLeadingPaneWidthDp(
+            posture = book640,
+            viewportWidthDp = 640.dp,
+            density = density,
+            layoutDirection = LayoutDirection.Ltr,
+        )
+        val rtl640 = resolveBookLeadingPaneWidthDp(
+            posture = book640,
+            viewportWidthDp = 640.dp,
+            density = density,
+            layoutDirection = LayoutDirection.Rtl,
+        )
+        assertNotNull(ltr640)
+        assertNotNull(rtl640)
+        assertEquals(312f, ltr640!!.value, 0.01f)
+        assertEquals(312f, rtl640!!.value, 0.01f)
+
+        // Asymmetric hinge on 720dp book foldable: physical left = 300dp, hinge = 16dp, physical right = 404dp.
+        val asymmetric720 = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.FULL,
+            foldState = FoldingFeature.State.HALF_OPENED,
+            hingeBoundsPx = HingeBoundsPx(left = 600, top = 0, right = 632, bottom = 1200),
+        )
+        val ltrAsym = resolveBookLeadingPaneWidthDp(
+            posture = asymmetric720,
+            viewportWidthDp = 720.dp,
+            density = density,
+            layoutDirection = LayoutDirection.Ltr,
+        )
+        val rtlAsym = resolveBookLeadingPaneWidthDp(
+            posture = asymmetric720,
+            viewportWidthDp = 720.dp,
+            density = density,
+            layoutDirection = LayoutDirection.Rtl,
+        )
+        assertEquals(300f, ltrAsym!!.value, 0.01f)
+        assertEquals(404f, rtlAsym!!.value, 0.01f)
+
+        // Non-book postures, null viewport, null hinge bounds, or out-of-bounds hinges return null.
+        assertNull(
+            resolveBookLeadingPaneWidthDp(
+                posture = WindowPostureState.FLAT,
+                viewportWidthDp = 640.dp,
+                density = density,
+                layoutDirection = LayoutDirection.Ltr,
+            ),
+        )
+        val tabletop = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            isSeparating = true,
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 592, right = 1280, bottom = 608),
+        )
+        assertNull(
+            resolveBookLeadingPaneWidthDp(
+                posture = tabletop,
+                viewportWidthDp = 640.dp,
+                density = density,
+                layoutDirection = LayoutDirection.Ltr,
+            ),
+        )
+        assertNull(
+            resolveBookLeadingPaneWidthDp(
+                posture = book640,
+                viewportWidthDp = null,
+                density = density,
+                layoutDirection = LayoutDirection.Ltr,
+            ),
+        )
+        assertNull(
+            resolveBookLeadingPaneWidthDp(
+                posture = book640.copy(hingeBoundsPx = null),
+                viewportWidthDp = 640.dp,
+                density = density,
+                layoutDirection = LayoutDirection.Ltr,
+            ),
+        )
+        assertNull(
+            resolveBookLeadingPaneWidthDp(
+                posture = book640.copy(hingeBoundsPx = HingeBoundsPx(left = 100, top = 0, right = 116, bottom = 1200)),
+                viewportWidthDp = 640.dp,
+                density = density,
+                layoutDirection = LayoutDirection.Ltr,
+            ),
+        )
     }
 }

@@ -740,9 +740,11 @@
     <string name="settings_cache_shared_offline_outbox_label">Offline-Postausgangswarteschlange</string>
     <string name="settings_cache_shared_offline_studio_project_label">Offline-Studio-Projekt</string>
     <string name="settings_cache_shared_outfit_lookbook_label">Outfit-Lookbook-Vorschaubilder</string>
+    <string name="settings_cache_shared_performance_deck_label">Performance-Deck</string>
     <string name="settings_cache_shared_rent_leases_label">Mietverträge</string>
     <string name="settings_cache_shared_snapshot_journal_index_label">Reisetagebuch-Index</string>
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">Reisetagebuch-Vorschaubilder</string>
+    <string name="settings_cache_shared_spatial_pins_label">Räumliche Pins</string>
     <string name="settings_cache_shared_storage_subtitle">%1$s gemeinsam über alle Grids</string>
     <string name="settings_cache_shared_storage_title">Gemeinsamer App-Speicher</string>
     <string name="settings_cache_shared_studio_build_sync_label">Build-Studio-Synchronisierungsmanifeste</string>
@@ -1535,6 +1537,16 @@
     <string name="settings_graphics_status_preset">Voreinstellung: %1$s</string>
     <string name="settings_graphics_subtitle_custom">Benutzerdefiniert (~%1$s)</string>
     <string name="settings_graphics_subtitle_eco">%1$s · 30 FPS Öko</string>
+    <string name="settings_graphics_telemetry_verbosity_advanced_summary">Rohwerte wie Sichtweite, Objekte, VRAM und Ping in ms.</string>
+    <string name="settings_graphics_telemetry_verbosity_advanced_title">Erweitert (Technisch)</string>
+    <string name="settings_graphics_telemetry_verbosity_preview_advanced">SW %1$dm · 1.420 Obj. · 412 MB VRAM · 48 ms</string>
+    <string name="settings_graphics_telemetry_verbosity_preview_label">Vorschau der Weltanzeige</string>
+    <string name="settings_graphics_telemetry_verbosity_preview_region">Heliotrope (Zentrum)</string>
+    <string name="settings_graphics_telemetry_verbosity_preview_simple">Sichtweite %1$d m · Flüssig (34 BpS)</string>
+    <string name="settings_graphics_telemetry_verbosity_simple_summary">Klare Bezeichnungen wie Sichtweite, Bildrate und Flüssig.</string>
+    <string name="settings_graphics_telemetry_verbosity_simple_title">Einfach (Übersichtlich)</string>
+    <string name="settings_graphics_telemetry_verbosity_summary">Wähle verständliche Bezeichnungen oder rohe Protokoll-Telemetrie für Welt-Overlays.</string>
+    <string name="settings_graphics_telemetry_verbosity_title">Telemetrie-Detailgrad</string>
     <string name="settings_graphics_tier_budget">Einsteiger</string>
     <string name="settings_graphics_tier_high_end">Oberklasse</string>
     <string name="settings_graphics_tier_low_ram">Wenig RAM</string>
@@ -1667,6 +1679,17 @@
     <string name="settings_lovense_enable_title">Aktivieren Sie Lovense Standard API</string>
     <string name="settings_lovense_endpoint_host_invalid">Host muss 127.0.0.1, localhost oder eine private LAN-IP / ein .lovense.club-Host sein.</string>
     <string name="settings_lovense_endpoint_saved">Endpunkt gespeichert: %1$s</string>
+    <string name="settings_lovense_error_api_code">Lovense-API-Fehler (%1$d).</string>
+    <string name="settings_lovense_error_api_code_detail">Lovense-API-Fehler (%1$d): %2$s</string>
+    <string name="settings_lovense_error_command_failed">Lovense-Befehl fehlgeschlagen.</string>
+    <string name="settings_lovense_error_command_failed_detail">Lovense-Befehl fehlgeschlagen: %1$s</string>
+    <string name="settings_lovense_error_companion_unreachable">Die Lovense-Begleit-App ist nicht erreichbar.</string>
+    <string name="settings_lovense_error_companion_unreachable_detail">Die Lovense-Begleit-App ist nicht erreichbar: %1$s</string>
+    <string name="settings_lovense_error_disabled">Die Lovense-Integration ist deaktiviert.</string>
+    <string name="settings_lovense_error_http_status">Die Lovense-Begleit-App hat HTTP %1$d zurückgegeben.</string>
+    <string name="settings_lovense_error_status">Fehler: %1$s</string>
+    <string name="settings_lovense_error_test_pulse_failed">Testimpuls fehlgeschlagen.</string>
+    <string name="settings_lovense_error_test_pulse_failed_detail">Testimpuls fehlgeschlagen: %1$s</string>
     <plurals name="settings_lovense_found_toys">
         <item quantity="one">%1$d Spielzeug gefunden: %2$s</item>
         <item quantity="other">%1$d Spielzeuge gefunden: %2$s</item>
@@ -1727,6 +1750,8 @@
     <string name="settings_lsl_preproc_lazy_lists_summary">list[index]-Lese- und Schreibzugriffe in reguläre LSL-Listenaufrufe umwandeln.</string>
     <string name="settings_lsl_preproc_lazy_lists_title">Lazy-Listen</string>
     <string name="settings_lsl_preproc_local_folder_not_set">Nicht festgelegt (Auflösung nur aus dem Inventar)</string>
+    <string name="settings_lsl_preproc_local_folder_permission_revoked">Der Zugriff auf diesen Ordner wurde widerrufen. Wählen Sie den Ordner erneut aus oder leeren Sie ihn.</string>
+    <string name="settings_lsl_preproc_local_folder_persist_failed">Der Zugriff auf den ausgewählten Ordner konnte nicht dauerhaft gespeichert werden. Die vorherige Ordnereinstellung wurde beibehalten.</string>
     <string name="settings_lsl_preproc_local_folder_title">Lokaler #include-Ordner</string>
     <string name="settings_lsl_preproc_optimizer_summary">Unbenutzte globale Variablen und Benutzerfunktionen vor dem Hochladen entfernen.</string>
     <string name="settings_lsl_preproc_optimizer_title">Totcode-Optimierer</string>
@@ -1740,6 +1765,13 @@
     <string name="settings_maturity_desc_adult">Regionen und Suchergebnisse für Allgemein, Moderat und Erwachsene.</string>
     <string name="settings_maturity_desc_general">Nur Regionen, Parzellen und Suchergebnisse mit Einstufung Allgemein.</string>
     <string name="settings_maturity_desc_moderate">Regionen, Events und Suchergebnisse für Allgemein und Moderat.</string>
+    <string name="settings_maturity_error_disconnected">Stelle eine Verbindung zu einem Grid her, bevor du die Konto-Altersfreigabe änderst.</string>
+    <string name="settings_maturity_error_exceeds_eligibility">Die angeforderte Einstufung (%1$s) überschreitet die Kontoberechtigung (%2$s).</string>
+    <string name="settings_maturity_error_http_rejected">Aktualisierung der Altersfreigabe abgelehnt (HTTP %1$d).</string>
+    <string name="settings_maturity_error_missing_grid_limit">Dieses Grid meldet kein Limit für die Konto-Altersfreigabe.</string>
+    <string name="settings_maturity_error_unsupported_capabilities">Dieses Grid kündigt keine Aktualisierungen der Altersfreigabe an.</string>
+    <string name="settings_maturity_error_update_failed">Konto-Altersfreigabe konnte nicht aktualisiert werden.</string>
+    <string name="settings_maturity_error_update_failed_detail">Konto-Altersfreigabe konnte nicht aktualisiert werden: %1$s</string>
     <string name="settings_maturity_ineligible">Für dieses Konto nicht verfügbar (berechtigt bis %1$s).</string>
     <string name="settings_maturity_notice_disconnected">Verbinde dich mit einem Grid, um deine serverseitig synchronisierte Altersfreigabe anzuzeigen oder zu ändern.</string>
     <string name="settings_maturity_notice_unsupported">Dieses Grid bietet keine Steuerung für Altersfreigaben an. Änderungen sind hier nicht möglich.</string>
@@ -2153,6 +2185,7 @@
     <string name="settings_parcel_admin_auto_return_confirmed">Timer für automatische Rückgabe aktualisiert (vom Simulator bestätigt).</string>
     <string name="settings_parcel_admin_auto_return_invalid">Gib 0 oder eine positive Minutenzahl ein.</string>
     <string name="settings_parcel_admin_auto_return_label">Auto-Rückgabe in Minuten (0 = aus)</string>
+    <string name="settings_parcel_admin_avatar_privacy_title">Avatar-Privatsphäre</string>
     <string name="settings_parcel_admin_ban_duration_always">Immer</string>
     <string name="settings_parcel_admin_ban_duration_always_summary">Dauerhafte Sperre bis zur manuellen Aufhebung</string>
     <string name="settings_parcel_admin_ban_duration_expired">Abgelaufen</string>
@@ -2267,6 +2300,10 @@
     <string name="settings_parcel_admin_search_show_directory">Ort in der Suche anzeigen</string>
     <string name="settings_parcel_admin_search_snapshot">Ortsfoto</string>
     <string name="settings_parcel_admin_search_snapshot_picker_title">Ortsfoto auswählen</string>
+    <string name="settings_parcel_admin_see_avatars_private_caption">Private Parzelle: vor Nachbarn verborgen</string>
+    <string name="settings_parcel_admin_see_avatars_summary">Deaktivieren, um Avatare und den lokalen Chat vor benachbarten Parzellen zu verbergen</string>
+    <string name="settings_parcel_admin_see_avatars_title">Avatare auf anderen Parzellen können Avatare auf dieser Parzelle sehen und mit ihnen chatten</string>
+    <string name="settings_parcel_admin_see_avatars_unsupported">Diese Region unterstützt die Avatar-Privatsphäre für Parzellen nicht.</string>
     <string name="settings_parcel_admin_selected_resident">Ausgewählt: %1$s</string>
     <string name="settings_parcel_admin_sound_local_summary">Hält Gesten- und Objektgeräusche innerhalb der Parzellengrenzen</string>
     <string name="settings_parcel_admin_sound_local_title">Ton auf diese Parzelle beschränken</string>
@@ -2449,6 +2486,9 @@
     <string name="settings_theme_combo_metro_zune_hd_label">Zune Metro</string>
     <string name="settings_theme_combo_mojave_amber_label">Mojave Bernstein</string>
     <string name="settings_theme_combo_pipboy_3000_label">Pip-Boy 3000</string>
+    <string name="settings_theme_combo_pipboy_field_manual_label">Feldhandbuch</string>
+    <string name="settings_theme_combo_pipboy_monochrome_label">Monochrom</string>
+    <string name="settings_theme_combo_pipboy_vault_blue_label">Bunkerblau</string>
     <string name="settings_theme_combo_psp_xmb_wave_label">PSP XMB</string>
     <string name="settings_theme_combo_skeuomorph_cassette_label">Skeuomorphismus</string>
     <string name="settings_theme_combo_stargate_atlantis_label">Stargate Atlantis</string>
@@ -2816,4 +2856,8 @@
     <string name="theme_studio_unsaved_message">Speichere deine Änderungen am benutzerdefinierten Thema vor dem Schließen oder verwirf sie, um das zuletzt gespeicherte Thema wiederherzustellen.</string>
     <string name="theme_studio_unsaved_save">Speichern</string>
     <string name="theme_studio_unsaved_title">Ungespeicherte Themenänderungen</string>
+    <string name="theme_studio_void_override_badge">Überschrieben: %1$s</string>
+    <string name="theme_studio_void_override_banner_dark">%1$s verwendet OLED-Void-Oberflächen. Deine gespeicherten Oberflächenfarben bleiben für andere Layouts erhalten.</string>
+    <string name="theme_studio_void_override_banner_light">%1$s verwendet OLED-Void-Oberflächen und helle Text-Überschreibungen. Deine gespeicherten Farben bleiben für andere Layouts erhalten.</string>
+    <string name="theme_studio_void_override_layout_fallback">Dieses Layout</string>
 </resources>

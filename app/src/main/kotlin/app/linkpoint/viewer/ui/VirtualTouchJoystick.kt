@@ -26,6 +26,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -58,15 +59,20 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.hudRecessedOverlayBorderColor
+import app.linkpoint.viewer.theme.hudRecessedOverlaySurface
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.drawFrutigerAeroOrbGloss
+import app.linkpoint.viewer.ui.components.drawMacAquaGelOrb
 import app.linkpoint.viewer.ui.components.drawPipBoyJoystickReticle
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.liquidGlassSurface
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossColors
+import app.linkpoint.viewer.ui.components.resolveMacAquaGelStyle
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -373,6 +379,7 @@ fun VirtualTouchJoystick(
     onDiscreteStep: ((JoystickDirection) -> Unit)? = null,
     onSwitchToDpad: (() -> Unit)? = null,
     inputEnabled: Boolean = true,
+    recessed: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -634,16 +641,25 @@ fun VirtualTouchJoystick(
     ) {
         val look = LocalLinkpointLook.current
         val glassEnabled = LocalGlassEffectsEnabled.current
-        val useFrostedGlass = look.surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled
-        val isAeroGloss = look.surfaceTreatment == SurfaceTreatment.GLOSS ||
-            layout.navChrome == NavChrome.FRUTIGER_AERO
+        val useFrostedGlass = !recessed && look.surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled
+        val isAeroGloss = !recessed && (
+            look.surfaceTreatment == SurfaceTreatment.GLOSS ||
+                layout.navChrome == NavChrome.FRUTIGER_AERO
+            )
+        val isAquaPorcelain = !recessed && (
+            look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN ||
+                layout.navChrome == NavChrome.MAC_AQUA
+            )
         val aeroGlossColors = remember(cs, lp) { resolveFrutigerAeroGlossColors(cs, lp) }
+        val aquaPorcelainHighlight = if (lp.isLight) cs.surfaceContainerLowest else lp.specularHighlight
         val contrastColors = resolveJoystickContrastColors(
             colorScheme = cs,
             extra = lp,
             isPressed = isPressed,
             isRunDetent = isRunDetent,
-            opaqueBaseFill = (look.surfaceTreatment == SurfaceTreatment.FROSTED || isAeroGloss) && !glassEnabled,
+            opaqueBaseFill = (look.surfaceTreatment == SurfaceTreatment.FROSTED || isAeroGloss || isAquaPorcelain) && !glassEnabled,
+            look = look,
+            recessed = recessed,
         )
         if (useFrostedGlass) {
             val frostedDiameter = diameter * 0.92f
@@ -684,6 +700,8 @@ fun VirtualTouchJoystick(
         }
         val pipBoyKnobHaloStroke = remember(strokePx) { Stroke(width = strokePx * 3.4f) }
         val pipBoyKnobRingStroke = remember(strokePx) { Stroke(width = strokePx * 1.8f) }
+        val pipBoyRunKnobFill = remember(cs) { cs.subtleContainerTint(ContainerTone.TERTIARY) }
+        val pipBoyPressedKnobFill = remember(cs) { cs.subtleContainerTint(ContainerTone.PRIMARY) }
         Canvas(modifier = Modifier.size(diameter)) {
             val center = Offset(size.width / 2f, size.height / 2f)
             val outerRadius = size.minDimension * 0.46f
@@ -702,8 +720,8 @@ fun VirtualTouchJoystick(
                     else -> colors.directionTick
                 }
                 val knobFillColor = when {
-                    isRunDetent -> cs.subtleContainerTint(ContainerTone.TERTIARY)
-                    isPressed -> cs.subtleContainerTint(ContainerTone.PRIMARY)
+                    isRunDetent -> pipBoyRunKnobFill
+                    isPressed -> pipBoyPressedKnobFill
                     else -> cs.background.copy(alpha = 0.72f)
                 }
                 drawPipBoyJoystickReticle(
@@ -742,6 +760,43 @@ fun VirtualTouchJoystick(
                         drawRim = true,
                         drawOuterRim = false,
                     )
+                } else if (isAquaPorcelain) {
+                    if (!glassEnabled) {
+                        drawCircle(
+                            color = colors.baseFill.copy(alpha = 1f),
+                            radius = outerRadius,
+                            center = center,
+                        )
+                    } else {
+                        drawCircle(
+                            color = colors.baseFill,
+                            radius = outerRadius,
+                            center = center,
+                        )
+                        drawCircle(
+                            brush = Brush.verticalGradient(
+                                colorStops = arrayOf(
+                                    0.0f to aquaPorcelainHighlight.copy(alpha = if (lp.isLight) 0.16f else 0.08f),
+                                    0.28f to aquaPorcelainHighlight.copy(alpha = if (lp.isLight) 0.04f else 0.02f),
+                                    0.55f to Color.Transparent,
+                                    1.0f to cs.scrim.copy(alpha = if (lp.isLight) 0.04f else 0.08f),
+                                ),
+                                startY = center.y - outerRadius,
+                                endY = center.y + outerRadius,
+                            ),
+                            radius = outerRadius,
+                            center = center,
+                        )
+                        val insetPx = 1.dp.toPx()
+                        if (outerRadius > insetPx * 2f) {
+                            drawCircle(
+                                color = aquaPorcelainHighlight.copy(alpha = if (lp.isLight) 0.55f else 0.22f),
+                                radius = outerRadius - insetPx,
+                                center = center,
+                                style = Stroke(width = insetPx),
+                            )
+                        }
+                    }
                 } else {
                     drawCircle(
                         color = colors.baseFill,
@@ -795,7 +850,7 @@ fun VirtualTouchJoystick(
             val knobBaseColor = when {
                 isRunDetent -> cs.tertiaryContainer
                 isPressed -> cs.primaryContainer
-                isAeroGloss && !glassEnabled -> cs.surfaceContainerHigh.copy(alpha = 1f)
+                (isAeroGloss || isAquaPorcelain) && !glassEnabled -> cs.surfaceContainerHigh.copy(alpha = 1f)
                 else -> cs.surfaceContainerHigh.copy(alpha = JOYSTICK_IDLE_KNOB_FILL_ALPHA)
             }
             val knobBorderColor = when {
@@ -816,6 +871,27 @@ fun VirtualTouchJoystick(
                     drawBase = true,
                     drawRim = true,
                     drawOuterRim = true,
+                )
+            } else if (isAquaPorcelain) {
+                val aquaKnobGel = resolveMacAquaGelStyle(
+                    containerColor = knobBaseColor,
+                    primary = if (isRunDetent) cs.tertiary else cs.primary,
+                    scrim = cs.scrim,
+                    specularHighlight = lp.specularHighlight,
+                    foreground = colors.knobCenterDot,
+                    minContrastRatio = ColorContrast.WCAG_AA_CHROME,
+                    pressed = isPressed || isRunDetent,
+                )
+                drawMacAquaGelOrb(
+                    center = knobCenter,
+                    radius = knobRadius,
+                    base = aquaKnobGel.base,
+                    highlight = aquaKnobGel.highlight,
+                    glassEnabled = glassEnabled,
+                    borderColor = knobBorderColor,
+                    borderWidthPx = strokePx * 1.8f,
+                    drawBase = true,
+                    drawRim = true,
                 )
             } else {
                 drawCircle(
@@ -873,14 +949,20 @@ internal fun resolveJoystickContrastColors(
     isPressed: Boolean,
     isRunDetent: Boolean,
     opaqueBaseFill: Boolean = false,
+    look: ResolvedLook? = null,
+    recessed: Boolean = false,
 ): JoystickContrastColors {
-    val baseFill = colorScheme.surface.copy(
-        alpha = when {
-            opaqueBaseFill -> 1f
-            isPressed -> JOYSTICK_BASE_FILL_PRESSED_ALPHA
-            else -> JOYSTICK_BASE_FILL_IDLE_ALPHA
-        },
-    )
+    val baseFill = if (recessed && look != null) {
+        colorScheme.hudRecessedOverlaySurface(look)
+    } else {
+        colorScheme.surface.copy(
+            alpha = when {
+                opaqueBaseFill -> 1f
+                isPressed -> JOYSTICK_BASE_FILL_PRESSED_ALPHA
+                else -> JOYSTICK_BASE_FILL_IDLE_ALPHA
+            },
+        )
+    }
     val frostedBaseTint = ColorContrast.resolveLiquidGlassTint(
         baseTint = baseFill,
         alpha = JOYSTICK_FROSTED_BASE_ALPHA,
@@ -895,8 +977,27 @@ internal fun resolveJoystickContrastColors(
         refractionStrength = JOYSTICK_FROSTED_REFRACTION_STRENGTH,
     )
     val outerBorder = when {
+        recessed && look != null && isRunDetent -> colorScheme.hudRecessedOverlayBorderColor(
+            look = look,
+            baseColor = colorScheme.tertiary,
+            surfaceBackground = baseFill,
+        )
+
+        recessed && look != null && isPressed -> colorScheme.hudRecessedOverlayBorderColor(
+            look = look,
+            baseColor = colorScheme.primary,
+            surfaceBackground = baseFill,
+        )
+
+        recessed && look != null -> colorScheme.hudRecessedOverlayBorderColor(
+            look = look,
+            surfaceBackground = baseFill,
+        )
+
         isRunDetent -> colorScheme.tertiary
+
         isPressed -> colorScheme.primary
+
         else -> extra.trackOutline
     }
     val outerHalo = ColorContrast.bestOnColor(
@@ -933,29 +1034,68 @@ internal fun resolveJoystickContrastColors(
         alternate = colorScheme.surface,
         minRatio = ColorContrast.WCAG_AA_CHROME,
     )
-    val knobCenterDot = when {
-        isRunDetent -> ColorContrast.ensureMinContrastAgainstAll(
-            fg = colorScheme.tertiary,
-            backgrounds = listOf(colorScheme.tertiaryContainer),
+    val isAquaPorcelain = !recessed && look?.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN
+    val knobCenterDot = if (isAquaPorcelain) {
+        val rawKnobBase = when {
+            isRunDetent -> colorScheme.tertiaryContainer
+            isPressed -> colorScheme.primaryContainer
+            opaqueBaseFill -> colorScheme.surfaceContainerHigh.copy(alpha = 1f)
+            else -> colorScheme.surfaceContainerHigh.copy(alpha = JOYSTICK_IDLE_KNOB_FILL_ALPHA)
+        }
+        val preferredDot = when {
+            isRunDetent -> colorScheme.tertiary
+            isPressed -> colorScheme.primary
+            else -> colorScheme.onSurfaceVariant
+        }
+        val aquaKnobGel = resolveMacAquaGelStyle(
+            containerColor = rawKnobBase,
+            primary = if (isRunDetent) colorScheme.tertiary else colorScheme.primary,
+            scrim = colorScheme.scrim,
+            specularHighlight = extra.specularHighlight,
+            foreground = preferredDot,
+            minContrastRatio = ColorContrast.WCAG_AA_CHROME,
+            pressed = isPressed || isRunDetent,
+        )
+        val knobBackgrounds = buildList {
+            add(aquaKnobGel.base.copy(alpha = 1f))
+            if (!opaqueBaseFill) {
+                add(aquaKnobGel.specularPeakSurface)
+                if (aquaKnobGel.base.alpha < 1f) {
+                    add(ColorContrast.compositeOver(aquaKnobGel.base, ColorContrast.BLACK))
+                    add(ColorContrast.compositeOver(aquaKnobGel.base, ColorContrast.WHITE))
+                }
+            }
+        }
+        ColorContrast.ensureMinContrastAgainstAll(
+            fg = preferredDot,
+            backgrounds = knobBackgrounds,
             minRatio = ColorContrast.WCAG_AA_CHROME,
         )
-
-        isPressed -> ColorContrast.ensureMinContrastAgainstAll(
-            fg = colorScheme.primary,
-            backgrounds = listOf(colorScheme.primaryContainer),
-            minRatio = ColorContrast.WCAG_AA_CHROME,
-        )
-
-        else -> {
-            val idleKnobFill = colorScheme.surfaceContainerHigh.copy(alpha = JOYSTICK_IDLE_KNOB_FILL_ALPHA)
-            val idleKnobBackgrounds = frostedEnvelope.map { bg ->
-                ColorContrast.compositeOver(idleKnobFill, bg)
-            } + colorScheme.surfaceContainerHigh.copy(alpha = 1f)
-            ColorContrast.ensureMinContrastAgainstAll(
-                fg = colorScheme.onSurfaceVariant,
-                backgrounds = idleKnobBackgrounds,
+    } else {
+        when {
+            isRunDetent -> ColorContrast.ensureMinContrastAgainstAll(
+                fg = colorScheme.tertiary,
+                backgrounds = listOf(colorScheme.tertiaryContainer),
                 minRatio = ColorContrast.WCAG_AA_CHROME,
             )
+
+            isPressed -> ColorContrast.ensureMinContrastAgainstAll(
+                fg = colorScheme.primary,
+                backgrounds = listOf(colorScheme.primaryContainer),
+                minRatio = ColorContrast.WCAG_AA_CHROME,
+            )
+
+            else -> {
+                val idleKnobFill = colorScheme.surfaceContainerHigh.copy(alpha = JOYSTICK_IDLE_KNOB_FILL_ALPHA)
+                val idleKnobBackgrounds = frostedEnvelope.map { bg ->
+                    ColorContrast.compositeOver(idleKnobFill, bg)
+                } + colorScheme.surfaceContainerHigh.copy(alpha = 1f)
+                ColorContrast.ensureMinContrastAgainstAll(
+                    fg = colorScheme.onSurfaceVariant,
+                    backgrounds = idleKnobBackgrounds,
+                    minRatio = ColorContrast.WCAG_AA_CHROME,
+                )
+            }
         }
     }
     return JoystickContrastColors(

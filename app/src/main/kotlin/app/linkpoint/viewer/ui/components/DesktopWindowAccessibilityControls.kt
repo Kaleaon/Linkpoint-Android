@@ -48,6 +48,8 @@ internal fun stepDesktopFloaterRect(
     deltaYDp: Int = 0,
     deltaWidthDp: Int = 0,
     deltaHeightDp: Int = 0,
+    shaded: Boolean = false,
+    headerHeightDp: Int = LayoutPackStateController.DEFAULT_SHADED_HEADER_HEIGHT_DP,
 ): LpRect {
     val next = rect.copy(
         xDp = rect.xDp + deltaXDp,
@@ -55,7 +57,13 @@ internal fun stepDesktopFloaterRect(
         widthDp = rect.widthDp + deltaWidthDp,
         heightDp = rect.heightDp + deltaHeightDp,
     )
-    return LayoutPackStateController.enforceFloaterRect(next, viewport)
+    val isResize = deltaWidthDp != 0 || deltaHeightDp != 0
+    return LayoutPackStateController.enforceFloaterRect(
+        rect = next,
+        viewport = viewport,
+        shaded = shaded && !isResize,
+        headerHeightDp = headerHeightDp,
+    )
 }
 
 /**
@@ -71,30 +79,56 @@ internal fun buildFloaterMoveCustomActions(
     stepDp: Int = DESKTOP_FLOATER_ACCESSIBLE_STEP_DP,
     currentRect: () -> LpRect,
     currentViewport: () -> LpViewport,
+    currentShaded: () -> Boolean = { false },
+    currentHeaderHeightDp: () -> Int = { LayoutPackStateController.DEFAULT_SHADED_HEADER_HEIGHT_DP },
     onFocus: () -> Unit,
     onRectChange: (LpRect) -> Unit,
 ): List<CustomAccessibilityAction> = listOf(
     CustomAccessibilityAction(moveLeftLabel) {
         onFocus()
-        val updated = stepDesktopFloaterRect(currentRect(), currentViewport(), deltaXDp = -stepDp)
+        val updated = stepDesktopFloaterRect(
+            rect = currentRect(),
+            viewport = currentViewport(),
+            deltaXDp = -stepDp,
+            shaded = currentShaded(),
+            headerHeightDp = currentHeaderHeightDp(),
+        )
         onRectChange(updated)
         true
     },
     CustomAccessibilityAction(moveRightLabel) {
         onFocus()
-        val updated = stepDesktopFloaterRect(currentRect(), currentViewport(), deltaXDp = stepDp)
+        val updated = stepDesktopFloaterRect(
+            rect = currentRect(),
+            viewport = currentViewport(),
+            deltaXDp = stepDp,
+            shaded = currentShaded(),
+            headerHeightDp = currentHeaderHeightDp(),
+        )
         onRectChange(updated)
         true
     },
     CustomAccessibilityAction(moveUpLabel) {
         onFocus()
-        val updated = stepDesktopFloaterRect(currentRect(), currentViewport(), deltaYDp = -stepDp)
+        val updated = stepDesktopFloaterRect(
+            rect = currentRect(),
+            viewport = currentViewport(),
+            deltaYDp = -stepDp,
+            shaded = currentShaded(),
+            headerHeightDp = currentHeaderHeightDp(),
+        )
         onRectChange(updated)
         true
     },
     CustomAccessibilityAction(moveDownLabel) {
         onFocus()
-        val updated = stepDesktopFloaterRect(currentRect(), currentViewport(), deltaYDp = stepDp)
+        val updated = stepDesktopFloaterRect(
+            rect = currentRect(),
+            viewport = currentViewport(),
+            deltaYDp = stepDp,
+            shaded = currentShaded(),
+            headerHeightDp = currentHeaderHeightDp(),
+        )
         onRectChange(updated)
         true
     },
@@ -161,6 +195,8 @@ internal fun DesktopWindowGeometryPopover(
     onReset: () -> Unit,
     onDismiss: () -> Unit,
     stepDp: Int = DESKTOP_FLOATER_ACCESSIBLE_STEP_DP,
+    shaded: Boolean = false,
+    headerHeightDp: Int = LayoutPackStateController.DEFAULT_SHADED_HEADER_HEIGHT_DP,
 ) {
     val look = LocalLinkpointLook.current
     val cs = MaterialTheme.colorScheme
@@ -196,6 +232,8 @@ internal fun DesktopWindowGeometryPopover(
             deltaYDp = deltaYDp,
             deltaWidthDp = deltaWidthDp,
             deltaHeightDp = deltaHeightDp,
+            shaded = shaded,
+            headerHeightDp = headerHeightDp,
         )
         onRectChange(updated)
     }
@@ -223,6 +261,8 @@ internal fun DesktopWindowGeometryPopover(
                 .accessibleOverlayPane(popoverTitle)
                 .testTag("floater_geometry_popover_$panelId"),
         ) {
+            val densityTokens = look.densityTokens
+            val compactGap = (densityTokens.listSpacing / 2).coerceAtMost(4.dp)
             Column(
                 modifier = Modifier.padding(LocalLinkpointDensity.current.cardPadding),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),

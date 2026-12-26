@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import android.content.Intent
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
@@ -28,12 +27,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
@@ -50,6 +50,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
@@ -98,7 +100,9 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
+import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointAsyncStateDefaults
@@ -106,6 +110,7 @@ import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -459,6 +464,7 @@ private class ParcelAdminScreenState(
                 } else {
                     liveParcel.snapshotId ?: Messages.NULL_UUID
                 },
+                seeAvatars = if (action == ParcelSaveAction.FLAGS) currentDraft.seeAvatars else liveParcel.seeAvatars,
             )
         if (!sent) {
             retryAction = null
@@ -612,12 +618,6 @@ fun ParcelAdminScreen(host: ViewerHost) {
             hasLandResourcesCap = hasLandResourcesCap,
         )
 
-        DisposableEffect(host.worldInput) {
-            onDispose {
-                host.worldInput.textInputFocused = false
-            }
-        }
-
         LaunchedEffect(activeTab, p?.localId) {
             if (p != null && p.localId >= 0) {
                 when (activeTab) {
@@ -687,9 +687,19 @@ fun ParcelAdminScreen(host: ViewerHost) {
 
         val hasShellOverlayBottom = LocalShellOverlayInsets.current.calculateBottomPadding() > 0.dp
         val screenPadding = LocalLinkpointLook.current.densityTokens.screenPadding
+        val contentWidthPolicy = if (
+            p != null &&
+            activeDraft != null &&
+            activeTab == ParcelAdminTab.TERRAFORM &&
+            landToolMode == ParcelLandToolMode.PARCEL_BOUNDS
+        ) {
+            PanelContentWidthPolicy.FULL_WORKSPACE
+        } else {
+            PanelContentWidthPolicy.READING
+        }
         ResponsiveScreenContainer(
             modifier = Modifier.fillMaxSize(),
-            maxWidth = 760.dp,
+            widthPolicy = contentWidthPolicy,
             contentPadding = if (hasShellOverlayBottom) {
                 PaddingValues(start = screenPadding, top = screenPadding, end = screenPadding)
             } else {
@@ -716,6 +726,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                     }
                 },
                 fillHeight = true,
+                widthPolicy = contentWidthPolicy,
                 modifier = Modifier.fillMaxSize().testTag("parcel_admin_screen"),
             ) {
                 if (p == null || activeDraft == null) {
@@ -1059,6 +1070,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                 p = p,
                                 activeDraft = activeDraft,
                                 canManage = canManage,
+                                hasParcelPropertiesUpdateCap = hasParcelPropertiesUpdateCap,
                                 isConnected = isConnected,
                             )
                         }
@@ -1738,6 +1750,7 @@ private fun ParcelAdminScreenState.PermissionsTabContent(
     p: ParcelInfo,
     activeDraft: ParcelEditDraft,
     canManage: Boolean,
+    hasParcelPropertiesUpdateCap: Boolean,
     isConnected: Boolean,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -1902,6 +1915,80 @@ private fun ParcelAdminScreenState.PermissionsTabContent(
         onDraftChange = { draft = it },
         onChooseSnapshot = { activeTexturePickerTarget = ParcelTexturePickerTarget.PLACE_SNAPSHOT },
     )
+
+    val seeAvatarsSupported = hasParcelPropertiesUpdateCap && p.haveNewParcelLimitData
+    val seeAvatarsEnabled = canManage && seeAvatarsSupported
+    val seeAvatarsChecked = if (seeAvatarsSupported) activeDraft.seeAvatars else true
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        shape = MaterialTheme.shapes.medium,
+        containerColor = cs.surfaceContainerLow,
+        borderColor = cs.outlineVariant,
+        modifier =
+        Modifier
+            .fillMaxWidth()
+            .testTag("parcel_avatar_privacy_card"),
+    ) {
+        Column(
+            modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(LocalLinkpointDensity.current.cardPadding),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+            ) {
+                Icon(
+                    imageVector = LinkpointIcons.Action.VisibilityOff,
+                    contentDescription = null,
+                    tint = cs.primary,
+                    modifier = Modifier.size(20.dp),
+                )
+                ThemedSectionTitle(stringResource(R.string.settings_parcel_admin_avatar_privacy_title))
+            }
+            if (!seeAvatarsSupported) {
+                Text(
+                    text = stringResource(R.string.settings_parcel_admin_see_avatars_unsupported),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.testTag("parcel_see_avatars_unsupported_note"),
+                )
+            }
+            ThemedSwitchRow(
+                title = stringResource(R.string.settings_parcel_admin_see_avatars_title),
+                summary = stringResource(R.string.settings_parcel_admin_see_avatars_summary),
+                checked = seeAvatarsChecked,
+                onCheckedChange = { on ->
+                    if (seeAvatarsEnabled) {
+                        draft = activeDraft.withSeeAvatars(on)
+                    }
+                },
+                enabled = seeAvatarsEnabled,
+                modifier = Modifier.testTag("parcel_see_avatars_switch"),
+            )
+            if (seeAvatarsSupported && !seeAvatarsChecked) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                    modifier = Modifier.testTag("parcel_see_avatars_private_caption"),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.System.Locked,
+                        contentDescription = null,
+                        tint = cs.primary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.settings_parcel_admin_see_avatars_private_caption),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.primary,
+                    )
+                }
+            }
+        }
+    }
 
     ThemedSectionTitle(stringResource(R.string.world_parcel_section_rights_flags))
     val flagDefs =
@@ -2771,7 +2858,8 @@ internal fun ParcelBoundsSelectorSection(
     val groups by host.session.groups.collectAsStateWithLifecycle()
     val estateCovenant by host.session.estateCovenant.collectAsStateWithLifecycle()
     val parcelOverlay by host.session.parcelOverlay.collectAsStateWithLifecycle()
-    val terrainTile by host.terrainTileBitmap.collectAsStateWithLifecycle()
+    val terrainTileBitmap by host.terrainTileBitmap.collectAsStateWithLifecycle()
+    val terrainTile = remember(terrainTileBitmap) { terrainTileBitmap?.asImageBitmap() }
     val canDivideOrJoin = remember(parcel, groups, estateCovenant, host.session.selfId) {
         host.session.canDivideOrJoinParcel(parcel)
     }
@@ -3391,14 +3479,18 @@ internal fun ParcelBoundsSelectorSection(
                 )
 
                 // North indicator badge
+                val northBadgeStyle = resolveParcelNorthBadgeStyle(
+                    colorScheme = cs,
+                    look = LocalLinkpointLook.current,
+                )
                 ThemedSurface(
                     role = ThemedSurfaceRole.BADGE,
-                    useDefaultBorder = false,
+                    useDefaultBorder = northBadgeStyle.useDefaultBorder,
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .padding(6.dp),
-                    shape = MaterialTheme.shapes.extraSmall,
-                    containerColor = cs.inverseSurface.copy(alpha = 0.82f),
+                    shape = northBadgeStyle.shape,
+                    containerColor = northBadgeStyle.containerColor,
                 ) {
                     Text(
                         text = stringResource(R.string.world_map_mini_north),
@@ -3711,7 +3803,7 @@ private fun ParcelBoundsAvatarMarkerOverlay(
 }
 
 @Composable
-private fun ParcelDirtyBackGuard(
+internal fun ParcelDirtyBackGuard(
     hasDirtyFields: Boolean,
     saving: Boolean,
     onDiscard: () -> Unit,
@@ -3720,7 +3812,7 @@ private fun ParcelDirtyBackGuard(
     var showDiscardConfirm by remember { mutableStateOf(false) }
     var pendingBackAfterDiscard by remember { mutableStateOf(false) }
 
-    BackHandler(enabled = hasDirtyFields && !saving) {
+    BackHandlerWithSoftKey(enabled = hasDirtyFields && !saving) {
         showDiscardConfirm = true
     }
 
@@ -4086,4 +4178,39 @@ private fun ParcelPrimBreakdownTile(
             )
         }
     }
+}
+
+internal const val PARCEL_NORTH_BADGE_TRANSLUCENT_ALPHA: Float = 0.82f
+
+/**
+ * Resolved visual tokens for the Parcel Admin map North indicator badge.
+ */
+@Immutable
+internal data class ParcelNorthBadgeStyle(
+    val containerColor: Color,
+    val shape: Shape,
+    val useDefaultBorder: Boolean,
+)
+
+/**
+ * Resolves the Parcel Admin North badge fill, shape, and border policy:
+ * opaque `1.0f` fill via [ColorScheme.hudOverlaySurface], sharp [ResolvedLook.chipShape], and
+ * default 1dp Brutalist border when [ResolvedLook.hudOverlaySurfaceAlpha] is opaque (`>= 1.0f`),
+ * while preserving the existing translucent badge styling for non-Brutalist packs.
+ */
+internal fun resolveParcelNorthBadgeStyle(
+    colorScheme: ColorScheme,
+    look: ResolvedLook,
+): ParcelNorthBadgeStyle {
+    val isOpaqueOverlay = look.hudOverlaySurfaceAlpha >= 1f
+    val containerColor = if (isOpaqueOverlay) {
+        colorScheme.hudOverlaySurface(look, baseColor = colorScheme.inverseSurface)
+    } else {
+        colorScheme.inverseSurface.copy(alpha = PARCEL_NORTH_BADGE_TRANSLUCENT_ALPHA)
+    }
+    return ParcelNorthBadgeStyle(
+        containerColor = containerColor,
+        shape = look.chipShape,
+        useDefaultBorder = isOpaqueOverlay,
+    )
 }

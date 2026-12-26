@@ -67,6 +67,8 @@ class AccessibleControlsTest {
             File("media-audio/$relativePath"),
             File("../viewer-data/$relativePath"),
             File("viewer-data/$relativePath"),
+            File("../viewer-host/$relativePath"),
+            File("viewer-host/$relativePath"),
         )
         return candidates.firstOrNull { it.exists() } ?: File("app/$relativePath")
     }
@@ -1864,23 +1866,43 @@ class AccessibleControlsTest {
                 "src/main/kotlin/app/linkpoint/viewer/ui/LslScriptEditorDialog.kt" to 4,
                 "src/main/kotlin/app/linkpoint/viewer/ui/OutfitBomDialogs.kt" to 3,
             )
-        val rawFocusMutation = Regex("""onFocusChanged\s*\{[^}]*textInputFocused""")
+        val rawFocusMutation = Regex("""\.textInputFocused\s*=""")
         val helperUsage = Regex("""\.worldTextInputFocus\(\s*host\.worldInput\s*\)""")
 
-        for ((relPath, expectedCount) in migratedModals) {
-            val file = resolveAppFile(relPath)
-            assertTrue("Expected modal UI file to exist: $relPath", file.exists())
+        val uiRoot = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui")
+        assertTrue("Expected production UI root to exist", uiRoot.isDirectory)
+        val allUiFiles =
+            uiRoot
+                .walkTopDown()
+                .filter { it.isFile && it.extension == "kt" }
+                .sortedBy { it.path }
+                .toList()
+        assertTrue("Expected production UI Kotlin files under ${uiRoot.path}", allUiFiles.isNotEmpty())
+        val expectedByName = migratedModals.mapKeys { (relPath, _) -> resolveAppFile(relPath).canonicalPath }
+
+        for (file in allUiFiles) {
             val source = file.readText()
             assertNull(
-                "Found raw textInputFocused mutation in $relPath — use Modifier.worldTextInputFocus",
+                "Found raw textInputFocused mutation in ${file.path} — use WorldInputController lease API or Modifier.autoWorldTextInputFocus",
                 rawFocusMutation.find(source),
             )
-            val actualCount = helperUsage.findAll(source).count()
-            assertEquals(
-                "Expected $expectedCount worldTextInputFocus sites in $relPath",
-                expectedCount,
-                actualCount,
-            )
+            val expectedCount = expectedByName[file.canonicalPath]
+            if (expectedCount != null) {
+                val actualCount = helperUsage.findAll(source).count()
+                assertEquals(
+                    "Expected $expectedCount worldTextInputFocus sites in ${file.name}",
+                    expectedCount,
+                    actualCount,
+                )
+            }
+            if (file.name == "DesktopChromeControls.kt") {
+                val inlineChatFocusRegex =
+                    Regex("""internal\s+fun\s+DesktopInlineChatInput[\s\S]*?\.autoWorldTextInputFocus\(\)""")
+                assertNotNull(
+                    "Expected DesktopInlineChatInput in DesktopChromeControls.kt to apply Modifier.autoWorldTextInputFocus()",
+                    inlineChatFocusRegex.find(source),
+                )
+            }
         }
     }
 
@@ -2869,6 +2891,12 @@ class AccessibleControlsTest {
                 for (match in pointerMatches) {
                     val window = src.substring(match.range.first, (match.range.first + 280).coerceAtMost(src.length))
                     if (window.contains("PointerEventPass.Final")) continue
+                    // Passive non-consuming observers (e.g. tap-to-unfocus) are not controls.
+                    if ("PointerEventPass.Initial" in window &&
+                        "requireUnconsumed = false" in window
+                    ) {
+                        continue
+                    }
                     if (!hasFocusable || !hasOnKeyEvent) {
                         val line = src.substring(0, match.range.first).count { it == '\n' } + 1
                         violations += "${file.name}:$line uses raw pointerInput without focusable() and onKeyEvent"
@@ -3506,6 +3534,58 @@ class AccessibleControlsTest {
 
         assertEquals(
             "Expected 0 IconButton controls with sub-48dp explicit size modifiers, found:\n${violations.joinToString("\n")}",
+            emptyList<String>(),
+            violations,
+        )
+    }
+
+    @Test
+    fun allUiIndicationNullUsagesHaveFocusRingGuard() {
+        val uiRoot = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui")
+        assertTrue("UI root must exist: ${uiRoot.absolutePath}", uiRoot.isDirectory)
+
+        val indicationNullRegex = Regex("""\bindication\s*=\s*null\b""")
+        val violations = mutableListOf<String>()
+
+        val ktFiles = uiRoot
+            .walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .sortedBy { it.relativeTo(uiRoot).path }
+            .toList()
+
+        for (file in ktFiles) {
+            val relPath = file.relativeTo(uiRoot).path.replace('\\', '/')
+            val lines = file.readLines()
+            var inBlockComment = false
+            for (idx in lines.indices) {
+                val trimmed = lines[idx].trim()
+                if (inBlockComment) {
+                    if ("*/" in trimmed) {
+                        inBlockComment = false
+                    }
+                    continue
+                }
+                if (trimmed.startsWith("/*")) {
+                    if ("*/" !in trimmed) {
+                        inBlockComment = true
+                    }
+                    continue
+                }
+                if (trimmed.startsWith("//") || trimmed.startsWith("*")) continue
+                if (!indicationNullRegex.containsMatchIn(trimmed)) continue
+
+                val windowStart = maxOf(0, idx - 20)
+                val windowEnd = minOf(lines.lastIndex, idx + 8)
+                val window = (windowStart..windowEnd).joinToString("\n") { lines[it] }
+                val hasFocusRingGuard = "linkpointFocusRing" in window || "linkpointFocusable" in window
+                if (!hasFocusRingGuard) {
+                    violations += "$relPath:${idx + 1}: unguarded indication = null without linkpointFocusRing or linkpointFocusable"
+                }
+            }
+        }
+
+        assertEquals(
+            "Expected 0 unguarded indication = null usages under viewer/ui, found:\n${violations.joinToString("\n")}",
             emptyList<String>(),
             violations,
         )

@@ -48,7 +48,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -88,6 +87,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PredictiveBackSheetContainer
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
@@ -578,10 +578,12 @@ fun AssetUploadScreen(
     }
     var bulkPickerAutoLaunched by remember { mutableStateOf(false) }
 
-    // Next-owner permission toggles & target folder option
-    var permModify by remember { mutableStateOf(true) }
-    var permCopy by remember { mutableStateOf(true) }
-    var permTransfer by remember { mutableStateOf(true) }
+    // Next-owner permission toggles & target folder option seeded from persisted Uploads defaults
+    val initialUploadPerms = remember { host.defaultCreationPermissions.value.uploads }
+    var permModify by remember { mutableStateOf(initialUploadPerms.nextOwnerModify) }
+    var permCopy by remember { mutableStateOf(initialUploadPerms.nextOwnerCopy) }
+    var permTransfer by remember { mutableStateOf(initialUploadPerms.nextOwnerTransfer) }
+    var permManuallyEdited by remember { mutableStateOf(false) }
     var useCurrentFolder by remember(initialFolderId) { mutableStateOf(initialFolderId != null) }
 
     // Two-step server fee quote & upload confirmation state
@@ -616,7 +618,6 @@ fun AssetUploadScreen(
     DisposableEffect(bulkController) {
         onDispose {
             bulkController.dispose()
-            host.worldInput.textInputFocused = false
         }
     }
 
@@ -1761,7 +1762,12 @@ fun AssetUploadScreen(
             assetDesc = assetDesc,
             targetFolderId = targetFolderId,
             resolvedDestLabel = resolvedDestLabel,
-            permMask = AssetUploadLogic.nextOwnerPermissionsMask(permModify, permCopy, permTransfer),
+            permMask = resolveBulkBatchNextOwnerMask(
+                permManuallyEdited = permManuallyEdited,
+                permModify = permModify,
+                permCopy = permCopy,
+                permTransfer = permTransfer,
+            ),
             balanceLinden = balanceLinden,
             onStartUploading = { uploading = true },
             onFinishUploading = { uploading = false },
@@ -1839,6 +1845,8 @@ fun AssetUploadScreen(
                     trimEventFlow = host.buildStudioTrimEvent,
                     registerAsActiveEngine = { engine -> host.registerActiveRenderEngine(engine) },
                     unregisterAsActiveEngine = { engine -> host.unregisterActiveRenderEngine(engine) },
+                    hasRequestedCameraPermission = { host.hasRequestedCameraPermission() },
+                    markCameraPermissionRequested = { host.markCameraPermissionRequested() },
                 )
             }
 
@@ -1960,16 +1968,19 @@ fun AssetUploadScreen(
                 permTransfer = permTransfer,
                 onToggleModify = {
                     permModify = !permModify
+                    permManuallyEdited = true
                     invalidateQuote()
                 },
                 onToggleCopy = {
                     permCopy = !permCopy
                     if (!permCopy && !permTransfer) permTransfer = true
+                    permManuallyEdited = true
                     invalidateQuote()
                 },
                 onToggleTransfer = {
                     permTransfer = !permTransfer
                     if (!permCopy && !permTransfer) permCopy = true
+                    permManuallyEdited = true
                     invalidateQuote()
                 },
             )
@@ -2023,12 +2034,30 @@ fun AssetUploadScreen(
                 },
                 onClose = onClose,
                 applyReadingMeasure = !isWide,
+                compactHeightScrollAdaptive = true,
                 headerActions = {
                     UploadStudioHeaderBalancePill(
                         connected = connState == ConnectionState.CONNECTED,
                         balanceLinden = balanceLinden,
                         onRefresh = { host.session.refreshBalance() },
                     )
+                },
+                footer = if (!isBulkMode) {
+                    {
+                        ServerFeeQuoteTray(
+                            quoteState = quoteState,
+                            balanceLinden = balanceLinden,
+                            payloadReadyForQuote = payloadReadyForQuote,
+                            canConfirmUpload = canConfirmUpload,
+                            hasUploadCap = hasUploadCap,
+                            uploading = uploading,
+                            onRequestQuote = requestFeeQuote,
+                            onConfirmUpload = confirmAndUpload,
+                            onRefreshBalance = { host.session.refreshBalance() },
+                        )
+                    }
+                } else {
+                    null
                 },
                 modifier = Modifier
                     .widthIn(
@@ -2041,8 +2070,9 @@ fun AssetUploadScreen(
                     .fillMaxSize()
                     .testTag("asset_upload_screen"),
             ) {
+                val unifiedScroll = LocalCompactChromeUnifiedScroll.current
                 Column(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = if (unifiedScroll) Modifier.fillMaxWidth() else Modifier.fillMaxSize(),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     promotingLocalTextureName?.let { localName ->
@@ -2092,16 +2122,19 @@ fun AssetUploadScreen(
                             },
                             onToggleModify = {
                                 permModify = !permModify
+                                permManuallyEdited = true
                                 bulkController.invalidateQuotes()
                             },
                             onToggleCopy = {
                                 permCopy = !permCopy
                                 if (!permCopy && !permTransfer) permTransfer = true
+                                permManuallyEdited = true
                                 bulkController.invalidateQuotes()
                             },
                             onToggleTransfer = {
                                 permTransfer = !permTransfer
                                 if (!permCopy && !permTransfer) permCopy = true
+                                permManuallyEdited = true
                                 bulkController.invalidateQuotes()
                             },
                             onCopyReceiptUuid = { uuid ->
@@ -2117,27 +2150,14 @@ fun AssetUploadScreen(
                             onQuoteOrConfirmUpload = { quoteAndConfirmBulkUpload(onlyFailed = false) },
                             onRetryFailed = { quoteAndConfirmBulkUpload(onlyFailed = true) },
                             onRefreshBalance = { host.session.refreshBalance() },
-                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                            modifier = if (unifiedScroll) Modifier.fillMaxWidth() else Modifier.weight(1f).fillMaxWidth(),
                         )
                     } else {
                         UploadStudioResponsivePanes(
                             isWide = isWide,
                             sourcePane = sourceAndConversionPane,
                             metadataPane = metadataAndUploadPane,
-                            modifier = Modifier.weight(1f).fillMaxWidth(),
-                        )
-
-                        // Pinned sticky bottom Server Fee Quote tray
-                        ServerFeeQuoteTray(
-                            quoteState = quoteState,
-                            balanceLinden = balanceLinden,
-                            payloadReadyForQuote = payloadReadyForQuote,
-                            canConfirmUpload = canConfirmUpload,
-                            hasUploadCap = hasUploadCap,
-                            uploading = uploading,
-                            onRequestQuote = requestFeeQuote,
-                            onConfirmUpload = confirmAndUpload,
-                            onRefreshBalance = { host.session.refreshBalance() },
+                            modifier = if (unifiedScroll) Modifier.fillMaxWidth() else Modifier.weight(1f).fillMaxWidth(),
                         )
                     }
                 }
@@ -2259,7 +2279,6 @@ private fun UploadStudioFolderAndMetadataFields(
         singleLine = true,
         modifier = Modifier
             .fillMaxWidth()
-            .onFocusChanged { host.worldInput.textInputFocused = it.isFocused }
             .testTag("upload_name_input"),
     )
     ThemedTextField(
@@ -2272,7 +2291,6 @@ private fun UploadStudioFolderAndMetadataFields(
         singleLine = true,
         modifier = Modifier
             .fillMaxWidth()
-            .onFocusChanged { host.worldInput.textInputFocused = it.isFocused }
             .testTag("upload_desc_input"),
     )
 }
@@ -2533,7 +2551,7 @@ private fun LocalTexturePromotionBanner(localName: String) {
     ThemedSurface(
         shape = MaterialTheme.shapes.small,
         containerColor = cs.subtleContainerTint(ContainerTone.TERTIARY),
-        border = LocalLinkpointLook.current.borderStroke(color = cs.tertiary.copy(alpha = 0.4f)),
+        border = LocalLinkpointLook.current.borderStroke(color = cs.tertiary),
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
         modifier = Modifier
@@ -2581,7 +2599,7 @@ private fun UploadStudioSharedSourceBanner(
     ThemedSurface(
         shape = MaterialTheme.shapes.small,
         containerColor = cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f),
-        border = LocalLinkpointLook.current.borderStroke(color = cs.primary.copy(alpha = 0.3f)),
+        border = LocalLinkpointLook.current.borderStroke(color = cs.primary),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("upload_shared_source_banner"),
@@ -2640,10 +2658,11 @@ internal suspend fun runBvhEncodeWithBusyGuard(
     onBusyChange(true)
     try {
         val info = inspectAnimation(bytes, pickedName, options)
-        val notice = if (info.encodedAnimBytes != null && info.isBvhSource) {
+        val encodedAnimBytes = info.encodedAnimBytes
+        val notice = if (encodedAnimBytes != null && info.isBvhSource) {
             ctx.getString(
                 R.string.commerce_upload_notice_encoded_bvh,
-                AssetUploadLogic.formatByteSize(info.encodedAnimBytes.size),
+                AssetUploadLogic.formatByteSize(encodedAnimBytes.size),
                 info.priority,
             )
         } else {
@@ -2821,19 +2840,18 @@ private fun UploadStudioResponsivePanes(
     metadataPane: @Composable () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val cs = MaterialTheme.colorScheme
+    val unifiedScroll = LocalCompactChromeUnifiedScroll.current
     Box(modifier = modifier) {
         if (isWide) {
             Row(
-                modifier = Modifier
-                    .fillMaxSize()
+                modifier = (if (unifiedScroll) Modifier.fillMaxWidth() else Modifier.fillMaxSize())
                     .testTag("upload_studio_two_pane_layout"),
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
             ) {
                 Box(
                     modifier = Modifier
                         .weight(1.15f)
-                        .verticalScroll(rememberScrollState())
+                        .then(if (unifiedScroll) Modifier else Modifier.verticalScroll(rememberScrollState()))
                         .shellOverlayBottomPadding(),
                 ) {
                     sourcePane()
@@ -2841,7 +2859,7 @@ private fun UploadStudioResponsivePanes(
                 Box(
                     modifier = Modifier
                         .weight(0.85f)
-                        .verticalScroll(rememberScrollState())
+                        .then(if (unifiedScroll) Modifier else Modifier.verticalScroll(rememberScrollState()))
                         .shellOverlayBottomPadding(),
                 ) {
                     metadataPane()
@@ -2849,9 +2867,8 @@ private fun UploadStudioResponsivePanes(
             }
         } else {
             Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
+                modifier = (if (unifiedScroll) Modifier.fillMaxWidth() else Modifier.fillMaxSize())
+                    .then(if (unifiedScroll) Modifier else Modifier.verticalScroll(rememberScrollState()))
                     .shellOverlayBottomPadding()
                     .testTag("upload_studio_single_column_layout"),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),

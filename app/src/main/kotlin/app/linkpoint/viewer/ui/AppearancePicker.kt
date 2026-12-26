@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.activeLayoutPack
 import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.theme.*
 import app.linkpoint.viewer.theme.ContainerTone
@@ -339,8 +340,26 @@ fun AppearanceBottomSheet(
         }
     }
 
-    val contrastWarnings = remember(draftTheme.colors, fallbackColors) {
-        CustomThemeCodec.auditCustomThemeContrast(draftTheme.colors, fallbackColors)
+    val useVoidBackground = activeLayout.useVoidBackground
+    val isLightPaletteDraft = remember(draftTheme.colors, fallbackColors, resolvedActivePalette.light) {
+        CustomThemeCodec.isLightPalette(
+            colors = draftTheme.colors,
+            fallbackColors = fallbackColors,
+            fallbackLight = resolvedActivePalette.light,
+        )
+    }
+    val contrastWarnings = remember(
+        draftTheme.colors,
+        fallbackColors,
+        useVoidBackground,
+        resolvedActivePalette.light,
+    ) {
+        CustomThemeCodec.auditCustomThemeContrast(
+            colors = draftTheme.colors,
+            fallbackColors = fallbackColors,
+            useVoidBackground = useVoidBackground,
+            fallbackLight = resolvedActivePalette.light,
+        )
     }
 
     val exportDocLauncher = rememberLauncherForActivityResult(
@@ -387,12 +406,13 @@ fun AppearanceBottomSheet(
                 readOutcome.fold(
                     onSuccess = { raw ->
                         val validation = host.importCustomThemeJson(raw)
-                        if (validation.valid && validation.theme != null) {
-                            draftTheme = validation.theme
+                        val importedTheme = validation.theme
+                        if (validation.valid && importedTheme != null) {
+                            draftTheme = importedTheme
                             persistedRevision++
                             errorMessage = null
                             validationErrors = emptyList()
-                            statusMessage = context.getString(R.string.theme_studio_status_imported, validation.theme.name)
+                            statusMessage = context.getString(R.string.theme_studio_status_imported, importedTheme.name)
                         } else {
                             statusMessage = null
                             errorMessage = null
@@ -427,6 +447,7 @@ fun AppearanceBottomSheet(
         onDismissRequest = requestDismiss,
         sheetState = sheetState,
         paneTitleText = sheetTitle,
+        compactHeightScrollAdaptive = false,
         archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
         canDismiss = !isDirty,
         onDismissBlocked = { showUnsavedChangesDialog = true },
@@ -606,6 +627,9 @@ fun AppearanceBottomSheet(
                                         editingTokenPreEditLiveTheme = host.customTheme.value
                                         editingToken = token
                                     },
+                                    useVoidBackground = useVoidBackground,
+                                    activeLayoutName = activeLayout.name,
+                                    isLightPalette = isLightPaletteDraft,
                                 )
                             }
                         }
@@ -1018,6 +1042,7 @@ internal fun AppearanceStudioLauncherCard(
     crtEffectsEnabled: Boolean,
     onOpenStudio: () -> Unit,
     modifier: Modifier = Modifier,
+    crtPausedByPowerPolicy: Boolean = false,
     collapsible: Boolean = false,
     expanded: Boolean = true,
     onToggleExpanded: (() -> Unit)? = null,
@@ -1030,6 +1055,7 @@ internal fun AppearanceStudioLauncherCard(
     val activeGroup = activePalette.family()
     val panelAccent = SettingsThemeStyle.sectionAccent(SettingsSectionRole.APPEARANCE, activeGroup, cs, lp)
     val buttonShape = SettingsThemeStyle.buttonShape(activeLayout)
+    val isPipBoy = activeLayout.navChrome == NavChrome.PIP_BOY
     val isEffectiveLight = if (activePalette.isDynamicPalette()) lp.isLight else activePalette.light
     val modeLabel = stringResource(
         if (isEffectiveLight) {
@@ -1038,17 +1064,26 @@ internal fun AppearanceStudioLauncherCard(
             R.string.settings_appearance_mode_dark
         },
     )
-    val crtLabel = stringResource(
-        if (crtEffectsEnabled) {
-            R.string.settings_appearance_crt_on
-        } else {
-            R.string.settings_appearance_crt_off
-        },
-    )
+    val crtLabel = if (isPipBoy) {
+        stringResource(
+            when {
+                crtPausedByPowerPolicy -> R.string.settings_appearance_badge_crt_paused
+                crtEffectsEnabled -> R.string.settings_appearance_badge_crt_on
+                else -> R.string.settings_appearance_badge_crt_off
+            },
+        )
+    } else {
+        null
+    }
+    val subtitle = if (crtLabel != null) {
+        "${activeLayout.name} · ${activePalette.name} ($modeLabel) · $crtLabel"
+    } else {
+        "${activeLayout.name} · ${activePalette.name} ($modeLabel)"
+    }
 
     ThemedToolPanel(
         title = stringResource(R.string.settings_appearance_panel_title),
-        subtitle = "${activeLayout.name} · ${activePalette.name} ($modeLabel) · $crtLabel",
+        subtitle = subtitle,
         accentColor = panelAccent,
         collapsible = collapsible,
         expanded = expanded,
@@ -1084,10 +1119,17 @@ internal fun AppearanceStudioLauncherCard(
                     itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
                     SettingsAccentBadge(text = stringResource(activeGroup.labelRes), accent = cs.secondary)
-                    SettingsAccentBadge(
-                        text = crtLabel,
-                        accent = if (crtEffectsEnabled) lp.ok else cs.onSurfaceVariant,
-                    )
+                    if (crtLabel != null) {
+                        SettingsAccentBadge(
+                            text = crtLabel,
+                            accent = when {
+                                crtPausedByPowerPolicy -> lp.warn
+                                crtEffectsEnabled -> lp.ok
+                                else -> cs.onSurfaceVariant
+                            },
+                            modifier = Modifier.testTag("settings_appearance_crt_badge"),
+                        )
+                    }
                 }
             }
         }
@@ -1201,7 +1243,7 @@ internal fun previewCardBorder(
     PreviewCardChrome.LCARS_CAP -> previewLook.borderStroke(previewLook.cardAccentBarColor, width = previewLook.controlBorderWidth)
 
     PreviewCardChrome.CRT_TERMINAL ->
-        previewLook.borderStroke(colorScheme.primary.copy(alpha = 0.85f), width = previewLook.controlBorderWidth)
+        previewLook.borderStroke(colorScheme.primary, width = previewLook.controlBorderWidth)
 
     PreviewCardChrome.MAC_AQUA_PINSTRIPE -> previewLook.borderStroke(previewLook.controlBorder, width = 1.dp)
 
@@ -1286,6 +1328,7 @@ internal fun LiveDesignPreviewCard(
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val look = LocalLinkpointLook.current
+    val highContrast = LocalHighContrastEnabled.current
     val previewTypography = remember(activeLayout.key, largeTypeEnabled) {
         LayoutPacks.typographyFor(activeLayout, largeTypeEnabled)
     }
@@ -1296,6 +1339,7 @@ internal fun LiveDesignPreviewCard(
     val previewShape = previewLook.cardShape
     val isPipBoy = chrome == NavChrome.PIP_BOY
     val supportsGlass = chrome.supportsGlassEffects()
+    val effectiveCrtEnabled = crtEffectsEnabled && !crtPausedByPowerPolicy && !highContrast
     val effectiveGlassEnabled = glassEffectsEnabled && !glassPausedByPowerPolicy
 
     val useEditorialInkRules = previewCardUsesEditorialInkRules(previewLook.previewCardChrome, chrome)
@@ -1593,7 +1637,7 @@ internal fun LiveDesignPreviewCard(
                                                                 crtPausedByPowerPolicy ->
                                                                     R.string.settings_appearance_badge_crt_paused
 
-                                                                crtEffectsEnabled ->
+                                                                effectiveCrtEnabled ->
                                                                     R.string.settings_appearance_badge_crt_on
 
                                                                 else -> R.string.settings_appearance_badge_crt_off
@@ -1601,7 +1645,7 @@ internal fun LiveDesignPreviewCard(
                                                         ),
                                                         accent = when {
                                                             crtPausedByPowerPolicy -> lp.warn
-                                                            crtEffectsEnabled -> lp.ok
+                                                            effectiveCrtEnabled -> lp.ok
                                                             else -> cs.onSurfaceVariant
                                                         },
                                                     )
@@ -1687,7 +1731,7 @@ internal fun LiveDesignPreviewCard(
                                     }
                                 }
                             }
-                            if (isPipBoy && crtEffectsEnabled) {
+                            if (isPipBoy && effectiveCrtEnabled) {
                                 CrtScanlineOverlay(
                                     enabled = true,
                                     modifier = Modifier.matchParentSize(),
@@ -1931,7 +1975,7 @@ private fun AppearanceLayoutPackSection(
                 ThemedSurface(
                     role = ThemedSurfaceRole.TILE,
                     containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                    borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+                    borderColor = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
@@ -1970,7 +2014,7 @@ private fun AppearanceLayoutPackSection(
                 ThemedSurface(
                     role = ThemedSurfaceRole.TILE,
                     containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                    borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+                    borderColor = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
@@ -2528,6 +2572,31 @@ internal fun macAquaWireframeTrafficLightColors(
     linkpointColors: LinkpointColors,
 ): List<Color> = listOf(colorScheme.error, linkpointColors.warn, linkpointColors.ok)
 
+internal data class LcarsWireframeElbowColors(
+    val topElbow: Color,
+    val lowerElbow: Color,
+)
+
+internal fun lcarsWireframeElbowColors(
+    colorScheme: ColorScheme,
+    selected: Boolean,
+    frameBg: Color = colorScheme.scrim,
+): LcarsWireframeElbowColors {
+    val rawTopElbow = if (selected) colorScheme.primary else colorScheme.secondary
+    return LcarsWireframeElbowColors(
+        topElbow = ColorContrast.ensureMinContrast(
+            rawTopElbow,
+            frameBg,
+            ColorContrast.WCAG_AA_CHROME,
+        ),
+        lowerElbow = ColorContrast.ensureMinContrast(
+            colorScheme.tertiary,
+            frameBg,
+            ColorContrast.WCAG_AA_CHROME,
+        ),
+    )
+}
+
 /** Populates [this] [Path] with a closed 45-degree chamfered rectangle polygon. */
 internal fun Path.setChamferedRect(
     left: Float,
@@ -2844,6 +2913,11 @@ internal fun LayoutWireframePreview(
 
             NavChrome.LCARS_SPLIT_FRAME -> {
                 val isRtl = layoutDirection == LayoutDirection.Rtl
+                val elbowColors = lcarsWireframeElbowColors(
+                    colorScheme = cs,
+                    selected = selected,
+                    frameBg = frameBg,
+                )
                 val pad = 2f
                 val elbowW = (w - pad * 2f).coerceAtLeast(0f)
                 val elbowH = (h * 0.48f).coerceAtLeast(0f)
@@ -2861,7 +2935,7 @@ internal fun LayoutWireframePreview(
                     mirrorHorizontal = isRtl,
                 )
                 translate(left = pad, top = pad) {
-                    drawPath(topElbow, color = accent)
+                    drawPath(topElbow, color = elbowColors.topElbow)
                 }
                 val lowerTop = pad + elbowH + 2f
                 val lowerH = (h - lowerTop - pad).coerceAtLeast(0f)
@@ -2879,7 +2953,7 @@ internal fun LayoutWireframePreview(
                     )
                     val lowerLeft = if (isRtl) (w - pad - lowerW).coerceAtLeast(pad) else pad
                     translate(left = lowerLeft, top = lowerTop) {
-                        drawPath(lowerElbow, color = cs.tertiary)
+                        drawPath(lowerElbow, color = elbowColors.lowerElbow)
                     }
                 }
                 val surfaceWidth = (w - pad * 2f - spineW - 3f).coerceAtLeast(0f)
@@ -3079,32 +3153,31 @@ internal fun LayoutWireframePreview(
 
             NavChrome.SKEUOMORPH -> {
                 // Tactile rounded top header + rounded content surface + filled segmented bottom dock
-                drawRoundRect(
-                    color = muted.copy(alpha = 0.7f),
-                    topLeft = Offset(3f, 2.5f),
-                    size = Size(w - 6f, 5f),
-                    cornerRadius = CornerRadius(4f, 4f),
+                val skeuoChromeBars = listOf(
+                    Triple(muted.copy(alpha = 0.7f), Offset(3f, 2.5f), Size(w - 6f, 5f)),
+                    Triple(muted.copy(alpha = 0.55f), Offset(3f, h - 7.5f), Size(w - 6f, 5.5f)),
                 )
+                for ((barColor, topLeft, barSize) in skeuoChromeBars) {
+                    drawRoundRect(
+                        color = barColor,
+                        topLeft = topLeft,
+                        size = barSize,
+                        cornerRadius = CornerRadius(4f, 4f),
+                    )
+                }
                 drawRoundRect(
                     color = surface,
                     topLeft = Offset(3f, 9.5f),
                     size = Size(w - 6f, (h - 19f).coerceAtLeast(0f)),
                     cornerRadius = CornerRadius(5f, 5f),
                 )
-                drawRoundRect(
-                    color = muted.copy(alpha = 0.55f),
-                    topLeft = Offset(3f, h - 7.5f),
-                    size = Size(w - 6f, 5.5f),
-                    cornerRadius = CornerRadius(4f, 4f),
-                )
                 val segGap = 1.5f
                 val segW = ((w - 9f - segGap * 2f) / 3f).coerceAtLeast(0f)
                 for (i in 0..2) {
                     drawRoundRect(
-                        color = if (i == 0) accent else surface.copy(alpha = 0.85f),
+                        color = if (i == 0) accent else surface,
                         topLeft = Offset(4.5f + i * (segW + segGap), h - 6.5f),
                         size = Size(segW, 3.5f),
-                        cornerRadius = CornerRadius(2.5f, 2.5f),
                     )
                 }
             }

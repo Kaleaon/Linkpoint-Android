@@ -182,9 +182,15 @@ class BalanceAndPaymentsDialogComposeRobolectricTest {
             }
         }
 
-        val _ = composeRule.onNodeWithTag("balance_dialog_open_transactions_button").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("balance_dialog_buy_l_button").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("balance_dialog_history_button").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("balance_dialog_open_transactions_button")
+            .performScrollTo()
+            .assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("balance_dialog_buy_l_button")
+            .performScrollTo()
+            .assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("balance_dialog_history_button")
+            .performScrollTo()
+            .assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("balance_dialog_open_transactions_button").performClick()
         composeRule.waitForIdle()
 

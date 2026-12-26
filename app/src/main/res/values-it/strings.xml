@@ -23,6 +23,8 @@
     <string name="ar_inspector_action_reanchor_cd">Reimposta l\'ancoraggio della superficie e riposiziona il soggetto</string>
     <string name="ar_inspector_action_reset_view">Reimposta vista</string>
     <string name="ar_inspector_action_reset_view_cd">Reimposta la vista della telecamera orbitale 3D</string>
+    <string name="ar_inspector_action_retry_camera">Attiva fotocamera</string>
+    <string name="ar_inspector_action_retry_camera_cd">Richiedi l\'autorizzazione della fotocamera per attivare la modalità AR</string>
     <string name="ar_inspector_close_cd">Chiudi ispettore spaziale</string>
     <string name="ar_inspector_dimensions_format">%1$s × %2$s × %3$s m</string>
     <string name="ar_inspector_dimensions_with_li_format">%1$s × %2$s × %3$s m · Impatto sul terreno %4$d</string>
@@ -361,6 +363,7 @@
     <string name="core_notice_no_copy_permission">Impossibile copiare %1$s perché non è copiabile.</string>
     <string name="core_notice_no_modify_object">Non hai i permessi per modificare questo oggetto.</string>
     <string name="core_notice_no_modify_script">Non hai i permessi per modificare questo script.</string>
+    <string name="core_notice_no_transfer_object_drop">Impossibile aggiungere %1$s a un oggetto che non possiedi perché non è trasferibile.</string>
     <string name="core_notice_not_connected">Non connesso a un simulatore.</string>
     <string name="core_notice_outfit_folder_load_failed">Impossibile caricare la cartella dell\'outfit.</string>
     <string name="core_notice_outfit_op_in_progress">Un altro cambio di outfit è già in corso.</string>
@@ -484,6 +487,7 @@
     <string name="desktop_taskbar_cam_hud">CAMERA</string>
     <string name="desktop_taskbar_cam_hud_cd">Attiva o disattiva HUD mobile controlli fotocamera</string>
     <string name="diagnostics_active_agents_label">Agenti attivi</string>
+    <string name="diagnostics_active_objects_label">Oggetti attivi / IPS</string>
     <string name="diagnostics_active_scripts_label">Script attivi</string>
     <string name="diagnostics_copy_system_info">Copia informazioni di sistema</string>
     <string name="diagnostics_copy_telemetry">Copia istantanea telemetria</string>
@@ -509,6 +513,8 @@
     <string name="diagnostics_sim_fps_meter_cd">FPS sim: %1$s su %2$s</string>
     <string name="diagnostics_sim_fps_target">Obiettivo: %1$s FPS</string>
     <string name="diagnostics_sim_host_label">Host simulatore</string>
+    <string name="diagnostics_sim_pps_label">PPS simulatore</string>
+    <string name="diagnostics_spare_time_label">Tempo libero / attesa</string>
     <string name="diagnostics_system_info_copied">Informazioni di sistema copiate negli appunti.</string>
     <string name="diagnostics_telemetry_age_days">%1$d g fa</string>
     <string name="diagnostics_telemetry_age_hours">%1$d h fa</string>
@@ -1133,8 +1139,16 @@
         <item quantity="many">Sposta %1$d elementi</item>
         <item quantity="other">Sposta %1$d elementi</item>
     </plurals>
+    <plurals name="inventory_bulk_new_folder_subtitle">
+        <item quantity="one">In %1$s · %2$d elemento selezionato</item>
+        <item quantity="many">In %1$s · %2$d elementi selezionati</item>
+        <item quantity="other">In %1$s · %2$d elementi selezionati</item>
+    </plurals>
+    <string name="inventory_bulk_new_folder_title">Nuova cartella dalla selezione</string>
+    <string name="inventory_bulk_past_copied">Copiati</string>
     <string name="inventory_bulk_past_deleted">Eliminati definitivamente</string>
     <string name="inventory_bulk_past_detached">Staccati</string>
+    <string name="inventory_bulk_past_linked">Collegati</string>
     <string name="inventory_bulk_past_moved">Spostati</string>
     <string name="inventory_bulk_past_permissions">Aggiornati</string>
     <string name="inventory_bulk_past_restored">Ripristinati</string>
@@ -1218,8 +1232,10 @@
         <item quantity="many">Condividi %1$d elementi</item>
         <item quantity="other">Condividi %1$d elementi</item>
     </plurals>
+    <string name="inventory_bulk_verb_copying">Copia</string>
     <string name="inventory_bulk_verb_deleting">Spostamento nel Cestino</string>
     <string name="inventory_bulk_verb_detaching">Distacco</string>
+    <string name="inventory_bulk_verb_linking">Collegamento</string>
     <string name="inventory_bulk_verb_moving">Spostamento</string>
     <string name="inventory_bulk_verb_permissions">Aggiornamento permessi</string>
     <string name="inventory_bulk_verb_purging">Eliminazione definitiva</string>
@@ -1552,6 +1568,12 @@
     <string name="inventory_undo_renamed">Rinominato in %1$s</string>
     <string name="inventory_undo_target_missing">Impossibile annullare: l\'elemento o la cartella non esiste più.</string>
     <string name="inventory_undo_trashed">%1$s spostato nel Cestino</string>
+    <string name="inventory_ungroup_folder">Separa cartella</string>
+    <string name="inventory_ungroup_folder_body">Spostare i contenuti diretti di %1$s in %2$s e spostare %1$s nel Cestino?</string>
+    <string name="inventory_ungroup_folder_confirm">Separa</string>
+    <string name="inventory_ungroup_folder_empty_notice">%1$s è vuota e non ha nulla da separare.</string>
+    <string name="inventory_ungroup_folder_past">Separato</string>
+    <string name="inventory_ungroup_folder_verb">separazione</string>
     <string name="inventory_unprotect_folder">Rimuovi protezione cartella</string>
     <string name="inventory_window_numbered_title">Inventario #%1$d</string>
     <string name="link_manager_action_clean_up">Pulisci</string>
@@ -1901,6 +1923,13 @@
     <string name="offline_grid_status_online_pill">ONLINE</string>
     <string name="offline_grid_status_starting_pill">AVVIO</string>
     <string name="offline_grid_stop_grid_btn">ARRESTA GRID</string>
+    <string name="offline_hub_field_notes_empty">Nessun segnaposto spaziale salvato. Posiziona un segnaposto 3D nel mondo o importa una SLURL di segnaposto per vederlo qui.</string>
+    <string name="offline_hub_field_notes_empty_search">Nessuna nota sul campo corrisponde alla ricerca.</string>
+    <plurals name="offline_hub_field_notes_pin_count_format">
+        <item quantity="one">%1$d segnaposto</item>
+        <item quantity="many">%1$d segnaposti</item>
+        <item quantity="other">%1$d segnaposti</item>
+    </plurals>
     <string name="offline_hub_inventory_badge_cached">In cache</string>
     <string name="offline_hub_inventory_badge_metadata_only">Solo metadati</string>
     <string name="offline_hub_inventory_clear_search_cd">Cancella ricerca inventario</string>
@@ -1933,6 +1962,8 @@
     <string name="offline_hub_inventory_type_outfit">Completo</string>
     <string name="offline_hub_inventory_type_script">Script LSL</string>
     <string name="offline_hub_inventory_type_texture">Trama</string>
+    <string name="offline_hub_journal_filter_field_notes">Note sul campo</string>
+    <string name="offline_hub_journal_filter_snapshots">Istantanee</string>
     <string name="offline_hub_notecard_close_cd">Chiudi scheda nota</string>
     <string name="offline_hub_notecard_copy_slurl">Copia SLURL</string>
     <string name="offline_hub_notecard_copy_text">Copia testo</string>
@@ -2281,8 +2312,13 @@
     <string name="presence_widget_unread_im_cd_one">%1$s IM non letto</string>
     <string name="presence_widget_unread_im_cd_other">%1$s IM non letti</string>
     <string name="profile_classifieds_load_failed">Impossibile caricare gli annunci dalla grid.</string>
+    <string name="profile_im_disconnected_feedback">Connettiti a una griglia prima di inviare un messaggio istantaneo.</string>
+    <string name="profile_im_offline_queued_feedback">%1$s è offline. Il tuo messaggio verrà messo in coda per la consegna.</string>
     <string name="profile_load_failed">La grid non ha risposto.</string>
     <string name="profile_notes_load_failed">Impossibile caricare le note dalla grid.</string>
+    <string name="profile_offer_tp_disconnected_feedback">Connettiti a una griglia prima di inviare un\'offerta di teletrasporto.</string>
+    <string name="profile_offer_tp_offline_feedback">%1$s è offline. Impossibile inviare l\'offerta di teletrasporto.</string>
+    <string name="profile_offer_tp_unavailable_state">Non disponibile offline</string>
     <string name="profile_open_editor">Apri editor profilo completo</string>
     <string name="profile_picks_empty">Nessuna scelta caricata per questo residente.</string>
     <string name="profile_picks_load_failed">Impossibile caricare le scelte dalla grid.</string>
@@ -2423,6 +2459,7 @@
     <string name="settings_backup_security_note">Password salvate, hash MFA del dispositivo, token MCP, ID dispositivo, flag dei TdS e controlli di sicurezza (biometria, limiti di spesa, attendibilità RLVa e Lovense, MCP ed endpoint di invio bug) restano locali sul dispositivo e non vengono mai esportati, sovrascritti o reimpostati.</string>
     <string name="settings_backup_select_all">Seleziona tutto</string>
     <string name="settings_backup_select_none">Deseleziona tutto</string>
+    <string name="settings_cache_shared_group_notice_digest_label">Riepilogo avvisi di gruppo</string>
     <string name="settings_cache_shared_inventory_snapshots_label">Istantanee inventario offline</string>
     <string name="settings_graphics_max_texture_res_summary">Limita la dimensione decodificata delle texture del mondo e degli avatar (entro i limiti hardware della GPU) per bilanciare nitidezza e memoria</string>
     <string name="settings_graphics_max_texture_res_title">Risoluzione massima delle texture</string>
@@ -2551,6 +2588,56 @@
     <string name="sound_spoken_readout_tts_unavailable_notice">Nessun motore di sintesi vocale disponibile sul dispositivo. Installa o attiva i Servizi vocali nelle impostazioni Android.</string>
     <string name="sound_spoken_readout_unmute_chip">Riattiva lettura</string>
     <string name="sound_spoken_readout_volume_label">Volume voce</string>
+    <string name="spatial_pin_badge_cd">%1$s, segnaposto %2$s, %3$s</string>
+    <string name="spatial_pin_cancel">Annulla</string>
+    <string name="spatial_pin_category_build">Costruisci</string>
+    <string name="spatial_pin_category_explore">Esplora</string>
+    <string name="spatial_pin_category_label">Categoria</string>
+    <string name="spatial_pin_category_note">Nota</string>
+    <string name="spatial_pin_category_photo">Foto</string>
+    <string name="spatial_pin_color_amber">Ambra</string>
+    <string name="spatial_pin_color_coral">Corallo</string>
+    <string name="spatial_pin_color_cyan">Ciano</string>
+    <string name="spatial_pin_color_emerald">Smeraldo</string>
+    <string name="spatial_pin_color_label">Colore del segnaposto</string>
+    <string name="spatial_pin_color_violet">Viola</string>
+    <string name="spatial_pin_coords_format">%1$s · %2$d, %3$d, %4$d</string>
+    <string name="spatial_pin_create_title">Posiziona segnaposto spaziale 3D</string>
+    <string name="spatial_pin_delete_action">Elimina</string>
+    <string name="spatial_pin_delete_cd">Elimina segnaposto</string>
+    <string name="spatial_pin_delete_confirm_body">Rimuovere \"%1$s\" dalle note sul campo locali?</string>
+    <string name="spatial_pin_delete_confirm_title">Eliminare il segnaposto spaziale?</string>
+    <string name="spatial_pin_drop_chip">Segnaposto</string>
+    <string name="spatial_pin_edit_cd">Modifica segnaposto</string>
+    <string name="spatial_pin_edit_title">Modifica segnaposto spaziale</string>
+    <string name="spatial_pin_export_pack">Esporta pacchetto regione</string>
+    <string name="spatial_pin_import_cancel">Annulla</string>
+    <string name="spatial_pin_import_confirm">Importa nelle note sul campo</string>
+    <string name="spatial_pin_import_source">Da %1$s</string>
+    <plurals name="spatial_pin_import_success">
+        <item quantity="one">Importato %1$d segnaposto spaziale</item>
+        <item quantity="many">Importati %1$d segnaposti spaziali</item>
+        <item quantity="other">Importati %1$d segnaposti spaziali</item>
+    </plurals>
+    <plurals name="spatial_pin_import_title_pack">
+        <item quantity="one">Importa %1$d segnaposto spaziale</item>
+        <item quantity="many">Importa %1$d segnaposti spaziali</item>
+        <item quantity="other">Importa %1$d segnaposti spaziali</item>
+    </plurals>
+    <string name="spatial_pin_import_title_single">Importa segnaposto spaziale</string>
+    <string name="spatial_pin_minimap_drop_here">Posiziona segnaposto qui</string>
+    <string name="spatial_pin_minimap_teleport_here">Teletrasportati qui</string>
+    <string name="spatial_pin_no_note">Nessuna nota sul campo aggiunta.</string>
+    <string name="spatial_pin_note_label">Nota sul campo</string>
+    <string name="spatial_pin_note_placeholder">Illuminazione, angolazione della camera o note di costruzione…</string>
+    <string name="spatial_pin_pack_copied">SLURL del pacchetto di segnaposti della regione copiata</string>
+    <string name="spatial_pin_save">Salva segnaposto</string>
+    <string name="spatial_pin_set_waypoint">Imposta punto di passaggio</string>
+    <string name="spatial_pin_share_pin">Condividi segnaposto</string>
+    <string name="spatial_pin_slurl_copied">SLURL del segnaposto copiata</string>
+    <string name="spatial_pin_title_label">Titolo del segnaposto</string>
+    <string name="spatial_pin_title_placeholder">ad es. Punto foto — Molo al tramonto</string>
+    <string name="spatial_pin_waypoint_set">Punto di passaggio impostato su %1$s</string>
     <string name="spoken_readout_dialog_choices_inline">Opzioni: %1$s.</string>
     <plurals name="spoken_readout_dialog_choices_overflow">
         <item quantity="one">%1$d opzione, tra cui %2$s.</item>
@@ -2886,6 +2973,7 @@
     <string name="uri_label_remove_friend">Rimuovi amico</string>
     <string name="uri_label_remove_friend_named">Rimuovi %1$s dagli amici</string>
     <string name="uri_label_resident_profile">Profilo residente</string>
+    <string name="uri_label_spatial_pin">Segnaposto spaziale</string>
     <string name="uri_label_unblock_resident">Sblocca residente</string>
     <string name="uri_label_unblock_resident_named">Sblocca %1$s</string>
     <string name="uri_object_im_group_owned">Di proprietà del gruppo</string>
@@ -2994,6 +3082,10 @@
     <string name="world_hud_loupe_toggle">Lente 4x</string>
     <string name="world_hud_loupe_zoom_badge">4x</string>
     <string name="world_hud_macro_delete_cd">Elimina macro HUD</string>
+    <string name="world_hud_macro_delete_confirm_action">Elimina</string>
+    <string name="world_hud_macro_delete_confirm_body">Eliminare la macro HUD \"%1$s\"? Dovrai registrarla di nuovo se vuoi ripristinarla.</string>
+    <string name="world_hud_macro_delete_confirm_title">Eliminare la macro HUD?</string>
+    <string name="world_hud_macro_deleted_status">Macro HUD eliminata: %1$s</string>
     <string name="world_hud_macro_dialog_target_hud">HUD di destinazione: %1$s</string>
     <string name="world_hud_macro_move_down_cd">Sposta macro in basso</string>
     <string name="world_hud_macro_move_up_cd">Sposta macro in alto</string>

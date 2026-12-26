@@ -13,16 +13,46 @@ import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.InputDirectory
 import org.gradle.api.tasks.InputFile
 import org.gradle.api.tasks.Internal
+import org.gradle.api.tasks.OutputDirectory
 import org.gradle.api.tasks.OutputFile
 import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
 import org.gradle.process.ExecOperations
+import org.gradle.work.DisableCachingByDefault
 import org.gradle.workers.WorkAction
 import org.gradle.workers.WorkParameters
 import org.gradle.workers.WorkerExecutor
 import java.io.ByteArrayOutputStream
+import java.io.File
 import javax.inject.Inject
+
+abstract class CcacheExecutableValueSource : ValueSource<String, CcacheExecutableValueSource.Parameters> {
+    interface Parameters : ValueSourceParameters {
+        val pathEnv: Property<String>
+        val osName: Property<String>
+    }
+
+    override fun obtain(): String {
+        val pathEnv = parameters.pathEnv.orNull.orEmpty()
+        if (pathEnv.isBlank()) return ""
+        val isWindows = parameters.osName.orNull?.lowercase()?.contains("win") == true
+        val candidateNames = if (isWindows) listOf("ccache.exe", "ccache") else listOf("ccache")
+        for (dirEntry in pathEnv.split(File.pathSeparatorChar)) {
+            val trimmed = dirEntry.trim()
+            if (trimmed.isEmpty()) continue
+            val dir = File(trimmed)
+            if (!dir.isDirectory) continue
+            for (name in candidateNames) {
+                val candidate = File(dir, name)
+                if (candidate.isFile && candidate.canExecute()) {
+                    return candidate.absolutePath
+                }
+            }
+        }
+        return ""
+    }
+}
 
 abstract class CompilerVersionValueSource
 @Inject
@@ -58,8 +88,10 @@ constructor(
 }
 
 interface CompileVorbisObjectParams : WorkParameters {
+    val ccacheExecutable: Property<String>
     val cCompiler: Property<String>
     val optimizationFlag: Property<String>
+    val extraFlags: ListProperty<String>
     val includeDirs: ListProperty<String>
     val sourceFile: RegularFileProperty
     val objectFile: RegularFileProperty
@@ -71,12 +103,22 @@ constructor(
     private val execOperations: ExecOperations,
 ) : WorkAction<CompileVorbisObjectParams> {
     override fun execute() {
+        val ccache = parameters.ccacheExecutable.orNull?.trim().orEmpty()
         val cc = parameters.cCompiler.get()
         val optFlag = parameters.optimizationFlag.get()
         val cFile = parameters.sourceFile.get().asFile
         val objFile = parameters.objectFile.get().asFile
+        objFile.parentFile?.mkdirs()
         objFile.delete()
-        val cmd = mutableListOf(cc, optFlag, "-fvisibility=hidden", "-c")
+        val cmd = mutableListOf<String>()
+        if (ccache.isNotEmpty()) {
+            cmd.add(ccache)
+        }
+        cmd.add(cc)
+        cmd.add(optFlag)
+        cmd.add("-fvisibility=hidden")
+        parameters.extraFlags.orNull.orEmpty().forEach { cmd.add(it) }
+        cmd.add("-c")
         parameters.includeDirs.get().forEach { cmd.add("-I$it") }
         cmd.add(cFile.absolutePath)
         cmd.add("-o")
@@ -102,15 +144,47 @@ constructor(
     }
 }
 
+private fun listSortedShardCFiles(
+    dir: File,
+    prefix: String,
+): List<File> {
+    val shards =
+        dir
+            .listFiles { file ->
+                file.isFile && file.name.startsWith(prefix) && file.name.endsWith(".c")
+            }
+            ?.sortedBy { it.name }
+            .orEmpty()
+    if (shards.isEmpty()) {
+        throw GradleException("No C shards matching '$prefix*.c' found in ${dir.absolutePath}.")
+    }
+    return shards
+}
+
+private fun listSortedObjectFiles(dir: File): List<File> {
+    val objects =
+        dir
+            .listFiles { file -> file.isFile && file.name.endsWith(".o") }
+            ?.sortedBy { it.name }
+            .orEmpty()
+    if (objects.isEmpty()) {
+        throw GradleException("No compiled object files (*.o) found in ${dir.absolutePath}.")
+    }
+    return objects
+}
+
 @CacheableTask
 abstract class CompileNativeOpenJpegHostTask
 @Inject
 constructor(
-    private val execOperations: ExecOperations,
+    private val workerExecutor: WorkerExecutor,
 ) : DefaultTask() {
     @get:InputDirectory
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val openjpegDir: DirectoryProperty
+
+    @get:Internal
+    abstract val ccacheExecutable: Property<String>
 
     @get:Input
     abstract val cCompilerExecutable: Property<String>
@@ -127,45 +201,34 @@ constructor(
     @get:Input
     abstract val hostOsArch: Property<String>
 
-    @get:OutputFile
-    abstract val objectFile: RegularFileProperty
+    @get:OutputDirectory
+    abstract val objectFilesDir: DirectoryProperty
 
     @TaskAction
     fun compileOpenJpeg() {
         val opjDir = openjpegDir.get().asFile
+        val ccache = ccacheExecutable.orNull?.trim().orEmpty()
         val cc = cCompilerExecutable.get()
         val optFlag = optimizationFlag.get()
-        val cFile = opjDir.resolve("openjp2_amalgam.c")
-        val objFile = objectFile.get().asFile
-        objFile.parentFile?.mkdirs()
-        objFile.delete()
-        val cResult =
-            try {
-                execOperations.exec { spec ->
-                    spec.commandLine(
-                        cc,
-                        optFlag,
-                        "-DOPJ_STATIC",
-                        "-I${opjDir.absolutePath}",
-                        "-c",
-                        cFile.absolutePath,
-                        "-o",
-                        objFile.absolutePath,
-                    )
-                    spec.isIgnoreExitValue = true
-                }
-            } catch (e: Exception) {
-                throw GradleException(
-                    "C compiler '$cc' was not found on PATH or could not be executed. " +
-                        "Install a host C compiler (cc) or set the CC environment variable.",
-                    e,
-                )
+        val outDir = objectFilesDir.get().asFile
+        outDir.mkdirs()
+        outDir.listFiles { file -> file.isFile && file.name.endsWith(".o") }?.forEach { it.delete() }
+
+        val shardFiles = listSortedShardCFiles(opjDir, "openjp2_amalgam_")
+        val workQueue = workerExecutor.noIsolation()
+        for (cFile in shardFiles) {
+            val objFile = outDir.resolve("${cFile.nameWithoutExtension}.o")
+            workQueue.submit(CompileVorbisObjectWorkAction::class.java) { params ->
+                params.ccacheExecutable.set(ccache)
+                params.cCompiler.set(cc)
+                params.optimizationFlag.set(optFlag)
+                params.extraFlags.set(listOf("-DOPJ_STATIC"))
+                params.includeDirs.set(listOf(opjDir.absolutePath))
+                params.sourceFile.set(cFile)
+                params.objectFile.set(objFile)
             }
-        if (cResult.exitValue != 0) {
-            throw GradleException(
-                "Failed to compile OpenJPEG source '${cFile.name}' with '$cc' (exit code ${cResult.exitValue}).",
-            )
         }
+        workQueue.await()
     }
 }
 
@@ -182,6 +245,9 @@ constructor(
     @get:InputDirectory
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val vorbisDir: DirectoryProperty
+
+    @get:Internal
+    abstract val ccacheExecutable: Property<String>
 
     @get:Input
     abstract val cCompilerExecutable: Property<String>
@@ -201,34 +267,44 @@ constructor(
     @get:OutputFile
     abstract val oggObjectFile: RegularFileProperty
 
-    @get:OutputFile
-    abstract val vorbisObjectFile: RegularFileProperty
+    @get:OutputDirectory
+    abstract val vorbisObjectFilesDir: DirectoryProperty
 
     @TaskAction
     fun compileVorbis() {
         val ogg = oggDir.get().asFile
         val vorbis = vorbisDir.get().asFile
+        val ccache = ccacheExecutable.orNull?.trim().orEmpty()
         val cc = cCompilerExecutable.get()
         val optFlag = optimizationFlag.get()
         val oggObj = oggObjectFile.get().asFile
-        val vorbisObj = vorbisObjectFile.get().asFile
+        val vorbisObjDir = vorbisObjectFilesDir.get().asFile
         oggObj.parentFile?.mkdirs()
-        vorbisObj.parentFile?.mkdirs()
+        vorbisObjDir.mkdirs()
+        vorbisObjDir.listFiles { file -> file.isFile && file.name.endsWith(".o") }?.forEach { it.delete() }
 
+        val vorbisShards = listSortedShardCFiles(vorbis, "vorbis_amalgam_")
         val workQueue = workerExecutor.noIsolation()
         workQueue.submit(CompileVorbisObjectWorkAction::class.java) { params ->
+            params.ccacheExecutable.set(ccache)
             params.cCompiler.set(cc)
             params.optimizationFlag.set(optFlag)
+            params.extraFlags.set(emptyList())
             params.includeDirs.set(listOf(ogg.absolutePath))
             params.sourceFile.set(ogg.resolve("ogg_amalgam.c"))
             params.objectFile.set(oggObj)
         }
-        workQueue.submit(CompileVorbisObjectWorkAction::class.java) { params ->
-            params.cCompiler.set(cc)
-            params.optimizationFlag.set(optFlag)
-            params.includeDirs.set(listOf(ogg.absolutePath, vorbis.absolutePath))
-            params.sourceFile.set(vorbis.resolve("vorbis_amalgam.c"))
-            params.objectFile.set(vorbisObj)
+        for (shard in vorbisShards) {
+            val objFile = vorbisObjDir.resolve("${shard.nameWithoutExtension}.o")
+            workQueue.submit(CompileVorbisObjectWorkAction::class.java) { params ->
+                params.ccacheExecutable.set(ccache)
+                params.cCompiler.set(cc)
+                params.optimizationFlag.set(optFlag)
+                params.extraFlags.set(emptyList())
+                params.includeDirs.set(listOf(ogg.absolutePath, vorbis.absolutePath))
+                params.sourceFile.set(shard)
+                params.objectFile.set(objFile)
+            }
         }
         workQueue.await()
     }
@@ -361,9 +437,9 @@ constructor(
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val openjpegDir: DirectoryProperty
 
-    @get:InputFile
+    @get:InputDirectory
     @get:PathSensitive(PathSensitivity.RELATIVE)
-    abstract val openjpegObjectFile: RegularFileProperty
+    abstract val openjpegObjectFilesDir: DirectoryProperty
 
     @get:InputDirectory
     @get:PathSensitive(PathSensitivity.RELATIVE)
@@ -393,7 +469,7 @@ constructor(
         val source = sourceFile.get().asFile
         val testSource = testSourceFile.get().asFile
         val opjDir = openjpegDir.get().asFile
-        val opjObj = openjpegObjectFile.get().asFile
+        val opjObjs = listSortedObjectFiles(openjpegObjectFilesDir.get().asFile)
         val corpus = corpusDir.get().asFile
         val cxx = cxxCompilerExecutable.get()
         val outDir = outputDir.get().asFile
@@ -417,10 +493,10 @@ constructor(
                 "-I${opjDir.absolutePath}",
                 source.absolutePath,
                 testSource.absolutePath,
-                opjObj.absolutePath,
-                "-o",
-                binary.absolutePath,
             )
+        opjObjs.forEach { linkCmd.add(it.absolutePath) }
+        linkCmd.add("-o")
+        linkCmd.add(binary.absolutePath)
         if (!isWindows) {
             linkCmd.add("-lm")
         }
@@ -494,9 +570,9 @@ constructor(
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val oggObjectFile: RegularFileProperty
 
-    @get:InputFile
+    @get:InputDirectory
     @get:PathSensitive(PathSensitivity.RELATIVE)
-    abstract val vorbisObjectFile: RegularFileProperty
+    abstract val vorbisObjectFilesDir: DirectoryProperty
 
     @get:Input
     abstract val cxxCompilerExecutable: Property<String>
@@ -524,7 +600,7 @@ constructor(
         val ogg = oggDir.get().asFile
         val vorbis = vorbisDir.get().asFile
         val oggObj = oggObjectFile.get().asFile
-        val vorbisObj = vorbisObjectFile.get().asFile
+        val vorbisObjs = listSortedObjectFiles(vorbisObjectFilesDir.get().asFile)
         val cxx = cxxCompilerExecutable.get()
         val outDir = outputDir.get().asFile
         val marker = resultFile.get().asFile
@@ -548,10 +624,10 @@ constructor(
                 source.absolutePath,
                 testSource.absolutePath,
                 oggObj.absolutePath,
-                vorbisObj.absolutePath,
-                "-o",
-                binary.absolutePath,
             )
+        vorbisObjs.forEach { linkCmd.add(it.absolutePath) }
+        linkCmd.add("-o")
+        linkCmd.add(binary.absolutePath)
         if (!isWindows) {
             linkCmd.add("-lm")
         }
@@ -595,6 +671,7 @@ constructor(
     }
 }
 
+@DisableCachingByDefault(because = "Benchmarks measure live wall-clock host timings and must not be restored from build cache.")
 abstract class BenchmarkNativeTexcompTask
 @Inject
 constructor(
@@ -704,6 +781,7 @@ constructor(
     }
 }
 
+@DisableCachingByDefault(because = "Benchmarks measure live wall-clock host timings and must not be restored from build cache.")
 abstract class BenchmarkNativeJ2kTask
 @Inject
 constructor(
@@ -729,9 +807,9 @@ constructor(
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val openjpegDir: DirectoryProperty
 
-    @get:InputFile
+    @get:InputDirectory
     @get:PathSensitive(PathSensitivity.RELATIVE)
-    abstract val openjpegObjectFile: RegularFileProperty
+    abstract val openjpegObjectFilesDir: DirectoryProperty
 
     @get:InputDirectory
     @get:PathSensitive(PathSensitivity.RELATIVE)
@@ -762,7 +840,7 @@ constructor(
         val benchHeader = benchmarkHeaderFile.get().asFile
         val benchSource = benchmarkSourceFile.get().asFile
         val opjDir = openjpegDir.get().asFile
-        val opjObj = openjpegObjectFile.get().asFile
+        val opjObjs = listSortedObjectFiles(openjpegObjectFilesDir.get().asFile)
         val corpus = corpusDir.get().asFile
         val cxx = cxxCompilerExecutable.get()
         val outDir = outputDir.get().asFile
@@ -788,10 +866,10 @@ constructor(
                 "-I${opjDir.absolutePath}",
                 source.absolutePath,
                 benchSource.absolutePath,
-                opjObj.absolutePath,
-                "-o",
-                binary.absolutePath,
             )
+        opjObjs.forEach { cmd.add(it.absolutePath) }
+        cmd.add("-o")
+        cmd.add(binary.absolutePath)
         if (!isWindows) {
             cmd.add("-lm")
         }
@@ -831,6 +909,7 @@ constructor(
     }
 }
 
+@DisableCachingByDefault(because = "Benchmarks measure live wall-clock host timings and must not be restored from build cache.")
 abstract class BenchmarkNativeVorbisTask
 @Inject
 constructor(
@@ -864,9 +943,9 @@ constructor(
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val oggObjectFile: RegularFileProperty
 
-    @get:InputFile
+    @get:InputDirectory
     @get:PathSensitive(PathSensitivity.RELATIVE)
-    abstract val vorbisObjectFile: RegularFileProperty
+    abstract val vorbisObjectFilesDir: DirectoryProperty
 
     @get:Input
     abstract val cxxCompilerExecutable: Property<String>
@@ -895,7 +974,7 @@ constructor(
         val ogg = oggDir.get().asFile
         val vorbis = vorbisDir.get().asFile
         val oggObj = oggObjectFile.get().asFile
-        val vorbisObj = vorbisObjectFile.get().asFile
+        val vorbisObjs = listSortedObjectFiles(vorbisObjectFilesDir.get().asFile)
         val cxx = cxxCompilerExecutable.get()
         val outDir = outputDir.get().asFile
         val report = reportFile.get().asFile
@@ -921,10 +1000,10 @@ constructor(
                 source.absolutePath,
                 benchSource.absolutePath,
                 oggObj.absolutePath,
-                vorbisObj.absolutePath,
-                "-o",
-                binary.absolutePath,
             )
+        vorbisObjs.forEach { cmd.add(it.absolutePath) }
+        cmd.add("-o")
+        cmd.add(binary.absolutePath)
         if (!isWindows) {
             cmd.add("-lm")
         }

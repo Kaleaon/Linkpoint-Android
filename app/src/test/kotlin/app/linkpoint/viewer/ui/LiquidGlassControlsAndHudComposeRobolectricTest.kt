@@ -14,6 +14,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -41,6 +42,7 @@ import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
@@ -128,6 +130,36 @@ class LiquidGlassControlsAndHudComposeRobolectricTest {
         composeRule.onNodeWithTag("skin_checkbox_frosted_glass").assertDoesNotExist()
         composeRule.onNodeWithTag("skin_radio_frosted_glass").assertDoesNotExist()
         composeRule.onNodeWithTag("skin_slider_thumb_frosted_glass", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun frostedGlassNativeControlsPreserveTagsWhenNestedInsideFrostedBackdropHost() {
+        val palette = Palettes.byKey("liquid_glass")
+        var sliderVal by mutableFloatStateOf(0.5f)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = LayoutPacks.LIQUID_GLASS) {
+                CompositionLocalProvider(
+                    LocalGlassEffectsEnabled provides true,
+                    LocalFrostedBackdropHost provides true,
+                ) {
+                    Column {
+                        SkinSwitchIndicator(checked = true, enabled = true)
+                        SkinCheckboxIndicator(checked = true, enabled = true)
+                        SkinRadioIndicator(selected = true, enabled = true)
+                        SkinSlider(
+                            value = sliderVal,
+                            onValueChange = { sliderVal = it },
+                        )
+                    }
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("skin_switch_frosted_glass").assertExists()
+        val _ = composeRule.onNodeWithTag("skin_checkbox_frosted_glass").assertExists()
+        val _ = composeRule.onNodeWithTag("skin_radio_frosted_glass").assertExists()
+        val _ = composeRule.onNodeWithTag("skin_slider_thumb_frosted_glass", useUnmergedTree = true).assertExists()
     }
 
     @Test
@@ -423,8 +455,8 @@ class LiquidGlassControlsAndHudComposeRobolectricTest {
         var stringInput by mutableStateOf("Hello")
         var valueInput by mutableStateOf(TextFieldValue("World"))
         var filterSelected by mutableStateOf(false)
-        var assistClicks by mutableStateOf(0)
-        var selectedTab by mutableStateOf(0)
+        var assistClicks by mutableIntStateOf(0)
+        var selectedTab by mutableIntStateOf(0)
         var frostedTextFieldContainer = Color.Unspecified
         var frostedTextFieldUnfocusedBorder = Color.Unspecified
         var opaqueTextFieldContainer = Color.Unspecified

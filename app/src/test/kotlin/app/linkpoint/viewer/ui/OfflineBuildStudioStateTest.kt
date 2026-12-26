@@ -11,12 +11,15 @@ import app.linkpoint.core.scene.BuildCoordinateFrame
 import app.linkpoint.core.scene.BuildGridSettings
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.GltfMaterial
+import app.linkpoint.core.scene.LegacyAlphaMode
+import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.MaterialOverride
 import app.linkpoint.core.scene.OXP_MAX_LINK_DISTANCE_METERS
 import app.linkpoint.core.scene.ObjectPhysicsData
 import app.linkpoint.core.scene.ParcelBudgetPreset
 import app.linkpoint.core.scene.PrimAlignSolver
 import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TransformAxis
 import app.linkpoint.core.scene.Vec3
@@ -544,14 +547,26 @@ class OfflineBuildStudioStateTest {
         val _ = state.updateFaceAppearance(prim.localId) { it.copy(fullbright = true) }
         assertEquals(4, state.sceneGeometryVersion)
 
+        val sculpt = SculptInfo(assetId = UUID.randomUUID(), type = 1 or 0x40)
+        assertTrue(
+            state.commitMutation(
+                kind = OfflineSceneEditKind.PRIM_PARAMS,
+                affectedLocalIds = listOf(prim.localId),
+            ) {
+                state.scene.updateObjectLocal(prim.localId) { it.copy(sculpt = sculpt) }
+            },
+        )
+        assertEquals(5, state.sceneGeometryVersion)
+        assertEquals(4, state.sceneTransformVersion)
+
         // Undo & Redo bump geometry version so any reverted shape/texture/membership change rebuilds cleanly.
         val _ = state.undo()
-        assertEquals(5, state.sceneGeometryVersion)
-        val _ = state.redo()
         assertEquals(6, state.sceneGeometryVersion)
+        val _ = state.redo()
+        assertEquals(7, state.sceneGeometryVersion)
 
         val _ = state.deleteSelectedPrims()
-        assertEquals(7, state.sceneGeometryVersion)
+        assertEquals(8, state.sceneGeometryVersion)
     }
 
     @Test
@@ -817,6 +832,55 @@ class OfflineBuildStudioStateTest {
         assertEquals(projectCInspect, state.inspectInfoFor(projectCPrim.localId))
         assertEquals(listOf(projectCScript), state.taskInventoryFor(projectCPrim.localId))
         assertEquals(projectCOverride, state.scene.overridesFor(projectCPrim.localId)?.get(1))
+    }
+
+    @Test
+    fun buildLocalScenePrimsAndReplaceSceneObjectsPreserveAndClearLegacyMaterials() {
+        val state = OfflineBuildStudioState()
+        val prim = state.createPrim(OfflinePrimShapePreset.BOX, position = Vec3(12f, 14f, 25f))
+        val normId = UUID.fromString("30000000-0000-4000-8000-000000000001")
+        val specId = UUID.fromString("30000000-0000-4000-8000-000000000002")
+        val face0Mat = LegacyMaterial(
+            diffuseAlphaMode = LegacyAlphaMode.MASK,
+            alphaMaskCutoff = 160,
+            normMap = normId,
+            specMap = specId,
+            specColorR = 0.8f,
+            specColorG = 0.6f,
+            specColorB = 0.4f,
+            specColorA = 1f,
+            specExp = 110,
+            envIntensity = 72,
+        )
+        state.scene.setLocalLegacyMaterial(prim.localId, 0, face0Mat)
+
+        val snapshot = state.buildLocalScenePrims()
+        assertEquals(1, snapshot.size)
+        assertEquals(mapOf(0 to face0Mat), snapshot.single().faceLegacyMaterials)
+
+        // Replacing with no legacy materials clears stale entries on the same localId.
+        val replacementPrim = SimObject(
+            localId = prim.localId,
+            fullId = UUID(0L, prim.localId),
+            position = Vec3(20f, 20f, 25f),
+            scale = Vec3(1f, 1f, 1f),
+        )
+        state.replaceSceneObjects(prims = listOf(replacementPrim), clearHistory = true, notifyMutation = false)
+        assertNull(state.scene.localLegacyMaterialsFor(prim.localId))
+
+        // Replacing with explicit legacy materials restores them into the scene store.
+        val restoredMat = LegacyMaterial(
+            diffuseAlphaMode = LegacyAlphaMode.EMISSIVE,
+            specExp = 200,
+            envIntensity = 30,
+        )
+        state.replaceSceneObjects(
+            prims = listOf(replacementPrim),
+            clearHistory = true,
+            notifyMutation = false,
+            faceLegacyMaterialsByLocalId = mapOf(prim.localId to mapOf(2 to restoredMat)),
+        )
+        assertEquals(mapOf(2 to restoredMat), state.scene.localLegacyMaterialsFor(prim.localId))
     }
 
     @Test

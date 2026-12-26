@@ -172,6 +172,9 @@ object Msg {
     /** ObjectClickAction: Low 95, NotTrusted, Unencoded (message_template.msg). Updates the default left-click action on selected objects. */
     val ObjectClickAction = low(95)
     val ObjectImage = low(96)
+
+    /** ObjectMaterial: Low 97, NotTrusted, Zerocoded (message_template.msg). Updates the physical material code on selected objects. */
+    val ObjectMaterial = low(97)
     val ObjectShape = low(98)
     val ObjectExtraParams = low(99)
 
@@ -946,11 +949,11 @@ object AgentControl {
     const val ML_LBUTTON_UP = 0x80000000L
 }
 
-/** Bits of AgentUpdate.State (`U8`). */
+/** Bits of AgentUpdate.State (U8 bitmask). */
 object AgentState {
     /** Avatar is currently typing in local chat (`AGENT_STATE_TYPING`). */
     const val TYPING = 0x04
 
-    /** Avatar is currently editing/building an object (`AGENT_STATE_EDITING`). */
+    /** Avatar is currently editing an object (`AGENT_STATE_EDITING`). */
     const val EDITING = 0x10
 }
