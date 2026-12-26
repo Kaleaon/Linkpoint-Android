@@ -207,10 +207,17 @@ class WaterInteractiveMaterialsTest {
                 samplerCount <= 9,
             )
             assertTrue(
-                "${file.name} must inherit Beer-Lambert RGB transmittance and baseColor tint",
-                expanded.contains("vec3 beerTrans = exp(-l * kd * vec3(0.045, 0.0202, 0.014));") &&
-                    expanded.contains("material.baseColor.rgb *= spectralTint;"),
+                "${file.name} must inherit Beer-Lambert RGB transmittance",
+                expanded.contains("vec3 beerTrans = exp(-l * kd * vec3(0.045, 0.0202, 0.014));"),
             )
+            val rgbFog = when (file.name) {
+                "particle.mat" -> "c.rgb = c.rgb * beerTrans + srgbToLinear(materialParams.uWaterFogColor) * L;"
+                "particle_add.mat", "particle_screen.mat" -> "c.rgb *= beerTrans;"
+                "particle_multiply.mat" -> "transmittance = mix(vec3(1.0), transmittance, beerTrans);"
+                else -> "finalColor = finalColor * beerTrans + srgbToLinear(materialParams.uWaterFogColor) * L;"
+            }
+            assertTrue("${file.name} must tint the actual output color path", expanded.contains(rgbFog))
+            assertFalse("${file.name} must not write an intermediate baseColor tint", expanded.contains("material.baseColor.rgb *= spectralTint;"))
             assertFalse("${file.name} must omit uAmblitLightDir after include expansion", expanded.contains("uAmblitLightDir"))
             assertFalse("${file.name} must omit getWorldNormalVector() after include expansion", expanded.contains("getWorldNormalVector()"))
             assertFalse("${file.name} must omit postAdd after include expansion", expanded.contains("postAdd"))

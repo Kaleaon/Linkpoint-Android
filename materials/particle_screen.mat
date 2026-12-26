@@ -63,7 +63,7 @@ fragment {
             c.rgb *= (1.0 - fogFactor);
         } else {
 //!include pbr_water_fog.glsl
-            c.rgb *= D;
+            c.rgb *= beerTrans;
         }
         // Clamp exposed screen RGB to [0, 1] so hardware screen blending (src + dst * (1 - src))
         // never produces negative (1 - src) factors in floating-point HDR targets.
