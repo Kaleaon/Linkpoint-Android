@@ -2669,6 +2669,12 @@
     <string name="world_build_studio_status_updated_sale_settings">Настройки продажи обновлены</string>
     <string name="world_build_studio_status_updated_texture">Текстура и внешний вид обновлены</string>
     <string name="world_build_studio_surface_reflectance">Отражение поверхности</string>
+    <plurals name="world_build_studio_swatch_count_format">
+        <item quantity="one">%1$d / %2$d образец</item>
+        <item quantity="few">%1$d / %2$d образца</item>
+        <item quantity="many">%1$d / %2$d образцов</item>
+        <item quantity="other">%1$d / %2$d образца</item>
+    </plurals>
     <string name="world_build_studio_sync_with_diffuse_uv">Синхр. с диффузным UV</string>
     <string name="world_build_studio_tab_align">Выровнять</string>
     <string name="world_build_studio_tab_contents">Содержимое</string>
@@ -4172,14 +4178,24 @@
     <string name="world_parcel_budget_refresh">Обновить</string>
     <string name="world_parcel_budget_return_confirm_message">Вернуть «%1$s» в папку «Потерянное и найденное» владельца?</string>
     <string name="world_parcel_budget_return_confirm_title">Вернуть объект?</string>
-    <string name="world_parcel_budget_row_li_prims">ВНЗ %1$s · %2$d прим.</string>
+    <plurals name="world_parcel_budget_row_li_prims">
+        <item quantity="one">ВНЗ %1$s · %2$d прим</item>
+        <item quantity="few">ВНЗ %1$s · %2$d прима</item>
+        <item quantity="many">ВНЗ %1$s · %2$d примов</item>
+        <item quantity="other">ВНЗ %1$s · %2$d прима</item>
+    </plurals>
     <string name="world_parcel_budget_row_scripts">Скрипты %1$s · URL %2$s</string>
     <string name="world_parcel_budget_row_vram">VRAM %1$s (оценка резидентной GPU)</string>
     <string name="world_parcel_budget_scan_progress">Сканирование стоимости объектов… %1$d/%2$d</string>
     <string name="world_parcel_budget_scan_progress_cd">Ход сканирования стоимости объектов участка</string>
     <string name="world_parcel_budget_subtitle_vram_note">VRAM отражает только дедуплицированные резидентные текстуры GPU (оценка резидентной GPU).</string>
     <string name="world_parcel_budget_summary_li">ВНЗ %1$s / %2$s</string>
-    <string name="world_parcel_budget_summary_objects">%1$d наборов</string>
+    <plurals name="world_parcel_budget_summary_objects">
+        <item quantity="one">%1$d набор</item>
+        <item quantity="few">%1$d набора</item>
+        <item quantity="many">%1$d наборов</item>
+        <item quantity="other">%1$d набора</item>
+    </plurals>
     <string name="world_parcel_budget_summary_scripts">Скрипты %1$s · %2$s URL</string>
     <string name="world_parcel_budget_summary_vram">Оценка резидентной GPU %1$s</string>
     <string name="world_parcel_budget_title">Инспектор бюджета участка</string>

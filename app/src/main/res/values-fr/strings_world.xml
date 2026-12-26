@@ -2562,6 +2562,11 @@
     <string name="world_build_studio_status_updated_sale_settings">Paramètres de vente mis à jour</string>
     <string name="world_build_studio_status_updated_texture">Texture et apparence mises à jour</string>
     <string name="world_build_studio_surface_reflectance">Réflectance de surface</string>
+    <plurals name="world_build_studio_swatch_count_format">
+        <item quantity="one">%1$d / %2$d échantillon</item>
+        <item quantity="many">%1$d / %2$d échantillons</item>
+        <item quantity="other">%1$d / %2$d échantillons</item>
+    </plurals>
     <string name="world_build_studio_sync_with_diffuse_uv">Synchroniser avec UV diffus</string>
     <string name="world_build_studio_tab_align">Aligner</string>
     <string name="world_build_studio_tab_contents">Table des matières</string>
@@ -4018,14 +4023,22 @@
     <string name="world_parcel_budget_refresh">Actualiser</string>
     <string name="world_parcel_budget_return_confirm_message">Renvoyer « %1$s » dans le dossier Objets trouvés de son propriétaire ?</string>
     <string name="world_parcel_budget_return_confirm_title">Renvoyer l\'objet ?</string>
-    <string name="world_parcel_budget_row_li_prims">IS %1$s · %2$d prims</string>
+    <plurals name="world_parcel_budget_row_li_prims">
+        <item quantity="one">IS %1$s · %2$d prim</item>
+        <item quantity="many">IS %1$s · %2$d prims</item>
+        <item quantity="other">IS %1$s · %2$d prims</item>
+    </plurals>
     <string name="world_parcel_budget_row_scripts">Scripts %1$s · URL %2$s</string>
     <string name="world_parcel_budget_row_vram">VRAM %1$s (est. GPU résidente)</string>
     <string name="world_parcel_budget_scan_progress">Analyse des coûts d\'objets… %1$d/%2$d</string>
     <string name="world_parcel_budget_scan_progress_cd">Progression de l\'analyse des coûts d\'objets de la parcelle</string>
     <string name="world_parcel_budget_subtitle_vram_note">La VRAM reflète uniquement les textures GPU résidentes dédupliquées (est. GPU résidente).</string>
     <string name="world_parcel_budget_summary_li">Impact %1$s / %2$s</string>
-    <string name="world_parcel_budget_summary_objects">%1$d ensembles liés</string>
+    <plurals name="world_parcel_budget_summary_objects">
+        <item quantity="one">%1$d ensemble lié</item>
+        <item quantity="many">%1$d ensembles liés</item>
+        <item quantity="other">%1$d ensembles liés</item>
+    </plurals>
     <string name="world_parcel_budget_summary_scripts">Scripts %1$s · %2$s URL</string>
     <string name="world_parcel_budget_summary_vram">Est. GPU résidente %1$s</string>
     <string name="world_parcel_budget_title">Inspecteur de budget de parcelle</string>

@@ -2213,6 +2213,12 @@
     <string name="render_fallback_dismiss_cd">Dismiss 렌더링 fallback 공지</string>
     <string name="render_fallback_settings_action">그래픽 설정</string>
     <string name="render_fallback_title">OpenGL ES로 전환</string>
+    <plurals name="script_dialog_macro_completed">
+        <item quantity="other">매크로 %1$s 완료(%2$d단계).</item>
+    </plurals>
+    <plurals name="script_dialog_recording_banner">
+        <item quantity="other">매크로 기록 중: %1$d / %2$d단계</item>
+    </plurals>
     <string name="service_action_disconnect">연결 해제</string>
     <string name="service_action_mute_readout">읽기 음소거</string>
     <string name="service_action_return">돌아가기</string>

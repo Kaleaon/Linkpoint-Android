@@ -2527,7 +2527,10 @@
     <string name="world_build_studio_swatch_channel_pbr">PBR Material</string>
     <string name="world_build_studio_swatch_channel_uv_scale">UV / Scale</string>
     <string name="world_build_studio_swatch_clear">Clear</string>
-    <string name="world_build_studio_swatch_count_format">%1$d / %2$d swatches</string>
+    <plurals name="world_build_studio_swatch_count_format">
+        <item quantity="one">%1$d / %2$d swatch</item>
+        <item quantity="other">%1$d / %2$d swatches</item>
+    </plurals>
     <string name="world_build_studio_swatch_default_face_label">Face %1$d</string>
     <string name="world_build_studio_swatch_delete_cd">Delete swatch</string>
     <string name="world_build_studio_swatch_empty_hint">Tap Pick Face or Save to store up to 12 reusable materials</string>
@@ -3957,14 +3960,20 @@
     <string name="world_parcel_budget_refresh">Refresh</string>
     <string name="world_parcel_budget_return_confirm_message">Return \"%1$s\" to its owner\'s Lost and Found folder?</string>
     <string name="world_parcel_budget_return_confirm_title">Return object?</string>
-    <string name="world_parcel_budget_row_li_prims">LI %1$s · %2$d prims</string>
+    <plurals name="world_parcel_budget_row_li_prims">
+        <item quantity="one">LI %1$s · %2$d prim</item>
+        <item quantity="other">LI %1$s · %2$d prims</item>
+    </plurals>
     <string name="world_parcel_budget_row_scripts">Scripts %1$s · URLs %2$s</string>
     <string name="world_parcel_budget_row_vram">VRAM %1$s (Resident GPU est.)</string>
     <string name="world_parcel_budget_scan_progress">Scanning object costs… %1$d/%2$d</string>
     <string name="world_parcel_budget_scan_progress_cd">Parcel object cost scan progress</string>
     <string name="world_parcel_budget_subtitle_vram_note">VRAM reflects deduplicated resident GPU textures only (Resident GPU est.).</string>
     <string name="world_parcel_budget_summary_li">LI %1$s / %2$s</string>
-    <string name="world_parcel_budget_summary_objects">%1$d linksets</string>
+    <plurals name="world_parcel_budget_summary_objects">
+        <item quantity="one">%1$d linkset</item>
+        <item quantity="other">%1$d linksets</item>
+    </plurals>
     <string name="world_parcel_budget_summary_scripts">Scripts %1$s · %2$s URLs</string>
     <string name="world_parcel_budget_summary_vram">Resident GPU est. %1$s</string>
     <string name="world_parcel_budget_title">Parcel Budget Inspector</string>

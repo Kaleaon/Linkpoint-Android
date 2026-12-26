@@ -2348,6 +2348,9 @@
     <string name="world_build_studio_status_updated_sale_settings">販売設定を更新しました</string>
     <string name="world_build_studio_status_updated_texture">テクスチャと外観を更新しました</string>
     <string name="world_build_studio_surface_reflectance">表面反射率</string>
+    <plurals name="world_build_studio_swatch_count_format">
+        <item quantity="other">%1$d / %2$d スウォッチ</item>
+    </plurals>
     <string name="world_build_studio_sync_with_diffuse_uv">ディフューズ UV と同期</string>
     <string name="world_build_studio_tab_align">整列</string>
     <string name="world_build_studio_tab_contents">コンテンツ</string>
@@ -3710,14 +3713,18 @@
     <string name="world_parcel_budget_refresh">更新</string>
     <string name="world_parcel_budget_return_confirm_message">「%1$s」を所有者の遺失物フォルダに返却しますか？</string>
     <string name="world_parcel_budget_return_confirm_title">オブジェクトを返却しますか？</string>
-    <string name="world_parcel_budget_row_li_prims">LI %1$s · %2$d プリム</string>
+    <plurals name="world_parcel_budget_row_li_prims">
+        <item quantity="other">LI %1$s · %2$d プリム</item>
+    </plurals>
     <string name="world_parcel_budget_row_scripts">スクリプト %1$s · URL %2$s</string>
     <string name="world_parcel_budget_row_vram">VRAM %1$s（常駐 GPU 推定）</string>
     <string name="world_parcel_budget_scan_progress">オブジェクトコストをスキャン中… %1$d/%2$d</string>
     <string name="world_parcel_budget_scan_progress_cd">区画オブジェクトコストのスキャン進行状況</string>
     <string name="world_parcel_budget_subtitle_vram_note">VRAM は重複排除された常駐 GPU テクスチャのみを反映します（常駐 GPU 推定）。</string>
     <string name="world_parcel_budget_summary_li">ランドインパクト %1$s / %2$s</string>
-    <string name="world_parcel_budget_summary_objects">%1$d リンクセット</string>
+    <plurals name="world_parcel_budget_summary_objects">
+        <item quantity="other">%1$d リンクセット</item>
+    </plurals>
     <string name="world_parcel_budget_summary_scripts">スクリプト %1$s · %2$s URL</string>
     <string name="world_parcel_budget_summary_vram">常駐 GPU 推定 %1$s</string>
     <string name="world_parcel_budget_title">区画バジェットインスペクター</string>

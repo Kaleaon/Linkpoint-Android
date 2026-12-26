@@ -2389,6 +2389,16 @@
     <string name="render_fallback_dismiss_cd">Dispensar o aviso de retirada.</string>
     <string name="render_fallback_settings_action">Configurações gráficas</string>
     <string name="render_fallback_title">Mudando para OpenGL ES.</string>
+    <plurals name="script_dialog_macro_completed">
+        <item quantity="one">Macro %1$s concluída (%2$d etapa).</item>
+        <item quantity="many">Macro %1$s concluída (%2$d etapas).</item>
+        <item quantity="other">Macro %1$s concluída (%2$d etapas).</item>
+    </plurals>
+    <plurals name="script_dialog_recording_banner">
+        <item quantity="one">Gravando macro: %1$d / %2$d etapa</item>
+        <item quantity="many">Gravando macro: %1$d / %2$d etapas</item>
+        <item quantity="other">Gravando macro: %1$d / %2$d etapas</item>
+    </plurals>
     <string name="service_action_disconnect">Desconectar</string>
     <string name="service_action_mute_readout">Silenciar leitura</string>
     <string name="service_action_return">Voltar</string>
