@@ -85,13 +85,17 @@ data class ParcelBudgetObjectRow(
         combinedScore = combinedScore,
     )
 
-    fun formatMetricValue(metric: ParcelBudgetMetric): String = ParcelBudgetAggregator.formatMetricValue(
+    fun formatMetricValue(
+        metric: ParcelBudgetMetric,
+        locale: Locale = Locale.getDefault(),
+    ): String = ParcelBudgetAggregator.formatMetricValue(
         metric = metric,
         landImpact = landImpact,
         primCount = primCount,
         scriptMemoryKb = scriptMemoryKb,
         textureVramBytes = estimatedTextureVramBytes,
         combinedScore = combinedScore,
+        locale = locale,
     )
 }
 
@@ -293,7 +297,7 @@ object ParcelBudgetAggregator {
                 ?: inspectInfo?.name?.takeIf { it.isNotBlank() }
                 ?: scriptEntry?.name?.takeIf { it.isNotBlank() }
                 ?: obj.text?.lineSequence()?.firstOrNull()?.take(48)?.takeIf { it.isNotBlank() }
-                ?: "Object #${obj.localId}"
+                ?: ""
 
             val costData = obj.costData
             val landImpact = costData?.landImpact
@@ -424,10 +428,13 @@ object ParcelBudgetAggregator {
         }
     }
 
-    fun formatBytesCompact(bytes: Long): String {
+    fun formatBytesCompact(
+        bytes: Long,
+        locale: Locale = Locale.getDefault(),
+    ): String {
         val clamped = bytes.coerceAtLeast(0L)
         return when {
-            clamped >= 1024L * 1024L -> String.format(Locale.US, "%.1f MB", clamped.toDouble() / BYTES_PER_MB)
+            clamped >= 1024L * 1024L -> String.format(locale, "%.1f MB", clamped.toDouble() / BYTES_PER_MB)
             clamped >= 1024L -> "${clamped / 1024L} KB"
             clamped > 0L -> "1 KB"
             else -> "0 KB"
@@ -441,11 +448,12 @@ object ParcelBudgetAggregator {
         scriptMemoryKb: Long?,
         textureVramBytes: Long,
         combinedScore: Double,
+        locale: Locale = Locale.getDefault(),
     ): String = when (metric) {
         ParcelBudgetMetric.LAND_IMPACT -> landImpact?.let { "$it LI" } ?: "$primCount prim"
         ParcelBudgetMetric.SCRIPT_KB -> scriptMemoryKb?.let { "$it KB" } ?: "—"
-        ParcelBudgetMetric.TEXTURE_VRAM -> formatBytesCompact(textureVramBytes)
-        ParcelBudgetMetric.COMBINED -> String.format(Locale.US, "%.1fx", combinedScore)
+        ParcelBudgetMetric.TEXTURE_VRAM -> formatBytesCompact(textureVramBytes, locale)
+        ParcelBudgetMetric.COMBINED -> String.format(locale, "%.1fx", combinedScore)
     }
 
     fun sortRows(

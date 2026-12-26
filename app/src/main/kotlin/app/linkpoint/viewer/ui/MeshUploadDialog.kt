@@ -13,7 +13,6 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -25,9 +24,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.AudioFile
@@ -94,9 +91,7 @@ import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
-import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
-import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedStatusCard
@@ -1378,37 +1373,10 @@ fun AssetUploadScreen(
             }
 
             is PendingInboundUpload.LocalTexturePromotion -> {
-                val entry = host.resolveLocalTextureEntry(pending.localTextureId)
-                if (entry != null) {
-                    val pngBytes = withContext(Dispatchers.IO) {
-                        host.readLocalTexturePngBytes(pending.localTextureId)
-                    } ?: if (entry.pngBytes.isNotEmpty()) {
-                        entry.pngBytes
-                    } else {
-                        withContext(Dispatchers.Default) {
-                            val data = entry.textureData.takeIf { it.levels.isNotEmpty() }
-                                ?: host.resolveLocalTextureData(pending.localTextureId)
-                            if (data != null) {
-                                LocalTextureBitmapHelper.encodeTextureDataToPngBytes(data)
-                            } else {
-                                ByteArray(0)
-                            }
-                        }
-                    }
-                    if (pngBytes.isNotEmpty()) {
-                        ingestCapturedImageBytes(
-                            pngBytes = pngBytes,
-                            displayName = "${entry.displayName}.png",
-                            localTextureId = entry.id,
-                            localTextureDisplayName = entry.displayName,
-                        )
-                    } else {
-                        clearBulkQueue()
-                        kind = UploadAssetKind.IMAGE
-                        promotingLocalTextureId = null
-                        promotingLocalTextureName = null
-                        parseError = ctx.getString(R.string.world_build_studio_local_texture_load_failed)
-                    }
+                val resolved = resolveLocalTexturePromotionPngBytes(host, pending.localTextureId)
+                if (resolved != null) {
+                    val (entry, pngBytes) = resolved
+                    ingestCapturedImageBytes(pngBytes, "${entry.displayName}.png", entry.id, entry.displayName)
                 } else {
                     clearBulkQueue()
                     kind = UploadAssetKind.IMAGE
@@ -1426,6 +1394,55 @@ fun AssetUploadScreen(
                 }
                 transcodingBusy = false
                 applyStagedPbrPack(encodedPack)
+            }
+
+            is PendingInboundUpload.LocalMeshPromotion -> {
+                clearBulkQueue()
+                kind = UploadAssetKind.MESH
+                sharedBannerKind = null
+                sharedSourceLabel = null
+                promotingLocalTextureId = null
+                promotingLocalTextureName = null
+                imagePreviewBitmap = null
+                parseError = null
+                uploadError = null
+                statusNotice = null
+                invalidateQuote()
+                when (
+                    val res = resolveLocalMeshPromotion(host, ctx, pending) {
+                        meshStage = MeshConversionStage.CONVERTING_COLLADA_TO_GLTF
+                    }
+                ) {
+                    is LocalMeshPromotionResolution.Missing -> parseError = res.errorMessage
+
+                    is LocalMeshPromotionResolution.Collada -> {
+                        fileName = res.fileName
+                        assetName = res.assetName
+                        rawBytes = res.bytes
+                        meshUploadOptions = res.options
+                        runColladaConversion(res.bytes, res.fileName, colladaOptions, res.options)
+                    }
+
+                    is LocalMeshPromotionResolution.DirectGltfSuccess -> {
+                        fileName = res.fileName
+                        assetName = res.assetName
+                        meshUploadOptions = res.options
+                        inspection = res.inspection
+                        rawBytes = null
+                        meshStage = MeshConversionStage.DIRECT_GLTF_READY
+                        statusNotice = res.statusNotice
+                    }
+
+                    is LocalMeshPromotionResolution.DirectGltfFailure -> {
+                        fileName = res.fileName
+                        assetName = res.assetName
+                        meshUploadOptions = res.options
+                        inspection = null
+                        rawBytes = null
+                        meshStage = MeshConversionStage.CONVERSION_FAILED
+                        parseError = res.errorMessage
+                    }
+                }
             }
 
             is PendingInboundUpload.SharedText -> {
@@ -2910,54 +2927,6 @@ private fun UploadStudioStatusAndReceiptsSection(
         receipts = receipts,
         onCopyUuid = onCopyUuid,
     )
-}
-
-@Composable
-private fun UploadStudioResponsivePanes(
-    isWide: Boolean,
-    sourcePane: @Composable () -> Unit,
-    metadataPane: @Composable () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val unifiedScroll = LocalCompactChromeUnifiedScroll.current
-    Box(modifier = modifier) {
-        if (isWide) {
-            Row(
-                modifier = (if (unifiedScroll) Modifier.fillMaxWidth() else Modifier.fillMaxSize())
-                    .testTag("upload_studio_two_pane_layout"),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .weight(1.15f)
-                        .then(if (unifiedScroll) Modifier else Modifier.verticalScroll(rememberScrollState()))
-                        .shellOverlayBottomPadding(),
-                ) {
-                    sourcePane()
-                }
-                Box(
-                    modifier = Modifier
-                        .weight(0.85f)
-                        .then(if (unifiedScroll) Modifier else Modifier.verticalScroll(rememberScrollState()))
-                        .shellOverlayBottomPadding(),
-                ) {
-                    metadataPane()
-                }
-            }
-        } else {
-            Column(
-                modifier = (if (unifiedScroll) Modifier.fillMaxWidth() else Modifier.fillMaxSize())
-                    .then(if (unifiedScroll) Modifier else Modifier.verticalScroll(rememberScrollState()))
-                    .shellOverlayBottomPadding()
-                    .testTag("upload_studio_single_column_layout"),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
-            ) {
-                sourcePane()
-                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-                metadataPane()
-            }
-        }
-    }
 }
 
 private fun iconForKind(kind: UploadAssetKind): ImageVector = when (kind) {

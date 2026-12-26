@@ -520,6 +520,7 @@ internal class ViewerSessionBuildStudioHandler(
 
     fun updateObjectShape(localId: Long, params: PrimParams) {
         with(session) {
+            if (tryLocalPlaceholderObjectEdit(localId) { it.copy(params = params) }) return
             requireConnected()
             circuit!!.send(Messages.objectShape(agentId, sessionId, localId, params))
             scene.updateObjectLocal(localId) { it.copy(params = params) }
@@ -528,6 +529,7 @@ internal class ViewerSessionBuildStudioHandler(
 
     fun updateObjectTextureEntry(localId: Long, textureEntry: TextureEntry) {
         with(session) {
+            if (tryLocalPlaceholderObjectEdit(localId) { it.copy(textures = textureEntry) }) return
             requireConnected()
             val mediaUrl = scene.get(localId)?.mediaVersion.orEmpty()
             val wireEntry = localTextures.sanitizeForSimulator(localId, textureEntry)
@@ -651,14 +653,7 @@ internal class ViewerSessionBuildStudioHandler(
         }
     }
 
-    /**
-     * Reconcile session face and Bakes on Mesh bindings after automatic disk eviction permanently
-     * deletes persisted studio local textures from [studioLocalAssets].
-     *
-     * Restores affected prim faces back to their original server texture UUIDs locally and
-     * notifies appearance revision if any BoM bindings were cleared, without re-entering
-     * [StudioLocalAssetStore.removeTexture].
-     */
+    /** Reconcile session face and BoM bindings after automatic disk eviction from [studioLocalAssets]. */
     fun handleStudioLocalTexturesEvicted(evictedIds: Collection<UUID>) {
         with(session) {
             if (evictedIds.isEmpty()) return
@@ -915,6 +910,7 @@ internal class ViewerSessionBuildStudioHandler(
      */
     fun updateObjectSculpt(localId: Long, sculpt: SculptInfo?) {
         with(session) {
+            if (isBlockedLocalMeshSculpt(localId, sculpt)) return
             if (sculpt != null && sculpt.kind == SculptKind.MESH) return
             requireConnected()
             val active = sculpt?.takeIf {

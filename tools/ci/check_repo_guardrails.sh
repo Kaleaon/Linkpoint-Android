@@ -693,18 +693,6 @@ print(
 PY
 
 ./tools/ci/check_pinned_actions.sh
-./tools/ci/check_android_string_escapes.py --repo-root "$REPO_ROOT"
-./tools/ci/check_android_string_escaping.py --repo-root "$REPO_ROOT"
-./tools/ci/check_revyl_config.py --repo-root "$REPO_ROOT"
-./tools/ci/check_source_scraping_tests.py --repo-root "$REPO_ROOT"
-./tools/ci/check_kotlin_source_invariants.py --repo-root "$REPO_ROOT"
-./tools/ci/check_kotlin_file_size.py --repo-root "$REPO_ROOT"
-./tools/ci/check_compose_stability_conf.py --repo-root "$REPO_ROOT"
-./tools/ci/check_module_abi_guardrails.py --repo-root "$REPO_ROOT"
-./tools/ci/check_unused_kotlin_imports.py --repo-root "$REPO_ROOT"
-./tools/ci/check_test_fork_and_robolectric_guardrails.py --repo-root "$REPO_ROOT"
-python3 ./tools/ci/sort_string_catalogs.py --check
-./tools/ci/check_xml_localization_guardrails.py --repo-root "$REPO_ROOT"
 # One-way CI ratchets flipped from 0 -> 1 automatically by tools/ci/promote_device_baselines.py
 # on the first calibrated promotion PR for each scope (also auto-enforced whenever a committed
 # baseline carries CI run provenance or renderer* trace metrics).
@@ -719,178 +707,235 @@ STRICT_BASELINE_PROFILE="${STRICT_BASELINE_PROFILE:-0}"
 OPENSIM_WORKLOAD_STRICT="${OPENSIM_WORKLOAD_STRICT:-0}"
 OPENSIM_LIVE_LATENCY_STRICT="${OPENSIM_LIVE_LATENCY_STRICT:-0}"
 
-baseline_has_calibrated_metadata() {
-    python3 - "$1" "$2" <<'PY'
+JVM_BENCHMARK_STRICT="$JVM_BENCHMARK_STRICT" \
+EMULATOR_MACROBENCHMARK_STRICT="$EMULATOR_MACROBENCHMARK_STRICT" \
+PHYSICAL_MACROBENCHMARK_STRICT="$PHYSICAL_MACROBENCHMARK_STRICT" \
+PSS_SOAK_STRICT="$PSS_SOAK_STRICT" \
+PHYSICAL_PSS_SOAK_STRICT="$PHYSICAL_PSS_SOAK_STRICT" \
+THERMAL_STABILITY_STRICT="$THERMAL_STABILITY_STRICT" \
+PHYSICAL_THERMAL_STABILITY_STRICT="$PHYSICAL_THERMAL_STABILITY_STRICT" \
+OPENSIM_WORKLOAD_STRICT="$OPENSIM_WORKLOAD_STRICT" \
+OPENSIM_LIVE_LATENCY_STRICT="$OPENSIM_LIVE_LATENCY_STRICT" \
+python3 - "$REPO_ROOT" <<'PY'
+import importlib.util
 import json
-import sys
-
-path, kind = sys.argv[1], sys.argv[2]
-with open(path, encoding="utf-8") as fh:
-    data = json.load(fh)
-
-if kind == "jvm":
-    commit = data.get("commit") if isinstance(data.get("commit"), dict) else {}
-    has_provenance = any(
-        bool(str(commit.get(k) or "").strip())
-        for k in ("workflow", "runId")
-    )
-    sys.exit(0 if has_provenance else 1)
-
-if kind == "macrobenchmark":
-    commit = data.get("commit") if isinstance(data.get("commit"), dict) else {}
-    benchmarks = data.get("benchmarks") if isinstance(data.get("benchmarks"), dict) else {}
-    has_provenance = any(
-        bool(str(commit.get(k) or "").strip())
-        for k in ("workflow", "runId", "benchmarksSha256")
-    )
-    has_renderer = any(
-        ".rendererFrameDurationMs." in key
-        or ".rendererRenderDurationMs." in key
-        or ".rendererGpuSubmitSwapDurationMs." in key
-        for key in benchmarks
-    )
-    sys.exit(0 if (has_provenance or has_renderer) else 1)
-
-if kind == "commit_provenance":
-    commit = data.get("commit") if isinstance(data.get("commit"), dict) else {}
-    has_provenance = any(
-        bool(str(commit.get(k) or "").strip())
-        for k in ("workflow", "runId")
-    )
-    sys.exit(0 if has_provenance else 1)
-
-provenance = data.get("provenance") if isinstance(data.get("provenance"), dict) else {}
-has_provenance = any(
-    bool(str(provenance.get(k) or "").strip())
-    for k in ("workflow", "runId")
-)
-sys.exit(0 if has_provenance else 1)
-PY
-}
-
-JVM_BENCHMARK_ARGS=()
-if [ "$JVM_BENCHMARK_STRICT" = "1" ] || baseline_has_calibrated_metadata tools/ci/benchmark_baseline.json jvm; then
-    JVM_BENCHMARK_ARGS+=(--require-run-provenance)
-fi
-python3 ./tools/ci/report_benchmarks.py \
-  --validate-baseline tools/ci/benchmark_baseline.json \
-  --require-commit \
-  --require-max-spread \
-  --check-refresh-workflow .github/workflows/benchmark-baseline-refresh.yml \
-  --check-suites-root "$REPO_ROOT" \
-  --require-static-benchmark-metrics \
-  "${JVM_BENCHMARK_ARGS[@]}"
-
-if [ -f ".github/workflows/benchmark-record.yml" ]; then
-  python3 - ".github/workflows/benchmark-record.yml" <<'PY'
+import os
 import re
 import sys
 from pathlib import Path
 
-path = Path(sys.argv[1])
-text = path.read_text(encoding="utf-8")
-errors = []
+repo_root = Path(sys.argv[1])
+tools_ci_dir = repo_root / "tools" / "ci"
+if str(tools_ci_dir) not in sys.path:
+    sys.path.insert(0, str(tools_ci_dir))
 
-if re.search(r"^\s*contents\s*:\s*write\b", text, re.MULTILINE):
-    errors.append(f"{path}: diagnostic benchmark-record workflow must not request contents: write")
-if not re.search(r"^\s*contents\s*:\s*read\b", text, re.MULTILINE):
-    errors.append(f"{path}: diagnostic benchmark-record workflow must declare permissions: contents: read")
-if "--dependency-verification=strict" not in text:
-    errors.append(f"{path}: must pass --dependency-verification=strict to ./gradlew")
-if re.search(r"--write-baseline\b", text):
-    errors.append(
-        f"{path}: diagnostic benchmark-record workflow must not pass --write-baseline "
-        f"(only .github/workflows/benchmark-baseline-refresh.yml may generate candidate baselines)"
-    )
+_MODULE_CACHE = {}
 
-if errors:
-    for err in errors:
-        print(f"ERROR: {err}", file=sys.stderr)
-    sys.exit(1)
+
+def run_tool(script_name: str, argv: list[str]) -> None:
+    script_path = tools_ci_dir / script_name
+    mod = _MODULE_CACHE.get(script_name)
+    if mod is None:
+        module_name = f"_linkpoint_guardrail_{script_path.stem}"
+        spec = importlib.util.spec_from_file_location(module_name, script_path)
+        if spec is None or spec.loader is None:
+            raise RuntimeError(f"Failed to load guardrail script: {script_path}")
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules[module_name] = mod
+        spec.loader.exec_module(mod)
+        _MODULE_CACHE[script_name] = mod
+
+    old_argv = sys.argv
+    sys.argv = [str(script_path), *argv]
+    try:
+        rc = mod.main(argv)
+    except SystemExit as exc:
+        code = exc.code
+        rc = 0 if code is None else (code if isinstance(code, int) else 1)
+    finally:
+        sys.argv = old_argv
+
+    if rc:
+        sys.stdout.flush()
+        sys.stderr.flush()
+        sys.exit(rc)
+
+
+def baseline_has_calibrated_metadata(path: str, kind: str) -> bool:
+    try:
+        with open(path, encoding="utf-8") as fh:
+            data = json.load(fh)
+    except (OSError, ValueError):
+        return False
+    if not isinstance(data, dict):
+        return False
+
+    if kind == "jvm":
+        commit = data.get("commit") if isinstance(data.get("commit"), dict) else {}
+        return any(bool(str(commit.get(k) or "").strip()) for k in ("workflow", "runId"))
+
+    if kind == "macrobenchmark":
+        commit = data.get("commit") if isinstance(data.get("commit"), dict) else {}
+        benchmarks = data.get("benchmarks") if isinstance(data.get("benchmarks"), dict) else {}
+        has_provenance = any(
+            bool(str(commit.get(k) or "").strip())
+            for k in ("workflow", "runId", "benchmarksSha256")
+        )
+        has_renderer = any(
+            ".rendererFrameDurationMs." in key
+            or ".rendererRenderDurationMs." in key
+            or ".rendererGpuSubmitSwapDurationMs." in key
+            for key in benchmarks
+        )
+        return has_provenance or has_renderer
+
+    if kind == "commit_provenance":
+        commit = data.get("commit") if isinstance(data.get("commit"), dict) else {}
+        return any(bool(str(commit.get(k) or "").strip()) for k in ("workflow", "runId"))
+
+    provenance = data.get("provenance") if isinstance(data.get("provenance"), dict) else {}
+    return any(bool(str(provenance.get(k) or "").strip()) for k in ("workflow", "runId"))
+
+
+repo_root_str = str(repo_root)
+for script_name, args in (
+    ("check_android_string_escapes.py", ["--repo-root", repo_root_str]),
+    ("check_android_string_escaping.py", ["--repo-root", repo_root_str]),
+    ("check_revyl_config.py", ["--repo-root", repo_root_str]),
+    ("check_source_scraping_tests.py", ["--repo-root", repo_root_str]),
+    ("check_kotlin_source_invariants.py", ["--repo-root", repo_root_str]),
+    ("check_kotlin_file_size.py", ["--repo-root", repo_root_str]),
+    ("check_compose_stability_conf.py", ["--repo-root", repo_root_str]),
+    ("check_module_abi_guardrails.py", ["--repo-root", repo_root_str]),
+    ("check_unused_kotlin_imports.py", ["--repo-root", repo_root_str]),
+    ("check_test_fork_and_robolectric_guardrails.py", ["--repo-root", repo_root_str]),
+    ("sort_string_catalogs.py", ["--check"]),
+    ("check_xml_localization_guardrails.py", ["--repo-root", repo_root_str]),
+):
+    run_tool(script_name, args)
+
+jvm_args = [
+    "--validate-baseline", "tools/ci/benchmark_baseline.json",
+    "--require-commit",
+    "--require-max-spread",
+    "--check-refresh-workflow", ".github/workflows/benchmark-baseline-refresh.yml",
+    "--check-suites-root", repo_root_str,
+    "--require-static-benchmark-metrics",
+]
+if os.environ.get("JVM_BENCHMARK_STRICT") == "1" or baseline_has_calibrated_metadata(
+    "tools/ci/benchmark_baseline.json", "jvm"
+):
+    jvm_args.append("--require-run-provenance")
+run_tool("report_benchmarks.py", jvm_args)
+
+benchmark_record_path = Path(".github/workflows/benchmark-record.yml")
+if benchmark_record_path.is_file():
+    text = benchmark_record_path.read_text(encoding="utf-8")
+    errors = []
+    if re.search(r"^\s*contents\s*:\s*write\b", text, re.MULTILINE):
+        errors.append(f"{benchmark_record_path}: diagnostic benchmark-record workflow must not request contents: write")
+    if not re.search(r"^\s*contents\s*:\s*read\b", text, re.MULTILINE):
+        errors.append(f"{benchmark_record_path}: diagnostic benchmark-record workflow must declare permissions: contents: read")
+    if "--dependency-verification=strict" not in text:
+        errors.append(f"{benchmark_record_path}: must pass --dependency-verification=strict to ./gradlew")
+    if re.search(r"--write-baseline\b", text):
+        errors.append(
+            f"{benchmark_record_path}: diagnostic benchmark-record workflow must not pass --write-baseline "
+            f"(only .github/workflows/benchmark-baseline-refresh.yml may generate candidate baselines)"
+        )
+    if errors:
+        for err in errors:
+            print(f"ERROR: {err}", file=sys.stderr)
+        sys.exit(1)
+
+opensim_workload_args = [
+    "--validate-baseline", "tools/ci/opensim_workload_baseline.json",
+    "--require-commit",
+    "--require-max-spread",
+    "--check-refresh-workflow", ".github/workflows/opensim-workload-baseline-refresh.yml",
+]
+if os.environ.get("OPENSIM_WORKLOAD_STRICT") == "1" or baseline_has_calibrated_metadata(
+    "tools/ci/opensim_workload_baseline.json", "commit_provenance"
+):
+    opensim_workload_args.append("--require-run-provenance")
+run_tool("report_benchmarks.py", opensim_workload_args)
+
+emulator_macro_args = [
+    "--validate-baseline", "tools/ci/macrobenchmark_baseline.json",
+    "--require-commit",
+    "--require-max-spread",
+    "--check-refresh-workflow", ".github/workflows/macrobenchmark-baseline-refresh.yml",
+]
+if os.environ.get("EMULATOR_MACROBENCHMARK_STRICT") == "1" or baseline_has_calibrated_metadata(
+    "tools/ci/macrobenchmark_baseline.json", "macrobenchmark"
+):
+    emulator_macro_args.extend(["--require-run-provenance", "--require-renderer-trace-baselines"])
+run_tool("report_benchmarks.py", emulator_macro_args)
+
+physical_macro_args = [
+    "--validate-baseline", "tools/ci/macrobenchmark_baseline_physical.json",
+    "--require-commit",
+    "--require-max-spread",
+    "--check-refresh-workflow", ".github/workflows/physical-device-lab.yml",
+]
+if os.environ.get("PHYSICAL_MACROBENCHMARK_STRICT") == "1" or baseline_has_calibrated_metadata(
+    "tools/ci/macrobenchmark_baseline_physical.json", "macrobenchmark"
+):
+    physical_macro_args.extend(["--require-run-provenance", "--require-renderer-trace-baselines"])
+run_tool("report_benchmarks.py", physical_macro_args)
+
+pss_soak_args = [
+    "--validate-baseline", "tools/ci/pss_soak_baseline.json",
+    "--check-refresh-workflow", ".github/workflows/pss-soak-baseline-refresh.yml",
+]
+if os.environ.get("PSS_SOAK_STRICT") == "1" or baseline_has_calibrated_metadata(
+    "tools/ci/pss_soak_baseline.json", "provenance"
+):
+    pss_soak_args.append("--require-run-provenance")
+run_tool("report_pss_soak.py", pss_soak_args)
+
+thermal_args = [
+    "--validate-baseline", "tools/ci/thermal_stability_baseline.json",
+    "--check-refresh-workflow", ".github/workflows/thermal-stability-baseline-refresh.yml",
+]
+if os.environ.get("THERMAL_STABILITY_STRICT") == "1" or baseline_has_calibrated_metadata(
+    "tools/ci/thermal_stability_baseline.json", "provenance"
+):
+    thermal_args.append("--require-run-provenance")
+run_tool("verify_thermal_stability_report.py", thermal_args)
+
+if os.environ.get("PHYSICAL_PSS_SOAK_STRICT") == "1" or Path("tools/ci/pss_soak_baseline_physical.json").is_file():
+    physical_pss_args = [
+        "--validate-baseline", "tools/ci/pss_soak_baseline_physical.json",
+        "--check-refresh-workflow", ".github/workflows/physical-device-lab.yml",
+    ]
+    if os.environ.get("PHYSICAL_PSS_SOAK_STRICT") == "1" or baseline_has_calibrated_metadata(
+        "tools/ci/pss_soak_baseline_physical.json", "provenance"
+    ):
+        physical_pss_args.append("--require-run-provenance")
+    run_tool("report_pss_soak.py", physical_pss_args)
+
+if os.environ.get("PHYSICAL_THERMAL_STABILITY_STRICT") == "1" or Path("tools/ci/thermal_stability_baseline_physical.json").is_file():
+    physical_thermal_args = [
+        "--validate-baseline", "tools/ci/thermal_stability_baseline_physical.json",
+        "--check-refresh-workflow", ".github/workflows/physical-device-lab.yml",
+    ]
+    if os.environ.get("PHYSICAL_THERMAL_STABILITY_STRICT") == "1" or baseline_has_calibrated_metadata(
+        "tools/ci/thermal_stability_baseline_physical.json", "provenance"
+    ):
+        physical_thermal_args.append("--require-run-provenance")
+    run_tool("verify_thermal_stability_report.py", physical_thermal_args)
+
+opensim_latency_args = [
+    "--validate-latency-baseline", "tools/ci/opensim_live_latency_baseline.json",
+    "--check-refresh-workflow", ".github/workflows/opensim-live-latency-baseline-refresh.yml",
+]
+if os.environ.get("OPENSIM_LIVE_LATENCY_STRICT") == "1" or baseline_has_calibrated_metadata(
+    "tools/ci/opensim_live_latency_baseline.json", "commit_provenance"
+):
+    opensim_latency_args.append("--require-run-provenance")
+run_tool("report_junit.py", opensim_latency_args)
 PY
-fi
-
-OPENSIM_WORKLOAD_ARGS=()
-if [ "$OPENSIM_WORKLOAD_STRICT" = "1" ] || baseline_has_calibrated_metadata tools/ci/opensim_workload_baseline.json commit_provenance; then
-    OPENSIM_WORKLOAD_ARGS+=(--require-run-provenance)
-fi
-python3 ./tools/ci/report_benchmarks.py \
-  --validate-baseline tools/ci/opensim_workload_baseline.json \
-  --require-commit \
-  --require-max-spread \
-  --check-refresh-workflow .github/workflows/opensim-workload-baseline-refresh.yml \
-  "${OPENSIM_WORKLOAD_ARGS[@]}"
-
-EMULATOR_MACRO_ARGS=()
-if [ "$EMULATOR_MACROBENCHMARK_STRICT" = "1" ] || baseline_has_calibrated_metadata tools/ci/macrobenchmark_baseline.json macrobenchmark; then
-    EMULATOR_MACRO_ARGS+=(--require-run-provenance --require-renderer-trace-baselines)
-fi
-python3 ./tools/ci/report_benchmarks.py \
-  --validate-baseline tools/ci/macrobenchmark_baseline.json \
-  --require-commit \
-  --require-max-spread \
-  --check-refresh-workflow .github/workflows/macrobenchmark-baseline-refresh.yml \
-  "${EMULATOR_MACRO_ARGS[@]}"
-
-PHYSICAL_MACRO_ARGS=()
-if [ "$PHYSICAL_MACROBENCHMARK_STRICT" = "1" ] || baseline_has_calibrated_metadata tools/ci/macrobenchmark_baseline_physical.json macrobenchmark; then
-    PHYSICAL_MACRO_ARGS+=(--require-run-provenance --require-renderer-trace-baselines)
-fi
-python3 ./tools/ci/report_benchmarks.py \
-  --validate-baseline tools/ci/macrobenchmark_baseline_physical.json \
-  --require-commit \
-  --require-max-spread \
-  --check-refresh-workflow .github/workflows/physical-device-lab.yml \
-  "${PHYSICAL_MACRO_ARGS[@]}"
-
-PSS_SOAK_ARGS=()
-if [ "$PSS_SOAK_STRICT" = "1" ] || baseline_has_calibrated_metadata tools/ci/pss_soak_baseline.json provenance; then
-    PSS_SOAK_ARGS+=(--require-run-provenance)
-fi
-python3 ./tools/ci/report_pss_soak.py \
-  --validate-baseline tools/ci/pss_soak_baseline.json \
-  --check-refresh-workflow .github/workflows/pss-soak-baseline-refresh.yml \
-  "${PSS_SOAK_ARGS[@]}"
-
-THERMAL_ARGS=()
-if [ "$THERMAL_STABILITY_STRICT" = "1" ] || baseline_has_calibrated_metadata tools/ci/thermal_stability_baseline.json provenance; then
-    THERMAL_ARGS+=(--require-run-provenance)
-fi
-python3 ./tools/ci/verify_thermal_stability_report.py \
-  --validate-baseline tools/ci/thermal_stability_baseline.json \
-  --check-refresh-workflow .github/workflows/thermal-stability-baseline-refresh.yml \
-  "${THERMAL_ARGS[@]}"
-
-if [ "$PHYSICAL_PSS_SOAK_STRICT" = "1" ] || [ -f tools/ci/pss_soak_baseline_physical.json ]; then
-    PHYSICAL_PSS_SOAK_ARGS=()
-    if [ "$PHYSICAL_PSS_SOAK_STRICT" = "1" ] || baseline_has_calibrated_metadata tools/ci/pss_soak_baseline_physical.json provenance; then
-        PHYSICAL_PSS_SOAK_ARGS+=(--require-run-provenance)
-    fi
-    python3 ./tools/ci/report_pss_soak.py \
-      --validate-baseline tools/ci/pss_soak_baseline_physical.json \
-      --check-refresh-workflow .github/workflows/physical-device-lab.yml \
-      "${PHYSICAL_PSS_SOAK_ARGS[@]}"
-fi
-
-if [ "$PHYSICAL_THERMAL_STABILITY_STRICT" = "1" ] || [ -f tools/ci/thermal_stability_baseline_physical.json ]; then
-    PHYSICAL_THERMAL_ARGS=()
-    if [ "$PHYSICAL_THERMAL_STABILITY_STRICT" = "1" ] || baseline_has_calibrated_metadata tools/ci/thermal_stability_baseline_physical.json provenance; then
-        PHYSICAL_THERMAL_ARGS+=(--require-run-provenance)
-    fi
-    python3 ./tools/ci/verify_thermal_stability_report.py \
-      --validate-baseline tools/ci/thermal_stability_baseline_physical.json \
-      --check-refresh-workflow .github/workflows/physical-device-lab.yml \
-      "${PHYSICAL_THERMAL_ARGS[@]}"
-fi
-
-OPENSIM_LIVE_LATENCY_ARGS=()
-if [ "$OPENSIM_LIVE_LATENCY_STRICT" = "1" ] || baseline_has_calibrated_metadata tools/ci/opensim_live_latency_baseline.json commit_provenance; then
-    OPENSIM_LIVE_LATENCY_ARGS+=(--require-run-provenance)
-fi
-python3 ./tools/ci/report_junit.py \
-  --validate-latency-baseline tools/ci/opensim_live_latency_baseline.json \
-  --check-refresh-workflow .github/workflows/opensim-live-latency-baseline-refresh.yml \
-  "${OPENSIM_LIVE_LATENCY_ARGS[@]}"
 
 # Verify app/src/main/baseline-prof.txt and app/src/main/startup-prof.txt anti-placeholder guardrails:
 # - Reject missing, empty, or wildcard-only ART baseline profiles (zero non-wildcard rules).
@@ -2386,8 +2431,10 @@ else
   end
 end
 
-required_ci_tasks = %w[
+required_ci_baseline_tasks = %w[
   :build-logic:test
+  :wear-contract:test
+  :core:test
   :core:settingsTest
   :core:compileBenchmarkTestKotlin
   :core:compileLiveTestKotlin
@@ -2401,22 +2448,51 @@ required_ci_tasks = %w[
   :world:testDebugUnitTest
   :viewer-data:testDebugUnitTest
   :media-audio:testDebugUnitTest
+  :viewer-host:testDebugUnitTest
   :app:verifyRoborazziDebug
   :app:compileDebugAndroidTestKotlin
+  :app:checkDebugAarMetadata
   :viewer-contracts:lintDebug
   :world:lintDebug
   :viewer-data:lintDebug
   :media-audio:lintDebug
+  :viewer-host:lintDebug
+  :app:lintDebug
   :viewer-contracts:lintRelease
   :world:lintRelease
   :viewer-data:lintRelease
   :media-audio:lintRelease
+  :viewer-host:lintRelease
+  :app:lintRelease
 ]
-required_ci_tasks.each do |task|
+required_ci_baseline_tasks.each do |task|
   unless ci_run_scripts.include?(task)
     errors << "reusable-verify.yml: expected active CI task #{task.inspect} not found in workflow steps"
   end
 end
+
+active_verification_job_ids = %w[
+  core-and-mockgrid
+  app-checks
+  app-roborazzi
+  app-lint-debug
+  app-lint-release
+]
+dynamic_ci_tasks = active_verification_job_ids.flat_map do |job_id|
+  job = reusable_jobs[job_id]
+  next [] unless job.is_a?(Hash) && job["steps"].is_a?(Array)
+
+  job["steps"].flat_map do |step|
+    next [] unless step.is_a?(Hash)
+
+    run_script = step["run"].to_s
+    next [] if run_script.empty? || run_script.include?("--dry-run")
+
+    run_script.gsub(/\\\r?\n/, " ").scan(/(?:^|[\s(])(:[A-Za-z0-9_-]+:[A-Za-z0-9_-]+)\b/).flatten
+  end
+end.uniq
+
+required_ci_tasks = (required_ci_baseline_tasks + dynamic_ci_tasks).uniq
 
 required_wear_local_tasks = %w[
   :wear:testDebugUnitTest
@@ -2430,13 +2506,35 @@ required_local_checks = [
   "python3 tools/ci/run_helper_tests.py"
 ]
 
-[".githooks/pre-commit", "AGENTS.md"].each do |rel_path|
+[".githooks/pre-commit", "AGENTS.md", "docs/AUTO-PUBLISH.md"].each do |rel_path|
   file_text = File.read(File.join(repo_root, rel_path), encoding: "UTF-8")
   required_ci_tasks.each do |task|
     unless file_text.include?(task)
       errors << "#{rel_path}: missing required CI task #{task.inspect}"
     end
   end
+end
+
+app_compile_debug_job = reusable_jobs["app-compile-debug"]
+if app_compile_debug_job.is_a?(Hash) && app_compile_debug_job["steps"].is_a?(Array)
+  compiled_debug_modules = app_compile_debug_job["steps"].flat_map do |step|
+    next [] unless step.is_a?(Hash)
+
+    run_script = step["run"].to_s
+    next [] if run_script.empty? || run_script.include?("--dry-run")
+
+    run_script.gsub(/\\\r?\n/, " ").scan(/(?:^|[\s(])(:[A-Za-z0-9_-]+):compileDebugKotlin\b/).flatten
+  end.uniq
+  auto_publish_compile_text = File.read(File.join(repo_root, "docs", "AUTO-PUBLISH.md"), encoding: "UTF-8")
+  compiled_debug_modules.each do |mod|
+    unless auto_publish_compile_text.include?("`#{mod}`")
+      errors << "docs/AUTO-PUBLISH.md: missing active app-compile-debug module #{mod.inspect}"
+    end
+  end
+end
+
+[".githooks/pre-commit", "AGENTS.md"].each do |rel_path|
+  file_text = File.read(File.join(repo_root, rel_path), encoding: "UTF-8")
   required_wear_local_tasks.each do |task|
     unless file_text.include?(task)
       errors << "#{rel_path}: missing required Wear local task #{task.inspect}"
@@ -2452,6 +2550,47 @@ required_local_checks = [
   end
   if file_text.include?("app/lint-baseline.xml")
     errors << "#{rel_path}: must not reference deleted \"app/lint-baseline.xml\""
+  end
+end
+
+pre_commit_text = File.read(File.join(repo_root, ".githooks", "pre-commit"), encoding: "UTF-8")
+unless pre_commit_text.include?("tools/ci/detect_ci_changes.py --check-precommit-roborazzi")
+  errors << ".githooks/pre-commit: must delegate Roborazzi path triggering to tools/ci/detect_ci_changes.py --check-precommit-roborazzi"
+end
+
+detect_ci_changes_path = File.join(repo_root, "tools", "ci", "detect_ci_changes.py")
+if File.exist?(detect_ci_changes_path)
+  require "open3"
+  py_probe = <<~PY
+    import importlib.util, json, re, sys
+    spec = importlib.util.spec_from_file_location("detect_ci_changes", sys.argv[1])
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    non_lib = {"app/", "materials/"}
+    expected = []
+    for m in re.finditer(r"(?<=[(|])([a-z0-9-]+/)(?=[|)])", mod.APP_TEST_AND_LINT_RE.pattern):
+        p = m.group(1)
+        if p not in non_lib and p not in expected:
+            expected.append(p)
+    missing = [p for p in expected if not mod.needs_precommit_roborazzi([f"{p}src/main/kotlin/Example.kt"])]
+    print(json.dumps({"expected": expected, "missing": missing}))
+  PY
+  probe_out, probe_err, probe_status = Open3.capture3("python3", "-c", py_probe, detect_ci_changes_path)
+  if !probe_status.success?
+    errors << "tools/ci/detect_ci_changes.py: failed to verify pre-commit Roborazzi library module parity: #{probe_err.strip}"
+  else
+    probe_data = JSON.parse(probe_out)
+    expected_roborazzi_modules = probe_data["expected"] || []
+    missing_roborazzi_modules = probe_data["missing"] || []
+    unless missing_roborazzi_modules.empty?
+      errors << "tools/ci/detect_ci_changes.py: needs_precommit_roborazzi does not trigger for APP_TEST_AND_LINT_RE library module(s) #{missing_roborazzi_modules.inspect}"
+    end
+    agents_roborazzi_text = File.read(File.join(repo_root, "AGENTS.md"), encoding: "UTF-8")
+    expected_roborazzi_modules.each do |prefix|
+      unless agents_roborazzi_text.include?("`#{prefix}`")
+        errors << "AGENTS.md: must document pre-commit Roborazzi trigger path #{prefix.inspect}"
+      end
+    end
   end
 end
 

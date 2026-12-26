@@ -423,10 +423,10 @@ internal fun SafeArrivalHudBanner(
         stringResource(R.string.teleport_safe_arrival_banner_body)
     }
 
-    ThemedCard(
+    ThemedSurface(
+        role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
         containerColor = cs.secondaryContainer,
         contentColor = cs.onSecondaryContainer,
-        accentBarColor = cs.primary,
         contentPadding = PaddingValues(
             horizontal = if (look.look.card == CardStyle.RULE) 2.dp else density.cardPadding,
             vertical = density.listSpacing,

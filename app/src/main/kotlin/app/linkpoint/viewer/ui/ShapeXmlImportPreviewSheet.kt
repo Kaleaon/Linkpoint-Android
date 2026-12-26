@@ -33,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -373,11 +374,21 @@ internal fun ShapeXmlImportPreviewSheet(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
+                                val changedCountText = pluralStringResource(
+                                    R.plurals.settings_outfits_appearance_xml_import_changed_count,
+                                    preview.totalChangedCount,
+                                    preview.totalChangedCount,
+                                )
+                                val unchangedCountText = pluralStringResource(
+                                    R.plurals.settings_outfits_appearance_xml_import_unchanged_count,
+                                    preview.unchangedCount,
+                                    preview.unchangedCount,
+                                )
                                 Text(
                                     text = stringResource(
                                         R.string.settings_outfits_appearance_xml_import_counts,
-                                        preview.totalChangedCount,
-                                        preview.unchangedCount,
+                                        changedCountText,
+                                        unchangedCountText,
                                     ),
                                     style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                                     color = cs.onSurfaceVariant,

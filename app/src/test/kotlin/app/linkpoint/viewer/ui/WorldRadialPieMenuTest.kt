@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -786,6 +787,112 @@ class WorldRadialPieMenuTest {
             "TABLETOP near-crease lower tap ring must stay below local hinge (y=$lowerTapY)",
             lowerTapY - 108f >= 410f - 0.5f,
         )
+    }
+
+    @Test
+    fun resolveRadialPieSliceColorsEnforcesCyberpunkContrastFloorsAcrossAllPalettes() {
+        val failures = mutableListOf<String>()
+
+        for (highContrast in listOf(false, true)) {
+            val expectedChrome = if (highContrast) 4.5 else ColorContrast.WCAG_AA_CHROME
+            val expectedText = if (highContrast) 7.0 else ColorContrast.WCAG_AA_TEXT
+            val mode = if (highContrast) "HC" else "STD"
+
+            for (palette in Palettes.ALL) {
+                val cs = buildLinkpointColorScheme(palette, LayoutPacks.CYBERPUNK)
+                val extra = buildLinkpointExtraColors(palette, LayoutPacks.CYBERPUNK)
+                val look = LookResolver.resolve(LayoutPacks.CYBERPUNK, cs, extra, highContrast = highContrast)
+                val colors = resolveRadialPieSliceColors(
+                    colorScheme = cs,
+                    extra = extra,
+                    look = look,
+                    glassEnabled = true,
+                    highContrast = highContrast,
+                )
+
+                assertEquals(
+                    "$mode/${palette.key} Cyberpunk activeStroke must be opaque contrast-clamped color",
+                    1f,
+                    colors.activeStroke.alpha,
+                    0.0001f,
+                )
+                assertEquals(
+                    "$mode/${palette.key} Cyberpunk inactiveStroke must be opaque contrast-clamped color",
+                    1f,
+                    colors.inactiveStroke.alpha,
+                    0.0001f,
+                )
+
+                val inactiveBackdrops = listOf(
+                    colors.inactiveFill.copy(alpha = 1f),
+                    ColorContrast.compositeOver(colors.inactiveFill, ColorContrast.BLACK),
+                    ColorContrast.compositeOver(colors.inactiveFill, ColorContrast.WHITE),
+                )
+                val activeBackdrops = listOf(
+                    colors.activeFill.copy(alpha = 1f),
+                    ColorContrast.compositeOver(colors.activeFill, ColorContrast.BLACK),
+                    ColorContrast.compositeOver(colors.activeFill, ColorContrast.WHITE),
+                )
+
+                for ((idx, bg) in activeBackdrops.withIndex()) {
+                    val strokeRatio = ColorContrast.contrastRatio(colors.activeStroke, bg)
+                    if (strokeRatio < expectedChrome - 0.01) {
+                        failures += "$mode/${palette.key} activeStroke[$idx]=${"%.2f".format(strokeRatio)} < $expectedChrome"
+                    }
+                    val textRatio = ColorContrast.contrastRatio(colors.activeText, bg)
+                    if (textRatio < expectedText - 0.01) {
+                        failures += "$mode/${palette.key} activeText[$idx]=${"%.2f".format(textRatio)} < $expectedText"
+                    }
+                }
+                for ((idx, bg) in inactiveBackdrops.withIndex()) {
+                    val strokeRatio = ColorContrast.contrastRatio(colors.inactiveStroke, bg)
+                    if (strokeRatio < expectedChrome - 0.01) {
+                        failures += "$mode/${palette.key} inactiveStroke[$idx]=${"%.2f".format(strokeRatio)} < $expectedChrome"
+                    }
+                    val textRatio = ColorContrast.contrastRatio(colors.inactiveText, bg)
+                    if (textRatio < expectedText - 0.01) {
+                        failures += "$mode/${palette.key} inactiveText[$idx]=${"%.2f".format(textRatio)} < $expectedText"
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "Cyberpunk radial pie contrast failures (${failures.size}):\n${failures.take(20).joinToString("\n")}",
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun resolveRadialPieSliceFocusRingShapeMatchesButtonShapeInCyberpunkAndCircleInStargate() {
+        val palette = Palettes.ALL.first()
+
+        val cyberpunkLook = LookResolver.resolve(
+            LayoutPacks.CYBERPUNK,
+            buildLinkpointColorScheme(palette, LayoutPacks.CYBERPUNK),
+            buildLinkpointExtraColors(palette, LayoutPacks.CYBERPUNK),
+        )
+        assertEquals(cyberpunkLook.buttonShape, resolveRadialPieSliceFocusRingShape(cyberpunkLook))
+
+        val pipBoyLook = LookResolver.resolve(
+            LayoutPacks.PIP_BOY,
+            buildLinkpointColorScheme(palette, LayoutPacks.PIP_BOY),
+            buildLinkpointExtraColors(palette, LayoutPacks.PIP_BOY),
+        )
+        assertEquals(pipBoyLook.buttonShape, resolveRadialPieSliceFocusRingShape(pipBoyLook))
+
+        for (circularPack in listOf(LayoutPacks.STARGATE, LayoutPacks.POLISHED, LayoutPacks.FRUTIGER_AERO, LayoutPacks.LIQUID_GLASS)) {
+            val look = LookResolver.resolve(
+                circularPack,
+                buildLinkpointColorScheme(palette, circularPack),
+                buildLinkpointExtraColors(palette, circularPack),
+            )
+            assertEquals(
+                "${circularPack.key} must preserve CircleShape slice focus ring",
+                CircleShape,
+                resolveRadialPieSliceFocusRingShape(look),
+            )
+        }
     }
 
     @Test

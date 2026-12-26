@@ -200,8 +200,9 @@ internal fun AvatarRenderSettingsScreen(
                             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
                             Text(
-                                text = stringResource(
-                                    R.string.avatar_render_settings_footer_count,
+                                text = pluralStringResource(
+                                    R.plurals.avatar_render_settings_footer_count,
+                                    allRows.size,
                                     allRows.size,
                                     AvatarOverrideCodec.MAX_AVATAR_OVERRIDES,
                                 ),

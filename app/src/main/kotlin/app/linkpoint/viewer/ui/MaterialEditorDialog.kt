@@ -26,7 +26,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -81,6 +80,7 @@ import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedModalDialog
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -639,6 +639,7 @@ internal fun MaterialEditorContent(
                         horizontalSpacing = 8.dp,
                         verticalSpacing = 8.dp,
                         trailingSpacing = 8.dp,
+                        trailingHorizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                         leading = {
                             ThemedIconButton(
                                 onClick = requestClose,
@@ -686,7 +687,11 @@ internal fun MaterialEditorContent(
                                             variant = ThemedButtonVariant.OUTLINED,
                                             modifier = actionModifier.testTag("material_editor_save_as"),
                                         ) {
-                                            Text(stringResource(R.string.material_editor_save_as))
+                                            Text(
+                                                text = stringResource(R.string.material_editor_save_as),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
                                         }
                                     },
                                     secondaryAction = { actionModifier ->
@@ -696,9 +701,11 @@ internal fun MaterialEditorContent(
                                             modifier = actionModifier.testTag("material_editor_save"),
                                         ) {
                                             Text(
-                                                stringResource(
+                                                text = stringResource(
                                                     if (saving) R.string.material_editor_saving else R.string.material_editor_save,
                                                 ),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
                                             )
                                         }
                                     },
@@ -715,7 +722,11 @@ internal fun MaterialEditorContent(
                                         .defaultMinSize(minHeight = 48.dp)
                                         .testTag("material_editor_save_as"),
                                 ) {
-                                    Text(stringResource(R.string.material_editor_save_as))
+                                    Text(
+                                        text = stringResource(R.string.material_editor_save_as),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
                                 }
                                 ThemedButton(
                                     onClick = onSave,
@@ -725,9 +736,11 @@ internal fun MaterialEditorContent(
                                         .testTag("material_editor_save"),
                                 ) {
                                     Text(
-                                        stringResource(
+                                        text = stringResource(
                                             if (saving) R.string.material_editor_saving else R.string.material_editor_save,
                                         ),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                 }
                             }
@@ -1336,6 +1349,7 @@ private fun MaterialAlphaRenderingCard(
                 color = cs.onSurface,
             )
             ThemedFlowActionRow(
+                modifier = Modifier.fillMaxWidth(),
                 horizontalSpacing = 8.dp,
                 verticalSpacing = 8.dp,
             ) {
@@ -1379,7 +1393,7 @@ private fun MaterialAlphaRenderingCard(
                     style = MaterialTheme.typography.bodyMedium,
                     color = cs.onSurface,
                 )
-                Switch(
+                ThemedSwitch(
                     checked = draft.doubleSided,
                     onCheckedChange = { onDraftChange(draft.copy(doubleSided = it)) },
                     enabled = enabled,
@@ -1574,6 +1588,7 @@ private fun MaterialUvTransformsCard(
                 ) {
                     // Per-slot selector chips
                     ThemedFlowActionRow(
+                        modifier = Modifier.fillMaxWidth(),
                         horizontalSpacing = 8.dp,
                         verticalSpacing = 8.dp,
                     ) {

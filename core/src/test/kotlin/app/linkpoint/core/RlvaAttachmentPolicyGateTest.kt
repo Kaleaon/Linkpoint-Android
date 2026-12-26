@@ -33,6 +33,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
@@ -47,6 +48,7 @@ import java.net.DatagramSocket
 import java.net.InetAddress
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.Executors
 
 /**
  * Unit and [ViewerSession] regression tests for the unified RLVa attachment policy and
@@ -2082,6 +2084,10 @@ class RlvaAttachmentPolicyGateTest {
             SessionNoticeReason.RlvaDetachRestricted,
             (unknownPtAdd as AttachmentRlvaGate.Decision.Blocked).typedReason,
         )
+        // The explicit 0x80 additive form asserts a non-displacing stack and is allowed.
+        assertTrue(
+            gate.canAttachInventoryItem(unknownWornItemId, unknownWornItemId, attachmentPt = 0x80, add = true).isAllowed,
+        )
     }
 
     @Test
@@ -2136,6 +2142,8 @@ class RlvaAttachmentPolicyGateTest {
         val _ = rlva.processCommand(relayId, "Relay", "@remattach=n")
         assertFalse(gate.canAttachWorldObject(localId = 201L, attachmentPt = 6, add = true).isAllowed)
         assertFalse(gate.canAttachWorldObject(localId = 201L, attachmentPt = 0, add = true).isAllowed)
+        // The explicit 0x80 additive form asserts a non-displacing stack and is allowed.
+        assertTrue(gate.canAttachWorldObject(localId = 201L, attachmentPt = 0x80, add = true).isAllowed)
     }
 
     @Test
@@ -2146,7 +2154,8 @@ class RlvaAttachmentPolicyGateTest {
         val collarFullId = UUID.randomUUID()
 
         MiniSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val dispatcher = Executors.newFixedThreadPool(2).asCoroutineDispatcher()
+            val scope = CoroutineScope(SupervisorJob() + dispatcher)
             val session = createTestViewerSession(noopHttp(), scope)
             try {
                 session.connect(buildLogin(sim, rootId, cofId))
@@ -2209,6 +2218,7 @@ class RlvaAttachmentPolicyGateTest {
             } finally {
                 session.logout()
                 scope.cancel()
+                dispatcher.close()
             }
         }
     }

@@ -2492,7 +2492,8 @@ class OutfitsSearchSaveAndQuickStripTest {
     @Test
     fun updateCurrentOutfitInPlaceBatchesDescriptionUpdatesAndAppliesMergedVersionsOnPartialFailure(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val dispatcher = Executors.newFixedThreadPool(2).asCoroutineDispatcher()
+            val scope = CoroutineScope(SupervisorJob() + dispatcher)
             try {
                 val calls = CopyOnWriteArrayList<RecordedCall>()
                 val tatTargets = List(8) { UUID.randomUUID() }
@@ -2641,6 +2642,7 @@ class OutfitsSearchSaveAndQuickStripTest {
                 noticeCollector.cancel()
             } finally {
                 scope.cancel()
+                dispatcher.close()
             }
         }
     }
@@ -2996,7 +2998,8 @@ class OutfitsSearchSaveAndQuickStripTest {
     @Test
     fun detachAllHudsResultReportsUnresolvedAttachmentsInsteadOfNoHudsWorn(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val dispatcher = Executors.newFixedThreadPool(2).asCoroutineDispatcher()
+            val scope = CoroutineScope(SupervisorJob() + dispatcher)
             try {
                 val calls = CopyOnWriteArrayList<RecordedCall>()
                 val unknownCofTargetId = UUID.randomUUID()
@@ -3049,6 +3052,7 @@ class OutfitsSearchSaveAndQuickStripTest {
                 )
             } finally {
                 scope.cancel()
+                dispatcher.close()
             }
         }
     }

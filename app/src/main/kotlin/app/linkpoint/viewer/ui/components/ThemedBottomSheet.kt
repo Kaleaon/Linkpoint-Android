@@ -82,6 +82,7 @@ import app.linkpoint.viewer.theme.SyncDialogWindowSystemBars
 import app.linkpoint.viewer.ui.COMPACT_HEIGHT_MIN_DP
 import app.linkpoint.viewer.ui.ModalSoftKeyBar
 import app.linkpoint.viewer.ui.dispatchComposeKeyEvent
+import app.linkpoint.viewer.ui.rememberImeVisible
 import app.linkpoint.viewer.ui.safeAreaChromeInsets
 import app.linkpoint.viewer.ui.safeAreaChromePadding
 import app.linkpoint.viewer.ui.safeBottomBarOrImePadding
@@ -399,7 +400,10 @@ internal fun ThemedSheetDragHandle(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(top = LocalLinkpointDensity.current.rowVerticalPadding, bottom = 6.dp),
+            .padding(
+                top = LocalLinkpointDensity.current.rowVerticalPadding,
+                bottom = LocalLinkpointDensity.current.compactSpacing,
+            ),
         contentAlignment = Alignment.Center,
     ) {
         when (style) {
@@ -575,6 +579,7 @@ fun ThemedDockedSheetSurface(
                     drawRim = tokens.border == null,
                     glassEnabled = glassEnabled,
                     cornerRadii = shaderCornerRadii,
+                    showChevronNotches = dragHandle == null && !showDragHandle,
                 )
                 .then(
                     when {
@@ -601,7 +606,7 @@ fun ThemedDockedSheetSurface(
                     color = tokens.dragHandleColor,
                     secondaryColor = cs.secondary,
                     modifier = Modifier.padding(
-                        top = (pack.spacingUnit * 0.25f).coerceIn(0.dp, 4.dp),
+                        top = (pack.spacingUnit * 0.25f).coerceIn(0.dp, LocalLinkpointDensity.current.microSpacing),
                     ),
                 )
             }
@@ -897,9 +902,16 @@ private fun ThemedBottomSheetImpl(
 
                 val dpadCaptureCoordinator = LocalDpadCaptureCoordinator.current
                 val sheetView = LocalView.current
+                val imeVisible = rememberImeVisible()
                 ThemedDockedSheetSurface(
                     modifier = params.surfaceModifier.onPreviewKeyEvent { keyEvent ->
-                        if (currentSoftKeyRegistry?.dispatchComposeKeyEvent(keyEvent, focusedView = sheetView) == true) {
+                        if (
+                            currentSoftKeyRegistry?.dispatchComposeKeyEvent(
+                                keyEvent,
+                                focusedView = sheetView,
+                                isImeVisible = imeVisible,
+                            ) == true
+                        ) {
                             true
                         } else if (
                             isDpadCaptureExitKey(keyEvent.key, keyEvent.type) &&
