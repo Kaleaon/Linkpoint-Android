@@ -2545,7 +2545,10 @@ internal fun M3ExpressiveShell(
                 }
             },
             bottomBar = {
-                if (rememberShouldScrollCompactNavBar()) {
+                val bookLeadingPaneWidthDp = rememberBookLeadingPaneWidthDp(
+                    viewportWidthDp = state.viewportWidthDp ?: rememberWindowWidthDp(),
+                )
+                if (rememberShouldScrollCompactNavBar() || bookLeadingPaneWidthDp != null) {
                     ShellBottomBarContainer(
                         minHeight = dockBarHeight,
                         color = cs.surfaceContainerHigh,

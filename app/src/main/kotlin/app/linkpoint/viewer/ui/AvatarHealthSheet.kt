@@ -52,6 +52,9 @@ import app.linkpoint.core.model.AttachmentResourcesReport
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.scene.AttachmentComplexity
+import app.linkpoint.viewer.CrowdDietPlan
+import app.linkpoint.viewer.CrowdDietPreset
+import app.linkpoint.viewer.CrowdDietSessionState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.refreshSelfAvatarTextures
@@ -61,7 +64,10 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTelemetryCard
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
@@ -112,6 +118,9 @@ fun AvatarHealthSheet(
     val scriptControls by host.session.scriptControls.collectAsStateWithLifecycle()
     val rendererSelfComplexity by host.selfAvatarComplexity.collectAsStateWithLifecycle()
     val maxAvatarComplexity by host.maxAvatarComplexity.collectAsStateWithLifecycle()
+    val crowdDietState by host.crowdDietState.collectAsStateWithLifecycle()
+    val tryOnSession by host.tryOnSession.collectAsStateWithLifecycle()
+    val isTryOnActive = tryOnSession != null
     val selfId = host.session.selfId
     val selfComplexity = remember(
         rendererSelfComplexity,
@@ -167,6 +176,26 @@ fun AvatarHealthSheet(
 
     LaunchedEffect(isConnected, hasAttachmentResourcesCap) {
         refreshAttachmentScripts()
+    }
+
+    val loadedScriptsReport = (scriptsState as? ResourceLoadState.Loaded)?.data
+    val crowdDietPlan = remember(
+        crowdDietState.preset,
+        selfComplexity,
+        loadedScriptsReport,
+        appearanceRevision,
+    ) {
+        host.computeCrowdDietPlan(
+            preset = crowdDietState.preset,
+            complexityReport = selfComplexity,
+            scriptReport = loadedScriptsReport,
+        )
+    }
+    val rlvaLockedLocalIds = remember(crowdDietPlan) {
+        crowdDietPlan.lockedCandidates.mapNotNull { it.localId }.toSet()
+    }
+    val rlvaLockedItemIds = remember(crowdDietPlan) {
+        crowdDietPlan.lockedCandidates.mapNotNull { it.itemId }.toSet()
     }
 
     ThemedToolPanel(
@@ -330,6 +359,35 @@ fun AvatarHealthSheet(
             )
         }
 
+        // Reversible Crowd Diet card
+        AvatarHealthCrowdDietCard(
+            crowdDietState = crowdDietState,
+            plan = crowdDietPlan,
+            canMutateOutfit = canMutateOutfit,
+            isTryOnActive = isTryOnActive,
+            onSelectPreset = host::selectCrowdDietPreset,
+            onStartCrowdDiet = {
+                scope.launch {
+                    val _ = host.startCrowdDiet(
+                        preset = crowdDietState.preset,
+                        complexityReport = selfComplexity,
+                        scriptReport = loadedScriptsReport,
+                    )
+                    if (isConnected && hasAttachmentResourcesCap) {
+                        refreshAttachmentScripts()
+                    }
+                }
+            },
+            onRestoreOutfit = {
+                scope.launch {
+                    val _ = host.restoreCrowdDietOutfit()
+                    if (isConnected && hasAttachmentResourcesCap) {
+                        refreshAttachmentScripts()
+                    }
+                }
+            },
+        )
+
         // Self Avatar Complexity (ARC) breakdown & one-tap detach
         ThemedTelemetryCard(
             containerColor = cs.surfaceContainerLow,
@@ -368,6 +426,60 @@ fun AvatarHealthSheet(
                         containerSurface = cs.surfaceContainerLow,
                     )
                     val entries = complexityReport.attachments
+                    if (crowdDietState.active && crowdDietState.shedItems.isNotEmpty()) {
+                        for ((shedIdx, shedItem) in crowdDietState.shedItems.withIndex()) {
+                            if (shedIdx > 0) {
+                                ThemedHorizontalDivider()
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = LocalLinkpointLook.current.densityTokens.microSpacing)
+                                    .testTag("avatar_health_crowd_diet_shed_row_${shedItem.itemId ?: shedItem.localId ?: shedIdx}"),
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = shedItem.name,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.Medium,
+                                        color = cs.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = if (shedItem.pointLabel.isNotBlank()) {
+                                            stringResource(
+                                                R.string.crowd_diet_shed_row_metrics,
+                                                shedItem.pointLabel,
+                                                formatArcInteger(shedItem.arcScore),
+                                                formatArcInteger(shedItem.scriptMemoryKb.toInt()),
+                                            )
+                                        } else {
+                                            stringResource(
+                                                R.string.crowd_diet_shed_row_metrics_no_point,
+                                                formatArcInteger(shedItem.arcScore),
+                                                formatArcInteger(shedItem.scriptMemoryKb.toInt()),
+                                            )
+                                        },
+                                        style = MaterialTheme.typography.labelSmall.withTelemetryTabularMono(),
+                                        color = cs.secondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                Text(
+                                    text = stringResource(R.string.crowd_diet_row_shed),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = cs.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        if (entries.isNotEmpty()) {
+                            ThemedHorizontalDivider()
+                        }
+                    }
                     if (entries.isEmpty()) {
                         Text(
                             text = stringResource(R.string.world_avatar_health_complexity_empty),
@@ -417,6 +529,8 @@ fun AvatarHealthSheet(
                                 )
                             }
                             val isHeavy = isHeavyAttachmentComplexity(entry.score, maxAvatarComplexity)
+                            val isRlvaLocked = entry.localId in rlvaLockedLocalIds ||
+                                (entry.attachItemId != null && entry.attachItemId in rlvaLockedItemIds)
                             val detachCd = AccessibleControlsDefaults.formatEntityActionLabel(detachLabel, resolvedName)
                             Row(
                                 modifier = Modifier
@@ -443,35 +557,44 @@ fun AvatarHealthSheet(
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                 }
-                                ThemedButton(
-                                    onClick = {
-                                        if (!canMutateOutfit) return@ThemedButton
-                                        val pointNameLower = pointLabel.lowercase()
-                                        val attachId = entry.attachItemId
-                                        val res = if (attachId != null) {
-                                            host.session.detachInventoryItemResult(
-                                                attachId,
-                                                pointNameLower.ifEmpty {
-                                                    host.session.resolveAttachmentPointName(attachId).orEmpty()
-                                                },
-                                            )
-                                        } else {
-                                            host.session.detachWornObjectResult(entry.localId, pointNameLower)
-                                        }
-                                        val outcome = InventoryActionLogic.formatOutfitActionOutcome(ctx, res) {
-                                            ctx.getString(R.string.outfits_item_detached, resolvedName)
-                                        }
-                                        statusMessage = outcome.message
-                                        statusIsError = outcome.isError
-                                    },
-                                    enabled = canMutateOutfit,
-                                    variant = ThemedButtonVariant.OUTLINED,
-                                    modifier = Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .semantics { contentDescription = detachCd }
-                                        .testTag("avatar_health_complexity_detach_${entry.localId}"),
-                                ) {
-                                    Text(detachLabel)
+                                if (isRlvaLocked) {
+                                    Text(
+                                        text = stringResource(R.string.crowd_diet_row_rlva_locked),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = cs.outline,
+                                        modifier = Modifier.testTag("avatar_health_complexity_rlva_locked_${entry.localId}"),
+                                    )
+                                } else {
+                                    ThemedButton(
+                                        onClick = {
+                                            if (!canMutateOutfit) return@ThemedButton
+                                            val pointNameLower = pointLabel.lowercase()
+                                            val attachId = entry.attachItemId
+                                            val res = if (attachId != null) {
+                                                host.session.detachInventoryItemResult(
+                                                    attachId,
+                                                    pointNameLower.ifEmpty {
+                                                        host.session.resolveAttachmentPointName(attachId).orEmpty()
+                                                    },
+                                                )
+                                            } else {
+                                                host.session.detachWornObjectResult(entry.localId, pointNameLower)
+                                            }
+                                            val outcome = InventoryActionLogic.formatOutfitActionOutcome(ctx, res) {
+                                                ctx.getString(R.string.outfits_item_detached, resolvedName)
+                                            }
+                                            statusMessage = outcome.message
+                                            statusIsError = outcome.isError
+                                        },
+                                        enabled = canMutateOutfit,
+                                        variant = ThemedButtonVariant.OUTLINED,
+                                        modifier = Modifier
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .semantics { contentDescription = detachCd }
+                                            .testTag("avatar_health_complexity_detach_${entry.localId}"),
+                                    ) {
+                                        Text(detachLabel)
+                                    }
                                 }
                             }
                         }
@@ -799,5 +922,223 @@ internal fun resolveComplexityAttachmentName(
         pointLabelResolver(entry.attachmentPoint)
     } else {
         fallbackAttachmentLabel
+    }
+}
+
+@Composable
+internal fun AvatarHealthCrowdDietCard(
+    crowdDietState: CrowdDietSessionState,
+    plan: CrowdDietPlan,
+    canMutateOutfit: Boolean,
+    isTryOnActive: Boolean,
+    onSelectPreset: (CrowdDietPreset) -> Unit,
+    onStartCrowdDiet: () -> Unit,
+    onRestoreOutfit: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointDensity.current
+    val densityTokens = LocalLinkpointLook.current.densityTokens
+    val accentColor = if (crowdDietState.active) cs.secondary else cs.primary
+
+    ThemedTelemetryCard(
+        containerColor = cs.surfaceContainerLow,
+        accentColor = accentColor,
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("avatar_health_crowd_diet_card"),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(density.cardPadding),
+            verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.crowd_diet_card_title),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = cs.onSurface,
+                )
+                if (crowdDietState.active) {
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.BADGE,
+                        containerColor = cs.secondaryContainer,
+                        shape = LocalLinkpointLook.current.chipShape,
+                        modifier = Modifier.testTag("avatar_health_crowd_diet_active_badge"),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.crowd_diet_active_badge),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = cs.onSecondaryContainer,
+                            modifier = Modifier.padding(
+                                horizontal = densityTokens.listSpacing,
+                                vertical = densityTokens.microSpacing,
+                            ),
+                        )
+                    }
+                }
+            }
+
+            Text(
+                text = stringResource(R.string.crowd_diet_card_description),
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ThemedChip(
+                    selected = crowdDietState.preset == CrowdDietPreset.UNDER_80K_ARC,
+                    enabled = !crowdDietState.isBusy,
+                    onClick = { onSelectPreset(CrowdDietPreset.UNDER_80K_ARC) },
+                    label = {
+                        Text(
+                            text = stringResource(R.string.crowd_diet_preset_arc),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
+                        .testTag("avatar_health_crowd_diet_preset_arc"),
+                )
+                ThemedChip(
+                    selected = crowdDietState.preset == CrowdDietPreset.TRIM_HEAVY_SCRIPTS,
+                    enabled = !crowdDietState.isBusy,
+                    onClick = { onSelectPreset(CrowdDietPreset.TRIM_HEAVY_SCRIPTS) },
+                    label = {
+                        Text(
+                            text = stringResource(R.string.crowd_diet_preset_scripts),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
+                        .testTag("avatar_health_crowd_diet_preset_scripts"),
+                )
+            }
+
+            val currentArc = plan.currentArc
+            val targetArc = plan.preset.targetArc
+            val summaryText = if (crowdDietState.active) {
+                if (currentArc != null && currentArc > 0) {
+                    pluralStringResource(
+                        R.plurals.crowd_diet_active_summary,
+                        crowdDietState.shedCount,
+                        formatArcInteger(currentArc),
+                        formatArcInteger(targetArc),
+                        crowdDietState.shedCount,
+                    )
+                } else {
+                    pluralStringResource(
+                        R.plurals.crowd_diet_active_summary_no_arc,
+                        crowdDietState.shedCount,
+                        crowdDietState.shedCount,
+                    )
+                }
+            } else if (plan.candidatesToShed.isEmpty()) {
+                stringResource(
+                    R.string.crowd_diet_preview_on_target,
+                    formatArcInteger(currentArc ?: 0),
+                    formatArcInteger(targetArc),
+                )
+            } else if (
+                crowdDietState.preset == CrowdDietPreset.TRIM_HEAVY_SCRIPTS &&
+                plan.estimatedScriptMemorySavedKb > 0L
+            ) {
+                pluralStringResource(
+                    R.plurals.crowd_diet_preview_scripts_summary,
+                    plan.candidatesToShed.size,
+                    plan.candidatesToShed.size,
+                    formatArcInteger(plan.estimatedScriptMemorySavedKb.toInt()),
+                )
+            } else {
+                pluralStringResource(
+                    R.plurals.crowd_diet_preview_arc_summary,
+                    plan.candidatesToShed.size,
+                    plan.candidatesToShed.size,
+                    formatArcInteger(plan.projectedArc ?: currentArc ?: 0),
+                    formatArcInteger(targetArc),
+                )
+            }
+            Text(
+                text = summaryText,
+                style = MaterialTheme.typography.labelSmall.withTelemetryTabularMono(),
+                color = if (crowdDietState.active) cs.secondary else cs.onSurfaceVariant,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("avatar_health_crowd_diet_summary"),
+            )
+
+            if (isTryOnActive && !crowdDietState.active) {
+                Text(
+                    text = stringResource(R.string.crowd_diet_notice_try_on_active),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = cs.error,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .linkpointPoliteStatus()
+                        .testTag("avatar_health_crowd_diet_try_on_hint"),
+                )
+            }
+
+            val noticeText = crowdDietState.lastNotice?.asString()
+            if (!noticeText.isNullOrBlank()) {
+                Text(
+                    text = noticeText,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (crowdDietState.lastNoticeIsError) cs.error else cs.onSurfaceVariant,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .linkpointPoliteStatus()
+                        .testTag("avatar_health_crowd_diet_notice"),
+                )
+            }
+
+            if (crowdDietState.active) {
+                ThemedButton(
+                    onClick = onRestoreOutfit,
+                    variant = ThemedButtonVariant.PRIMARY,
+                    enabled = canMutateOutfit && !crowdDietState.isBusy,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
+                        .testTag("avatar_health_crowd_diet_restore"),
+                ) {
+                    Text(
+                        text = stringResource(R.string.crowd_diet_restore_button, crowdDietState.shedCount),
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            } else {
+                ThemedButton(
+                    onClick = onStartCrowdDiet,
+                    variant = ThemedButtonVariant.PRIMARY,
+                    enabled = canMutateOutfit && !isTryOnActive && !crowdDietState.isBusy && plan.candidatesToShed.isNotEmpty(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
+                        .testTag("avatar_health_crowd_diet_start"),
+                ) {
+                    Text(
+                        text = stringResource(R.string.crowd_diet_start_button),
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+        }
     }
 }
