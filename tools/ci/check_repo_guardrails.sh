@@ -2295,6 +2295,41 @@ else
       errors << "reusable-verify.yml (job app-lint-debug): must upload app and library lint-results-*.* reports on failure() so debug lint reports are collected even when lint fails"
     end
   end
+
+  fast_wave_jobs = %w[
+    ci-helper-tests
+    app-compile-debug
+    app-checks
+    app-unit-tests
+    app-roborazzi
+    app-lint-debug
+  ]
+  late_wave_jobs = %w[
+    app-build
+    app-lint-release
+    app-instrumentation
+    app-macrobenchmark
+    import-build-compile
+    benchmarks
+  ]
+  late_wave_jobs.each do |late_job_id|
+    late_job = reusable_jobs[late_job_id]
+    if !late_job.is_a?(Hash)
+      errors << "reusable-verify.yml: must define late-wave job #{late_job_id}"
+      next
+    end
+    late_needs = Array(late_job["needs"]).map(&:to_s)
+    late_if = late_job["if"].to_s
+    fast_wave_jobs.each do |fast_job_id|
+      unless late_needs.include?(fast_job_id)
+        errors << "reusable-verify.yml (job #{late_job_id}): must include fast-wave job #{fast_job_id} in needs for fail-fast stage gating (got #{late_needs.inspect})"
+      end
+      expected_gate = "(needs.#{fast_job_id}.result == 'success' || needs.#{fast_job_id}.result == 'skipped')"
+      unless late_if.include?(expected_gate)
+        errors << "reusable-verify.yml (job #{late_job_id}): \"if\" condition must gate on #{expected_gate} (got #{late_if.inspect})"
+      end
+    end
+  end
 end
 
 ci_run_scripts = reusable_jobs.values.flat_map do |job|
@@ -3962,7 +3997,7 @@ if [ "$RULESET_ONLY" = true ]; then
     exit 0
 fi
 
-# Verify ci.yml non-cancelling main push concurrency and publish.yml verified-commit promotion contract.
+# Verify ci.yml cancellable main push concurrency, standalone prune-actions-caches.yml, and publish.yml verified-commit promotion contract.
 ruby -ryaml - "$REPO_ROOT" <<'RUBY'
 repo_root = ARGV[0]
 errors = []
@@ -3972,8 +4007,24 @@ ci_wf = YAML.safe_load(File.read(ci_path, encoding: "UTF-8"), permitted_classes:
 ci_conc = ci_wf.is_a?(Hash) ? ci_wf["concurrency"] : nil
 ci_group = ci_conc.is_a?(Hash) ? ci_conc["group"].to_s : ""
 ci_cancel = ci_conc.is_a?(Hash) ? ci_conc["cancel-in-progress"] : nil
-unless ci_cancel.is_a?(String) && ci_cancel.strip == "${{ github.event_name == 'pull_request' }}"
-  errors << "ci.yml: concurrency.cancel-in-progress must be \"${{ github.event_name == 'pull_request' }}\" so main pushes finish without self-cancellation while pull_request runs cancel superseded runs (got #{ci_cancel.inspect})"
+expected_ci_cancel = "${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}"
+unless ci_cancel.is_a?(String) && ci_cancel.strip == expected_ci_cancel
+  errors << "ci.yml: concurrency.cancel-in-progress must be #{expected_ci_cancel.inspect} so pull_request and main push runs cancel superseded runs while merge_group and workflow_dispatch stay non-cancelling (got #{ci_cancel.inspect})"
+end
+ci_perms = ci_wf.is_a?(Hash) ? ci_wf["permissions"] : nil
+unless ci_perms == { "contents" => "read" }
+  errors << "ci.yml: top-level permissions must be strictly { \"contents\" => \"read\" } (got #{ci_perms.inspect})"
+end
+ci_jobs = ci_wf.is_a?(Hash) && ci_wf["jobs"].is_a?(Hash) ? ci_wf["jobs"] : {}
+if ci_jobs.key?("prune-superseded-caches")
+  errors << "ci.yml: must not define prune-superseded-caches (extracted to standalone .github/workflows/prune-actions-caches.yml)"
+end
+ci_jobs.each do |job_id, job|
+  next unless job.is_a?(Hash)
+  job_perms = job["permissions"]
+  if job_perms.is_a?(Hash) && job_perms.key?("actions")
+    errors << "ci.yml (job #{job_id}): must not request actions permission (got #{job_perms.inspect})"
+  end
 end
 unless ci_group.include?("format('ci-noop-{0}', github.run_id)") &&
        ci_group.include?("github.event.action == 'labeled'") &&
@@ -3986,6 +4037,43 @@ unless ci_verify_if.include?("github.event.action != 'labeled'") &&
        ci_verify_if.include?("github.event.action != 'unlabeled'") &&
        ci_verify_if.include?("github.event.label.name == 'duplicate-pr'")
   errors << "ci.yml (job verify): if guard must skip non-duplicate-pr pull_request labeled/unlabeled events (got #{ci_verify_if.inspect})"
+end
+
+prune_wf_path = File.join(repo_root, ".github", "workflows", "prune-actions-caches.yml")
+if !File.exist?(prune_wf_path)
+  errors << "prune-actions-caches.yml: standalone scheduled cache pruning workflow not found"
+else
+  prune_wf = YAML.safe_load(File.read(prune_wf_path, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)
+  if !prune_wf.is_a?(Hash)
+    errors << "prune-actions-caches.yml: workflow YAML must parse to a mapping"
+  else
+    prune_on = prune_wf["on"] || prune_wf[true]
+    if !prune_on.is_a?(Hash) || !prune_on.key?("schedule") || !prune_on.key?("workflow_dispatch")
+      errors << "prune-actions-caches.yml: must declare both schedule and workflow_dispatch triggers"
+    end
+    prune_perms = prune_wf["permissions"]
+    unless prune_perms == { "contents" => "read" }
+      errors << "prune-actions-caches.yml: top-level permissions must be { \"contents\" => \"read\" } (got #{prune_perms.inspect})"
+    end
+    prune_conc = prune_wf["concurrency"]
+    unless prune_conc.is_a?(Hash) && !prune_conc["group"].to_s.strip.empty? && prune_conc["cancel-in-progress"] == false
+      errors << "prune-actions-caches.yml: must set a non-empty concurrency.group with cancel-in-progress: false (got #{prune_conc.inspect})"
+    end
+    prune_jobs = prune_wf["jobs"].is_a?(Hash) ? prune_wf["jobs"] : {}
+    prune_job = prune_jobs["prune-superseded-caches"]
+    if !prune_job.is_a?(Hash)
+      errors << "prune-actions-caches.yml: must define job prune-superseded-caches"
+    else
+      unless prune_job["permissions"] == { "contents" => "read", "actions" => "write" }
+        errors << "prune-actions-caches.yml (job prune-superseded-caches): permissions must be { \"contents\" => \"read\", \"actions\" => \"write\" } (got #{prune_job["permissions"].inspect})"
+      end
+      prune_steps = prune_job["steps"].is_a?(Array) ? prune_job["steps"] : []
+      prune_scripts = prune_steps.map { |s| s.is_a?(Hash) ? s["run"].to_s : "" }.join("\n")
+      unless prune_scripts.include?('python3 tools/ci/prune_actions_caches.py --repo "${GITHUB_REPOSITORY}"')
+        errors << "prune-actions-caches.yml (job prune-superseded-caches): must run python3 tools/ci/prune_actions_caches.py --repo \"${GITHUB_REPOSITORY}\""
+      end
+    end
+  end
 end
 
 opensim_path = File.join(repo_root, ".github", "workflows", "opensim-live.yml")

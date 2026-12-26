@@ -1518,7 +1518,7 @@ class OfflineBuildStudioSession(
         scene = scene,
         ownLocalIdProvider = { null },
         clockMs = clockMs,
-        networkThrottleMs = 0L,
+        networkThrottleMs = ViewportGizmoController.DEFAULT_NETWORK_THROTTLE_MS,
     )
 
     val gizmoState: StateFlow<ProjectedGizmoState>
@@ -1553,6 +1553,9 @@ class OfflineBuildStudioSession(
                 },
                 onHapticEvent = { haptic ->
                     externalGizmoCallbacks.onHapticEvent(haptic)
+                },
+                onBuildTransformCancel = {
+                    externalGizmoCallbacks.onBuildTransformCancel()
                 },
             ),
         )
@@ -2100,6 +2103,9 @@ class OfflineBuildStudioRenderer(
                 },
                 onHapticEvent = { haptic ->
                     callbacks?.onHapticEvent?.invoke(haptic)
+                },
+                onBuildTransformCancel = {
+                    callbacks?.onBuildTransformCancel?.invoke()
                 },
             ),
         )

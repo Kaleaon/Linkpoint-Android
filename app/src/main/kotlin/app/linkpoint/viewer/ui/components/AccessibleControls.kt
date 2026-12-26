@@ -44,6 +44,7 @@ import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -146,6 +147,7 @@ import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.core.scene.WaypointTarget
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.input.WorldInputController
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.HUD_OVERLAY_SURFACE_ALPHA
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -155,6 +157,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.MAX_SUBTLE_CONTAINER_TINT_ALPHA
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import kotlinx.coroutines.launch
 import java.text.DecimalFormatSymbols
@@ -282,6 +285,32 @@ enum class EntityActionButtonStyle {
 object AccessibleControlsDefaults {
     val MIN_CONTROL_ROW_HEIGHT: Dp = 48.dp
     const val CHAT_ANNOUNCE_THROTTLE_MS: Long = 1_500L
+
+    /**
+     * Compact default focus ring shape for [Modifier.linkpointFocusableHeader] so single-line
+     * modal and panel titles never inherit pill-clamped container radii (such as LCARS
+     * `tileShape` / `cornerSmall`).
+     */
+    val FOCUSABLE_HEADER_FOCUS_SHAPE: Shape = RoundedCornerShape(4.dp)
+
+    /**
+     * Default horizontal inset padding inside [Modifier.linkpointFocusableHeader] so the inset
+     * focus ring (`2.dp` ring + `1.dp` halo on each side, plus Retro OS `2.dp` extra inset) clears
+     * title glyphs in both LTR and RTL.
+     */
+    val FOCUSABLE_HEADER_HORIZONTAL_PADDING: Dp = 6.dp
+
+    /**
+     * Default vertical inset padding inside [Modifier.linkpointFocusableHeader] so the inset focus
+     * ring frames single-line and wrapped header text without intersecting glyphs.
+     */
+    val FOCUSABLE_HEADER_VERTICAL_PADDING: Dp = 4.dp
+
+    /** Default inner content padding applied inside [Modifier.linkpointFocusableHeader]. */
+    val FOCUSABLE_HEADER_CONTENT_PADDING: PaddingValues = PaddingValues(
+        horizontal = FOCUSABLE_HEADER_HORIZONTAL_PADDING,
+        vertical = FOCUSABLE_HEADER_VERTICAL_PADDING,
+    )
 
     fun formatPercent(normalizedValue: Float): String = "${(normalizedValue * 100f).roundToInt()}%"
 
@@ -1687,7 +1716,11 @@ fun LinkpointInlineTextField(
     val density = look.densityTokens
     val resolvedShape = shape ?: look.inputShape
     val resolvedContainerColor = containerColor ?: cs.surfaceContainerLow
-    val resolvedBorder = border ?: look.borderStroke(cs.outlineVariant)
+    val resolvedBorder = resolveLinkpointInlineTextFieldBorder(
+        look = look,
+        outlineColor = cs.outlineVariant,
+        explicitBorder = border,
+    )
     val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
     val resolvedKeyboardActions = if (onSubmit != null) {
         KeyboardActions(
@@ -1987,18 +2020,27 @@ fun Modifier.linkpointDpadCapture(
 }
 
 /**
- * Focus-managed panel or overlay heading composing [focusRequester], [linkpointFocusable], and
- * `semantics { heading() }` so initial focus landings from [NonModalPanelFocusEffect] and Tab
- * navigation always display a visible focus ring (WCAG 2.2 SC 2.4.3, SC 2.4.7).
+ * Focus-managed panel or overlay heading composing [focusRequester], [linkpointFocusable], inner
+ * [contentPadding], and `semantics { heading() }` so initial focus landings from
+ * [NonModalPanelFocusEffect] and Tab navigation always display a visible focus ring without
+ * clipping title glyphs in LTR or RTL (WCAG 2.2 SC 2.4.3, SC 2.4.7).
+ *
+ * When [shape] is `null`, defaults to [AccessibleControlsDefaults.FOCUSABLE_HEADER_FOCUS_SHAPE]
+ * instead of inheriting pill-clamped container shapes such as LCARS `tileShape`.
  */
 @Composable
 fun Modifier.linkpointFocusableHeader(
     focusRequester: FocusRequester,
     shape: Shape? = null,
     enabled: Boolean = true,
+    contentPadding: PaddingValues = AccessibleControlsDefaults.FOCUSABLE_HEADER_CONTENT_PADDING,
 ): Modifier = this
     .focusRequester(focusRequester)
-    .linkpointFocusable(shape = shape, enabled = enabled)
+    .linkpointFocusable(
+        shape = shape ?: AccessibleControlsDefaults.FOCUSABLE_HEADER_FOCUS_SHAPE,
+        enabled = enabled,
+    )
+    .padding(contentPadding)
     .semantics { heading() }
 
 /**
@@ -2401,6 +2443,7 @@ fun MasterAudioMuteButton(
                         )
                     },
                 )
+                // ui-audio-primitive: AccessibleSwitchRow wraps toggleable with UI audio
                 .toggleable(
                     value = muted,
                     interactionSource = interactionSource,
@@ -2462,6 +2505,7 @@ fun ThemedSwitchRow(
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
                 .clip(rowShape)
+                // ui-audio-primitive: AccessibleCheckboxRow wraps toggleable with UI audio
                 .toggleable(
                     value = checked,
                     enabled = enabled,
@@ -2533,6 +2577,7 @@ fun ThemedCheckboxRow(
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
                 .clip(rowShape)
+                // ui-audio-primitive: AccessibleSwitchControl wraps toggleable with UI audio
                 .toggleable(
                     value = checked,
                     enabled = enabled,
@@ -2597,6 +2642,7 @@ fun ThemedRadioRow(
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
                 .clip(rowShape)
+                // ui-audio-primitive: AccessibleRadioRow wraps selectable with UI audio
                 .selectable(
                     selected = selected,
                     enabled = enabled,
@@ -3080,6 +3126,7 @@ fun ThemedSlider(
     SideEffect {
         hapticTracker.sync(value, valueRange, steps)
     }
+    // ui-audio-primitive: AccessibleSlider wraps SkinSlider with detent UI audio
     SkinSlider(
         value = value,
         onValueChange = { next ->
@@ -3217,13 +3264,13 @@ fun ThemedLabeledSlider(
                                     minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
                                 )
                                 .then(pillTagModifier)
+                                // ui-audio-primitive: AccessibleHoldButton wraps combinedClickable with UI audio
                                 .combinedClickable(
                                     enabled = enabled,
                                     role = Role.Button,
                                     onClick = {
                                         if (allowDirectInput) {
                                             performHaptic(HapticEffect.CHIP_TAP)
-                                            performUiAudio(UiInteractionSound.BUTTON_TAP)
                                             showNumericDialog = true
                                         }
                                     },
@@ -3485,7 +3532,12 @@ fun ThemedLabeledSlider(
         }
 
         if (onResetToBaseline != null) {
-            val resetButtonShape = LocalLinkpointLook.current.buttonShape
+            val look = LocalLinkpointLook.current
+            val resetButtonShape = look.buttonShape
+            val resetButtonBorder = resolveSliderResetButtonBorder(
+                look = look,
+                outlineColor = cs.outlineVariant,
+            )
             val stateTokens = rememberThemedControlStateTokens()
             ThemedEntityIconButton(
                 icon = Icons.Filled.RestartAlt,
@@ -3498,7 +3550,13 @@ fun ThemedLabeledSlider(
                 enabled = enabled,
                 tint = if (enabled) cs.onSurfaceVariant else stateTokens.iconButtonDisabledContentColor,
                 modifier = Modifier
-                    .themedBorder(border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant), shape = resetButtonShape)
+                    .let { base ->
+                        if (resetButtonBorder != null) {
+                            base.themedBorder(border = resetButtonBorder, shape = resetButtonShape)
+                        } else {
+                            base
+                        }
+                    }
                     .background(cs.surfaceContainerHigh, resetButtonShape)
                     .then(resetButtonTestTag?.let { Modifier.testTag(it) } ?: Modifier),
             )
@@ -3572,6 +3630,7 @@ private fun SteppedSkinSlider(
                         onApplyDiscreteValue(next, HapticEffect.SLIDER_STEP)
                     },
                     enabled = canDecrease,
+                    playInteractionSound = false,
                     modifier = Modifier
                         .defaultMinSize(
                             minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
@@ -3587,6 +3646,7 @@ private fun SteppedSkinSlider(
                     )
                 }
             }
+            // ui-audio-primitive: AccessibleLabeledSlider wraps SkinSlider with detent UI audio
             SkinSlider(
                 value = value,
                 onValueChange = handleSliderValueChange,
@@ -3616,6 +3676,7 @@ private fun SteppedSkinSlider(
                         onApplyDiscreteValue(next, HapticEffect.SLIDER_STEP)
                     },
                     enabled = canIncrease,
+                    playInteractionSound = false,
                     modifier = Modifier
                         .defaultMinSize(
                             minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
@@ -3633,6 +3694,7 @@ private fun SteppedSkinSlider(
             }
         }
     } else {
+        // ui-audio-primitive: AccessibleCompactSlider wraps SkinSlider with detent UI audio
         SkinSlider(
             value = value,
             onValueChange = handleSliderValueChange,
@@ -3665,6 +3727,34 @@ internal fun stepPrecisionSliderValue(
     return scaled.coerceIn(valueRange.start, valueRange.endInclusive)
 }
 
+internal fun resolveLinkpointInlineTextFieldBorder(
+    look: ResolvedLook,
+    outlineColor: Color,
+    explicitBorder: BorderStroke? = null,
+): BorderStroke? = explicitBorder ?: if (look.look.card == CardStyle.TONAL) {
+    null
+} else {
+    look.borderStroke(outlineColor)
+}
+
+internal fun resolveSliderResetButtonBorder(
+    look: ResolvedLook,
+    outlineColor: Color,
+): BorderStroke? = if (look.look.card == CardStyle.TONAL) {
+    null
+} else {
+    look.borderStroke(outlineColor)
+}
+
+internal fun resolveSliderNumericValueChipBorder(
+    look: ResolvedLook,
+    outlineColor: Color,
+): BorderStroke? = if (look.look.card == CardStyle.TONAL) {
+    null
+} else {
+    look.borderStroke(outlineColor)
+}
+
 @Composable
 private fun SliderNumericValueChip(
     label: String,
@@ -3679,7 +3769,10 @@ private fun SliderNumericValueChip(
     val cs = MaterialTheme.colorScheme
     val performUiAudio = rememberUiAudioPerformer()
     val editCd = stringResource(R.string.settings_outfits_appearance_edit_slider_value_cd, label)
-    val chipBorder = LocalLinkpointLook.current.borderStroke(cs.outlineVariant)
+    val chipBorder = resolveSliderNumericValueChipBorder(
+        look = LocalLinkpointLook.current,
+        outlineColor = cs.outlineVariant,
+    )
     if (hasDefaultValue) {
         val resetActionLabel = stringResource(R.string.shell_slider_reset_default_action, label)
         val chipShape = MaterialTheme.shapes.medium
@@ -3710,6 +3803,7 @@ private fun SliderNumericValueChip(
                         minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
                         minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
                     )
+                    // ui-audio-primitive: AccessibleActionTile wraps combinedClickable with UI audio
                     .combinedClickable(
                         interactionSource = chipInteractionSource,
                         indication = LocalIndication.current,
@@ -3863,6 +3957,7 @@ private fun SliderNumericEntryDialog(
                         }
                     }
                 },
+                playInteractionSound = false,
                 modifier = Modifier
                     .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
                     .then(confirmTagModifier),

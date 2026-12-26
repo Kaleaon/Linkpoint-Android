@@ -1,0 +1,691 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import app.linkpoint.core.model.TerraformAction
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import kotlin.math.roundToInt
+
+/** Maps normalized brush strength (`0.05..1.0`) to simulator `ModifyLand` `seconds` (`0.05..2.0`). */
+internal fun terrainStrengthToSeconds(strengthFraction: Float): Float {
+    val clamped = strengthFraction.coerceIn(0.05f, 1.0f)
+    return (0.05f + (clamped - 0.05f) / 0.95f * 1.95f).coerceIn(0.05f, 2.0f)
+}
+
+/** Brush size presets (`Small = 0`, `Medium = 1`, `Large = 2`) with matching radius defaults. */
+internal fun terrainBrushSizeDefaultRadius(brushSize: Int): Float = when (brushSize.coerceIn(0, 2)) {
+    0 -> 2.0f
+    1 -> 4.0f
+    else -> 8.0f
+}
+
+internal fun TerraformAction.sculptIcon(): ImageVector = when (this) {
+    TerraformAction.RAISE -> LinkpointIcons.Nav.ChevronUp
+    TerraformAction.LOWER -> LinkpointIcons.Nav.ChevronDown
+    TerraformAction.FLATTEN -> LinkpointIcons.System.SlidersHorizontal
+    TerraformAction.SMOOTH -> LinkpointIcons.System.EffectsSparkle
+    TerraformAction.NOISE -> LinkpointIcons.System.WeatherRain
+    TerraformAction.REVERT -> LinkpointIcons.Nav.History
+}
+
+/**
+ * Compact floating dark translucent status pill at the top of `WorldScreen` while
+ * [ActiveWorldTool.TERRAIN_SCULPT] is active.
+ */
+@Composable
+internal fun TerrainSculptTopStatusPill(
+    elevationMeters: Float?,
+    lockedHeightMeters: Float?,
+    stylusPressure: Float?,
+    strengthFraction: Float,
+    canTerraform: Boolean,
+    regionBlocksTerraform: Boolean,
+    isConnected: Boolean,
+    undoFeedback: String?,
+    onUndo: () -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    val densitySpacing = LocalLinkpointDensity.current
+    val effectiveElevation = lockedHeightMeters ?: elevationMeters
+    val elevationLabel = if (effectiveElevation != null && effectiveElevation.isFinite()) {
+        stringResource(
+            R.string.world_terrain_sculpt_elevation_z,
+            LocaleFormatters.formatDecimal(effectiveElevation, decimals = 1),
+        )
+    } else {
+        stringResource(R.string.world_terrain_sculpt_elevation_unknown)
+    }
+    val blockedText = when {
+        regionBlocksTerraform -> stringResource(R.string.world_terrain_sculpt_blocked_region)
+        !canTerraform -> stringResource(R.string.world_terrain_sculpt_blocked_parcel)
+        else -> null
+    }
+    val undoCd = stringResource(R.string.world_terrain_sculpt_undo_cd)
+    val closeCd = stringResource(R.string.world_terrain_sculpt_close_cd)
+    val pressureFraction = (stylusPressure ?: strengthFraction).coerceIn(0.05f, 1.0f)
+
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = modifier.testTag("terrain_sculpt_top_pill_container"),
+    ) {
+        ThemedSurface(
+            role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
+            shape = CircleShape,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("terrain_sculpt_top_pill"),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(densitySpacing.compactSpacing),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.weight(1f, fill = false),
+                ) {
+                    Icon(
+                        imageVector = if (blockedText != null) LinkpointIcons.System.Locked else LinkpointIcons.World.BuildTools,
+                        contentDescription = null,
+                        tint = if (blockedText != null) cs.error else cs.primary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.world_terrain_sculpt_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = cs.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+
+                if (blockedText != null) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(CircleShape)
+                            .background(cs.errorContainer.copy(alpha = 0.72f))
+                            .border(1.dp, cs.error.copy(alpha = 0.6f), CircleShape)
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                            .linkpointPoliteStatus(mergeDescendants = true)
+                            .testTag("terrain_sculpt_blocked_status"),
+                    ) {
+                        Text(
+                            text = blockedText,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = cs.onErrorContainer,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                } else {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(cs.surfaceContainerLowest.copy(alpha = 0.7f))
+                            .border(1.dp, cs.outlineVariant.copy(alpha = 0.6f), CircleShape)
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                            .testTag("terrain_sculpt_telemetry_pill"),
+                    ) {
+                        Text(
+                            text = elevationLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (lockedHeightMeters != null) lp.warn else cs.primary,
+                            maxLines = 1,
+                        )
+                        Box(
+                            modifier = Modifier
+                                .width(1.dp)
+                                .height(12.dp)
+                                .background(cs.outlineVariant),
+                        )
+                        StylusPressureBars(
+                            fraction = pressureFraction,
+                            active = stylusPressure != null,
+                        )
+                    }
+                    Spacer(Modifier.weight(1f))
+                }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    val undoEnabled = canTerraform && isConnected
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (undoEnabled) {
+                                    cs.surfaceContainerHigh.copy(alpha = 0.85f)
+                                } else {
+                                    cs.surfaceContainerLow.copy(alpha = 0.5f)
+                                },
+                            )
+                            .border(1.dp, cs.outlineVariant.copy(alpha = 0.7f), CircleShape)
+                            .clickable(
+                                enabled = undoEnabled,
+                                role = Role.Button,
+                                onClick = onUndo,
+                            )
+                            .padding(horizontal = 10.dp)
+                            .semantics { contentDescription = undoCd }
+                            .testTag("terrain_sculpt_undo_button"),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Action.Undo,
+                                contentDescription = null,
+                                tint = if (undoEnabled) cs.primary else cs.onSurfaceVariant.copy(alpha = 0.5f),
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Text(
+                                text = stringResource(R.string.world_terrain_sculpt_undo),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (undoEnabled) cs.onSurface else cs.onSurfaceVariant.copy(alpha = 0.5f),
+                            )
+                        }
+                    }
+
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .clip(CircleShape)
+                            .clickable(
+                                role = Role.Button,
+                                onClick = onClose,
+                            )
+                            .semantics { contentDescription = closeCd }
+                            .testTag("terrain_sculpt_close_button"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Action.Close,
+                            contentDescription = null,
+                            tint = cs.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            }
+        }
+
+        if (!undoFeedback.isNullOrBlank()) {
+            ThemedSurface(
+                role = ThemedSurfaceRole.BADGE,
+                shape = CircleShape,
+                modifier = Modifier
+                    .linkpointPoliteStatus(mergeDescendants = true)
+                    .testTag("terrain_sculpt_feedback_pill"),
+            ) {
+                Text(
+                    text = undoFeedback,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurface,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun StylusPressureBars(
+    fraction: Float,
+    active: Boolean,
+) {
+    val cs = MaterialTheme.colorScheme
+    val litBars = (fraction * 4f).roundToInt().coerceIn(1, 4)
+    val heights = listOf(6.dp, 8.dp, 12.dp, 10.dp)
+    val activeColor = if (active) cs.primary else cs.primary.copy(alpha = 0.72f)
+    Row(
+        verticalAlignment = Alignment.Bottom,
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        modifier = Modifier
+            .height(12.dp)
+            .testTag("terrain_sculpt_pressure_bars"),
+    ) {
+        heights.forEachIndexed { idx, barHeight ->
+            Box(
+                modifier = Modifier
+                    .width(2.5.dp)
+                    .height(barHeight)
+                    .clip(CircleShape)
+                    .background(if (idx < litBars) activeColor else cs.outlineVariant),
+            )
+        }
+    }
+}
+
+/**
+ * Slim bottom docked brush bar for [ActiveWorldTool.TERRAIN_SCULPT] matching the approved
+ * Stitch Terrain Sculpt Studio mockup.
+ */
+@Composable
+internal fun TerrainSculptDockedPanel(
+    action: TerraformAction,
+    brushSize: Int,
+    radiusMeters: Float,
+    strengthFraction: Float,
+    cameraMode: Boolean,
+    sampleMode: Boolean,
+    lockedHeightMeters: Float?,
+    canTerraform: Boolean,
+    regionBlocksTerraform: Boolean,
+    onSelectAction: (TerraformAction) -> Unit,
+    onSelectBrushSize: (Int) -> Unit,
+    onRadiusChange: (Float) -> Unit,
+    onStrengthChange: (Float) -> Unit,
+    onCameraModeChange: (Boolean) -> Unit,
+    onToggleSampleMode: () -> Unit,
+    onClearLockedHeight: () -> Unit,
+    onHaptic: (HapticEffect) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    val densitySpacing = LocalLinkpointDensity.current
+
+    Column(
+        verticalArrangement = Arrangement.spacedBy(densitySpacing.listSpacing),
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .testTag("terrain_sculpt_docked_panel"),
+    ) {
+        if (!canTerraform) {
+            val blockedMsg = if (regionBlocksTerraform) {
+                stringResource(R.string.world_terrain_sculpt_blocked_region_detail)
+            } else {
+                stringResource(R.string.world_terrain_sculpt_blocked_parcel_detail)
+            }
+            Text(
+                text = blockedMsg,
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.error,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("terrain_sculpt_dock_blocked_banner"),
+            )
+        }
+
+        // Top Row: Scrollable horizontal strip of all 6 TerraformAction pill chips
+        val orderedActions = listOf(
+            TerraformAction.RAISE,
+            TerraformAction.LOWER,
+            TerraformAction.FLATTEN,
+            TerraformAction.SMOOTH,
+            TerraformAction.NOISE,
+            TerraformAction.REVERT,
+        )
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .selectableGroup()
+                .testTag("terrain_sculpt_action_strip"),
+        ) {
+            for (item in orderedActions) {
+                val isSelected = action == item
+                ThemedChip(
+                    selected = isSelected,
+                    onClick = {
+                        onSelectAction(item)
+                        onHaptic(HapticEffect.CHIP_TAP)
+                    },
+                    label = { Text(stringResource(item.labelRes())) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = item.sculptIcon(),
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("terrain_sculpt_action_${item.name.lowercase()}"),
+                )
+            }
+        }
+
+        // Middle Row: Compact Radius (2..12 m) and Strength (5..100%) sliders side by side
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            TerrainCompactSliderCard(
+                label = stringResource(R.string.world_terrain_sculpt_radius_label),
+                valueText = stringResource(
+                    R.string.world_terrain_sculpt_radius_value,
+                    LocaleFormatters.formatDecimal(radiusMeters, decimals = 1),
+                ),
+                value = radiusMeters,
+                valueRange = 2f..12f,
+                onValueChange = onRadiusChange,
+                sliderTestTag = "terrain_sculpt_radius_slider",
+                modifier = Modifier.weight(1f),
+            )
+            TerrainCompactSliderCard(
+                label = stringResource(R.string.world_terrain_sculpt_strength_label),
+                valueText = stringResource(
+                    R.string.world_terrain_sculpt_strength_value,
+                    (strengthFraction * 100f).roundToInt().coerceIn(5, 100),
+                ),
+                value = strengthFraction,
+                valueRange = 0.05f..1.0f,
+                onValueChange = onStrengthChange,
+                sliderTestTag = "terrain_sculpt_strength_slider",
+                modifier = Modifier.weight(1f),
+            )
+        }
+
+        // Bottom Utility Row: Sculpt | Camera toggle, Sample Z eyedropper, and S / M / L brush size
+        Row(
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+        ) {
+            // Segmented Toggle: Sculpt | Camera
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(cs.surfaceContainerLowest.copy(alpha = 0.85f))
+                    .border(1.dp, cs.outlineVariant.copy(alpha = 0.7f), CircleShape)
+                    .padding(2.dp)
+                    .selectableGroup(),
+            ) {
+                TerrainSegmentButton(
+                    label = stringResource(R.string.world_terrain_sculpt_mode_sculpt),
+                    selected = !cameraMode,
+                    onClick = {
+                        onCameraModeChange(false)
+                        onHaptic(HapticEffect.CHIP_TAP)
+                    },
+                    testTag = "terrain_sculpt_mode_sculpt",
+                )
+                TerrainSegmentButton(
+                    label = stringResource(R.string.world_terrain_sculpt_mode_camera),
+                    selected = cameraMode,
+                    onClick = {
+                        onCameraModeChange(true)
+                        onHaptic(HapticEffect.CHIP_TAP)
+                    },
+                    testTag = "terrain_sculpt_mode_camera",
+                )
+            }
+
+            Spacer(Modifier.width(8.dp))
+
+            // Eyedropper Button: Sample Z (or locked elevation badge)
+            val sampleLabel = when {
+                sampleMode -> stringResource(R.string.world_terrain_sculpt_sample_z_picking)
+
+                lockedHeightMeters != null -> stringResource(
+                    R.string.world_terrain_sculpt_sample_z_locked,
+                    LocaleFormatters.formatDecimal(lockedHeightMeters, decimals = 1),
+                )
+
+                else -> stringResource(R.string.world_terrain_sculpt_sample_z)
+            }
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .clip(CircleShape)
+                    .background(
+                        when {
+                            sampleMode -> cs.primaryContainer.copy(alpha = 0.35f)
+                            lockedHeightMeters != null -> lp.warn.copy(alpha = 0.22f)
+                            else -> cs.surfaceContainerHigh.copy(alpha = 0.75f)
+                        },
+                    )
+                    .border(
+                        width = 1.dp,
+                        color = when {
+                            sampleMode -> cs.primary
+                            lockedHeightMeters != null -> lp.warn
+                            else -> cs.outlineVariant.copy(alpha = 0.7f)
+                        },
+                        shape = CircleShape,
+                    )
+                    .clickable(
+                        role = Role.Button,
+                        onClick = {
+                            if (lockedHeightMeters != null && !sampleMode) {
+                                onClearLockedHeight()
+                            } else {
+                                onToggleSampleMode()
+                            }
+                            onHaptic(HapticEffect.CHIP_TAP)
+                        },
+                    )
+                    .padding(horizontal = 12.dp)
+                    .testTag("terrain_sculpt_sample_z"),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.World.TargetCrosshair,
+                        contentDescription = null,
+                        tint = if (lockedHeightMeters != null && !sampleMode) lp.warn else cs.primary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = sampleLabel,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = cs.onSurface,
+                        maxLines = 1,
+                    )
+                }
+            }
+
+            Spacer(Modifier.width(8.dp))
+
+            // Brush Size Selector: S / M / L
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(cs.surfaceContainerLowest.copy(alpha = 0.85f))
+                    .border(1.dp, cs.outlineVariant.copy(alpha = 0.7f), CircleShape)
+                    .padding(2.dp)
+                    .selectableGroup(),
+            ) {
+                val sizes = listOf(
+                    0 to stringResource(R.string.world_terrain_sculpt_size_small_short),
+                    1 to stringResource(R.string.world_terrain_sculpt_size_medium_short),
+                    2 to stringResource(R.string.world_terrain_sculpt_size_large_short),
+                )
+                for ((sizeCode, shortLabel) in sizes) {
+                    val isSelected = brushSize == sizeCode
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (isSelected) cs.primaryContainer.copy(alpha = 0.28f) else cs.surfaceContainerLowest.copy(alpha = 0f),
+                            )
+                            .then(
+                                if (isSelected) {
+                                    Modifier.border(1.dp, cs.primary.copy(alpha = 0.7f), CircleShape)
+                                } else {
+                                    Modifier
+                                },
+                            )
+                            .clickable(
+                                role = Role.Tab,
+                                onClick = {
+                                    onSelectBrushSize(sizeCode)
+                                    onHaptic(HapticEffect.CHIP_TAP)
+                                },
+                            )
+                            .semantics { selected = isSelected }
+                            .testTag("terrain_sculpt_size_$sizeCode"),
+                    ) {
+                        Text(
+                            text = shortLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (isSelected) cs.primary else cs.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TerrainCompactSliderCard(
+    label: String,
+    valueText: String,
+    value: Float,
+    valueRange: ClosedFloatingPointRange<Float>,
+    onValueChange: (Float) -> Unit,
+    sliderTestTag: String,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val cardShape = MaterialTheme.shapes.small
+    Column(
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+        modifier = modifier
+            .clip(cardShape)
+            .background(cs.surfaceContainerLow.copy(alpha = 0.75f))
+            .border(1.dp, cs.outlineVariant.copy(alpha = 0.55f), cardShape)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = cs.onSurfaceVariant,
+            )
+            Text(
+                text = valueText,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = cs.primary,
+            )
+        }
+        Slider(
+            value = value.coerceIn(valueRange.start, valueRange.endInclusive),
+            onValueChange = onValueChange,
+            valueRange = valueRange,
+            colors = SliderDefaults.colors(
+                thumbColor = cs.primary,
+                activeTrackColor = cs.primary,
+                inactiveTrackColor = cs.outlineVariant.copy(alpha = 0.5f),
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag(sliderTestTag),
+        )
+    }
+}
+
+@Composable
+private fun TerrainSegmentButton(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    testTag: String,
+) {
+    val cs = MaterialTheme.colorScheme
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .clip(CircleShape)
+            .background(if (selected) cs.primaryContainer else cs.surfaceContainerLowest.copy(alpha = 0f))
+            .clickable(role = Role.Tab, onClick = onClick)
+            .padding(horizontal = 12.dp)
+            .semantics { this.selected = selected }
+            .testTag(testTag),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            color = if (selected) cs.onPrimaryContainer else cs.onSurfaceVariant,
+            maxLines = 1,
+        )
+    }
+}
