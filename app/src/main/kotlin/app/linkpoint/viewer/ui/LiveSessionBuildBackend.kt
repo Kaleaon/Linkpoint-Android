@@ -51,6 +51,7 @@ class LiveSessionBuildBackend(
     private val session: ViewerSession,
     override val disconnectedMessage: String = DEFAULT_DISCONNECTED_MESSAGE,
     private val legacyMaterialFetcher: LegacyMaterialFetcher? = null,
+    private val formatPathfindingError: ((Throwable) -> String)? = null,
 ) : BuildMutationBackend {
 
     override val scene: SceneStore
@@ -524,7 +525,7 @@ class LiveSessionBuildBackend(
         }
         val result = session.updatePathfindingLinkset(objectId, useType, walkability)
         result.exceptionOrNull()?.let { err ->
-            onError(err.message ?: "Failed to update Pathfinding linkset")
+            onError(formatPathfindingError?.invoke(err).orEmpty())
         }
         return result.isSuccess
     }

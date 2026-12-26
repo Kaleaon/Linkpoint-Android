@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -51,6 +52,7 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.RegionDebugConsoleCapability
 import app.linkpoint.core.model.RegionDebugConsoleEntry
 import app.linkpoint.core.model.RegionDebugConsoleEntryKind
+import app.linkpoint.core.model.RegionDebugConsoleError
 import app.linkpoint.core.model.RegionDebugConsoleState
 import app.linkpoint.core.net.Caps
 import app.linkpoint.viewer.R
@@ -100,6 +102,7 @@ internal fun formatRegionDebugConsoleTimestamp(
 )
 
 internal fun formatRegionDebugConsoleCopyPayload(
+    context: Context,
     entries: List<RegionDebugConsoleEntry>,
     zoneId: ZoneId = ZoneId.systemDefault(),
     locale: Locale = Locale.getDefault(),
@@ -107,9 +110,19 @@ internal fun formatRegionDebugConsoleCopyPayload(
     val ts = formatRegionDebugConsoleTimestamp(entry.timestampMs, zoneId, locale)
     when (entry.kind) {
         RegionDebugConsoleEntryKind.COMMAND -> "$ts > ${entry.text}"
+
         RegionDebugConsoleEntryKind.RESPONSE -> entry.text
-        RegionDebugConsoleEntryKind.ERROR -> "[$ts] ERROR: ${entry.text}"
-        RegionDebugConsoleEntryKind.REGION_DIVIDER -> "--- Entered ${entry.text} ---"
+
+        RegionDebugConsoleEntryKind.ERROR -> context.getString(
+            R.string.region_debug_console_copy_error_line,
+            ts,
+            (entry.errorReason ?: RegionDebugConsoleError.Unknown).formatLocalized(context),
+        )
+
+        RegionDebugConsoleEntryKind.REGION_DIVIDER -> context.getString(
+            R.string.region_debug_console_copy_region_divider,
+            entry.text,
+        )
     }
 }
 
@@ -252,7 +265,7 @@ fun RegionDebugConsoleSheet(
             val stateTokens = rememberThemedControlStateTokens()
             val hasEntries = state.entries.isNotEmpty()
             ThemedIconButton(
-                onClick = { copyToClipboard(formatRegionDebugConsoleCopyPayload(state.entries)) },
+                onClick = { copyToClipboard(formatRegionDebugConsoleCopyPayload(context, state.entries)) },
                 enabled = hasEntries,
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -504,7 +517,7 @@ fun RegionDebugConsoleSheet(
 
                                     RegionDebugConsoleEntryKind.ERROR -> {
                                         Text(
-                                            text = entry.text,
+                                            text = (entry.errorReason ?: RegionDebugConsoleError.Unknown).formatLocalized(),
                                             style = monoStyle,
                                             color = cs.error,
                                             modifier = Modifier
