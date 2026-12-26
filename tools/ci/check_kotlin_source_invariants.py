@@ -78,7 +78,10 @@ under app/src/test/kotlin/:
  19. Branded loading-state contracts: only the skin-aware shared controls may
      import/call the Material fallback; inventory, profile and recovery
      adoption remains wired to the localized, accessible loading states.
- 20. Unclamped layout.borderWidth / LocalLinkpointLayout.current.borderWidth
+ 20. Direct LocalConfiguration.current.screenWidthDp / screenHeightDp reads
+     under app/src/main/kotlin/app/linkpoint/viewer/ui/ (enforcing
+     currentLinkpointWindowClass() / LocalWindowInfo / BoxWithConstraints).
+ 21. Unclamped layout.borderWidth / LocalLinkpointLayout.current.borderWidth
      passed into borderStroke(...) under app/src/main/kotlin/app/linkpoint/viewer/ui/
      without an explicit > 0.dp guard or .coerceAtLeast(...) clamp (prevents
      interactive control borders from collapsing to 0.dp in borderless packs or
@@ -183,6 +186,9 @@ _OPT_OUT_RE = re.compile(r"\bplayInteractionSound\s*=\s*false\b")
 _FILL_START_RE = re.compile(r"\b(?:fillMaxSize|fillMaxWidth)\s*\(")
 _WIDTH_IN_CALL_RE = re.compile(r"\bwidthIn\s*\(")
 _MAX_ARG_RE = re.compile(r"\bmax\s*=")
+_LOCAL_CONFIG_SCREEN_DIM_RE = re.compile(
+    r"\bLocalConfiguration\.current\.screen(?:Width|Height)Dp\b"
+)
 
 _FORBIDDEN_ANDROID10_VERSION_CODES_RE = re.compile(
     r"\bBuild\.VERSION_CODES\.(?:O(?:_MR1)?|P|Q)\b"
@@ -2027,6 +2033,23 @@ def find_branded_loading_state_violations(main_sources: Mapping[str, str]) -> li
     return errors
 
 
+def find_local_config_screen_dimension_violations(source: str, rel_ui_path: str) -> list[str]:
+    """Invariant 20: reject direct LocalConfiguration.current.screenWidthDp/screenHeightDp reads."""
+    masked = mask_kotlin_strings_and_comments(source)
+    lines = source.splitlines()
+    violations: list[str] = []
+    for line_idx, masked_line in enumerate(masked.splitlines()):
+        if _LOCAL_CONFIG_SCREEN_DIM_RE.search(masked_line):
+            raw_line = lines[line_idx].strip() if line_idx < len(lines) else ""
+            violations.append(
+                f"{UI_KOTLIN_REL_PATH.as_posix()}/{rel_ui_path}:{line_idx + 1}: "
+                f"direct LocalConfiguration.current.screenWidthDp/screenHeightDp read "
+                f"(use currentLinkpointWindowClass(), LocalWindowInfo.current.containerSize, "
+                f"or BoxWithConstraints instead): {raw_line}"
+            )
+    return violations
+
+
 _BORDER_STROKE_CALL_RE = re.compile(r"\bborderStroke\s*\(")
 _UNCLAMPED_LAYOUT_BORDER_WIDTH_RE = re.compile(
     r"\b(?:layout|LocalLinkpointLayout\s*\.\s*current)\s*\.\s*borderWidth\b(?!\s*\.\s*coerceAtLeast\b)"
@@ -2040,7 +2063,7 @@ def find_unclamped_layout_border_width_in_border_stroke_violations(
     source: str,
     rel_ui_path: str,
 ) -> list[str]:
-    """Reject unclamped layout.borderWidth passed to borderStroke(...) in UI files."""
+    """Invariant 21: reject unclamped layout.borderWidth passed to borderStroke(...) in UI files."""
     masked = mask_kotlin_strings_and_comments(source)
     violations: list[str] = []
     full_path = f"{UI_KOTLIN_REL_PATH.as_posix()}/{rel_ui_path}"
@@ -2162,6 +2185,7 @@ def check_repo(
         violations.extend(find_fixed_dp_rounded_corner_shape_violations(source, rel_ui))
         violations.extend(find_unclamped_layout_border_width_in_border_stroke_violations(source, rel_ui))
         violations.extend(find_material_icon_family_and_direction_violations(source, rel_ui))
+        violations.extend(find_local_config_screen_dimension_violations(source, rel_ui))
         raw_icon_violations, raw_icon_count = find_raw_material_icons_violations(
             source,
             rel_repo,
@@ -2242,7 +2266,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     print(
-        f"[check_kotlin_source_invariants] OK: all 20 static Kotlin source invariants passed "
+        f"[check_kotlin_source_invariants] OK: all 21 static Kotlin source invariants passed "
         f"({ui_count} UI file(s), {main_count} production file(s) scanned)."
     )
     return 0

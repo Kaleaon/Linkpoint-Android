@@ -92,6 +92,7 @@ data class ViewportGizmoCallbacks(
     val onTerrainSampleHeight: (heightMeters: Float) -> Unit = {},
     val onTerrainHoverUpdate: (worldPoint: Vec3?, pressure: Float?) -> Unit = { _, _ -> },
     val onHapticEvent: (WorldGizmoHaptic) -> Unit = {},
+    val onBuildTransformCancel: () -> Unit = {},
 )
 
 /**
@@ -749,6 +750,7 @@ class ViewportGizmoController(
 
     /** Cancel handler wired into [app.linkpoint.viewer.world.ViewportTouchController.onGizmoGrabCancel]. */
     fun onGizmoGrabCancel() {
+        var cancelledBuildDrag = false
         var restorePoser: Pair<String, BoneRotationDeg>? = null
         var restoreMeasurePin: Pair<MeasurePinId, Vec3>? = null
         synchronized(lock) {
@@ -764,6 +766,7 @@ class ViewportGizmoController(
                 }
                 applyOptimisticLocalUpdates(restoreUpdates)
                 activeBuildDrag = null
+                cancelledBuildDrag = true
             }
             val poserDrag = activePoserDrag
             if (poserDrag != null) {
@@ -783,6 +786,9 @@ class ViewportGizmoController(
             activeHandle = null
             activeDeltaLabel = null
             reprojectLocked()
+        }
+        if (cancelledBuildDrag) {
+            callbacks.onBuildTransformCancel()
         }
         restorePoser?.let { (bone, rot) ->
             callbacks.onPoserBoneDrag(bone, rot, false)

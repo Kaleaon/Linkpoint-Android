@@ -5229,7 +5229,7 @@ private fun RadarAvatarCard(
                                             markPickerExpanded = false
                                         }
                                     },
-                                    modifier = Modifier.testTag("radar_action_more_${a.id}"),
+                                    modifier = Modifier.testTagForPersonId("radar_action_more", a.id),
                                 )
                                 val modToggleLabel = stringResource(R.string.radar_action_moderation)
                                 ThemedHudChip(

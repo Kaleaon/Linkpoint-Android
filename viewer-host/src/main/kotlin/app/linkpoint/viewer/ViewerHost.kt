@@ -250,8 +250,11 @@ import app.linkpoint.core.tools.PoseStandTransition
 import app.linkpoint.core.tools.PresenceConfig
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.core.tools.ResolvedContactSetInfo
+import app.linkpoint.core.tools.RlvaCommandCategory
 import app.linkpoint.core.tools.RlvaEngine
 import app.linkpoint.core.tools.RlvaOwnerVerificationMode
+import app.linkpoint.core.tools.RlvaTrustPolicy
+import app.linkpoint.core.tools.RlvaTrustPreset
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.core.tools.TeleportRallyState
@@ -3578,6 +3581,9 @@ class ViewerHost(
     /** User-configured allowlist of trusted foreign owner UUIDs for [RlvaOwnerVerificationMode.TRUSTED_OWNERS]. */
     val rlvaTrustedOwners = MutableStateFlow(prefs.loadRlvaTrustedOwners())
 
+    /** Grid-scoped RLVa command category trust policy and preset profile. */
+    val rlvaTrustPolicy = MutableStateFlow(prefs.loadRlvaTrustPolicy())
+
     /** Configurable GPU texture VRAM budget in MB (default 256 MB). */
     val vramBudgetMb = MutableStateFlow(prefs.vramBudgetMb)
 
@@ -6406,6 +6412,7 @@ class ViewerHost(
         session.configureLslBridge(lslBridgeConfig.value)
         session.setRlvaOwnerVerificationMode(prefs.rlvaOwnerVerificationMode)
         session.setRlvaTrustedOwners(rlvaTrustedOwners.value)
+        session.setRlvaTrustPolicy(rlvaTrustPolicy.value)
         ReactivePreloadingPolicy.bindPredictivePreloader(scope, effectivePredictivePreloading, predictivePreloader)
         val avatarPrefetchEnabled = combine(
             session.powerProfile,
@@ -9650,6 +9657,8 @@ class ViewerHost(
         reloadPersistedGroupChatSilence(targetKey, clearUntilRelog = clearUntilRelogGroupSnoozes)
         val reloadedRlvaOwners = prefs.loadRlvaTrustedOwners(targetKey)
         rlvaTrustedOwners.value = reloadedRlvaOwners
+        val reloadedRlvaPolicy = prefs.loadRlvaTrustPolicy(targetKey)
+        rlvaTrustPolicy.value = reloadedRlvaPolicy
         val reloadedLovenseConfig = prefs.loadLovenseConfig(targetKey)
         lovenseConfig.value = reloadedLovenseConfig
         lastSyncedMaturityRating.value = prefs.loadLastSyncedMaturityRating(targetKey)
@@ -9657,6 +9666,7 @@ class ViewerHost(
         syncFavoriteLandmarkOrderFromPrefs()
         syncUserProtectedFoldersFromPrefs()
         session.setRlvaTrustedOwners(reloadedRlvaOwners)
+        session.setRlvaTrustPolicy(reloadedRlvaPolicy)
         session.configureLovense(reloadedLovenseConfig)
         reloadAutomationPrefs(targetKey, cancelPendingTriggers = true)
     }
@@ -13378,6 +13388,47 @@ class ViewerHost(
         prefs.saveRlvaTrustedOwners(updated)
         rlvaTrustedOwners.value = updated
         session.setRlvaTrustedOwners(updated)
+    }
+
+    fun setRlvaTrustPolicy(policy: RlvaTrustPolicy) {
+        prefs.saveRlvaTrustPolicy(policy)
+        rlvaTrustPolicy.value = policy
+        session.setRlvaTrustPolicy(policy)
+    }
+
+    fun setRlvaTrustPreset(preset: RlvaTrustPreset) {
+        val policy = RlvaTrustPolicy.forPreset(preset)
+        setRlvaTrustPolicy(policy)
+        when (preset) {
+            RlvaTrustPreset.STRICT_OWNER_ONLY -> setRlvaOwnerVerificationMode(RlvaOwnerVerificationMode.OWNER_ONLY)
+            RlvaTrustPreset.ROLEPLAY_RELAY -> setRlvaOwnerVerificationMode(RlvaOwnerVerificationMode.TRUSTED_OWNERS)
+            RlvaTrustPreset.FURNITURE_SAFE, RlvaTrustPreset.CUSTOM -> Unit
+        }
+    }
+
+    fun setRlvaCategoryAllowed(category: RlvaCommandCategory, allowed: Boolean) {
+        val updated = rlvaTrustPolicy.value.withCategoryAllowed(category, allowed)
+        setRlvaTrustPolicy(updated)
+    }
+
+    fun trustRlvaOwnerFromLog(ownerId: UUID): Boolean {
+        if (!addRlvaTrustedOwner(ownerId)) return false
+        if (rlvaOwnerVerificationMode.value == RlvaOwnerVerificationMode.OWNER_ONLY) {
+            setRlvaOwnerVerificationMode(RlvaOwnerVerificationMode.TRUSTED_OWNERS)
+        }
+        return true
+    }
+
+    fun releaseRlvaObject(objectId: UUID) {
+        session.releaseRlvaObject(objectId)
+    }
+
+    fun clearAllRlvaRestrictions() {
+        session.clearRlvaRestrictions()
+    }
+
+    fun clearRlvaAuditLog() {
+        session.clearRlvaAuditLog()
     }
 
     fun applyRenderMemoryBudget(requestedVramMb: Int) {
