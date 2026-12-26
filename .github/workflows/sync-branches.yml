@@ -182,7 +182,6 @@ jobs:
         with:
           scope: import-build-sync
           key-version: v3
-          key-suffix: ${{ github.sha }}-${{ github.run_attempt }}
           path: |
             ${{ runner.temp }}/sync-verify-staging/import-build/.gradle/configuration-cache
             ~/.gradle/caches/*/dependencies-accessors
