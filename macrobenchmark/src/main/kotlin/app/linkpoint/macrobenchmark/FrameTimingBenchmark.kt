@@ -465,10 +465,11 @@ class FrameTimingBenchmark {
                         "(${server.diagnosticSummary()})",
                     server.textureHits > 0,
                 )
-                assertTrue(
-                    "Expected non-zero meshHits during $backendLabel/${workload.argValue} " +
-                        "(${server.diagnosticSummary()})",
-                    server.meshHits > 0,
+                verifyMeshHits(
+                    meshCount = server.tierSpec.meshCount,
+                    meshHits = server.meshHits,
+                    context = "$backendLabel/${workload.argValue}",
+                    summary = server.diagnosticSummary(),
                 )
                 if (server.tierSpec.usesPbrMaterials) {
                     assertTrue(
@@ -511,6 +512,25 @@ class FrameTimingBenchmark {
                 MIN_HARDWARE_FRAME_ITERATIONS
 
             else -> 1
+        }
+
+        internal fun verifyMeshHits(
+            meshCount: Int,
+            meshHits: Int,
+            context: String,
+            summary: String,
+        ) {
+            if (meshCount > 0) {
+                assertTrue(
+                    "Expected non-zero meshHits during $context ($summary)",
+                    meshHits > 0,
+                )
+            } else {
+                assertTrue(
+                    "Expected zero meshHits for zero-mesh workload during $context ($summary)",
+                    meshHits == 0,
+                )
+            }
         }
 
         internal fun verifyTeleportChurnTelemetry(

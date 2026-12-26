@@ -909,6 +909,9 @@ internal fun Main(
         )
     }
 
+    val performUiAudio = rememberUiAudioPerformer()
+    val currentPerformUiAudio by rememberUpdatedState(performUiAudio)
+
     // movableContentOf moves the live WorldScreen (and its active 3D WorldRenderEngine) seamlessly
     // across all 12 destination swaps, split-cockpit toggles, layout packs, and rotations!
     // Render backend swaps (Filament <-> OpenGL ES) happen in-place inside WorldScreen so camera
@@ -974,10 +977,17 @@ internal fun Main(
                         desktopFloaterFocused = desktopFloaterFocused && isDesktopFloatersActive,
                         desktopModalOverlayOpen = desktopModalOverlayOpen && isDesktopFloatersActive,
                         onOpenDockedPane = { pane ->
+                            val sound = resolveOpenDockedPaneSound(
+                                wasZenMode = zenMode,
+                                wasSplitCockpitEnabled = splitCockpitEnabled,
+                                currentPane = splitPaneTab,
+                                targetPane = pane,
+                            )
                             zenMode = false
                             splitCockpitEnabled = true
                             splitPaneTab = pane
                             splitCockpitFocusNonce++
+                            currentPerformUiAudio(sound)
                         },
                         viewportFocusReturnNonce = viewportFocusReturnNonce,
                         onFirstViewportFrameReady = onFirstViewportFrameReady,
@@ -990,8 +1000,6 @@ internal fun Main(
             }
         }
 
-    val performUiAudio = rememberUiAudioPerformer()
-    val currentPerformUiAudio by rememberUpdatedState(performUiAudio)
     val performHaptic = rememberHapticPerformer()
     val currentPerformHaptic by rememberUpdatedState(performHaptic)
     val handleSelectDestination: (NavDestination) -> Unit = { tapped ->
@@ -1511,6 +1519,7 @@ internal fun Main(
 
     CompositionLocalProvider(
         LocalSnackbarHostState provides snack,
+        LocalWorldInputController provides (LocalWorldInputController.current ?: host.worldInput),
         app.linkpoint.viewer.ui.components.LocalAvatarNamesFlow provides host.session.avatarNames,
         app.linkpoint.viewer.ui.components.LocalRequestAgentNames provides host.session::requestAvatarNames,
     ) {
@@ -1573,10 +1582,20 @@ internal fun Main(
                         },
                         contentWindowInsets = WindowInsets(0, 0, 0, 0),
                     ) { pad ->
-                        Column(Modifier.keyboardSafeScaffoldBody(pad)) {
-                            ErrorRecoveryBanner(host, modifier = Modifier.safeTopBarPadding())
-                            Box(Modifier.weight(1f).fillMaxWidth()) {
-                                activeContent(destination, true) { zenMode = false }
+                        val zenBottomChromeHeightDp = rememberPreImeBottomChromeHeightDp(
+                            measuredBottomPaddingDp = pad.calculateBottomPadding(),
+                            imeVisible = zenImeVisible,
+                            zenKeypadActive,
+                            LocalDensity.current,
+                        )
+                        CompositionLocalProvider(
+                            LocalShellBottomChromeHeightDp provides zenBottomChromeHeightDp,
+                        ) {
+                            Column(Modifier.keyboardSafeScaffoldBody(pad)) {
+                                ErrorRecoveryBanner(host, modifier = Modifier.safeTopBarPadding())
+                                Box(Modifier.weight(1f).fillMaxWidth()) {
+                                    activeContent(destination, true) { zenMode = false }
+                                }
                             }
                         }
                     }
@@ -2309,6 +2328,17 @@ internal fun RootSplitCockpitContent(
             }
         },
     )
+}
+
+internal fun resolveOpenDockedPaneSound(
+    wasZenMode: Boolean,
+    wasSplitCockpitEnabled: Boolean,
+    currentPane: SplitCockpitPane,
+    targetPane: SplitCockpitPane,
+): UiInteractionSound = when {
+    wasZenMode || !wasSplitCockpitEnabled -> UiInteractionSound.DRAWER_OPEN
+    currentPane != targetPane -> UiInteractionSound.TAB_SWITCH
+    else -> UiInteractionSound.SELECTION_TICK
 }
 
 internal fun selectShellDestinationWithAudio(
@@ -3970,6 +4000,7 @@ internal fun ShellScaffoldFrame(
 ) {
     val imeVisible = rememberImeVisible()
     val compactPolicy = rememberShellCompactHeightPolicy(state)
+    val keypadActive = LocalKeypadMode.current.isKeypadActive
     val mergeHeaderIntoRail = hideTopBarWhenHeaderMerged && compactPolicy.mergeHeaderIntoRail
     val shouldConsumeStartInset = consumeStartInsetForRail ?: compactPolicy.useStartRail
     val scaffoldModifier = if (shouldConsumeStartInset) {
@@ -3997,7 +4028,6 @@ internal fun ShellScaffoldFrame(
             }
         },
         bottomBar = {
-            val keypadActive = LocalKeypadMode.current.isKeypadActive
             val showNavBottomBar = bottomBar != null &&
                 (!hideBottomBarOnWide || !compactPolicy.hideBottomBar) &&
                 (!hideBottomBarOnIme || !imeVisible)
@@ -4014,12 +4044,26 @@ internal fun ShellScaffoldFrame(
             }
         },
     ) { pad ->
-        bodyWrapper(pad) {
-            ShellCompactMergedHeaderContent(
-                host = state.host,
-                merged = mergeHeaderIntoRail,
-                content = content,
-            )
+        val bottomChromeHeightDp = rememberPreImeBottomChromeHeightDp(
+            measuredBottomPaddingDp = pad.calculateBottomPadding(),
+            imeVisible = imeVisible,
+            state.layout.key,
+            state.packGeometry,
+            compactPolicy,
+            keypadActive,
+            bottomBar != null,
+            hideBottomBarOnWide,
+            hideBottomBarOnIme,
+            LocalDensity.current,
+        )
+        CompositionLocalProvider(LocalShellBottomChromeHeightDp provides bottomChromeHeightDp) {
+            bodyWrapper(pad) {
+                ShellCompactMergedHeaderContent(
+                    host = state.host,
+                    merged = mergeHeaderIntoRail,
+                    content = content,
+                )
+            }
         }
     }
 }
@@ -4419,10 +4463,17 @@ private fun PolishedGlassShell(
                     pad
                 }
                 val consumeBottomSafeArea = showBottomDock && !showSoftKeyBar && bottomOverlayInsetDp > 0.dp
+                val hasFloatingBottomDockPreIme = !compactPolicy.hideBottomBar && !keypadActive
+                val effectiveBottomChromeHeightDp = if (hasFloatingBottomDockPreIme) {
+                    0.dp
+                } else {
+                    LocalShellBottomChromeHeightDp.current
+                }
                 Box(Modifier.keyboardSafeScaffoldBody(bodyPadding)) {
                     CompositionLocalProvider(
                         LocalShellOverlayInsets provides overlayInsets,
                         LocalShellLeadingPaneBottomDock provides (showBottomDock && bookDockWidthDp != null),
+                        LocalShellBottomChromeHeightDp provides effectiveBottomChromeHeightDp,
                     ) {
                         Box(
                             modifier = Modifier
@@ -5155,6 +5206,17 @@ private fun LcarsSplitFrameShell(
                 contentWindowInsets = WindowInsets(0, 0, 0, 0),
             ) { pad ->
                 val lcarsInsets = safeAreaChromeInsets()
+                val lcarsDensity = LocalDensity.current
+                val lcarsBottomInsetDp = with(lcarsDensity) { lcarsInsets.getBottom(lcarsDensity).toDp() }
+                val lcarsBottomChromeHeightDp = rememberPreImeBottomChromeHeightDp(
+                    measuredBottomPaddingDp = maxOf(pad.calculateBottomPadding(), lcarsBottomInsetDp),
+                    imeVisible = imeVisible,
+                    state.layout.key,
+                    state.packGeometry,
+                    compactPolicy,
+                    isWorldMode,
+                    lcarsDensity,
+                )
                 Column(
                     modifier =
                     Modifier
@@ -5713,7 +5775,10 @@ private fun LcarsSplitFrameShell(
                             tonalElevation = chromeElevation,
                             shadowElevation = chromeElevation,
                         ) {
-                            CompositionLocalProvider(LocalLcarsRailHostedSubViewKey provides resolvedRailSubViews?.screenKey) {
+                            CompositionLocalProvider(
+                                LocalLcarsRailHostedSubViewKey provides resolvedRailSubViews?.screenKey,
+                                LocalShellBottomChromeHeightDp provides lcarsBottomChromeHeightDp,
+                            ) {
                                 ShellCompactMergedHeaderContent(
                                     host = state.host,
                                     merged = omitTopBar,
@@ -7145,6 +7210,7 @@ private fun OrbitalHudShell(
     val lp = LocalLinkpoint.current
     val glassEnabled = LocalGlassEffectsEnabled.current
     val capsuleShape = look.navIndicatorShape
+    val canopyShape = RoundedCornerShape(state.layout.cornerLarge)
     val tabShape = RoundedCornerShape(state.layout.cornerSmall)
     val railShape = RoundedCornerShape(state.layout.cornerLarge)
     val spacingUnit = state.layout.spacingUnit
@@ -7326,25 +7392,29 @@ private fun OrbitalHudShell(
         }
     }
 
-    val orbitalCanopy: @Composable (Modifier, Dp) -> Unit = { canopyContainerModifier, reservedLeadingWidthDp ->
+    val orbitalCanopy: @Composable (Modifier, Dp) -> Unit = { canopyModifier, reservedLeadingWidthDp ->
         ShellTopBarFrame(
             host = state.host,
+            modifier = canopyModifier,
             applyStatusBarsPadding = false,
             applySurfaceTreatment = true,
+            bannerOutsideSurface = true,
             containerColor = cs.surfaceContainerHigh,
-            shape = capsuleShape,
-            cornerRadius = state.layout.navIndicatorRadius.topStart,
+            shape = canopyShape,
+            cornerRadius = state.layout.cornerLarge,
             border = capsuleBorder,
             tonalElevation = chromeElevation,
             shadowElevation = chromeElevation,
-            containerModifier = canopyContainerModifier.testTag("shell_orbital_canopy"),
+            containerModifier = Modifier.testTag("shell_orbital_canopy"),
         ) {
             ShellHeaderRow(
                 state = state,
                 modifier = Modifier.padding(start = LocalLinkpointDensity.current.menuItemHorizontalPadding, end = LocalLinkpointDensity.current.compactSpacing),
+                titleText = if (state.layout.uppercaseHeaders) state.title.uppercase() else state.title,
                 subtitleText = if (floatOverWorld && compactPolicy.useStartRail) "" else state.subtitle.uppercase(),
                 titleStyle = MaterialTheme.typography.titleSmall,
                 titleColor = canopyTitleColor,
+                titleLetterSpacing = state.layout.headerLetterSpacing.sp,
                 subtitleColor = resolveOrbitalCanopySubtitleColor(
                     colorScheme = cs,
                     glassEnabled = glassEnabled,

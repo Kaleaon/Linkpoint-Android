@@ -204,7 +204,8 @@ class NativeBuildCcacheConfigTest {
                 skipGuardBlock.contains("package") &&
                 skipGuardBlock.contains("connected") &&
                 skipGuardBlock.contains("externalNativeBuild") &&
-                skipGuardBlock.contains("JniLib"),
+                skipGuardBlock.contains("JniLib") &&
+                skipGuardBlock.contains("\":app\""),
         )
 
         assertTrue(

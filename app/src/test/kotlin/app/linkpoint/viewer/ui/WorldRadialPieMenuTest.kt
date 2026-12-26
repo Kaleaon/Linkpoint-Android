@@ -777,4 +777,94 @@ class WorldRadialPieMenuTest {
             lowerTapY - 108f >= 410f - 0.5f,
         )
     }
+
+    @Test
+    fun resolveRadialPieSliceColorsSupportsMacAquaAcrossAllPalettesAndGlassModes() {
+        val aquaPacks = LayoutPacks.ALL.filter {
+            LookResolver.surfaceTreatmentFor(it) == SurfaceTreatment.AQUA_PORCELAIN
+        }
+        assertTrue("Expected at least one AQUA_PORCELAIN layout pack", aquaPacks.isNotEmpty())
+        val failures = mutableListOf<String>()
+
+        for (pack in aquaPacks) {
+            for (palette in Palettes.ALL) {
+                val cs = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack)
+
+                for (highContrast in listOf(false, true)) {
+                    val look = LookResolver.resolve(pack, cs, extra, highContrast = highContrast)
+                    val textFloor = if (highContrast) 7.0 else ColorContrast.WCAG_AA_TEXT
+                    val chromeFloor = if (highContrast) 4.5 else ColorContrast.WCAG_AA_CHROME
+
+                    for (glassEnabled in listOf(true, false)) {
+                        val tag = "${pack.key}/${palette.key}(glass=$glassEnabled,hc=$highContrast)"
+                        val colors = resolveRadialPieSliceColors(
+                            colorScheme = cs,
+                            extra = extra,
+                            look = look,
+                            glassEnabled = glassEnabled,
+                            highContrast = highContrast,
+                        )
+
+                        if (colors.activeHighlight == Color.Unspecified) {
+                            failures += "$tag: activeHighlight must be resolved for AQUA_PORCELAIN"
+                        }
+                        if (!glassEnabled) {
+                            if (colors.inactiveFill.alpha != 1f) {
+                                failures += "$tag: inactiveFill must be opaque when glassEnabled=false (alpha=${colors.inactiveFill.alpha})"
+                            }
+                            if (colors.disabledFill.alpha != 1f) {
+                                failures += "$tag: disabledFill must be opaque when glassEnabled=false (alpha=${colors.disabledFill.alpha})"
+                            }
+                        }
+
+                        val activeTextRatio = ColorContrast.contrastRatio(colors.activeText, colors.activeFill.copy(alpha = 1f))
+                        if (activeTextRatio < textFloor - 0.01) {
+                            failures += "$tag: activeText=${"%.2f".format(activeTextRatio)}:1 < $textFloor:1"
+                        }
+                        val activeStrokeRatio = ColorContrast.contrastRatio(colors.activeStroke, colors.activeFill.copy(alpha = 1f))
+                        if (activeStrokeRatio < chromeFloor - 0.01) {
+                            failures += "$tag: activeStroke=${"%.2f".format(activeStrokeRatio)}:1 < $chromeFloor:1"
+                        }
+
+                        val inactiveBackdrops = if (colors.inactiveFill.alpha >= 1f) {
+                            listOf(colors.inactiveFill.copy(alpha = 1f))
+                        } else {
+                            listOf(
+                                colors.inactiveFill.copy(alpha = 1f),
+                                ColorContrast.compositeOver(colors.inactiveFill, Color.Black),
+                                ColorContrast.compositeOver(colors.inactiveFill, Color.White),
+                            )
+                        }
+                        for (bg in inactiveBackdrops) {
+                            val inactiveTextRatio = ColorContrast.contrastRatio(colors.inactiveText, bg)
+                            if (inactiveTextRatio < textFloor - 0.01) {
+                                failures += "$tag: inactiveText=${"%.2f".format(inactiveTextRatio)}:1 < $textFloor:1"
+                            }
+                            val inactiveStrokeRatio = ColorContrast.contrastRatio(colors.inactiveStroke, bg)
+                            if (inactiveStrokeRatio < chromeFloor - 0.01) {
+                                failures += "$tag: inactiveStroke=${"%.2f".format(inactiveStrokeRatio)}:1 < $chromeFloor:1"
+                            }
+                        }
+
+                        if (highContrast) {
+                            val disabledTextRatio = ColorContrast.contrastRatio(
+                                colors.disabledText,
+                                colors.disabledFill.copy(alpha = 1f),
+                            )
+                            if (disabledTextRatio < textFloor - 0.01) {
+                                failures += "$tag: disabledText=${"%.2f".format(disabledTextRatio)}:1 < $textFloor:1"
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "Mac Aqua radial pie contrast failures (${failures.size}):\n" +
+                failures.take(20).joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
 }

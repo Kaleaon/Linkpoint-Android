@@ -89,6 +89,7 @@ CORE_RE = re.compile(
     r"|build-logic/src/test/"
     r"|wear-contract/"
     r"|test-vectors/"
+    r"|tools/ci/canonical_workloads\.json$"
     r"|tools/ci/wall_clock_polling_baseline\.txt$"
     r"|tools/ci/real_dispatcher_test_baseline\.txt$"
     r")"
@@ -127,6 +128,7 @@ APP_TEST_AND_LINT_RE = re.compile(
     r"|tools/ci/setup_filament_matc\.sh$"
     r"|tools/ci/filament_matc\.sha256$"
     r"|\.github/actions/setup-(android-sdk|filament-matc)/"
+    r"|tools/ci/canonical_workloads\.json$"
     r"|tools/ci/wall_clock_polling_baseline\.txt$"
     r"|tools/ci/real_dispatcher_test_baseline\.txt$"
     r"|compose_stability\.conf$"
@@ -207,6 +209,7 @@ APP_INSTRUMENTATION_RE = re.compile(
     r"|tools/ci/filament_matc\.sha256$"
     r"|tools/ci/install_ccache\.sh$"
     r"|tools/ci/ccache\.sha256$"
+    r"|tools/ci/canonical_workloads\.json$"
     r"|tools/ci/macrobenchmark_baseline\.json$"
     r"|tools/ci/macrobenchmark_baseline_physical\.json$"
     r"|tools/ci/pss_soak_baseline\.json$"
@@ -223,11 +226,12 @@ APP_INSTRUMENTATION_RE = re.compile(
     r"|tools/ci/report_benchmarks\.py$"
     r"|tools/ci/strict_json\.py$"
     r"|core/src/main/kotlin/app/linkpoint/core/[^/]+\.kt$"
-    r"|core/src/main/kotlin/app/linkpoint/core/(appearance|audio|cache|chat|diagnostics|env|image|inventory|llsd|login|model|net|parcel|scene|sim|terrain|util|voice)/"
+    r"|core/src/main/kotlin/app/linkpoint/core/(appearance|audio|cache|chat|diagnostics|env|image|inventory|llsd|login|model|net|parcel|scene|sim|terrain|tools|util|voice)/"
+    r"|core/src/testFixtures/"
     r"|core/build\.gradle"
     r"|\.github/actions/setup-(android-(sdk|gmd)|ccache|filament-matc)/"
     r"|app/src/main/kotlin/app/linkpoint/viewer/(LinkpointApp|MainActivity|ViewerService|LocalGridService|McpBridgeService|ViewerHost|BackgroundNotificationManager|MemoryBudgetProfile|BoundedBitmapDecoder|CacheOperationCoordinator|TerrainTileBitmapPipeline|ReactivePreloadingPolicy|ViewerHostCacheMaintenance|ViewerReconnect)\.kt$"
-    r"|app/src/main/kotlin/app/linkpoint/viewer/(diagnostics|input|mediaaudio|net|notifications|search|tiles|ui|voice|widgets|xr)/"
+    r"|app/src/main/kotlin/app/linkpoint/viewer/(host|mediaaudio|ui|widgets)/"
     r"|app/src/main/kotlin/app/linkpoint/viewer/audio/(AndroidVorbisAudioTranscoder|NativeVorbisEncoder)\.kt$"
     r"|app/src/main/kotlin/app/linkpoint/viewer/chat/MlKitChatTranslationEngine\.kt$"
     r"|app/src/main/kotlin/app/linkpoint/viewer/data/(OfflineInventorySnapshotStore|.*CacheController)\.kt$"
@@ -257,6 +261,7 @@ OPENSIM_RE = re.compile(
     r"|core/build\.gradle(\.kts)?$"
     r"|mockgrid/"
     r"|tools/opensim/"
+    r"|tools/ci/canonical_workloads\.json$"
     r"|tools/ci/opensim_workload_baseline\.json$"
     r"|tools/ci/opensim_live_latency_baseline\.json$"
     r"|tools/ci/report_benchmarks\.py$"
@@ -318,7 +323,8 @@ IMPORT_BUILD_RE = re.compile(
 
 BENCHMARKS_RE = re.compile(
     r"^("
-    r"tools/ci/benchmark_baseline\.json$"
+    r"tools/ci/canonical_workloads\.json$"
+    r"|tools/ci/benchmark_baseline\.json$"
     r"|tools/ci/report_benchmarks\.py$"
     r"|tools/ci/strict_json\.py$"
     r"|\.github/workflows/benchmark-baseline-refresh\.yml$"
@@ -973,6 +979,7 @@ def main(argv: list[str] | None = None) -> int:
             "core-and-mockgrid",
             "app-checks",
             "app-unit-tests",
+            "app-roborazzi",
             "app-lint-debug",
             "app-lint-release",
             "app-build",

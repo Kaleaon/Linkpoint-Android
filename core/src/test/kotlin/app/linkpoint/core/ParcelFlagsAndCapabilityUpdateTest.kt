@@ -904,6 +904,252 @@ class ParcelFlagsAndCapabilityUpdateTest {
         }
     }
 
+    @Test
+    fun parsesSeeAvsAcrossBooleanIntAndMissingKeysAndSerializesSeeAvsOverCapability() = runBlocking {
+        FakeSim().use { sim ->
+            val eqQueue = ScriptedEventQueue()
+            fun enqueueParcel(localId: Int, seeAvs: Any? = null) {
+                val parcelData = linkedMapOf<String, Any>(
+                    "LocalID" to localId,
+                    "Name" to "Parcel $localId",
+                    "Desc" to "Privacy test parcel",
+                    "Area" to 1024,
+                    "OwnerID" to sim.agent,
+                    "OwnerIsGroup" to false,
+                    "ParcelFlags" to ParcelFlags.ALLOW_FLY.toInt(),
+                    "SalePrice" to 0,
+                    "MusicURL" to "",
+                    "MediaURL" to "",
+                )
+                if (seeAvs != null) {
+                    parcelData["SeeAVs"] = seeAvs
+                }
+                eqQueue.enqueue(
+                    mapOf(
+                        "message" to "ParcelProperties",
+                        "body" to mapOf("ParcelData" to listOf(parcelData)),
+                    ),
+                )
+            }
+            enqueueParcel(localId = 81, seeAvs = true)
+            val postedCapBody = CompletableDeferred<ByteArray>()
+            val http = object : Http {
+                override suspend fun get(
+                    url: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = HttpResponse(404, ByteArray(0))
+
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = when (url) {
+                    "https://cap.test/seed" -> HttpResponse(
+                        200,
+                        Llsd.toXml(
+                            mapOf(
+                                "EventQueueGet" to "https://cap.test/eq",
+                                "ParcelPropertiesUpdate" to "https://cap.test/parcel-update",
+                            ),
+                        ).toByteArray(),
+                    )
+
+                    "https://cap.test/eq" -> eqQueue.pollResponse()
+
+                    "https://cap.test/parcel-update" -> {
+                        val _ = postedCapBody.complete(body)
+                        HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
+                    }
+
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+            }
+
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val session = createTestViewerSession(http = http, scope = scope)
+            try {
+                session.connect(
+                    LoginResult(
+                        agentId = sim.agent.toString(),
+                        sessionId = UUID.randomUUID().toString(),
+                        secureSessionId = "",
+                        circuitCode = 108,
+                        simIp = "127.0.0.1",
+                        simPort = sim.socket.localPort,
+                        seedCapability = "https://cap.test/seed",
+                        firstName = "Privacy",
+                        lastName = "Tester",
+                        regionX = 256000,
+                        regionY = 256256,
+                        message = "",
+                        buddies = emptyList(),
+                        inventoryRootId = null,
+                        mfaHash = null,
+                        raw = emptyMap(),
+                    ),
+                )
+
+                val boolTrue = session.parcel.awaitStateValue(what = "parcel 81") { it?.takeIf { p -> p.localId == 81 } }
+                assertTrue(boolTrue.seeAvatars)
+                assertTrue(boolTrue.haveNewParcelLimitData)
+
+                enqueueParcel(localId = 82, seeAvs = false)
+                val boolFalse = session.parcel.awaitStateValue(what = "parcel 82") { it?.takeIf { p -> p.localId == 82 } }
+                assertFalse(boolFalse.seeAvatars)
+                assertTrue(boolFalse.haveNewParcelLimitData)
+
+                enqueueParcel(localId = 83, seeAvs = 1)
+                val intOne = session.parcel.awaitStateValue(what = "parcel 83") { it?.takeIf { p -> p.localId == 83 } }
+                assertTrue(intOne.seeAvatars)
+                assertTrue(intOne.haveNewParcelLimitData)
+
+                enqueueParcel(localId = 84, seeAvs = 0)
+                val intZero = session.parcel.awaitStateValue(what = "parcel 84") { it?.takeIf { p -> p.localId == 84 } }
+                assertFalse(intZero.seeAvatars)
+                assertTrue(intZero.haveNewParcelLimitData)
+
+                enqueueParcel(localId = 85, seeAvs = null)
+                val missing = session.parcel.awaitStateValue(what = "parcel 85") { it?.takeIf { p -> p.localId == 85 } }
+                assertTrue("Missing SeeAVs must default to visible (true)", missing.seeAvatars)
+                assertFalse("Missing SeeAVs must leave haveNewParcelLimitData false", missing.haveNewParcelLimitData)
+
+                assertTrue(
+                    session.updateParcelProperties(
+                        name = missing.name,
+                        description = missing.description,
+                        musicUrl = missing.musicUrl,
+                        mediaUrl = missing.mediaUrl,
+                        parcelFlags = missing.parcelFlags,
+                        updateFlags = ParcelUpdateFlags.OPTIONS_FLAGS,
+                        seeAvatars = false,
+                    ),
+                )
+
+                val body = withTimeout(5_000L) { postedCapBody.await() }
+                val map = Llsd.parseXml(body).asLlsdMap()
+                assertNotNull(map)
+                assertEquals(85, map!!["local_id"])
+                assertEquals(false, map["see_avs"])
+            } finally {
+                session.logout()
+                eqQueue.close()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun updateParcelPropertiesPreservesUdpFallbackWhenSeeAvatarsPassedWithoutCapability() = runBlocking {
+        FakeSim().use { sim ->
+            val eqQueue = ScriptedEventQueue()
+            eqQueue.enqueue(
+                mapOf(
+                    "message" to "ParcelProperties",
+                    "body" to mapOf(
+                        "ParcelData" to listOf(
+                            mapOf(
+                                "LocalID" to 86,
+                                "Name" to "Legacy UDP Lot",
+                                "Desc" to "No ParcelPropertiesUpdate cap",
+                                "Area" to 512,
+                                "OwnerID" to sim.agent,
+                                "OwnerIsGroup" to false,
+                                "ParcelFlags" to ParcelFlags.ALLOW_FLY.toInt(),
+                                "SalePrice" to 0,
+                                "MusicURL" to "",
+                                "MediaURL" to "",
+                            ),
+                        ),
+                    ),
+                ),
+            )
+            val http = object : Http {
+                override suspend fun get(
+                    url: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = HttpResponse(404, ByteArray(0))
+
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = when (url) {
+                    "https://cap.test/seed" -> HttpResponse(
+                        200,
+                        Llsd.toXml(mapOf("EventQueueGet" to "https://cap.test/eq")).toByteArray(),
+                    )
+
+                    "https://cap.test/eq" -> eqQueue.pollResponse()
+
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+            }
+
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val session = createTestViewerSession(http = http, scope = scope)
+            try {
+                session.connect(
+                    LoginResult(
+                        agentId = sim.agent.toString(),
+                        sessionId = UUID.randomUUID().toString(),
+                        secureSessionId = "",
+                        circuitCode = 109,
+                        simIp = "127.0.0.1",
+                        simPort = sim.socket.localPort,
+                        seedCapability = "https://cap.test/seed",
+                        firstName = "Legacy",
+                        lastName = "Owner",
+                        regionX = 256000,
+                        regionY = 256256,
+                        message = "",
+                        buddies = emptyList(),
+                        inventoryRootId = null,
+                        mfaHash = null,
+                        raw = emptyMap(),
+                    ),
+                )
+
+                val loaded = session.parcel.awaitStateValue(what = "parcel 86") { it?.takeIf { p -> p.localId == 86 } }
+                assertFalse(loaded.haveNewParcelLimitData)
+                assertTrue(loaded.seeAvatars)
+
+                assertTrue(
+                    session.updateParcelProperties(
+                        name = loaded.name,
+                        description = loaded.description,
+                        musicUrl = loaded.musicUrl,
+                        mediaUrl = loaded.mediaUrl,
+                        parcelFlags = ParcelFlags.ALLOW_FLY or ParcelFlags.ALLOW_LANDMARK,
+                        updateFlags = ParcelUpdateFlags.OPTIONS_FLAGS,
+                        seeAvatars = false,
+                    ),
+                )
+
+                val udpBody = sim.awaitPacket(Msg.ParcelPropertiesUpdate)
+                val r = WireReader(udpBody)
+                assertEquals(sim.agent, r.uuid())
+                r.uuid() // sessionId
+                assertEquals(86, r.s32())
+                assertEquals(ParcelUpdateFlags.OPTIONS_FLAGS, r.u32())
+                assertEquals(ParcelFlags.ALLOW_FLY or ParcelFlags.ALLOW_LANDMARK, r.u32())
+            } finally {
+                session.logout()
+                eqQueue.close()
+                scope.cancel()
+            }
+        }
+    }
+
     private fun decodeBigEndianU32(bytes: ByteArray): Long {
         assertEquals(4, bytes.size)
         return ((bytes[0].toLong() and 0xFFL) shl 24) or

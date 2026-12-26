@@ -332,6 +332,7 @@
     <string name="core_notice_inv_rename_folder_failed">Não foi possível renomear a pasta do inventário.</string>
     <string name="core_notice_inv_rename_item_failed">Não foi possível renomear o item do inventário.</string>
     <string name="core_notice_inv_unpin_favorite_failed">Não foi possível desafixar o marco favorito.</string>
+    <string name="core_notice_inv_update_item_permissions_failed">Não foi possível aplicar as permissões padrão de compartilhamento ao novo item do inventário.</string>
     <string name="core_notice_inventory_root_unavailable">A pasta raiz do inventário ainda não está disponível.</string>
     <string name="core_notice_item_already_rezzing">%1$s já está sendo materializado.</string>
     <string name="core_notice_item_cannot_be_rezzed">%1$s não pode ser materializado no mundo.</string>
@@ -1139,6 +1140,12 @@
         <item quantity="many">Mover itens %1$d</item>
         <item quantity="other">Mover itens %1$d</item>
     </plurals>
+    <plurals name="inventory_bulk_new_folder_subtitle">
+        <item quantity="one">Dentro de %1$s · %2$d item selecionado</item>
+        <item quantity="many">Dentro de %1$s · %2$d itens selecionados</item>
+        <item quantity="other">Dentro de %1$s · %2$d itens selecionados</item>
+    </plurals>
+    <string name="inventory_bulk_new_folder_title">Nova pasta da seleção</string>
     <string name="inventory_bulk_past_copied">Copiado</string>
     <string name="inventory_bulk_past_deleted">Excluídos permanentemente</string>
     <string name="inventory_bulk_past_detached">Desanexado.</string>
@@ -1562,6 +1569,12 @@
     <string name="inventory_undo_renamed">Renomeado para %1$s</string>
     <string name="inventory_undo_target_missing">Não é possível desfazer: o item ou a pasta não existe mais.</string>
     <string name="inventory_undo_trashed">%1$s movido para a Lixeira</string>
+    <string name="inventory_ungroup_folder">Desagrupar pasta</string>
+    <string name="inventory_ungroup_folder_body">Mover o conteúdo direto de %1$s para %2$s e mover %1$s para a Lixeira?</string>
+    <string name="inventory_ungroup_folder_confirm">Desagrupar</string>
+    <string name="inventory_ungroup_folder_empty_notice">%1$s está vazia e não tem nada para desagrupar.</string>
+    <string name="inventory_ungroup_folder_past">Desagrupado</string>
+    <string name="inventory_ungroup_folder_verb">desagrupando</string>
     <string name="inventory_unprotect_folder">Desproteger pasta</string>
     <string name="inventory_window_numbered_title">Inventário #%1$d</string>
     <string name="link_manager_action_clean_up">Limpar</string>
