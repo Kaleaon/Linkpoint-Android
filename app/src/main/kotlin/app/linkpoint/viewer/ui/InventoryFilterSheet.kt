@@ -54,6 +54,7 @@ internal fun InventoryFilterSheet(
     onSelectDateDirection: (InventoryDateDirection) -> Unit = {},
     onHoursAgoChange: (Int) -> Unit = {},
     onDaysAgoChange: (Int) -> Unit = {},
+    onSelectLinkFilter: (InventoryLinkFilter) -> Unit = {},
     onReset: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -86,6 +87,13 @@ internal fun InventoryFilterSheet(
             InventoryPermissionFilter.TRANSFERABLE to R.string.inventory_filter_transfer,
             InventoryPermissionFilter.COPYABLE to R.string.inventory_filter_copy,
             InventoryPermissionFilter.MODIFIABLE to R.string.inventory_filter_modify,
+        )
+    }
+    val linkChipItems = remember {
+        listOf(
+            InventoryLinkFilter.SHOW_LINKS to R.string.inventory_filter_links_show,
+            InventoryLinkFilter.HIDE_LINKS to R.string.inventory_filter_links_hide,
+            InventoryLinkFilter.ONLY_LINKS to R.string.inventory_filter_links_only,
         )
     }
 
@@ -374,6 +382,37 @@ internal fun InventoryFilterSheet(
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("inventory_perm_${permFilter.name.lowercase()}"),
+                            )
+                        }
+                    }
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
+                    Text(
+                        text = stringResource(R.string.inventory_filter_section_links),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.semantics { heading() },
+                    )
+                    ThemedFlowActionRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                        verticalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
+                    ) {
+                        linkChipItems.forEach { (linkFilter, labelRes) ->
+                            val selected = filterState.effectiveLinkFilter == linkFilter
+                            ThemedChip(
+                                selected = selected,
+                                enabled = enabled,
+                                onClick = { onSelectLinkFilter(linkFilter) },
+                                label = { Text(stringResource(labelRes)) },
+                                leadingIcon = if (selected) {
+                                    { Icon(LinkpointIcons.Status.Confirm, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                                } else {
+                                    null
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("inventory_filter_link_${linkFilter.name.lowercase()}"),
                             )
                         }
                     }

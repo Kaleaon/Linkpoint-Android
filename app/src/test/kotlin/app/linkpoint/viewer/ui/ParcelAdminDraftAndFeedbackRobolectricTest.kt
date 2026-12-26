@@ -817,17 +817,17 @@ class ParcelAdminDraftAndFeedbackRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("parcel_terraform_undo").performScrollTo().assertIsNotEnabled()
 
-        // Disconnected manager also disables Undo button. Mutate session
-        // state on the UI thread and await the recomposed node, matching
-        // the initial terraform-mode wait above.
-        composeRule.runOnUiThread {
-            emitParcel(app.host.session, parcel)
-            configureSession(app.host.session, ConnectionState.DISCONNECTED, selfId = ownerId, parcel = parcel)
-        }
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodesWithTag("parcel_terraform_undo").fetchSemanticsNodes().isNotEmpty()
-        }
+        // Retain the selected parcel while reconnecting, then verify terminal disconnect resets the view.
+        configureSession(app.host.session, ConnectionState.RECONNECTING, selfId = ownerId, parcel = parcel, sessionId = expectedSessionId)
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("parcel_terraform_undo").performScrollTo().assertIsNotEnabled()
+
+        configureSession(app.host.session, ConnectionState.DISCONNECTED, selfId = ownerId, parcel = parcel)
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            app.host.subViews.activeSubViews.value[ScreenSubViewRegistry.SCREEN_PARCEL] == "general"
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("parcel_terraform_undo").assertDoesNotExist()
     }
 
     @Test

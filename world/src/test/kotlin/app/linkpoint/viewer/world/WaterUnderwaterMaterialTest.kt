@@ -1,9 +1,12 @@
 package app.linkpoint.viewer.world
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import java.util.UUID
 
 /**
  * gUnderWaterProgram surface variant (design §6, water bullet; session 249,
@@ -88,15 +91,151 @@ class WaterUnderwaterMaterialTest {
     }
 
     @Test fun strippedVariantHasNoReflectionOrGlint() {
-        // The stripped variant samples nothing: no env map, no normal map,
-        // no roughness/specular/fresnel uniforms, no texture() call at all.
+        // The underwater variant still omits reflection probes, specular glint,
+        // and fresnel uniforms, while sampling only the 2 wave normal maps and
+        // optional screen-space refraction target (3 samplers total <= 9 FL1).
         assertFalse("no env-map uniform read", src.contains("materialParams_uEnvironmentMap"))
-        assertFalse("no normal-map uniform read", src.contains("materialParams_uNormalMap"))
         assertFalse("no roughness uniform read", src.contains("materialParams_uRoughness"))
         assertFalse("no specular uniform read", src.contains("materialParams_uSpecular"))
         assertFalse("no fresnel uniform read", src.contains("materialParams_uFresnelScale"))
-        assertFalse("no texture sample", src.contains("texture("))
         assertFalse("no textureLod sample", src.contains("textureLod("))
+    }
+
+    @Test fun waveNormalAndRefractionUniformsDeclaredWithinFl1Budget() {
+        assertTrue("uNormalMap", src.contains("{ type : sampler2d, name : uNormalMap }"))
+        assertTrue("uNormalMap2", src.contains("{ type : sampler2d, name : uNormalMap2 }"))
+        assertTrue("uWaterBlend", src.contains("{ type : float,  name : uWaterBlend, default : 0.0 }"))
+        assertTrue("uUseNormalMap", src.contains("{ type : float,  name : uUseNormalMap, default : 0.0 }"))
+        assertTrue("uWaveDir1", src.contains("{ type : float2, name : uWaveDir1 }"))
+        assertTrue("uWaveDir2", src.contains("{ type : float2, name : uWaveDir2 }"))
+        assertTrue("uNormalScaleMap", src.contains("{ type : float3, name : uNormalScaleMap }"))
+        assertTrue("uRefractionMap", src.contains("{ type : sampler2d, name : uRefractionMap }"))
+        assertTrue("uUseRefraction", src.contains("{ type : float,  name : uUseRefraction, default : 0.0 }"))
+        assertTrue("uRefractionDistortion", src.contains("{ type : float,  name : uRefractionDistortion, default : 0.0 }"))
+        val samplerCount = Regex("\\{\\s*type\\s*:\\s*sampler").findAll(src).count()
+        assertEquals("underwater.mat must use exactly 3 samplers (<= 9 FL1 budget)", 3, samplerCount)
+        assertFalse("underwater.mat must not add ssr to variantFilter", src.contains("ssr"))
+    }
+
+    @Test fun snellWindowUsesPerturbedDownwardNormalAndClampedRefractionUv() {
+        assertTrue(
+            "dual normal maps gated on uUseNormalMap",
+            src.contains("if (materialParams.uUseNormalMap > 0.5)"),
+        )
+        assertTrue(
+            "uNormalMap2 guarded by uWaterBlend",
+            src.contains("if (materialParams.uWaterBlend > 0.001)"),
+        )
+        assertTrue(
+            "downward normal derived from surfaceNormal",
+            src.contains("vec3 downwardNormal = -surfaceNormal;"),
+        )
+        assertTrue(
+            "Snell critical angle uses dot(-viewDir, -downwardNormal)",
+            src.contains("float upCos = clamp(dot(-viewDir, -downwardNormal), 0.0, 1.0);"),
+        )
+        assertTrue(
+            "refraction path samples uRefractionMap with clamped uvToRenderTargetUV and undoes exposure",
+            src.contains("vec2 screenUv = getNormalizedViewportCoord().xy;") &&
+                src.contains("vec2 rtUv = uvToRenderTargetUV(distortedUv);") &&
+                src.contains("texture(materialParams_uRefractionMap, rtUv).rgb / max(getExposure(), 1e-4)"),
+        )
+        assertTrue(
+            "fallback preserves uSkyZenithColor transmission when uUseRefraction == 0",
+            src.contains("vec3 skyTransmit = materialParams.uSkyZenithColor * depthTrans;"),
+        )
+    }
+
+    @Test fun underwaterRefractionBindResolvesLiveTargetAndConstrainedFallback() {
+        val whitePlaceholder = "white-fallback"
+        val liveTarget = "refraction-target-1"
+
+        // Binding a live refraction texture enables uUseRefraction = 1f.
+        val bound = resolveUnderwaterRefractionBind(
+            requestedColor = liveTarget,
+            appliedColor = null,
+            fallbackTexture = whitePlaceholder,
+        )
+        assertTrue("binding a new refraction target reports changed", bound.changed)
+        assertSame(liveTarget, bound.boundTexture)
+        assertEquals(1f, bound.useRefraction, 0f)
+
+        // Re-binding the exact same texture instance is an identity-gated no-op.
+        val redundant = resolveUnderwaterRefractionBind(
+            requestedColor = liveTarget,
+            appliedColor = liveTarget,
+            fallbackTexture = whitePlaceholder,
+        )
+        assertFalse("re-binding the same refraction target is a no-op", redundant.changed)
+        assertSame(liveTarget, redundant.boundTexture)
+        assertEquals(1f, redundant.useRefraction, 0f)
+
+        // Passing null (e.g., constrained tier, battery saver, or pass disabled) restores fallback and disables sampling.
+        val unbound = resolveUnderwaterRefractionBind(
+            requestedColor = null,
+            appliedColor = liveTarget,
+            fallbackTexture = whitePlaceholder,
+        )
+        assertTrue("unbinding refraction target reports changed", unbound.changed)
+        assertSame(whitePlaceholder, unbound.boundTexture)
+        assertEquals(0f, unbound.useRefraction, 0f)
+    }
+
+    @Test fun underwaterRefractionDistortionClampsSafely() {
+        assertEquals(0.2f, resolveUnderwaterRefractionDistortion(0.2f), 1e-6f)
+        assertEquals(0f, resolveUnderwaterRefractionDistortion(-0.5f), 1e-6f)
+        assertEquals(0.35f, resolveUnderwaterRefractionDistortion(2.5f), 1e-6f)
+        assertEquals(0f, resolveUnderwaterRefractionDistortion(Float.NaN), 1e-6f)
+        assertEquals(0f, resolveUnderwaterRefractionDistortion(Float.POSITIVE_INFINITY), 1e-6f)
+    }
+
+    @Test fun underwaterNormalMapRebindFallsBackCleanlyWhenTexturesAreEvicted() {
+        val whitePlaceholder = "white-fallback"
+        val curTex = "normal-cur"
+        val nxtTex = "normal-nxt"
+        val boundSlots = mutableListOf<Pair<String, String>>()
+
+        // Alive textures rebind both slots.
+        rebindWaterNormalMapSlots(
+            normalMapTex = curTex,
+            normalMap2Tex = nxtTex,
+            fallbackTexture = whitePlaceholder,
+            isTextureAlive = { true },
+            bindNormalMap = { boundSlots += "uNormalMap" to it },
+            bindNormalMap2 = { boundSlots += "uNormalMap2" to it },
+        )
+        assertEquals(listOf("uNormalMap" to curTex, "uNormalMap2" to nxtTex), boundSlots)
+
+        // Evicted/destroyed textures fall back to white placeholder cleanly.
+        boundSlots.clear()
+        rebindWaterNormalMapSlots(
+            normalMapTex = curTex,
+            normalMap2Tex = nxtTex,
+            fallbackTexture = whitePlaceholder,
+            isTextureAlive = { false },
+            bindNormalMap = { boundSlots += "uNormalMap" to it },
+            bindNormalMap2 = { boundSlots += "uNormalMap2" to it },
+        )
+        assertEquals(listOf("uNormalMap" to whitePlaceholder, "uNormalMap2" to whitePlaceholder), boundSlots)
+
+        // Normal texture resolution for underwaterMi shares non-RGB565 resolution with waterMi.
+        val id1 = UUID.randomUUID()
+        val id2 = UUID.randomUUID()
+        val resolved = resolveWaterNormalTextures(
+            currentId = id1,
+            nextId = id2,
+            getTexture = { id, allowCompact ->
+                assertFalse("water normal maps must not compact to RGB565", allowCompact)
+                "tex-$id"
+            },
+            peekResidentTexture = { id, allowCompact ->
+                assertFalse("water normal maps must not compact to RGB565", allowCompact)
+                "resident-$id"
+            },
+        )
+        assertTrue(resolved.bind.useNormalMap)
+        assertEquals("resident-$id1", resolved.currentTexture)
+        assertEquals("tex-$id2", resolved.nextTexture)
     }
 
     @Test fun upwardFacingNegatesViewDirZForClearZenith() {
