@@ -489,6 +489,13 @@
     <string name="notif_offer_lure_fallback">发起了传送邀请</string>
     <string name="notif_offer_teleport_request">来自 %1$s 的传送请求：%2$s</string>
     <string name="notif_offer_teleport_request_fallback">请求了传送</string>
+    <string name="notif_payment_paid">已向 %2$s 支付 %1$s</string>
+    <string name="notif_payment_paid_detail">已向 %2$s 支付 %1$s — %3$s</string>
+    <string name="notif_payment_received">已收到来自 %2$s 的 %1$s</string>
+    <string name="notif_payment_received_detail">已收到来自 %2$s 的 %1$s — %3$s</string>
+    <string name="notif_payment_system">付款更新 (%1$s)</string>
+    <string name="notif_payment_system_detail">付款更新 (%1$s) — %2$s</string>
+    <string name="notif_payment_system_fallback">付款更新</string>
     <plurals name="notif_pending_alerts_count">
         <item quantity="other">%1$d 条待处理提醒</item>
     </plurals>
@@ -1760,7 +1767,7 @@
     <string name="social_voice_chat_bar_mode_ptt_ready">PTT 就绪</string>
     <string name="social_voice_chat_bar_mode_speaking">正在说话</string>
     <string name="social_voice_hardware_ptt_headset_hook">耳机按键</string>
-    <string name="social_voice_hardware_ptt_hint">启用按键通话时在空间语音中生效。另一个音量键保持正常的系统音量控制。</string>
+    <string name="social_voice_hardware_ptt_hint">启用按键通话时在空间语音中生效。耳机按键在后台也可用；音量减和音量加仅在前台生效，另一个音量键保持正常的系统音量控制。</string>
     <string name="social_voice_hardware_ptt_off">关闭</string>
     <string name="social_voice_hardware_ptt_title">硬件 PTT 按键</string>
     <string name="social_voice_hardware_ptt_volume_down">音量减</string>

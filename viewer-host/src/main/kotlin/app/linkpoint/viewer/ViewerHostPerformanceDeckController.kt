@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import android.content.Context
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.audio.StreamUrlResolver
 import app.linkpoint.core.model.ConnectionState
@@ -8,11 +9,15 @@ import app.linkpoint.core.model.PaymentDirection
 import app.linkpoint.core.model.PaymentNotice
 import app.linkpoint.core.model.PaymentStatus
 import app.linkpoint.viewer.audio.ParcelAudioState
+import app.linkpoint.viewer.data.BuiltInHostCuePreset
 import app.linkpoint.viewer.data.HostCueMacro
 import app.linkpoint.viewer.data.PerformanceDeckConfig
 import app.linkpoint.viewer.data.PerformanceDeckStore
 import app.linkpoint.viewer.data.StreamBookmark
+import app.linkpoint.viewer.host.ViewerHostBridge
+import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.net.ParcelMediaHttpGuard
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -24,7 +29,89 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import java.text.NumberFormat
+import java.util.Locale
+
+/**
+ * Structured foreground-notification state for an active DJ/host live set.
+ * Deliberately excludes parcel and region names to preserve Privacy Shield rules.
+ */
+data class LiveSetNotificationState(
+    val active: Boolean = false,
+    val totalTipsLinden: Int = 0,
+    val tipCount: Int = 0,
+    val trackTitle: String? = null,
+)
+
+/**
+ * On-demand localized string and locale resolver for [ViewerHostPerformanceDeckController].
+ * Implementations resolve against the active app locale on each call so live language switches
+ * take effect immediately.
+ */
+interface PerformanceDeckStringResolver {
+    fun residentFallback(): String
+    fun defaultTrackTemplate(): String
+    fun defaultThankYouTemplate(): String
+    fun defaultCueLabel(preset: BuiltInHostCuePreset): String
+    fun defaultCueMessage(preset: BuiltInHostCuePreset): String
+    fun activeLocale(): Locale
+
+    companion object {
+        val DefaultFallback: PerformanceDeckStringResolver = object : PerformanceDeckStringResolver {
+            override fun residentFallback(): String = ViewerHostStringKey.PERFORMANCE_DECK_RESIDENT_FALLBACK.fallbackText
+            override fun defaultTrackTemplate(): String = PerformanceDeckConfig.LEGACY_DEFAULT_TRACK_TEMPLATE
+            override fun defaultThankYouTemplate(): String = PerformanceDeckConfig.LEGACY_DEFAULT_THANK_YOU_TEMPLATE
+            override fun defaultCueLabel(preset: BuiltInHostCuePreset): String = preset.legacyDefaultLabel
+            override fun defaultCueMessage(preset: BuiltInHostCuePreset): String = preset.legacyDefaultMessage
+            override fun activeLocale(): Locale = LocaleFormatters.defaultLocale()
+        }
+
+        fun forContext(context: Context): PerformanceDeckStringResolver = object : PerformanceDeckStringResolver {
+            private fun localizedContext(): Context = LocalizedContextProvider.wrap(context)
+
+            override fun residentFallback(): String = ViewerHostBridge.getString(
+                localizedContext(),
+                ViewerHostStringKey.PERFORMANCE_DECK_RESIDENT_FALLBACK,
+            )
+
+            override fun defaultTrackTemplate(): String = ViewerHostBridge.getString(
+                localizedContext(),
+                ViewerHostStringKey.PERFORMANCE_DECK_DEFAULT_TRACK_TEMPLATE,
+            )
+
+            override fun defaultThankYouTemplate(): String = ViewerHostBridge.getString(
+                localizedContext(),
+                ViewerHostStringKey.PERFORMANCE_DECK_DEFAULT_THANK_YOU_TEMPLATE,
+            )
+
+            override fun defaultCueLabel(preset: BuiltInHostCuePreset): String = ViewerHostBridge.getString(
+                localizedContext(),
+                preset.labelStringKey(),
+            )
+
+            override fun defaultCueMessage(preset: BuiltInHostCuePreset): String = ViewerHostBridge.getString(
+                localizedContext(),
+                preset.messageStringKey(),
+            )
+
+            override fun activeLocale(): Locale = localizedContext().resources.configuration.locales.get(0)
+                ?: LocaleFormatters.defaultLocale()
+        }
+    }
+}
+
+internal fun BuiltInHostCuePreset.labelStringKey(): ViewerHostStringKey = when (this) {
+    BuiltInHostCuePreset.WELCOME -> ViewerHostStringKey.PERFORMANCE_DECK_CUE_WELCOME_LABEL
+    BuiltInHostCuePreset.REQUESTS -> ViewerHostStringKey.PERFORMANCE_DECK_CUE_REQUESTS_LABEL
+    BuiltInHostCuePreset.TIP_JAR -> ViewerHostStringKey.PERFORMANCE_DECK_CUE_TIPJAR_LABEL
+    BuiltInHostCuePreset.NEXT_DJ -> ViewerHostStringKey.PERFORMANCE_DECK_CUE_NEXT_DJ_LABEL
+}
+
+internal fun BuiltInHostCuePreset.messageStringKey(): ViewerHostStringKey = when (this) {
+    BuiltInHostCuePreset.WELCOME -> ViewerHostStringKey.PERFORMANCE_DECK_CUE_WELCOME_MESSAGE
+    BuiltInHostCuePreset.REQUESTS -> ViewerHostStringKey.PERFORMANCE_DECK_CUE_REQUESTS_MESSAGE
+    BuiltInHostCuePreset.TIP_JAR -> ViewerHostStringKey.PERFORMANCE_DECK_CUE_TIPJAR_MESSAGE
+    BuiltInHostCuePreset.NEXT_DJ -> ViewerHostStringKey.PERFORMANCE_DECK_CUE_NEXT_DJ_MESSAGE
+}
 
 /** A single incoming resident tip recorded during an active live set. */
 data class LiveSetSupporterEntry(
@@ -39,7 +126,10 @@ data class LiveSetSupporterEntry(
 sealed class PerformanceDeckFeedback {
     data object TrackAnnounced : PerformanceDeckFeedback()
     data object NoTrackToAnnounce : PerformanceDeckFeedback()
-    data class CueSent(val label: String) : PerformanceDeckFeedback()
+    data class CueSent(
+        val label: String,
+        val preset: BuiltInHostCuePreset? = null,
+    ) : PerformanceDeckFeedback()
     data class SupporterThanked(val supporterName: String) : PerformanceDeckFeedback()
     data object RlvaPublicChatBlocked : PerformanceDeckFeedback()
     data object NotConnected : PerformanceDeckFeedback()
@@ -82,7 +172,8 @@ class ViewerHostPerformanceDeckController(
     private val parcelNameProvider: () -> String?,
     private val regionNameProvider: () -> String?,
     private val hideLocationProvider: () -> Boolean,
-    private val onLiveSetNotificationChanged: (String?) -> Unit = {},
+    private val onLiveSetNotificationChanged: (LiveSetNotificationState?) -> Unit = {},
+    private val stringResolver: PerformanceDeckStringResolver = PerformanceDeckStringResolver.DefaultFallback,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val clockMs: () -> Long = System::currentTimeMillis,
 ) {
@@ -92,7 +183,8 @@ class ViewerHostPerformanceDeckController(
         sessionProvider: () -> ViewerSession,
         playBookmarkLocallyAction: (StreamBookmark) -> Unit,
         hideLocationProvider: () -> Boolean,
-        onLiveSetNotificationChanged: (String?) -> Unit = {},
+        onLiveSetNotificationChanged: (LiveSetNotificationState?) -> Unit = {},
+        stringResolver: PerformanceDeckStringResolver = PerformanceDeckStringResolver.DefaultFallback,
         ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
         clockMs: () -> Long = System::currentTimeMillis,
     ) : this(
@@ -133,6 +225,7 @@ class ViewerHostPerformanceDeckController(
         regionNameProvider = { sessionProvider().region.value?.name?.takeIf { it.isNotBlank() } },
         hideLocationProvider = hideLocationProvider,
         onLiveSetNotificationChanged = onLiveSetNotificationChanged,
+        stringResolver = stringResolver,
         ioDispatcher = ioDispatcher,
         clockMs = clockMs,
     )
@@ -142,7 +235,7 @@ class ViewerHostPerformanceDeckController(
     private val pendingSaveJobs = HashMap<String, Job>()
     private val seenNoticeIdsBeforeOrDuringSet = HashSet<Long>()
     private var latestSessionNoticeIds: Set<Long> = emptySet()
-    private var lastPublishedNotificationSummary: String? = null
+    private var lastPublishedNotificationState: LiveSetNotificationState? = null
 
     private val _state = MutableStateFlow(PerformanceDeckUiState())
     val state: StateFlow<PerformanceDeckUiState> = _state.asStateFlow()
@@ -409,6 +502,7 @@ class ViewerHostPerformanceDeckController(
                         parcelName = parcelNameProvider(),
                         regionName = regionNameProvider(),
                         hideLocation = hideLocationProvider(),
+                        defaultTemplate = stringResolver.defaultTrackTemplate(),
                     )
                     if (formatted.isNotBlank()) {
                         pendingBroadcast = formatted to cfg.announceChannel
@@ -464,6 +558,7 @@ class ViewerHostPerformanceDeckController(
                 parcelName = parcelNameProvider(),
                 regionName = regionNameProvider(),
                 hideLocation = hideLocationProvider(),
+                defaultTemplate = stringResolver.defaultTrackTemplate(),
             )
         }
         if (message.isBlank()) return false
@@ -502,6 +597,9 @@ class ViewerHostPerformanceDeckController(
                 parcelName = parcelNameProvider(),
                 regionName = regionNameProvider(),
                 hideLocation = hideLocationProvider(),
+                defaultTemplate = stringResolver.defaultThankYouTemplate(),
+                residentFallback = stringResolver.residentFallback(),
+                locale = stringResolver.activeLocale(),
             )
         }
         if (message.isBlank()) return false
@@ -526,6 +624,7 @@ class ViewerHostPerformanceDeckController(
         val cue: HostCueMacro
         val channel: Int
         val formatted: String
+        val resolvedLabel: String
         synchronized(lock) {
             val cur = _state.value
             cue = cur.config.cueMacros.firstOrNull { it.id == cueId } ?: return false
@@ -534,8 +633,12 @@ class ViewerHostPerformanceDeckController(
                 _state.value = cur.copy(lastFeedback = PerformanceDeckFeedback.RlvaPublicChatBlocked)
                 return false
             }
+            val rawMessage = cue.message.takeIf { it.isNotBlank() }
+                ?: cue.preset?.let(stringResolver::defaultCueMessage).orEmpty()
+            resolvedLabel = cue.label.takeIf { it.isNotBlank() }
+                ?: cue.preset?.let(stringResolver::defaultCueLabel).orEmpty()
             formatted = formatCueMessage(
-                message = cue.message,
+                message = rawMessage,
                 track = cur.currentTrackTitle,
                 station = cur.currentStation,
                 parcelName = parcelNameProvider(),
@@ -547,7 +650,12 @@ class ViewerHostPerformanceDeckController(
         val sent = sendChatAction(formatted, channel)
         synchronized(lock) {
             _state.value = if (sent) {
-                _state.value.copy(lastFeedback = PerformanceDeckFeedback.CueSent(cue.label))
+                _state.value.copy(
+                    lastFeedback = PerformanceDeckFeedback.CueSent(
+                        label = resolvedLabel,
+                        preset = if (cue.usesDefaultLabel) cue.preset else null,
+                    ),
+                )
             } else {
                 _state.value.copy(lastFeedback = PerformanceDeckFeedback.NotConnected)
             }
@@ -581,7 +689,7 @@ class ViewerHostPerformanceDeckController(
             for (notice in notices) {
                 if (!seenNoticeIdsBeforeOrDuringSet.add(notice.id)) continue
                 if (isQualifyingLiveSetTip(notice)) {
-                    val supporterName = notice.targetName.trim().ifEmpty { "Resident" }
+                    val supporterName = notice.targetName.trim()
                     val _ = newlyReceivedTips.add(
                         LiveSetSupporterEntry(
                             noticeId = notice.id,
@@ -664,26 +772,27 @@ class ViewerHostPerformanceDeckController(
     }
 
     /**
-     * Formats an optional concise live-set summary for [ViewerService]'s foreground notification.
+     * Returns structured live-set state for [ViewerService]'s foreground notification, or `null`
+     * when no set is active or the user disabled notification status.
      * Respects Privacy Shield (`hideLocation`) by never including parcel or region names.
      */
-    fun currentNotificationSummary(): String? {
+    fun currentNotificationState(): LiveSetNotificationState? {
         val snapshot = synchronized(lock) { _state.value }
-        return formatLiveSetNotificationSummary(snapshot)
+        return buildLiveSetNotificationState(snapshot)
     }
 
     private fun publishNotificationSummaryIfChanged() {
-        val summary = currentNotificationSummary()
+        val nextState = currentNotificationState()
         val changed = synchronized(lock) {
-            if (summary == lastPublishedNotificationSummary) {
+            if (nextState == lastPublishedNotificationState) {
                 false
             } else {
-                lastPublishedNotificationSummary = summary
+                lastPublishedNotificationState = nextState
                 true
             }
         }
         if (changed) {
-            onLiveSetNotificationChanged(summary)
+            onLiveSetNotificationChanged(nextState)
         }
     }
 
@@ -710,13 +819,16 @@ class ViewerHostPerformanceDeckController(
             parcelName: String?,
             regionName: String?,
             hideLocation: Boolean,
+            defaultTemplate: String = PerformanceDeckConfig.LEGACY_DEFAULT_TRACK_TEMPLATE,
         ): String {
             val safeTrack = track.trim()
             if (safeTrack.isEmpty()) return ""
             val safeStation = station?.trim().orEmpty()
             val safeParcel = if (hideLocation) "" else parcelName?.trim().orEmpty()
             val safeRegion = if (hideLocation) "" else regionName?.trim().orEmpty()
-            var rendered = template.trim().ifEmpty { PerformanceDeckConfig.DEFAULT_TRACK_TEMPLATE }
+            var rendered = template.trim().ifEmpty {
+                defaultTemplate.trim().ifEmpty { PerformanceDeckConfig.LEGACY_DEFAULT_TRACK_TEMPLATE }
+            }
             rendered = rendered.replace("{track}", safeTrack)
             rendered = if (safeStation.isNotEmpty()) {
                 rendered.replace("{station}", safeStation)
@@ -739,12 +851,19 @@ class ViewerHostPerformanceDeckController(
             parcelName: String?,
             regionName: String?,
             hideLocation: Boolean,
+            defaultTemplate: String = PerformanceDeckConfig.LEGACY_DEFAULT_THANK_YOU_TEMPLATE,
+            residentFallback: String = ViewerHostStringKey.PERFORMANCE_DECK_RESIDENT_FALLBACK.fallbackText,
+            locale: Locale = LocaleFormatters.defaultLocale(),
         ): String {
-            val safeSupporter = supporterName.trim().ifEmpty { "Resident" }
+            val safeFallback = residentFallback.trim()
+                .ifEmpty { ViewerHostStringKey.PERFORMANCE_DECK_RESIDENT_FALLBACK.fallbackText }
+            val safeSupporter = supporterName.trim().ifEmpty { safeFallback }
             val safeParcel = if (hideLocation) "" else parcelName?.trim().orEmpty()
             val safeRegion = if (hideLocation) "" else regionName?.trim().orEmpty()
-            val formattedAmount = NumberFormat.getIntegerInstance().format(amount)
-            var rendered = template.trim().ifEmpty { PerformanceDeckConfig.DEFAULT_THANK_YOU_TEMPLATE }
+            val formattedAmount = LocaleFormatters.formatInteger(amount, locale = locale)
+            var rendered = template.trim().ifEmpty {
+                defaultTemplate.trim().ifEmpty { PerformanceDeckConfig.LEGACY_DEFAULT_THANK_YOU_TEMPLATE }
+            }
             rendered = rendered
                 .replace("{supporter}", safeSupporter)
                 .replace("{amount}", formattedAmount)
@@ -772,14 +891,14 @@ class ViewerHostPerformanceDeckController(
                 .trim()
         }
 
-        fun formatLiveSetNotificationSummary(state: PerformanceDeckUiState): String? {
+        fun buildLiveSetNotificationState(state: PerformanceDeckUiState): LiveSetNotificationState? {
             if (!state.isSetActive || !state.config.showNotificationSummary) return null
-            val formattedTips = NumberFormat.getIntegerInstance().format(state.totalTipsLinden)
-            return when {
-                state.tipCount > 0 -> "Live Set • L$ $formattedTips (${state.tipCount})"
-                !state.currentTrackTitle.isNullOrBlank() -> "Live Set • ${state.currentTrackTitle}"
-                else -> "Live Set active"
-            }
+            return LiveSetNotificationState(
+                active = true,
+                totalTipsLinden = state.totalTipsLinden.coerceAtLeast(0),
+                tipCount = state.tipCount.coerceAtLeast(0),
+                trackTitle = state.currentTrackTitle?.trim()?.takeIf { it.isNotEmpty() },
+            )
         }
     }
 }
