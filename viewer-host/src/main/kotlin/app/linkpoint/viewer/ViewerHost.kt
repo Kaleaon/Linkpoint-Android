@@ -16156,7 +16156,8 @@ class ViewerHost(
         )
     }
 
-    internal fun finishCustomGridUpdate(
+    @androidx.annotation.VisibleForTesting
+    fun finishCustomGridUpdate(
         existingGrid: Grid,
         updatedGrid: Grid,
         updatedList: List<Grid>,
