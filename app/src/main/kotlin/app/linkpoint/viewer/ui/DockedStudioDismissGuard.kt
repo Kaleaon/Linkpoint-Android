@@ -13,8 +13,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import app.linkpoint.core.scene.Vec3
-import app.linkpoint.core.util.LocaleFormatters
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 
 /**
  * Registrar provided by the docked viewport host so active creative studios can register

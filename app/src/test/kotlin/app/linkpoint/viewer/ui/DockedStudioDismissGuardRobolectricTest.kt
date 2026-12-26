@@ -36,16 +36,14 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleRegistry
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.WearableType
-import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.VisualParams
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
-import app.linkpoint.viewer.ui.components.LocalSoftKeyHost
-import app.linkpoint.viewer.ui.components.SoftKeyHost
 import kotlinx.coroutines.CancellationException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -276,8 +274,8 @@ class DockedStudioDismissGuardRobolectricTest {
             harness.activeTool = ActiveWorldTool.EEP_EDITOR
         }
         composeRule.waitForIdle()
-        val baselineAzimuth = app.host.session.environment.value.sample(0.0).sky.sunRotation
-        val _ = composeRule.onNodeWithTag("eep_sun_azimuth")
+        val baselineAzimuth = app.host.session.environment.value.sample(0.0).sky.sunRotation.copyOf()
+        val _ = composeRule.onNodeWithTag("eep_sun_az")
             .performSemanticsAction(SemanticsActions.SetProgress) { it(123f) }
         composeRule.waitForIdle()
 
@@ -322,10 +320,9 @@ class DockedStudioDismissGuardRobolectricTest {
         composeRule.waitForIdle()
         assertEquals(ActiveWorldTool.NONE, harness.activeTool)
         val restoredAzimuth = app.host.session.environment.value.sample(0.0).sky.sunRotation
-        assertEquals(baselineAzimuth.x, restoredAzimuth.x, 1e-3f)
-        assertEquals(baselineAzimuth.y, restoredAzimuth.y, 1e-3f)
-        assertEquals(baselineAzimuth.z, restoredAzimuth.z, 1e-3f)
-        assertEquals(baselineAzimuth.w, restoredAzimuth.w, 1e-3f)
+        for (i in 0..3) {
+            assertEquals(baselineAzimuth[i], restoredAzimuth[i], 1e-3)
+        }
     }
 
     @Test
@@ -334,7 +331,7 @@ class DockedStudioDismissGuardRobolectricTest {
         val testObj = SimObject(
             localId = 4242L,
             fullId = UUID.randomUUID(),
-            pCode = PCode.PRIMITIVE,
+            parentId = 0L,
             position = Vec3(128f, 128f, 25f),
             scale = Vec3(1f, 1f, 1f),
             rotation = Quat.IDENTITY,
@@ -443,11 +440,12 @@ class DockedStudioDismissGuardRobolectricTest {
         swipeDownToDismiss()
         assertEquals(ActiveWorldTool.NONE, harness.activeTool)
 
+        val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEIGHT }
         // Re-open and mark SHAPE draft dirty.
         composeRule.runOnUiThread {
             harness.dockedDetent = DockedViewportDetent.PEEK
             harness.activeTool = ActiveWorldTool.BODY_SHAPE
-            val _ = app.host.appearanceDraft.onSliderChanged(paramId = 33, value = 0.75f, activeSlot = WearableType.SHAPE)
+            val _ = app.host.appearanceDraft.onSliderChanged(heightSpec, 0.75f)
         }
         composeRule.waitForIdle()
 
