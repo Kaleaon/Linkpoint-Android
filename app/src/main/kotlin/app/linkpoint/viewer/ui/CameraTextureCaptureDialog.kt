@@ -27,9 +27,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Cameraswitch
-import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Colorize
 import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.LockOpen
@@ -793,7 +791,7 @@ internal fun CameraTextureCaptureDialog(
                         Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                         Text(stringResource(R.string.upload_camera_capturing))
                     } else {
-                        Icon(Icons.Filled.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(LinkpointIcons.Media.CameraSnapshot, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                         Text(stringResource(R.string.upload_camera_snap))
                     }
@@ -2193,7 +2191,7 @@ internal fun BuildStudioPbrScannerCard(
                     variant = ThemedButtonVariant.TONAL,
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_pbr_scan_btn"),
                 ) {
-                    Icon(Icons.Filled.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(LinkpointIcons.Media.CameraSnapshot, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                     Text(stringResource(R.string.world_build_studio_pbr_local_scan_btn))
                 }
@@ -2252,7 +2250,7 @@ internal fun BuildStudioPbrScannerCard(
                         variant = ThemedButtonVariant.PRIMARY,
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_pbr_local_upload_pack"),
                     ) {
-                        Icon(Icons.Filled.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(LinkpointIcons.System.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                         Text(stringResource(R.string.world_build_studio_pbr_local_upload_pack_btn))
                     }

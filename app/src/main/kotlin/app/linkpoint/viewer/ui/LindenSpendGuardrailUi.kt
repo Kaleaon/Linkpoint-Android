@@ -17,10 +17,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.CallMade
 import androidx.compose.material.icons.automirrored.filled.CallReceived
-import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -462,7 +458,7 @@ internal fun TransactionLedgerCard(
         else -> lp.info
     }
     val badgeIcon = when {
-        isFailed -> Icons.Filled.ErrorOutline
+        isFailed -> LinkpointIcons.Status.ErrorOutline
         notice.direction == PaymentDirection.INCOMING -> Icons.AutoMirrored.Filled.CallReceived
         notice.direction == PaymentDirection.OUTGOING -> Icons.AutoMirrored.Filled.CallMade
         else -> LinkpointIcons.Status.Info
@@ -758,7 +754,7 @@ internal fun TransactionsInsightsSection(
                     }
                 }
                 Icon(
-                    imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                    imageVector = if (expanded) LinkpointIcons.Nav.ExpandLess else LinkpointIcons.Nav.ExpandMore,
                     contentDescription = null,
                     tint = cs.onSurfaceVariant,
                     modifier = Modifier.size(20.dp),
@@ -933,7 +929,7 @@ internal fun TransactionsInsightsSection(
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("transactions_clear_history_button"),
                         ) {
-                            Icon(Icons.Filled.DeleteSweep, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(LinkpointIcons.Action.ClearList, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(stringResource(R.string.transactions_clear_history))
                         }

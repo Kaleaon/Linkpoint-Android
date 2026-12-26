@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -898,7 +897,7 @@ internal fun InventoryClipboardBar(
                 }
                 ThemedHudChip(
                     label = clearLabel,
-                    icon = Icons.Filled.Clear,
+                    icon = LinkpointIcons.Action.ClearInput,
                     enabled = clearEnabled,
                     accessibilityLabel = stringResource(R.string.inventory_clipboard_clear_cd),
                     onClick = onClear,

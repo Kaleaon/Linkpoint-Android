@@ -49,7 +49,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.opaqueContainerColors
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -715,7 +715,7 @@ internal fun GraphicsSettingsPanel(
                     ThemedSurface(
                         role = ThemedSurfaceRole.BADGE,
                         shape = SettingsThemeStyle.badgeShape(layout),
-                        containerColor = if (isCurrent) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
+                        containerColor = if (isCurrent) cs.themedSubtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
                         borderColor = if (isCurrent) panelAccent else cs.outlineVariant,
                     ) {
                         Row(

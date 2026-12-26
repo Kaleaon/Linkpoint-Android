@@ -601,10 +601,20 @@ class ThemedToolPanelStyleTest {
             assertEquals(cs.primary, frostedActiveBg)
 
             // When glassEnabled = false or inFrostedBackdropHost = true, inactive frosted chips
-            // skip the shader backdrop, restore tonal fills with 0.38f disabled dimming, and
-            // preserve modifierBorder instead of delegating to the shader rim.
+            // skip the shader backdrop, restore tonal fills, and preserve modifierBorder
+            // instead of delegating to the shader rim. Disabled chips use the calibrated
+            // opaque hudDisabledContainerColor token (contrast-floored), not an alpha fade.
             val expectedEnabledFallbackBg = look.chipInactiveContainer.copy(alpha = look.hudChipInactiveAlpha)
-            val expectedDisabledFallbackBg = expectedEnabledFallbackBg.copy(alpha = expectedEnabledFallbackBg.alpha * 0.38f)
+            val expectedDisabledFallbackBg = ThemedControlStateTokens.resolve(
+                look = look,
+                colorScheme = cs,
+                highContrast = false,
+            ).hudDisabledContainerColor
+            assertNotEquals(
+                "${frostedPack.key} disabled fallback must differ from enabled fallback",
+                expectedEnabledFallbackBg,
+                expectedDisabledFallbackBg,
+            )
             val testBorder = BorderStroke(1.dp, cs.outlineVariant)
 
             assertFalse(
@@ -625,7 +635,7 @@ class ThemedToolPanelStyleTest {
                 ),
             )
             assertEquals(
-                "${frostedPack.key} disabled inactive chip must apply 0.38f dimming when glassEnabled = false",
+                "${frostedPack.key} disabled inactive chip must use calibrated disabled container when glassEnabled = false",
                 expectedDisabledFallbackBg,
                 hudChipBackgroundColor(
                     pack = frostedPack,
@@ -671,7 +681,7 @@ class ThemedToolPanelStyleTest {
                 ),
             )
             assertEquals(
-                "${frostedPack.key} disabled inactive chip must apply 0.38f dimming inside a frosted backdrop host",
+                "${frostedPack.key} disabled inactive chip must use calibrated disabled container inside a frosted backdrop host",
                 expectedDisabledFallbackBg,
                 hudChipBackgroundColor(
                     pack = frostedPack,

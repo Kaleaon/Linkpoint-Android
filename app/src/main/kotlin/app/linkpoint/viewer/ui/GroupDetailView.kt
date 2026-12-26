@@ -6,8 +6,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.LabelOff
 import androidx.compose.material.icons.filled.Badge
-import androidx.compose.material.icons.filled.Map
-import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -470,7 +468,7 @@ internal fun GroupDetailView(
                             .testTag("group_share_pass_btn"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.QrCode2,
+                            imageVector = LinkpointIcons.Action.QrCode,
                             contentDescription = sharePassLabel,
                         )
                     }

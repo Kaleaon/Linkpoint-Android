@@ -18,14 +18,11 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CameraAlt
-import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.PanoramaPhotosphere
 import androidx.compose.material.icons.filled.RestartAlt
-import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -88,7 +85,7 @@ import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.resolveFrostedPrimaryInk
 import app.linkpoint.viewer.theme.resolveFrostedSecondaryInk
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
@@ -487,7 +484,7 @@ fun PhototoolsDrawer(
                                 stringResource(
                                     if (capturing) R.string.phototools_action_saving else R.string.phototools_action_2d_photo,
                                 ),
-                                icon = Icons.Filled.CameraAlt,
+                                icon = LinkpointIcons.Media.CameraSnapshot,
                                 active = true,
                                 onClick = { if (!capturing) onCapture2d() },
                                 modifier = Modifier
@@ -520,7 +517,7 @@ fun PhototoolsDrawer(
                                         R.string.phototools_action_upload_sl
                                     },
                                 ),
-                                icon = Icons.Filled.CloudUpload,
+                                icon = LinkpointIcons.System.CloudUpload,
                                 onClick = { if (!capturing) onUploadSnapshotToSl() },
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
@@ -827,7 +824,7 @@ private fun PhototoolsVideoCaptureBarRow(
             }
             ThemedHudChip(
                 label = recordLabel,
-                icon = if (activeVideoState.isRecording) Icons.Filled.Stop else Icons.Filled.FiberManualRecord,
+                icon = if (activeVideoState.isRecording) LinkpointIcons.Media.Stop else Icons.Filled.FiberManualRecord,
                 checked = activeVideoState.isRecording,
                 enabled = videoRecordingSupported && !activeVideoState.isBusy,
                 accent = if (activeVideoState.isRecording) cs.error else cs.primary,
@@ -846,7 +843,7 @@ private fun PhototoolsVideoCaptureBarRow(
                 role = ThemedSurfaceRole.BADGE,
                 shape = LocalLinkpointLook.current.badgeShape,
                 containerColor = if (activeVideoState.isRecording) {
-                    cs.subtleContainerTint(ContainerTone.ERROR)
+                    cs.themedSubtleContainerTint(ContainerTone.ERROR)
                 } else {
                     cs.surfaceVariant.copy(alpha = 0.65f)
                 },
@@ -1230,7 +1227,7 @@ internal fun PhototoolsCameraRailSection(
             if (railPlaybackState.isPlaying) {
                 ThemedHudChip(
                     label = stringResource(R.string.phototools_camera_rail_stop),
-                    icon = Icons.Filled.Stop,
+                    icon = LinkpointIcons.Media.Stop,
                     checked = true,
                     accent = cs.error,
                     onClick = onStopRail,
@@ -2078,7 +2075,7 @@ internal fun CustomSnapshotDimensionsRow(
                 role = ThemedSurfaceRole.TILE,
                 shape = look.chipShape,
                 containerColor = if (clamped.lockAspectRatio) {
-                    cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.20f)
+                    cs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.20f)
                 } else {
                     cs.surfaceContainerLow
                 },

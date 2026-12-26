@@ -10,8 +10,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -454,7 +452,7 @@ private fun SavedOutfitContentItemRow(
                         val primaryEnabled = mutationsEnabled && actionState.canTakeOffOrDetach
                         ThemedHudChip(
                             label = takeOffLabel,
-                            icon = Icons.Filled.RemoveCircleOutline,
+                            icon = LinkpointIcons.Action.RemoveCircle,
                             active = actionState.canTakeOffOrDetach,
                             enabled = primaryEnabled,
                             accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
@@ -473,7 +471,7 @@ private fun SavedOutfitContentItemRow(
                     SavedOutfitItemPrimaryAction.DETACH -> {
                         ThemedHudChip(
                             label = detachLabel,
-                            icon = Icons.Filled.RemoveCircleOutline,
+                            icon = LinkpointIcons.Action.RemoveCircle,
                             active = true,
                             enabled = mutationsEnabled && actionState.canTakeOffOrDetach,
                             accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
@@ -589,7 +587,7 @@ private fun SavedOutfitContentItemRow(
                                     text = { Text(unequipLabel) },
                                     leadingIcon = {
                                         Icon(
-                                            imageVector = Icons.Filled.RemoveCircleOutline,
+                                            imageVector = LinkpointIcons.Action.RemoveCircle,
                                             contentDescription = null,
                                         )
                                     },

@@ -47,7 +47,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -327,7 +327,7 @@ fun MyEnvironmentsPickerSheet(
                             {
                                 ThemedSurface(
                                     shape = MaterialTheme.shapes.small,
-                                    containerColor = cs.subtleContainerTint(ContainerTone.PRIMARY),
+                                    containerColor = cs.themedSubtleContainerTint(ContainerTone.PRIMARY),
                                 ) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
@@ -352,7 +352,7 @@ fun MyEnvironmentsPickerSheet(
                             null
                         },
                         containerColor = if (isActive) {
-                            cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.14f)
+                            cs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.14f)
                         } else {
                             Color.Transparent
                         },

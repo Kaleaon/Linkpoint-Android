@@ -36,6 +36,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.chat.MessageTranslationState
 import app.linkpoint.viewer.data.MapTileLoader
 import app.linkpoint.viewer.theme.KeywordAlertStyleResolver
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedKeywordAlertStyle
@@ -109,12 +110,14 @@ internal fun TranscriptList(
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val highContrast = LocalHighContrastEnabled.current
     val isCommandPromptChrome = look.isCommandPromptChrome
-    val resolvedAlertStyle = remember(keywordAlertStyle, keywordHighlightColor, cs.surfaceContainer, cs.onSurface) {
+    val resolvedAlertStyle = remember(keywordAlertStyle, keywordHighlightColor, cs.surfaceContainer, cs.onSurface, highContrast) {
         keywordAlertStyle ?: KeywordAlertStyleResolver.resolveFromAccent(
             rawAccent = keywordHighlightColor,
             baseSurface = cs.surfaceContainer,
             onSurface = cs.onSurface,
+            highContrast = highContrast,
         )
     }
     val keywordAlertStateA11y = stringResource(R.string.chat_keyword_alert_state_a11y)

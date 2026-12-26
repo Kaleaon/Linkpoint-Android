@@ -27,9 +27,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.NotificationsActive
-import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Security
-import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -87,7 +85,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.HingeSafeModalFrame
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ProvideModalTransitionAudioScope
@@ -307,7 +305,7 @@ fun AutoPilotFloatingChip(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("autopilot_stop_button"),
             ) {
-                Icon(Icons.Filled.Stop, contentDescription = null, modifier = Modifier.size(16.dp))
+                Icon(LinkpointIcons.Media.Stop, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
                 Text(stringResource(R.string.social_people_stop))
             }
@@ -1093,9 +1091,9 @@ private fun OfferSheetContent(
     }
 
     val (categoryLabel, icon) = when (offer) {
-        is PendingOffer.Lure -> stringResource(R.string.system_dialog_category_teleport_lure) to Icons.Filled.Place
+        is PendingOffer.Lure -> stringResource(R.string.system_dialog_category_teleport_lure) to LinkpointIcons.World.LocationPlace
 
-        is PendingOffer.TeleportRequest -> stringResource(R.string.system_dialog_category_teleport_request) to Icons.Filled.Place
+        is PendingOffer.TeleportRequest -> stringResource(R.string.system_dialog_category_teleport_request) to LinkpointIcons.World.LocationPlace
 
         is PendingOffer.Friend -> stringResource(R.string.system_dialog_category_friendship_offer) to LinkpointIcons.Avatar.NearbyGroup
 
@@ -1780,7 +1778,7 @@ private fun ScriptDialogSheetContent(
                 ThemedSurface(
                     shape = look.chipShape,
                     role = ThemedSurfaceRole.CARD,
-                    containerColor = activeRecordingColors?.container ?: if (activeRecording != null) cs.subtleContainerTint(ContainerTone.TERTIARY) else cs.surfaceContainerHigh,
+                    containerColor = activeRecordingColors?.container ?: if (activeRecording != null) cs.themedSubtleContainerTint(ContainerTone.TERTIARY) else cs.surfaceContainerHigh,
                     contentColor = activeRecordingColors?.content ?: if (activeRecording != null) cs.tertiary else cs.onSurface,
                     border = look.borderStroke(color = if (activeRecording != null) cs.tertiary else cs.outlineVariant),
                     modifier = Modifier

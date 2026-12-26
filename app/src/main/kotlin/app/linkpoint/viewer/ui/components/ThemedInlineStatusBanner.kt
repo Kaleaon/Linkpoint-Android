@@ -40,9 +40,10 @@ internal fun resolveThemedInlineStatusBannerColors(
     tone: StatusBadgeTone,
     cs: ColorScheme,
     lp: LinkpointColors,
+    highContrast: Boolean = false,
 ): ThemedInlineStatusBannerColors = when (tone) {
     StatusBadgeTone.ERROR -> ThemedInlineStatusBannerColors(
-        containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
+        containerColor = cs.subtleContainerTint(ContainerTone.ERROR, highContrast = highContrast),
         borderColor = cs.error,
         contentColor = cs.error,
     )
@@ -60,7 +61,7 @@ internal fun resolveThemedInlineStatusBannerColors(
     )
 
     StatusBadgeTone.PRIMARY -> ThemedInlineStatusBannerColors(
-        containerColor = cs.subtleContainerTint(ContainerTone.PRIMARY),
+        containerColor = cs.subtleContainerTint(ContainerTone.PRIMARY, highContrast = highContrast),
         borderColor = cs.primary,
         contentColor = cs.primary,
     )
@@ -92,6 +93,7 @@ internal fun resolveThemedInlineStatusBannerStyle(
         tone = tone,
         cs = colorScheme,
         lp = linkpointColors,
+        highContrast = look.highContrast,
     )
     val iconTint = when (tone) {
         StatusBadgeTone.WARNING -> linkpointColors.warn

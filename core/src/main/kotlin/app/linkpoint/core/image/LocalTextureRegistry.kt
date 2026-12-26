@@ -607,12 +607,13 @@ class LocalTextureRegistry(
         val finalRgba = capped?.data ?: rgbaBottomUp
         val cleanName = displayName.trim().ifBlank { "Local Texture" }.take(63)
         val levels = TextureOps.mipChain(finalRgba, finalWidth, finalHeight)
+        val isFullyTransparent = isRgbaFullyTransparent(finalRgba, hasAlpha)
         val textureData = TextureData(
             width = finalWidth,
             height = finalHeight,
             hasAlpha = hasAlpha,
             levels = levels,
-            isFullyTransparent = false,
+            isFullyTransparent = isFullyTransparent,
             isPreviewMip = false,
             targetMaxDimension = max(finalWidth, finalHeight),
             pixelFormat = TexturePixelFormat.RGBA8,
@@ -1322,5 +1323,19 @@ class LocalTextureRegistry(
 
         /** True when [value] is a positive power of two. */
         fun isPowerOfTwo(value: Int): Boolean = value > 0 && (value and (value - 1)) == 0
+
+        /**
+         * True when [hasAlpha] is enabled and every pixel in the non-empty RGBA8 [rgba] buffer
+         * has an alpha byte of `0`, matching [TextureOps.toTopDownRgba].
+         */
+        internal fun isRgbaFullyTransparent(rgba: ByteArray, hasAlpha: Boolean): Boolean {
+            if (!hasAlpha || rgba.size < 4) return false
+            var i = 3
+            while (i < rgba.size) {
+                if (rgba[i] != 0.toByte()) return false
+                i += 4
+            }
+            return true
+        }
     }
 }

@@ -18,9 +18,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.PhotoLibrary
-import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Water
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -55,6 +53,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -316,7 +315,11 @@ fun EepEditorDialog(
     var showCameraMatcher by remember { mutableStateOf(false) }
     val tabScrollState = rememberScrollState()
     val eepContext = LocalContext.current
-    var draft by remember { mutableStateOf(EepDraftState.fromEnvironment(host.session.environment.value)) }
+    val initialDraft = remember { EepDraftState.fromEnvironment(host.session.environment.value) }
+    var draft by remember { mutableStateOf(initialDraft) }
+    var baselineDraft by remember { mutableStateOf(initialDraft) }
+    var showDiscardConfirm by remember { mutableStateOf(false) }
+    val isDirty = draft != baselineDraft
 
     LaunchedEffect(envLockedByRlva) {
         if (envLockedByRlva) {
@@ -342,7 +345,9 @@ fun EepEditorDialog(
             if (applied == null) {
                 errorText = eepContext.getString(R.string.social_info_notice_env_restricted_rlva)
             } else {
-                draft = EepDraftState.fromParsedSettings(applied, host.session.environment.value)
+                val loaded = EepDraftState.fromParsedSettings(applied, host.session.environment.value)
+                draft = loaded
+                baselineDraft = loaded
                 assetName = item.name.ifBlank { applied.name }.take(63)
                 saveTargetIndex = when (applied) {
                     is ParsedEnvironmentSettings.SkySettings -> 1
@@ -471,6 +476,7 @@ fun EepEditorDialog(
                     dayLength = (snapshot.dayLengthHours * 3600f).toDouble(),
                     dayCycleOverride = cycle,
                 )
+                baselineDraft = snapshot
                 statusText = if (applyScope == GridApplyScope.PARCEL) {
                     eepContext.getString(R.string.world_eep_status_applied_parcel)
                 } else {
@@ -512,6 +518,7 @@ fun EepEditorDialog(
                 }
                 val xml = EnvironmentSerializer.toSettingsAssetXml(map)
                 val result = host.session.saveSettingsAsset(targetName.ifBlank { defaultAssetName }, xml)
+                baselineDraft = snapshot
                 statusText = eepContext.getString(R.string.world_eep_status_saved, result.assetId.toString())
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
@@ -523,6 +530,21 @@ fun EepEditorDialog(
         }
     }
 
+    val canDismissNow: () -> Boolean = {
+        if (draft != baselineDraft) {
+            showDiscardConfirm = true
+            false
+        } else {
+            true
+        }
+    }
+    val requestClose: () -> Unit = {
+        if (canDismissNow()) {
+            onDismiss()
+        }
+    }
+    RegisterDockedToolDismissGuard(canDismissNow)
+
     val subtitle = parcel?.name?.takeIf { it.isNotBlank() }?.let {
         stringResource(R.string.world_eep_subtitle_parcel, it)
     } ?: stringResource(R.string.world_eep_subtitle_local_region)
@@ -531,10 +553,13 @@ fun EepEditorDialog(
         title = stringResource(R.string.world_eep_editor_eep_environment_studio),
         subtitle = subtitle,
         accentColor = cs.primary,
-        onClose = onDismiss,
+        onClose = requestClose,
         closeTestTag = "eep_close_button",
         showBody = !collapsed,
         headerActions = {
+            if (isDirty) {
+                StudioUnsavedEditsBadge(testTag = "eep_unsaved_indicator")
+            }
             ThemedToolPanelCollapseButton(
                 collapsed = collapsed,
                 onToggle = toggleCollapsed,
@@ -673,7 +698,9 @@ fun EepEditorDialog(
             },
             onRevert = {
                 host.useSharedEnvironment()
-                draft = EepDraftState.fromEnvironment(host.session.environment.value)
+                val reverted = EepDraftState.fromEnvironment(host.session.environment.value)
+                draft = reverted
+                baselineDraft = reverted
                 statusText = eepContext.getString(R.string.world_eep_status_reverted)
                 errorText = null
             },
@@ -772,6 +799,24 @@ fun EepEditorDialog(
             )
         }
     }
+
+    if (showDiscardConfirm) {
+        ConfirmDestructiveDialog(
+            title = stringResource(R.string.world_studio_discard_edits_title),
+            message = stringResource(R.string.world_eep_editor_discard_body),
+            confirmLabel = stringResource(R.string.world_lsl_script_editor_discard_confirm),
+            dismissLabel = stringResource(R.string.world_lsl_script_editor_discard_keep),
+            onConfirm = {
+                showDiscardConfirm = false
+                draft = baselineDraft
+                previewLocally(baselineDraft)
+                onDismiss()
+            },
+            onDismiss = { showDiscardConfirm = false },
+            confirmTestTag = "eep_discard_confirm",
+            dismissTestTag = "eep_discard_cancel",
+        )
+    }
 }
 
 @Composable
@@ -800,7 +845,7 @@ private fun EepSkyTabContent(
         )
         ThemedHudChip(
             label = stringResource(R.string.world_eep_match_from_camera),
-            icon = Icons.Filled.CameraAlt,
+            icon = LinkpointIcons.Media.CameraSnapshot,
             enabled = !working && !envLockedByRlva,
             onClick = onMatchFromCamera,
             modifier = Modifier
@@ -1010,7 +1055,7 @@ private fun EepEditorPinnedFooter(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("eep_apply_region"),
             ) {
-                Icon(Icons.Filled.Public, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(LinkpointIcons.World.PublicGlobe, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(4.dp))
                 Text(
                     text = stringResource(R.string.world_eep_editor_apply_to_region),

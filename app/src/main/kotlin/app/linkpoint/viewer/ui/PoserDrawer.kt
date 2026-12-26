@@ -13,8 +13,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CameraAlt
-import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material3.Icon
@@ -1045,7 +1043,7 @@ private fun PoserPublishAndCaptureSection(
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("poser_capture_pose_button"),
         ) {
-            Icon(Icons.Filled.CameraAlt, contentDescription = null, modifier = Modifier.size(16.dp))
+            Icon(LinkpointIcons.Media.CameraSnapshot, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(6.dp))
             Text(stringResource(R.string.world_poser_capture_pose_action))
         }
@@ -1057,7 +1055,7 @@ private fun PoserPublishAndCaptureSection(
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("poser_publish_anim_button"),
         ) {
-            Icon(Icons.Filled.CloudUpload, contentDescription = null, modifier = Modifier.size(16.dp))
+            Icon(LinkpointIcons.System.CloudUpload, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(6.dp))
             Text(stringResource(R.string.world_poser_publish_anim_action))
         }
