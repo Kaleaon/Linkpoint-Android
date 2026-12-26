@@ -1021,6 +1021,12 @@ class MaterialFetcher(
     /** Update the in-memory material cache ceiling and immediately evict oldest completed entries. */
     fun updateCacheLimits(maxCachedBytes: Long) = cache.updateMaxCachedBytes(maxCachedBytes)
 
+    /** Evict any cached material or failure tombstone for [id] so the next fetch reloads from ViewerAsset. */
+    fun invalidate(id: UUID) {
+        if (isSentinelMaterialId(id)) return
+        cache.invalidate(id)
+    }
+
     fun trimMemory() = cache.trimMemory()
 
     fun clear() = cache.clear()

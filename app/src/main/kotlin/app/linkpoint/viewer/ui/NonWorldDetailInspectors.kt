@@ -316,6 +316,7 @@ internal fun inventoryDetailPrimaryActionLabelRes(
     InventoryPrimaryTapDecision.OPEN_NOTECARD_READER -> R.string.social_info_read
     InventoryPrimaryTapDecision.OPEN_TEXTURE_PREVIEW -> R.string.notecard_action_preview
     InventoryPrimaryTapDecision.OPEN_SCRIPT_EDITOR -> R.string.social_info_edit
+    InventoryPrimaryTapDecision.OPEN_MATERIAL_EDITOR -> R.string.social_info_edit
     InventoryPrimaryTapDecision.OPEN_SOUND_PREVIEW -> R.string.media_action_play
     InventoryPrimaryTapDecision.OPEN_ANIMATION_PREVIEW -> R.string.notecard_action_preview
     InventoryPrimaryTapDecision.OPEN_LINKED_FOLDER -> R.string.notecard_action_open

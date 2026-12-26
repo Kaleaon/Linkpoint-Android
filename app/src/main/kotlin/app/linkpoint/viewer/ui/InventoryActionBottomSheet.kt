@@ -71,9 +71,11 @@ internal fun InventoryActionBottomSheet(
     onEditNotecard: (InventoryItem) -> Unit,
     onOpenScript: (InventoryItem) -> Unit = {},
     onEditGesture: (InventoryItem) -> Unit = {},
+    onOpenMaterial: (InventoryItem) -> Unit = {},
     onNewNotecard: (UUID) -> Unit,
     onNewScript: (UUID) -> Unit = {},
     onNewGesture: (UUID) -> Unit = {},
+    onNewMaterial: (UUID) -> Unit = {},
     onNewClothes: (UUID) -> Unit = {},
     onNewBodyParts: (UUID) -> Unit = {},
     onNewSettings: (UUID) -> Unit = {},
@@ -144,6 +146,10 @@ internal fun InventoryActionBottomSheet(
     val isOutfitSwapBusy = InventoryActionLogic.isOutfitMutationBusy(isSessionOutfitMutationBusy, activeOutfitOperationFolderId)
     val canMutateOutfit = InventoryActionLogic.canMutateOutfit(isConnected, isOutfitSwapBusy)
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val sessionCapabilities by host.session.capabilities.collectAsStateWithLifecycle()
+    val hasUpdateMaterialCap = remember(sessionCapabilities) {
+        InventoryActionLogic.hasUpdateMaterialCapability(sessionCapabilities)
+    }
     val inventoryLocked = remember(rlvaEnabled, rlvaRestrictions) {
         rlvaEnabled && !host.session.rlva.canOpenInventory()
     }
@@ -242,6 +248,8 @@ internal fun InventoryActionBottomSheet(
             -> LinkpointIcons.Avatar.Outfit
 
             InventoryActionLogic.ASSET_SETTINGS -> LinkpointIcons.World.EnvironmentSun
+
+            InventoryActionLogic.ASSET_MATERIAL -> LinkpointIcons.Layout.Layers
 
             else -> LinkpointIcons.Inventory.Object
         }
@@ -350,6 +358,8 @@ internal fun InventoryActionBottomSheet(
                             onNewNotecard = onNewNotecard,
                             onNewScript = onNewScript,
                             onNewGesture = onNewGesture,
+                            canCreateMaterial = hasUpdateMaterialCap,
+                            onNewMaterial = onNewMaterial,
                             onNewClothes = onNewClothes,
                             onNewBodyParts = onNewBodyParts,
                             onNewSettings = onNewSettings,
@@ -431,6 +441,36 @@ internal fun InventoryActionBottomSheet(
                                             "inventory_sheet_view_script"
                                         } else {
                                             "inventory_sheet_edit_script"
+                                        },
+                                    ),
+                            )
+                        }
+
+                        InventoryActionLogic.ASSET_MATERIAL -> {
+                            val isReadOnlyMaterial = !caps.canUseItemActions ||
+                                !hasUpdateMaterialCap ||
+                                !InventoryActionLogic.canEditInventoryItem(inv, item)
+                            SafeListItem(
+                                headlineContent = {
+                                    Text(
+                                        stringResource(
+                                            if (isReadOnlyMaterial) {
+                                                R.string.inventory_sheet_view_material
+                                            } else {
+                                                R.string.inventory_sheet_edit_material
+                                            },
+                                        ),
+                                    )
+                                },
+                                leadingContent = { Icon(LinkpointIcons.Layout.Layers, contentDescription = null) },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .audioClickable(role = Role.Button) { onOpenMaterial(item) }
+                                    .testTag(
+                                        if (isReadOnlyMaterial) {
+                                            "inventory_sheet_view_material"
+                                        } else {
+                                            "inventory_sheet_edit_material"
                                         },
                                     ),
                             )

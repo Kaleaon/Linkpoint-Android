@@ -55,6 +55,7 @@ object Caps {
         "SpatialVoiceModerationRequest",
         "RenderMaterials",
         "ModifyMaterialParams",
+        "UpdateMaterialAgentInventory",
         "ObjectMedia",
         "ObjectMediaNavigate",
         "NewFileAgentInventory",

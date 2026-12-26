@@ -90,10 +90,15 @@ internal fun InventoryScreenModalsHost(
     onCopyItemToOtherPane: ((InventoryItem, InventoryOtherPaneTarget) -> Unit)? = null,
     onPasteLinkItemToOtherPane: ((InventoryItem, InventoryOtherPaneTarget) -> Unit)? = null,
 ) {
+    val sessionCapabilities by host.session.capabilities.collectAsStateWithLifecycle()
+    val canCreateMaterial = remember(sessionCapabilities) {
+        InventoryActionLogic.hasUpdateMaterialCapability(sessionCapabilities)
+    }
     with(uiState) {
         InventoryCreateMenuHost(
             menuState = createMenuStateHolder.value,
             inv = inv,
+            canCreateMaterial = canCreateMaterial,
             onDismiss = { createMenuStateHolder.value = null },
             onNewFolder = { folderId ->
                 createMenuStateHolder.value = null
@@ -115,6 +120,10 @@ internal fun InventoryScreenModalsHost(
             onNewGesture = { folderId ->
                 createMenuStateHolder.value = null
                 creatingGestureFolderId = folderId
+            },
+            onNewMaterial = { folderId ->
+                createMenuStateHolder.value = null
+                creatingMaterialFolderId = folderId
             },
             onCreateWearable = { folderId, wearableType ->
                 createMenuStateHolder.value = null
@@ -1122,6 +1131,37 @@ private fun InventoryPreviewAndEditorModalsHost(
             )
         }
 
+        // Standalone PBR Material Editor Modal (uploads via UpdateMaterialAgentInventory)
+        creatingMaterialFolderId?.let { folderId ->
+            MaterialEditorDialog(
+                host = host,
+                mode = MaterialEditMode.Create(folderId = folderId),
+                onSaved = { savedName, isCopy ->
+                    creatingMaterialFolderId = null
+                    outfitNotice = ctx.getString(
+                        if (isCopy) R.string.material_editor_saved_copy_notice else R.string.material_editor_saved_notice,
+                        LocaleFormatters.isolateBidi(savedName),
+                    )
+                },
+                onDismiss = { creatingMaterialFolderId = null },
+            )
+        }
+
+        editingMaterialItem?.let { materialItem ->
+            MaterialEditorDialog(
+                host = host,
+                mode = MaterialEditMode.Edit(item = materialItem),
+                onSaved = { savedName, isCopy ->
+                    editingMaterialItem = null
+                    outfitNotice = ctx.getString(
+                        if (isCopy) R.string.material_editor_saved_copy_notice else R.string.material_editor_saved_notice,
+                        LocaleFormatters.isolateBidi(savedName),
+                    )
+                },
+                onDismiss = { editingMaterialItem = null },
+            )
+        }
+
         // Loading / Error gate before opening NotecardEditorDialog for existing notecards
         editingNotecardItem?.let { card ->
             ThemedDialog(
@@ -2086,11 +2126,13 @@ internal data class InventoryCreateMenuState(
 private fun InventoryCreateMenuHost(
     menuState: InventoryCreateMenuState?,
     inv: InventoryState,
+    canCreateMaterial: Boolean = false,
     onDismiss: () -> Unit,
     onNewFolder: (UUID) -> Unit,
     onNewNotecard: (UUID) -> Unit,
     onNewScript: (UUID) -> Unit,
     onNewGesture: (UUID) -> Unit,
+    onNewMaterial: (UUID) -> Unit = {},
     onCreateWearable: (UUID, WearableType) -> Unit,
     onCreateSettings: (UUID, InventorySettingsKind) -> Unit,
     onUploadLocalAsset: (UUID) -> Unit,
@@ -2111,6 +2153,8 @@ private fun InventoryCreateMenuHost(
         onUploadLocalAsset = onUploadLocalAsset,
         onBulkUploadAssets = onBulkUploadAssets,
         onNewGesture = onNewGesture,
+        canCreateMaterial = canCreateMaterial,
+        onNewMaterial = onNewMaterial,
         onCreateSettings = onCreateSettings,
     )
 }
