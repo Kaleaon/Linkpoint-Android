@@ -205,6 +205,7 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                             imeBottomInsetDp = metrics.imeBottomInsetDp,
                             resolvedBoundsOverride = resolved2dClusterPlacements[Hud2dClusterId.MOVEMENT_PAD]?.bounds,
                             resolvedSnappedPositionOverride = resolved2dClusterPlacements[Hud2dClusterId.MOVEMENT_PAD]?.snappedPosition,
+                            dragPreviewContext = metrics.hud2dDragPreviewContext,
                             onContentSizeMeasured = { wDp, hDp -> reportHud2dClusterSize(Hud2dClusterId.MOVEMENT_PAD, wDp, hDp) },
                             onCommitPosition = { id, pos ->
                                 host.setHud2dClusterPosition(
@@ -254,6 +255,7 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                             imeBottomInsetDp = metrics.imeBottomInsetDp,
                             resolvedBoundsOverride = resolved2dClusterPlacements[Hud2dClusterId.ACTION_CLUSTER]?.bounds,
                             resolvedSnappedPositionOverride = resolved2dClusterPlacements[Hud2dClusterId.ACTION_CLUSTER]?.snappedPosition,
+                            dragPreviewContext = metrics.hud2dDragPreviewContext,
                             onContentSizeMeasured = { wDp, hDp -> reportHud2dClusterSize(Hud2dClusterId.ACTION_CLUSTER, wDp, hDp) },
                             onCommitPosition = { id, pos ->
                                 host.setHud2dClusterPosition(
