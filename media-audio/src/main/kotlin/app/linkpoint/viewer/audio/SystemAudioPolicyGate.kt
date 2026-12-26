@@ -61,27 +61,27 @@ class SystemAudioPolicyGate constructor(
         get() = bridge.isDoNotDisturbActive
 
     /** Current Android audio mode, falling back safely to [AudioManager.MODE_NORMAL]. */
-    fun audioMode(): Int = runCatching { bridge.getAudioMode() }.getOrDefault(AudioManager.MODE_NORMAL)
+    fun audioMode(refreshIfCold: Boolean = true): Int = runCatching { bridge.getAudioMode(refreshIfCold) }.getOrDefault(AudioManager.MODE_NORMAL)
 
     /** True when Android is not in a phone call, VoIP communication, or ringtone audio mode. */
-    fun isAudioModeNormal(): Boolean = audioMode() == AudioManager.MODE_NORMAL
+    fun isAudioModeNormal(refreshIfCold: Boolean = true): Boolean = audioMode(refreshIfCold) == AudioManager.MODE_NORMAL
 
     /** True when the OS ringer mode permits audible alerts ([AudioManager.RINGER_MODE_NORMAL]). */
-    fun isRingerModeAudible(): Boolean = runCatching { bridge.getRingerMode() }.getOrDefault(AudioManager.RINGER_MODE_NORMAL) ==
+    fun isRingerModeAudible(refreshIfCold: Boolean = true): Boolean = runCatching { bridge.getRingerMode(refreshIfCold) }.getOrDefault(AudioManager.RINGER_MODE_NORMAL) ==
         AudioManager.RINGER_MODE_NORMAL
 
     /**
      * True when Android Do Not Disturb does not restrict alerts
      * ([NotificationManager.INTERRUPTION_FILTER_ALL] or [NotificationManager.INTERRUPTION_FILTER_UNKNOWN]).
      */
-    fun isInterruptionFilterAllowed(): Boolean {
-        val filter = runCatching { bridge.getCurrentInterruptionFilter() }
+    fun isInterruptionFilterAllowed(refreshIfCold: Boolean = true): Boolean {
+        val filter = runCatching { bridge.getCurrentInterruptionFilter(refreshIfCold) }
             .getOrDefault(NotificationManager.INTERRUPTION_FILTER_UNKNOWN)
         return !isDndInterruptionFilter(filter)
     }
 
     /** True when system touch/UI sound effects are enabled ([Settings.System.SOUND_EFFECTS_ENABLED]). */
-    fun isSoundEffectsEnabled(): Boolean = runCatching { bridge.isSoundEffectsEnabled() }.getOrDefault(true)
+    fun isSoundEffectsEnabled(refreshIfCold: Boolean = true): Boolean = runCatching { bridge.isSoundEffectsEnabled(refreshIfCold) }.getOrDefault(true)
 
     /** True while OS audio policy observers are currently registered. */
     val isObserving: Boolean
@@ -122,11 +122,12 @@ class SystemAudioPolicyGate constructor(
     fun allowsUiChime(
         respectSoundEffectsSetting: Boolean = true,
         bypassDnd: Boolean = false,
+        refreshIfCold: Boolean = true,
     ): Boolean {
-        if (!isAudioModeNormal()) return false
-        if (!isRingerModeAudible()) return false
-        if (!bypassDnd && !isInterruptionFilterAllowed()) return false
-        if (respectSoundEffectsSetting && !isSoundEffectsEnabled()) return false
+        if (!isAudioModeNormal(refreshIfCold)) return false
+        if (!isRingerModeAudible(refreshIfCold)) return false
+        if (!bypassDnd && !isInterruptionFilterAllowed(refreshIfCold)) return false
+        if (respectSoundEffectsSetting && !isSoundEffectsEnabled(refreshIfCold)) return false
         return true
     }
 
@@ -135,7 +136,10 @@ class SystemAudioPolicyGate constructor(
      * Bypasses [Settings.System.SOUND_EFFECTS_ENABLED], but strictly enforces OS Silent, Vibrate,
      * Do Not Disturb, and call/communication/ringtone audio modes.
      */
-    fun allowsTonePreview(): Boolean = allowsUiChime(respectSoundEffectsSetting = false)
+    fun allowsTonePreview(refreshIfCold: Boolean = true): Boolean = allowsUiChime(
+        respectSoundEffectsSetting = false,
+        refreshIfCold = refreshIfCold,
+    )
 
     /**
      * Evaluates OS policy for foreground incoming voice call ringtones.
@@ -157,10 +161,13 @@ class SystemAudioPolicyGate constructor(
      * spoken readout is speech playback rather than a touch sound effect. VIP alerts may pass
      * [bypassDnd] = `true` to break through Android Do Not Disturb.
      */
-    fun allowsSpokenReadout(bypassDnd: Boolean = false): Boolean {
-        if (!isAudioModeNormal()) return false
-        if (!isRingerModeAudible()) return false
-        if (!bypassDnd && !isInterruptionFilterAllowed()) return false
+    fun allowsSpokenReadout(
+        bypassDnd: Boolean = false,
+        refreshIfCold: Boolean = true,
+    ): Boolean {
+        if (!isAudioModeNormal(refreshIfCold)) return false
+        if (!isRingerModeAudible(refreshIfCold)) return false
+        if (!bypassDnd && !isInterruptionFilterAllowed(refreshIfCold)) return false
         return true
     }
 
@@ -178,9 +185,13 @@ class SystemAudioPolicyGate constructor(
             get() = DEFAULT_OBSERVING_STATE
 
         fun getAudioMode(): Int
+        fun getAudioMode(refreshIfCold: Boolean): Int = getAudioMode()
         fun getRingerMode(): Int
+        fun getRingerMode(refreshIfCold: Boolean): Int = getRingerMode()
         fun getCurrentInterruptionFilter(): Int
+        fun getCurrentInterruptionFilter(refreshIfCold: Boolean): Int = getCurrentInterruptionFilter()
         fun isSoundEffectsEnabled(): Boolean
+        fun isSoundEffectsEnabled(refreshIfCold: Boolean): Boolean = isSoundEffectsEnabled()
         fun invalidateCachedState() = Unit
         fun startObserving() = Unit
         fun stopObserving() = Unit
@@ -431,13 +442,21 @@ class SystemAudioPolicyGate constructor(
         override val isObserving: Boolean
             get() = synchronized(observerLock) { observing }
 
-        override fun getAudioMode(): Int = getOrRefreshState(checkLegacyAudioModeTtl = true).audioMode
+        override fun getAudioMode(): Int = getAudioMode(refreshIfCold = true)
 
-        override fun getRingerMode(): Int = getOrRefreshState(checkLegacyAudioModeTtl = false).ringerMode
+        override fun getAudioMode(refreshIfCold: Boolean): Int = getOrRefreshState(checkLegacyAudioModeTtl = true, refreshIfCold = refreshIfCold).audioMode
 
-        override fun getCurrentInterruptionFilter(): Int = getOrRefreshState(checkLegacyAudioModeTtl = false).interruptionFilter
+        override fun getRingerMode(): Int = getRingerMode(refreshIfCold = true)
 
-        override fun isSoundEffectsEnabled(): Boolean = getOrRefreshState(checkLegacyAudioModeTtl = false).soundEffectsEnabled
+        override fun getRingerMode(refreshIfCold: Boolean): Int = getOrRefreshState(checkLegacyAudioModeTtl = false, refreshIfCold = refreshIfCold).ringerMode
+
+        override fun getCurrentInterruptionFilter(): Int = getCurrentInterruptionFilter(refreshIfCold = true)
+
+        override fun getCurrentInterruptionFilter(refreshIfCold: Boolean): Int = getOrRefreshState(checkLegacyAudioModeTtl = false, refreshIfCold = refreshIfCold).interruptionFilter
+
+        override fun isSoundEffectsEnabled(): Boolean = isSoundEffectsEnabled(refreshIfCold = true)
+
+        override fun isSoundEffectsEnabled(refreshIfCold: Boolean): Boolean = getOrRefreshState(checkLegacyAudioModeTtl = false, refreshIfCold = refreshIfCold).soundEffectsEnabled
 
         override fun startObserving() {
             synchronized(observerLock) {
@@ -505,13 +524,19 @@ class SystemAudioPolicyGate constructor(
             }
         }
 
-        private fun getOrRefreshState(checkLegacyAudioModeTtl: Boolean): CachedAudioState {
+        private fun getOrRefreshState(
+            checkLegacyAudioModeTtl: Boolean,
+            refreshIfCold: Boolean = true,
+        ): CachedAudioState {
             val current = cachedState.get()
             if (current == null) {
-                triggerBackgroundRefresh()
+                if (refreshIfCold) {
+                    triggerBackgroundRefresh()
+                }
                 return FAIL_CLOSED_STATE
             }
             if (
+                refreshIfCold &&
                 checkLegacyAudioModeTtl &&
                 sdkInt < Build.VERSION_CODES.S &&
                 clockMs() - current.fetchedAtMs >= ttlMs

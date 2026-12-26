@@ -60,6 +60,7 @@ class TransactionsAndGuardrailsComposeRobolectricTest {
     val composeRule = createComposeRule()
 
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun transactionsScreenScrollsUnifiedLazyColumnOnCompactPortraitViewport() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val stateField = app.host.session.javaClass.getDeclaredField("_state").apply { isAccessible = true }
