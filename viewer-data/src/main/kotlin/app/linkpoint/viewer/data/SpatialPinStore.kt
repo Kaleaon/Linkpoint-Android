@@ -49,6 +49,7 @@ object SpatialPinCodec {
         sb.append(HEADER_V1).append('\n')
         for (pin in pins) {
             val clean = pin.sanitized()
+            if (clean.id.mostSignificantBits == 0L && clean.id.leastSignificantBits == 0L) continue
             sb.append(clean.id).append('|')
                 .append(esc(clean.gridScope)).append('|')
                 .append(esc(clean.regionName)).append('|')
@@ -75,7 +76,9 @@ object SpatialPinCodec {
             if (line.isBlank() || line == HEADER_V1) continue
             val parts = line.split('|')
             if (parts.size < 13) continue
-            val id = runCatching { UUID.fromString(parts[0].trim()) }.getOrNull() ?: continue
+            val id = runCatching { UUID.fromString(parts[0].trim()) }.getOrNull()
+                ?.takeUnless { it.mostSignificantBits == 0L && it.leastSignificantBits == 0L }
+                ?: continue
             if (!seen.add(id)) continue
             val gridScope = unesc(parts[1]).trim()
             val regionName = unesc(parts[2]).trim()
@@ -91,6 +94,7 @@ object SpatialPinCodec {
             val updatedAt = parts[11].trim().toLongOrNull() ?: createdAt
             val linkedSnapshotId = parts[12].trim().takeIf { it.isNotEmpty() }?.let { token ->
                 runCatching { UUID.fromString(token) }.getOrNull()
+                    ?.takeUnless { it.mostSignificantBits == 0L && it.leastSignificantBits == 0L }
             }
             out += SpatialPin(
                 id = id,
