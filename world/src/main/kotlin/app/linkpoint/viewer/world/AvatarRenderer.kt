@@ -1047,6 +1047,7 @@ internal class AvatarRenderer(
         scene: SceneStore,
         isRigged: Boolean,
         isAnimesh: Boolean = false,
+        nowNanos: Long = scene.currentTimeNanos(),
     ): Triple<Vec3, Quat, Vec3>? = coordinator.attachmentWorldTransform(
         avatar = avatar,
         avatarWorldPos = avatarWorldPos,
@@ -1056,6 +1057,7 @@ internal class AvatarRenderer(
         scene = scene,
         isRigged = isRigged,
         isAnimesh = isAnimesh,
+        nowNanos = nowNanos,
     )
 
     fun attachmentWorldTransformInto(
@@ -1068,6 +1070,7 @@ internal class AvatarRenderer(
         isRigged: Boolean,
         out: SharedAvatarPoseCoordinator.AttachmentWorldTransformScratch,
         isAnimesh: Boolean = false,
+        nowNanos: Long = scene.currentTimeNanos(),
     ): Boolean = coordinator.attachmentWorldTransformInto(
         avatar = avatar,
         avatarWorldPos = avatarWorldPos,
@@ -1078,6 +1081,7 @@ internal class AvatarRenderer(
         isRigged = isRigged,
         out = out,
         isAnimesh = isAnimesh,
+        nowNanos = nowNanos,
     )
 
     fun resolveOwnerTransform(

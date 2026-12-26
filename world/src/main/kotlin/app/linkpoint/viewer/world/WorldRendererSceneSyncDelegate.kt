@@ -681,6 +681,7 @@ internal class WorldRendererSceneSyncDelegate(
                                 session.scene,
                                 d.isRiggedAttachment,
                                 isAnimesh = d.isAnimesh && d.riggedSkin != null,
+                                nowNanos = nowNanos,
                             ) ?: continue
                             applyTransformAndMarkProjectorShadow(
                                 d,
