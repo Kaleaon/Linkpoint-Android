@@ -2095,42 +2095,71 @@ internal class ViewerSessionProfileLandMapHandler(
      * to the region's `RenderMaterials` capability URL (preserved verbatim with its original
      * `http://` or `https://` scheme).
      *
-     * Rejects synthetic local-only texture UUIDs via
-     * [app.linkpoint.core.image.LocalTextureRegistry.containsSyntheticUuid], prevents concurrent
-     * overlapping commits via [ViewerSession.legacyMaterialEditInFlight], and updates or invalidates
-     * [legacyMaterialFetcher] cache entries on success.
+     * Delegates to [commitLegacyFaceMaterialsBatch] so single-prim and cross-prim callers share
+     * synthetic-UUID rejection, verbatim capability URL handling, [ViewerSession.legacyMaterialEditInFlight]
+     * single-flight guarding, and [legacyMaterialFetcher] cache updates.
      */
     suspend fun commitLegacyFaceMaterials(
         localId: Long,
         faceIndices: Collection<Int>,
         material: app.linkpoint.core.scene.LegacyMaterial?,
         legacyMaterialFetcher: app.linkpoint.core.scene.LegacyMaterialFetcher? = null,
+    ): Boolean = commitLegacyFaceMaterialsBatch(
+        entries = faceIndices.map { face ->
+            app.linkpoint.core.scene.LegacyMaterialPutEntry(
+                localId = localId,
+                face = face,
+                material = material,
+            )
+        },
+        legacyMaterialFetcher = legacyMaterialFetcher,
+    )
+
+    /**
+     * Commit a batch of legacy Blinn-Phong material updates across one or more prims via a single
+     * HTTP `PUT` (`FullMaterialsPerFace`) to the region's `RenderMaterials` capability URL
+     * (preserved verbatim with its original `http://` or `https://` scheme).
+     *
+     * Rejects any batch containing synthetic local-only texture UUIDs via
+     * [app.linkpoint.core.image.LocalTextureRegistry.containsSyntheticUuid], prevents concurrent
+     * overlapping commits via [ViewerSession.legacyMaterialEditInFlight], and updates or invalidates
+     * [legacyMaterialFetcher] cache entries on success.
+     */
+    suspend fun commitLegacyFaceMaterialsBatch(
+        entries: List<app.linkpoint.core.scene.LegacyMaterialPutEntry>,
+        legacyMaterialFetcher: app.linkpoint.core.scene.LegacyMaterialFetcher? = null,
     ): Boolean {
         with(session) {
-            if (material != null && app.linkpoint.core.image.LocalTextureRegistry.containsSyntheticUuid(material)) {
+            if (
+                entries.any { entry ->
+                    val mat = entry.material
+                    mat != null && app.linkpoint.core.image.LocalTextureRegistry.containsSyntheticUuid(mat)
+                }
+            ) {
                 return false
             }
             requireConnected()
             val capUrl = _capabilities.value["RenderMaterials"]?.takeIf { it.isNotBlank() } ?: return false
-            val validFaces = faceIndices.asSequence().filter { it >= 0 }.distinct().toList()
-            if (validFaces.isEmpty()) return false
+            val validEntries = entries.asSequence()
+                .filter { it.face >= 0 }
+                .distinctBy { it.localId to it.face }
+                .toList()
+            if (validEntries.isEmpty()) return false
             if (legacyMaterialEditInFlight) return false
             legacyMaterialEditInFlight = true
             return try {
-                val previousMaterialIds = scene.get(localId)?.textures?.let { te ->
-                    validFaces.map { face -> te.face(face).materialId }
+                val previousMaterialIds = if (legacyMaterialFetcher != null) {
+                    validEntries.asSequence()
+                        .mapNotNull { entry ->
+                            scene.get(entry.localId)?.textures?.face(entry.face)?.materialId
+                        }
                         .filter { it != app.linkpoint.core.scene.FaceAppearance.NULL_ID }
                         .distinct()
-                }.orEmpty()
-                val body = app.linkpoint.core.scene.LegacyMaterialCodec.encodePutRequest(
-                    validFaces.map { face ->
-                        app.linkpoint.core.scene.LegacyMaterialPutEntry(
-                            localId = localId,
-                            face = face,
-                            material = material,
-                        )
-                    },
-                )
+                        .toList()
+                } else {
+                    emptyList()
+                }
+                val body = app.linkpoint.core.scene.LegacyMaterialCodec.encodePutRequest(validEntries)
                 val resp = http.put(
                     capUrl,
                     body,
