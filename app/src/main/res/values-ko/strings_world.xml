@@ -271,7 +271,7 @@
     <string name="enum_build_studio_tab_permissions">퍼시픽</string>
     <string name="enum_build_studio_tab_shape">모양</string>
     <string name="enum_build_studio_tab_texture">텍스처</string>
-    <string name="enum_camera_mode_focus">무료 Orbit</string>
+    <string name="enum_camera_mode_focus">자유 궤도</string>
     <string name="enum_camera_mode_free_pan">카메라 이동</string>
     <string name="enum_camera_mode_mouselook">마우스룩</string>
     <string name="enum_camera_mode_orbit">으로</string>

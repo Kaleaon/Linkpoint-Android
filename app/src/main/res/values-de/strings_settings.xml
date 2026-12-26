@@ -742,7 +742,7 @@
     <string name="settings_cache_settings_clear_saved_passwords">Gespeicherte Passwörter löschen?</string>
     <string name="settings_cache_settings_free_space">Freier Raum: %1$s</string>
     <string name="settings_cache_settings_max_total_limit">Höchstgrenze: %1$s</string>
-    <string name="settings_cache_settings_minimum_free_disk_space_headroom">Minimaler freier Festplattenplatz Headroom: %1$s</string>
+    <string name="settings_cache_settings_minimum_free_disk_space_headroom">Minimale freie Festplattenreserve: %1$s</string>
     <string name="settings_cache_settings_note_configured_cap_exceeds_current">Hinweis: Die konfigurierte Kappe überschreitet den aktuellen freien Speicherplatz — die Vertreibungstrimme der LRU dienen automatisch zum Schutz des Speicherplatzes.</string>
     <string name="settings_cache_settings_purge_older_assets_now">Säubern Sie ältere Vermögenswerte jetzt</string>
     <string name="settings_cache_settings_remove_passwords">Passwörter entfernen</string>
