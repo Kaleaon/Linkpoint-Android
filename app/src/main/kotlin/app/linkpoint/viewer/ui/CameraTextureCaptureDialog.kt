@@ -99,7 +99,6 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
-import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -122,7 +121,6 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.util.Locale
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
@@ -1058,40 +1056,6 @@ internal fun CameraTextureCaptureDialog(
         }
     }
 }
-
-internal data class PbrSliderReadouts(
-    val seamBlendText: String,
-    val normalStrengthText: String,
-    val roughnessBiasText: String,
-    val metallicFactorText: String,
-)
-
-internal fun formatPbrSliderReadouts(
-    params: PbrSynthesisParams,
-    locale: Locale = Locale.getDefault(),
-): PbrSliderReadouts = PbrSliderReadouts(
-    seamBlendText = LocaleFormatters.formatDecimal(
-        value = params.seamBlendWidth * 100f,
-        decimals = 0,
-        template = "%s%%",
-        locale = locale,
-    ),
-    normalStrengthText = LocaleFormatters.formatDecimal(
-        value = params.normalStrength,
-        decimals = 1,
-        locale = locale,
-    ),
-    roughnessBiasText = LocaleFormatters.formatDecimal(
-        value = params.roughnessBias,
-        decimals = 2,
-        locale = locale,
-    ),
-    metallicFactorText = LocaleFormatters.formatDecimal(
-        value = params.metallicFactor,
-        decimals = 2,
-        locale = locale,
-    ),
-)
 
 internal interface CameraColorSessionHandle {
     val hasTorch: Boolean
