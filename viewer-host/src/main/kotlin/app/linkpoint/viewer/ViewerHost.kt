@@ -332,6 +332,8 @@ import app.linkpoint.viewer.data.LindenLedgerStore
 import app.linkpoint.viewer.data.LindenSpendGuardrailConfig
 import app.linkpoint.viewer.data.MapTileLoader
 import app.linkpoint.viewer.data.MovementControlStyle
+import app.linkpoint.viewer.data.NavigationLayoutPreset
+import app.linkpoint.viewer.data.NavigationLayoutSettings
 import app.linkpoint.viewer.data.NotecardDraftStore
 import app.linkpoint.viewer.data.OfflineInventorySnapshotStore
 import app.linkpoint.viewer.data.OfflineOutboxItem
@@ -371,6 +373,7 @@ import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.data.TrackJournalStore
 import app.linkpoint.viewer.data.loadBuildGridSettings
 import app.linkpoint.viewer.data.loadDefaultCreationPermissions
+import app.linkpoint.viewer.data.navigationLayoutSettings
 import app.linkpoint.viewer.data.saveBuildGridSettings
 import app.linkpoint.viewer.data.saveDefaultCreationPermissions
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
@@ -2771,6 +2774,7 @@ class ViewerHost(
     val thumbstickPlacement = MutableStateFlow(prefs.thumbstickPlacement)
     val doubleTapLandAction = MutableStateFlow(prefs.doubleTapLandAction)
     val hudOverlayLayoutSettings = MutableStateFlow(prefs.hudOverlayLayoutSettings)
+    val navigationLayoutSettings = MutableStateFlow(prefs.navigationLayoutSettings)
     private val _hudClusterVisibility = MutableStateFlow(prefs.hudClusterVisibilitySettings)
     val hudClusterVisibility: StateFlow<HudClusterVisibilitySettings> = _hudClusterVisibility.asStateFlow()
     private val _desktopCameraHudVisible = MutableStateFlow(prefs.hudShowDesktopCameraHud)
@@ -17868,6 +17872,23 @@ class ViewerHost(
 
     fun resetHudOverlayLayoutSettings() {
         updateHudOverlayLayoutSettings { HudOverlayLayoutSettings.DEFAULT }
+    }
+
+    fun updateNavigationLayoutSettings(
+        transform: (NavigationLayoutSettings) -> NavigationLayoutSettings,
+    ) {
+        val next = transform(navigationLayoutSettings.value).normalized()
+        if (next == navigationLayoutSettings.value) return
+        prefs.navigationLayoutSettings = next
+        navigationLayoutSettings.value = next
+    }
+
+    fun applyNavigationLayoutPreset(preset: NavigationLayoutPreset) {
+        updateNavigationLayoutSettings { it.withPreset(preset) }
+    }
+
+    fun resetNavigationLayoutSettings() {
+        updateNavigationLayoutSettings { NavigationLayoutSettings.DEFAULT }
     }
 
     fun setHudTopEssentialsBarVisible(visible: Boolean) {

@@ -511,6 +511,7 @@ class SettingsSearchAndRoutingTest {
                 "RLVa" to SETTINGS_ADVANCED_PANEL_KEY,
                 "FPS" to SETTINGS_GRAPHICS_PANEL_KEY,
                 "HUD" to SETTINGS_HUD_OVERLAY_LAYOUT_PANEL_KEY,
+                "navigation" to SETTINGS_NAVIGATION_LAYOUT_PANEL_KEY,
             )) {
                 val fallbackMatches = filterSettingsPanels(
                     descriptors = SETTINGS_PANEL_DESCRIPTORS,
@@ -692,6 +693,7 @@ class SettingsSearchAndRoutingTest {
         assertEquals(
             listOf(
                 SETTINGS_APPEARANCE_PANEL_KEY,
+                SETTINGS_NAVIGATION_LAYOUT_PANEL_KEY,
                 SETTINGS_LANGUAGE_PANEL_KEY,
             ),
             filterSettingsPanelsByCategory(SETTINGS_PANEL_DESCRIPTORS, SettingsPanelCategory.APPEARANCE).map { it.key },
