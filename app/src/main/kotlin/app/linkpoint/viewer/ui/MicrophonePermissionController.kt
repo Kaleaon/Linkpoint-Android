@@ -216,6 +216,7 @@ internal fun launchAppDetailsSettings(context: Context): Boolean = runCatching {
 class RuntimePermissionRequester internal constructor(
     private val checkPermission: () -> Boolean,
     private val requestPermission: (onGranted: () -> Unit, onDenied: () -> Unit) -> Unit,
+    private val dismissRecoveryDialog: () -> Unit = {},
 ) {
     fun hasPermission(): Boolean = checkPermission()
 
@@ -224,6 +225,10 @@ class RuntimePermissionRequester internal constructor(
         onDenied: () -> Unit = {},
     ) {
         requestPermission(onGranted, onDenied)
+    }
+
+    fun dismissRecovery() {
+        dismissRecoveryDialog()
     }
 }
 
@@ -398,11 +403,19 @@ internal fun rememberRuntimePermissionRequester(
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME && awaitingSettingsResume) {
-                awaitingSettingsResume = false
-                val request = pendingRequest
-                pendingRequest = null
-                if (currentCheckPermission()) {
+            if (event == Lifecycle.Event.ON_RESUME) {
+                if (awaitingSettingsResume) {
+                    awaitingSettingsResume = false
+                    showRecoveryDialog = false
+                    val request = pendingRequest
+                    pendingRequest = null
+                    if (currentCheckPermission()) {
+                        request?.onGranted?.invoke()
+                    }
+                } else if (showRecoveryDialog && currentCheckPermission()) {
+                    showRecoveryDialog = false
+                    val request = pendingRequest
+                    pendingRequest = null
                     request?.onGranted?.invoke()
                 }
             }
@@ -477,6 +490,11 @@ internal fun rememberRuntimePermissionRequester(
                         showRecoveryDialog = true
                     }
                 }
+            },
+            dismissRecoveryDialog = {
+                showRecoveryDialog = false
+                pendingRequest = null
+                awaitingSettingsResume = false
             },
         )
     }
