@@ -19,14 +19,15 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.navigation.NavType
 import androidx.navigation.navArgument
-import androidx.wear.compose.foundation.lazy.ScalingLazyListState
-import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
+import androidx.wear.compose.foundation.lazy.TransformingLazyColumnState
+import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
 import androidx.wear.compose.material3.AlertDialog
 import androidx.wear.compose.material3.AppScaffold
 import androidx.wear.compose.material3.ButtonDefaults
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.ScrollIndicator
+import androidx.wear.compose.material3.SurfaceTransformation
 import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.TimeText
 import androidx.wear.compose.navigation.SwipeDismissableNavHost
@@ -136,9 +137,9 @@ private fun imThreadRoute(peerId: String): String = "im/thread/${Uri.encode(peer
 @Composable
 private fun WearDestinationScaffold(
     commandFeedback: WearCommandFeedback?,
-    content: @Composable (ScalingLazyListState) -> Unit,
+    content: @Composable (TransformingLazyColumnState) -> Unit,
 ) {
-    val listState = rememberScalingLazyListState()
+    val listState = rememberTransformingLazyColumnState()
     LaunchedEffect(commandFeedback) {
         if (commandFeedback is WearCommandFeedback.Failed) {
             listState.animateScrollToItem(1)
@@ -167,6 +168,8 @@ internal sealed interface WearCommandFeedback {
 internal fun WearCommandFeedbackBanner(
     feedback: WearCommandFeedback?,
     onRetry: (WearCommand) -> Unit,
+    modifier: Modifier = Modifier,
+    transformation: SurfaceTransformation? = null,
 ) {
     when (feedback) {
         is WearCommandFeedback.Sending -> {
@@ -176,7 +179,7 @@ internal fun WearCommandFeedbackBanner(
                 textAlign = TextAlign.Center,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
+                modifier = modifier
                     .fillMaxWidth()
                     .testTag(WearCompanionTestTags.COMMAND_FEEDBACK_BANNER),
             )
@@ -189,7 +192,7 @@ internal fun WearCommandFeedbackBanner(
                 textAlign = TextAlign.Center,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
+                modifier = modifier
                     .fillMaxWidth()
                     .testTag(WearCompanionTestTags.COMMAND_FEEDBACK_BANNER),
             )
@@ -211,6 +214,7 @@ internal fun WearCommandFeedbackBanner(
                     contentColor = WearStatusPalette.TextPrimary,
                     secondaryContentColor = WearStatusPalette.TextPrimary,
                 ),
+                transformation = transformation,
                 label = {
                     Text(
                         text = errorText,
@@ -225,7 +229,7 @@ internal fun WearCommandFeedbackBanner(
                         overflow = TextOverflow.Ellipsis,
                     )
                 },
-                modifier = Modifier
+                modifier = modifier
                     .fillMaxWidth()
                     .testTag(WearCompanionTestTags.COMMAND_RETRY_CHIP),
             )
@@ -301,12 +305,19 @@ fun WearCompanionScreen(
         }
     }
 
-    val feedbackBanner: @Composable () -> Unit = {
-        WearCommandFeedbackBanner(
-            feedback = commandFeedback,
-            onRetry = ::dispatchCommand,
-        )
-    }
+    val feedbackBanner: (@Composable (Modifier, SurfaceTransformation?) -> Unit)? =
+        if (commandFeedback != null) {
+            { bannerModifier, transformation ->
+                WearCommandFeedbackBanner(
+                    feedback = commandFeedback,
+                    onRetry = ::dispatchCommand,
+                    modifier = bannerModifier,
+                    transformation = transformation,
+                )
+            }
+        } else {
+            null
+        }
 
     val popBack: () -> Unit = {
         val _ = navController.popBackStack()
