@@ -8739,6 +8739,7 @@ class ViewerHost(
         voice = session.voice,
         context = app,
         hapticsEnabled = hapticFeedbackEnabled.value,
+        performUiAudio = ::playUiInteractionSound,
     )
 
     fun setVoiceHardwarePttBinding(binding: HardwarePttBinding) {
