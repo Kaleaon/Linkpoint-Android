@@ -67,6 +67,8 @@ data class RenderDebugFilter(
     /** Filament built-in View.FogOptions configured for Z-up-safe flat distance fog (enabled by default). */
     val showFilamentViewFog: Boolean = true,
     val enableDynamicResolution: Boolean = true,
+    /** CPU software Hi-Z occlusion culling (disabled automatically on DeviceTier.CONSTRAINED). */
+    val enableOcclusionCulling: Boolean = true,
     val hiddenLocalIds: Set<Long> = emptySet(),
     val isolatedLocalId: Long? = null,
     val showScriptedBeacons: Boolean = false,
@@ -158,6 +160,7 @@ data class RenderDebugFilter(
             !showFilamentBloom ||
             !showFilamentViewFog ||
             !enableDynamicResolution ||
+            !enableOcclusionCulling ||
             hiddenLocalIds.isNotEmpty() ||
             isolatedLocalId != null ||
             hasActiveCategoryBeacons ||
