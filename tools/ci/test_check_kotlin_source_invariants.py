@@ -32,6 +32,7 @@ from check_kotlin_source_invariants import (
     find_dialog_properties_insets_violations,
     find_fixed_dp_rounded_corner_shape_violations,
     find_inverted_fill_max_before_width_in,
+    find_local_config_screen_dimension_violations,
     find_material_icon_family_and_direction_violations,
     find_nested_perform_ui_audio_violations,
     find_raw_compose_dialog_violations,
@@ -1926,6 +1927,24 @@ fun syncAuroraFog(aurora: AuroraAtmosphereFrame) {
             repo_root / "app/src/main/kotlin/app/linkpoint/viewer/ui/ObjectBackupExportDialog.kt"
         ).read_text(encoding="utf-8")
         self.assertIn("archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO", backup_dialog)
+
+    # --- Invariant 20: LocalConfiguration.current.screenWidthDp / screenHeightDp ---
+
+    def test_local_config_screen_dimensions_rejected_and_comments_ignored(self) -> None:
+        source = (
+            "package app.linkpoint.viewer.ui\n"
+            "fun Sample() {\n"
+            "    val w = LocalConfiguration.current.screenWidthDp\n"
+            "    val h = LocalConfiguration.current.screenHeightDp\n"
+            "    val windowClass = currentLinkpointWindowClass()\n"
+            "    // LocalConfiguration.current.screenWidthDp\n"
+            '    val doc = "LocalConfiguration.current.screenWidthDp"\n'
+            "}\n"
+        )
+        violations = find_local_config_screen_dimension_violations(source, "SampleScreen.kt")
+        self.assertEqual(len(violations), 2)
+        self.assertIn("SampleScreen.kt:3:", violations[0])
+        self.assertIn("SampleScreen.kt:4:", violations[1])
 
 
 if __name__ == "__main__":

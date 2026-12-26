@@ -16,20 +16,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.CategoryDefaultPermissions
 import app.linkpoint.core.model.CreationPermissionCategory
 import app.linkpoint.core.model.DefaultCreationPermissions
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -113,25 +112,20 @@ internal fun DefaultCreationPermissionsDialog(
                 .testTag("default_creation_permissions_dialog"),
             verticalArrangement = Arrangement.spacedBy(spacing),
         ) {
-            LinkpointHorizontalScrollStrip(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("default_perms_category_strip"),
-                horizontalArrangement = Arrangement.spacedBy(spacing),
-            ) {
-                for (category in CreationPermissionCategory.entries) {
-                    val isSelected = category == selectedCategory
-                    ThemedHudChip(
+            ThemedSegmentedSelector(
+                options = CreationPermissionCategory.entries.map { category ->
+                    ThemedSegmentedOption(
+                        value = category,
                         label = stringResource(category.labelRes()),
-                        checked = isSelected,
-                        role = Role.Tab,
-                        onClick = { selectedCategory = category },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("default_perms_category_${category.storageKey}"),
+                        testTag = "default_perms_category_${category.storageKey}",
                     )
-                }
-            }
+                },
+                selectedValue = selectedCategory,
+                onSelect = { selectedCategory = it },
+                compact = true,
+                scrollable = true,
+                containerTestTag = "default_perms_category_strip",
+            )
 
             ThemedSurface(
                 role = ThemedSurfaceRole.CARD,

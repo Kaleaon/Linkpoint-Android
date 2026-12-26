@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import android.graphics.Bitmap
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -105,6 +106,7 @@ import app.linkpoint.core.tools.ContactSetState
 import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.MapTileLoader
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -116,11 +118,13 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.MINIMAP_OVERLAY_SCRIM_ALPHA
 import app.linkpoint.viewer.theme.MapCartographicPalette
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.effectiveFontScale
 import app.linkpoint.viewer.theme.mapCartographicPalette
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementHelper
 import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementTracker
+import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.NonModalPanelFocusEffect
 import app.linkpoint.viewer.ui.components.PIP_BOY_SHOUT_RING_ALPHA
 import app.linkpoint.viewer.ui.components.PIP_BOY_WHISPER_RING_ALPHA
@@ -133,6 +137,7 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.TransitionPoliteAnnouncer
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.autoPilotAnnouncementLabels
 import app.linkpoint.viewer.ui.components.drawPipBoyMapScopeOverlay
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
@@ -826,6 +831,7 @@ fun WorldMinimapOverlay(
     val currentZoom by rememberUpdatedState(state.zoom)
     val currentRotateWithCamera by rememberUpdatedState(state.rotateWithCamera)
     val currentOnTapWalk by rememberUpdatedState(onTapWalk)
+    val currentPerformUiAudio by rememberUpdatedState(LocalUiAudioFeedback.current)
     val currentOnLongPressTeleport by rememberUpdatedState(onLongPressTeleport)
     val currentOnSelectPin by rememberUpdatedState(onSelectPin)
     val currentOnLongPressDropPin by rememberUpdatedState(onLongPressDropPin)
@@ -1241,6 +1247,7 @@ fun WorldMinimapOverlay(
                                         null
                                     }
                                     if (hitPin != null && pinHandler != null) {
+                                        currentPerformUiAudio(UiInteractionSound.BUTTON_TAP)
                                         selectedPipId = null
                                         pinHandler(hitPin)
                                         return@detectTapGestures
@@ -1259,8 +1266,10 @@ fun WorldMinimapOverlay(
                                         hitRadiusPx = currentHitRadiusPx,
                                     )
                                     if (hit != null) {
+                                        currentPerformUiAudio(UiInteractionSound.BUTTON_TAP)
                                         selectedPipId = hit.id
                                     } else {
+                                        currentPerformUiAudio(UiInteractionSound.BUTTON_TAP)
                                         selectedPipId = null
                                         val u = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
                                         val v = (offset.y / size.height.toFloat()).coerceIn(0f, 1f)
@@ -1277,6 +1286,7 @@ fun WorldMinimapOverlay(
                                     }
                                 },
                                 onLongPress = { offset ->
+                                    currentPerformUiAudio(UiInteractionSound.BUTTON_TAP)
                                     selectedPipId = null
                                     val liveSelfPos = currentSelfPosState.value
                                     val liveCameraYawRad = currentCameraYawRadState.value
@@ -2828,7 +2838,6 @@ fun WaypointAutopilotStrip(
         else -> stringResource(R.string.world_minimap_autopilot_active)
     }
 
-    val autopilotBorderColor = resolveAutopilotStripBorderColor(cs)
     ThemedHudSurface(
         modifier = modifier
             .defaultMinSize(minHeight = 48.dp)
@@ -2836,7 +2845,10 @@ fun WaypointAutopilotStrip(
         accentColor = cs.tertiary,
         containerColorOverride = cs.tertiaryContainer,
         contentColorOverride = cs.onTertiaryContainer,
-        borderOverride = LocalLinkpointLook.current.borderStroke(color = autopilotBorderColor),
+        borderOverride = resolveAutopilotStripBorder(
+            look = LocalLinkpointLook.current,
+            colorScheme = cs,
+        ),
     ) {
         Row(
             modifier = Modifier.padding(start = LocalLinkpointDensity.current.screenPadding, end = 6.dp, top = 4.dp, bottom = 4.dp),
@@ -2862,6 +2874,22 @@ fun WaypointAutopilotStrip(
             }
         }
     }
+}
+
+/**
+ * Resolves the `borderOverride` for `world_autopilot_strip` from [look] and [colorScheme].
+ * Omits the override under borderless [CardStyle.TONAL] packs (`M3_EXPRESSIVE`, where
+ * [ResolvedLook.cardBorder] is `null`) so [ThemedHudSurface] renders borderless, while
+ * preserving the WCAG AA contrast-guarded [resolveAutopilotStripBorderColor] stroke for
+ * non-tonal packs.
+ */
+internal fun resolveAutopilotStripBorder(
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+): BorderStroke? = if (look.look.card == CardStyle.TONAL && look.cardBorder == null) {
+    null
+} else {
+    look.borderStroke(color = resolveAutopilotStripBorderColor(colorScheme))
 }
 
 internal fun resolveAutopilotStripBorderColor(colorScheme: ColorScheme): Color = ColorContrast.ensureMinContrast(
