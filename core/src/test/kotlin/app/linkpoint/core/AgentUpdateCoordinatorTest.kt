@@ -19,6 +19,7 @@ import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.Vec3
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
@@ -1430,7 +1431,7 @@ class AgentUpdateCoordinatorTest {
     fun viewerSessionFlushesThrottledFinalCameraPoseOnTrailingEdgeAndReturnsToIdleCadence() = runBlocking {
         FakeSim("TrailingPoseSim", 1000, 1001).use { sim ->
             val caps = ScriptedCaps()
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = CoroutineScope(coroutineContext + SupervisorJob(coroutineContext[Job]))
             val s =
                 ViewerSession(
                     http = caps.http(),
@@ -1439,59 +1440,64 @@ class AgentUpdateCoordinatorTest {
                     endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
                 )
 
-            // While disconnected, throttled camera poses must not wake agentUpdateLoop
-            s.updateCameraPose(Vec3(10f, 10f, 25f), Vec3(11f, 10f, 25f))
-            s.updateCameraPose(Vec3(20f, 10f, 25f), Vec3(21f, 10f, 25f))
-            assertTrue(
-                "disconnected throttled poses must not enqueue agentUpdateWake",
-                s.agentUpdateWake.tryReceive().isFailure,
-            )
+            try {
+                // While disconnected, throttled camera poses must not wake agentUpdateLoop
+                s.updateCameraPose(Vec3(10f, 10f, 25f), Vec3(11f, 10f, 25f))
+                s.updateCameraPose(Vec3(20f, 10f, 25f), Vec3(21f, 10f, 25f))
+                assertTrue(
+                    "disconnected throttled poses must not enqueue agentUpdateWake",
+                    s.agentUpdateWake.tryReceive().isFailure,
+                )
 
-            s.connect(loginResult(sim, caps.seed("trailing")))
-            val _ = s.region.awaitStateValue(what = "TrailingPoseSim region") { it?.takeIf { r -> r.name == "TrailingPoseSim" } }
-            // Wait for initial agentUpdateLoop send so the loop is parked in idle sleep
-            val _ =
-                sim.awaitState(what = "initial AgentUpdate") {
-                    sim.agentUpdates.firstOrNull()
-                }
-            assertEquals(30_000L, s.agentUpdateDelayMs())
-
-            // Push an initial pose (emits immediately) followed immediately by throttled poses
-            // whose final settled orientation must be flushed on the trailing edge well before 30s.
-            sim.agentUpdates.clear()
-            val eye1 = Vec3(80f, 90f, 30f)
-            val target1 = Vec3(81f, 90f, 30f)
-            val eye2 = Vec3(95f, 90f, 30f)
-            val target2 = Vec3(96f, 90f, 31f)
-            val eyeFinal = Vec3(140f, 115f, 38f)
-            val targetFinal = Vec3(140f, 116f, 39f)
-
-            s.updateCameraPose(eye1, target1)
-            s.updateCameraPose(eye2, target2)
-            s.updateCameraPose(eyeFinal, targetFinal)
-            assertTrue(s.agentUpdateCoordinator.hasPendingCameraPose())
-            assertEquals(100L, s.agentUpdateDelayMs())
-
-            val flushedFinal =
-                sim.awaitState(timeoutMs = 2_000, what = "trailing-edge final camera pose AgentUpdate") {
-                    sim.agentUpdates.map(::decodeAgentUpdate).lastOrNull {
-                        abs(it.cameraCenter.x - eyeFinal.x) < 0.05f &&
-                            abs(it.cameraCenter.y - eyeFinal.y) < 0.05f &&
-                            abs(it.cameraCenter.z - eyeFinal.z) < 0.05f
+                s.connect(loginResult(sim, caps.seed("trailing")))
+                val _ = s.region.awaitStateValue(what = "TrailingPoseSim region") { it?.takeIf { r -> r.name == "TrailingPoseSim" } }
+                // Wait for initial agentUpdateLoop send so the loop is parked in idle sleep
+                val _ =
+                    sim.awaitState(what = "initial AgentUpdate") {
+                        sim.agentUpdates.firstOrNull()
                     }
+                assertEquals(30_000L, s.agentUpdateDelayMs())
+
+                // Push an initial pose (emits immediately) followed immediately by throttled poses
+                // whose final settled orientation must be flushed on the trailing edge well before 30s.
+                sim.agentUpdates.clear()
+                val eye1 = Vec3(80f, 90f, 30f)
+                val target1 = Vec3(81f, 90f, 30f)
+                val eye2 = Vec3(95f, 90f, 30f)
+                val target2 = Vec3(96f, 90f, 31f)
+                val eyeFinal = Vec3(140f, 115f, 38f)
+                val targetFinal = Vec3(140f, 116f, 39f)
+
+                s.updateCameraPose(eye1, target1)
+                s.updateCameraPose(eye2, target2)
+                s.updateCameraPose(eyeFinal, targetFinal)
+                assertTrue(s.agentUpdateCoordinator.hasPendingCameraPose())
+                assertEquals(100L, s.agentUpdateDelayMs())
+
+                val flushedFinal =
+                    sim.awaitState(timeoutMs = 2_000, what = "trailing-edge final camera pose AgentUpdate") {
+                        sim.agentUpdates.map(::decodeAgentUpdate).lastOrNull {
+                            abs(it.cameraCenter.x - eyeFinal.x) < 0.05f &&
+                                abs(it.cameraCenter.y - eyeFinal.y) < 0.05f &&
+                                abs(it.cameraCenter.z - eyeFinal.z) < 0.05f
+                        }
+                    }
+                assertVec3Equals(eyeFinal, flushedFinal.cameraCenter, 0.05f)
+                assertTrue("trailing flush must carry final pitched orientation", flushedFinal.atAxis.z > 0.5f)
+                assertFalse(s.agentUpdateCoordinator.hasPendingCameraPose())
+                assertEquals(30_000L, s.agentUpdateDelayMs())
+
+                // Toggling LookAt privacy while stationary must not pin agentUpdateDelayMs() at 100ms
+                s.setLookAtPrivacyPolicy(LookAtPrivacyPolicy(dontSendLookAtToOthers = true, dontSendAnyLookAt = false))
+                assertFalse(s.agentUpdateCoordinator.hasPendingCameraPose())
+                assertEquals(30_000L, s.agentUpdateDelayMs())
+            } finally {
+                try {
+                    s.logout()
+                } finally {
+                    scope.cancel()
                 }
-            assertVec3Equals(eyeFinal, flushedFinal.cameraCenter, 0.05f)
-            assertTrue("trailing flush must carry final pitched orientation", flushedFinal.atAxis.z > 0.5f)
-            assertFalse(s.agentUpdateCoordinator.hasPendingCameraPose())
-            assertEquals(30_000L, s.agentUpdateDelayMs())
-
-            // Toggling LookAt privacy while stationary must not pin agentUpdateDelayMs() at 100ms
-            s.setLookAtPrivacyPolicy(LookAtPrivacyPolicy(dontSendLookAtToOthers = true, dontSendAnyLookAt = false))
-            assertFalse(s.agentUpdateCoordinator.hasPendingCameraPose())
-            assertEquals(30_000L, s.agentUpdateDelayMs())
-
-            s.logout()
-            scope.cancel()
+            }
         }
     }
 }

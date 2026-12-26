@@ -16,6 +16,7 @@ import app.linkpoint.core.voice.VoiceModeration
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -970,7 +971,7 @@ class ParcelFlagsAndCapabilityUpdateTest {
                 }
             }
 
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = CoroutineScope(coroutineContext + SupervisorJob(coroutineContext[Job]))
             val session = createTestViewerSession(http = http, scope = scope)
             try {
                 session.connect(
@@ -1036,9 +1037,12 @@ class ParcelFlagsAndCapabilityUpdateTest {
                 assertEquals(85, map!!["local_id"])
                 assertEquals(false, map["see_avs"])
             } finally {
-                session.logout()
-                eqQueue.close()
-                scope.cancel()
+                try {
+                    session.logout()
+                } finally {
+                    eqQueue.close()
+                    scope.cancel()
+                }
             }
         }
     }
@@ -1095,7 +1099,7 @@ class ParcelFlagsAndCapabilityUpdateTest {
                 }
             }
 
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = CoroutineScope(coroutineContext + SupervisorJob(coroutineContext[Job]))
             val session = createTestViewerSession(http = http, scope = scope)
             try {
                 session.connect(
@@ -1143,9 +1147,12 @@ class ParcelFlagsAndCapabilityUpdateTest {
                 assertEquals(ParcelUpdateFlags.OPTIONS_FLAGS, r.u32())
                 assertEquals(ParcelFlags.ALLOW_FLY or ParcelFlags.ALLOW_LANDMARK, r.u32())
             } finally {
-                session.logout()
-                eqQueue.close()
-                scope.cancel()
+                try {
+                    session.logout()
+                } finally {
+                    eqQueue.close()
+                    scope.cancel()
+                }
             }
         }
     }

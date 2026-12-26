@@ -14,7 +14,7 @@ import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.SimEvent
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -70,7 +70,7 @@ class RegionDebugConsoleTest {
             }
         }
         val received = CopyOnWriteArrayList<SimEvent>()
-        val eqScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val eqScope = CoroutineScope(coroutineContext + SupervisorJob(coroutineContext[Job]))
         try {
             val _ = EventQueue(
                 http = http,
@@ -105,7 +105,7 @@ class RegionDebugConsoleTest {
             seenRequests += url to body
             HttpResponse(200, Llsd.toXml(null).toByteArray(Charsets.UTF_8))
         }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = CoroutineScope(coroutineContext + SupervisorJob(coroutineContext[Job]))
         try {
             val asyncCapUrl = "http://opensim.example:9000/CAPS/sim-console-async-verbatim"
             val session = createConfiguredSession(
@@ -160,7 +160,7 @@ class RegionDebugConsoleTest {
             val cmd = Llsd.parseXml(body) as? String ?: ""
             HttpResponse(200, Llsd.toXml("Sync reply for: $cmd").toByteArray(Charsets.UTF_8))
         }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = CoroutineScope(coroutineContext + SupervisorJob(coroutineContext[Job]))
         try {
             val syncCapUrl = "http://opensim.example:9000/CAPS/sim-console-sync"
             val session = createConfiguredSession(
@@ -196,7 +196,7 @@ class RegionDebugConsoleTest {
         val http = FakeHttp { _, _ ->
             HttpResponse(500, "Internal Error".toByteArray(Charsets.UTF_8))
         }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = CoroutineScope(coroutineContext + SupervisorJob(coroutineContext[Job]))
         try {
             val nonManagerSession = createConfiguredSession(
                 http = http,

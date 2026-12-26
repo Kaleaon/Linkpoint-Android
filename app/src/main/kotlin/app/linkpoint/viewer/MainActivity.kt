@@ -530,6 +530,7 @@ class MainActivity :
                     suppressForUi = suppressHardwarePttForUi,
                     hapticView = window?.decorView,
                     hapticsEnabled = host.hapticFeedbackEnabled.value,
+                    performUiAudio = host::playUiInteractionSound,
                 )
             ) {
                 return@wrapKeyInterceptingWindowCallback true

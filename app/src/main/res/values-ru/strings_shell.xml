@@ -537,6 +537,18 @@
         <item quantity="many"> · %1$d предупреждений</item>
         <item quantity="other"> · %1$d предупреждения</item>
     </plurals>
+    <plurals name="offline_build_delete_blocked_locked">
+        <item quantity="one">Невозможно удалить %1$d заблокированный прим. Сначала разблокируйте его на вкладке «Права».</item>
+        <item quantity="few">Невозможно удалить %1$d заблокированных прима. Сначала разблокируйте их на вкладке «Права».</item>
+        <item quantity="many">Невозможно удалить %1$d заблокированных примов. Сначала разблокируйте их на вкладке «Права».</item>
+        <item quantity="other">Невозможно удалить %1$d заблокированных примов. Сначала разблокируйте их на вкладке «Права».</item>
+    </plurals>
+    <plurals name="offline_build_delete_partial_locked">
+        <item quantity="one">Удалён %1$d прим · защищено заблокированных: %2$d</item>
+        <item quantity="few">Удалено %1$d прима · защищено заблокированных: %2$d</item>
+        <item quantity="many">Удалено %1$d примов · защищено заблокированных: %2$d</item>
+        <item quantity="other">Удалено %1$d примов · защищено заблокированных: %2$d</item>
+    </plurals>
     <plurals name="offline_build_delete_snackbar_message">
         <item quantity="one">Удалён %1$d прим</item>
         <item quantity="few">Удалено %1$d прима</item>

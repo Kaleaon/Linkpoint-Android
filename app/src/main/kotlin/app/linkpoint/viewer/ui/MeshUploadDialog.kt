@@ -2263,6 +2263,7 @@ fun AssetUploadScreen(
     PbrScannerDialogHost(
         visible = showPbrScannerDialog,
         maxDimension = host.session.localTextures.maxDimension,
+        memoryTrimEvents = host.creativeToolTrimEvent,
         onDismiss = { showPbrScannerDialog = false },
         onPbrCaptured = { maps, label -> ingestSynthesizedPbrMaps(maps = maps, displayName = label) },
     )

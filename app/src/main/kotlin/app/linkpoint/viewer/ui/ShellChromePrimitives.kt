@@ -2325,6 +2325,7 @@ internal fun ShellBottomBarContainer(
     minHeight: Dp,
     color: Color,
     modifier: Modifier = Modifier,
+    contentColor: Color = MaterialTheme.colorScheme.onSurface,
     containerModifier: Modifier = Modifier,
     shape: Shape = RectangleShape,
     border: BorderStroke? = null,
@@ -2341,7 +2342,7 @@ internal fun ShellBottomBarContainer(
 ) {
     DecoratedChromeSurface(
         color = color,
-        contentColor = MaterialTheme.colorScheme.onSurface,
+        contentColor = contentColor,
         shape = shape,
         border = resolveShellBottomBarBorder(border, topDividerStyle),
         tonalElevation = tonalElevation,

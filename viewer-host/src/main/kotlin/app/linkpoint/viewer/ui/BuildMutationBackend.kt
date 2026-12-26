@@ -94,8 +94,15 @@ interface BuildMutationBackend {
     /** Returns the current task inventory / contents list for [localId]. */
     fun taskInventoryFor(localId: Long): List<TaskInventoryItem>
 
-    /** Returns true if the current user can move [obj] (modify permission in live mode; always true offline). */
+    /** Returns true if the current user can move [obj] (modify permission in live mode; unlocked offline). */
     fun isObjectMovable(obj: SimObject): Boolean
+
+    /**
+     * Returns true if [localId] (or its linkset root in offline mode) is locked against edits.
+     * Live backends evaluate permissions via [app.linkpoint.core.model.ObjectPermissionsLogic] and
+     * default to `false`.
+     */
+    fun isObjectLocked(localId: Long): Boolean = false
 
     // ---- Prim creation & lifecycle ----
 

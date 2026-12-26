@@ -11,8 +11,8 @@ import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Received
 import app.linkpoint.core.net.WireWriter
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
@@ -306,7 +306,7 @@ class LocalTypingIndicatorsTest {
     fun enterSimulatorClearsLocalTypingPeersWithoutClearingImTypingPeers() = runBlocking {
         FakeSim("West", 1000, 1001).use { west ->
             FakeSim("East", 1001, 1001).use { east ->
-                val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val sc = CoroutineScope(coroutineContext + SupervisorJob(coroutineContext[Job]))
                 val session = createTestViewerSession(http = noHttp, scope = sc)
                 try {
                     val login = LoginResult(
@@ -361,8 +361,11 @@ class LocalTypingIndicatorsTest {
                         session.typingPeers.value,
                     )
                 } finally {
-                    session.logout()
-                    sc.cancel()
+                    try {
+                        session.logout()
+                    } finally {
+                        sc.cancel()
+                    }
                 }
             }
         }
@@ -404,7 +407,9 @@ class LocalTypingIndicatorsTest {
 
         // Verify localTypingLock serializes expiry and concurrent refresh across real threads.
         val now = AtomicLong(1_000L)
-        val threadedScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        // The timer remains on the test scheduler; the explicit refresh thread
+        // below still races the lock against a real second thread.
+        val threadedScope = CoroutineScope(backgroundScope.coroutineContext + SupervisorJob(backgroundScope.coroutineContext[Job]))
         val threadedSession = createTestViewerSession(http = noHttp, scope = threadedScope, clock = { now.get() })
         setSelfId(threadedSession, selfId)
         try {

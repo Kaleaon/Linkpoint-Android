@@ -4714,6 +4714,22 @@ class ViewerSession(
     suspend fun requestObjectPhysicsDataBatch(objectIds: List<UUID>): Map<UUID, ObjectPhysicsData> = buildStudioHandler.requestObjectPhysicsDataBatch(objectIds)
     suspend fun requestObjectCostResult(objectId: UUID): CapabilityResourceResult<ObjectCostData> = buildStudioHandler.requestObjectCostResult(objectId)
 
+    suspend fun requestObjectCostsBatch(
+        objectIds: Collection<UUID>,
+        chunkSize: Int = ViewerSessionBuildStudioHandler.DEFAULT_OBJECT_COST_BATCH_CHUNK_SIZE,
+        maxConcurrency: Int = ViewerSessionBuildStudioHandler.DEFAULT_OBJECT_COST_BATCH_CONCURRENCY,
+        interChunkDelayMs: Long = ViewerSessionBuildStudioHandler.DEFAULT_OBJECT_COST_BATCH_DELAY_MS,
+        forceRefresh: Boolean = false,
+        onProgress: (app.linkpoint.core.scene.BatchObjectCostProgress) -> Unit = {},
+    ): CapabilityResourceResult<Map<UUID, ObjectCostData>> = buildStudioHandler.requestObjectCostsBatch(
+        objectIds = objectIds,
+        chunkSize = chunkSize,
+        maxConcurrency = maxConcurrency,
+        interChunkDelayMs = interChunkDelayMs,
+        forceRefresh = forceRefresh,
+        onProgress = onProgress,
+    )
+
     suspend fun requestAttachmentResources(): CapabilityResourceResult<AttachmentResourcesReport> = buildStudioHandler.requestAttachmentResources()
     suspend fun resolveParcelIdForLandResources(parcel: ParcelInfo? = _parcel.value): UUID? = buildStudioHandler.resolveParcelIdForLandResources(parcel)
     suspend fun requestLandResources(parcelId: UUID): CapabilityResourceResult<LandResourcesReport> = buildStudioHandler.requestLandResources(parcelId)
@@ -5253,7 +5269,8 @@ class ViewerSession(
         maxConcurrentBatches: Int = 2,
         batchDelayMs: Long = 50L,
         essentialOnly: Boolean? = null,
-    ) = mapLandmarkHandler.startInventoryCrawl(batchSize, maxConcurrentBatches, batchDelayMs, essentialOnly)
+        includeLibrary: Boolean = false,
+    ) = mapLandmarkHandler.startInventoryCrawl(batchSize, maxConcurrentBatches, batchDelayMs, essentialOnly, includeLibrary)
     fun stopInventoryCrawl() = inventoryFetchHandler.stopInventoryCrawl()
 
     internal fun mergeLiveInventoryUpdate(

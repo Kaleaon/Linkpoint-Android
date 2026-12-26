@@ -460,6 +460,7 @@ fun WorldActionSheet(
     val propsMap by session.objectProperties.collectAsStateWithLifecycle()
     val knownNames by session.knownNames.collectAsStateWithLifecycle()
     val mutedIds by session.mutedIds.collectAsStateWithLifecycle()
+    val muteList by session.muteList.collectAsStateWithLifecycle()
     val parcel by session.parcel.collectAsStateWithLifecycle()
     val region by session.region.collectAsStateWithLifecycle()
     val groups by session.groups.collectAsStateWithLifecycle()
@@ -529,6 +530,19 @@ fun WorldActionSheet(
     val ownerId = props?.ownerId ?: obj.ownerId
     val creatorId = props?.creatorId
     val attachRoot = if (!hit.isAvatar) session.scene.attachmentRoot(obj) else null
+    val particleOwnerId =
+        if (!hit.isAvatar) {
+            resolveParticleOwnerId(
+                obj = obj,
+                liveObj = liveObj,
+                attachRoot = attachRoot,
+                props = props,
+                scene = session.scene,
+                selfId = session.selfId,
+            )
+        } else {
+            null
+        }
     val canSitTarget = !hit.isAvatar && session.scene.canSitOn(obj) && session.scene.canSitOn(liveObj)
     val worldActionRoot =
         if (!hit.isAvatar && attachRoot == null) {
@@ -571,7 +585,7 @@ fun WorldActionSheet(
             }
         }
     }
-    LaunchedEffect(ownerId, creatorId, isConnected) {
+    LaunchedEffect(ownerId, creatorId, particleOwnerId, isConnected) {
         if (!isConnected) return@LaunchedEffect
         if (ownerId != null) {
             val _ = runConnectedSessionAction(session) {
@@ -581,6 +595,11 @@ fun WorldActionSheet(
         if (creatorId != null) {
             val _ = runConnectedSessionAction(session) {
                 session.requestAgentName(creatorId)
+            }
+        }
+        if (particleOwnerId != null && particleOwnerId != ownerId && particleOwnerId != creatorId) {
+            val _ = runConnectedSessionAction(session) {
+                session.requestAgentName(particleOwnerId)
             }
         }
     }
@@ -599,6 +618,9 @@ fun WorldActionSheet(
             resolveObjectDisplayName(obj, props, knownNames, fallbackLabel = unnamedObjectLabel)
         }
     val ownerName = resolveObjectOwnerName(obj, props, knownNames)
+    val particleOwnerName =
+        particleOwnerId?.let { knownNames[it] }?.takeIf { it.isNotBlank() }
+            ?: ownerName.takeUnless { it == "—" }.orEmpty()
 
     var showDetails by remember(hit) { mutableStateOf(false) }
     var showMoreActions by remember(hit) { mutableStateOf(false) }
@@ -1466,9 +1488,11 @@ fun WorldActionSheet(
                     attachRoot ?: session.scene.root(obj)?.takeUnless { it.isAvatar } ?: obj
                 val derenderTargetId = derenderRoot.fullId ?: targetId
                 val canDerenderObject = targetId != null && derenderTargetId != null && derenderTargetId != session.selfId
+                val canBlockParticleOwner = particleOwnerId != null
                 val dangerModerationCount =
                     (if (showWorldInventoryActions) 2 else 0) +
                         (if (targetId != null) 1 else 0) +
+                        (if (canBlockParticleOwner) 1 else 0) +
                         (if (canDerenderObject) 2 else 0) +
                         1
 
@@ -1539,27 +1563,68 @@ fun WorldActionSheet(
                                 },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_mute"),
                             )
-                            if (canDerenderObject) {
-                                ThemedHudChip(
-                                    label = stringResource(R.string.world_action_derender_temp),
-                                    icon = LinkpointIcons.Action.VisibilityOff,
-                                    onClick = {
-                                        if (host.derenderTemporary(derenderTargetId, displayName, AssetBlacklistType.OBJECT)) {
-                                            onDismiss()
+                        }
+                        if (particleOwnerId != null) {
+                            val particleOwnerBlocked = isParticleOwnerMuted(muteList, particleOwnerId)
+                            ThemedHudChip(
+                                label = stringResource(
+                                    if (particleOwnerBlocked) {
+                                        R.string.world_action_unblock_particle_owner
+                                    } else {
+                                        R.string.world_action_block_particle_owner
+                                    },
+                                ),
+                                icon = LinkpointIcons.Action.BlockBan,
+                                active = !particleOwnerBlocked,
+                                accent = if (particleOwnerBlocked) cs.primary else cs.error,
+                                onClick = {
+                                    var nowBlocked = false
+                                    if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
+                                            nowBlocked = toggleParticleOwnerMute(
+                                                session = session,
+                                                ownerId = particleOwnerId,
+                                                ownerName = particleOwnerName,
+                                                muteList = muteList,
+                                            )
                                         }
-                                    },
-                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_derender_temp"),
-                                )
-                                ThemedHudChip(
-                                    label = stringResource(R.string.world_action_derender_perm),
-                                    icon = LinkpointIcons.Action.VisibilityOff,
-                                    accent = cs.error,
-                                    onClick = {
-                                        pendingDerenderPermTarget = derenderTargetId to AssetBlacklistType.OBJECT
-                                    },
-                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_derender_perm"),
-                                )
-                            }
+                                    ) {
+                                        val ownerLabel =
+                                            particleOwnerName.ifBlank {
+                                                context.getString(R.string.world_action_owner_fallback)
+                                            }
+                                        statusMsg = context.getString(
+                                            if (nowBlocked) {
+                                                R.string.world_action_particle_owner_blocked
+                                            } else {
+                                                R.string.world_action_particle_owner_unblocked
+                                            },
+                                            ownerLabel,
+                                        )
+                                    }
+                                },
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_block_particle_owner"),
+                            )
+                        }
+                        if (canDerenderObject) {
+                            ThemedHudChip(
+                                label = stringResource(R.string.world_action_derender_temp),
+                                icon = LinkpointIcons.Action.VisibilityOff,
+                                onClick = {
+                                    if (host.derenderTemporary(derenderTargetId, displayName, AssetBlacklistType.OBJECT)) {
+                                        onDismiss()
+                                    }
+                                },
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_derender_temp"),
+                            )
+                            ThemedHudChip(
+                                label = stringResource(R.string.world_action_derender_perm),
+                                icon = LinkpointIcons.Action.VisibilityOff,
+                                accent = cs.error,
+                                onClick = {
+                                    pendingDerenderPermTarget = derenderTargetId to AssetBlacklistType.OBJECT
+                                },
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_derender_perm"),
+                            )
                         }
                         ThemedHudChip(
                             label = stringResource(R.string.report_abuse_title),
