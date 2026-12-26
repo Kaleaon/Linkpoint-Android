@@ -17,6 +17,8 @@ material {
         worldNrm
     ],
     parameters : [
+//!include pbr_water_fog_params.glsl
+//!include pbr_aerial_fog_params.glsl
         { type : float4, name : uColor },
         { type : float4, name : uBaseColorFactor, default : [1.0, 1.0, 1.0, 1.0] },
         { type : float3, name : uLightDir },
@@ -92,6 +94,14 @@ fragment {
             emissive *= emissiveTex;
         }
         vec3 finalColor = c.rgb * light + c.rgb * materialParams.uGlow + emissive;
+        vec3 fragPos = getWorldPosition();
+        if (fragPos.z > materialParams.uWaterHeight) {
+//!include pbr_aerial_fog.glsl
+            finalColor = mix(finalColor, fogColor, fogFactor);
+        } else {
+//!include pbr_water_fog.glsl
+            finalColor = finalColor * D + srgbToLinear(materialParams.uWaterFogColor) * L;
+        }
         vec3 outColor = materialParams.uOutputLinear > 0.5 ? finalColor * getExposure() : linearToSrgb(finalColor);
         float sharpenedAlpha = clamp(
             (c.a - getMaskThreshold()) / max(fwidth(c.a), 1e-4) + 0.5,

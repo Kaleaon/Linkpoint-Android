@@ -9,6 +9,7 @@
 material {
     name : prim_lit_mask_low,
     shadingModel : lit,
+    quality : low,
     blending : masked,
     instanced : true,
     maskThreshold : 0.5,

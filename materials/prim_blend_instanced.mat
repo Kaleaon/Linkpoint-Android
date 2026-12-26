@@ -14,6 +14,8 @@ material {
         worldNrm
     ],
     parameters : [
+//!include pbr_water_fog_params.glsl
+//!include pbr_aerial_fog_params.glsl
         { type : float4, name : uColor },
         { type : float,  name : uUseInstanceColors, default : 0.0 },
         { type : float4[64], name : uInstanceColors },
@@ -34,11 +36,7 @@ material {
         { type : float,  name : uUseEmissiveMap, default : 0.0 },
         { type : float4, name : uKhrEmissiveXform, default : [0.0, 0.0, 1.0, 1.0] },
         { type : float,  name : uKhrEmissiveRotation, default : 0.0 },
-        { type : sampler2d, name : uEmissiveMap },
-        { type : float3, name : uWaterFogColor },
-        { type : float,  name : uWaterFogDensity },
-        { type : float,  name : uWaterFogKS },
-        { type : float,  name : uWaterHeight }
+        { type : sampler2d, name : uEmissiveMap }
     ],
     requires : [ uv0, tangents ]
 }
@@ -63,27 +61,6 @@ fragment {
         vec3 low = clamped * vec3(12.92);
         vec3 high = vec3(1.055) * pow(clamped, vec3(1.0 / 2.4)) - vec3(0.055);
         return mix(high, low, lessThanEqual(clamped, vec3(0.0031308)));
-    }
-
-    vec3 waterFog(vec3 color, vec3 fragPos) {
-        if (fragPos.z > materialParams.uWaterHeight) return color;
-        vec3 eyePos = getWorldCameraPosition();
-        vec3 view = normalize(fragPos - eyePos);
-        float es = -view.z;
-        float e0 = max(materialParams.uWaterHeight - eyePos.z, 0.0);
-        float t = (materialParams.uWaterHeight - eyePos.z) / min(view.z, -1e-6);
-        vec3 int_v = mix(eyePos + view * t, eyePos, step(eyePos.z, materialParams.uWaterHeight));
-        float depth = length(fragPos - int_v);
-        float l = max(depth, 0.1);
-        float kd = materialParams.uWaterFogDensity;
-        float ks = materialParams.uWaterFogKS;
-        float t1 = -kd * pow(0.98, ks * e0);
-        float t2 = kd + ks * es;
-        float t3 = pow(0.98, t2 * l) - 1.0;
-        float inscatter = abs(t2) < 1e-4 ? t1 * l * log(0.98) : t1 / t2 * t3;
-        float L = pow(clamp(inscatter, 0.0, 1.0), 1.0 / 1.7);
-        float D = pow(0.98, l * kd);
-        return color * D + srgbToLinear(materialParams.uWaterFogColor) * L;
     }
 
     void material(inout MaterialInputs material) {
@@ -119,8 +96,15 @@ fragment {
             emissive *= emissiveTex;
         }
         vec3 finalColor = c.rgb * light + c.rgb * materialParams.uGlow + emissive;
-        vec3 fogged = waterFog(finalColor, getWorldPosition());
-        vec3 outColor = materialParams.uOutputLinear > 0.5 ? fogged : linearToSrgb(fogged);
+        vec3 fragPos = getWorldPosition();
+        if (fragPos.z > materialParams.uWaterHeight) {
+//!include pbr_aerial_fog.glsl
+            finalColor = mix(finalColor, fogColor, fogFactor);
+        } else {
+//!include pbr_water_fog.glsl
+            finalColor = finalColor * D + srgbToLinear(materialParams.uWaterFogColor) * L;
+        }
+        vec3 outColor = materialParams.uOutputLinear > 0.5 ? finalColor : linearToSrgb(finalColor);
         if (materialParams.uOutputLinear > 0.5) outColor *= getExposure();
         material.baseColor = vec4(outColor * c.a, c.a);
     }
