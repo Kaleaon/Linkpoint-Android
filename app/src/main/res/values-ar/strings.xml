@@ -3369,6 +3369,10 @@
     <string name="world_hud_loupe_toggle">مكبر 4x</string>
     <string name="world_hud_loupe_zoom_badge">4x</string>
     <string name="world_hud_macro_delete_cd">حذف ماكرو HUD</string>
+    <string name="world_hud_macro_delete_confirm_action">حذف</string>
+    <string name="world_hud_macro_delete_confirm_body">حذف ماكرو HUD \"%1$s\"؟ ستحتاج إلى تسجيله مرة أخرى إذا أردت استعادته.</string>
+    <string name="world_hud_macro_delete_confirm_title">حذف ماكرو HUD؟</string>
+    <string name="world_hud_macro_deleted_status">تم حذف ماكرو HUD: %1$s</string>
     <string name="world_hud_macro_dialog_target_hud">واجهة HUD المستهدفة: %1$s</string>
     <string name="world_hud_macro_move_down_cd">نقل الماكرو لأسفل</string>
     <string name="world_hud_macro_move_up_cd">نقل الماكرو لأعلى</string>
