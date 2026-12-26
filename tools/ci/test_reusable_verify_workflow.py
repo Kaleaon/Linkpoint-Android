@@ -3016,11 +3016,13 @@ fi
             for s in steps
             if isinstance(s, dict) and "./gradlew" in str(s.get("run") or "")
         )
+        self.assertIn("--init-script tools/ci/gradle-cache-retention.init.gradle.kts", gradle_run)
         self.assertIn(":app:pixel6Api34AtdDebugAndroidTest", gradle_run)
         self.assertIn("MultiTeleportPssSoakInstrumentationTest", gradle_run)
         self.assertIn("-Pandroid.testInstrumentationRunnerArguments.linkpoint.baselineCaptureMode=true", gradle_run)
         self.assertIn("tee build/reports/pss-soak-gradle.log", gradle_run)
         self.assertIn("-Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect", gradle_run)
+        self.assertIn("-Plinkpoint.enableSpotless=false", gradle_run)
         self.assertIn("--dependency-verification=strict", gradle_run)
 
         report_run = next(
@@ -3117,11 +3119,13 @@ fi
             for s in steps
             if isinstance(s, dict) and "./gradlew" in str(s.get("run") or "")
         )
+        self.assertIn("--init-script tools/ci/gradle-cache-retention.init.gradle.kts", gradle_run)
         self.assertIn(":app:pixel6Api34AtdDebugAndroidTest", gradle_run)
         self.assertIn("app.linkpoint.viewer.ThermalStabilityInstrumentationTest", gradle_run)
         self.assertIn("-Pandroid.testInstrumentationRunnerArguments.linkpoint.baselineCaptureMode=true", gradle_run)
         self.assertIn("tee build/reports/thermal-stability-gradle.log", gradle_run)
         self.assertIn("-Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect", gradle_run)
+        self.assertIn("-Plinkpoint.enableSpotless=false", gradle_run)
         self.assertIn("--dependency-verification=strict", gradle_run)
 
         report_run = next(

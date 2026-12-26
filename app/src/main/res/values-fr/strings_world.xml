@@ -3747,6 +3747,7 @@
     <string name="world_mouselook_click_to_recapture">Cliquez dans la vue pour recapturer la souris</string>
     <string name="world_movement_hide_cd">Cacher le tampon de mouvement</string>
     <string name="world_movement_reveal_cd">Afficher le tampon de mouvement</string>
+    <string name="world_nameplate_distance_typing">%1$s · écrit…</string>
     <string name="world_nearby_resident">Résident à proximité</string>
     <string name="world_notecard_tp_chip">Téléportation : %1$s</string>
     <plurals name="world_object_buy_contents_header">

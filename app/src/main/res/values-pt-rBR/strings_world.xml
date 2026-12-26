@@ -3747,6 +3747,7 @@
     <string name="world_mouselook_click_to_recapture">Clique na visualização para recapturar o mouse</string>
     <string name="world_movement_hide_cd">Esconda a almofada de movimento.</string>
     <string name="world_movement_reveal_cd">Mostre o bloco de movimento.</string>
+    <string name="world_nameplate_distance_typing">%1$s · digitando…</string>
     <string name="world_nearby_resident">Residente próximo</string>
     <string name="world_notecard_tp_chip">Teleporte: %1$s</string>
     <plurals name="world_object_buy_contents_header">

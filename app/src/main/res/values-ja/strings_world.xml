@@ -3467,6 +3467,7 @@
     <string name="world_mouselook_click_to_recapture">ビューポートをクリックしてマウスを再捕捉</string>
     <string name="world_movement_hide_cd">動きのパッドを隠す</string>
     <string name="world_movement_reveal_cd">動きのパッドを表示する</string>
+    <string name="world_nameplate_distance_typing">%1$s · 入力中…</string>
     <string name="world_nearby_resident">近くの住人</string>
     <string name="world_notecard_tp_chip">テレポート: %1$s</string>
     <plurals name="world_object_buy_contents_header">
