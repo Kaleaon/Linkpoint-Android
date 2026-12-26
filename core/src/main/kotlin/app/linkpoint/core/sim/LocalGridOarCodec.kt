@@ -35,7 +35,7 @@ import app.linkpoint.core.util.XmlSupport
 import org.w3c.dom.Document
 import org.w3c.dom.Element
 import org.xml.sax.InputSource
-import java.io.ByteArrayOutputStream
+import java.io.BufferedOutputStream
 import java.io.EOFException
 import java.io.InputStream
 import java.io.OutputStream
@@ -281,8 +281,35 @@ object LocalGridOarCodec {
         output: OutputStream,
         assets: Map<UUID, OarArchiveAsset> = emptyMap(),
     ): OarExportResult {
-        val tar = TarWriter()
         val nonEmptyAssets = assets.values.filter { it.data.isNotEmpty() }
+        val counted = CountingOutputStream(output)
+        // The bounded buffer also holds the gzip constructor's 10-byte header, so any caller
+        // write failure occurs after we acquire the deflater and can release it in finally.
+        val buffered = BufferedOutputStream(counted, EXPORT_BUFFER_BYTES)
+        val gzip = ExportGzipStream(buffered)
+        try {
+            writeOarTar(TarWriter(gzip), regionName, prims, nonEmptyAssets)
+            gzip.finish()
+            buffered.flush()
+        } finally {
+            // Release the owned deflater on both paths. Do not call close(): it would try to
+            // finish a failed archive and close the caller's stream.
+            gzip.release()
+        }
+        output.flush()
+        return OarExportResult(
+            primCount = prims.size,
+            bytesWritten = counted.bytesWritten,
+            assetCount = nonEmptyAssets.size,
+        )
+    }
+
+    private fun writeOarTar(
+        tar: TarWriter,
+        regionName: String,
+        prims: List<LocalScenePrim>,
+        nonEmptyAssets: List<OarArchiveAsset>,
+    ) {
         val archiveXml = buildString {
             append("""<?xml version="1.0" encoding="utf-8"?>""")
             append("""<archive major_version="0" minor_version="8">""")
@@ -322,17 +349,7 @@ object LocalGridOarCodec {
             tar.add(assetPath, asset.data)
         }
 
-        val tarBytes = tar.finish()
-        val gzipBytes = ByteArrayOutputStream()
-        GZIPOutputStream(gzipBytes).use { gz -> gz.write(tarBytes) }
-        val payload = gzipBytes.toByteArray()
-        output.write(payload)
-        output.flush()
-        return OarExportResult(
-            primCount = prims.size,
-            bytesWritten = payload.size.toLong(),
-            assetCount = nonEmptyAssets.size,
-        )
+        tar.finish()
     }
 
     fun importOar(
@@ -1183,8 +1200,30 @@ object LocalGridOarCodec {
         }
     }
 
-    private class TarWriter {
-        private val out = ByteArrayOutputStream()
+    private class CountingOutputStream(private val output: OutputStream) : OutputStream() {
+        var bytesWritten: Long = 0L
+            private set
+
+        override fun write(value: Int) {
+            output.write(value)
+            bytesWritten += 1L
+        }
+
+        override fun write(bytes: ByteArray, offset: Int, length: Int) {
+            output.write(bytes, offset, length)
+            bytesWritten += length.toLong()
+        }
+    }
+
+    private const val EXPORT_BUFFER_BYTES = 8192
+
+    private class ExportGzipStream(output: OutputStream) : GZIPOutputStream(output, EXPORT_BUFFER_BYTES) {
+        fun release() {
+            def.end()
+        }
+    }
+
+    private class TarWriter(private val out: OutputStream) {
 
         fun add(name: String, data: ByteArray) {
             val h = ByteArray(512)
@@ -1216,9 +1255,8 @@ object LocalGridOarCodec {
             if (rem > 0) out.write(ByteArray(rem))
         }
 
-        fun finish(): ByteArray {
+        fun finish() {
             out.write(ByteArray(1024))
-            return out.toByteArray()
         }
     }
 }
