@@ -307,7 +307,7 @@ internal fun FoldableTwoPaneScaffold(
     showDividerBeforeTrailingRailWhenSinglePane: Boolean = true,
     stackVerticallyWhenCompact: Boolean = false,
     compactVerticalSpacing: Dp = 0.dp,
-    bottomChromeHeightDp: Dp = 0.dp,
+    bottomChromeHeightDp: Dp = LocalShellBottomChromeHeightDp.current,
     primaryContent: @Composable (Modifier) -> Unit,
     secondaryContent: @Composable (Modifier) -> Unit,
 ) {

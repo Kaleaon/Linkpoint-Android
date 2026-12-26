@@ -1572,10 +1572,20 @@ internal fun Main(
                         },
                         contentWindowInsets = WindowInsets(0, 0, 0, 0),
                     ) { pad ->
-                        Column(Modifier.keyboardSafeScaffoldBody(pad)) {
-                            ErrorRecoveryBanner(host, modifier = Modifier.safeTopBarPadding())
-                            Box(Modifier.weight(1f).fillMaxWidth()) {
-                                activeContent(destination, true) { zenMode = false }
+                        val zenBottomChromeHeightDp = rememberPreImeBottomChromeHeightDp(
+                            measuredBottomPaddingDp = pad.calculateBottomPadding(),
+                            imeVisible = zenImeVisible,
+                            zenKeypadActive,
+                            LocalDensity.current,
+                        )
+                        CompositionLocalProvider(
+                            LocalShellBottomChromeHeightDp provides zenBottomChromeHeightDp,
+                        ) {
+                            Column(Modifier.keyboardSafeScaffoldBody(pad)) {
+                                ErrorRecoveryBanner(host, modifier = Modifier.safeTopBarPadding())
+                                Box(Modifier.weight(1f).fillMaxWidth()) {
+                                    activeContent(destination, true) { zenMode = false }
+                                }
                             }
                         }
                     }
@@ -3969,6 +3979,7 @@ internal fun ShellScaffoldFrame(
 ) {
     val imeVisible = rememberImeVisible()
     val compactPolicy = rememberShellCompactHeightPolicy(state)
+    val keypadActive = LocalKeypadMode.current.isKeypadActive
     val mergeHeaderIntoRail = hideTopBarWhenHeaderMerged && compactPolicy.mergeHeaderIntoRail
     val shouldConsumeStartInset = consumeStartInsetForRail ?: compactPolicy.useStartRail
     val scaffoldModifier = if (shouldConsumeStartInset) {
@@ -3996,7 +4007,6 @@ internal fun ShellScaffoldFrame(
             }
         },
         bottomBar = {
-            val keypadActive = LocalKeypadMode.current.isKeypadActive
             val showNavBottomBar = bottomBar != null &&
                 (!hideBottomBarOnWide || !compactPolicy.hideBottomBar) &&
                 (!hideBottomBarOnIme || !imeVisible)
@@ -4013,12 +4023,26 @@ internal fun ShellScaffoldFrame(
             }
         },
     ) { pad ->
-        bodyWrapper(pad) {
-            ShellCompactMergedHeaderContent(
-                host = state.host,
-                merged = mergeHeaderIntoRail,
-                content = content,
-            )
+        val bottomChromeHeightDp = rememberPreImeBottomChromeHeightDp(
+            measuredBottomPaddingDp = pad.calculateBottomPadding(),
+            imeVisible = imeVisible,
+            state.layout.key,
+            state.packGeometry,
+            compactPolicy,
+            keypadActive,
+            bottomBar != null,
+            hideBottomBarOnWide,
+            hideBottomBarOnIme,
+            LocalDensity.current,
+        )
+        CompositionLocalProvider(LocalShellBottomChromeHeightDp provides bottomChromeHeightDp) {
+            bodyWrapper(pad) {
+                ShellCompactMergedHeaderContent(
+                    host = state.host,
+                    merged = mergeHeaderIntoRail,
+                    content = content,
+                )
+            }
         }
     }
 }
@@ -4418,10 +4442,17 @@ private fun PolishedGlassShell(
                     pad
                 }
                 val consumeBottomSafeArea = showBottomDock && !showSoftKeyBar && bottomOverlayInsetDp > 0.dp
+                val hasFloatingBottomDockPreIme = !compactPolicy.hideBottomBar && !keypadActive
+                val effectiveBottomChromeHeightDp = if (hasFloatingBottomDockPreIme) {
+                    0.dp
+                } else {
+                    LocalShellBottomChromeHeightDp.current
+                }
                 Box(Modifier.keyboardSafeScaffoldBody(bodyPadding)) {
                     CompositionLocalProvider(
                         LocalShellOverlayInsets provides overlayInsets,
                         LocalShellLeadingPaneBottomDock provides (showBottomDock && bookDockWidthDp != null),
+                        LocalShellBottomChromeHeightDp provides effectiveBottomChromeHeightDp,
                     ) {
                         Box(
                             modifier = Modifier
@@ -5125,6 +5156,17 @@ private fun LcarsSplitFrameShell(
                 contentWindowInsets = WindowInsets(0, 0, 0, 0),
             ) { pad ->
                 val lcarsInsets = safeAreaChromeInsets()
+                val lcarsDensity = LocalDensity.current
+                val lcarsBottomInsetDp = with(lcarsDensity) { lcarsInsets.getBottom(lcarsDensity).toDp() }
+                val lcarsBottomChromeHeightDp = rememberPreImeBottomChromeHeightDp(
+                    measuredBottomPaddingDp = maxOf(pad.calculateBottomPadding(), lcarsBottomInsetDp),
+                    imeVisible = imeVisible,
+                    state.layout.key,
+                    state.packGeometry,
+                    compactPolicy,
+                    isWorldMode,
+                    lcarsDensity,
+                )
                 Column(
                     modifier =
                     Modifier
@@ -5666,7 +5708,10 @@ private fun LcarsSplitFrameShell(
                             tonalElevation = chromeElevation,
                             shadowElevation = chromeElevation,
                         ) {
-                            CompositionLocalProvider(LocalLcarsRailHostedSubViewKey provides resolvedRailSubViews?.screenKey) {
+                            CompositionLocalProvider(
+                                LocalLcarsRailHostedSubViewKey provides resolvedRailSubViews?.screenKey,
+                                LocalShellBottomChromeHeightDp provides lcarsBottomChromeHeightDp,
+                            ) {
                                 ShellCompactMergedHeaderContent(
                                     host = state.host,
                                     merged = omitTopBar,
