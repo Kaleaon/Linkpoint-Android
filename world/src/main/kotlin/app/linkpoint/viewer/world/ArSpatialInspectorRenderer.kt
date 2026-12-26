@@ -1965,7 +1965,7 @@ class ArSpatialInspectorRenderer(
                 materials?.trimCaches(aggressive = aggressive)
             },
             reclaimRetiredMaterials = {
-                val _ = materials?.reclaimUnusedRetired(emptySet())
+                reclaimUnusedRetiredMaterials()
             },
             clearStagingPool = {
                 stagingBufferPool.clear()
@@ -2019,7 +2019,7 @@ class ArSpatialInspectorRenderer(
                 materials?.trimCaches(aggressive = false)
             },
             reclaimRetiredMaterials = {
-                val _ = materials?.reclaimUnusedRetired(emptySet())
+                reclaimUnusedRetiredMaterials()
             },
             clearStagingPool = {
                 stagingBufferPool.clear()
