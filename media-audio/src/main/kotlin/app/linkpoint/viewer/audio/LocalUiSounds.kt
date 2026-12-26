@@ -92,37 +92,6 @@ interface UiCustomTonePlayer {
 }
 
 /**
- * Pure, JVM-testable rate limiter preventing rapid interaction audio bursts (especially
- * slider scrubs) from clipping or saturating the low-latency playback pool.
- */
-class UiInteractionRateLimiter(
-    private val sliderMinIntervalMs: Long = DEFAULT_SLIDER_MIN_INTERVAL_MS,
-    private val sameCueMinIntervalMs: Long = DEFAULT_SAME_CUE_MIN_INTERVAL_MS,
-) {
-    private val lastEmitByCue = HashMap<UiInteractionSound, Long>()
-
-    @Synchronized
-    fun shouldEmit(sound: UiInteractionSound, nowMs: Long): Boolean {
-        val minInterval = when (sound) {
-            UiInteractionSound.SLIDER_DETENT -> sliderMinIntervalMs
-            UiInteractionSound.LAYOUT_SWITCH -> 0L
-            else -> sameCueMinIntervalMs
-        }
-        val prev = lastEmitByCue[sound]
-        if (prev != null && minInterval > 0L && (nowMs - prev) < minInterval) {
-            return false
-        }
-        lastEmitByCue[sound] = nowMs
-        return true
-    }
-
-    companion object {
-        const val DEFAULT_SLIDER_MIN_INTERVAL_MS = 35L
-        const val DEFAULT_SAME_CUE_MIN_INTERVAL_MS = 18L
-    }
-}
-
-/**
  * Pure-Kotlin procedural local UI & viewer feedback sound engine.
  *
  * Synthesizes each [UiSoundEffect] and pack-aware [UiInteractionSound] once at unit gain into a
@@ -237,6 +206,8 @@ class LocalUiSounds constructor(
         ) : DeferredColdStartCue
     }
 
+    private data class DeferredReplay(val token: Long, val deadlineMs: Long)
+
     private data class InteractionPlayDispatch(
         val pool: UiSoundPoolHandle,
         val key: CueCacheKey,
@@ -323,6 +294,15 @@ class LocalUiSounds constructor(
         channel: BackgroundNotificationChannel? = null,
         cooldownBucket: UiSoundCooldownBucket = UiSoundCooldownBucket.defaultFor(effect),
         bypassDnd: Boolean = false,
+    ): Boolean = playInternal(effect, userInitiated, channel, cooldownBucket, bypassDnd, replay = null)
+
+    private fun playInternal(
+        effect: UiSoundEffect,
+        userInitiated: Boolean,
+        channel: BackgroundNotificationChannel?,
+        cooldownBucket: UiSoundCooldownBucket,
+        bypassDnd: Boolean,
+        replay: DeferredReplay?,
     ): Boolean {
         val effectiveChannel = channel ?: notificationChannelFor(effect)
         val normalizedTone = effectiveChannel?.let {
@@ -333,7 +313,7 @@ class LocalUiSounds constructor(
         val vol = resolveEffectVolume(effect, userInitiated)
         if (!isAllowedByPolicy(effect, vol, userInitiated, bypassDnd = bypassDnd)) {
             val coordinator = policyCoordinator
-            if (coordinator != null && coordinator.canDeferWhilePolicyCold(vol)) {
+            if (replay == null && coordinator != null && coordinator.canDeferWhilePolicyCold(vol)) {
                 return scheduleDeferredColdStartCue(
                     DeferredColdStartCue.Effect(
                         effect = effect,
@@ -346,10 +326,11 @@ class LocalUiSounds constructor(
             }
             return false
         }
-        cancelDeferredColdStartCue()
+        if (replay == null) cancelDeferredColdStartCue()
         val sink = eventSink
         if (sink != null) {
-            if (synchronized(lock) { released }) return false
+            val nowMs = clockMs()
+            if (synchronized(lock) { !canAdmitReplayLocked(replay, nowMs) }) return false
             sink(effect, vol)
             return true
         }
@@ -362,6 +343,7 @@ class LocalUiSounds constructor(
                 volume = vol,
                 userInitiated = userInitiated,
                 bypassDnd = bypassDnd,
+                replay = replay,
             )
         }
 
@@ -372,6 +354,7 @@ class LocalUiSounds constructor(
             userInitiated = userInitiated,
             bypassCooldown = false,
             bypassDnd = bypassDnd,
+            replay = replay,
         )
     }
 
@@ -382,13 +365,14 @@ class LocalUiSounds constructor(
         userInitiated: Boolean,
         bypassCooldown: Boolean,
         bypassDnd: Boolean = false,
+        replay: DeferredReplay? = null,
     ): Boolean {
         val nowMs = clockMs()
         var playDispatch: PlayDispatch? = null
         var shouldStage = false
 
         synchronized(lock) {
-            if (released) return false
+            if (!canAdmitReplayLocked(replay, nowMs)) return false
             if (!bypassCooldown) {
                 val prev = lastPlayedMs[cooldownBucket]
                 if (prev != null && nowMs - prev < cooldownMsFor(effect)) return false
@@ -451,6 +435,7 @@ class LocalUiSounds constructor(
         volume: Float,
         userInitiated: Boolean,
         bypassDnd: Boolean = false,
+        replay: DeferredReplay? = null,
     ): Boolean {
         val nowMs = clockMs()
         val previousLastPlayedMs: Long?
@@ -460,7 +445,7 @@ class LocalUiSounds constructor(
         val priorTone: ActiveCustomTone?
         val priorLoadJob: Job?
         synchronized(lock) {
-            if (released) return false
+            if (!canAdmitReplayLocked(replay, nowMs)) return false
             val prev = lastPlayedMs[cooldownBucket]
             if (prev != null && nowMs - prev < cooldownMsFor(effect)) return false
             previousLastPlayedMs = prev
@@ -840,6 +825,7 @@ class LocalUiSounds constructor(
         navChrome: NavChrome,
         userInitiated: Boolean,
         checkRateLimiter: Boolean,
+        replay: DeferredReplay? = null,
     ) {
         val cfg = settings.value
         val vol = cfg.effectiveUiInteractionVolume
@@ -848,7 +834,7 @@ class LocalUiSounds constructor(
         if (checkRateLimiter && !rateLimiter.shouldEmit(sound, nowMs)) return
         if (!isInteractionAllowedByPolicy(vol, userInitiated)) {
             val coordinator = policyCoordinator
-            if (coordinator != null && coordinator.canDeferWhilePolicyCold(vol)) {
+            if (replay == null && coordinator != null && coordinator.canDeferWhilePolicyCold(vol)) {
                 val _ = scheduleDeferredColdStartCue(
                     DeferredColdStartCue.Interaction(
                         sound = sound,
@@ -859,12 +845,13 @@ class LocalUiSounds constructor(
             }
             return
         }
-        cancelDeferredColdStartCue()
+        if (replay == null) cancelDeferredColdStartCue()
         val profile = resolveUiAudioProfile(navChrome, cfg.uiPackAudioThemeEnabled)
         val sink = interactionSink
         if (sink != null) {
-            if (synchronized(lock) { released }) return
             val pcm = getOrSynthesizeInteractionPcm(sound, profile)
+            val admissionMs = clockMs()
+            if (synchronized(lock) { !canAdmitReplayLocked(replay, admissionMs) }) return
             sink(pcm, vol)
             return
         }
@@ -874,8 +861,9 @@ class LocalUiSounds constructor(
         var shouldStage = false
         var poolForUnload: UiSoundPoolHandle? = null
         var samplesToUnload: List<Int> = emptyList()
+        val admissionMs = clockMs()
         synchronized(lock) {
-            if (released) return
+            if (!canAdmitReplayLocked(replay, admissionMs)) return
             val prevProfile = activeInteractionProfile
             if (prevProfile != null && prevProfile != profile) {
                 poolForUnload = pool
@@ -969,8 +957,8 @@ class LocalUiSounds constructor(
             stopInternal(invalidatePolicyCache = false, cancelDeferredColdStart = false)
             return
         }
-        if (coordinator.allowsActiveUiChime(bypassDnd = false)) return
-        if (coordinator.allowsActiveUiChime(bypassDnd = true)) {
+        if (coordinator.allowsActiveUiChime(bypassDnd = false, refreshIfCold = false)) return
+        if (coordinator.allowsActiveUiChime(bypassDnd = true, refreshIfCold = false)) {
             stopNonBypassPlayback()
             return
         }
@@ -982,6 +970,7 @@ class LocalUiSounds constructor(
         val token: Long
         val previousJob: Job?
         val startFocusRev = coordinator.voiceOrRingtoneFocusRevision.value
+        val deadlineMs = clockMs() + DEFAULT_COLD_START_REPLAY_WINDOW_MS
         synchronized(lock) {
             if (released) return false
             previousJob = deferredColdStartJob
@@ -1008,7 +997,7 @@ class LocalUiSounds constructor(
                 clearDeferredColdStartCueIfToken(token)
                 return@launch
             }
-            replayDeferredColdStartCue(token = token)
+            replayDeferredColdStartCue(DeferredReplay(token, deadlineMs))
         }
         val cancelImmediately = synchronized(lock) {
             if (released || deferredColdStartToken != token) {
@@ -1032,39 +1021,46 @@ class LocalUiSounds constructor(
         return true
     }
 
-    private fun replayDeferredColdStartCue(
-        token: Long,
-    ) {
+    // Admission is checked while holding the same lock used by stop, replacement and
+    // the actual dispatch machinery.  No policy, provider, or playback IPC is done here.
+    private fun canAdmitReplayLocked(replay: DeferredReplay?, nowMs: Long): Boolean =
+        !released && (replay == null ||
+            (deferredColdStartToken == replay.token && deferredColdStartCue != null && nowMs <= replay.deadlineMs))
+
+    private fun replayDeferredColdStartCue(replay: DeferredReplay) {
+        val nowMs = clockMs()
         val cue = synchronized(lock) {
-            if (released || deferredColdStartToken != token) {
-                null
-            } else {
-                val pending = deferredColdStartCue
-                deferredColdStartCue = null
-                deferredColdStartJob = null
-                pending
-            }
-        } ?: return
+            if (canAdmitReplayLocked(replay, nowMs)) deferredColdStartCue else null
+        }
+        try {
+            when (cue) {
+                is DeferredColdStartCue.Effect -> {
+                    val _ = playInternal(
+                        effect = cue.effect,
+                        userInitiated = cue.userInitiated,
+                        channel = cue.channel,
+                        cooldownBucket = cue.cooldownBucket,
+                        bypassDnd = cue.bypassDnd,
+                        replay = replay,
+                    )
+                }
 
-        when (cue) {
-            is DeferredColdStartCue.Effect -> {
-                val _ = play(
-                    effect = cue.effect,
-                    userInitiated = cue.userInitiated,
-                    channel = cue.channel,
-                    cooldownBucket = cue.cooldownBucket,
-                    bypassDnd = cue.bypassDnd,
-                )
-            }
+                is DeferredColdStartCue.Interaction -> {
+                    playInteractionInternal(
+                        sound = cue.sound,
+                        navChrome = cue.navChrome,
+                        userInitiated = cue.userInitiated,
+                        checkRateLimiter = false,
+                        replay = replay,
+                    )
+                }
 
-            is DeferredColdStartCue.Interaction -> {
-                playInteractionInternal(
-                    sound = cue.sound,
-                    navChrome = cue.navChrome,
-                    userInitiated = cue.userInitiated,
-                    checkRateLimiter = false,
-                )
+                null -> Unit
             }
+        } finally {
+            // Keep the token and cue live through dispatch admission so stop/newer cues
+            // can invalidate them even during the out-of-lock policy/URI lookup.
+            clearDeferredColdStartCueIfToken(replay.token)
         }
     }
 
@@ -1182,6 +1178,18 @@ class LocalUiSounds constructor(
      */
     fun stop() {
         stopInternal(invalidatePolicyCache = false)
+    }
+
+    /**
+     * Notifies the player that [AudioSettings] changed, stopping active UI chimes, custom tones,
+     * pending loads, and audio focus leases immediately when UI audio becomes disabled or inaudible.
+     */
+    fun onSettingsChanged(settings: AudioSettings) {
+        val isReleased = synchronized(lock) { released }
+        if (isReleased) return
+        if (!settings.effectiveUiOn || settings.effectiveUiVolume <= MIN_AUDIBLE_VOLUME) {
+            stop()
+        }
     }
 
     /**

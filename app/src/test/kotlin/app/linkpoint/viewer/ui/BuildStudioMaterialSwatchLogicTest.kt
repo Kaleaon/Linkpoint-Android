@@ -341,8 +341,63 @@ class BuildStudioMaterialSwatchLogicTest {
             scene = emptyScene,
             label = "   ",
         )
-        assertEquals("Face 0", swatch.label)
+        assertEquals("", swatch.label)
+        assertEquals(0, swatch.sourceFaceIndex)
         assertFalse(swatch.hasPbr)
         assertFalse(swatch.hasLegacyMaterial)
+    }
+
+    @Test
+    fun applySwatchToTargetReturnsTypedBlockReasonsWithoutEnglishLiterals() = runBlocking {
+        val state = OfflineBuildStudioState()
+        val prim = state.createPrim()
+        val backend = OfflineSceneBuildBackend(state)
+        val liveTarget = state.scene.get(prim.localId)!!
+        val pbrSwatch = sampleSwatch("Metal", pbrBaseMaterialId = pbrBaseId)
+
+        val noChannelsOutcome = BuildStudioMaterialSwatchLogic.applySwatchToTarget(
+            backend = backend,
+            targetObject = liveTarget,
+            currentTextureSnapshot = BuildTextureSnapshot.from(liveTarget.textures!!),
+            currentLegacyMaterialSnapshot = BuildLegacyMaterialSnapshot(),
+            currentPbrMaterialSnapshot = BuildPbrMaterialSnapshot(),
+            faceIdx = 0,
+            faceCount = 6,
+            swatch = pbrSwatch,
+            channels = MaterialSwatchApplyChannels(
+                diffuse = false,
+                blinnPhong = false,
+                pbrMaterial = false,
+                uvScale = false,
+            ),
+            capabilities = emptyMap(),
+        )
+        assertEquals(
+            SwatchApplyOutcome.Blocked(reason = SwatchApplyBlockReason.NO_CHANNELS_SELECTED),
+            noChannelsOutcome,
+        )
+
+        val targetWithoutUuid = liveTarget.copy(fullId = null)
+        val missingUuidOutcome = BuildStudioMaterialSwatchLogic.applySwatchToTarget(
+            backend = backend,
+            targetObject = targetWithoutUuid,
+            currentTextureSnapshot = BuildTextureSnapshot.from(liveTarget.textures!!),
+            currentLegacyMaterialSnapshot = BuildLegacyMaterialSnapshot(),
+            currentPbrMaterialSnapshot = BuildPbrMaterialSnapshot(),
+            faceIdx = 0,
+            faceCount = 6,
+            swatch = pbrSwatch,
+            channels = MaterialSwatchApplyChannels(
+                diffuse = false,
+                blinnPhong = false,
+                pbrMaterial = true,
+                uvScale = false,
+            ),
+            capabilities = emptyMap(),
+        )
+        assertEquals(
+            SwatchApplyOutcome.Blocked(reason = SwatchApplyBlockReason.OBJECT_UUID_UNAVAILABLE),
+            missingUuidOutcome,
+        )
     }
 }

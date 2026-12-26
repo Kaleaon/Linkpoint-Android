@@ -16,6 +16,7 @@ import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.WireWriter
+import app.linkpoint.core.scene.AvatarAnimations
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SimObject
@@ -1372,7 +1373,7 @@ class AutoPilotStepTest {
     }
 
     @Test
-    fun seatedAutoPilotAndFollowRejectUpFrontWithStandUpNotice() = runBlocking {
+    fun queuedAutoPilotAndFollowCannotReportSuccessAfterGroundSit() = runBlocking {
         FakeSim().use { sim ->
             val (s, sc) = connectSession(sim, foregroundIdleUpdateIntervalMs = 30_000L)
             try {
@@ -1388,24 +1389,80 @@ class AutoPilotStepTest {
                         rotation = Quat.IDENTITY,
                     ),
                 )
+                val requests = listOf<() -> Boolean>(
+                    { s.startAutoPilotTo(145f, 128f, z = 25f, label = "Plaza") },
+                    { s.startFollowAvatar(targetId, "Nearby Friend") },
+                )
+                for (request in requests) {
+                    val result = java.util.concurrent.atomic.AtomicReference<Boolean?>()
+                    val worker = synchronized(s.sitStateLock) {
+                        val waiting = kotlin.concurrent.thread(isDaemon = true) { result.set(request()) }
+                        val deadline = System.nanoTime() + 5_000_000_000L
+                        while (waiting.state != Thread.State.BLOCKED && waiting.isAlive && System.nanoTime() < deadline) {
+                            Thread.yield()
+                        }
+                        assertEquals(Thread.State.BLOCKED, waiting.state)
+                        assertTrue(s.sitOnGround())
+                        assertTrue(s.isSeated.value)
+                        waiting
+                    }
+                    worker.join(5_000L)
+                    assertFalse(worker.isAlive)
+                    assertEquals(false, result.get())
+                    assertEquals(AutoPilotState.Idle, s.autoPilot.value)
+                    assertFalse(s.chat.value.any { it.text.contains("Following Nearby Friend") || it.text.contains("Auto-Pilot walking to Plaza") })
+                    assertTrue(s.standUp())
+                }
+            } finally {
+                if (s.state.value != ConnectionState.DISCONNECTED) s.logout()
+                sc.cancel()
+            }
+        }
+    }
 
+    @Test
+    fun seatedAutoPilotAndFollowRejectUpFrontWithStandUpNotice() = runBlocking {
+        FakeSim().use { sim ->
+            val nowMs = java.util.concurrent.atomic.AtomicLong(10_000L)
+            val (s, sc) = connectSession(sim, foregroundIdleUpdateIntervalMs = 30_000L, monotonicClock = nowMs::get)
+            try {
+                s.setAgentPositionForTest(Vec3(128f, 128f, 25f))
+                val targetId = UUID.randomUUID()
+                s.scene.putForTest(
+                    SimObject(
+                        localId = 801L,
+                        fullId = targetId,
+                        parentId = 0L,
+                        pcode = PCode.AVATAR,
+                        position = Vec3(140f, 128f, 25f),
+                        rotation = Quat.IDENTITY,
+                    ),
+                )
+
+                // Let the initial AgentUpdate complete before establishing the seated fixture.
+                val _ = s._agentUpdateCycleProgress.awaitState(what = "initial AgentUpdate cycle") { it.completed > 0L }
+                val wakesBeforeSit = s.agentUpdateLoopWakeCount.value
                 assertTrue(s.sitOnGround())
                 assertTrue(s.isSeated.value)
 
-                // Ground-sit itself wakes the agent update loop and arms a latch that keeps
-                // it on the active cadence; drain those sit-driven cycles first so the wake
-                // baselines below measure only what the seated rejections do.
-                var quiesced = false
-                repeat(40) {
-                    if (!quiesced) {
-                        val wakesNow = s.agentUpdateLoopWakeCount.value
-                        val nextWake = withTimeoutOrNull(250L) {
-                            s.agentUpdateLoopWakeCount.first { it > wakesNow }
-                        }
-                        quiesced = nextWake == null && s.agentUpdateDelayMs() == 30_000L
-                    }
+                // Ground sit deliberately wakes the update loop. Have the simulator confirm
+                // sitting, then advance past even the pending transition grace, not just the
+                // 600 ms control latch. An expired unconfirmed sit is not a seated fixture.
+                val _ = s.agentUpdateLoopWakeCount.awaitState(what = "ground sit AgentUpdate wake") { it > wakesBeforeSit }
+                sim.inject(avatarAnimationPacket(sim.agent, AvatarAnimations.SIT_GROUND_IDS.first()))
+                val _ = s.scene.awaitSceneValue(what = "simulator ground sit animation") {
+                    it.avatarAppearance(sim.agent)?.animations?.takeIf(AvatarAnimations::isGroundSitting)
                 }
-                assertTrue("Agent update loop must quiesce after ground sit", quiesced)
+                nowMs.addAndGet(ViewerSession.SIT_TRANSITION_GRACE_MS + 1L)
+                val previousWakeGen = s._agentUpdateCycleProgress.value.requestedWakeGen
+                s.onBackgroundHeartbeatAndFlush()
+                val _ = s._agentUpdateCycleProgress.awaitState(what = "seated idle AgentUpdate cycle") {
+                    it.requestedWakeGen > previousWakeGen && it.completedWakeGen == it.requestedWakeGen
+                }
+                assertTrue("Simulator-confirmed ground sit must survive transition grace", s.isSeated.value)
+                assertTrue(s.isGroundSitting.value)
+                assertEquals(0L, s.sitOnGroundLatchUntilMs)
+                assertEquals(30_000L, s.agentUpdateDelayMs())
 
                 val notices = s.notices.recordIn(sc)
                 val wakesBeforeWalk = s.agentUpdateLoopWakeCount.value
@@ -1452,9 +1509,17 @@ class AutoPilotStepTest {
                     s.agentUpdateLoopWakeCount.value,
                 )
 
-                // Standing up restores normal follow and autopilot starts.
+                // Standing up restores normal follow and autopilot starts. Confirm the
+                // simulator has cleared its ground-sit animation before starting movement.
                 assertTrue(s.standUp())
+                sim.inject(avatarAnimationPacket(sim.agent))
+                val _ = s.scene.awaitSceneValue(what = "simulator ground sit animation cleared") {
+                    it.avatarAppearance(sim.agent)?.animations?.takeIf { animations ->
+                        !AvatarAnimations.isGroundSitting(animations)
+                    }
+                }
                 assertFalse(s.isSeated.value)
+                assertFalse(s.isGroundSitting.value)
                 assertTrue(s.startFollowAvatar(targetId, "Nearby Friend"))
                 assertTrue(s.autoPilot.value is AutoPilotState.Following)
                 assertTrue(s.startAutoPilotTo(145f, 128f, z = 25f, label = "Plaza"))

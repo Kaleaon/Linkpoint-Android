@@ -1,15 +1,26 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.media.CastMediaSource
 import app.linkpoint.viewer.media.CastRouteState
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertTrue
@@ -87,6 +98,49 @@ class CastControlsComposeRobolectricTest {
     }
 
     @Test
+    fun activeCastRouteStripRendersInMetroLayoutPackWithAllControlsClickable() {
+        var toggleCount = 0
+        var stopCount = 0
+        var disconnectCount = 0
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.METRO,
+            ) {
+                ActiveCastRouteStrip(
+                    castState = CastRouteState(
+                        isPlayServicesAvailable = true,
+                        isCastAvailable = true,
+                        isConnected = true,
+                        deviceName = "Living Room TV",
+                        activeSource = CastMediaSource.PARCEL_VIDEO,
+                        activeMediaTitle = "Live Concert Stream",
+                        activeMediaSubtitle = "Main Stage",
+                        isRemotePlaying = true,
+                        remoteVolume = 0.65f,
+                    ),
+                    onTogglePlayPause = { toggleCount++ },
+                    onStop = { stopCount++ },
+                    onVolumeChange = {},
+                    onDisconnect = { disconnectCount++ },
+                    testTagPrefix = "metro_strip",
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("metro_strip").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("metro_strip_volume").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("metro_strip_play_pause").assertIsDisplayed().performClick()
+        val _ = composeRule.onNodeWithTag("metro_strip_stop").assertIsDisplayed().performClick()
+        val _ = composeRule.onNodeWithTag("metro_strip_disconnect").assertIsDisplayed().performClick()
+        assertTrue(toggleCount == 1)
+        assertTrue(stopCount == 1)
+        assertTrue(disconnectCount == 1)
+    }
+
+    @Test
     fun soundScreenShowsCastRouteButtonAndActiveStripWhenCastConnected() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         app.host.castCoordinator.setRouteStateForTesting(
@@ -114,5 +168,48 @@ class CastControlsComposeRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("sound_music_cast_button").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("sound_music_cast_strip").assertIsDisplayed()
+    }
+
+    @Test
+    fun activeCastRouteStripStacksDisconnectBelowStatusOnCompactWidthAndLargeFont() {
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 1.5f),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.width(320.dp)) {
+                        ActiveCastRouteStrip(
+                            castState = CastRouteState(
+                                isPlayServicesAvailable = true,
+                                isCastAvailable = true,
+                                isConnected = true,
+                                deviceName = "Living Room Speaker",
+                                activeSource = CastMediaSource.PARCEL_MUSIC,
+                                activeMediaTitle = "Lofi Chill Radio",
+                                isRemotePlaying = true,
+                                remoteVolume = 0.72f,
+                            ),
+                            onTogglePlayPause = {},
+                            onStop = {},
+                            onVolumeChange = {},
+                            onDisconnect = {},
+                            testTagPrefix = "compact_strip",
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val statusBounds = composeRule.onNodeWithText("Living Room Speaker", substring = true).getUnclippedBoundsInRoot()
+        val disconnectBounds = composeRule.onNodeWithTag("compact_strip_disconnect")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected Disconnect button (${disconnectBounds.top}) to stack below status text (${statusBounds.bottom})",
+            disconnectBounds.top >= statusBounds.bottom,
+        )
     }
 }

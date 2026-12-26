@@ -174,6 +174,7 @@ echo "[pre-commit] Running Kotlin style check (Spotless), design token parity, n
 PRECOMMIT_GRADLE_TASKS=(
     spotlessCheck
     :build-logic:test
+    :wear-contract:test
     :core:test
     :core:settingsTest
     :core:compileBenchmarkTestKotlin
@@ -205,7 +206,26 @@ PRECOMMIT_GRADLE_TASKS=(
     :viewer-host:lintRelease
     :app:lintRelease
 )
-if [ -z "$ALL_STAGED" ] || printf '%s\n' "$ALL_STAGED" | grep -Eq '^(app/src/main/kotlin/app/linkpoint/viewer/(ui|theme|layout)/|app/src/main/design-tokens/|app/src/main/res/|app/src/test/|app/build\.gradle\.kts$|gradle/libs\.versions\.toml$|viewer-contracts/|world/|viewer-data/)'; then
+RUN_ROBORAZZI=true
+if [ -n "$ALL_STAGED" ]; then
+    if [ -f tools/ci/detect_ci_changes.py ] && command -v python3 >/dev/null 2>&1; then
+        roborazzi_gate_result=""
+        if roborazzi_gate_result="$(
+            git_env_vars="$(git rev-parse --local-env-vars)"
+            while IFS= read -r git_var; do
+                [ -n "$git_var" ] && unset "$git_var"
+            done <<< "$git_env_vars"
+            printf '%s\n' "$ALL_STAGED" | python3 tools/ci/detect_ci_changes.py --check-precommit-roborazzi 2>/dev/null
+        )" && [ "$roborazzi_gate_result" = "false" ]; then
+            RUN_ROBORAZZI=false
+        elif [ "$roborazzi_gate_result" != "true" ]; then
+            echo "[pre-commit] Warning: failed to classify staged paths for Roborazzi via tools/ci/detect_ci_changes.py; failing open and running :app:verifyRoborazziDebug." >&2
+        fi
+    elif [ ! -f tools/ci/detect_ci_changes.py ]; then
+        echo "[pre-commit] Warning: tools/ci/detect_ci_changes.py missing; failing open and running :app:verifyRoborazziDebug." >&2
+    fi
+fi
+if [ "$RUN_ROBORAZZI" = true ]; then
     PRECOMMIT_GRADLE_TASKS+=(:app:verifyRoborazziDebug)
 fi
 if [ -f "wear/build.gradle.kts" ]; then
