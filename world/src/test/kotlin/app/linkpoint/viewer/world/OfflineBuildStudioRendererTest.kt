@@ -40,6 +40,8 @@ import app.linkpoint.viewer.world.shared.GizmoAxis
 import app.linkpoint.viewer.world.shared.GizmoBuildTransformUpdate
 import app.linkpoint.viewer.world.shared.GizmoCoordFrame
 import app.linkpoint.viewer.world.shared.GizmoMode
+import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
+import app.linkpoint.viewer.world.shared.SharedSurfaceFrameRateApplier
 import app.linkpoint.viewer.world.shared.TextureColorSpace
 import app.linkpoint.viewer.world.shared.ViewportGizmoCallbacks
 import app.linkpoint.viewer.world.shared.ViewportGizmoConfig
@@ -3461,5 +3463,161 @@ class OfflineBuildStudioRendererTest {
         assertEquals(1, dirtyCalls)
         assertEquals(1, frameRequestCalls)
         assertTrue(coordinator.texturesEvictedByTrim)
+    }
+
+    @Test
+    fun buildStudioAdpfAndVrrHintsTrackTierPowerThermalWorkAndTeardown() {
+        val vsyncController = AdaptiveVSyncController()
+        val applier = SharedSurfaceFrameRateApplier()
+        val appliedRates = mutableListOf<Float>()
+        val targetDurations = mutableListOf<Long>()
+        val powerEfficiencyStates = mutableListOf<Boolean>()
+        val reportedWorkDurations = mutableListOf<Long>()
+        var sessionClosed = false
+
+        val fakeSession = object : PerformanceHintSessionAdapter {
+            override fun reportActualWorkDuration(actualDurationNanos: Long) {
+                val _ = reportedWorkDurations.add(actualDurationNanos)
+            }
+
+            override fun reportActualWorkDuration(
+                totalDurationNanos: Long,
+                cpuDurationNanos: Long,
+                gpuDurationNanos: Long,
+                workPeriodStartTimestampNanos: Long,
+            ) {
+                val _ = reportedWorkDurations.add(totalDurationNanos)
+            }
+
+            override fun updateTargetWorkDuration(targetDurationNanos: Long) {
+                val _ = targetDurations.add(targetDurationNanos)
+            }
+
+            override fun setPreferPowerEfficiency(enabled: Boolean) {
+                val _ = powerEfficiencyStates.add(enabled)
+            }
+
+            override fun close() {
+                sessionClosed = true
+            }
+        }
+        val hintController = RenderPerformanceHintController(
+            sdkInt = 35,
+            sessionFactory = { _, initialTarget ->
+                val _ = targetDurations.add(initialTarget)
+                fakeSession
+            },
+            tidProvider = { 42 },
+        )
+
+        var currentDecision = vsyncController.resolve(
+            mode = VSyncMode.ADAPTIVE,
+            displayRefreshHz = AdaptiveVSyncController.DEFAULT_REFRESH_HZ,
+            power = DevicePowerState(),
+            deviceTier = DeviceTier.STANDARD,
+        )
+
+        fun sync(
+            telemetry: DisplayPowerTelemetry,
+            deviceTier: DeviceTier,
+            forceSync: Boolean = false,
+        ): Pair<BuildStudioRenderProfile, VSyncDecision> {
+            val powerState = telemetry.powerState
+            val profile = resolveBuildStudioRenderProfile(
+                deviceTier = deviceTier,
+                postProcessingSupported = true,
+                batterySaverEnabled = powerState.effectiveBatterySaver,
+                thermalTier = powerState.thermalTier,
+                gameMode = powerState.gameMode,
+            )
+            val effectiveCap = PlanetRendererConfig.resolveEffectiveFrameRateCap(
+                userFrameRateCap = FrameRateCap.AUTO,
+                capTo30Fps = profile.capTo30Fps,
+            )
+            val decision = vsyncController.resolve(
+                mode = VSyncMode.ADAPTIVE,
+                displayRefreshHz = telemetry.refreshRateHz,
+                power = powerState,
+                userFrameRateCap = effectiveCap,
+                deviceTier = deviceTier,
+            )
+            if (decision != currentDecision || forceSync) {
+                currentDecision = decision
+                applier.applyInternal(
+                    surfaceValid = true,
+                    sdkInt = 35,
+                    decision = decision,
+                    onApi30 = { rate, _ -> val _ = appliedRates.add(rate) },
+                    onApi31 = { rate, _ -> val _ = appliedRates.add(rate) },
+                )
+                hintController.updateTargetFps(decision.targetFps)
+            }
+            val preferPowerEfficiency = SharedFramePacingCoordinator.resolvePreferPowerEfficiency(
+                effectiveBatterySaver = powerState.effectiveBatterySaver,
+                powerState = powerState,
+            )
+            hintController.setPreferPowerEfficiency(preferPowerEfficiency)
+            return profile to decision
+        }
+
+        val nominal120 = DisplayPowerTelemetry(
+            refreshRateHz = 120f,
+            powerState = DevicePowerState(isCharging = true, batteryPercent = 90),
+        )
+        val (initialProfile, initialDecision) = sync(nominal120, DeviceTier.STANDARD, forceSync = true)
+        assertFalse(initialProfile.capTo30Fps)
+        assertTrue(initialDecision.targetFps > 30f)
+        assertEquals(initialDecision.surfaceFrameRateHint, appliedRates.last(), 0.01f)
+        assertTrue(powerEfficiencyStates.none { it })
+        assertTrue(targetDurations.isNotEmpty())
+
+        // 1. CONSTRAINED device tier enforces 30 FPS cap through BuildStudioRenderProfile -> VRR & ADPF target update.
+        val (constrainedProfile, constrainedDecision) = sync(nominal120, DeviceTier.CONSTRAINED, forceSync = true)
+        assertTrue(constrainedProfile.capTo30Fps)
+        assertEquals(30f, constrainedDecision.targetFps, 0.01f)
+        assertEquals(30f, appliedRates.last(), 0.01f)
+        assertEquals(
+            RenderPerformanceHintController.targetWorkDurationNanosForFps(30f),
+            targetDurations.last(),
+        )
+
+        // 2. OS Power Save Mode + thermal throttling activates ADPF preferPowerEfficiency and keeps 30 FPS cap.
+        val ecoTelemetry = DisplayPowerTelemetry(
+            refreshRateHz = 120f,
+            powerState = DevicePowerState(
+                osPowerSaveMode = true,
+                thermalHeadroom = 0.95f,
+                thermalThrottling = true,
+            ),
+        )
+        val (ecoProfile, ecoDecision) = sync(ecoTelemetry, DeviceTier.STANDARD, forceSync = true)
+        assertTrue(ecoProfile.capTo30Fps)
+        assertEquals(30f, ecoDecision.targetFps, 0.01f)
+        assertTrue(powerEfficiencyStates.last())
+
+        // 3. Per-frame work duration reporting forwards measured workNanos to ADPF.
+        hintController.reportActualWorkDuration(
+            totalDurationNanos = 6_500_000L,
+            cpuDurationNanos = 6_500_000L,
+            gpuDurationNanos = 0L,
+            workPeriodStartTimestampNanos = 123_456_789L,
+            targetFps = currentDecision.targetFps,
+        )
+        assertEquals(listOf(6_500_000L), reportedWorkDurations)
+
+        // 4. Resetting surface applier allows re-applying hint after surface recreation, and close() tears down ADPF.
+        val countBeforeReset = appliedRates.size
+        applier.reset()
+        applier.applyInternal(
+            surfaceValid = true,
+            sdkInt = 35,
+            decision = ecoDecision,
+            onApi30 = { rate, _ -> val _ = appliedRates.add(rate) },
+            onApi31 = { rate, _ -> val _ = appliedRates.add(rate) },
+        )
+        assertEquals(countBeforeReset + 1, appliedRates.size)
+
+        hintController.close()
+        assertTrue(sessionClosed)
     }
 }

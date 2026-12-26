@@ -57,7 +57,9 @@ import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.world.shared.GizmoBuildTransformUpdate
 import app.linkpoint.viewer.world.shared.GizmoHandleId
 import app.linkpoint.viewer.world.shared.ProjectedGizmoState
+import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
+import app.linkpoint.viewer.world.shared.SharedSurfaceFrameRateApplier
 import app.linkpoint.viewer.world.shared.SharedWorldPickingSupport
 import app.linkpoint.viewer.world.shared.TextureColorSpace
 import app.linkpoint.viewer.world.shared.ViewportGizmoCallbacks
@@ -1699,6 +1701,8 @@ class OfflineBuildStudioRenderer(
     private val pendingDeviceTier = PendingDeviceTierSignal()
     private val displayPowerMonitor = DevicePowerDisplayMonitor(context)
     private val vsyncController = AdaptiveVSyncController()
+    private val surfaceFrameRateApplier = SharedSurfaceFrameRateApplier()
+    private val performanceHintController = RenderPerformanceHintController.create(context)
     private var appliedDisplayTelemetry: DisplayPowerTelemetry? = null
     private var appliedRenderProfile: BuildStudioRenderProfile? = null
     private var vsyncDirty: Boolean = true
@@ -2277,7 +2281,8 @@ class OfflineBuildStudioRenderer(
         if (telemetryChanged || profileDirty) {
             syncRenderProfile()
         }
-        if (!telemetryChanged && !vsyncDirty) return
+        val forceSync = vsyncDirty
+        if (!telemetryChanged && !forceSync) return
         if (telemetryChanged) {
             r.displayInfo = Renderer.DisplayInfo(
                 telemetry.refreshRateHz,
@@ -2286,13 +2291,19 @@ class OfflineBuildStudioRenderer(
             )
             appliedDisplayTelemetry = telemetry
         }
+        val activeProfile = appliedRenderProfile ?: initialRenderProfile
+        val effectiveFrameRateCap = PlanetRendererConfig.resolveEffectiveFrameRateCap(
+            userFrameRateCap = FrameRateCap.AUTO,
+            capTo30Fps = activeProfile.capTo30Fps,
+        )
         val decision = vsyncController.resolve(
             mode = VSyncMode.ADAPTIVE,
             displayRefreshHz = telemetry.refreshRateHz,
             power = telemetry.powerState,
+            userFrameRateCap = effectiveFrameRateCap,
             deviceTier = deviceTier,
         )
-        if (decision != currentVSyncDecision || vsyncDirty) {
+        if (decision != currentVSyncDecision || forceSync) {
             currentVSyncDecision = decision
             r.frameRateOptions = Renderer.FrameRateOptions(
                 decision.headRoomRatio,
@@ -2300,13 +2311,22 @@ class OfflineBuildStudioRenderer(
                 decision.historySize,
                 decision.vsyncInterval,
             )
+            surfaceFrameRateApplier.apply(attachedHolder?.surface, decision)
+            performanceHintController.updateTargetFps(decision.targetFps)
         }
+        val powerState = telemetry.powerState
+        val preferPowerEfficiency = SharedFramePacingCoordinator.resolvePreferPowerEfficiency(
+            effectiveBatterySaver = powerState.effectiveBatterySaver,
+            powerState = powerState,
+        )
+        performanceHintController.setPreferPowerEfficiency(preferPowerEfficiency)
         vsyncDirty = false
     }
 
     override fun surfaceCreated(holder: SurfaceHolder) {
         if (destroyed) return
         displayPowerMonitor.start(attachedSurface?.display)
+        surfaceFrameRateApplier.reset()
         vsyncDirty = true
         profileDirty = true
         recreateSwapChain(holder)
@@ -2327,6 +2347,7 @@ class OfflineBuildStudioRenderer(
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
         displayPowerMonitor.stop()
+        surfaceFrameRateApplier.reset()
         val _ = swapChainCoordinator.onSurfaceDestroyed()
         trimDispatcher.onStopped()
         if (pendingGpuCacheFlush.isPending && !framePacer.isFrameScheduled) {
@@ -2370,6 +2391,7 @@ class OfflineBuildStudioRenderer(
                 val activeSc = sc ?: return@onDoFrame false
                 val activeRenderer = r ?: return@onDoFrame false
                 val activeView = v ?: return@onDoFrame false
+                val workStartNs = System.nanoTime()
 
                 val needsStageAnchorRefresh = stageAnchorDirty || sceneGeometryDirty || sceneTransformsDirty
                 if (lightingDirty) {
@@ -2420,6 +2442,14 @@ class OfflineBuildStudioRenderer(
                 if (activeRenderer.beginFrame(activeSc, frameTimeNanos)) {
                     activeRenderer.render(activeView)
                     activeRenderer.endFrame()
+                    val workNanos = (System.nanoTime() - workStartNs).coerceAtLeast(1L)
+                    performanceHintController.reportActualWorkDuration(
+                        totalDurationNanos = workNanos,
+                        cpuDurationNanos = workNanos,
+                        gpuDurationNanos = 0L,
+                        workPeriodStartTimestampNanos = workStartNs,
+                        targetFps = currentVSyncDecision.targetFps,
+                    )
                     true
                 } else {
                     false
@@ -3210,6 +3240,8 @@ class OfflineBuildStudioRenderer(
         pendingGpuCacheFlushDrainScheduled.set(false)
         pendingGpuCacheFlush.clear()
         displayPowerMonitor.stop()
+        performanceHintController.close()
+        surfaceFrameRateApplier.reset()
         textureLoadQueue.clear()
         textureLoadJob?.cancel()
         textureLoadJob = null
