@@ -111,6 +111,7 @@ TESTS_ONLY_DIR_PREFIXES: tuple[str, ...] = (
 TESTS_ONLY_EXACT_FILES: frozenset[str] = frozenset(
     {
         "tools/ci/benchmark_baseline.json",
+        "tools/ci/canonical_workloads.json",
         "tools/ci/collect_as_state_allowlist.txt",
         "tools/ci/device_baseline_ratchet.json",
         "tools/ci/macrobenchmark_baseline.json",
@@ -119,7 +120,9 @@ TESTS_ONLY_EXACT_FILES: frozenset[str] = frozenset(
         "tools/ci/opensim_workload_baseline.json",
         "tools/ci/pss_soak_baseline.json",
         "tools/ci/real_dispatcher_test_baseline.txt",
+        "tools/ci/report_junit.py",
         "tools/ci/source_scraping_test_allowlist.txt",
+        "tools/ci/strict_json.py",
         "tools/ci/thermal_stability_baseline.json",
         "tools/ci/wall_clock_polling_baseline.txt",
     }

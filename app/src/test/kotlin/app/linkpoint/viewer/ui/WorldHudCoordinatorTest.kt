@@ -4875,4 +4875,225 @@ class WorldHudCoordinatorTest {
             )
         }
     }
+
+    @Test
+    fun resolveDesktopCameraHudScaledFallbackDimensionsClampsAndPreservesFloorsAcrossScaleMatrix() {
+        val belowMin = resolveDesktopCameraHudScaledFallbackDimensions(0.25f)
+        val scale075 = resolveDesktopCameraHudScaledFallbackDimensions(0.75f)
+        val scale100 = resolveDesktopCameraHudScaledFallbackDimensions(1.0f)
+        val scale140 = resolveDesktopCameraHudScaledFallbackDimensions(1.40f)
+        val aboveMax = resolveDesktopCameraHudScaledFallbackDimensions(2.50f)
+
+        assertEquals(scale075, belowMin)
+        assertEquals(scale140, aboveMax)
+
+        // Exact 1.0x constant preservation
+        assertEquals(DESKTOP_CAMERA_HUD_WIDTH, scale100.panelWidthDp)
+        assertEquals(DESKTOP_CAMERA_HUD_DEFAULT_HEIGHT, scale100.panelHeightDp)
+        assertEquals(DESKTOP_TASKBAR_TOGGLE_DEFAULT_WIDTH, scale100.taskbarToggleWidthDp)
+        assertEquals(DESKTOP_TASKBAR_TOGGLE_RESERVED_WIDTH, scale100.taskbarToggleReservedWidthDp)
+        assertEquals(DESKTOP_TASKBAR_HEIGHT, scale100.taskbarToggleHeightDp)
+
+        // 0.75x shrinks panel width while keeping touch-target and minimum reserve floors intact
+        assertTrue(scale075.panelWidthDp < scale100.panelWidthDp)
+        assertEquals(DESKTOP_CAMERA_HUD_DEFAULT_HEIGHT, scale075.panelHeightDp)
+        assertEquals(DESKTOP_TASKBAR_TOGGLE_DEFAULT_WIDTH, scale075.taskbarToggleWidthDp)
+        assertEquals(DESKTOP_TASKBAR_TOGGLE_RESERVED_WIDTH, scale075.taskbarToggleReservedWidthDp)
+        assertEquals(DESKTOP_TASKBAR_HEIGHT, scale075.taskbarToggleHeightDp)
+
+        // 1.40x scales panel and toggle dimensions monotonically
+        assertEquals(280f, scale140.panelWidthDp.value, 0.01f)
+        assertEquals(240.8f, scale140.panelHeightDp.value, 0.01f)
+        assertEquals(151.2f, scale140.taskbarToggleWidthDp.value, 0.01f)
+        assertEquals(168.0f, scale140.taskbarToggleReservedWidthDp.value, 0.01f)
+        assertEquals(67.2f, scale140.taskbarToggleHeightDp.value, 0.01f)
+    }
+
+    @Test
+    fun desktopCameraHudReservesClearanceAndObstaclesFollowDesktopCameraHudScaleIndependentlyOfActionClusterScale() {
+        val scales = listOf(0.75f, 1.0f, 1.40f)
+        val chatWidthByScale = mutableMapOf<Float, Float>()
+        val minimapBudgetHeightByScale = mutableMapOf<Float, Float>()
+
+        for (desktopScale in scales) {
+            // Deliberately mismatch actionClusterScale to ensure desktopCameraHudScale drives reserves.
+            val mismatchedActionScale = if (desktopScale > 1.0f) 0.75f else 1.40f
+            val fallback = resolveDesktopCameraHudScaledFallbackDimensions(desktopScale)
+            val chatWidth = computeChatBarMaxWidthDp(
+                viewportWidthDp = 840.dp,
+                viewportHeightDp = 480.dp,
+                scale = 1.0f,
+                hasDesktopTaskbar = false,
+                desktopCameraHudScale = desktopScale,
+            )
+            chatWidthByScale[desktopScale] = chatWidth.value
+
+            val chatRight = 420f + chatWidth.value * 0.5f
+            val toggleLeft = 840f - HUD_BOTTOM_CLUSTER_EDGE_PADDING.value - fallback.taskbarToggleWidthDp.value
+            assertTrue(
+                "840x480dp chat bar must leave >= 8dp gap to ${desktopScale}x taskbar toggle " +
+                    "(chatRight=$chatRight, toggleLeft=$toggleLeft, actionScale=$mismatchedActionScale)",
+                toggleLeft - chatRight >= HUD_SLOT_HORIZONTAL_GUTTER.value - 0.01f,
+            )
+
+            // When hasDesktopTaskbar = true, taskbar toggle width reserve stays zero at all scales.
+            val chatWidthWithTaskbar = computeChatBarMaxWidthDp(
+                viewportWidthDp = 840.dp,
+                viewportHeightDp = 480.dp,
+                scale = 1.0f,
+                hasDesktopTaskbar = true,
+                desktopCameraHudScale = desktopScale,
+            )
+            assertEquals(
+                "hasDesktopTaskbar=true must not reserve toggle width at scale=$desktopScale",
+                HUD_CHAT_BAR_MAX_WIDTH.value,
+                chatWidthWithTaskbar.value,
+                0.01f,
+            )
+
+            val clearance = computeMinimapAndBannerClearance(
+                viewportWidthDp = 1024.dp,
+                viewportMaxHeightDp = 600.dp,
+                hudTopClearance = computeHudTopClearance(0.dp),
+                hudBottomClearance = computeHudBottomClearance(0.dp, bottomColumnVisible = true),
+                measuredBannerHeight = 0.dp,
+                isCompactPhone = false,
+                bannerActive = false,
+                camFlyOnTrailingEdge = true,
+                measuredActionClusterHeight = 0.dp,
+                measuredMovementPadHeight = 0.dp,
+                isNarrowActionStack = false,
+                useDpad = false,
+                autoHideWhenIdle = false,
+                movementPadRevealed = true,
+                joystickDiameterDp = HUD_STANDARD_JOYSTICK_DIAMETER,
+                zenMode = false,
+                imeVisible = false,
+                minimapScale = 1.0f,
+                extraHorizontalInsetDp = 0.dp,
+                minimapVisible = true,
+                minimapPanned = false,
+                anyBottomSheetExpanded = false,
+                trailingDrawerClearance = 0.dp,
+                desktopCameraHudVisible = true,
+                measuredDesktopCameraHudHeight = 0.dp,
+                bottomEndClusterAtBottomEnd = false,
+                hasDesktopTaskbar = false,
+                desktopCameraHudScale = desktopScale,
+            )
+            minimapBudgetHeightByScale[desktopScale] = clearance.minimapBudget.totalHeightDp.value
+
+            val placement = computeDesktopCameraHudPlacement(
+                viewportWidthDp = 1024.dp,
+                viewportHeightDp = 600.dp,
+                hudTopClearance = computeHudTopClearance(0.dp),
+                hudBottomClearance = computeHudBottomClearance(0.dp, bottomColumnVisible = true),
+                bottomEndClusterVisible = false,
+                panelWidthDp = fallback.panelWidthDp,
+                panelHeightDp = fallback.panelHeightDp,
+                taskbarHeightDp = fallback.taskbarToggleHeightDp,
+                hasDesktopTaskbar = false,
+            )
+            val obstacles = computeDesktopCameraHudObstacleRects(
+                viewportWidthDp = 1024.dp,
+                viewportHeightDp = 600.dp,
+                placement = placement,
+                desktopCameraHudVisible = true,
+                panelWidthDp = fallback.panelWidthDp,
+                panelHeightDp = fallback.panelHeightDp,
+                taskbarWidthDp = fallback.taskbarToggleWidthDp,
+                taskbarHeightDp = fallback.taskbarToggleHeightDp,
+                hasDesktopTaskbar = false,
+            )
+            assertEquals(2, obstacles.size)
+            assertEquals(fallback.panelWidthDp.value, obstacles[0].width, 0.01f)
+            assertEquals(fallback.panelHeightDp.value, obstacles[0].height, 0.01f)
+            assertEquals(fallback.taskbarToggleWidthDp.value, obstacles[1].width, 0.01f)
+            assertEquals(fallback.taskbarToggleHeightDp.value, obstacles[1].height, 0.01f)
+        }
+
+        // 0.75x and 1.0x share the same minimum taskbar reserve; 1.40x reserves more width.
+        assertEquals(chatWidthByScale.getValue(1.0f), chatWidthByScale.getValue(0.75f), 0.01f)
+        assertTrue(
+            "1.40x desktopCameraHudScale must narrow 840dp chat bar width below 1.0x",
+            chatWidthByScale.getValue(1.40f) < chatWidthByScale.getValue(1.0f),
+        )
+
+        // 1.40x desktopCameraHudScale reduces remaining minimap height vs 1.0x when unmeasured.
+        assertEquals(
+            minimapBudgetHeightByScale.getValue(1.0f),
+            minimapBudgetHeightByScale.getValue(0.75f),
+            0.01f,
+        )
+        assertTrue(
+            "1.40x desktopCameraHudScale must reserve more vertical space for minimap clearance than 1.0x",
+            minimapBudgetHeightByScale.getValue(1.40f) < minimapBudgetHeightByScale.getValue(1.0f),
+        )
+
+        // When hasDesktopTaskbar = true, toggle height is not double-counted in minimap clearance.
+        val clearanceWithoutTaskbar140 = computeMinimapAndBannerClearance(
+            viewportWidthDp = 1024.dp,
+            viewportMaxHeightDp = 600.dp,
+            hudTopClearance = computeHudTopClearance(0.dp),
+            hudBottomClearance = computeHudBottomClearance(0.dp, bottomColumnVisible = true),
+            measuredBannerHeight = 0.dp,
+            isCompactPhone = false,
+            bannerActive = false,
+            camFlyOnTrailingEdge = true,
+            measuredActionClusterHeight = 0.dp,
+            measuredMovementPadHeight = 0.dp,
+            isNarrowActionStack = false,
+            useDpad = false,
+            autoHideWhenIdle = false,
+            movementPadRevealed = true,
+            joystickDiameterDp = HUD_STANDARD_JOYSTICK_DIAMETER,
+            zenMode = false,
+            imeVisible = false,
+            minimapScale = 1.0f,
+            extraHorizontalInsetDp = 0.dp,
+            minimapVisible = true,
+            minimapPanned = false,
+            anyBottomSheetExpanded = false,
+            trailingDrawerClearance = 0.dp,
+            desktopCameraHudVisible = true,
+            measuredDesktopCameraHudHeight = 0.dp,
+            bottomEndClusterAtBottomEnd = false,
+            hasDesktopTaskbar = false,
+            desktopCameraHudScale = 1.40f,
+        )
+        val clearanceWithTaskbar140 = computeMinimapAndBannerClearance(
+            viewportWidthDp = 1024.dp,
+            viewportMaxHeightDp = 600.dp,
+            hudTopClearance = computeHudTopClearance(0.dp),
+            hudBottomClearance = computeHudBottomClearance(0.dp, bottomColumnVisible = true),
+            measuredBannerHeight = 0.dp,
+            isCompactPhone = false,
+            bannerActive = false,
+            camFlyOnTrailingEdge = true,
+            measuredActionClusterHeight = 0.dp,
+            measuredMovementPadHeight = 0.dp,
+            isNarrowActionStack = false,
+            useDpad = false,
+            autoHideWhenIdle = false,
+            movementPadRevealed = true,
+            joystickDiameterDp = HUD_STANDARD_JOYSTICK_DIAMETER,
+            zenMode = false,
+            imeVisible = false,
+            minimapScale = 1.0f,
+            extraHorizontalInsetDp = 0.dp,
+            minimapVisible = true,
+            minimapPanned = false,
+            anyBottomSheetExpanded = false,
+            trailingDrawerClearance = 0.dp,
+            desktopCameraHudVisible = true,
+            measuredDesktopCameraHudHeight = 0.dp,
+            bottomEndClusterAtBottomEnd = false,
+            hasDesktopTaskbar = true,
+            desktopCameraHudScale = 1.40f,
+        )
+        assertTrue(
+            "hasDesktopTaskbar=true must not double-count scaled taskbar toggle height in minimap clearance",
+            clearanceWithTaskbar140.minimapBudget.totalHeightDp > clearanceWithoutTaskbar140.minimapBudget.totalHeightDp,
+        )
+    }
 }

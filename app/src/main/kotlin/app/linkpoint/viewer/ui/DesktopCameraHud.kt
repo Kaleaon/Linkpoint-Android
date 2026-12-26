@@ -192,6 +192,64 @@ internal fun resolveDesktopCameraHudMinWidth(
 }
 
 /**
+ * Scaled fallback dimensions for [DesktopCameraHud] and [DesktopCameraHudTaskbarToggle]
+ * derived from clamped `desktopCameraHudScale` (`0.75f..1.40f`).
+ */
+internal data class DesktopCameraHudScaledFallbackDimensions(
+    val panelWidthDp: Dp,
+    val panelHeightDp: Dp,
+    val taskbarToggleWidthDp: Dp,
+    val taskbarToggleReservedWidthDp: Dp,
+    val taskbarToggleHeightDp: Dp,
+)
+
+/**
+ * Computes scaled fallback dimensions for [DesktopCameraHud] and [DesktopCameraHudTaskbarToggle]
+ * from [desktopCameraHudScale], clamping out-of-range scales via
+ * [HudOverlayLayoutSettings.clampClusterScale] and preserving exact 1.0x constants at default scale.
+ */
+internal fun resolveDesktopCameraHudScaledFallbackDimensions(
+    desktopCameraHudScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
+): DesktopCameraHudScaledFallbackDimensions {
+    val clampedScale = HudOverlayLayoutSettings.clampClusterScale(desktopCameraHudScale)
+    val fallbackPanelSpacing = computeScaledHudSpacingDp(
+        baseSpacing = 10.dp,
+        scale = clampedScale,
+        maxSpacing = 14.dp,
+    )
+    val panelWidthDp = resolveDesktopCameraHudMinWidth(
+        gridSpacing = fallbackPanelSpacing,
+        hudScale = clampedScale,
+    )
+    val panelHeightDp = (DESKTOP_CAMERA_HUD_DEFAULT_HEIGHT.value * clampedScale).dp
+        .coerceAtLeast(DESKTOP_CAMERA_HUD_DEFAULT_HEIGHT)
+    val taskbarToggleWidthDp = if (clampedScale > HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE) {
+        (DESKTOP_TASKBAR_TOGGLE_DEFAULT_WIDTH.value * clampedScale).dp
+    } else {
+        DESKTOP_TASKBAR_TOGGLE_DEFAULT_WIDTH
+    }
+    val taskbarToggleReservedWidthDp = if (clampedScale > HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE) {
+        maxOf(
+            (DESKTOP_TASKBAR_TOGGLE_RESERVED_WIDTH.value * clampedScale).dp,
+            taskbarToggleWidthDp,
+        )
+    } else {
+        DESKTOP_TASKBAR_TOGGLE_RESERVED_WIDTH
+    }
+    val taskbarToggleHeightDp = computeScaledTouchTargetDp(
+        scale = clampedScale,
+        baseDp = DESKTOP_TASKBAR_HEIGHT,
+    )
+    return DesktopCameraHudScaledFallbackDimensions(
+        panelWidthDp = panelWidthDp,
+        panelHeightDp = panelHeightDp,
+        taskbarToggleWidthDp = taskbarToggleWidthDp,
+        taskbarToggleReservedWidthDp = taskbarToggleReservedWidthDp,
+        taskbarToggleHeightDp = taskbarToggleHeightDp,
+    )
+}
+
+/**
  * Resolves the button [CornerBasedShape] for [DesktopCameraHud] and [DesktopCameraHudTaskbarToggle]
  * from [DesktopAdaptationCameraHudTokens] while preserving chamfer handling for [CardStyle.CHAMFER]
  * and strict `0.dp` sharp corners when [DesktopAdaptationCameraHudTokens.buttonRadius] is `<= 0.dp`.

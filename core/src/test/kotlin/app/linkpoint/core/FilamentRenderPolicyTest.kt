@@ -1574,6 +1574,168 @@ class FilamentRenderPolicyTest {
         )
     }
 
+    @Test
+    fun shouldRedrawSceneDepthPassThrottlesSteadyMotionModerateLoadAndStationaryFramesAndSnapsImmediately() {
+        val basePose = CameraPose(
+            eye = Vec3(128f, 128f, 25f),
+            center = Vec3(138f, 128f, 23f),
+            fovYDegrees = 60f,
+        )
+
+        // Invalid target, inactive previous frame, or null previous pose must redraw immediately.
+        assertTrue(
+            FilamentRenderPolicy.shouldRedrawSceneDepthPass(
+                hasValidTarget = false,
+                wasActivePreviousFrame = true,
+                framesSinceLastRedraw = 0,
+                previousPose = basePose,
+                currentPose = basePose,
+                moderateLoad = false,
+            ),
+        )
+        assertTrue(
+            FilamentRenderPolicy.shouldRedrawSceneDepthPass(
+                hasValidTarget = true,
+                wasActivePreviousFrame = false,
+                framesSinceLastRedraw = 0,
+                previousPose = basePose,
+                currentPose = basePose,
+                moderateLoad = false,
+            ),
+        )
+        assertTrue(
+            FilamentRenderPolicy.shouldRedrawSceneDepthPass(
+                hasValidTarget = true,
+                wasActivePreviousFrame = true,
+                framesSinceLastRedraw = 0,
+                previousPose = null,
+                currentPose = basePose,
+                moderateLoad = false,
+            ),
+        )
+
+        // Stationary camera skips redundant scene-depth redraws until the 12-frame stale cap.
+        var stationaryRedraws = 0
+        var sinceRedraw = 0
+        for (frame in 0 until 24) {
+            val redraw = FilamentRenderPolicy.shouldRedrawSceneDepthPass(
+                hasValidTarget = true,
+                wasActivePreviousFrame = true,
+                framesSinceLastRedraw = sinceRedraw,
+                previousPose = basePose,
+                currentPose = basePose,
+                moderateLoad = false,
+            )
+            if (redraw) {
+                stationaryRedraws++
+                sinceRedraw = 0
+            } else {
+                sinceRedraw++
+            }
+        }
+        assertEquals(12, FilamentRenderPolicy.SCENE_DEPTH_MAX_STALE_FRAMES)
+        assertTrue(
+            "Stationary camera should redraw at most twice in 24 frames, got $stationaryRedraws",
+            stationaryRedraws <= 2,
+        )
+
+        // Steady camera motion (0.25m/frame) follows steady cadence (2 frames).
+        var steadyNormalRedraws = 0
+        var lastPose = basePose
+        sinceRedraw = 0
+        for (frame in 1..20) {
+            val pose = CameraPose(
+                eye = Vec3(128f + frame * 0.25f, 128f, 25f),
+                center = Vec3(138f + frame * 0.25f, 128f, 23f),
+                fovYDegrees = 60f,
+            )
+            val redraw = FilamentRenderPolicy.shouldRedrawSceneDepthPass(
+                hasValidTarget = true,
+                wasActivePreviousFrame = true,
+                framesSinceLastRedraw = sinceRedraw,
+                previousPose = lastPose,
+                currentPose = pose,
+                moderateLoad = false,
+            )
+            if (redraw) {
+                steadyNormalRedraws++
+                lastPose = pose
+                sinceRedraw = 0
+            } else {
+                sinceRedraw++
+            }
+        }
+        assertEquals(2, FilamentRenderPolicy.SCENE_DEPTH_STEADY_CADENCE_FRAMES)
+        assertTrue(
+            "Steady camera motion must cut scene-depth redraws by at least half (<= 10/20), got $steadyNormalRedraws",
+            steadyNormalRedraws in 1..10,
+        )
+
+        // Moderate load throttles further (cadence 3 -> <= 7/20).
+        var steadyModerateRedraws = 0
+        lastPose = basePose
+        sinceRedraw = 0
+        for (frame in 1..20) {
+            val pose = CameraPose(
+                eye = Vec3(128f + frame * 0.25f, 128f, 25f),
+                center = Vec3(138f + frame * 0.25f, 128f, 23f),
+                fovYDegrees = 60f,
+            )
+            val redraw = FilamentRenderPolicy.shouldRedrawSceneDepthPass(
+                hasValidTarget = true,
+                wasActivePreviousFrame = true,
+                framesSinceLastRedraw = sinceRedraw,
+                previousPose = lastPose,
+                currentPose = pose,
+                moderateLoad = true,
+            )
+            if (redraw) {
+                steadyModerateRedraws++
+                lastPose = pose
+                sinceRedraw = 0
+            } else {
+                sinceRedraw++
+            }
+        }
+        assertEquals(3, FilamentRenderPolicy.SCENE_DEPTH_MODERATE_LOAD_CADENCE_FRAMES)
+        assertTrue(
+            "Moderate load must further reduce scene-depth redraws (<= 7/20), got $steadyModerateRedraws",
+            steadyModerateRedraws in 1..7,
+        )
+
+        // Large position snap or camera rotation snap bypasses cadence throttling immediately.
+        val posSnappedPose = CameraPose(
+            eye = Vec3(135f, 128f, 25f),
+            center = Vec3(145f, 128f, 23f),
+            fovYDegrees = 60f,
+        )
+        assertTrue(
+            FilamentRenderPolicy.shouldRedrawSceneDepthPass(
+                hasValidTarget = true,
+                wasActivePreviousFrame = true,
+                framesSinceLastRedraw = 0,
+                previousPose = basePose,
+                currentPose = posSnappedPose,
+                moderateLoad = true,
+            ),
+        )
+        val rotSnappedPose = CameraPose(
+            eye = Vec3(128f, 128f, 25f),
+            center = Vec3(128f, 138f, 23f),
+            fovYDegrees = 60f,
+        )
+        assertTrue(
+            FilamentRenderPolicy.shouldRedrawSceneDepthPass(
+                hasValidTarget = true,
+                wasActivePreviousFrame = true,
+                framesSinceLastRedraw = 0,
+                previousPose = basePose,
+                currentPose = rotSnappedPose,
+                moderateLoad = true,
+            ),
+        )
+    }
+
     private fun sampleProjector(
         localId: Long = 100L,
         origin: Vec3 = Vec3(10f, 20f, 5f),

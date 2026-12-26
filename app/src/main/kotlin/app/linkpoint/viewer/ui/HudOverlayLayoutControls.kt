@@ -1966,18 +1966,18 @@ internal fun BoxScope.Hud2dClusterSlotBox(
     resolvedSnappedPositionOverride: Hud2dClusterPosition? = null,
     dragPreviewContext: WorldHudSlotLayout.Hud2dDragPreviewContext? = null,
     suspendCustomPositions: Boolean = false,
+    layoutOrientation: Hud2dLayoutOrientation = Hud2dLayoutOrientation.fromViewport(
+        viewportWidthDp = viewportWidthDp.value,
+        viewportHeightDp = viewportHeightDp.value,
+    ),
     onContentSizeMeasured: ((widthDp: Float, heightDp: Float) -> Unit)? = null,
     onCommitPosition: (Hud2dClusterId, Hud2dClusterPosition) -> Unit,
     onResetClusterPosition: (Hud2dClusterId) -> Unit,
     onDragGuideChange: (Hud2dActiveDragGuide?) -> Unit,
     content: @Composable () -> Unit,
 ) {
-    val orientation = Hud2dLayoutOrientation.fromViewport(
-        viewportWidthDp = viewportWidthDp.value,
-        viewportHeightDp = viewportHeightDp.value,
-    )
-    val customPosition = layoutSettings.clusterPositionFor(clusterId, orientation)
-    val useGridPositioning = editMode || (!suspendCustomPositions && customPosition != null)
+    val customPosition = layoutSettings.clusterPositionFor(clusterId, layoutOrientation)
+    val useGridPositioning = !suspendCustomPositions && (editMode || customPosition != null)
     val density = LocalDensity.current
     val latestOnContentSizeMeasured by rememberUpdatedState(onContentSizeMeasured)
 

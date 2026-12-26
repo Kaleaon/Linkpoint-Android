@@ -1042,6 +1042,7 @@ internal fun AppearanceStudioLauncherCard(
     crtEffectsEnabled: Boolean,
     onOpenStudio: () -> Unit,
     modifier: Modifier = Modifier,
+    crtPausedByPowerPolicy: Boolean = false,
     collapsible: Boolean = false,
     expanded: Boolean = true,
     onToggleExpanded: (() -> Unit)? = null,
@@ -1062,17 +1063,27 @@ internal fun AppearanceStudioLauncherCard(
             R.string.settings_appearance_mode_dark
         },
     )
-    val crtLabel = stringResource(
-        if (crtEffectsEnabled) {
-            R.string.settings_appearance_crt_on
-        } else {
-            R.string.settings_appearance_crt_off
-        },
-    )
+    val isPipBoy = activeLayout.navChrome == NavChrome.PIP_BOY
+    val crtLabel = if (isPipBoy) {
+        stringResource(
+            when {
+                crtPausedByPowerPolicy -> R.string.settings_appearance_badge_crt_paused
+                crtEffectsEnabled -> R.string.settings_appearance_badge_crt_on
+                else -> R.string.settings_appearance_badge_crt_off
+            },
+        )
+    } else {
+        null
+    }
+    val subtitle = if (crtLabel != null) {
+        "${activeLayout.name} · ${activePalette.name} ($modeLabel) · $crtLabel"
+    } else {
+        "${activeLayout.name} · ${activePalette.name} ($modeLabel)"
+    }
 
     ThemedToolPanel(
         title = stringResource(R.string.settings_appearance_panel_title),
-        subtitle = "${activeLayout.name} · ${activePalette.name} ($modeLabel) · $crtLabel",
+        subtitle = subtitle,
         accentColor = panelAccent,
         collapsible = collapsible,
         expanded = expanded,
@@ -1108,10 +1119,17 @@ internal fun AppearanceStudioLauncherCard(
                     itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
                     SettingsAccentBadge(text = stringResource(activeGroup.labelRes), accent = cs.secondary)
-                    SettingsAccentBadge(
-                        text = crtLabel,
-                        accent = if (crtEffectsEnabled) lp.ok else cs.onSurfaceVariant,
-                    )
+                    if (crtLabel != null) {
+                        SettingsAccentBadge(
+                            text = crtLabel,
+                            accent = when {
+                                crtPausedByPowerPolicy -> lp.warn
+                                crtEffectsEnabled -> lp.ok
+                                else -> cs.onSurfaceVariant
+                            },
+                            modifier = Modifier.testTag("settings_appearance_crt_badge"),
+                        )
+                    }
                 }
             }
         }
@@ -1310,6 +1328,7 @@ internal fun LiveDesignPreviewCard(
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val look = LocalLinkpointLook.current
+    val highContrast = LocalHighContrastEnabled.current
     val previewTypography = remember(activeLayout.key, largeTypeEnabled) {
         LayoutPacks.typographyFor(activeLayout, largeTypeEnabled)
     }
@@ -1320,6 +1339,7 @@ internal fun LiveDesignPreviewCard(
     val previewShape = previewLook.cardShape
     val isPipBoy = chrome == NavChrome.PIP_BOY
     val supportsGlass = chrome.supportsGlassEffects()
+    val effectiveCrtEnabled = crtEffectsEnabled && !crtPausedByPowerPolicy && !highContrast
     val effectiveGlassEnabled = glassEffectsEnabled && !glassPausedByPowerPolicy
 
     val useEditorialInkRules = previewCardUsesEditorialInkRules(previewLook.previewCardChrome, chrome)
@@ -1617,7 +1637,7 @@ internal fun LiveDesignPreviewCard(
                                                                 crtPausedByPowerPolicy ->
                                                                     R.string.settings_appearance_badge_crt_paused
 
-                                                                crtEffectsEnabled ->
+                                                                effectiveCrtEnabled ->
                                                                     R.string.settings_appearance_badge_crt_on
 
                                                                 else -> R.string.settings_appearance_badge_crt_off
@@ -1625,7 +1645,7 @@ internal fun LiveDesignPreviewCard(
                                                         ),
                                                         accent = when {
                                                             crtPausedByPowerPolicy -> lp.warn
-                                                            crtEffectsEnabled -> lp.ok
+                                                            effectiveCrtEnabled -> lp.ok
                                                             else -> cs.onSurfaceVariant
                                                         },
                                                     )
@@ -1711,7 +1731,7 @@ internal fun LiveDesignPreviewCard(
                                     }
                                 }
                             }
-                            if (isPipBoy && crtEffectsEnabled) {
+                            if (isPipBoy && effectiveCrtEnabled) {
                                 CrtScanlineOverlay(
                                     enabled = true,
                                     modifier = Modifier.matchParentSize(),
@@ -3125,7 +3145,7 @@ internal fun LayoutWireframePreview(
                 val segW = ((w - 9f - segGap * 2f) / 3f).coerceAtLeast(0f)
                 for (i in 0..2) {
                     drawRoundRect(
-                        color = if (i == 0) accent else surface.copy(alpha = 0.85f),
+                        color = if (i == 0) accent else surface,
                         topLeft = Offset(4.5f + i * (segW + segGap), h - 6.5f),
                         size = Size(segW, 3.5f),
                         cornerRadius = CornerRadius(2.5f, 2.5f),
