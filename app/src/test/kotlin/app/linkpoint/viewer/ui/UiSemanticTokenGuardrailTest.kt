@@ -411,7 +411,7 @@ class UiSemanticTokenGuardrailTest {
         "EstateTelehubDialog.kt" to 1,
         "FloaterWindowFrame.kt" to 1,
         "GestureEditorDialog.kt" to 2,
-        "GesturesScreen.kt" to 3,
+        "GesturesScreen.kt" to 1,
         "GraphicsSettingsSection.kt" to 5,
         "GridSearchScreen.kt" to 1,
         "GridSplashPanel.kt" to 2,

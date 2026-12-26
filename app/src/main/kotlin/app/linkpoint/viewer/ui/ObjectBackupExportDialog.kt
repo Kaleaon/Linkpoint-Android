@@ -112,7 +112,15 @@ internal fun ObjectBackupExportDialog(
     val resolvedTierDefaults = deviceTierDefaults ?: remember(context) {
         LocalGridRuntime.resolveDeviceTierDefaults(context)
     }
-    val coordinator = remember(exportSession) { OxpExportCoordinator(exportSession) }
+    val assetBatchConcurrency = resolvedTierDefaults.assetBatchConcurrency
+    val metadataBatchConcurrency = resolvedTierDefaults.metadataBatchConcurrency
+    val coordinator = remember(exportSession, assetBatchConcurrency, metadataBatchConcurrency) {
+        OxpExportCoordinator(
+            session = exportSession,
+            assetBatchConcurrency = assetBatchConcurrency,
+            metadataBatchConcurrency = metadataBatchConcurrency,
+        )
+    }
 
     var includeContents by remember { mutableStateOf(true) }
     var isAuditing by remember { mutableStateOf(true) }

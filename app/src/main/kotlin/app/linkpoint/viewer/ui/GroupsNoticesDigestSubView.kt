@@ -31,13 +31,12 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
-import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -186,6 +185,9 @@ internal fun GroupsNoticesDigestSubView(
         effectiveUpdatedAtMs?.let { GroupNoticeSortFilter.formatTimestampMs(it, locale = defaultLocale) }
     }
 
+    val look = LocalLinkpointLook.current
+    val headerExtraBottomSpace = (look.densityTokens.listSpacing - look.cardStackSpacing).coerceAtLeast(0.dp)
+
     ResponsiveLazyColumn(
         modifier = Modifier.fillMaxSize(),
         listModifier = Modifier.testTag("groups_notices_digest_list"),
@@ -194,7 +196,9 @@ internal fun GroupsNoticesDigestSubView(
     ) {
         item(key = "digest_header") {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = headerExtraBottomSpace),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
@@ -271,7 +275,9 @@ internal fun GroupsNoticesDigestSubView(
 
         item(key = "digest_controls") {
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = headerExtraBottomSpace),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 ThemedTextField(
@@ -497,17 +503,10 @@ internal fun GroupsNoticesDigestSubView(
 
                 Column(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
                 ) {
-                    ThemedSurface(
-                        role = ThemedSurfaceRole.CARD,
-                        shape = MaterialTheme.shapes.small,
-                        containerColor = cs.surfaceContainerLow,
-                        borderColor = if (isExpanded) {
-                            cs.primary
-                        } else {
-                            cs.outlineVariant
-                        },
+                    ThemedCard(
+                        borderColor = if (isExpanded) cs.primary else null,
                         modifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 48.dp)
@@ -536,9 +535,7 @@ internal fun GroupsNoticesDigestSubView(
                             },
                     ) {
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(LocalLinkpointDensity.current.listSpacing),
+                            modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {

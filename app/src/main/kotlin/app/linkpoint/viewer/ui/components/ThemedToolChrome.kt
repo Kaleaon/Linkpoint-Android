@@ -1,8 +1,6 @@
 package app.linkpoint.viewer.ui.components
 
 import android.annotation.SuppressLint
-import android.app.UiModeManager
-import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -84,9 +82,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -123,6 +119,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -856,10 +853,13 @@ internal fun resolveRetroCloseBevelRaised(
     tokens: RetroControlBevelTokens,
 ): Boolean = if (isPressed) tokens.sunkenPolarity else tokens.raisedPolarity
 
+internal val LocalPanelSpineHeaderHeightReporter = compositionLocalOf<((Int) -> Unit)?> { null }
+
 @Composable
 internal fun PanelSpineDecoration(
     spine: PanelSpineStyle,
     accentColor: Color,
+    topSweepBarHeight: Dp? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     when (spine) {
@@ -869,6 +869,7 @@ internal fun PanelSpineDecoration(
             accentColor = accentColor,
             secondaryColor = cs.secondary,
             tertiaryColor = cs.tertiary,
+            topSweepBarHeight = topSweepBarHeight,
         )
 
         PanelSpineStyle.ART_DECO_RULE -> Box(
@@ -889,45 +890,69 @@ internal fun PanelSpineContainer(
     content: @Composable (Modifier) -> Unit,
 ) {
     if (spine != PanelSpineStyle.NONE) {
-        if (fillHeight) {
-            Row(modifier = modifier.fillMaxSize()) {
-                PanelSpineDecoration(spine = spine, accentColor = accentColor)
-                content(Modifier.weight(1f).fillMaxHeight())
+        var measuredHeaderHeightPx by remember { mutableIntStateOf(0) }
+        val density = LocalDensity.current
+        val reportHeaderHeight: (Int) -> Unit = remember {
+            { heightPx ->
+                if (measuredHeaderHeightPx != heightPx) {
+                    measuredHeaderHeightPx = heightPx
+                }
             }
+        }
+        val topSweepBarHeight = if (measuredHeaderHeightPx > 0) {
+            with(density) { measuredHeaderHeightPx.toDp() }
         } else {
-            // Measure panel content first and size the spine decoration to match its measured
-            // height, avoiding IntrinsicSize.Min which crashes SubcomposeLayout descendants
-            // (such as BoxWithConstraints in BuildStudioSheet and ThemedSelectionActionBar).
-            val lcars = LocalLinkpointLook.current.lcars
-            val spineWidthDp = when (spine) {
-                PanelSpineStyle.LCARS_ELBOW -> lcars.panelSpineTotalWidth
-                PanelSpineStyle.ART_DECO_RULE -> 3.dp
-                PanelSpineStyle.NONE -> 0.dp
-            }
-            Layout(
-                modifier = modifier.fillMaxWidth(),
-                content = {
-                    PanelSpineDecoration(spine = spine, accentColor = accentColor)
-                    content(Modifier)
-                },
-            ) { measurables, constraints ->
-                val spineWidthPx = spineWidthDp.roundToPx().coerceAtMost(constraints.maxWidth)
-                val contentMaxWidth = (constraints.maxWidth - spineWidthPx).coerceAtLeast(0)
-                val contentMinWidth = if (constraints.hasBoundedWidth) contentMaxWidth else 0
-                val contentConstraints = constraints.copy(
-                    minWidth = contentMinWidth,
-                    maxWidth = contentMaxWidth,
-                )
-                val contentPlaceable = measurables[1].measure(contentConstraints)
-                val totalHeight = contentPlaceable.height.coerceIn(constraints.minHeight, constraints.maxHeight)
-                val spinePlaceable = measurables[0].measure(
-                    Constraints.fixed(width = spineWidthPx, height = totalHeight),
-                )
-                val totalWidth = (spinePlaceable.width + contentPlaceable.width)
-                    .coerceIn(constraints.minWidth, constraints.maxWidth)
-                layout(totalWidth, totalHeight) {
-                    spinePlaceable.placeRelative(0, 0)
-                    contentPlaceable.placeRelative(spinePlaceable.width, 0)
+            null
+        }
+        CompositionLocalProvider(LocalPanelSpineHeaderHeightReporter provides reportHeaderHeight) {
+            if (fillHeight) {
+                Row(modifier = modifier.fillMaxSize()) {
+                    PanelSpineDecoration(
+                        spine = spine,
+                        accentColor = accentColor,
+                        topSweepBarHeight = topSweepBarHeight,
+                    )
+                    content(Modifier.weight(1f).fillMaxHeight())
+                }
+            } else {
+                // Measure panel content first and size the spine decoration to match its measured
+                // height, avoiding IntrinsicSize.Min which crashes SubcomposeLayout descendants
+                // (such as BoxWithConstraints in BuildStudioSheet and ThemedSelectionActionBar).
+                val lcars = LocalLinkpointLook.current.lcars
+                val spineWidthDp = when (spine) {
+                    PanelSpineStyle.LCARS_ELBOW -> lcars.panelSpineTotalWidth
+                    PanelSpineStyle.ART_DECO_RULE -> 3.dp
+                    PanelSpineStyle.NONE -> 0.dp
+                }
+                Layout(
+                    modifier = modifier.fillMaxWidth(),
+                    content = {
+                        PanelSpineDecoration(
+                            spine = spine,
+                            accentColor = accentColor,
+                            topSweepBarHeight = topSweepBarHeight,
+                        )
+                        content(Modifier)
+                    },
+                ) { measurables, constraints ->
+                    val spineWidthPx = spineWidthDp.roundToPx().coerceAtMost(constraints.maxWidth)
+                    val contentMaxWidth = (constraints.maxWidth - spineWidthPx).coerceAtLeast(0)
+                    val contentMinWidth = if (constraints.hasBoundedWidth) contentMaxWidth else 0
+                    val contentConstraints = constraints.copy(
+                        minWidth = contentMinWidth,
+                        maxWidth = contentMaxWidth,
+                    )
+                    val contentPlaceable = measurables[1].measure(contentConstraints)
+                    val totalHeight = contentPlaceable.height.coerceIn(constraints.minHeight, constraints.maxHeight)
+                    val spinePlaceable = measurables[0].measure(
+                        Constraints.fixed(width = spineWidthPx, height = totalHeight),
+                    )
+                    val totalWidth = (spinePlaceable.width + contentPlaceable.width)
+                        .coerceIn(constraints.minWidth, constraints.maxWidth)
+                    layout(totalWidth, totalHeight) {
+                        spinePlaceable.placeRelative(0, 0)
+                        contentPlaceable.placeRelative(spinePlaceable.width, 0)
+                    }
                 }
             }
         }
@@ -3500,10 +3525,18 @@ internal fun PanelChromeHeader(
         style.subtitlePlacement == PanelSubtitlePlacement.IN_HEADER ||
             (isCollapsible && !showDividerAndBelowSubtitle && style.subtitlePlacement == PanelSubtitlePlacement.BELOW_HEADER)
         )
+    val reportHeaderHeight = LocalPanelSpineHeaderHeightReporter.current
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
-            .then(headerBgModifier),
+            .then(headerBgModifier)
+            .then(
+                if (reportHeaderHeight != null) {
+                    Modifier.onSizeChanged { size -> reportHeaderHeight(size.height) }
+                } else {
+                    Modifier
+                },
+            ),
     ) {
         val effectiveFontScale = currentEffectiveFontScale()
         val useCompactTwoRowHeader = shouldUseCompactTwoRowPanelHeader(
@@ -5295,24 +5328,13 @@ fun resolveArtDecoMetallicStyle(
 }
 
 /**
- * Returns `true` when Android's system high-contrast mode (API 34+ `UiModeManager.contrast`)
- * is active (`>= 0.5f`). Falls back safely to `false` on older APIs or preview/test hosts.
+ * Returns `true` when high-contrast mode is active for the current composition by reading
+ * [LocalHighContrastEnabled.current] provided by [app.linkpoint.viewer.theme.LinkpointTheme]
+ * (covering both in-app overrides and live API 34+ `UiModeManager` contrast updates).
+ * Falls back safely to `false` outside `LinkpointTheme` or in previews.
  */
 @Composable
-fun rememberHighContrastEnabled(): Boolean {
-    if (LocalInspectionMode.current) return false
-    val context = LocalContext.current
-    return remember(context) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            runCatching {
-                val uiModeManager = context.getSystemService(UiModeManager::class.java)
-                (uiModeManager?.contrast ?: 0f) >= 0.5f
-            }.getOrDefault(false)
-        } else {
-            false
-        }
-    }
-}
+fun rememberHighContrastEnabled(): Boolean = LocalHighContrastEnabled.current
 
 /**
  * Draws a thin (1-2 dp) Art Deco geometric stepped corner frame with metallic gold hairline

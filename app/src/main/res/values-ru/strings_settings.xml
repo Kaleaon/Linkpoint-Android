@@ -778,9 +778,11 @@
     <string name="settings_cache_shared_offline_outbox_label">Очередь исходящих офлайн</string>
     <string name="settings_cache_shared_offline_studio_project_label">Проект офлайн-студии</string>
     <string name="settings_cache_shared_outfit_lookbook_label">Миниатюры каталога образов</string>
+    <string name="settings_cache_shared_performance_deck_label">Пульт выступления</string>
     <string name="settings_cache_shared_rent_leases_label">Договоры аренды</string>
     <string name="settings_cache_shared_snapshot_journal_index_label">Индекс журнала путешествий</string>
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">Миниатюры журнала путешествий</string>
+    <string name="settings_cache_shared_spatial_pins_label">Пространственные метки</string>
     <string name="settings_cache_shared_storage_subtitle">%1$s совместно для всех гридов</string>
     <string name="settings_cache_shared_storage_title">Общее хранилище приложения</string>
     <string name="settings_cache_shared_studio_build_sync_label">Манифесты синхронизации Build Studio</string>
@@ -1820,6 +1822,8 @@
     <string name="settings_lsl_preproc_lazy_lists_summary">Преобразовывать чтения и записи list[index] в стандартные вызовы списков LSL.</string>
     <string name="settings_lsl_preproc_lazy_lists_title">Ленивые списки</string>
     <string name="settings_lsl_preproc_local_folder_not_set">Не выбрана (поиск только в инвентаре)</string>
+    <string name="settings_lsl_preproc_local_folder_permission_revoked">Доступ к этой папке был отозван. Выберите папку снова или очистите её.</string>
+    <string name="settings_lsl_preproc_local_folder_persist_failed">Не удалось сохранить доступ к выбранной папке. Предыдущая настройка папки сохранена.</string>
     <string name="settings_lsl_preproc_local_folder_title">Локальная папка #include</string>
     <string name="settings_lsl_preproc_optimizer_summary">Удалять неиспользуемые глобальные переменные и пользовательские функции перед загрузкой.</string>
     <string name="settings_lsl_preproc_optimizer_title">Оптимизатор мёртвого кода</string>
@@ -2295,6 +2299,7 @@
     <string name="settings_parcel_admin_auto_return_confirmed">Таймер автовозврата участка обновлён (подтверждено симулятором).</string>
     <string name="settings_parcel_admin_auto_return_invalid">Введите 0 или положительное число минут.</string>
     <string name="settings_parcel_admin_auto_return_label">Минуты автовозврата (0 = выкл)</string>
+    <string name="settings_parcel_admin_avatar_privacy_title">Приватность аватаров</string>
     <string name="settings_parcel_admin_ban_duration_always">Всегда</string>
     <string name="settings_parcel_admin_ban_duration_always_summary">Постоянный бан до ручного снятия</string>
     <string name="settings_parcel_admin_ban_duration_expired">Истекло</string>
@@ -2409,6 +2414,10 @@
     <string name="settings_parcel_admin_search_show_directory">Показывать место в поиске</string>
     <string name="settings_parcel_admin_search_snapshot">Снимок места</string>
     <string name="settings_parcel_admin_search_snapshot_picker_title">Выбрать снимок места</string>
+    <string name="settings_parcel_admin_see_avatars_private_caption">Приватный участок: скрыт от соседей</string>
+    <string name="settings_parcel_admin_see_avatars_summary">Отключите, чтобы скрыть аватаров и локальный чат от соседних участков</string>
+    <string name="settings_parcel_admin_see_avatars_title">Аватары на других участках могут видеть и общаться с аватарами на этом участке</string>
+    <string name="settings_parcel_admin_see_avatars_unsupported">Этот регион не поддерживает приватность аватаров на участке.</string>
     <string name="settings_parcel_admin_selected_resident">Выбран: %1$s</string>
     <string name="settings_parcel_admin_sound_local_summary">Ограничивает звуки жестов и объектов границами участка</string>
     <string name="settings_parcel_admin_sound_local_title">Ограничить звук этим участком</string>
