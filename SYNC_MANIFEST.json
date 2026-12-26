@@ -1,6 +1,6 @@
 {
   "branch": "tests-only",
-  "import_build_file_count": 1572,
+  "import_build_file_count": 1587,
   "included_exact_files": [
     "tools/ci/benchmark_baseline.json",
     "tools/ci/canonical_workloads.json",
@@ -49,7 +49,7 @@
   ],
   "schema_version": 1,
   "source_ref": "refs/heads/main",
-  "source_sha": "4c91bf99cda16da2aeefff25dd96dae488e8093c",
-  "tests_only_file_count": 3977,
-  "tests_only_total_files": 3978
+  "source_sha": "241d0abb5f48f1195c17ea61561ab380fb50bed7",
+  "tests_only_file_count": 3994,
+  "tests_only_total_files": 3995
 }
