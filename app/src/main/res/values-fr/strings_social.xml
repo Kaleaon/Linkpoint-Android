@@ -41,6 +41,8 @@
         <item quantity="other">%1$d non lus</item>
     </plurals>
     <string name="alt_monitor_you_label">Vous</string>
+    <string name="camera_permission_recovery_ar_inspector_body">L\'autorisation de la caméra est désactivée. Ouvrez les paramètres Android pour autoriser l\'accès à la caméra afin de placer et inspecter des objets en AR.</string>
+    <string name="camera_permission_recovery_ar_inspector_title">Accès à la caméra pour l\'inspecteur spatial AR</string>
     <string name="camera_permission_recovery_color_eyedropper_body">L\'autorisation de la caméra est désactivée. Ouvrez les paramètres Android pour autoriser l\'accès à la caméra afin d\'échantillonner des couleurs en direct avec la pipette caméra.</string>
     <string name="camera_permission_recovery_color_eyedropper_title">Accès à la caméra pour la pipette de couleur</string>
     <string name="camera_permission_recovery_eep_lighting_body">L\'autorisation de la caméra est désactivée. Ouvrez les paramètres Android pour autoriser l\'accès à la caméra afin d\'échantillonner l\'éclairage réel pour votre ciel EEP.</string>

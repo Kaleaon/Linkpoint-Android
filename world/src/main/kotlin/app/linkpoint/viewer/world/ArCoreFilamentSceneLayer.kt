@@ -126,7 +126,7 @@ internal class ArCoreFilamentSceneLayer(
     ): Boolean {
         if (!isValidCameraTextureId(cameraTextureId)) {
             if (initialized) {
-                destroy()
+                val _ = destroy()
             }
             return false
         }
@@ -191,7 +191,7 @@ internal class ArCoreFilamentSceneLayer(
             true
         }.getOrElse { err ->
             Log.w(TAG, "Failed to initialize ARCore Filament scene layer", err)
-            destroy()
+            val _ = destroy()
             false
         }
     }
@@ -457,8 +457,13 @@ internal class ArCoreFilamentSceneLayer(
         }
     }
 
-    /** Destroy all Filament views, scenes, entities, buffers, materials, Stream, ImageReader, and EGL14 bridge cleanly. */
-    fun destroy() {
+    /**
+     * Destroy all Filament views, scenes, entities, buffers, materials, and the external [Stream].
+     *
+     * Returns `true` when no [Stream] was active or when the bounded `engine.flushAndWait` call
+     * completed within [flushTimeoutNanos], and `false` if the flush timed out or threw.
+     */
+    fun destroy(flushTimeoutNanos: Long = STREAM_TEARDOWN_FLUSH_TIMEOUT_NS): Boolean {
         setVisible(false)
         cameraBgView?.let { engine.destroyView(it) }
         cameraBgView = null
@@ -528,9 +533,10 @@ internal class ArCoreFilamentSceneLayer(
         cameraFilamentTexture?.let { engine.destroyTexture(it) }
         cameraFilamentTexture = null
 
+        var streamFlushed = true
         cameraFilamentStream?.let { stream ->
             engine.destroyStream(stream)
-            val _ = runCatching { engine.flushAndWait(STREAM_TEARDOWN_FLUSH_TIMEOUT_NS) }
+            streamFlushed = runCatching { engine.flushAndWait(flushTimeoutNanos) }.getOrDefault(false)
         }
         cameraFilamentStream = null
         streamWidth = 0
@@ -541,6 +547,7 @@ internal class ArCoreFilamentSceneLayer(
         activeShadowOpacity = DEFAULT_SHADOW_OPACITY
         hasUploadedUvs = false
         initialized = false
+        return streamFlushed
     }
 
     private fun buildCameraBackgroundView() {

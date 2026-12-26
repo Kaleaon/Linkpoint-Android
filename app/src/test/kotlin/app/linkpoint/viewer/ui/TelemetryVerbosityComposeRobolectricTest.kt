@@ -15,7 +15,9 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
@@ -345,5 +347,75 @@ class TelemetryVerbosityComposeRobolectricTest {
             .assertIsDisplayed()
             .assertTextContains("142,000(J)", substring = true)
             .assertTextContains("11att/64.5k", substring = true)
+    }
+
+    @Test
+    fun expandedLagMeterSwitchesBetweenSimpleSummariesAndAdvancedTechnicalBreakdown() {
+        val nowMs = 50_000L
+        val stats = sampleWorldStats().copy(
+            frameSampleCount = 60,
+            p50FrameMs = 16.5f,
+            p95FrameMs = 19.8f,
+        )
+        var verbosity by mutableStateOf(TelemetryVerbosity.SIMPLE)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                WorldLagMeterOverlay(
+                    worldStats = stats,
+                    simTelemetry = sampleSimTelemetry(nowMs),
+                    regionName = "Heliotrope",
+                    vramBudgetMb = 512,
+                    onDisableOverlay = {},
+                    initialExpanded = true,
+                    nowMsOverride = nowMs,
+                    telemetryVerbosity = verbosity,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Expand Client section so its body is also verified in both modes.
+        val _ = composeRule.onNodeWithTag("world_lag_meter_client_header").performClick()
+        composeRule.waitForIdle()
+
+        // SIMPLE mode: plain-language health summaries and cause guidance; technical breakdowns hidden.
+        val _ = composeRule.onNodeWithTag("world_lag_meter_cause_text")
+            .assertIsDisplayed()
+            .assertTextContains("Heliotrope", substring = true)
+        val _ = composeRule.onNodeWithText("Smooth (58 fps)", substring = true).assertExists()
+        val _ = composeRule.onNodeWithText("Connection: Smooth", substring = true).assertExists()
+        val _ = composeRule.onNodeWithText("Region health: Moderate", substring = true).assertExists()
+        val _ = composeRule.onNodeWithText("Main slowdown: Scripts", substring = true).assertExists()
+
+        assertEquals(0, composeRule.onAllNodesWithText("Draw Calls", substring = true).fetchSemanticsNodes().size)
+        assertEquals(0, composeRule.onAllNodesWithText("kTris", substring = true).fetchSemanticsNodes().size)
+        assertEquals(0, composeRule.onAllNodesWithText("p50", substring = true).fetchSemanticsNodes().size)
+        assertEquals(0, composeRule.onAllNodesWithText("Dilation", substring = true).fetchSemanticsNodes().size)
+        assertEquals(0, composeRule.onAllNodesWithText("Physics", substring = true).fetchSemanticsNodes().size)
+        composeRule.onNodeWithTag("world_lag_meter_sub_scripts").assertDoesNotExist()
+        composeRule.onNodeWithTag("world_lag_meter_sub_physics").assertDoesNotExist()
+        composeRule.onNodeWithTag("world_lag_meter_sub_agent").assertDoesNotExist()
+        composeRule.onNodeWithTag("world_lag_meter_sub_net").assertDoesNotExist()
+        composeRule.onNodeWithTag("world_lag_meter_sub_image").assertDoesNotExist()
+        composeRule.onNodeWithTag("world_lag_meter_sub_frame").assertDoesNotExist()
+
+        // ADVANCED mode: full technical breakdown including draw calls, kTris, pacing, dilation, physics FPS, and 6 subsystem tiles.
+        composeRule.runOnUiThread {
+            verbosity = TelemetryVerbosity.ADVANCED
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithText("Draw Calls", substring = true).assertExists()
+        val _ = composeRule.onNodeWithText("kTris", substring = true).assertExists()
+        val _ = composeRule.onNodeWithText("p50", substring = true).assertExists()
+        val _ = composeRule.onNodeWithText("Dilation", substring = true).assertExists()
+        val _ = composeRule.onNodeWithText("Physics 44.8 FPS", substring = true).assertExists()
+        val _ = composeRule.onNodeWithTag("world_lag_meter_sub_scripts").assertExists()
+        val _ = composeRule.onNodeWithTag("world_lag_meter_sub_physics").assertExists()
+        val _ = composeRule.onNodeWithTag("world_lag_meter_sub_agent").assertExists()
+        val _ = composeRule.onNodeWithTag("world_lag_meter_sub_net").assertExists()
+        val _ = composeRule.onNodeWithTag("world_lag_meter_sub_image").assertExists()
+        val _ = composeRule.onNodeWithTag("world_lag_meter_sub_frame").assertExists()
     }
 }

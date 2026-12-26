@@ -44,6 +44,8 @@
         <item quantity="other">%1$d غير مقروءة</item>
     </plurals>
     <string name="alt_monitor_you_label">أنت</string>
+    <string name="camera_permission_recovery_ar_inspector_body">إذن الكاميرا متوقف. افتح إعدادات Android للسماح بالوصول إلى الكاميرا حتى تتمكن من وضع العناصر وفحصها بالواقع المعزز.</string>
+    <string name="camera_permission_recovery_ar_inspector_title">الوصول إلى الكاميرا لفاحص الواقع المعزز المكاني</string>
     <string name="camera_permission_recovery_color_eyedropper_body">إذن الكاميرا متوقف. افتح إعدادات Android للسماح بالوصول إلى الكاميرا حتى تتمكن من أخذ عينات الألوان المباشرة باستخدام قطارة الكاميرا.</string>
     <string name="camera_permission_recovery_color_eyedropper_title">الوصول إلى الكاميرا لقطارة الألوان</string>
     <string name="camera_permission_recovery_eep_lighting_body">إذن الكاميرا متوقف. افتح إعدادات Android للسماح بالوصول إلى الكاميرا لأخذ عينة من الإضاءة الواقعية لسماء EEP.</string>

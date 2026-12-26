@@ -39,6 +39,8 @@
         <item quantity="other">읽지 않음 %1$d개</item>
     </plurals>
     <string name="alt_monitor_you_label">나</string>
+    <string name="camera_permission_recovery_ar_inspector_body">카메라 권한이 꺼져 있습니다. AR에서 오브젝트를 배치하고 검사하려면 Android 설정을 열어 카메라 접근을 허용하세요.</string>
+    <string name="camera_permission_recovery_ar_inspector_title">AR 공간 검사기용 카메라 접근</string>
     <string name="camera_permission_recovery_color_eyedropper_body">카메라 권한이 꺼져 있습니다. 카메라 스포이드로 실시간 색상을 추출하려면 Android 설정을 열어 카메라 접근을 허용하세요.</string>
     <string name="camera_permission_recovery_color_eyedropper_title">색상 스포이드용 카메라 접근</string>
     <string name="camera_permission_recovery_eep_lighting_body">카메라 권한이 꺼져 있습니다. Android 설정을 열어 카메라 접근을 허용하면 실제 조명을 샘플링해 EEP 하늘에 적용할 수 있습니다.</string>
