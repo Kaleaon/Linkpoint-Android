@@ -2154,7 +2154,7 @@ internal class ViewerSessionShapeAppearanceHandler(
                 } finally {
                     if (!terminalStateEmitted) {
                         val activeSave = appearanceSaveJob.get()
-                        val activeBake = appearanceBakeJob.get()
+                        val activeBake = legacyBakeTracker.currentJob()
                         val replacedByNewer = (activeSave != null && activeSave != ssaJob) ||
                             (activeBake != null && activeBake != ssaJob)
                         if (!replacedByNewer && _appearanceSyncState.value.isActive) {
@@ -2181,7 +2181,7 @@ internal class ViewerSessionShapeAppearanceHandler(
                 )
                 try {
                     bakeJob.join()
-                    if (bakeJob.isCancelled && appearanceBakeJob.get() == null && _appearanceSyncState.value.isActive) {
+                    if (bakeJob.isCancelled && legacyBakeTracker.currentJob() == null && _appearanceSyncState.value.isActive) {
                         _appearanceSyncState.value = AppearanceSyncState.Idle
                     }
                 } catch (e: kotlinx.coroutines.CancellationException) {

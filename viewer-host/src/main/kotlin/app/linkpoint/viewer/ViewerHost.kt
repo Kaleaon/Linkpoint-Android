@@ -2811,6 +2811,9 @@ class ViewerHost(
                 ChatTranslationError.TRANSLATION_FAILED ->
                     ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_CHAT_TRANSLATION_ERROR_TRANSLATION_FAILED)
 
+                ChatTranslationError.LANGUAGE_DETECTION_UNAVAILABLE ->
+                    ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_CHAT_TRANSLATION_ERROR_LANGUAGE_DETECTION_UNAVAILABLE)
+
                 ChatTranslationError.DOWNLOAD_FAILED ->
                     ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_CHAT_TRANSLATION_ERROR_DOWNLOAD_FAILED)
 
@@ -3434,8 +3437,15 @@ class ViewerHost(
             override suspend fun removeInventoryFolderAsync(folderId: UUID) = session.removeInventoryFolderAsync(folderId)
             override fun copyTaskInventoryToFolder(localId: Long, folderId: UUID, itemId: UUID) = session.copyTaskInventoryToFolder(localId, folderId, itemId)
             override suspend fun fetchInventoryFolder(folderId: UUID, force: Boolean) = session.fetchInventoryFolder(folderId, force = force)
-            override fun takeObject(localId: Long) = session.takeObject(localId)
-            override fun discardTemporaryCopy(localId: Long) = session.deleteObject(localId)
+            override fun sceneContext(): BoxUnpackSceneContext? {
+                if (!isConnected()) return null
+                val agent = session.selfId ?: return null
+                val sessionId = runCatching { session.sessionId }.getOrNull() ?: return null
+                val handle = session.region.value?.handle?.takeIf { it != 0L } ?: return null
+                return BoxUnpackSceneContext(agent, sessionId, handle)
+            }
+
+            override fun takeObjectIfCurrent(localId: Long, fullId: UUID, context: BoxUnpackSceneContext): Boolean = session.takeObjectIfCurrent(localId, fullId, context.agentId, context.sessionId, context.regionHandle)
             override suspend fun wearFolderOutfitItemsResult(folderId: UUID): OutfitActionResult = session.wearFolderOutfitItemsResult(folderId)
             override suspend fun tryOnFolderOutfitItemsResult(folderId: UUID, demoName: String): OutfitActionResult = tryOnSandboxController.tryOnFolder(folderId, demoName) {
                 session.wearFolderOutfitItemsResult(folderId)
@@ -7017,7 +7027,7 @@ class ViewerHost(
                                 outboundChatQueue.clear()
                                 emptyList()
                             } else if (seenNonDisconnectedState && session.state.value == ConnectionState.DISCONNECTED) {
-                                outboundChatQueue.drainAll().map { it.clientId }
+                                outboundChatQueue.drainAllIf { session.state.value == ConnectionState.DISCONNECTED }.map { it.clientId }
                             } else {
                                 emptyList()
                             }
@@ -12797,8 +12807,8 @@ class ViewerHost(
     fun setLayout(key: String) {
         val resolvedKey = ViewerHostBridge.resolveLayoutPackKey(key)
         val changed = resolvedKey != layout.value
-        layoutPackController.switchPack(resolvedKey, palette.value)
-        inventoryPaneCoordinator.disposeAllSecondaryPanes()
+        val outcome = layoutPackController.switchPack(resolvedKey, palette.value)
+        if (outcome.switched) inventoryPaneCoordinator.disposeAllSecondaryPanes()
         prefs.layoutKey = resolvedKey
         layout.value = resolvedKey
         if (changed) {
