@@ -704,6 +704,9 @@
     <string name="upload_bulk_edit_done">Готово</string>
     <string name="upload_bulk_edit_name_label">Имя ресурса</string>
     <string name="upload_bulk_empty_queue">В очереди загрузки нет ресурсов</string>
+    <string name="upload_bulk_error_fee_increased">Плата за загрузку изменилась после истечения срока расчёта. Запросите новый расчёт, чтобы подтвердить новую плату.</string>
+    <string name="upload_bulk_error_insufficient_balance">Недостаточно L$ на балансе для обновлённой платы за загрузку.</string>
+    <string name="upload_bulk_error_quote_missing">Отсутствует расчёт платы за загрузку. Запросите расчёт перед загрузкой.</string>
     <string name="upload_bulk_error_spool_missing">Кэшированные данные загрузки отсутствуют. Добавьте файл снова.</string>
     <plurals name="upload_bulk_fee_subtext">
         <item quantity="one">%1$d элемент · Баланс %2$s</item>
