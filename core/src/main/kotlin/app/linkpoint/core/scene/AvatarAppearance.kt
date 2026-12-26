@@ -274,6 +274,8 @@ data class AvatarAppearanceState(
     val animationSequences: List<Pair<UUID, Int>> = animations.mapIndexed { index, id -> id to index },
     val animationEntries: List<AvatarAnimationSourceEntry> = emptyList(),
     val persistedVisualParams: ByteArray = visualParams,
+    /** Changes only when accepted authoritative appearance inputs change, never for local previews. */
+    val authoritativeBakeGeneration: Long = 0L,
 ) {
     override fun equals(other: Any?): Boolean = other is AvatarAppearanceState &&
         avatarId == other.avatarId &&
@@ -289,6 +291,7 @@ data class AvatarAppearanceState(
         serverVisualParamsReceived == other.serverVisualParamsReceived &&
         authoritativeTexturesReceived == other.authoritativeTexturesReceived &&
         authoritativeAppearanceReceived == other.authoritativeAppearanceReceived &&
+        authoritativeBakeGeneration == other.authoritativeBakeGeneration &&
         textureEntryBytes.contentEquals(other.textureEntryBytes) &&
         visualParams.contentEquals(other.visualParams) &&
         persistedVisualParams.contentEquals(other.persistedVisualParams)
@@ -307,6 +310,7 @@ data class AvatarAppearanceState(
         h = 31 * h + serverVisualParamsReceived.hashCode()
         h = 31 * h + authoritativeTexturesReceived.hashCode()
         h = 31 * h + authoritativeAppearanceReceived.hashCode()
+        h = 31 * h + authoritativeBakeGeneration.hashCode()
         h = 31 * h + textureEntryBytes.contentHashCode()
         h = 31 * h + visualParams.contentHashCode()
         h = 31 * h + persistedVisualParams.contentHashCode()
