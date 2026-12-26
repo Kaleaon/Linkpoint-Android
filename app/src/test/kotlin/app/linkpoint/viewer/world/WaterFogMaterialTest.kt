@@ -480,4 +480,38 @@ class WaterFogMaterialTest {
         assertTrue("2000m Z skybox must have near-zero ground haze (< 1e-6), got $skybox2000mFog", skybox2000mFog < 1e-6)
         assertEquals("4000m Z skybox must have zero ground haze", 0.0, skybox4000mFog, 1e-9)
     }
+
+    @Test fun waterSurfacesIncludeAerialFogAndRegisterWithMaterials() {
+        for (name in listOf("water.mat", "water_lit.mat")) {
+            val expanded = mat(name)
+            val parsed = MatFileParser.parse(expanded)
+            assertTrue("$name declares uAerialFogParams", expanded.contains("{ type : float4, name : uAerialFogParams }"))
+            assertTrue("$name declares uAerialFogColor", expanded.contains("{ type : float3, name : uAerialFogColor }"))
+            assertTrue("$name declares uAerialFogInscatterColor", expanded.contains("{ type : float3, name : uAerialFogInscatterColor }"))
+            assertTrue("$name declares uAerialFogLightDirPower", expanded.contains("{ type : float4, name : uAerialFogLightDirPower }"))
+            assertTrue("$name evaluates pbr_aerial_fog.glsl from vWorld.xyz", expanded.contains("vec3 fragPos = vWorld.xyz;"))
+            assertTrue("$name evaluates shared aerial fog density gate", expanded.contains("if (aerialDensity > 1e-5)"))
+            assertTrue("$name filters unused Filament view fog variant", "fog" in parsed.variantFilter)
+            assertFalse("$name keeps ssr unfiltered", "ssr" in parsed.variantFilter)
+        }
+
+        val driverSrc = worldSource("WaterMaterialDriver.kt")
+        assertTrue(
+            "WaterMaterialDriver must register waterMi in aerialFogOnlyInstances",
+            driverSrc.contains("materials.registerAerialFogOnlyInstance(waterMi)"),
+        )
+        assertTrue(
+            "WaterMaterialDriver must register waterLitMi in aerialFogOnlyInstances",
+            driverSrc.contains("materials.registerAerialFogOnlyInstance(litMi)"),
+        )
+        assertTrue(
+            "WaterMaterialDriver must unregister waterMi before destruction",
+            driverSrc.contains("materials.unregisterAerialFogOnlyInstance(waterMi)"),
+        )
+        assertTrue(
+            "WaterMaterialDriver must unregister waterLitMi before destruction",
+            driverSrc.contains("materials.unregisterAerialFogOnlyInstance(litMi)") &&
+                driverSrc.contains("waterLitMi?.let { materials.unregisterAerialFogOnlyInstance(it) }"),
+        )
+    }
 }
