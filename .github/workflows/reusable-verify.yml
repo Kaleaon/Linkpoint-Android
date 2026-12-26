@@ -34,6 +34,7 @@ jobs:
     outputs:
       code: ${{ steps.changes.outputs.code }}
       ci_helpers: ${{ steps.changes.outputs.ci_helpers }}
+      firestore_rules: ${{ steps.changes.outputs.firestore_rules }}
       spotless: ${{ steps.changes.outputs.spotless }}
       spotless_full: ${{ steps.changes.outputs.spotless_full }}
       core: ${{ steps.changes.outputs.core }}
@@ -85,6 +86,7 @@ jobs:
                 {
                   echo "code=false"
                   echo "ci_helpers=false"
+                  echo "firestore_rules=false"
                   echo "spotless=false"
                   echo "spotless_full=false"
                   echo "core=false"
@@ -171,6 +173,55 @@ jobs:
             echo "ERROR: Helper unit tests emitted raw GitHub Actions workflow commands to stdout/stderr. Capture sys.stdout/sys.stderr in tests instead." >&2
             exit 1
           fi
+
+  firestore-rules-tests:
+    name: Firestore Rules Tests
+    needs: [detect-changes]
+    if: needs.detect-changes.outputs.firestore_rules == 'true' || github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: tools/firebase-rules-tests/package-lock.json
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Cache Firestore Emulator JAR
+        id: cache-firestore-emulator
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/linkpoint-firestore-emulator
+          key: firestore-emulator-v1.23.0-${{ runner.os }}-05fc86a1b77fd2c2cb145b54a23755a48fdd990699aff2916b8d560bff55867a
+
+      - name: Download Firestore Emulator JAR on cache miss
+        if: steps.cache-firestore-emulator.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p "${HOME}/.cache/linkpoint-firestore-emulator"
+          curl --fail --silent --show-error --location --retry 2 --max-time 180 \
+            --output "${HOME}/.cache/linkpoint-firestore-emulator/cloud-firestore-emulator-v1.23.0.jar" \
+            "https://storage.googleapis.com/firebase-preview-drop/emulator/cloud-firestore-emulator-v1.23.0.jar"
+
+      - name: Run Firestore rules tests
+        run: |
+          set -euo pipefail
+          cd tools/firebase-rules-tests
+          npm ci --ignore-scripts --no-audit --no-fund
+          FIRESTORE_EMULATOR_JAR="${HOME}/.cache/linkpoint-firestore-emulator/cloud-firestore-emulator-v1.23.0.jar" ./run-local.sh
 
   core-and-mockgrid:
     name: Core & MockGrid JVM Tests
@@ -2549,7 +2600,7 @@ jobs:
 
   verify-gate:
     name: Verify Gate
-    needs: [detect-changes, repo-guardrails, ci-helper-tests, core-and-mockgrid, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]
+    needs: [detect-changes, repo-guardrails, ci-helper-tests, firestore-rules-tests, core-and-mockgrid, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -2560,6 +2611,8 @@ jobs:
           REPO_GUARDRAILS_RESULT: ${{ needs.repo-guardrails.result }}
           RUN_CI_HELPER_TESTS: ${{ needs.detect-changes.outputs.ci_helpers == 'true' || github.event_name != 'pull_request' }}
           CI_HELPER_TESTS_RESULT: ${{ needs.ci-helper-tests.result }}
+          RUN_FIRESTORE_RULES_TESTS: ${{ needs.detect-changes.outputs.firestore_rules == 'true' || github.event_name != 'pull_request' }}
+          FIRESTORE_RULES_TESTS_RESULT: ${{ needs.firestore-rules-tests.result }}
           RUN_CORE_MOCKGRID: ${{ needs.detect-changes.outputs.jvm_gradle == 'true' }}
           CORE_MOCKGRID_RESULT: ${{ needs.core-and-mockgrid.result }}
           RUN_APP_COMPILE_DEBUG: ${{ needs.detect-changes.outputs.app == 'true' }}
@@ -2592,6 +2645,7 @@ jobs:
           echo "detect-changes=${DETECT_CHANGES_RESULT}"
           echo "repo-guardrails=${REPO_GUARDRAILS_RESULT}"
           echo "ci-helper-tests: expected=${RUN_CI_HELPER_TESTS} result=${CI_HELPER_TESTS_RESULT}"
+          echo "firestore-rules-tests: expected=${RUN_FIRESTORE_RULES_TESTS} result=${FIRESTORE_RULES_TESTS_RESULT}"
           echo "core-and-mockgrid: expected=${RUN_CORE_MOCKGRID} result=${CORE_MOCKGRID_RESULT}"
           echo "app-compile-debug: expected=${RUN_APP_COMPILE_DEBUG} result=${APP_COMPILE_DEBUG_RESULT}"
           echo "app-checks: expected=${RUN_APP_CHECKS} result=${APP_CHECKS_RESULT}"
@@ -2636,6 +2690,7 @@ jobs:
 
           FAILED=0
           check_job "ci-helper-tests" "${RUN_CI_HELPER_TESTS}" "${CI_HELPER_TESTS_RESULT}" || FAILED=1
+          check_job "firestore-rules-tests" "${RUN_FIRESTORE_RULES_TESTS}" "${FIRESTORE_RULES_TESTS_RESULT}" || FAILED=1
           check_job "core-and-mockgrid" "${RUN_CORE_MOCKGRID}" "${CORE_MOCKGRID_RESULT}" || FAILED=1
           check_job "app-compile-debug" "${RUN_APP_COMPILE_DEBUG}" "${APP_COMPILE_DEBUG_RESULT}" || FAILED=1
           check_job "app-checks" "${RUN_APP_CHECKS}" "${APP_CHECKS_RESULT}" || FAILED=1
