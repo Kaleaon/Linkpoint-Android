@@ -173,13 +173,7 @@ internal fun ChatDetailInspector(
     }
 
     val recentMessages = remember(thread, chat, conferenceChat, groupChat, selfId) {
-        selectChatDetailMessages(
-            selection = thread,
-            chat = chat,
-            conferenceChat = conferenceChat,
-            groupChat = groupChat,
-            selfId = selfId,
-        )
+        selectChatDetailMessages(thread, chat, conferenceChat, groupChat, selfId)
     }
 
     Column(
