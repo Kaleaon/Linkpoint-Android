@@ -174,13 +174,15 @@ internal class AttachmentRlvaGate(
             currentPt ?: 0
         }
         val isWorn = isInventoryItemCurrentlyWorn(itemAliases)
-        // Additive attach at the default point (basePt == 0, e.g. the 1-arg
-        // attachInventoryItemResult(item) 0x80 form) neither detaches nor displaces the
-        // worn item, so removal locks (@remattach/@remoutfit) must not block it. An
-        // explicit destination point or a replace (add == false) still moves/displaces
-        // and keeps the detach check below.
+        // Only the explicit additive form (raw 0x80 flag at the default point, e.g. the
+        // 1-arg attachInventoryItemResult(item)) asserts a non-displacing stack, so
+        // removal locks (@remattach/@remoutfit) must not block it. The ambiguous
+        // attachmentPt == 0 / add == true form, an explicit destination point, and a
+        // replace (add == false) keep the detach check below.
+        val explicitAdditiveDefault =
+            add && basePt == 0 && (attachmentPt and ATTACHMENT_ADD_FLAG) != 0
         val movesFromCurrentPoint =
-            !(add && basePt == 0) && (currentPt == null || resolvedPt != currentPt)
+            !explicitAdditiveDefault && (currentPt == null || resolvedPt != currentPt)
         if (isWorn && movesFromCurrentPoint) {
             val detachDecision = canDetachInventoryItem(
                 itemId = itemId,
@@ -237,9 +239,11 @@ internal class AttachmentRlvaGate(
             currentPt ?: 0
         }
         val isWornBySelf = isSceneObjectWornBySelf(obj, root, objectIds)
-        // Same additive default-point rule as canAttachInventoryItem: no detach check.
+        // Same explicit-0x80 additive rule as canAttachInventoryItem: no detach check.
+        val explicitAdditiveDefault =
+            add && basePt == 0 && (attachmentPt and ATTACHMENT_ADD_FLAG) != 0
         val movesFromCurrentPoint =
-            !(add && basePt == 0) && (currentPt == null || resolvedPt != currentPt)
+            !explicitAdditiveDefault && (currentPt == null || resolvedPt != currentPt)
         if (isWornBySelf && movesFromCurrentPoint) {
             val detachDecision = canDetachSceneObject(
                 localId = root?.localId ?: localId,
@@ -699,5 +703,6 @@ internal class AttachmentRlvaGate(
 
     companion object {
         private const val ATTACHMENT_POINT_MASK = 0x7F
+        private const val ATTACHMENT_ADD_FLAG = 0x80
     }
 }
