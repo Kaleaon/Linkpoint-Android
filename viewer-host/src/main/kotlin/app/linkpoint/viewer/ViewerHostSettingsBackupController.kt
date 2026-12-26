@@ -53,6 +53,7 @@ import app.linkpoint.viewer.data.chatTranslationAutoThreadIds
 import app.linkpoint.viewer.data.chatTranslationLocalAuto
 import app.linkpoint.viewer.data.chatTranslationTargetLanguage
 import app.linkpoint.viewer.data.chatTranslationWifiOnly
+import app.linkpoint.viewer.data.compactGroupsSlot
 import app.linkpoint.viewer.data.developerModeEnabled
 import app.linkpoint.viewer.data.disableCameraConstraints
 import app.linkpoint.viewer.data.displayNameFormat
@@ -191,6 +192,7 @@ class ViewerHostSettingsBackupController(
         host.glassEffectsEnabled.value = prefs.glassEffectsEnabled
         host.largeTypeEnabled.value = prefs.largeTypeEnabled
         host.compactDensityEnabled.value = prefs.compactDensityEnabled
+        host.compactGroupsSlot.value = prefs.compactGroupsSlot
         host.desktopFloatersEnabled.value = prefs.desktopFloatersEnabled
         host.reduceMotionEnabled.value = prefs.reduceMotionEnabled
         host.showFavoritesBar.value = prefs.showFavoritesBar

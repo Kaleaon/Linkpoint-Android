@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import android.content.ClipData
 import android.view.accessibility.AccessibilityManager
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -47,7 +46,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -4379,22 +4377,5 @@ internal fun dispatchPhotoMemoryTeleport(
                 snack.showSnackbar(rejectedMessage)
             }
         }
-    }
-}
-
-internal fun copyPhotoMemorySlurl(
-    slurl: String,
-    clipLabel: String,
-    copiedMessage: String,
-    clipboard: Clipboard,
-    scope: CoroutineScope,
-    snack: SnackbarHostState,
-) {
-    scope.launch {
-        clipboard.setClipEntry(
-            ClipData.newPlainText(clipLabel, slurl).toClipEntry(),
-        )
-        snack.currentSnackbarData?.dismiss()
-        snack.showSnackbar(copiedMessage)
     }
 }

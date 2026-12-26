@@ -55,29 +55,7 @@ import app.linkpoint.core.tools.RlvaOwnerVerificationMode
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.data.autoSendDictatedChat
-import app.linkpoint.viewer.data.avatarPhysicsDetail
-import app.linkpoint.viewer.data.batterySaverEnabled
-import app.linkpoint.viewer.data.developerModeEnabled
-import app.linkpoint.viewer.data.displayNameFormat
-import app.linkpoint.viewer.data.drawDistanceMeters
-import app.linkpoint.viewer.data.dynamicResolutionEnabled
-import app.linkpoint.viewer.data.gamepadRumbleEnabled
-import app.linkpoint.viewer.data.gpuSkinningEnabled
-import app.linkpoint.viewer.data.hapticFeedbackEnabled
-import app.linkpoint.viewer.data.lodFactor
-import app.linkpoint.viewer.data.maxAvatarComplexity
-import app.linkpoint.viewer.data.maxDrawnObjects
-import app.linkpoint.viewer.data.maxTextureDimension
-import app.linkpoint.viewer.data.performanceMonitorEnabled
-import app.linkpoint.viewer.data.reduceMotionEnabled
-import app.linkpoint.viewer.data.rlvaEnabled
-import app.linkpoint.viewer.data.rlvaOwnerVerificationMode
-import app.linkpoint.viewer.data.shadowResolutionScale
-import app.linkpoint.viewer.data.vramBudgetMb
-import app.linkpoint.viewer.data.worldHapticsEnabled
-import app.linkpoint.viewer.data.worldHapticsIntensity
-import app.linkpoint.viewer.data.worldHapticsQuietMode
+import app.linkpoint.viewer.data.*
 import app.linkpoint.viewer.input.KeyChord
 import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.locale.AppLanguages
@@ -984,6 +962,7 @@ internal fun SettingsScreen(
                                         onCheckedChange = { enabled -> host.setCompactDensityEnabled(enabled) },
                                         modifier = Modifier.testTag("settings_compact_density_toggle"),
                                     )
+                                    SettingsCompactGroupsPinSection(host = host)
                                     ThemedSwitchRow(
                                         title = stringResource(R.string.settings_large_type_title),
                                         summary =
