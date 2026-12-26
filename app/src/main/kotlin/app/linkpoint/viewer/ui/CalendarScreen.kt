@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -55,7 +54,6 @@ import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -237,31 +235,26 @@ internal fun CalendarScreen(
         ) {
             if (host != null) {
                 val selectedTabIndex = if (activeTabId == "watchdog") 1 else 0
-                val fontScale = currentEffectiveFontScale()
-                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                    val useScrollableTabs = maxWidth < SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT &&
-                        fontScale >= COMPACT_FONT_SCALE_BREAKPOINT
-                    ThemedTabRow(
-                        selectedTabIndex = selectedTabIndex,
-                        scrollable = useScrollableTabs,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("calendar_tab_row"),
-                    ) {
-                        ThemedTab(
-                            selected = selectedTabIndex == 0,
-                            onClick = { host.subViews.select(ScreenSubViewRegistry.SCREEN_CALENDAR, "events") },
-                            label = stringResource(R.string.calendar_tab_events),
-                            modifier = Modifier.testTag("calendar_tab_events"),
-                        )
-                        ThemedTab(
-                            selected = selectedTabIndex == 1,
-                            onClick = { host.subViews.select(ScreenSubViewRegistry.SCREEN_CALENDAR, "watchdog") },
-                            label = stringResource(R.string.calendar_tab_land_watchdog),
-                            compactLabel = stringResource(R.string.calendar_tab_land_watchdog_short),
-                            modifier = Modifier.testTag("calendar_tab_watchdog"),
-                        )
-                    }
+                ThemedTabRow(
+                    selectedTabIndex = selectedTabIndex,
+                    scrollable = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("calendar_tab_row"),
+                ) {
+                    ThemedTab(
+                        selected = selectedTabIndex == 0,
+                        onClick = { host.subViews.select(ScreenSubViewRegistry.SCREEN_CALENDAR, "events") },
+                        label = stringResource(R.string.calendar_tab_events),
+                        modifier = Modifier.testTag("calendar_tab_events"),
+                    )
+                    ThemedTab(
+                        selected = selectedTabIndex == 1,
+                        onClick = { host.subViews.select(ScreenSubViewRegistry.SCREEN_CALENDAR, "watchdog") },
+                        label = stringResource(R.string.calendar_tab_land_watchdog),
+                        compactLabel = stringResource(R.string.calendar_tab_land_watchdog_short),
+                        modifier = Modifier.testTag("calendar_tab_watchdog"),
+                    )
                 }
             }
 

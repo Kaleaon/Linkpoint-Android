@@ -39,6 +39,7 @@ import app.linkpoint.core.lsl.LslPreprocessorResult
 import app.linkpoint.core.model.*
 import app.linkpoint.core.net.*
 import app.linkpoint.core.parcel.ParcelOverlaySnapshot
+import app.linkpoint.core.scene.AnimFetcher
 import app.linkpoint.core.scene.FlexibleParams
 import app.linkpoint.core.scene.FollowCamParams
 import app.linkpoint.core.scene.FollowCamSourceStack
@@ -158,6 +159,7 @@ class ViewerSession(
     internal val mapStateFlushWindowMs: Long = MAP_STATE_FLUSH_WINDOW_MS,
     internal val settleDelay: suspend (Long) -> Unit = { delay(it) },
     internal val backgroundPauseDelay: suspend (Long) -> Unit = { delay(it) },
+    internal val oneShotAnimationDelay: suspend (Long) -> Unit = { delay(it) },
     internal val udpUploadTimeoutMs: Long = UdpAssetUploader.DEFAULT_UPLOAD_TIMEOUT_MS,
     internal val udpXferRetryIntervalMs: Long = UdpAssetUploader.DEFAULT_XFER_RETRY_INTERVAL_MS,
     internal val udpXferMaxRetries: Int = UdpAssetUploader.DEFAULT_XFER_MAX_RETRIES,
@@ -653,7 +655,8 @@ class ViewerSession(
     internal var autoPilotLastProgressAtMs: Long = 0L
     internal var autoPilotBestVerticalDist: Float = Float.POSITIVE_INFINITY
     internal var autoPilotLastVerticalProgressAtMs: Long = 0L
-    internal var autoPilotFlightSuppressed: Boolean = false
+    internal var autoPilotFlightSuppression: AutoPilotFlightSuppression? = null
+    internal var autoPilotLastParcelAllowsFly: Boolean? = null
     internal var autoPilotTrackedTargetX: Float = Float.NaN
     internal var autoPilotTrackedTargetY: Float = Float.NaN
     internal var autoPilotTrackedTargetZ: Float = Float.NaN
@@ -1260,9 +1263,11 @@ class ViewerSession(
      */
     val localTypingPeers: StateFlow<Map<UUID, String>> = _localTypingPeers
     internal val localTypingPeerTracker = TypingPeerTracker()
+    internal val localTypingLock = Any()
 
     internal fun noteTypingPeer(from: UUID, typing: Boolean) = mediaVoiceHandler.noteTypingPeer(from, typing)
     internal fun noteLocalTypingPeer(from: UUID, fromName: String, typing: Boolean) = mediaVoiceHandler.noteLocalTypingPeer(from, fromName, typing)
+    internal fun clearLocalTypingPeers() = mediaVoiceHandler.clearLocalTypingPeers()
     internal fun clearTypingPeers() = mediaVoiceHandler.clearTypingPeers()
     internal val outgoingTypingLock = Any()
     internal var localTypingIndicatorSent = false
@@ -1289,6 +1294,22 @@ class ViewerSession(
      * built-in `ANIM_AGENT_TYPE` animation.
      */
     @Volatile var typingAnimationOverrideProvider: (() -> UUID?)? = null
+
+    /**
+     * Shared [AnimFetcher] provided by the host (e.g. `ViewerHost.animations`) so the session's
+     * one-shot animation lifecycle coordinator resolves clip durations without extra downloads.
+     */
+    @Volatile var animFetcher: AnimFetcher? = null
+
+    internal val localOneShotAnimationCoordinator = LocalOneShotAnimationCoordinator(
+        scope = scope,
+        resolveAnim = { animId ->
+            val fetcher = animFetcher
+            fetcher?.peek(animId) ?: fetcher?.request(animId)?.await()?.getOrNull()
+        },
+        onStopAnimation = { animId -> sendAnimations(listOf(animId to false)) },
+        delayFn = oneShotAnimationDelay,
+    )
 
     internal val _selfAnimationSources = MutableStateFlow<List<UUID>>(emptyList())
 
@@ -2864,6 +2885,7 @@ class ViewerSession(
         mediaLoop: Boolean = _parcel.value?.media?.loop ?: false,
         category: Int = _parcel.value?.category ?: 0,
         snapshotId: UUID = _parcel.value?.snapshotId ?: Messages.NULL_UUID,
+        seeAvatars: Boolean = _parcel.value?.seeAvatars ?: true,
     ): Boolean {
         val cur = _parcel.value ?: return false
         if (cur.localId < 0 || !canManageParcel(cur)) return false
@@ -2939,6 +2961,7 @@ class ViewerSession(
                 "media_loop" to mediaLoop,
                 "obscure_media" to obscureMedia,
                 "obscure_music" to obscureMusic,
+                "see_avs" to seeAvatars,
             )
             val bodyBytes = Llsd.toXml(payload).toByteArray(Charsets.UTF_8)
             val _ = scope.launch(Dispatchers.IO) {
@@ -4675,6 +4698,12 @@ class ViewerSession(
         enabled: Boolean = true,
     ) = buildStudioHandler.createTaskScript(localId, name, enabled)
     fun copyInventoryToTask(localId: Long, item: InventoryItem) = buildStudioHandler.copyInventoryToTask(localId, item)
+    fun updateTaskInventoryItemPermissions(
+        localId: Long,
+        objectId: UUID,
+        item: TaskInventoryItem,
+        desiredNextOwnerMask: Long,
+    ) = buildStudioHandler.updateTaskInventoryItemPermissions(localId, objectId, item, desiredNextOwnerMask)
     fun removeTaskInventoryItem(localId: Long, objectId: UUID, itemId: UUID) = buildStudioHandler.removeTaskInventoryItem(localId, objectId, itemId)
     fun queryScriptRunning(objectId: UUID, itemId: UUID) = buildStudioHandler.queryScriptRunning(objectId, itemId)
     fun setScriptRunning(objectId: UUID, itemId: UUID, running: Boolean) = buildStudioHandler.setScriptRunning(objectId, itemId, running)
@@ -5047,6 +5076,7 @@ class ViewerSession(
     suspend fun commitFacesMaterialEdit(objectId: UUID, sides: Collection<Int>, material: GltfMaterial): Boolean = profileLandMapHandler.commitFacesMaterialEdit(objectId, sides, material)
 
     suspend fun commitLegacyFaceMaterials(localId: Long, faceIndices: Collection<Int>, material: app.linkpoint.core.scene.LegacyMaterial?, legacyMaterialFetcher: app.linkpoint.core.scene.LegacyMaterialFetcher? = null): Boolean = profileLandMapHandler.commitLegacyFaceMaterials(localId, faceIndices, material, legacyMaterialFetcher)
+    suspend fun commitLegacyFaceMaterialsBatch(entries: List<app.linkpoint.core.scene.LegacyMaterialPutEntry>, legacyMaterialFetcher: app.linkpoint.core.scene.LegacyMaterialFetcher? = null): Boolean = profileLandMapHandler.commitLegacyFaceMaterialsBatch(entries, legacyMaterialFetcher)
     fun sendInstantMessage(toId: UUID, text: String, peerName: String? = null) = profileLandMapHandler.sendInstantMessage(toId, text, peerName)
     fun setImTyping(toId: UUID, typing: Boolean) = profileLandMapHandler.setImTyping(toId, typing)
     fun markLocalChatRead() = profileLandMapHandler.markLocalChatRead()
@@ -5442,6 +5472,10 @@ class ViewerSession(
     internal fun computeDistanceToAvatar(targetId: UUID): Float? = autopilotMovementHandler.computeDistanceToAvatar(targetId)
     internal fun setAgentPositionForTest(pos: Vec3) {
         _agentPosition.value = pos
+    }
+
+    internal fun setSeatedForTest(seated: Boolean) {
+        _isSeated.value = seated
     }
 
     internal fun stepAutoPilot(
@@ -5913,6 +5947,7 @@ class ViewerSession(
         internal const val AUTOPILOT_YAW_EMIT_THRESHOLD_RAD = 0.01f
         internal const val AUTOPILOT_STALL_TIMEOUT_MS = 5_000L
         internal const val AUTOPILOT_VERTICAL_STALL_TIMEOUT_MS = 2_500L
+        internal const val AUTOPILOT_FLIGHT_SUPPRESSION_COOLDOWN_MS = 500L
         internal const val AUTOPILOT_STALL_MIN_PROGRESS_METERS = 0.25f
 
         /** Maximum time to wait for `AgentCachedTextureResponse` during legacy baking before falling back to local compositing. */
@@ -6075,3 +6110,16 @@ class ViewerSession(
     ): BudgetEviction? = messageSyncHandler.enforceGlobalGroupAndConferenceChatBudget(protectedGroupId, protectedConferenceId)
     internal fun addChat(e: ChatEntry, trackUnread: Boolean = true) = messageSyncHandler.addChat(e, trackUnread)
 }
+
+internal enum class AutoPilotFlightSuppressionReason {
+    SIM_FORCED_LANDING,
+    VERTICAL_STALL,
+}
+
+internal data class AutoPilotFlightSuppression(
+    val reason: AutoPilotFlightSuppressionReason,
+    val suppressedAtMs: Long,
+    val targetX: Float,
+    val targetY: Float,
+    val targetZ: Float,
+)

@@ -1403,7 +1403,7 @@ private fun FriendListCard(
                                 for (set in resolvedSet.sets.take(3)) {
                                     ContactSetBadge(
                                         set = set,
-                                        modifier = Modifier.testTagForPersonId("friend_set_badge", friend.id, set.id.toString()),
+                                        modifier = Modifier.testTagForPersonId("friend_set_badge", friend.id, set.id),
                                     )
                                 }
                             }
@@ -2246,7 +2246,7 @@ internal fun RadarScreenContent(
                         nearbyList(Modifier.weight(1f).fillMaxHeight(), false, true, availH < 460.dp)
                     }
                 } else {
-                    val isCompactHeight = availH < if (currentEffectiveFontScale() >= 1.8f) 640.dp else 460.dp
+                    val isCompactHeight = availH < 460.dp || (currentEffectiveFontScale() >= 1.5f && availH < 680.dp)
                     var portraitPlotExpanded by rememberSaveable(isCompactHeight) { mutableStateOf(!isCompactHeight) }
                     val showPortraitPlot = portraitPlotExpanded
                     val radarTitle = stringResource(R.string.tab_radar)
@@ -4968,7 +4968,7 @@ private fun RadarAvatarCard(
                         for (set in resolvedSet.sets.take(2)) {
                             ContactSetBadge(
                                 set = set,
-                                modifier = Modifier.testTagForPersonId("radar_set_badge", a.id, set.id.toString()),
+                                modifier = Modifier.testTagForPersonId("radar_set_badge", a.id, set.id),
                             )
                         }
                     }

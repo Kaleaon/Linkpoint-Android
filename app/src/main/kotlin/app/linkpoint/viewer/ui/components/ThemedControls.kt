@@ -957,6 +957,229 @@ private const val RETRO_FIELD_LABEL_LAYOUT_ID = "retro_field_label"
 private const val RETRO_FIELD_WELL_LAYOUT_ID = "retro_field_well"
 private const val RETRO_FIELD_SUPPORTING_LAYOUT_ID = "retro_field_supporting"
 
+internal const val FROSTED_TEXT_FIELD_WELL_TAG = "frosted_text_field_well"
+private const val FROSTED_FIELD_LABEL_LAYOUT_ID = "frosted_field_label"
+private const val FROSTED_FIELD_WELL_LAYOUT_ID = "frosted_field_well"
+private const val FROSTED_FIELD_SUPPORTING_LAYOUT_ID = "frosted_field_supporting"
+
+internal const val FROSTED_DISABLED_BORDER_MIN_CONTRAST: Double = 2.0
+internal const val FROSTED_HIGH_CONTRAST_TEXT_FLOOR: Double = 7.0
+internal const val FROSTED_HIGH_CONTRAST_CHROME_FLOOR: Double = 4.5
+
+internal data class FrostedTextFieldCornerSpec(
+    val cornerRadius: Dp,
+    val bottomCornerRadius: Dp,
+    val cornerRadii: SurfaceCornerRadii?,
+)
+
+internal fun resolveFrostedTextFieldCornerSpec(
+    shape: Shape,
+    defaultCornerRadius: Dp,
+): FrostedTextFieldCornerSpec {
+    val cornerRadii = resolveThemedSurfaceCornerRadii(shape)
+    val cornerRadius = cornerRadii?.let { maxOf(it.topStart, it.topEnd) }
+        ?: resolveThemedSurfaceUniformCornerRadius(shape)
+        ?: defaultCornerRadius
+    val bottomCornerRadius = cornerRadii?.let { maxOf(it.bottomStart, it.bottomEnd) }
+        ?: cornerRadius
+    return FrostedTextFieldCornerSpec(
+        cornerRadius = cornerRadius,
+        bottomCornerRadius = bottomCornerRadius,
+        cornerRadii = cornerRadii,
+    )
+}
+
+internal fun resolveFrostedTextFieldBaseContainer(
+    look: ResolvedLook,
+    stateTokens: ThemedControlStateTokens,
+    enabled: Boolean,
+    isError: Boolean,
+): Color = when {
+    !enabled -> stateTokens.disabledContainerColor
+    isError -> stateTokens.errorContainerColor
+    else -> look.inputContainer
+}
+
+internal fun resolveFrostedTextFieldCompositeEnvelope(
+    baseSurface: Color,
+    look: ResolvedLook,
+    includeHostCardEnvelope: Boolean = true,
+): List<Color> {
+    val overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified
+    val overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f
+    val overlayBlendMode = if (look.paletteOverlayEnabled) look.paletteOverlayBlendMode else null
+    val wellEnvelope = ColorContrast.frostedControlCompositeEnvelope(
+        baseSurface = baseSurface,
+        alpha = ColorContrast.LIQUID_GLASS_INPUT_ALPHA,
+        highlight = look.specularHighlight,
+        isLight = look.isLight,
+        refractionStrength = ColorContrast.LIQUID_GLASS_INPUT_REFRACTION,
+        overlayColor = overlayColor,
+        overlayOpacity = overlayOpacity,
+        overlayBlendMode = overlayBlendMode,
+    )
+    if (!includeHostCardEnvelope) return wellEnvelope
+    val cardEnvelope = ColorContrast.frostedControlCompositeEnvelope(
+        baseSurface = look.cardSurface,
+        alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+        highlight = look.specularHighlight,
+        isLight = look.isLight,
+        refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+        overlayColor = overlayColor,
+        overlayOpacity = overlayOpacity,
+        overlayBlendMode = overlayBlendMode,
+    )
+    return wellEnvelope + cardEnvelope
+}
+
+internal data class FrostedTextFieldStateColors(
+    val errorLabelColor: Color,
+    val errorTextColor: Color,
+    val errorPlaceholderColor: Color,
+    val errorLeadingIconColor: Color,
+    val errorTrailingIconColor: Color,
+    val errorSupportingTextColor: Color,
+    val disabledTextColor: Color,
+    val disabledPlaceholderColor: Color,
+    val disabledLabelColor: Color,
+    val disabledLeadingIconColor: Color,
+    val disabledTrailingIconColor: Color,
+    val disabledSupportingTextColor: Color,
+)
+
+internal fun resolveFrostedTextFieldStateColors(
+    look: ResolvedLook,
+    stateTokens: ThemedControlStateTokens,
+    highContrast: Boolean = stateTokens.highContrast,
+): FrostedTextFieldStateColors {
+    val errorFloor = if (highContrast) FROSTED_HIGH_CONTRAST_TEXT_FLOOR else ColorContrast.WCAG_AA_TEXT
+    val disabledContentFloor = if (highContrast) FROSTED_HIGH_CONTRAST_CHROME_FLOOR else ColorContrast.WCAG_AA_CHROME
+    val errorEnvelope = resolveFrostedTextFieldCompositeEnvelope(
+        baseSurface = stateTokens.errorContainerColor,
+        look = look,
+        includeHostCardEnvelope = true,
+    )
+    val disabledEnvelope = resolveFrostedTextFieldCompositeEnvelope(
+        baseSurface = stateTokens.disabledContainerColor,
+        look = look,
+        includeHostCardEnvelope = true,
+    )
+    return FrostedTextFieldStateColors(
+        errorLabelColor = ColorContrast.ensureMinContrastAgainstAll(
+            fg = stateTokens.errorLabelColor,
+            backgrounds = errorEnvelope,
+            minRatio = errorFloor,
+        ),
+        errorTextColor = ColorContrast.ensureMinContrastAgainstAll(
+            fg = stateTokens.errorTextColor,
+            backgrounds = errorEnvelope,
+            minRatio = errorFloor,
+        ),
+        errorPlaceholderColor = ColorContrast.ensureMinContrastAgainstAll(
+            fg = stateTokens.errorPlaceholderColor,
+            backgrounds = errorEnvelope,
+            minRatio = errorFloor,
+        ),
+        errorLeadingIconColor = ColorContrast.ensureMinContrastAgainstAll(
+            fg = stateTokens.errorLeadingIconColor,
+            backgrounds = errorEnvelope,
+            minRatio = errorFloor,
+        ),
+        errorTrailingIconColor = ColorContrast.ensureMinContrastAgainstAll(
+            fg = stateTokens.errorTrailingIconColor,
+            backgrounds = errorEnvelope,
+            minRatio = errorFloor,
+        ),
+        errorSupportingTextColor = ColorContrast.ensureMinContrastAgainstAll(
+            fg = stateTokens.errorSupportingTextColor,
+            backgrounds = errorEnvelope,
+            minRatio = errorFloor,
+        ),
+        disabledTextColor = ColorContrast.ensureMinContrastAgainstAll(
+            fg = stateTokens.disabledTextColor,
+            backgrounds = disabledEnvelope,
+            minRatio = disabledContentFloor,
+        ),
+        disabledPlaceholderColor = ColorContrast.ensureMinContrastAgainstAll(
+            fg = stateTokens.disabledPlaceholderColor,
+            backgrounds = disabledEnvelope,
+            minRatio = disabledContentFloor,
+        ),
+        disabledLabelColor = ColorContrast.ensureMinContrastAgainstAll(
+            fg = stateTokens.disabledLabelColor,
+            backgrounds = disabledEnvelope,
+            minRatio = disabledContentFloor,
+        ),
+        disabledLeadingIconColor = ColorContrast.ensureMinContrastAgainstAll(
+            fg = stateTokens.disabledLeadingIconColor,
+            backgrounds = disabledEnvelope,
+            minRatio = disabledContentFloor,
+        ),
+        disabledTrailingIconColor = ColorContrast.ensureMinContrastAgainstAll(
+            fg = stateTokens.disabledTrailingIconColor,
+            backgrounds = disabledEnvelope,
+            minRatio = disabledContentFloor,
+        ),
+        disabledSupportingTextColor = ColorContrast.ensureMinContrastAgainstAll(
+            fg = stateTokens.disabledSupportingTextColor,
+            backgrounds = disabledEnvelope,
+            minRatio = disabledContentFloor,
+        ),
+    )
+}
+
+internal fun resolveFrostedTextFieldRimColor(
+    look: ResolvedLook,
+    stateTokens: ThemedControlStateTokens,
+    enabled: Boolean,
+    isError: Boolean,
+    isFocused: Boolean,
+    highContrast: Boolean = stateTokens.highContrast,
+): Color {
+    val baseContainer = resolveFrostedTextFieldBaseContainer(
+        look = look,
+        stateTokens = stateTokens,
+        enabled = enabled,
+        isError = isError,
+    )
+    val inputEnvelope = resolveFrostedTextFieldCompositeEnvelope(
+        baseSurface = baseContainer,
+        look = look,
+        includeHostCardEnvelope = true,
+    )
+    val chromeFloor = if (highContrast) FROSTED_HIGH_CONTRAST_CHROME_FLOOR else ColorContrast.WCAG_AA_CHROME
+    val disabledBorderFloor = if (highContrast) {
+        FROSTED_HIGH_CONTRAST_CHROME_FLOOR
+    } else {
+        FROSTED_DISABLED_BORDER_MIN_CONTRAST
+    }
+    return when {
+        isError -> ColorContrast.ensureMinContrastAgainstAll(
+            fg = stateTokens.errorBorderColor,
+            backgrounds = inputEnvelope,
+            minRatio = chromeFloor,
+        )
+
+        isFocused -> ColorContrast.ensureMinContrastAgainstAll(
+            fg = look.inputFocusedBorder,
+            backgrounds = inputEnvelope,
+            minRatio = chromeFloor,
+        )
+
+        !enabled -> ColorContrast.ensureMinContrastAgainstAll(
+            fg = stateTokens.disabledBorderColor,
+            backgrounds = inputEnvelope,
+            minRatio = disabledBorderFloor,
+        )
+
+        else -> ColorContrast.ensureMinContrastAgainstAll(
+            fg = look.inputUnfocusedBorder,
+            backgrounds = inputEnvelope,
+            minRatio = chromeFloor,
+        )
+    }
+}
+
 internal fun resolveRetroBevelLabelColor(
     colors: TextFieldColors,
     enabled: Boolean,
@@ -1047,7 +1270,7 @@ private fun ThemedTextFieldShell(
         useFrostedGlass = useFrostedGlass,
         forceOpaqueContainer = isFrostedSurface && !glassEnabled,
     )
-    if (useRetroBevel) {
+    if (useRetroBevel || useFrostedGlass) {
         val resolvedTextColor = textStyle.color.takeOrElse {
             when {
                 !enabled -> colors.disabledTextColor
@@ -1058,7 +1281,7 @@ private fun ThemedTextFieldShell(
         }
         val mergedTextStyle = textStyle.merge(TextStyle(color = resolvedTextColor))
         val cursorColor = if (effectiveIsError) colors.errorCursorColor else colors.cursorColor
-        val retroModifier = modifier
+        val decoratedModifier = modifier
             .then(if (!readOnly) Modifier.autoWorldTextInputFocus() else Modifier)
             .linkpointFieldLabel(accessibilityLabel)
             .linkpointFieldError(errorMessage)
@@ -1069,30 +1292,52 @@ private fun ThemedTextFieldShell(
             )
         CompositionLocalProvider(LocalTextSelectionColors provides colors.textSelectionColors) {
             retroContent(
-                retroModifier,
+                decoratedModifier,
                 mergedTextStyle,
                 cursorColor,
                 interactionSource,
                 colors,
             ) { valueText, innerTextField, singleLine, visualTransformation, placeholder, leadingIcon, trailingIcon, fieldColors ->
-                RetroBevelTextFieldDecoration(
-                    value = valueText,
-                    innerTextField = innerTextField,
-                    enabled = enabled,
-                    singleLine = singleLine,
-                    visualTransformation = visualTransformation,
-                    interactionSource = interactionSource,
-                    isError = effectiveIsError,
-                    isFocused = isFocused,
-                    label = label,
-                    placeholder = placeholder,
-                    leadingIcon = leadingIcon,
-                    trailingIcon = trailingIcon,
-                    supportingText = resolvedSupportingText,
-                    shape = resolvedShape,
-                    colors = fieldColors,
-                    retroBevel = retroBevel,
-                )
+                if (useRetroBevel) {
+                    RetroBevelTextFieldDecoration(
+                        value = valueText,
+                        innerTextField = innerTextField,
+                        enabled = enabled,
+                        singleLine = singleLine,
+                        visualTransformation = visualTransformation,
+                        interactionSource = interactionSource,
+                        isError = effectiveIsError,
+                        isFocused = isFocused,
+                        label = label,
+                        placeholder = placeholder,
+                        leadingIcon = leadingIcon,
+                        trailingIcon = trailingIcon,
+                        supportingText = resolvedSupportingText,
+                        shape = resolvedShape,
+                        colors = fieldColors,
+                        retroBevel = retroBevel,
+                    )
+                } else {
+                    FrostedTextFieldDecoration(
+                        value = valueText,
+                        innerTextField = innerTextField,
+                        enabled = enabled,
+                        singleLine = singleLine,
+                        visualTransformation = visualTransformation,
+                        interactionSource = interactionSource,
+                        isError = effectiveIsError,
+                        isFocused = isFocused,
+                        label = label,
+                        placeholder = placeholder,
+                        leadingIcon = leadingIcon,
+                        trailingIcon = trailingIcon,
+                        supportingText = resolvedSupportingText,
+                        shape = resolvedShape,
+                        colors = fieldColors,
+                        look = look,
+                        stateTokens = stateTokens,
+                    )
+                }
             }
         }
     } else {
@@ -1103,12 +1348,7 @@ private fun ThemedTextFieldShell(
             .themedTextFieldChromeModifier(
                 look = look,
                 colorScheme = cs,
-                stateTokens = stateTokens,
                 resolvedShape = resolvedShape,
-                useFrostedGlass = useFrostedGlass,
-                enabled = enabled,
-                isError = effectiveIsError,
-                isFocused = isFocused,
             )
         standardContent(
             resolvedModifier,
@@ -1290,6 +1530,185 @@ private fun RetroBevelTextFieldDecoration(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun FrostedTextFieldDecoration(
+    value: String,
+    innerTextField: @Composable () -> Unit,
+    enabled: Boolean,
+    singleLine: Boolean,
+    visualTransformation: VisualTransformation,
+    interactionSource: MutableInteractionSource,
+    isError: Boolean,
+    isFocused: Boolean,
+    label: (@Composable () -> Unit)?,
+    placeholder: (@Composable () -> Unit)?,
+    leadingIcon: (@Composable () -> Unit)?,
+    trailingIcon: (@Composable () -> Unit)?,
+    supportingText: (@Composable () -> Unit)?,
+    shape: Shape,
+    colors: TextFieldColors,
+    look: ResolvedLook,
+    stateTokens: ThemedControlStateTokens,
+) {
+    val layout = LocalLinkpointLayout.current
+    val baseContainer = resolveFrostedTextFieldBaseContainer(
+        look = look,
+        stateTokens = stateTokens,
+        enabled = enabled,
+        isError = isError,
+    )
+    val frostedRimColor = resolveFrostedTextFieldRimColor(
+        look = look,
+        stateTokens = stateTokens,
+        enabled = enabled,
+        isError = isError,
+        isFocused = isFocused,
+    )
+    val frostedRimWidth = if (isError || isFocused) 2.dp else look.controlBorderWidth
+    val cornerSpec = resolveFrostedTextFieldCornerSpec(
+        shape = shape,
+        defaultCornerRadius = layout.cornerSmall.coerceAtLeast(10.dp),
+    )
+    Layout(
+        content = {
+            if (label != null) {
+                val labelColor = resolveRetroBevelLabelColor(
+                    colors = colors,
+                    enabled = enabled,
+                    isError = isError,
+                    isFocused = isFocused,
+                )
+                Box(modifier = Modifier.layoutId(FROSTED_FIELD_LABEL_LAYOUT_ID)) {
+                    CompositionLocalProvider(
+                        LocalContentColor provides labelColor,
+                        LocalTextStyle provides MaterialTheme.typography.labelMedium,
+                    ) {
+                        label()
+                    }
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .layoutId(FROSTED_FIELD_WELL_LAYOUT_ID)
+                    .testTag(FROSTED_TEXT_FIELD_WELL_TAG)
+                    .defaultMinSize(
+                        minWidth = OutlinedTextFieldDefaults.MinWidth,
+                        minHeight = OutlinedTextFieldDefaults.MinHeight,
+                    )
+                    .clip(shape)
+                    .themedLiquidGlass(
+                        cornerRadius = cornerSpec.cornerRadius,
+                        alpha = ColorContrast.LIQUID_GLASS_INPUT_ALPHA,
+                        refractionStrength = ColorContrast.LIQUID_GLASS_INPUT_REFRACTION,
+                        bottomCornerRadius = cornerSpec.bottomCornerRadius,
+                        borderColor = frostedRimColor,
+                        tintOverride = baseContainer,
+                        rimWidth = frostedRimWidth,
+                        cornerRadii = cornerSpec.cornerRadii,
+                    ),
+                propagateMinConstraints = true,
+            ) {
+                OutlinedTextFieldDefaults.DecorationBox(
+                    value = value,
+                    visualTransformation = visualTransformation,
+                    innerTextField = innerTextField,
+                    placeholder = placeholder,
+                    label = null,
+                    leadingIcon = leadingIcon,
+                    trailingIcon = trailingIcon,
+                    supportingText = null,
+                    singleLine = singleLine,
+                    enabled = enabled,
+                    isError = isError,
+                    interactionSource = interactionSource,
+                    colors = colors,
+                    container = {
+                        OutlinedTextFieldDefaults.Container(
+                            enabled = enabled,
+                            isError = isError,
+                            interactionSource = interactionSource,
+                            colors = colors,
+                            shape = shape,
+                        )
+                    },
+                )
+            }
+            if (supportingText != null) {
+                val supportingColor = resolveRetroBevelSupportingTextColor(
+                    colors = colors,
+                    enabled = enabled,
+                    isError = isError,
+                    isFocused = isFocused,
+                )
+                Box(modifier = Modifier.layoutId(FROSTED_FIELD_SUPPORTING_LAYOUT_ID)) {
+                    CompositionLocalProvider(
+                        LocalContentColor provides supportingColor,
+                        LocalTextStyle provides MaterialTheme.typography.bodySmall,
+                    ) {
+                        supportingText()
+                    }
+                }
+            }
+        },
+    ) { measurables, constraints ->
+        val gapPx = 4.dp.roundToPx()
+        val looseConstraints = constraints.copy(minWidth = 0, minHeight = 0)
+        val labelPlaceable = measurables
+            .firstOrNull { it.layoutId == FROSTED_FIELD_LABEL_LAYOUT_ID }
+            ?.measure(looseConstraints)
+        val labelBlockHeight = if (labelPlaceable != null) labelPlaceable.height + gapPx else 0
+        val remainingWellMaxHeight = if (constraints.hasBoundedHeight) {
+            (constraints.maxHeight - labelBlockHeight).coerceAtLeast(0)
+        } else {
+            Constraints.Infinity
+        }
+        val wellConstraints = constraints.copy(
+            minHeight = 0,
+            maxHeight = remainingWellMaxHeight,
+        )
+        val wellPlaceable = measurables
+            .first { it.layoutId == FROSTED_FIELD_WELL_LAYOUT_ID }
+            .measure(wellConstraints)
+        val supportingMaxHeight = if (constraints.hasBoundedHeight) {
+            (constraints.maxHeight - labelBlockHeight - wellPlaceable.height - gapPx).coerceAtLeast(0)
+        } else {
+            Constraints.Infinity
+        }
+        val supportingPlaceable = measurables
+            .firstOrNull { it.layoutId == FROSTED_FIELD_SUPPORTING_LAYOUT_ID }
+            ?.measure(
+                Constraints(
+                    minWidth = 0,
+                    maxWidth = wellPlaceable.width,
+                    minHeight = 0,
+                    maxHeight = supportingMaxHeight,
+                ),
+            )
+        val supportingBlockHeight = if (supportingPlaceable != null) gapPx + supportingPlaceable.height else 0
+        val totalWidth = maxOf(
+            labelPlaceable?.width ?: 0,
+            wellPlaceable.width,
+            supportingPlaceable?.width ?: 0,
+        ).coerceIn(constraints.minWidth, constraints.maxWidth)
+        val totalHeight = (labelBlockHeight + wellPlaceable.height + supportingBlockHeight)
+            .coerceIn(constraints.minHeight, constraints.maxHeight)
+        layout(totalWidth, totalHeight) {
+            var y = 0
+            if (labelPlaceable != null) {
+                labelPlaceable.placeRelative(0, y)
+                y += labelPlaceable.height + gapPx
+            }
+            wellPlaceable.placeRelative(0, y)
+            y += wellPlaceable.height
+            if (supportingPlaceable != null) {
+                y += gapPx
+                supportingPlaceable.placeRelative(0, y)
+            }
+        }
+    }
+}
+
 internal data class FrostedControlSurfaceSpec(
     val tint: Color,
     val effectiveTint: Color,
@@ -1375,12 +1794,7 @@ internal fun resolveFrostedControlSurface(
 private fun Modifier.themedTextFieldChromeModifier(
     look: ResolvedLook,
     colorScheme: ColorScheme,
-    stateTokens: ThemedControlStateTokens,
     resolvedShape: Shape,
-    useFrostedGlass: Boolean,
-    enabled: Boolean,
-    isError: Boolean,
-    isFocused: Boolean,
 ): Modifier {
     val retroBevel = look.retroControlBevel
     return when {
@@ -1422,61 +1836,6 @@ private fun Modifier.themedTextFieldChromeModifier(
                 )
         }
 
-        useFrostedGlass -> {
-            val layout = LocalLinkpointLayout.current
-            val lp = LocalLinkpoint.current
-            val baseContainer = when {
-                !enabled -> stateTokens.disabledContainerColor
-                isError -> stateTokens.errorContainerColor
-                else -> look.inputContainer
-            }
-            val inputEnvelope = ColorContrast.frostedControlCompositeEnvelope(
-                baseSurface = baseContainer,
-                alpha = ColorContrast.LIQUID_GLASS_INPUT_ALPHA,
-                highlight = lp.specularHighlight,
-                isLight = lp.isLight,
-                refractionStrength = ColorContrast.LIQUID_GLASS_INPUT_REFRACTION,
-                overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified,
-                overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f,
-                overlayBlendMode = if (look.paletteOverlayEnabled) look.paletteOverlayBlendMode else null,
-            )
-            val frostedRimColor = when {
-                isError -> ColorContrast.ensureMinContrastAgainstAll(
-                    fg = stateTokens.errorBorderColor,
-                    backgrounds = inputEnvelope,
-                    minRatio = ColorContrast.WCAG_AA_CHROME,
-                )
-
-                isFocused -> ColorContrast.ensureMinContrastAgainstAll(
-                    fg = look.inputFocusedBorder,
-                    backgrounds = inputEnvelope,
-                    minRatio = ColorContrast.WCAG_AA_CHROME,
-                )
-
-                !enabled -> stateTokens.disabledBorderColor
-
-                else -> ColorContrast.ensureMinContrastAgainstAll(
-                    fg = look.inputUnfocusedBorder,
-                    backgrounds = inputEnvelope,
-                    minRatio = ColorContrast.WCAG_AA_CHROME,
-                )
-            }
-            val frostedRimWidth = if (isError || isFocused) 2.dp else look.controlBorderWidth
-            val frostedCornerRadius = if (resolvedShape == RectangleShape) {
-                0.dp
-            } else {
-                layout.cornerSmall.coerceAtLeast(10.dp)
-            }
-            themedLiquidGlass(
-                cornerRadius = frostedCornerRadius,
-                alpha = ColorContrast.LIQUID_GLASS_INPUT_ALPHA,
-                refractionStrength = ColorContrast.LIQUID_GLASS_INPUT_REFRACTION,
-                borderColor = frostedRimColor,
-                tintOverride = baseContainer,
-                rimWidth = frostedRimWidth,
-            )
-        }
-
         else -> this
     }
 }
@@ -1488,7 +1847,17 @@ internal fun resolveThemedTextFieldColors(
     useFrostedGlass: Boolean = false,
     forceOpaqueContainer: Boolean = false,
 ): TextFieldColors {
-    val stateTokens = ThemedControlStateTokens.resolve(look, colorScheme, highContrast = LocalHighContrastEnabled.current)
+    val highContrast = LocalHighContrastEnabled.current
+    val stateTokens = ThemedControlStateTokens.resolve(look, colorScheme, highContrast = highContrast)
+    val frostedStateColors = if (useFrostedGlass) {
+        resolveFrostedTextFieldStateColors(
+            look = look,
+            stateTokens = stateTokens,
+            highContrast = highContrast,
+        )
+    } else {
+        null
+    }
     val suppressFlatOutline = look.retroControlBevel.enabled || useFrostedGlass || look.look.card == CardStyle.TONAL
     val focusedContainer = when {
         useFrostedGlass -> Color.Transparent
@@ -1516,28 +1885,29 @@ internal fun resolveThemedTextFieldColors(
         errorBorderColor = if (useFrostedGlass) Color.Transparent else stateTokens.errorBorderColor,
         focusedTextColor = look.inputTextColor,
         unfocusedTextColor = look.inputTextColor,
-        disabledTextColor = stateTokens.disabledTextColor,
-        errorTextColor = stateTokens.errorTextColor,
+        disabledTextColor = frostedStateColors?.disabledTextColor ?: stateTokens.disabledTextColor,
+        errorTextColor = frostedStateColors?.errorTextColor ?: stateTokens.errorTextColor,
         focusedPlaceholderColor = look.inputPlaceholderColor,
         unfocusedPlaceholderColor = look.inputPlaceholderColor,
-        disabledPlaceholderColor = stateTokens.disabledPlaceholderColor,
-        errorPlaceholderColor = stateTokens.errorPlaceholderColor,
+        disabledPlaceholderColor = frostedStateColors?.disabledPlaceholderColor ?: stateTokens.disabledPlaceholderColor,
+        errorPlaceholderColor = frostedStateColors?.errorPlaceholderColor ?: stateTokens.errorPlaceholderColor,
         focusedLabelColor = look.inputFocusedLabelColor,
         unfocusedLabelColor = look.inputPlaceholderColor,
-        disabledLabelColor = stateTokens.disabledLabelColor,
-        errorLabelColor = stateTokens.errorLabelColor,
+        disabledLabelColor = frostedStateColors?.disabledLabelColor ?: stateTokens.disabledLabelColor,
+        errorLabelColor = frostedStateColors?.errorLabelColor ?: stateTokens.errorLabelColor,
         focusedLeadingIconColor = look.inputPlaceholderColor,
         unfocusedLeadingIconColor = look.inputPlaceholderColor,
-        disabledLeadingIconColor = stateTokens.disabledLeadingIconColor,
-        errorLeadingIconColor = stateTokens.errorLeadingIconColor,
+        disabledLeadingIconColor = frostedStateColors?.disabledLeadingIconColor ?: stateTokens.disabledLeadingIconColor,
+        errorLeadingIconColor = frostedStateColors?.errorLeadingIconColor ?: stateTokens.errorLeadingIconColor,
         focusedTrailingIconColor = look.inputPlaceholderColor,
         unfocusedTrailingIconColor = look.inputPlaceholderColor,
-        disabledTrailingIconColor = stateTokens.disabledTrailingIconColor,
-        errorTrailingIconColor = stateTokens.errorTrailingIconColor,
+        disabledTrailingIconColor = frostedStateColors?.disabledTrailingIconColor ?: stateTokens.disabledTrailingIconColor,
+        errorTrailingIconColor = frostedStateColors?.errorTrailingIconColor ?: stateTokens.errorTrailingIconColor,
         focusedSupportingTextColor = look.inputSupportingTextColor,
         unfocusedSupportingTextColor = look.inputSupportingTextColor,
-        disabledSupportingTextColor = stateTokens.disabledSupportingTextColor,
-        errorSupportingTextColor = stateTokens.errorSupportingTextColor,
+        disabledSupportingTextColor = frostedStateColors?.disabledSupportingTextColor
+            ?: stateTokens.disabledSupportingTextColor,
+        errorSupportingTextColor = frostedStateColors?.errorSupportingTextColor ?: stateTokens.errorSupportingTextColor,
         cursorColor = look.inputFocusedBorder,
         errorCursorColor = stateTokens.errorCursorColor,
     )
@@ -2383,11 +2753,15 @@ internal data class ResolvedThemedDividerStyle(
     val isEtchedBevel: Boolean = false,
 )
 
+private const val HIGH_CONTRAST_DIVIDER_CHROME_FLOOR = 4.5
+
 internal fun resolveThemedDividerStyle(
     look: ResolvedLook,
     style: ThemedDividerStyle = ThemedDividerStyle.SINGLE,
     surfaceColor: Color = look.cardSurface,
+    highContrast: Boolean = false,
 ): ResolvedThemedDividerStyle {
+    val chromeFloor = if (highContrast) HIGH_CONTRAST_DIVIDER_CHROME_FLOOR else ColorContrast.WCAG_AA_CHROME
     val bgRef = when {
         surfaceColor == Color.Transparent || surfaceColor == Color.Unspecified || surfaceColor.alpha <= 0f ->
             look.cardContrastSurface.copy(alpha = 1f)
@@ -2400,7 +2774,7 @@ internal fun resolveThemedDividerStyle(
     val verifiedColor = ColorContrast.ensureMinContrast(
         look.headerDividerColor,
         bgRef,
-        ColorContrast.WCAG_AA_CHROME,
+        chromeFloor,
     )
     val baseThickness = look.controlBorderWidth
     return when (style) {
@@ -2416,7 +2790,7 @@ internal fun resolveThemedDividerStyle(
             val primaryColor = ColorContrast.ensureMinContrast(
                 look.cardContentColor,
                 bgRef,
-                ColorContrast.WCAG_AA_CHROME,
+                chromeFloor,
             )
             ResolvedThemedDividerStyle(
                 color = primaryColor,
@@ -2454,7 +2828,11 @@ fun ThemedHorizontalDivider(
     color: Color = Color.Unspecified,
     style: ThemedDividerStyle = ThemedDividerStyle.SINGLE,
 ) {
-    val resolvedStyle = resolveThemedDividerStyle(LocalLinkpointLook.current, style = style)
+    val resolvedStyle = resolveThemedDividerStyle(
+        look = LocalLinkpointLook.current,
+        style = style,
+        highContrast = LocalHighContrastEnabled.current,
+    )
     val effectiveThickness = if (thickness != Dp.Unspecified) thickness else resolvedStyle.thickness
     val effectiveColor = if (color != Color.Unspecified) color else resolvedStyle.color
     val useEtchedBevel = resolvedStyle.isEtchedBevel &&
@@ -2520,7 +2898,11 @@ fun ThemedVerticalDivider(
     color: Color = Color.Unspecified,
     style: ThemedDividerStyle = ThemedDividerStyle.SINGLE,
 ) {
-    val resolvedStyle = resolveThemedDividerStyle(LocalLinkpointLook.current, style = style)
+    val resolvedStyle = resolveThemedDividerStyle(
+        look = LocalLinkpointLook.current,
+        style = style,
+        highContrast = LocalHighContrastEnabled.current,
+    )
     val effectiveThickness = if (thickness != Dp.Unspecified) thickness else resolvedStyle.thickness
     val effectiveColor = if (color != Color.Unspecified) color else resolvedStyle.color
     val useEtchedBevel = resolvedStyle.isEtchedBevel &&
@@ -2950,7 +3332,7 @@ fun ThemedTab(
                         else -> Modifier
                     },
                 )
-                .themedEnabledState(enabled),
+                .themedEnabledState(enabled, stateTokens.disabledAlpha),
             enabled = enabled,
             text = styledText,
             icon = icon,
