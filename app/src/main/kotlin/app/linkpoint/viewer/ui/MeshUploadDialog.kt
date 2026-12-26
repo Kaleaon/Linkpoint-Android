@@ -2091,6 +2091,7 @@ fun AssetUploadScreen(
     ) {
         val windowLayoutClass = LocalWindowLayoutClass.current
         val splitSelection = LocalNonWorldSplitSelection.current
+        val inSplitCockpitPane = LocalInSplitCockpitPane.current
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
@@ -2098,7 +2099,11 @@ fun AssetUploadScreen(
             contentAlignment = Alignment.TopCenter,
         ) {
             val isWide =
-                windowLayoutClass.canUseInternalTwoPaneSplit(maxWidth, splitSelection) && maxWidth >= 820.dp
+                windowLayoutClass.canUseInternalTwoPaneSplit(
+                    containerWidthDp = maxWidth,
+                    splitSelection = splitSelection,
+                    inSplitCockpitPane = inSplitCockpitPane,
+                ) && maxWidth >= 820.dp
             val isBulkMode = bulkController.queue.isNotEmpty()
             val currentFolderDisplayName = remember(initialFolderId, inventory) {
                 initialFolderId?.let { inventory.folders[it]?.name }

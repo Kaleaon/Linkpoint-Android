@@ -81,6 +81,32 @@ import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 
 internal const val SPLIT_COCKPIT_WORLD_WEIGHT: Float = 0.56f
 internal const val SPLIT_COCKPIT_DOCKED_WEIGHT: Float = 0.44f
+internal val SPLIT_COCKPIT_EXPAND_CHIP_MIN_SIZE: Dp = 48.dp
+internal val SPLIT_COCKPIT_EXPAND_HUD_GAP: Dp = 4.dp
+
+/**
+ * Computes the extra bottom-edge HUD clearance required to keep bottom-anchored World HUD clusters
+ * (such as `Hud2dClusterId.CHAT_BAR`) clear of the collapsed vertical `split_cockpit_expand` chip.
+ *
+ * Returns `0.dp` whenever Zen mode is active, split cockpit is unavailable or currently open, or
+ * the split posture is horizontal (`WIDE_HORIZONTAL`, `BOOK`, `DESKTOP_FLOATERS`, `NONE`).
+ */
+internal fun resolveCollapsedVerticalSplitExpandHudBottomClearanceDp(
+    isZen: Boolean,
+    canSplit: Boolean,
+    splitCockpitEnabled: Boolean,
+    splitMode: SplitCockpitMode,
+    menuItemVerticalPadding: Dp,
+    measuredExpandChipHeight: Dp = 0.dp,
+): Dp {
+    val isVerticalSplit = splitMode == SplitCockpitMode.TABLETOP ||
+        splitMode == SplitCockpitMode.PORTRAIT_STACKED
+    if (isZen || !canSplit || splitCockpitEnabled || !isVerticalSplit) {
+        return 0.dp
+    }
+    val chipHeight = maxOf(SPLIT_COCKPIT_EXPAND_CHIP_MIN_SIZE, measuredExpandChipHeight.coerceAtLeast(0.dp))
+    return chipHeight + menuItemVerticalPadding.coerceAtLeast(0.dp) + SPLIT_COCKPIT_EXPAND_HUD_GAP
+}
 
 /** Switchable docked supporting pane tabs for Tablets & Foldables. */
 enum class SplitCockpitPane(@param:StringRes val labelRes: Int, val icon: ImageVector) {
