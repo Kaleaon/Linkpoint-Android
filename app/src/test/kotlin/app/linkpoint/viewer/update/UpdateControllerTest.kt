@@ -13,6 +13,7 @@ import app.linkpoint.viewer.ui.UiText
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import okhttp3.MediaType.Companion.toMediaType
@@ -22,6 +23,9 @@ import okhttp3.Response
 import okhttp3.ResponseBody
 import okhttp3.ResponseBody.Companion.toResponseBody
 import okio.Buffer
+import okio.Source
+import okio.Timeout
+import okio.buffer
 import okio.BufferedSource
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -35,6 +39,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import java.io.File
 import java.net.InetAddress
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
@@ -175,6 +181,77 @@ class UpdateControllerTest {
 
         assertEquals(UpdateUiState.Idle, controller.state.value)
         assertEquals(1, launched.size)
+    }
+
+    @Test
+    fun `cancelDownload returns to Available and is a no-op when not downloading`() {
+        val controller = buildController(appInForeground = MutableStateFlow(true))
+        val release = sampleRelease()
+        controller.setStateForTest(UpdateUiState.Downloading(release, 10L, 100L))
+
+        controller.cancelDownload()
+
+        val state = controller.state.value
+        assertTrue("Expected Available but was $state", state is UpdateUiState.Available)
+        assertEquals(release, (state as UpdateUiState.Available).release)
+
+        controller.cancelDownload()
+        assertTrue(controller.state.value is UpdateUiState.Available)
+    }
+
+    @Test
+    fun `cancelling checker download deletes partial and throws CancellationException`() = runBlocking {
+        val entered = CountDownLatch(1)
+        val releaseLatch = CountDownLatch(1)
+        val firstChunk = "partial".toByteArray(Charsets.UTF_8)
+        val body = object : ResponseBody() {
+            override fun contentType() = "application/vnd.android.package-archive".toMediaType()
+
+            override fun contentLength(): Long = firstChunk.size + 100L
+
+            override fun source(): BufferedSource {
+                val buffer = Buffer().write(firstChunk)
+                val source = object : Source {
+                    override fun read(sink: Buffer, byteCount: Long): Long {
+                        if (buffer.size > 0) return buffer.read(sink, byteCount)
+                        entered.countDown()
+                        val _ = releaseLatch.await(5, TimeUnit.SECONDS)
+                        return -1
+                    }
+
+                    override fun timeout(): Timeout = Timeout.NONE
+
+                    override fun close() {}
+                }
+                return source.buffer()
+            }
+        }
+        val client = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                Response.Builder()
+                    .request(chain.request())
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(200)
+                    .message("OK")
+                    .body(body)
+                    .build()
+            }
+            .build()
+        val checker = UpdateChecker(
+            client = client,
+            latestUrl = UpdateChecker.LATEST_RELEASE_URL,
+            versionName = "2.0.0",
+            ioDispatcher = Dispatchers.IO,
+        )
+        val release = sampleRelease(sizeBytes = firstChunk.size + 100L, sha256 = null)
+        val dest = File(app.cacheDir, "updates/cancel-test.apk")
+        val deferred = async(Dispatchers.IO) { checker.download(release.apk!!, dest) { _, _ -> } }
+        assertTrue("download must reach the blocking read", entered.await(5, TimeUnit.SECONDS))
+        deferred.cancel()
+        releaseLatch.countDown()
+        val error = runCatching { deferred.await() }.exceptionOrNull()
+        assertTrue("Expected CancellationException but was $error", error is kotlinx.coroutines.CancellationException)
+        assertFalse("partial APK must be deleted", dest.exists())
     }
 
     @Test
