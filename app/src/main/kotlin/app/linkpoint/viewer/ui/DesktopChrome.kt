@@ -45,7 +45,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -1171,15 +1170,7 @@ internal fun DesktopTaskbar(
 ) {
     val cs = MaterialTheme.colorScheme
     val desktop = state.desktopChrome
-    var chatDraft by rememberSaveable { mutableStateOf("") }
-
-    val submitNearbyChat: () -> Unit = {
-        val trimmed = chatDraft.trim()
-        if (trimmed.isNotEmpty()) {
-            desktop.onSendNearbyChat(trimmed)
-            chatDraft = ""
-        }
-    }
+    val quickChat = rememberDesktopTaskbarQuickChatBindings(desktop.onSendNearbyChat)
 
     val lp = LocalLinkpoint.current
     val look = LocalLinkpointLook.current
@@ -1341,6 +1332,10 @@ internal fun DesktopTaskbar(
                 BoxWithConstraints(
                     modifier = innerContentModifier,
                 ) {
+                    DesktopTaskbarChatLiveRegions(
+                        statusAnnouncement = quickChat.statusAnnouncement,
+                        errorAnnouncement = quickChat.errorAnnouncement,
+                    )
                     val fontScale = currentEffectiveFontScale()
                     val widthCaps = resolveDesktopTaskbarWidthCaps(maxWidth, fontScale = fontScale)
                     val taskbarVerticalPadding = 2.dp
@@ -1411,9 +1406,9 @@ internal fun DesktopTaskbar(
                             LocalWorldInputController provides (LocalWorldInputController.current ?: state.host.worldInput),
                         ) {
                             DesktopInlineChatInput(
-                                value = chatDraft,
-                                onValueChange = { chatDraft = it },
-                                onSubmit = submitNearbyChat,
+                                value = quickChat.chatDraft,
+                                onValueChange = quickChat.onChatDraftChange,
+                                onSubmit = quickChat.submitNearbyChat,
                                 minWidth = widthCaps.chatMinWidth,
                                 maxWidth = widthCaps.chatMaxWidth,
                                 height = DESKTOP_CHAT_INPUT_HEIGHT,

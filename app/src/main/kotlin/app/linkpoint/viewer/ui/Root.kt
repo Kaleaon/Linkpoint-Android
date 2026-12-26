@@ -1728,6 +1728,7 @@ internal fun Main(
                         )
                         defaultDesktopDockButtons(activeIds = activeIds)
                     }
+                    val desktopChatScope = rememberCoroutineScope()
                     val desktopChrome = DesktopChromeState(
                         enabled = desktopModeEnabled,
                         floaters = desktopFloaters,
@@ -1740,11 +1741,12 @@ internal fun Main(
                         onFloaterPillClick = clickDesktopFloaterPill,
                         onMenuAction = dispatchDesktopMenuAction,
                         onSendNearbyChat = { message ->
-                            if (isConnected) {
-                                val _ = runConnectedSessionAction(session) {
-                                    session.sendChat(message)
-                                }
-                            }
+                            dispatchDesktopNearbyChat(
+                                host = host,
+                                raw = message,
+                                scope = desktopChatScope,
+                                context = rootContext,
+                            )
                         },
                         onToggleCamHud = {
                             host.toggleDesktopCameraHudVisible()
@@ -1956,53 +1958,6 @@ private fun RootPendingNavigationEffects(
     LaunchedEffect(pendingOpenLinkManager) {
         if (pendingOpenLinkManager != null) {
             onNavigate(NavDestination.INVENTORY)
-        }
-    }
-}
-
-internal fun handleDesktopFloatersDestinationSelection(
-    tapped: NavDestination,
-    currentDestination: NavDestination,
-    isMoreModalOpen: Boolean,
-    performUiAudio: (UiInteractionSound) -> Unit,
-    performHaptic: (HapticEffect) -> Unit,
-    onPinWorldDestination: () -> Unit,
-    onOpenFloater: (String) -> Unit,
-    onOpenMoreHubModal: () -> Unit,
-    onDismissMoreModal: () -> Unit,
-) {
-    onPinWorldDestination()
-    val floaterPanelId = tapped.toDesktopFloaterPanelId()
-    when {
-        tapped == NavDestination.MORE -> {
-            if (isMoreModalOpen) {
-                performUiAudio(UiInteractionSound.DRAWER_CLOSE)
-                performHaptic(HapticEffect.SELECTION_TICK)
-                onDismissMoreModal()
-            } else {
-                performHaptic(HapticEffect.SELECTION_TICK)
-                onOpenMoreHubModal()
-            }
-        }
-
-        floaterPanelId != null -> {
-            performUiAudio(UiInteractionSound.TAB_SWITCH)
-            performHaptic(HapticEffect.SELECTION_TICK)
-            if (isMoreModalOpen) {
-                onDismissMoreModal()
-            }
-            onOpenFloater(floaterPanelId)
-        }
-
-        else -> {
-            if (isMoreModalOpen) {
-                performUiAudio(UiInteractionSound.DRAWER_CLOSE)
-                performHaptic(HapticEffect.SELECTION_TICK)
-                onDismissMoreModal()
-            } else if (currentDestination != NavDestination.WORLD) {
-                performUiAudio(UiInteractionSound.TAB_SWITCH)
-                performHaptic(HapticEffect.SELECTION_TICK)
-            }
         }
     }
 }
