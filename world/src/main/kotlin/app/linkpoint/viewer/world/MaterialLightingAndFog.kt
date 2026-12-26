@@ -169,6 +169,104 @@ class AerialFogStateCache {
 }
 
 /**
+ * Pure-Kotlin fog binding and broadcast routing for unlit prim, static batch unlit,
+ * unlit terrain, particle, and aerial-only (water-prim wall) material instances.
+ *
+ * Keeps HUD instances unfogged with neutral water/aerial fog uniforms while propagating
+ * cached and live water + aerial fog to all world unlit and particle instances.
+ */
+internal object UnlitAndParticleFogBindingLogic {
+    const val NO_WATER_FOG_HEIGHT: Float = -1e6f
+    val HUD_NO_FOG_COLOR: FloatArray = floatArrayOf(0f, 0f, 0f)
+
+    inline fun <T> bindInitialUnlitFaceFog(
+        instance: T,
+        hud: Boolean,
+        waterFog: WaterFogStateCache,
+        aerialFog: AerialFogStateCache,
+        applyWaterFog: (T, FloatArray, Float, Float, Float) -> Unit,
+        applyAerialFog: (T) -> Unit,
+        applyNeutralAerialFog: (T) -> Unit,
+    ) {
+        if (hud) {
+            applyWaterFog(instance, HUD_NO_FOG_COLOR, 0f, 1f, NO_WATER_FOG_HEIGHT)
+            applyNeutralAerialFog(instance)
+        } else {
+            bindCachedWorldFog(instance, waterFog, aerialFog, applyWaterFog, applyAerialFog)
+        }
+    }
+
+    inline fun <T> bindCachedWorldFog(
+        instance: T,
+        waterFog: WaterFogStateCache,
+        aerialFog: AerialFogStateCache,
+        applyWaterFog: (T, FloatArray, Float, Float, Float) -> Unit,
+        applyAerialFog: (T) -> Unit,
+    ) {
+        if (waterFog.ready) {
+            applyWaterFog(instance, waterFog.color, waterFog.density, waterFog.ks, waterFog.waterHeight)
+        }
+        if (aerialFog.ready) {
+            applyAerialFog(instance)
+        }
+    }
+
+    inline fun <K, T> broadcastWaterFogToUnlitAndParticles(
+        activeUnlitEntries: Iterable<Map.Entry<K, T>>,
+        isHud: (K) -> Boolean,
+        retiredUnlitInstances: Iterable<T>,
+        staticBatchUnlitInstances: Iterable<T>,
+        unlitTerrainInstance: T?,
+        particleInstances: Iterable<T>,
+        isAlive: (T) -> Boolean,
+        applyWaterFog: (T) -> Unit,
+    ) {
+        for (entry in activeUnlitEntries) {
+            if (!isHud(entry.key)) applyWaterFog(entry.value)
+        }
+        for (mi in retiredUnlitInstances) applyWaterFog(mi)
+        for (mi in staticBatchUnlitInstances) {
+            if (isAlive(mi)) applyWaterFog(mi)
+        }
+        if (unlitTerrainInstance != null && isAlive(unlitTerrainInstance)) {
+            applyWaterFog(unlitTerrainInstance)
+        }
+        for (mi in particleInstances) {
+            if (isAlive(mi)) applyWaterFog(mi)
+        }
+    }
+
+    inline fun <K, T> broadcastAerialFogToUnlitAndParticles(
+        activeUnlitEntries: Iterable<Map.Entry<K, T>>,
+        isHud: (K) -> Boolean,
+        retiredUnlitInstances: Iterable<T>,
+        staticBatchUnlitInstances: Iterable<T>,
+        unlitTerrainInstance: T?,
+        particleInstances: Iterable<T>,
+        aerialFogOnlyInstances: Iterable<T>,
+        isAlive: (T) -> Boolean,
+        applyAerialFog: (T) -> Unit,
+    ) {
+        for (entry in activeUnlitEntries) {
+            if (!isHud(entry.key)) applyAerialFog(entry.value)
+        }
+        for (mi in retiredUnlitInstances) applyAerialFog(mi)
+        for (mi in staticBatchUnlitInstances) {
+            if (isAlive(mi)) applyAerialFog(mi)
+        }
+        if (unlitTerrainInstance != null && isAlive(unlitTerrainInstance)) {
+            applyAerialFog(unlitTerrainInstance)
+        }
+        for (mi in particleInstances) {
+            if (isAlive(mi)) applyAerialFog(mi)
+        }
+        for (mi in aerialFogOnlyInstances) {
+            if (isAlive(mi)) applyAerialFog(mi)
+        }
+    }
+}
+
+/**
  * The lit-material selection rule (design §6, Lumiya P3 s31 splice step 5, step 6):
  * which faces the Filament `lit` material serves and which stay on the hand-rolled
  * unlit model. Pure Kotlin over [FaceAppearance] + the resolved alpha mode, so it is

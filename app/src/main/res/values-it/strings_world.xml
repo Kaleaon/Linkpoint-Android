@@ -741,11 +741,16 @@
     <string name="roleplay_export_ic_log_cd">Esporta registro chat IC</string>
     <string name="roleplay_ooc_placeholder">Messaggio OOC…</string>
     <string name="roleplay_persona_active_badge">Attiva</string>
+    <string name="roleplay_persona_ao_picker_title">Scegli set AO</string>
     <string name="roleplay_persona_ao_section">Set AO</string>
     <string name="roleplay_persona_cancel_action">Annulla</string>
     <string name="roleplay_persona_chip_ao">Set AO: %1$s</string>
     <string name="roleplay_persona_chip_outfit">Abbigliamento: %1$s</string>
     <string name="roleplay_persona_chip_titler_range">/%1$d · %2$s</string>
+    <string name="roleplay_persona_clear_selection_cd">Cancella selezione %1$s</string>
+    <string name="roleplay_persona_confirm_delete_active_message">Eliminare definitivamente la persona attiva \"%1$s\"? La persona attiva verrà rimossa.</string>
+    <string name="roleplay_persona_confirm_delete_message">Eliminare definitivamente la persona \"%1$s\"?</string>
+    <string name="roleplay_persona_confirm_delete_title">Eliminare la persona?</string>
     <string name="roleplay_persona_delete_cd">Elimina persona %1$s</string>
     <string name="roleplay_persona_edit_cd">Modifica persona %1$s</string>
     <string name="roleplay_persona_empty_summary">Crea una persona per cambiare outfit, set AO, comando titler e portata chat con un tocco.</string>
@@ -757,7 +762,10 @@
     <string name="roleplay_persona_new_action">Nuova</string>
     <string name="roleplay_persona_none_option">Nessuno</string>
     <string name="roleplay_persona_ooc_style_section">Stile parentesi OOC</string>
+    <string name="roleplay_persona_outfit_picker_title">Scegli cartella outfit</string>
     <string name="roleplay_persona_outfit_section">Cartella outfit</string>
+    <string name="roleplay_persona_picker_empty_search">Nessun elemento corrispondente trovato.</string>
+    <string name="roleplay_persona_picker_search_hint">Cerca per nome…</string>
     <string name="roleplay_persona_pill_cd">Persona attiva: %1$s. Apri Studio Persona</string>
     <string name="roleplay_persona_range_section">Portata chat predefinita</string>
     <string name="roleplay_persona_save_action">Salva persona</string>
@@ -2580,6 +2588,7 @@
     <string name="world_command_palette_category_routines">Routine</string>
     <string name="world_command_palette_category_settings">Impostazioni</string>
     <string name="world_command_palette_category_social">Social</string>
+    <string name="world_command_palette_chip_cd">Apri tavolozza comandi</string>
     <string name="world_command_palette_chip_label">Comandi</string>
     <string name="world_command_palette_clear_cd">Cancella ricerca</string>
     <string name="world_command_palette_confirm_title">Conferma richiesta: %1$s</string>

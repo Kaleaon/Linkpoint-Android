@@ -604,11 +604,11 @@ class Materials(
     internal val retiredAvatarSkinSssInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
     internal val retiredAvatarSkinSssMaskInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
     internal val retiredUnlitInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
-    internal val retiredUnlitBlendInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
     internal val retiredMirrorInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
     internal val staticBatchLitInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
     internal val staticBatchUnlitInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
-    internal val staticBatchUnlitBlendInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
+    internal val particleInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
+    internal val aerialFogOnlyInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
     internal val projectorState = ProjectorUniformState<Texture>()
     internal val projectorShadowScope = ProjectorShadowScopeLogic<MaterialInstance>()
     internal val projectorParamCapsCache = IdentityHashMap<Material, Boolean>()
@@ -811,10 +811,11 @@ class Materials(
         outputLinear: Boolean = false,
     ): MaterialInstance = createUnlitTerrainInstanceImpl(colorR, colorG, colorB, colorA, light, outputLinear)
 
-    /** Register a caller-owned unlit terrain [MaterialInstance] so [relight] keeps it in sync. */
+    /** Register a caller-owned unlit terrain [MaterialInstance] so [relight], [refog], and [reaerialFog] keep it in sync. */
     fun registerUnlitTerrainInstance(mi: MaterialInstance) {
         unlitTerrainInstance = mi
         applyLight(mi, lastLighting)
+        applyCachedWorldFog(mi)
     }
 
     /** Unregister the caller-owned unlit terrain [MaterialInstance] prior to destroying it. */
@@ -835,16 +836,49 @@ class Materials(
 
     /**
      * Register a batch-owned unlit [MaterialInstance] duplicated for static hardware instancing so
-     * [relight] and (for blended faces) [refog] keep it in sync.
+     * [relight], [refog], and [reaerialFog] keep it in sync.
      */
-    fun registerStaticBatchUnlitInstance(mi: MaterialInstance, hasWaterFog: Boolean) = registerStaticBatchUnlitInstanceImpl(mi, hasWaterFog)
+    fun registerStaticBatchUnlitInstance(mi: MaterialInstance) = registerStaticBatchUnlitInstanceImpl(mi)
 
     /** Unregister a batch-owned static instancing [MaterialInstance] prior to destroying it. */
     fun unregisterStaticBatchInstance(mi: MaterialInstance) {
         val _ = staticBatchLitInstances.remove(mi)
         val _ = staticBatchUnlitInstances.remove(mi)
-        val _ = staticBatchUnlitBlendInstances.remove(mi)
         projectorShadowScope.onInstanceRetired(mi)
+    }
+
+    /** Register an active particle [MaterialInstance] so [refog] and [reaerialFog] keep it in sync. */
+    fun registerParticleInstance(mi: MaterialInstance) {
+        val _ = particleInstances.add(mi)
+        applyCachedWorldFog(mi)
+    }
+
+    /** Unregister an active particle [MaterialInstance] prior to destroying it. */
+    fun unregisterParticleInstance(mi: MaterialInstance) {
+        val _ = particleInstances.remove(mi)
+    }
+
+    /**
+     * Register a caller-owned world [MaterialInstance] (such as a water-prim wall using `prim_blend`)
+     * that manages its own water fog but needs live region aerial fog updates from [reaerialFog].
+     */
+    fun registerAerialFogOnlyInstance(mi: MaterialInstance) {
+        val _ = aerialFogOnlyInstances.add(mi)
+        applyCachedAerialFog(mi)
+    }
+
+    /** Unregister an aerial-fog-only [MaterialInstance] prior to destroying it. */
+    fun unregisterAerialFogOnlyInstance(mi: MaterialInstance) {
+        val _ = aerialFogOnlyInstances.remove(mi)
+    }
+
+    /** Bind the currently cached aerial perspective uniforms (or neutral zero-density fog if not yet ready). */
+    fun applyCachedAerialFog(mi: MaterialInstance) {
+        if (aerialFogStateCache.ready) {
+            applyAerialFogParams(mi)
+        } else {
+            applyNeutralAerialFogParams(mi)
+        }
     }
 
     internal inline fun forEachRetiredLitPrimInstance(action: (MaterialInstance) -> Unit) {
@@ -1916,8 +1950,8 @@ class Materials(
             )
         }
 
-        internal const val NO_WATER_FOG_HEIGHT: Float = -1e6f
-        internal val HUD_NO_FOG_COLOR: FloatArray = floatArrayOf(0f, 0f, 0f)
+        internal const val NO_WATER_FOG_HEIGHT: Float = UnlitAndParticleFogBindingLogic.NO_WATER_FOG_HEIGHT
+        internal val HUD_NO_FOG_COLOR: FloatArray = UnlitAndParticleFogBindingLogic.HUD_NO_FOG_COLOR
         internal val HUD_NEUTRAL_LIGHTING: Lighting = Lighting(
             lightDir = floatArrayOf(0f, 0f, 1f),
             lightColor = floatArrayOf(1f, 1f, 1f),

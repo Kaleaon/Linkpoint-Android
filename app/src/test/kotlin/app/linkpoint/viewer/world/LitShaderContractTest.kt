@@ -1159,12 +1159,41 @@ class LitShaderContractTest {
                 qualityHighPattern.containsMatchIn(header),
             )
             val parsed = MatFileParser.parse(mat("$name.mat"))
+            assertEquals(
+                "$name.mat must keep default material quality",
+                "default",
+                parsed.quality,
+            )
             val paramsByName = parsed.parameters.associateBy { it.name }
             for (paramName in highpProjectorParams) {
                 assertEquals(
                     "$name.mat must parse precision : high on $paramName",
                     "high",
                     paramsByName[paramName]?.precision,
+                )
+            }
+        }
+
+        for (name in listOf("prim_lit_low", "prim_lit_mask_low", "terrain_low")) {
+            val parsed = MatFileParser.parse(mat("$name.mat"))
+            assertEquals(
+                "$name.mat must declare quality : low for DeviceTier.CONSTRAINED",
+                "low",
+                parsed.quality,
+            )
+            val paramsByName = parsed.parameters.associateBy { it.name }
+            for (paramName in highpProjectorParams) {
+                assertEquals(
+                    "$name.mat must preserve precision : high on $paramName under quality : low",
+                    "high",
+                    paramsByName[paramName]?.precision,
+                )
+            }
+            if (name == "terrain_low") {
+                assertEquals(
+                    "terrain_low.mat must preserve precision : high on uComposition under quality : low",
+                    "high",
+                    paramsByName["uComposition"]?.precision,
                 )
             }
         }

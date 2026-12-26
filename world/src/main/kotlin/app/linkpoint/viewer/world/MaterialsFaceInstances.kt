@@ -117,12 +117,11 @@ internal fun Materials.faceImpl(
             trackTextureBinding(validTex, mi, CacheKind.UNLIT, key, "uTexture", "uUseTexture")
             trackTextureBinding(validEmissive, mi, CacheKind.UNLIT, key, "uEmissiveMap", "uUseEmissiveMap")
             applyLight(mi, if (hud) HUD_NEUTRAL_LIGHTING else light)
-            if (blend && !masked) {
-                if (hud) {
-                    applyPrimWaterFog(mi, HUD_NO_FOG_COLOR, 0f, 1f, NO_WATER_FOG_HEIGHT)
-                } else if (fogStateCache.ready) {
-                    applyPrimWaterFog(mi, fogStateCache.color, fogStateCache.density, fogStateCache.ks, fogStateCache.waterHeight)
-                }
+            if (hud) {
+                applyPrimWaterFog(mi, HUD_NO_FOG_COLOR, 0f, 1f, NO_WATER_FOG_HEIGHT)
+                applyNeutralAerialFogParams(mi)
+            } else {
+                applyCachedWorldFog(mi)
             }
         }
     }

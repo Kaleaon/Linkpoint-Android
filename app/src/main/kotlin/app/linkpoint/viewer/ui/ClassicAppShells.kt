@@ -223,7 +223,7 @@ internal fun WinampClassicShell(
                         badgeCount = state.badgeCount(dest),
                         onClick = { state.onSelectDestination(dest) },
                         useRailLabel = true,
-                        compactHorizontal = isCompressed,
+                        isCompressed = isCompressed,
                         indicatorShape = navShape,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -486,7 +486,7 @@ private fun WinampTransportTabButton(
     badgeCount: Int = 0,
     useRailLabel: Boolean = false,
     isScrollable: Boolean = false,
-    compactHorizontal: Boolean = false,
+    isCompressed: Boolean = false,
     indicatorShape: Shape = LocalLinkpointLook.current.navIndicatorShape,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -498,7 +498,7 @@ private fun WinampTransportTabButton(
             .background(if (active) cs.background else cs.surfaceContainer)
             .bevel3DFrame(sunken = active, doubleBevel = false)
             .shellTabSelectable(selected = active, shape = indicatorShape, onClick = onClick)
-            .padding(horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else LocalLinkpointDensity.current.microSpacing, vertical = if (compactHorizontal) 2.dp else 3.dp)
+            .padding(horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else LocalLinkpointDensity.current.microSpacing, vertical = if (isCompressed) 2.dp else 3.dp)
             .testTag("nav_tab_${destination.testTagKey}"),
         contentAlignment = Alignment.Center,
     ) {
@@ -511,60 +511,23 @@ private fun WinampTransportTabButton(
                 .background(if (active) lp.ok else cs.outlineVariant.copy(alpha = 0.35f))
                 .testTag("winamp_tab_pip_${destination.testTagKey}"),
         )
-        if (compactHorizontal) {
-            Row(
-                modifier = Modifier
-                    .padding(top = LocalLinkpointDensity.current.microSpacing)
-                    .testTag("winamp_tab_content_${destination.testTagKey}"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing, Alignment.CenterHorizontally),
-            ) {
-                ShellBadgedTabIcon(
-                    destination = destination,
-                    badgeCount = badgeCount,
-                    tint = if (active) cs.primary else cs.onSurfaceVariant,
-                    iconSize = 16.dp,
-                    active = active,
-                )
-                Text(
-                    text = localizedTabLabel(destination, ShellTabLabelCasing.UPPERCASE, useRailLabel = useRailLabel),
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = if (active) cs.primary else cs.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    maxLines = if (useRailLabel) 2 else 1,
-                    softWrap = useRailLabel || !isScrollable,
-                    overflow = if (isScrollable && !useRailLabel) TextOverflow.Clip else TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-            }
-        } else {
-            Column(
-                modifier = Modifier
-                    .padding(top = LocalLinkpointDensity.current.compactSpacing)
-                    .testTag("winamp_tab_content_${destination.testTagKey}"),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-            ) {
-                ShellBadgedTabIcon(
-                    destination = destination,
-                    badgeCount = badgeCount,
-                    tint = if (active) cs.primary else cs.onSurfaceVariant,
-                    iconSize = 16.dp,
-                    active = active,
-                )
-                Text(
-                    text = localizedTabLabel(destination, ShellTabLabelCasing.UPPERCASE, useRailLabel = useRailLabel),
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = if (active) cs.primary else cs.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    maxLines = if (useRailLabel) 2 else 1,
-                    softWrap = true,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
+        ShellVerticalRailItemContent(
+            destination = destination,
+            badgeCount = badgeCount,
+            active = active,
+            isCompressed = isCompressed,
+            iconTint = if (active) cs.primary else cs.onSurfaceVariant,
+            labelText = localizedTabLabel(destination, ShellTabLabelCasing.UPPERCASE, useRailLabel = useRailLabel),
+            modifier = Modifier
+                .padding(top = if (isCompressed) LocalLinkpointDensity.current.microSpacing else LocalLinkpointDensity.current.compactSpacing)
+                .testTag("winamp_tab_content_${destination.testTagKey}"),
+            iconSize = 16.dp,
+            labelColor = if (active) cs.primary else cs.onSurfaceVariant,
+            labelFontWeight = FontWeight.Bold,
+            labelMaxLines = if (useRailLabel) 2 else 1,
+            labelSoftWrap = true,
+            labelOverflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -1483,60 +1446,19 @@ internal fun FrutigerAeroShell(
                             .shellChatDropTarget(state, dest, navShape)
                             .padding(vertical = 2.dp, horizontal = LocalLinkpointDensity.current.microSpacing)
                             .testTag("nav_tab_${dest.testTagKey}")
-                        if (isCompressed) {
-                            Row(
-                                modifier = itemModifier,
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing, Alignment.CenterHorizontally),
-                            ) {
-                                ShellBadgedTabIcon(
-                                    destination = dest,
-                                    badgeCount = state.badgeCount(dest),
-                                    tint = if (active) aeroColors.activeTabForeground else aeroColors.inactiveTabForeground,
-                                    modifier = Modifier.testTag("nav_tab_icon_${dest.testTagKey}"),
-                                    iconSize = 18.dp,
-                                    active = active,
-                                )
-                                Text(
-                                    text = localizedTabLabel(dest, useRailLabel = true),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                                    color = if (active) aeroColors.activeTabForeground else aeroColors.inactiveTabForeground,
-                                    textAlign = TextAlign.Center,
-                                    softWrap = true,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier
-                                        .weight(1f, fill = false)
-                                        .testTag("nav_tab_label_${dest.testTagKey}"),
-                                )
-                            }
-                        } else {
-                            Column(
-                                modifier = itemModifier,
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                            ) {
-                                ShellBadgedTabIcon(
-                                    destination = dest,
-                                    badgeCount = state.badgeCount(dest),
-                                    tint = if (active) aeroColors.activeTabForeground else aeroColors.inactiveTabForeground,
-                                    modifier = Modifier.testTag("nav_tab_icon_${dest.testTagKey}"),
-                                    iconSize = 18.dp,
-                                    active = active,
-                                )
-                                Text(
-                                    text = localizedTabLabel(dest, useRailLabel = true),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                                    color = if (active) aeroColors.activeTabForeground else aeroColors.inactiveTabForeground,
-                                    textAlign = TextAlign.Center,
-                                    softWrap = true,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.testTag("nav_tab_label_${dest.testTagKey}"),
-                                )
-                            }
-                        }
+                        ShellVerticalRailItemContent(
+                            destination = dest,
+                            badgeCount = state.badgeCount(dest),
+                            active = active,
+                            isCompressed = isCompressed,
+                            iconTint = if (active) aeroColors.activeTabForeground else aeroColors.inactiveTabForeground,
+                            labelText = localizedTabLabel(dest, useRailLabel = true),
+                            modifier = itemModifier,
+                            iconSize = 18.dp,
+                            labelColor = if (active) aeroColors.activeTabForeground else aeroColors.inactiveTabForeground,
+                            labelFontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                            uncompressedVerticalSpacing = 0.dp,
+                        )
                     }
                 }
             }
@@ -1824,17 +1746,21 @@ internal fun PspXmbShell(
                                 onClick = { state.onSelectDestination(dest) },
                             )
                             .shellChatDropTarget(state, dest, navShape)
-                            .padding(vertical = if (isCompressed) 2.dp else LocalLinkpointDensity.current.microSpacing, horizontal = if (isCompressed) LocalLinkpointDensity.current.microSpacing else 0.dp)
+                            .padding(vertical = if (isCompressed) 2.dp else LocalLinkpointDensity.current.microSpacing, horizontal = if (isCompressed) 2.dp else 0.dp)
                             .testTag("nav_tab_${dest.testTagKey}")
-                        if (isCompressed) {
-                            Row(
-                                modifier = itemModifier,
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing, Alignment.CenterHorizontally),
-                            ) {
+                        ShellVerticalRailItemColumn(
+                            isCompressed = isCompressed,
+                            modifier = itemModifier,
+                            icon = {
                                 Box(
                                     modifier = Modifier
-                                        .size(if (active) 24.dp else 20.dp)
+                                        .size(
+                                            if (isCompressed) {
+                                                if (active) 24.dp else 20.dp
+                                            } else {
+                                                if (active) 32.dp else 24.dp
+                                            },
+                                        )
                                         .clip(activeHaloShape)
                                         .background(if (active) cs.primary.copy(alpha = 0.24f) else Color.Transparent),
                                     contentAlignment = Alignment.Center,
@@ -1843,10 +1769,17 @@ internal fun PspXmbShell(
                                         destination = dest,
                                         badgeCount = state.badgeCount(dest),
                                         tint = if (active) chromeColors.accentForeground else chromeColors.secondaryForeground,
-                                        iconSize = if (active) 20.dp else 17.dp,
+                                        modifier = Modifier.testTag("nav_tab_icon_${dest.testTagKey}"),
+                                        iconSize = if (isCompressed) {
+                                            if (active) 18.dp else 16.dp
+                                        } else {
+                                            if (active) 24.dp else 19.dp
+                                        },
                                         active = active,
                                     )
                                 }
+                            },
+                            label = {
                                 Text(
                                     text = tabLabel,
                                     style = MaterialTheme.typography.labelSmall,
@@ -1856,42 +1789,10 @@ internal fun PspXmbShell(
                                     softWrap = true,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f, fill = false),
+                                    modifier = Modifier.testTag("nav_tab_label_${dest.testTagKey}"),
                                 )
-                            }
-                        } else {
-                            Column(
-                                modifier = itemModifier,
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(if (active) 32.dp else 24.dp)
-                                        .clip(activeHaloShape)
-                                        .background(if (active) cs.primary.copy(alpha = 0.24f) else Color.Transparent),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    ShellBadgedTabIcon(
-                                        destination = dest,
-                                        badgeCount = state.badgeCount(dest),
-                                        tint = if (active) chromeColors.accentForeground else chromeColors.secondaryForeground,
-                                        iconSize = if (active) 24.dp else 19.dp,
-                                        active = active,
-                                    )
-                                }
-                                Text(
-                                    text = tabLabel,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = if (active) FontWeight.Medium else FontWeight.Normal,
-                                    color = if (active) chromeColors.primaryForeground else chromeColors.secondaryForeground,
-                                    textAlign = TextAlign.Center,
-                                    softWrap = true,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
+                            },
+                        )
                     }
                 }
             }
@@ -2258,86 +2159,35 @@ internal fun MacAquaShell(
                                 onClick = { state.onSelectDestination(dest) },
                             )
                             .shellChatDropTarget(state, dest, navShape)
-                            .padding(vertical = if (isCompressed) 2.dp else LocalLinkpointDensity.current.microSpacing, horizontal = LocalLinkpointDensity.current.microSpacing)
+                            .padding(
+                                vertical = if (isCompressed) 2.dp else LocalLinkpointDensity.current.microSpacing,
+                                horizontal = if (isCompressed) 2.dp else LocalLinkpointDensity.current.microSpacing,
+                            )
                             .testTag("nav_tab_${dest.testTagKey}")
-                        if (isCompressed) {
-                            val badgeCount = state.badgeCount(dest)
-                            Row(
-                                modifier = itemModifier,
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing, Alignment.CenterHorizontally),
-                            ) {
-                                if (active) {
+                        ShellVerticalRailItemContent(
+                            destination = dest,
+                            badgeCount = state.badgeCount(dest),
+                            active = active,
+                            isCompressed = isCompressed,
+                            iconTint = if (active) railTabGelStyle.contentColor else cs.onSurfaceVariant,
+                            labelText = localizedTabLabel(dest, useRailLabel = true),
+                            modifier = itemModifier,
+                            iconSize = if (isCompressed) 18.dp else 20.dp,
+                            labelColor = if (active) railTabGelStyle.contentColor else cs.onSurfaceVariant,
+                            trailingChrome = if (active) {
+                                {
                                     Box(
                                         modifier = Modifier
-                                            .size(4.dp)
+                                            .size(if (isCompressed) 4.dp else 5.dp)
                                             .clip(look.badgeShape)
                                             .background(railTabGelStyle.activeDotColor)
                                             .testTag("mac_aqua_active_dot_${dest.testTagKey}"),
                                     )
                                 }
-                                ShellBadgedTabIcon(
-                                    destination = dest,
-                                    badgeCount = 0,
-                                    tint = if (active) railTabGelStyle.contentColor else cs.onSurfaceVariant,
-                                    iconSize = 18.dp,
-                                    active = active,
-                                )
-                                Text(
-                                    text = localizedTabLabel(dest, useRailLabel = true),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (active) railTabGelStyle.contentColor else cs.onSurfaceVariant,
-                                    textAlign = TextAlign.Center,
-                                    softWrap = true,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f, fill = false),
-                                )
-                                if (badgeCount > 0) {
-                                    ShellTabBadge(
-                                        count = badgeCount,
-                                        destination = dest,
-                                        active = active,
-                                    )
-                                }
-                            }
-                        } else {
-                            Column(
-                                modifier = itemModifier,
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                            ) {
-                                ShellBadgedTabIcon(
-                                    destination = dest,
-                                    badgeCount = state.badgeCount(dest),
-                                    tint = if (active) railTabGelStyle.contentColor else cs.onSurfaceVariant,
-                                    iconSize = 20.dp,
-                                    active = active,
-                                )
-                                Text(
-                                    text = localizedTabLabel(dest, useRailLabel = true),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (active) railTabGelStyle.contentColor else cs.onSurfaceVariant,
-                                    textAlign = TextAlign.Center,
-                                    softWrap = true,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .size(if (active) 5.dp else 0.dp)
-                                        .clip(look.badgeShape)
-                                        .background(if (active) railTabGelStyle.activeDotColor else Color.Transparent)
-                                        .then(
-                                            if (active) {
-                                                Modifier.testTag("mac_aqua_active_dot_${dest.testTagKey}")
-                                            } else {
-                                                Modifier
-                                            },
-                                        ),
-                                )
-                            }
-                        }
+                            } else {
+                                null
+                            },
+                        )
                     }
                 }
             }

@@ -230,7 +230,6 @@ internal fun Materials.retireFromCache(
             CacheKind.UNLIT -> {
                 if (key is UnlitMaterialKey && !key.hud) {
                     retiredUnlitInstances.add(mi)
-                    if (key.blend) retiredUnlitBlendInstances.add(mi)
                 }
             }
 
@@ -500,7 +499,6 @@ internal fun Materials.reclaimUnusedRetiredImpl(activeNativeObjects: Set<Long>):
                 retiredAvatarSkinSssInstances.remove(mi)
                 retiredAvatarSkinSssMaskInstances.remove(mi)
                 retiredUnlitInstances.remove(mi)
-                retiredUnlitBlendInstances.remove(mi)
                 retiredMirrorInstances.remove(mi)
                 removedInstances.add(mi)
             },
@@ -741,17 +739,23 @@ internal fun Materials.createUnlitTerrainInstanceImpl(
     )
     mi.setDoubleSided(false)
     applyLight(mi, light)
+    applyCachedWorldFog(mi)
 }
 
-internal fun Materials.registerStaticBatchUnlitInstanceImpl(mi: MaterialInstance, hasWaterFog: Boolean) {
+internal fun Materials.registerStaticBatchUnlitInstanceImpl(mi: MaterialInstance) {
     val _ = staticBatchUnlitInstances.add(mi)
     applyLight(mi, lastLighting)
-    if (hasWaterFog) {
-        val _ = staticBatchUnlitBlendInstances.add(mi)
-        if (fogStateCache.ready) {
-            applyPrimWaterFog(mi, fogStateCache.color, fogStateCache.density, fogStateCache.ks, fogStateCache.waterHeight)
-        }
-    }
+    applyCachedWorldFog(mi)
+}
+
+internal fun Materials.applyCachedWorldFog(mi: MaterialInstance) {
+    UnlitAndParticleFogBindingLogic.bindCachedWorldFog(
+        instance = mi,
+        waterFog = fogStateCache,
+        aerialFog = aerialFogStateCache,
+        applyWaterFog = ::applyPrimWaterFog,
+        applyAerialFog = ::applyAerialFogParams,
+    )
 }
 
 internal inline fun Materials.forEachActiveLitPrimInstance(action: (MaterialInstance) -> Unit) {
@@ -862,12 +866,18 @@ internal fun Materials.refogImpl(l: Lighting) {
         return
     }
     for ((key, mi) in instances.entries) {
-        if (key.blend && !key.hud) applyFogParams(mi, l)
+        if (!key.hud) applyFogParams(mi, l)
     }
-    for (mi in retiredUnlitBlendInstances) applyFogParams(mi, l)
-    for (mi in staticBatchUnlitBlendInstances) {
-        if (safeMaterialNativeObject(mi) != 0L) applyFogParams(mi, l)
-    }
+    UnlitAndParticleFogBindingLogic.broadcastWaterFogToUnlitAndParticles(
+        activeUnlitEntries = emptyList<Map.Entry<UnlitMaterialKey, MaterialInstance>>(),
+        isHud = { it.hud },
+        retiredUnlitInstances = retiredUnlitInstances,
+        staticBatchUnlitInstances = staticBatchUnlitInstances,
+        unlitTerrainInstance = unlitTerrainInstance,
+        particleInstances = particleInstances,
+        isAlive = { safeMaterialNativeObject(it) != 0L },
+        applyWaterFog = { applyFogParams(it, l) },
+    )
     forEachLitAndMaskedInstance { mi -> applyFogParams(mi, l) }
     for (mi in mirrorInstances.values) {
         if (safeMaterialNativeObject(mi) != 0L) applyFogParams(mi, l)
@@ -881,6 +891,17 @@ internal fun Materials.reaerialFogImpl(plan: FilamentAerialFogPlan, activeLightD
     if (!aerialFogStateCache.updateIfChanged(plan, activeLightDir)) {
         return
     }
+    UnlitAndParticleFogBindingLogic.broadcastAerialFogToUnlitAndParticles(
+        activeUnlitEntries = instances.entries,
+        isHud = { it.hud },
+        retiredUnlitInstances = retiredUnlitInstances,
+        staticBatchUnlitInstances = staticBatchUnlitInstances,
+        unlitTerrainInstance = unlitTerrainInstance,
+        particleInstances = particleInstances,
+        aerialFogOnlyInstances = aerialFogOnlyInstances,
+        isAlive = { safeMaterialNativeObject(it) != 0L },
+        applyAerialFog = ::applyAerialFogParams,
+    )
     forEachLitAndMaskedInstance { mi -> applyAerialFogParams(mi) }
     for (mi in mirrorInstances.values) {
         if (safeMaterialNativeObject(mi) != 0L) applyAerialFogParams(mi)
@@ -888,6 +909,14 @@ internal fun Materials.reaerialFogImpl(plan: FilamentAerialFogPlan, activeLightD
     for (mi in retiredMirrorInstances) {
         if (safeMaterialNativeObject(mi) != 0L) applyAerialFogParams(mi)
     }
+}
+
+internal fun Materials.applyNeutralAerialFogParams(mi: MaterialInstance) {
+    if (!mi.material.hasParameter("uAerialFogParams")) return
+    mi.setParameter("uAerialFogParams", 0f, 0f, 0f, 0f)
+    mi.setParameter("uAerialFogColor", 0f, 0f, 0f)
+    mi.setParameter("uAerialFogInscatterColor", 0f, 0f, 0f)
+    mi.setParameter("uAerialFogLightDirPower", 0f, 0f, 1f, 1f)
 }
 
 internal fun Materials.applyAerialFogParams(mi: MaterialInstance) {
@@ -1677,11 +1706,11 @@ internal fun Materials.destroyImpl() {
     retiredAvatarSkinSssInstances.clear()
     retiredAvatarSkinSssMaskInstances.clear()
     retiredUnlitInstances.clear()
-    retiredUnlitBlendInstances.clear()
     retiredMirrorInstances.clear()
     staticBatchLitInstances.clear()
     staticBatchUnlitInstances.clear()
-    staticBatchUnlitBlendInstances.clear()
+    particleInstances.clear()
+    aerialFogOnlyInstances.clear()
     localBoxProbeBuckets.clearAll()
     mirrorParamCapsCache.clear()
     mirrorBindingState.clear()

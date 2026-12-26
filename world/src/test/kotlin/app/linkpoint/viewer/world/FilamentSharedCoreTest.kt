@@ -1813,7 +1813,7 @@ class FilamentSharedCoreTest {
         assertTrue("Materials.relight must skip key.hud entries", relightBody.contains("if (!key.hud) applyLight(mi, l)"))
 
         val refogBody = materialsSrc.substringAfter("fun Materials.refogImpl(l: Lighting)").substringBefore("internal fun Materials.reaerialFogImpl(")
-        assertTrue("Materials.refog must skip key.hud entries", refogBody.contains("if (key.blend && !key.hud) applyFogParams(mi, l)"))
+        assertTrue("Materials.refog must skip key.hud entries", refogBody.contains("if (!key.hud) applyFogParams(mi, l)"))
 
         // Materials.retireFromCache must still add HUD instances to retiredInstances for reclamation,
         // while excluding them from retiredUnlitInstances and retiredUnlitBlendInstances.
