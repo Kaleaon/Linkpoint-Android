@@ -1779,7 +1779,7 @@
     <string name="world_build_section_selected_actions">Aktionen für ausgewähltes Objekt</string>
     <string name="world_build_section_target_face">Zielfläche</string>
     <string name="world_build_studio_add_item">Artikel hinzufügen</string>
-    <string name="world_build_studio_add_item_empty">Keine geladenen Inventarelemente stimmen überein, öffnen Sie Ordner im Inventar, um Elemente zu laden.</string>
+    <string name="world_build_studio_add_item_empty">Keine geladenen Inventarelemente stimmen überein. Öffnen Sie Ordner im Inventar, um Elemente zu laden.</string>
     <string name="world_build_studio_add_item_empty_transferable">Keine geladenen übertragbaren Inventarelemente stimmen überein. Öffne Ordner im Inventar, um Elemente zu laden.</string>
     <string name="world_build_studio_add_item_search">Gefilterte beladene Lagerbestände</string>
     <string name="world_build_studio_add_item_title">Hinzufügen von Inventarelement zu Objekt</string>
@@ -2236,7 +2236,7 @@
     <string name="world_build_studio_perms_owner_summary">Deine Erlaubnisse</string>
     <string name="world_build_studio_perms_rule_hint">Next Owner kann Ihre Berechtigungen nicht überschreiten und muss Kopieren oder Übertragen aufbewahren.</string>
     <string name="world_build_studio_perms_share_group">Teilen mit der Gruppe</string>
-    <string name="world_build_studio_picker_empty">Keine übereinstimmenden Assets in diesem Ordner öffnen Sie einen Unterordner oder suchen Sie ein geladenes Inventar.</string>
+    <string name="world_build_studio_picker_empty">Keine passenden Assets in diesem Ordner. Öffnen Sie einen Unterordner oder durchsuchen Sie das geladene Inventar.</string>
     <string name="world_build_studio_picker_loading">Inhalt des Ordners laden…</string>
     <string name="world_build_studio_picker_refresh">Aktualisierter Ordner</string>
     <string name="world_build_studio_picker_root">Inventar</string>
@@ -2462,6 +2462,10 @@
     <string name="world_build_studio_status_updated_sale_settings">Verkaufseinstellungen aktualisiert</string>
     <string name="world_build_studio_status_updated_texture">Textur &amp; Aussehen aktualisiert</string>
     <string name="world_build_studio_surface_reflectance">Oberflächenreflexion</string>
+    <plurals name="world_build_studio_swatch_count_format">
+        <item quantity="one">%1$d / %2$d Farbfeld</item>
+        <item quantity="other">%1$d / %2$d Farbfelder</item>
+    </plurals>
     <string name="world_build_studio_swatch_no_channels_selected">Mindestens einen Materialkanal zum Anwenden auswählen</string>
     <string name="world_build_studio_swatch_object_uuid_unavailable">Objekt-UUID nicht verfügbar</string>
     <string name="world_build_studio_sync_with_diffuse_uv">Mit Diffus-UV synchronisieren</string>
@@ -2620,7 +2624,7 @@
     <string name="world_confirm_delete_action">Löschen</string>
     <string name="world_confirm_delete_locked_object_message">\"%1$s\" ist gesperrt, um versehentliche Änderungen zu verhindern. Möchtest du es wirklich aus der Region löschen?</string>
     <string name="world_confirm_delete_locked_object_title">Gesperrtes Objekt löschen?</string>
-    <string name="world_confirm_delete_object_message">Löscht \"%1$s\" aus der Region und sendet es an Trash, wenn Sie die Erlaubnis haben.</string>
+    <string name="world_confirm_delete_object_message">Löscht \"%1$s\" aus der Region und sendet es in den Papierkorb, sofern Sie die Berechtigung haben. Diese Aktion wird auf dem Simulator ausgeführt.</string>
     <string name="world_confirm_delete_object_title">In-World-Objekt löschen?</string>
     <string name="world_confirm_derender_perm_action">Ausblenden (Dauerh.)</string>
     <string name="world_confirm_derender_perm_message">Blendet \"%1$s\" dauerhaft aus deiner 3D-Ansicht aus und fügt es deiner lokalen Asset-Sperrliste hinzu, bis du es entfernst.</string>
@@ -3112,7 +3116,7 @@
     <string name="world_joystick_mode_strafe">Seitwärts</string>
     <string name="world_joystick_mode_strafe_cd">Joystick-Horizontalmodus: Strafe. Tippen Sie auf Turn</string>
     <string name="world_joystick_mode_turn">Wendel</string>
-    <string name="world_joystick_mode_turn_cd">Joystick-Horizontalmodus: Tippen Sie auf Strafe</string>
+    <string name="world_joystick_mode_turn_cd">Joystick-Horizontalmodus: Drehen. Tippen, um auf Seitwärts zu wechseln</string>
     <string name="world_lag_meter_age_days">vor %1$d T.</string>
     <string name="world_lag_meter_age_hours">vor %1$d Std.</string>
     <string name="world_lag_meter_age_minutes">vor %1$d min</string>
@@ -3258,7 +3262,7 @@
     <string name="world_lsl_script_editor_dictate_listening_muted">Hört zu… (Raum-Sprachchat stummgeschaltet)</string>
     <string name="world_lsl_script_editor_dictate_start">Sprachdiktat starten</string>
     <string name="world_lsl_script_editor_dictate_stop">Sprachdiktat beenden</string>
-    <string name="world_lsl_script_editor_discard_body">Ihre Änderungen zu \"%1$s\" wurden noch nicht gespeichert und kompiliert.</string>
+    <string name="world_lsl_script_editor_discard_body">Ihre Änderungen an \"%1$s\" wurden noch nicht gespeichert und kompiliert. Beim Schließen werden sie verworfen.</string>
     <string name="world_lsl_script_editor_discard_confirm">Rückwurf</string>
     <string name="world_lsl_script_editor_discard_keep">Bearbeiten</string>
     <string name="world_lsl_script_editor_discard_title">Ungespeicherte Änderungen verwerfen?</string>
@@ -3861,6 +3865,7 @@
     <string name="world_parcel_budget_action_inspect">Prüfen</string>
     <string name="world_parcel_budget_action_return">Zurückgeben</string>
     <string name="world_parcel_budget_badge_cd">%1$s, %2$s, Schweregrad %3$s, tippen zum Prüfen im Parzellenbudget</string>
+    <string name="world_parcel_budget_badge_format">%1$s · %2$s</string>
     <string name="world_parcel_budget_cap_land_resources_unavailable">LandResources in dieser Region nicht verfügbar — es werden Prim-Anzahlen und Schätzungen des residenten GPU-VRAM angezeigt.</string>
     <string name="world_parcel_budget_cap_object_cost_unavailable">GetObjectCost in dieser Region nicht verfügbar — es werden Prim-Anzahlen und Schätzungen des residenten GPU-VRAM angezeigt.</string>
     <string name="world_parcel_budget_empty">Auf dieser Parzelle wurden noch keine gerezzten Objekte gefunden.</string>
@@ -3873,17 +3878,32 @@
     <string name="world_parcel_budget_refresh">Aktualisieren</string>
     <string name="world_parcel_budget_return_confirm_message">„%1$s“ in den Fundsachen-Ordner des Eigentümers zurückgeben?</string>
     <string name="world_parcel_budget_return_confirm_title">Objekt zurückgeben?</string>
-    <string name="world_parcel_budget_row_li_prims">Land-Impact %1$s · %2$d Prims</string>
+    <plurals name="world_parcel_budget_row_li_prims">
+        <item quantity="one">Land-Impact %1$s · %2$d Prim</item>
+        <item quantity="other">Land-Impact %1$s · %2$d Prims</item>
+    </plurals>
     <string name="world_parcel_budget_row_scripts">Skripte %1$s · URLs %2$s</string>
     <string name="world_parcel_budget_row_vram">VRAM %1$s (residenter GPU-Schätzwert)</string>
     <string name="world_parcel_budget_scan_progress">Objektkosten werden gescannt… %1$d/%2$d</string>
     <string name="world_parcel_budget_scan_progress_cd">Fortschritt des Parzellen-Objektkostenscans</string>
+    <string name="world_parcel_budget_severity_critical">Krit.</string>
+    <string name="world_parcel_budget_severity_high">Hoch</string>
+    <string name="world_parcel_budget_severity_low">Niedrig</string>
+    <string name="world_parcel_budget_severity_medium">Mittel</string>
     <string name="world_parcel_budget_subtitle_vram_note">VRAM umfasst nur deduplizierte residente GPU-Texturen (residenter GPU-Schätzwert).</string>
     <string name="world_parcel_budget_summary_li">Land-Impact %1$s / %2$s</string>
-    <string name="world_parcel_budget_summary_objects">%1$d Objektverbünde</string>
+    <plurals name="world_parcel_budget_summary_objects">
+        <item quantity="one">%1$d Objektverbund</item>
+        <item quantity="other">%1$d Objektverbünde</item>
+    </plurals>
     <string name="world_parcel_budget_summary_scripts">Skripte %1$s · %2$s URLs</string>
     <string name="world_parcel_budget_summary_vram">Residenter GPU-Schätzwert %1$s</string>
     <string name="world_parcel_budget_title">Parzellenbudget-Inspektor</string>
+    <string name="world_parcel_budget_unit_combined">%1$s×</string>
+    <string name="world_parcel_budget_unit_kb">%1$s KB</string>
+    <string name="world_parcel_budget_unit_li">%1$s LI</string>
+    <string name="world_parcel_budget_unit_mb">%1$s MB</string>
+    <string name="world_parcel_budget_unit_prim">%1$s Prim</string>
     <string name="world_parcel_budget_unnamed_object">Unbenanntes Objekt</string>
     <string name="world_parcel_budget_xray_chip_cd">Budget-Röntgen-Metrik %1$s, tippen zum Wechseln der Metrik</string>
     <string name="world_parcel_budget_xray_chip_label">Kontingent: %1$s</string>

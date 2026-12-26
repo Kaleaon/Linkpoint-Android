@@ -16,6 +16,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -25,6 +26,7 @@ import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.login.Grid
+import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
@@ -48,6 +50,7 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.DEFAULT_DIALOG_MAX_WIDTH
+import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedDialog
@@ -1043,5 +1046,332 @@ class TabletStudioSheetReadingMeasureComposeRobolectricTest {
             "Expected default prose container under non-Press ($nonPressContainerWidth) to exceed 520.dp and cap at 760.dp",
             nonPressContainerWidth > 520.dp && nonPressContainerWidth <= 760.dp + 1.dp,
         )
+    }
+
+    @Test
+    fun responsiveScreenContainerWideGridDefaultsToUnspecifiedOnTablet() {
+        val nonPressPack = LayoutPacks.ALL.first { it.look.measure == null }
+        var activePack by mutableStateOf(pressPack)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = activePack) {
+                ResponsiveScreenContainer(
+                    modifier = Modifier.fillMaxSize(),
+                    widthPolicy = PanelContentWidthPolicy.WIDE_GRID,
+                    contentModifier = Modifier.testTag("wide_grid_default_container"),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("wide_grid_default_child"),
+                    ) {
+                        Text("Wide Grid")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val pressWidth = composeRule.onNodeWithTag("wide_grid_default_container", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+            .width
+        assertTrue(
+            "Expected WIDE_GRID ResponsiveScreenContainer under Press ($pressWidth) to expand past 760.dp without explicit maxWidth",
+            pressWidth > 760.dp,
+        )
+
+        composeRule.runOnIdle { activePack = nonPressPack }
+        composeRule.waitForIdle()
+
+        val defaultWidth = composeRule.onNodeWithTag("wide_grid_default_container", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+            .width
+        assertTrue(
+            "Expected WIDE_GRID ResponsiveScreenContainer under default pack ($defaultWidth) to expand past 760.dp without explicit maxWidth",
+            defaultWidth > 760.dp,
+        )
+    }
+
+    @Test
+    fun areaSearchMoreRouteExpandsFullWorkspaceUnderDefaultAndPressPacks() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val nonPressPack = LayoutPacks.ALL.first { it.look.measure == null }
+        var activePack by mutableStateOf(pressPack)
+        app.host.pendingMoreNavigation.value = 9101L to MoreScreen.AREA_SEARCH.name
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = activePack) {
+                    MoreScreen(host = app.host)
+                }
+            }
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.onAllNodesWithTag("area_search_panel", useUnmergedTree = true)
+                    .fetchSemanticsNodes()
+                    .isNotEmpty()
+            }
+            composeRule.waitForIdle()
+
+            val pressWidth = composeRule.onNodeWithTag("area_search_panel", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+                .width
+            assertTrue(
+                "Expected AreaSearchPanel on MoreScreen.AREA_SEARCH under Press ($pressWidth) to expand past 760.dp",
+                pressWidth > 760.dp,
+            )
+
+            composeRule.runOnIdle { activePack = nonPressPack }
+            composeRule.waitForIdle()
+
+            val defaultWidth = composeRule.onNodeWithTag("area_search_panel", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+                .width
+            assertTrue(
+                "Expected AreaSearchPanel on MoreScreen.AREA_SEARCH under default pack ($defaultWidth) to expand past 760.dp",
+                defaultWidth > 760.dp,
+            )
+        } finally {
+            app.host.pendingMoreNavigation.value = null
+        }
+    }
+
+    @Test
+    fun groupDetailViewClampsToActiveReadingMeasureOnTablet() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val nonPressPack = LayoutPacks.ALL.first { it.look.measure == null }
+        var activePack by mutableStateOf(nonPressPack)
+        val group = GroupInfo(
+            id = UUID.fromString("aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"),
+            name = "Linkpoint Builders Guild",
+            acceptNotices = true,
+            powers = 0L,
+            listInProfile = true,
+        )
+
+        composeRule.setContent {
+            val scope = androidx.compose.runtime.rememberCoroutineScope()
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            val modals = androidx.compose.runtime.remember { GroupsModalState() }
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = activePack) {
+                GroupDetailView(
+                    host = app.host,
+                    current = group,
+                    activeGroupId = null,
+                    profiles = emptyMap(),
+                    titlesMap = emptyMap(),
+                    rolesMap = emptyMap(),
+                    roleMembersMap = emptyMap(),
+                    membersMap = emptyMap(),
+                    banListsMap = emptyMap(),
+                    parcelsMap = emptyMap(),
+                    accountingMap = emptyMap(),
+                    knownNames = emptyMap(),
+                    friendIds = emptySet(),
+                    noticesMap = emptyMap(),
+                    liveNotices = emptyList(),
+                    isConnected = false,
+                    disconnectedMsg = "Disconnected",
+                    titleUpdateFailedMsg = "Failed",
+                    prefUpdateFailedMsg = "Failed",
+                    roleTitleLoadFailedMsg = "Failed",
+                    roleTitleLoadTimeoutMsg = "Timeout",
+                    rolesLoadFailedMsg = "Failed",
+                    rolesLoadTimeoutMsg = "Timeout",
+                    runGroupInlineSessionAction = { _, _ -> },
+                    showMemberSnackbar = {},
+                    uiScope = scope,
+                    ctx = ctx,
+                    modals = modals,
+                    onBack = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val defaultWidth = composeRule.onNodeWithTag("group_detail_content", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+            .width
+        assertTrue(
+            "Expected GroupDetailView under default pack ($defaultWidth) to clamp to 760.dp reading measure",
+            defaultWidth > 520.dp && defaultWidth <= 760.dp + 1.dp,
+        )
+
+        composeRule.runOnIdle { activePack = pressPack }
+        composeRule.waitForIdle()
+
+        val pressWidth = composeRule.onNodeWithTag("group_detail_content", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+            .width
+        assertTrue(
+            "Expected GroupDetailView under Press ($pressWidth) to clamp to 520.dp reading measure",
+            pressWidth <= 520.dp + 1.dp,
+        )
+    }
+
+    @Test
+    fun peopleHubGroupsAndChatTopChromeAlignToReadingMeasureOnTablet() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val nonPressPack = LayoutPacks.ALL.first { it.look.measure == null }
+        var activePack by mutableStateOf(nonPressPack)
+        var screenMode by mutableStateOf("people")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = activePack) {
+                when (screenMode) {
+                    "people" -> PeopleHubScreen(host = app.host)
+                    "groups" -> GroupsScreen(host = app.host, showSubViewFilterBar = true)
+                    else -> ChatScreen(host = app.host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // PeopleHubScreen filter strip aligns to 760dp under default pack and 520dp under Press.
+        val friendsStripDefault = composeRule.onNodeWithTag("people_subscreen_filter_strip_people", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+            .width
+        assertTrue(
+            "Expected Friends filter strip under default pack ($friendsStripDefault) to stay within 760.dp",
+            friendsStripDefault <= 760.dp + 1.dp,
+        )
+
+        composeRule.runOnIdle { activePack = pressPack }
+        composeRule.waitForIdle()
+
+        val friendsStripPress = composeRule.onNodeWithTag("people_subscreen_filter_strip_people", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+            .width
+        assertTrue(
+            "Expected Friends filter strip under Press ($friendsStripPress) to stay within 520.dp",
+            friendsStripPress <= 520.dp + 1.dp,
+        )
+
+        // GroupsScreen filter strip aligns to 520dp under Press and 760dp under default pack.
+        composeRule.runOnIdle { screenMode = "groups" }
+        composeRule.waitForIdle()
+
+        val groupsStripPress = composeRule.onNodeWithTag("people_subscreen_filter_strip_groups", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+            .width
+        assertTrue(
+            "Expected Groups filter strip under Press ($groupsStripPress) to stay within 520.dp",
+            groupsStripPress <= 520.dp + 1.dp,
+        )
+
+        composeRule.runOnIdle { activePack = nonPressPack }
+        composeRule.waitForIdle()
+
+        val groupsStripDefault = composeRule.onNodeWithTag("people_subscreen_filter_strip_groups", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+            .width
+        assertTrue(
+            "Expected Groups filter strip under default pack ($groupsStripDefault) to stay within 760.dp",
+            groupsStripDefault <= 760.dp + 1.dp,
+        )
+
+        // ChatScreen reconnecting banner aligns to 760dp under default pack and 520dp under Press.
+        composeRule.runOnIdle { screenMode = "chat" }
+        composeRule.waitForIdle()
+
+        val chatBannerDefault = composeRule.onNodeWithTag("chat_reconnecting_banner", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+            .width
+        assertTrue(
+            "Expected ChatScreen reconnecting banner under default pack ($chatBannerDefault) to stay within 760.dp",
+            chatBannerDefault <= 760.dp + 1.dp,
+        )
+
+        composeRule.runOnIdle { activePack = pressPack }
+        composeRule.waitForIdle()
+
+        val chatBannerPress = composeRule.onNodeWithTag("chat_reconnecting_banner", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+            .width
+        assertTrue(
+            "Expected ChatScreen reconnecting banner under Press ($chatBannerPress) to stay within 520.dp",
+            chatBannerPress <= 520.dp + 1.dp,
+        )
+    }
+
+    @Test
+    fun placesDrawerEmbeddedTileViewExpandsPast760dpUnderDefaultAndPressPacks() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val nonPressPack = LayoutPacks.ALL.first { it.look.measure == null }
+        val previousMode = app.host.prefs.placesLayoutMode
+        var activePack by mutableStateOf(nonPressPack)
+        var renderGeneration by mutableStateOf(0)
+        app.host.prefs.placesLayoutMode = InventoryLayoutMode.LIST.prefValue
+        app.host.openPlacesDrawer(PlacesTab.FAVORITES)
+
+        try {
+            composeRule.setContent {
+                androidx.compose.runtime.key(renderGeneration) {
+                    LinkpointTheme(palette = Palettes.ALL.first(), layout = activePack) {
+                        Box(Modifier.fillMaxSize()) {
+                            PlacesDrawer(
+                                host = app.host,
+                                onDismiss = {},
+                                embeddedInSheet = true,
+                            )
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val defaultListWidth = composeRule.onNodeWithTag("places_drawer", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+                .width
+            assertTrue(
+                "Expected embedded Places list view under default pack ($defaultListWidth) to stay within 760.dp",
+                defaultListWidth <= 760.dp + 1.dp,
+            )
+
+            composeRule.runOnIdle {
+                app.host.prefs.placesLayoutMode = InventoryLayoutMode.GRID.prefValue
+                renderGeneration += 1
+            }
+            composeRule.waitForIdle()
+
+            val defaultTileWidth = composeRule.onNodeWithTag("places_drawer", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+                .width
+            assertTrue(
+                "Expected embedded Places tile view under default pack ($defaultTileWidth) to exceed 760.dp and list width ($defaultListWidth)",
+                defaultTileWidth > 760.dp && defaultTileWidth > defaultListWidth,
+            )
+
+            composeRule.runOnIdle {
+                activePack = pressPack
+                renderGeneration += 1
+            }
+            composeRule.waitForIdle()
+
+            val pressTileWidth = composeRule.onNodeWithTag("places_drawer", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+                .width
+            assertTrue(
+                "Expected embedded Places tile view under Press ($pressTileWidth) to exceed 760.dp",
+                pressTileWidth > 760.dp,
+            )
+        } finally {
+            app.host.prefs.placesLayoutMode = previousMode
+        }
     }
 }

@@ -1246,8 +1246,8 @@
     <string name="world_action_unblock_particle_owner">إلغاء حظر مالك الجسيمات</string>
     <string name="world_action_unpack_chip">فك الحزمة</string>
     <string name="world_always_run_locked_cd">الجري الدائم مقفل بواسطة RLVa</string>
-    <string name="world_always_run_off_cd">دائماً أركضوا مُعاقين</string>
-    <string name="world_always_run_on_cd">اركضوا مُمكناً دائماً</string>
+    <string name="world_always_run_off_cd">الركض الدائم معطّل. انقر للركض</string>
+    <string name="world_always_run_on_cd">الركض الدائم مفعّل. انقر للمشي</string>
     <string name="world_always_run_state_locked">مقفل بواسطة RLVa</string>
     <string name="world_always_run_state_off">قبالة</string>
     <string name="world_always_run_state_on">على</string>
@@ -2547,7 +2547,7 @@
     <string name="world_build_studio_pbr_alpha_opaque">معتم</string>
     <string name="world_build_studio_pbr_alpha_rendering">الشفافية والعرض</string>
     <string name="world_build_studio_pbr_apply">التطبيق</string>
-    <string name="world_build_studio_pbr_apply_base_prompt">(أ) المادة الأساسية (UUID) فوقها لفتح أجهزة التحكم في التجاوز (PBR).</string>
+    <string name="world_build_studio_pbr_apply_base_prompt">اختر مادة أساسية من المخزون أو الصق معرّف UUID لمادة أساسية أعلاه لفتح عناصر التحكم بتجاوز PBR.</string>
     <string name="world_build_studio_pbr_apply_material">المادة التطبيقية</string>
     <string name="world_build_studio_pbr_base_color">بلور القاعدة</string>
     <string name="world_build_studio_pbr_base_material">المادة الأساسية</string>
@@ -2890,6 +2890,14 @@
     <string name="world_build_studio_status_updated_sale_settings">تم تحديث إعدادات البيع</string>
     <string name="world_build_studio_status_updated_texture">تم تحديث النسيج والمظهر</string>
     <string name="world_build_studio_surface_reflectance">انعكاس السطح</string>
+    <plurals name="world_build_studio_swatch_count_format">
+        <item quantity="zero">%1$d / %2$d عينة</item>
+        <item quantity="one">عينة واحدة (%1$d / %2$d)</item>
+        <item quantity="two">عينتان (%1$d / %2$d)</item>
+        <item quantity="few">%1$d / %2$d عينات</item>
+        <item quantity="many">%1$d / %2$d عينة</item>
+        <item quantity="other">%1$d / %2$d عينة</item>
+    </plurals>
     <string name="world_build_studio_swatch_no_channels_selected">اختر قناة مادة واحدة على الأقل للتطبيق</string>
     <string name="world_build_studio_swatch_object_uuid_unavailable">معرّف UUID للكائن غير متاح</string>
     <string name="world_build_studio_sync_with_diffuse_uv">مزامنة مع UV المنتشر</string>
@@ -3618,7 +3626,7 @@
     <string name="world_inventory_rez_in_world">إظهار في العالم</string>
     <string name="world_inventory_rez_in_world_desc">مكان الجسم أمام خفرتك</string>
     <string name="world_joystick_mode_strafe">حركة جانبية</string>
-    <string name="world_joystick_mode_strafe_cd">طريقة (جوستيك) الأفقية: (سترايف)</string>
+    <string name="world_joystick_mode_strafe_cd">الوضع الأفقي لعصا التحكم: حركة جانبية. انقر للتبديل إلى الدوران</string>
     <string name="world_joystick_mode_turn">استدر</string>
     <string name="world_joystick_mode_turn_cd">\"الطريقة الأفقية لـ \"جوستيك استدر، قفز إلى \"ستراف</string>
     <string name="world_lag_meter_age_days">منذ %1$d ي</string>
@@ -4477,6 +4485,7 @@
     <string name="world_parcel_budget_action_inspect">فحص</string>
     <string name="world_parcel_budget_action_return">إرجاع</string>
     <string name="world_parcel_budget_badge_cd">%1$s، %2$s، مستوى الخطورة %3$s، انقر للفحص في ميزانية قطعة الأرض</string>
+    <string name="world_parcel_budget_badge_format">%1$s · %2$s</string>
     <string name="world_parcel_budget_cap_land_resources_unavailable">إمكانية LandResources غير متاحة في هذه المنطقة — يتم عرض عدد الأجسام الأولية وتقديرات ذاكرة VRAM المقيمة على وحدة معالجة الرسوميات.</string>
     <string name="world_parcel_budget_cap_object_cost_unavailable">إمكانية GetObjectCost غير متاحة في هذه المنطقة — يتم عرض عدد الأجسام الأولية وتقديرات ذاكرة VRAM المقيمة على وحدة معالجة الرسوميات.</string>
     <string name="world_parcel_budget_empty">لم يتم العثور على كائنات مُنشأة في قطعة الأرض هذه بعد.</string>
@@ -4489,17 +4498,40 @@
     <string name="world_parcel_budget_refresh">تحديث</string>
     <string name="world_parcel_budget_return_confirm_message">إرجاع \"%1$s\" إلى مجلد المفقودات والموجودات الخاص بمالكه؟</string>
     <string name="world_parcel_budget_return_confirm_title">إرجاع الكائن؟</string>
-    <string name="world_parcel_budget_row_li_prims">تأثير الأرض %1$s · %2$d أجسام أولية</string>
+    <plurals name="world_parcel_budget_row_li_prims">
+        <item quantity="zero">تأثير الأرض %1$s · %2$d جسم أولي</item>
+        <item quantity="one">تأثير الأرض %1$s · جسم أولي واحد (%2$d)</item>
+        <item quantity="two">تأثير الأرض %1$s · جسمان أوليان (%2$d)</item>
+        <item quantity="few">تأثير الأرض %1$s · %2$d أجسام أولية</item>
+        <item quantity="many">تأثير الأرض %1$s · %2$d جسمًا أوليًا</item>
+        <item quantity="other">تأثير الأرض %1$s · %2$d جسم أولي</item>
+    </plurals>
     <string name="world_parcel_budget_row_scripts">البرامج النصية %1$s · عناوين URL %2$s</string>
     <string name="world_parcel_budget_row_vram">ذاكرة VRAM %1$s (تقدير وحدة الرسوميات المقيم)</string>
     <string name="world_parcel_budget_scan_progress">جارٍ فحص تكاليف الكائنات… %1$d/%2$d</string>
     <string name="world_parcel_budget_scan_progress_cd">تقدم فحص تكلفة كائنات قطعة الأرض</string>
+    <string name="world_parcel_budget_severity_critical">حرج</string>
+    <string name="world_parcel_budget_severity_high">مرتفع</string>
+    <string name="world_parcel_budget_severity_low">منخفض</string>
+    <string name="world_parcel_budget_severity_medium">متوسط</string>
     <string name="world_parcel_budget_subtitle_vram_note">تعكس ذاكرة VRAM خامات وحدة معالجة الرسوميات المقيمة بعد إزالة التكرار فقط (تقدير وحدة الرسوميات المقيم).</string>
     <string name="world_parcel_budget_summary_li">تأثير الأرض %1$s / %2$s</string>
-    <string name="world_parcel_budget_summary_objects">%1$d مجموعات مرتبطة</string>
+    <plurals name="world_parcel_budget_summary_objects">
+        <item quantity="zero">%1$d مجموعة مرتبطة</item>
+        <item quantity="one">مجموعة مرتبطة واحدة (%1$d)</item>
+        <item quantity="two">مجموعتان مرتبطتان (%1$d)</item>
+        <item quantity="few">%1$d مجموعات مرتبطة</item>
+        <item quantity="many">%1$d مجموعة مرتبطة</item>
+        <item quantity="other">%1$d مجموعة مرتبطة</item>
+    </plurals>
     <string name="world_parcel_budget_summary_scripts">البرامج النصية %1$s · %2$s عناوين URL</string>
     <string name="world_parcel_budget_summary_vram">تقدير وحدة الرسوميات المقيم %1$s</string>
     <string name="world_parcel_budget_title">فاحص ميزانية قطعة الأرض</string>
+    <string name="world_parcel_budget_unit_combined">%1$s×</string>
+    <string name="world_parcel_budget_unit_kb">%1$s ك.ب</string>
+    <string name="world_parcel_budget_unit_li">%1$s تأثير أرض</string>
+    <string name="world_parcel_budget_unit_mb">%1$s م.ب</string>
+    <string name="world_parcel_budget_unit_prim">%1$s جسم أولي</string>
     <string name="world_parcel_budget_unnamed_object">كائن بلا اسم</string>
     <string name="world_parcel_budget_xray_chip_cd">مقياس الأشعة السينية للميزانية %1$s، انقر للتبديل بين المقاييس</string>
     <string name="world_parcel_budget_xray_chip_label">الميزانية: %1$s</string>
@@ -5346,7 +5378,7 @@
     <string name="world_sound_stream_unsupported_url">عنوان URL للبث غير مدعوم (يجب أن يكون http:// أو https://)</string>
     <string name="world_sound_streaming_media">الوسائط المتدفقة: %1$s / %2$s</string>
     <string name="world_sound_texture_only_no_url">(نسيج فقط، بدون رابط)</string>
-    <string name="world_sound_this_parcel_has_no_media">هذا الطرد ليس له مجرى إعلامي</string>
+    <string name="world_sound_this_parcel_has_no_media">لا تحتوي قطعة الأرض هذه على بث وسائط.</string>
     <string name="world_sound_track_copy">نسخ المقطع</string>
     <string name="world_sound_track_copy_cd">نسخ %1$s</string>
     <string name="world_sound_track_search">بحث عن المقطع</string>
