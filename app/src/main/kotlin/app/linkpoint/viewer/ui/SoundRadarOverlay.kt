@@ -1371,7 +1371,6 @@ private fun SoundRadarQuickMutePopover(
     modifier: Modifier = Modifier,
 ) {
     val density = LocalLinkpointLook.current.densityTokens
-    val cs = MaterialTheme.colorScheme
     val isMuted = overrides.isMuted(sourceKey)
     val effectiveGain = if (isMuted) 0f else overrides.gainFor(sourceKey).coerceIn(0f, 1f)
     val gainPercent = (effectiveGain * 100f).roundToInt().coerceIn(0, 100)
@@ -1405,6 +1404,7 @@ private fun SoundRadarQuickMutePopover(
             .consumeModalSurfaceTaps()
             .testTag(SOUND_RADAR_QUICK_MUTE_POPOVER_TEST_TAG),
     ) {
+        val cs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()

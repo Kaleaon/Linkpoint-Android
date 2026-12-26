@@ -3411,11 +3411,17 @@ internal fun FrostedSurfaceContentTheme(
         (
             frostedSpec.onSurface != colorScheme.onSurface ||
                 frostedSpec.onSurfaceVariant != colorScheme.onSurfaceVariant ||
-                frostedSpec.primary != colorScheme.primary
+                frostedSpec.primary != colorScheme.primary ||
+                frostedSpec.secondary != colorScheme.secondary ||
+                frostedSpec.tertiary != colorScheme.tertiary ||
+                frostedSpec.error != colorScheme.error
             )
     ) {
         val calibratedColorScheme = colorScheme.copy(
             primary = frostedSpec.primary,
+            secondary = frostedSpec.secondary,
+            tertiary = frostedSpec.tertiary,
+            error = frostedSpec.error,
             onSurface = frostedSpec.onSurface,
             onSurfaceVariant = frostedSpec.onSurfaceVariant,
         )
@@ -5205,16 +5211,24 @@ fun ExposedDropdownMenuBoxScope.ThemedExposedDropdownMenu(
             dpadCaptureCoordinator = dpadCaptureCoordinator,
             onDismiss = handleDismissRequest,
         ) {
-            Column(
-                modifier = Modifier.popupOverlayPreviewKeyEvent(
-                    softKeyRegistry = softKeyRegistry,
-                    focusedView = popupView,
-                    dpadCaptureCoordinator = dpadCaptureCoordinator,
-                    canDismiss = true,
-                    onDismiss = handleDismissRequest,
-                ),
+            FrostedBackdropScope(
+                active = surfacePolicy.useShaderBackdrop && look.surfaceTreatment == SurfaceTreatment.FROSTED,
+                containerTint = containerColor,
+                rawContentColor = cs.onSurface,
+                glassAlpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
             ) {
-                content()
+                Column(
+                    modifier = Modifier.popupOverlayPreviewKeyEvent(
+                        softKeyRegistry = softKeyRegistry,
+                        focusedView = popupView,
+                        dpadCaptureCoordinator = dpadCaptureCoordinator,
+                        canDismiss = true,
+                        onDismiss = handleDismissRequest,
+                    ),
+                ) {
+                    content()
+                }
             }
         }
     }

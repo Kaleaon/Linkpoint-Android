@@ -3566,11 +3566,12 @@ private fun WorldChatMiniFeed(
             .then(frameModifier)
             .testTag("world_chat_feed"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(cs.hudOverlaySurface(look))
+                    .background(contentCs.hudOverlaySurface(look))
                     .padding(start = LocalLinkpointDensity.current.screenPadding, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -3579,7 +3580,7 @@ private fun WorldChatMiniFeed(
                     text = stringResource(R.string.world_world_chat_bar_local_chat),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = cs.primary,
+                    color = contentCs.primary,
                 )
                 ThemedButton(
                     onClick = onOpenFullChat,
@@ -3602,7 +3603,7 @@ private fun WorldChatMiniFeed(
                 Text(
                     text = stringResource(R.string.world_world_chat_bar_no_nearby_chat_yet),
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                     modifier = Modifier.padding(
                         horizontal = LocalLinkpointDensity.current.screenPadding,
                         vertical = LocalLinkpointDensity.current.rowVerticalPadding,
@@ -3648,7 +3649,7 @@ private fun WorldChatMiniFeed(
                                     text = "$sender:",
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (entry.outgoing) cs.primary else cs.tertiary,
+                                    color = if (entry.outgoing) contentCs.primary else contentCs.tertiary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.widthIn(max = 120.dp),
@@ -3663,7 +3664,7 @@ private fun WorldChatMiniFeed(
                                         onLinkClick = { uri -> onLinkClick(uri, sender) },
                                         modifier = Modifier.fillMaxWidth(),
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = cs.onSurface,
+                                        color = contentCs.onSurface,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
                                     )
@@ -3674,7 +3675,7 @@ private fun WorldChatMiniFeed(
                                                 SupportedTranslationLanguages.displayNameFor(translationState.sourceLanguage),
                                             ),
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = cs.onSurfaceVariant,
+                                            color = contentCs.onSurfaceVariant,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.testTag("world_chat_feed_translated_${entry.id}"),
