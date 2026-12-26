@@ -483,16 +483,25 @@ class FontScaleAdaptiveShellTest {
             assertTrue(
                 "$sig rail labels must allow 2 lines",
                 "maxLines = 2" in body ||
-                    ("LiquidGlassShell" in sig && "maxLines = if (isCompressed) 1 else 2" in body) ||
+                    "maxLines = if (isCompressed) 1 else 2" in body ||
+                    "maxLines = if (railScope.fitMetrics.compressionPass > 0) 1 else 2" in body ||
+                    "ShellVerticalRailItemContent(" in body ||
                     ("WinampClassicShell" in sig && sliceFunction(classic, "private fun WinampTransportTabButton(").contains("if (useRailLabel) 2 else 1")),
             )
         }
 
-        // Material 3 NavigationRail shells natively size width and wrap labels to 2 lines
+        // Material 3 NavigationRail shells natively size width and wrap labels to 2 lines (clamping to 1 line when compressed)
         for ((src, sig) in listOf(root to "private fun PolishedGlassShell(", design to "internal fun M3ExpressiveShell(")) {
             val body = sliceFunction(src, sig)
-            assertTrue("$sig must allow maxLines = 2 on rail labels", "maxLines = 2" in body)
-            assertTrue("$sig must enable softWrap = true on rail labels", "softWrap = true" in body)
+            val usesSharedVerticalItem = "ShellVerticalRailItemContent(" in body
+            assertTrue(
+                "$sig must allow maxLines = 2 on rail labels",
+                "maxLines = 2" in body || "maxLines = if (isCompressed) 1 else 2" in body || usesSharedVerticalItem,
+            )
+            assertTrue(
+                "$sig must enable softWrap = true on rail labels",
+                "softWrap = true" in body || usesSharedVerticalItem,
+            )
         }
     }
 
@@ -691,5 +700,141 @@ class FontScaleAdaptiveShellTest {
         // Narrow widths (< 360dp) switch to the 2x2 grid even at 1.0x font scale.
         assertTrue(shouldUsePipBoyTwoRowTelemetryGrid(maxWidth = 359.dp, effectiveFontScale = effectiveFontScale(1.0f, false)))
         assertTrue(shouldUsePipBoyTwoRowTelemetryGrid(maxWidth = 320.dp, effectiveFontScale = effectiveFontScale(1.0f, false)))
+    }
+
+    @Test
+    fun computeFitRailMetrics_fontScaleScalesFloorsAndTriggersScrollBeforeOverflow() {
+        val base10 = computeFitRailMetrics(
+            availableHeight = 640.dp,
+            itemCount = 12,
+            baseItemHeight = 48.dp,
+            baseGap = 4.dp,
+            primaryItemMinHeight = 48.dp,
+            fontScale = 1.0f,
+        )
+        assertFalse("1.0x should fit 12x48dp + 11x4dp = 620dp in 640dp", base10.requiresScroll)
+        assertEquals(0, base10.compressionPass)
+        assertEquals(48.dp, base10.itemHeight)
+
+        // At 1.3x, 12 items with scaled floor (48 + ceil(16*0.3) = 53dp) + 11x2dp = 658dp > 640dp.
+        val scaled13 = computeFitRailMetrics(
+            availableHeight = 640.dp,
+            itemCount = 12,
+            baseItemHeight = 48.dp,
+            baseGap = 4.dp,
+            primaryItemMinHeight = 48.dp,
+            fontScale = 1.3f,
+        )
+        assertTrue("1.3x scaled rail must trigger requiresScroll at 640dp", scaled13.requiresScroll)
+        assertTrue("1.3x item floor (${scaled13.itemHeight}) must exceed 48dp", scaled13.itemHeight > 48.dp)
+
+        // At 1.5x, 12 items with scaled floor (48 + 8 = 56dp) + 11x2dp = 694dp > 680dp.
+        val scaled15 = computeFitRailMetrics(
+            availableHeight = 680.dp,
+            itemCount = 12,
+            baseItemHeight = 48.dp,
+            baseGap = 4.dp,
+            primaryItemMinHeight = 48.dp,
+            fontScale = 1.5f,
+        )
+        assertTrue("1.5x scaled rail must trigger requiresScroll at 680dp", scaled15.requiresScroll)
+        assertEquals(56.dp, scaled15.itemHeight)
+
+        // Non-finite or sub-1.0 fontScale sanitizes to 1.0f without shrinking below 48dp.
+        val nanMetrics = computeFitRailMetrics(
+            availableHeight = 640.dp,
+            itemCount = 12,
+            baseItemHeight = 48.dp,
+            baseGap = 4.dp,
+            primaryItemMinHeight = 48.dp,
+            fontScale = Float.NaN,
+        )
+        assertEquals(base10, nanMetrics)
+    }
+
+    @Test
+    fun resolveAdaptiveM3RailMetrics_appliesTopSpacerAtPass0AndReclaimsWhenCompressed() {
+        // 12 * 68dp + 11 * 4dp + 4dp extraFixed = 864dp; with 8dp topSpacer = 872dp.
+        val exactUncompressed = resolveAdaptiveM3RailMetrics(
+            availableHeight = 872.dp,
+            topSpacerHeight = 8.dp,
+            itemCount = 12,
+            baseItemHeight = 68.dp,
+            baseHeaderHeight = 0.dp,
+            baseGap = 4.dp,
+            primaryItemMinHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
+            minHeaderHeight = SHELL_FIT_RAIL_MIN_HEADER_HEIGHT,
+            extraFixedHeight = 4.dp,
+        )
+        assertEquals(0, exactUncompressed.fitMetrics.compressionPass)
+        assertEquals(8.dp, exactUncompressed.appliedTopSpacerHeight)
+        assertFalse(exactUncompressed.fitMetrics.requiresScroll)
+
+        // Dropping 4dp below 872dp forces compression and reclaims the full 8dp topSpacerHeight.
+        val compressedBoundary = resolveAdaptiveM3RailMetrics(
+            availableHeight = 868.dp,
+            topSpacerHeight = 8.dp,
+            itemCount = 12,
+            baseItemHeight = 68.dp,
+            baseHeaderHeight = 0.dp,
+            baseGap = 4.dp,
+            primaryItemMinHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
+            minHeaderHeight = SHELL_FIT_RAIL_MIN_HEADER_HEIGHT,
+            extraFixedHeight = 4.dp,
+        )
+        assertEquals(0.dp, compressedBoundary.appliedTopSpacerHeight)
+        assertFalse(compressedBoundary.fitMetrics.requiresScroll)
+
+        // Tight boundary at 602dp (12*48 + 11*2 + 4 = 602dp): reclaiming 8dp avoids premature scroll.
+        val tightBoundary = resolveAdaptiveM3RailMetrics(
+            availableHeight = 602.dp,
+            topSpacerHeight = 8.dp,
+            itemCount = 12,
+            baseItemHeight = 68.dp,
+            baseHeaderHeight = 0.dp,
+            baseGap = 4.dp,
+            primaryItemMinHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
+            minHeaderHeight = SHELL_FIT_RAIL_MIN_HEADER_HEIGHT,
+            extraFixedHeight = 4.dp,
+        )
+        assertEquals(0.dp, tightBoundary.appliedTopSpacerHeight)
+        assertFalse("Reclaiming 8dp topSpacerHeight must let 602dp rail fit without scroll", tightBoundary.fitMetrics.requiresScroll)
+    }
+
+    @Test
+    fun shouldDockPipBoyTelemetryInRail_undocksWhenRailHeightInsufficientAndDocksWhenTallEnough() {
+        // 1280x800 with 48dp system bars and 16dp vertical padding -> 736dp available: cannot fit 168dp telemetry.
+        assertFalse(
+            shouldDockPipBoyTelemetryInRail(
+                useStartRail = true,
+                availableRailHeight = 736.dp,
+                baseGap = 4.dp,
+                mergeHeaderIntoRail = false,
+                dividerThickness = 1.5.dp,
+                fontScale = 1.0f,
+            ),
+        )
+        // Tall 960dp portrait tablet rail has ample height to dock telemetry at 1.0x.
+        assertTrue(
+            shouldDockPipBoyTelemetryInRail(
+                useStartRail = true,
+                availableRailHeight = 960.dp,
+                baseGap = 4.dp,
+                mergeHeaderIntoRail = false,
+                dividerThickness = 1.5.dp,
+                fontScale = 1.0f,
+            ),
+        )
+        // At 1.5x font scale, 960dp can no longer hold 12 scaled items + 252dp scaled telemetry cleanly -> undocks.
+        assertFalse(
+            shouldDockPipBoyTelemetryInRail(
+                useStartRail = true,
+                availableRailHeight = 960.dp,
+                baseGap = 4.dp,
+                mergeHeaderIntoRail = false,
+                dividerThickness = 1.5.dp,
+                fontScale = 1.5f,
+            ),
+        )
     }
 }

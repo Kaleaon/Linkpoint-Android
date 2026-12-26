@@ -874,4 +874,388 @@ class TabletRailNonOverflowContractRobolectricTest {
         }
         assertTrue("Expected at least one visible rail tab after scrolling", checkedVisibleTabs > 0)
     }
+
+    private fun dispatchSystemBarInsets(hostView: View, topDp: Float = 24f, bottomDp: Float = 24f) {
+        val density = hostView.resources.displayMetrics.density
+        composeRule.runOnIdle {
+            val insets = WindowInsetsCompat.Builder()
+                .setInsets(
+                    WindowInsetsCompat.Type.statusBars(),
+                    Insets.of(0, (topDp * density).toInt(), 0, 0),
+                )
+                .setInsets(
+                    WindowInsetsCompat.Type.navigationBars(),
+                    Insets.of(0, 0, 0, (bottomDp * density).toInt()),
+                )
+                .build()
+            val _ = ViewCompat.dispatchApplyWindowInsets(hostView, insets)
+        }
+        composeRule.waitForIdle()
+    }
+
+    @Test
+    fun all21TabletShellsAt1024x768And1280x800With48dpInsetsAnd13xFontScale_haveZeroSilentClipping() {
+        val allChromes = NavChrome.entries
+        assertEquals("Expected all 21 NavChrome shells to be covered", 21, allChromes.size)
+
+        val host = testApp().host
+        runBlocking { host.errorRecoveryManager.setOnlineStatus(true) }
+
+        var activeChrome by mutableStateOf(allChromes.first())
+        var viewportWidth by mutableStateOf(1024.dp)
+        var viewportHeight by mutableStateOf(768.dp)
+        lateinit var hostView: View
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            val baseDensity = LocalDensity.current
+            val pack = packFor(activeChrome)
+            val palette = Palettes.ALL.firstOrNull { it.key == pack.key } ?: Palettes.ALL.first()
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 1.3f),
+            ) {
+                LinkpointTheme(palette = palette, layout = pack) {
+                    Box(Modifier.size(width = viewportWidth, height = viewportHeight)) {
+                        LinkpointNavChromeShell(
+                            navChrome = activeChrome,
+                            state = makeState(
+                                pack = pack,
+                                isWide = true,
+                                isCompactHeight = false,
+                                viewportWidthDp = viewportWidth,
+                            ),
+                        ) {
+                            Box(Modifier.fillMaxSize().testTag("tablet_scaled_content"))
+                        }
+                    }
+                }
+            }
+        }
+        dispatchSystemBarInsets(hostView, topDp = 24f, bottomDp = 24f)
+
+        val violations = mutableListOf<String>()
+        val viewports = listOf(1024.dp to 768.dp, 1280.dp to 800.dp)
+
+        for ((width, height) in viewports) {
+            for (chrome in allChromes) {
+                composeRule.runOnUiThread {
+                    viewportWidth = width
+                    viewportHeight = height
+                    activeChrome = chrome
+                }
+                composeRule.waitForIdle()
+
+                for (dest in NavDestination.ALL_ITEMS) {
+                    val tag = expectedTabTag(chrome, dest)
+                    if (composeRule.onAllNodesWithTag(tag).fetchSemanticsNodes().isEmpty()) {
+                        violations += "$chrome (${width}x$height @ 1.3x + 48dp insets): missing $tag"
+                    }
+                }
+
+                val maxScrollValues = collectVerticalScrollMaxValues()
+                val maxScrollPx = maxScrollValues.maxOrNull() ?: 0f
+                val fitMetricNodes = composeRule
+                    .onAllNodes(SemanticsMatcher.keyIsDefined(ShellRailFitMetricsKey), useUnmergedTree = true)
+                    .fetchSemanticsNodes()
+                val requiresScroll = fitMetricNodes.any { it.config[ShellRailFitMetricsKey].requiresScroll }
+
+                if (maxScrollPx > 2f && !requiresScroll) {
+                    violations += "$chrome (${width}x$height @ 1.3x + 48dp insets): silent vertical overflow (maxScroll=${maxScrollPx}px while requiresScroll=false)"
+                }
+                if (requiresScroll && maxScrollPx > 4f) {
+                    val hasBottomChevron = composeRule.onAllNodesWithTag("adaptive_rail_overflow_bottom").fetchSemanticsNodes().isNotEmpty()
+                    if (!hasBottomChevron) {
+                        violations += "$chrome (${width}x$height @ 1.3x + 48dp insets): requiresScroll=true with maxScroll=${maxScrollPx}px but missing bottom overflow chevron"
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "Tablet 1.3x + 48dp insets silent-clipping violations:\n${violations.joinToString("\n")}",
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun constrained1024x640And15xFontScaleWith48dpInsets_enablesScrollAndOverflowChevronsWithClearance() {
+        val host = testApp().host
+        runBlocking { host.errorRecoveryManager.setOnlineStatus(true) }
+
+        val targetChromes = listOf(
+            NavChrome.BOTTOM_DOCK,
+            NavChrome.M3_EXPRESSIVE,
+            NavChrome.PIP_BOY,
+            NavChrome.LCARS_SPLIT_FRAME,
+            NavChrome.SWISS_GRID,
+        )
+        var activeChrome by mutableStateOf(targetChromes.first())
+        var selected by mutableStateOf(NavDestination.WORLD)
+        lateinit var hostView: View
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            val baseDensity = LocalDensity.current
+            val pack = packFor(activeChrome)
+            val palette = Palettes.ALL.firstOrNull { it.key == pack.key } ?: Palettes.ALL.first()
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 1.5f),
+            ) {
+                LinkpointTheme(palette = palette, layout = pack) {
+                    Box(Modifier.size(width = 1024.dp, height = 640.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = activeChrome,
+                            state = makeState(
+                                pack = pack,
+                                isWide = true,
+                                isCompactHeight = false,
+                                viewportWidthDp = 1024.dp,
+                                selected = selected,
+                                onSelect = { selected = it },
+                            ),
+                        ) {
+                            Box(Modifier.fillMaxSize())
+                        }
+                    }
+                }
+            }
+        }
+        dispatchSystemBarInsets(hostView, topDp = 24f, bottomDp = 24f)
+
+        val violations = mutableListOf<String>()
+        for (chrome in targetChromes) {
+            composeRule.runOnUiThread {
+                activeChrome = chrome
+                selected = NavDestination.WORLD
+            }
+            composeRule.waitForIdle()
+
+            val fitMetricNodes = composeRule
+                .onAllNodes(SemanticsMatcher.keyIsDefined(ShellRailFitMetricsKey), useUnmergedTree = true)
+                .fetchSemanticsNodes()
+            val requiresScroll = fitMetricNodes.any { it.config[ShellRailFitMetricsKey].requiresScroll }
+            if (!requiresScroll) {
+                violations += "$chrome (1024x640 @ 1.5x + 48dp insets): expected requiresScroll=true"
+            }
+            val maxScrollPx = collectVerticalScrollMaxValues().maxOrNull() ?: 0f
+            if (maxScrollPx <= 0f) {
+                violations += "$chrome (1024x640 @ 1.5x + 48dp insets): expected positive vertical scroll range, got $maxScrollPx"
+            }
+            if (composeRule.onAllNodesWithTag("adaptive_rail_overflow_bottom").fetchSemanticsNodes().isEmpty()) {
+                violations += "$chrome (1024x640 @ 1.5x + 48dp insets): missing bottom overflow chevron"
+            }
+
+            repeat(6) {
+                if (composeRule.onAllNodesWithTag("adaptive_rail_overflow_bottom").fetchSemanticsNodes().isNotEmpty()) {
+                    val _ = composeRule.onNodeWithTag("adaptive_rail_overflow_bottom").performClick()
+                    composeRule.waitForIdle()
+                }
+            }
+            if (composeRule.onAllNodesWithTag("adaptive_rail_overflow_top").fetchSemanticsNodes().isEmpty()) {
+                violations += "$chrome (1024x640 @ 1.5x + 48dp insets): missing top overflow chevron after scrolling"
+            }
+        }
+
+        assertTrue(
+            "1024x640 @ 1.5x + 48dp insets overflow contract violations:\n${violations.joinToString("\n")}",
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun pipBoyWideTablet1280x800With48dpInsets_undocksTelemetryAndUsesFullWidthStackedLabels() {
+        val host = testApp().host
+        runBlocking { host.errorRecoveryManager.setOnlineStatus(true) }
+
+        val pipBoyPack = packFor(NavChrome.PIP_BOY)
+        lateinit var hostView: View
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = pipBoyPack) {
+                Box(Modifier.size(width = 1280.dp, height = 800.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.PIP_BOY,
+                        state = makeState(
+                            pack = pipBoyPack,
+                            isWide = true,
+                            isCompactHeight = false,
+                            viewportWidthDp = 1280.dp,
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+        dispatchSystemBarInsets(hostView, topDp = 24f, bottomDp = 24f)
+
+        // Telemetry undocks cleanly to the top strip so the start rail does not overflow.
+        val _ = composeRule.onNodeWithTag("shell_pipboy_telemetry_bar").assertExists()
+        composeRule.onNodeWithTag("shell_pipboy_rail_telemetry").assertDoesNotExist()
+        assertTrue(
+            "PipBoy start rail at 1280x800 with 48dp insets must not overflow once telemetry undocks",
+            collectVerticalScrollMaxValues().all { it == 0f },
+        )
+
+        // Stacked icon-over-label tabs give every rail label > 48dp width.
+        for (dest in NavDestination.ALL_ITEMS) {
+            val labelBounds = composeRule
+                .onNodeWithTag("nav_tab_label_${dest.testTagKey}", useUnmergedTree = true)
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "PipBoy rail label for ${dest.name} (${labelBounds.width}) must measure wider than 48.dp",
+                labelBounds.width > 48.dp,
+            )
+        }
+    }
+
+    @Test
+    fun adaptiveM3NavigationRail_allocatesExactTopSpacerAtPass0AndReclaimsAtPassGreaterThan0() {
+        var railHeight by mutableStateOf(740.dp)
+        val topSpacer = 10.dp
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.M3_EXPRESSIVE) {
+                Box(Modifier.size(width = 120.dp, height = railHeight)) {
+                    AdaptiveM3NavigationRail(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        windowInsets = WindowInsets(0, 0, 0, 0),
+                        topSpacerHeight = topSpacer,
+                        baseGap = 4.dp,
+                        baseItemHeight = 52.dp,
+                        modifier = Modifier.width(104.dp).testTag("spacer_m3_rail"),
+                    ) {
+                        NavDestination.ALL_ITEMS.forEach { dest ->
+                            AdaptiveM3NavigationRailItem(
+                                selected = dest == NavDestination.WORLD,
+                                onClick = {},
+                                icon = { Text(dest.name.take(1)) },
+                                label = { Text(dest.name, maxLines = if (fitMetrics.compressionPass > 0) 1 else 2) },
+                                modifier = Modifier.testTag("nav_tab_${dest.testTagKey}"),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // At 740dp, compressionPass == 0: first item top equals NavigationRail built-in 4dp vertical padding + exact topSpacerHeight (10dp), not + baseGap (14dp).
+        val pass0Metrics = composeRule
+            .onAllNodes(SemanticsMatcher.keyIsDefined(ShellRailFitMetricsKey), useUnmergedTree = true)
+            .fetchSemanticsNodes()
+            .first()
+            .config[ShellRailFitMetricsKey]
+        assertEquals(0, pass0Metrics.compressionPass)
+        val railBoundsPass0 = composeRule.onNodeWithTag("spacer_m3_rail").getUnclippedBoundsInRoot()
+        val firstTabPass0 = composeRule.onNodeWithTag("nav_tab_${NavDestination.ALL_ITEMS.first().testTagKey}").getUnclippedBoundsInRoot()
+        val topOffsetPass0 = firstTabPass0.top - railBoundsPass0.top
+
+        // At 640dp, compressionPass > 0: topSpacerHeight is reclaimed completely.
+        composeRule.runOnUiThread {
+            railHeight = 640.dp
+        }
+        composeRule.waitForIdle()
+
+        val compressedMetrics = composeRule
+            .onAllNodes(SemanticsMatcher.keyIsDefined(ShellRailFitMetricsKey), useUnmergedTree = true)
+            .fetchSemanticsNodes()
+            .first()
+            .config[ShellRailFitMetricsKey]
+        assertTrue("Expected compressionPass > 0 at 640dp", compressedMetrics.compressionPass > 0)
+        val railBoundsCompressed = composeRule.onNodeWithTag("spacer_m3_rail").getUnclippedBoundsInRoot()
+        val firstTabCompressed = composeRule.onNodeWithTag("nav_tab_${NavDestination.ALL_ITEMS.first().testTagKey}").getUnclippedBoundsInRoot()
+        val topOffsetCompressed = firstTabCompressed.top - railBoundsCompressed.top
+        assertEquals(
+            "At compressionPass == 0, AdaptiveM3NavigationRail must allocate exact topSpacerHeight delta without an extra spacedBy gap",
+            topSpacer.value,
+            (topOffsetPass0 - topOffsetCompressed).value,
+            1.0f,
+        )
+        assertEquals(
+            "At compressionPass > 0, AdaptiveM3NavigationRail must reclaim topSpacerHeight down to NavigationRail base padding (4dp)",
+            4f,
+            topOffsetCompressed.value,
+            1.0f,
+        )
+    }
+
+    @Test
+    fun lcarsSplitFrameShell_withInlineSubViewsUnder48dpInsets_scrollsCleanlyWithoutClippingBottomDestination() {
+        val host = testApp().host
+        runBlocking { host.errorRecoveryManager.setOnlineStatus(true) }
+
+        val lcarsPack = packFor(NavChrome.LCARS_SPLIT_FRAME)
+        var selected by mutableStateOf(NavDestination.INVENTORY)
+        lateinit var hostView: View
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = lcarsPack) {
+                Box(Modifier.size(width = 1280.dp, height = 800.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.LCARS_SPLIT_FRAME,
+                        state = makeState(
+                            pack = lcarsPack,
+                            isWide = true,
+                            isCompactHeight = false,
+                            viewportWidthDp = 1280.dp,
+                            selected = selected,
+                            onSelect = { selected = it },
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+        dispatchSystemBarInsets(hostView, topDp = 24f, bottomDp = 24f)
+
+        // Confirm 2+ inline sub-views rendered for INVENTORY.
+        val subViewEntries = host.subViews.entriesFor("INVENTORY")
+        assertTrue("Expected INVENTORY to expose >= 2 inline sub-views", subViewEntries.size >= 2)
+        val _ = composeRule.onNodeWithTag("lcars_subview_group_inventory").assertExists()
+
+        val fitMetrics = composeRule
+            .onAllNodes(SemanticsMatcher.keyIsDefined(ShellRailFitMetricsKey), useUnmergedTree = true)
+            .fetchSemanticsNodes()
+            .first()
+            .config[ShellRailFitMetricsKey]
+        val maxScrollPx = collectVerticalScrollMaxValues().maxOrNull() ?: 0f
+
+        if (maxScrollPx > 2f) {
+            assertTrue(
+                "LCARS rail with ${subViewEntries.size} inline sub-views under 48dp insets must set requiresScroll=true when scrolling (maxScroll=${maxScrollPx}px)",
+                fitMetrics.requiresScroll,
+            )
+            val _ = composeRule.onNodeWithTag("adaptive_rail_overflow_bottom").assertExists()
+            repeat(6) {
+                if (composeRule.onAllNodesWithTag("adaptive_rail_overflow_bottom").fetchSemanticsNodes().isNotEmpty()) {
+                    val _ = composeRule.onNodeWithTag("adaptive_rail_overflow_bottom").performClick()
+                    composeRule.waitForIdle()
+                }
+            }
+            val _ = composeRule.onNodeWithTag("adaptive_rail_overflow_top").assertExists()
+            val railBounds = composeRule.onNodeWithTag("shell_lcars_rail").getUnclippedBoundsInRoot()
+            val lastDest = NavDestination.ALL_ITEMS.last()
+            val lastTabBounds = composeRule.onNodeWithTag("nav_tab_${lastDest.testTagKey}").getUnclippedBoundsInRoot()
+            assertTrue(
+                "LCARS bottom destination (${lastTabBounds.bottom}) must not be clipped below rail bottom (${railBounds.bottom})",
+                lastTabBounds.bottom <= railBounds.bottom - SHELL_RAIL_OVERFLOW_CONTROL_HEIGHT + 0.5.dp,
+            )
+            val _ = composeRule.onNodeWithTag("nav_tab_${lastDest.testTagKey}").performClick()
+            composeRule.waitForIdle()
+            assertEquals("Bottom LCARS destination must remain selectable", lastDest, selected)
+        } else {
+            val railBounds = composeRule.onNodeWithTag("shell_lcars_rail").getUnclippedBoundsInRoot()
+            val lastDest = NavDestination.ALL_ITEMS.last()
+            val lastTabBounds = composeRule.onNodeWithTag("nav_tab_${lastDest.testTagKey}").getUnclippedBoundsInRoot()
+            assertTrue(
+                "LCARS bottom destination (${lastTabBounds.bottom}) must fit inside rail bottom (${railBounds.bottom})",
+                lastTabBounds.bottom <= railBounds.bottom + 0.5.dp,
+            )
+        }
+    }
 }

@@ -68,6 +68,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isFinite
+import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.ViewerSession
@@ -240,6 +242,37 @@ internal fun resolvePipBoyRailChromeBudget(
     }
 }
 
+internal fun shouldDockPipBoyTelemetryInRail(
+    useStartRail: Boolean,
+    availableRailHeight: Dp,
+    baseGap: Dp,
+    mergeHeaderIntoRail: Boolean,
+    dividerThickness: Dp,
+    fontScale: Float = 1f,
+    itemCount: Int = NavDestination.ALL_ITEMS.size,
+): Boolean {
+    if (!useStartRail) return false
+    if (!availableRailHeight.isSpecified || !availableRailHeight.isFinite) return true
+    val dockedBudget = resolvePipBoyRailChromeBudget(
+        baseGap = baseGap,
+        mergeHeaderIntoRail = mergeHeaderIntoRail,
+        dockTelemetryInRail = true,
+        dividerThickness = dividerThickness,
+        fontScale = fontScale,
+    )
+    val metrics = computeFitRailMetrics(
+        availableHeight = availableRailHeight,
+        itemCount = itemCount,
+        baseItemHeight = 48.dp,
+        baseHeaderHeight = dockedBudget.baseHeaderHeight,
+        baseGap = baseGap,
+        minHeaderHeight = dockedBudget.minHeaderHeight,
+        extraFixedHeight = dockedBudget.extraFixedHeight,
+        fontScale = fontScale,
+    )
+    return !metrics.requiresScroll
+}
+
 /**
  * 9. Pip-Boy: authentic wrist-console CRT shell with notched top category tabs,
  * monospace bracketed headers, bottom segmented telemetry bar, and optional CRT scanline overlay.
@@ -274,28 +307,50 @@ internal fun PipBoyConsoleShell(
         selectedDestination = state.selectedDestination,
     )
     val collapseHeaderToSingleLine = compactPolicy.collapseHeaderToSingleLine || isCompactWorldMode
-    val dockTelemetryInRail = compactPolicy.useStartRail
     val formattedBalance = formatPipBoyBalanceValue(state.balance)
     val crtStateLabel = stringResource(if (crtEnabled) R.string.shell_state_on else R.string.shell_state_off)
     var worldTelemetryExpanded by rememberSaveable { mutableStateOf(false) }
     var floatingTelemetryHeightPx by remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
+    val effectiveFontScale = currentEffectiveFontScale()
+    val railBaseGap = (panelGap * 0.5f).coerceIn(2.dp, 6.dp)
+    val railVerticalPadding = (spacingUnit * 0.75f).coerceIn(6.dp, 10.dp)
+    val safeVerticalInsets = with(density) {
+        val insets = safeAreaChromeInsets()
+        (insets.getTop(this) + insets.getBottom(this)).toDp()
+    }
 
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(cs.background)
             .testTag("shell_pipboy_root"),
     ) {
+        val railAvailableHeight = if (maxHeight.isFinite) {
+            (maxHeight - safeVerticalInsets - railVerticalPadding * 2).coerceAtLeast(0.dp)
+        } else {
+            Dp.Unspecified
+        }
+        val dockTelemetryInRail = compactPolicy.useStartRail && (
+            compactPolicy.mergeHeaderIntoRail ||
+                collapseHeaderToSingleLine ||
+                shouldDockPipBoyTelemetryInRail(
+                    useStartRail = compactPolicy.useStartRail,
+                    availableRailHeight = railAvailableHeight,
+                    baseGap = railBaseGap,
+                    mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
+                    dividerThickness = chromeRuleWidth,
+                    fontScale = effectiveFontScale,
+                )
+            )
         Row(Modifier.fillMaxSize()) {
             if (compactPolicy.useStartRail) {
-                val railBaseGap = (panelGap * 0.5f).coerceIn(2.dp, 6.dp)
                 val railBudget = resolvePipBoyRailChromeBudget(
                     baseGap = railBaseGap,
                     mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
                     dockTelemetryInRail = dockTelemetryInRail,
                     dividerThickness = chromeRuleWidth,
-                    fontScale = currentEffectiveFontScale(),
+                    fontScale = effectiveFontScale,
                 )
                 ScrollableShellRail(
                     baseWidth = resolvePackRailBaseWidth(packGeometry),
@@ -306,7 +361,7 @@ internal fun PipBoyConsoleShell(
                         .testTag("shell_pipboy_rail"),
                     // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                     contentPadding = PaddingValues(
-                        vertical = (spacingUnit * 0.75f).coerceIn(6.dp, 10.dp),
+                        vertical = railVerticalPadding,
                         horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
                     ),
                     baseGap = railBaseGap,
@@ -316,6 +371,7 @@ internal fun PipBoyConsoleShell(
                     extraFixedHeight = railBudget.extraFixedHeight,
                     overflowFadeColor = cs.surface,
                 ) {
+                    val isCompressed = fitMetrics.compressionPass > 0
                     if (compactPolicy.mergeHeaderIntoRail) {
                         ShellCompactRailHeaderSection(state = state)
                         ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.7f))
@@ -331,40 +387,44 @@ internal fun PipBoyConsoleShell(
                     val activeTabColors = cs.opaqueContainerColors(ContainerTone.PRIMARY)
                     NavDestination.ALL_ITEMS.forEach { dest ->
                         val active = state.isDestinationActive(dest)
-                        Row(
+                        Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .railItemModifier(selected = active, destination = dest)
                                 .clip(navShape)
                                 .background(if (active) activeTabColors.container else Color.Transparent)
-                                .themedBorder(color = if (active) cs.primary else cs.outlineVariant, width = if (active) chromeRuleWidth else (chromeRuleWidth * 0.75f).coerceAtLeast(1.dp), shape = navShape)
+                                .themedBorder(
+                                    color = if (active) cs.primary else cs.outlineVariant,
+                                    width = if (active) chromeRuleWidth else (chromeRuleWidth * 0.75f).coerceAtLeast(1.dp),
+                                    shape = navShape,
+                                )
                                 .shellTabSelectable(
                                     selected = active,
                                     shape = navShape,
                                     onClick = { state.onSelectDestination(dest) },
                                 )
                                 .shellChatDropTarget(state, dest, navShape)
-                                .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = if (fitMetrics.compressionPass > 0) 4.dp else LocalLinkpointDensity.current.menuItemVerticalPadding)
+                                .padding(
+                                    horizontal = 4.dp,
+                                    vertical = if (isCompressed) 2.dp else 4.dp,
+                                )
                                 .testTag("nav_tab_${dest.testTagKey}"),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                            contentAlignment = Alignment.Center,
                         ) {
-                            ShellBadgedTabIcon(
+                            ShellVerticalRailItemContent(
                                 destination = dest,
                                 badgeCount = state.badgeCount(dest),
-                                tint = if (active) activeTabColors.content else cs.onSurfaceVariant,
-                                iconSize = 16.dp,
                                 active = active,
-                            )
-                            Text(
-                                text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE, useRailLabel = true),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                color = if (active) activeTabColors.content else cs.onSurfaceVariant,
-                                softWrap = true,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false),
+                                isCompressed = isCompressed,
+                                iconTint = if (active) activeTabColors.content else cs.onSurfaceVariant,
+                                iconSize = if (isCompressed) 16.dp else 18.dp,
+                                labelText = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE, useRailLabel = true),
+                                labelColor = if (active) activeTabColors.content else cs.onSurfaceVariant,
+                                labelFontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                labelModifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("nav_tab_label_${dest.testTagKey}"),
+                                modifier = Modifier.fillMaxWidth(),
                             )
                         }
                     }
@@ -404,8 +464,8 @@ internal fun PipBoyConsoleShell(
                         ShellHeaderWithBottomRule(
                             overlayRule = collapseHeaderToSingleLine,
                             rule = {
-                                // Compact mode relocates read-only telemetry beneath the header so primary tabs stay in the bottom thumb dock.
-                                if (!compactPolicy.useStartRail && !collapseHeaderToSingleLine) {
+                                // Relocate read-only telemetry beneath the header when not docked in the rail.
+                                if (!dockTelemetryInRail && !collapseHeaderToSingleLine) {
                                     PipBoyTelemetryStrip(
                                         session = state.host.session,
                                         balance = state.balance,
@@ -2479,7 +2539,7 @@ internal fun M3ExpressiveShell(
                                 fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                                 textAlign = TextAlign.Center,
                                 softWrap = true,
-                                maxLines = 2,
+                                maxLines = if (isCompressed) 1 else 2,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.testTag("nav_tab_label_${dest.testTagKey}"),
                             )
