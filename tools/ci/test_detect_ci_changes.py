@@ -1392,11 +1392,28 @@ class ClassifyChangedFilesTest(unittest.TestCase):
         test_flags = detector.classify_changed_files([
             "wear-contract/src/test/kotlin/app/linkpoint/core/wear/WearDataLayerContractTest.kt",
         ])
-        self.assertTrue(test_flags["core"], test_flags)
-        self.assertTrue(test_flags["app"], test_flags)
-        self.assertFalse(test_flags["wear"], test_flags)
-        self.assertFalse(test_flags["app_build"], test_flags)
-        self.assertFalse(test_flags["import_build"], test_flags)
+        self.assertEqual(
+            test_flags,
+            {
+                "code": True,
+                "ci_helpers": False,
+                "firestore_rules": False,
+                "spotless": True,
+                "spotless_full": False,
+                "core": True,
+                "mockgrid": False,
+                "jvm_gradle": True,
+                "jvm_tests": True,
+                "app": False,
+                "wear": False,
+                "filament_matc": False,
+                "app_build": False,
+                "app_instrumentation": False,
+                "import_build": False,
+                "benchmarks": True,
+                "opensim": False,
+            },
+        )
 
     def test_format_job_summary_for_wear_test_and_lint(self) -> None:
         enabled_flags = detector.classify_changed_files(["wear/src/main/AndroidManifest.xml"])
@@ -4361,6 +4378,57 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
                     f"Expected parity check to report {rel_path} as uncovered when omitted, got: {uncovered}",
                 )
 
+    def test_ccache_matc_hardening_and_native_occlusion_wiring(self) -> None:
+        setup_ccache = self._load_workflow_yaml(".github/actions/setup-ccache/action.yml")
+        install_steps = [
+            step
+            for step in setup_ccache["runs"]["steps"]
+            if isinstance(step, dict) and step.get("id") == "install-ccache"
+        ]
+        self.assertEqual(len(install_steps), 1)
+        self.assertIn("CCACHE_COMPILERCHECK=content", str(install_steps[0].get("run") or ""))
+
+        reusable = self._load_workflow_yaml(".github/workflows/reusable-verify.yml")
+        jobs = reusable["jobs"]
+
+        compile_steps = jobs["app-compile-debug"]["steps"]
+        compile_uses = [str(step.get("uses") or "") for step in compile_steps if isinstance(step, dict)]
+        self.assertIn("./.github/actions/setup-filament-matc", compile_uses)
+        compile_gradle = [
+            str(step.get("run") or "")
+            for step in compile_steps
+            if isinstance(step, dict) and step.get("id") == "app-compile-debug"
+        ]
+        self.assertEqual(len(compile_gradle), 1)
+        self.assertIn(":app:compileFilamentMaterials", compile_gradle[0])
+
+        checks_steps = jobs["app-checks"]["steps"]
+        checks_matc_steps = [
+            step
+            for step in checks_steps
+            if isinstance(step, dict) and step.get("uses") == "./.github/actions/setup-filament-matc"
+        ]
+        self.assertEqual(len(checks_matc_steps), 1)
+        self.assertEqual(
+            str(checks_matc_steps[0].get("if") or "").strip(),
+            "needs.detect-changes.outputs.filament_matc == 'true'",
+        )
+        checks_gradle = [
+            str(step.get("run") or "")
+            for step in checks_steps
+            if isinstance(step, dict) and step.get("id") == "app-checks"
+        ]
+        self.assertEqual(len(checks_gradle), 1)
+        self.assertIn(":app:testNativeOcclusion", checks_gradle[0])
+
+        spotless_apply = self._load_workflow_yaml(".github/workflows/spotless-apply.yml")
+        spotless_uses = [
+            str(step.get("uses") or "")
+            for step in spotless_apply["jobs"]["apply"]["steps"]
+            if isinstance(step, dict)
+        ]
+        self.assertNotIn("./.github/actions/setup-filament-matc", spotless_uses)
+
 
 class AndroidTestInstrumentationParityTest(unittest.TestCase):
     REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -4719,9 +4787,9 @@ class BuildConfigCiRoutingParityTest(unittest.TestCase):
             "viewer-data/",
             "media-audio/",
             "viewer-host/",
-            "wear-contract/",
         ):
             self.assertIn(expected_prefix, prefixes)
+        self.assertNotIn("wear-contract/", prefixes)
 
         matching_paths = (
             "app/src/main/kotlin/app/linkpoint/viewer/ui/ExampleScreen.kt",
@@ -4739,12 +4807,14 @@ class BuildConfigCiRoutingParityTest(unittest.TestCase):
             "media-audio/src/main/kotlin/app/linkpoint/mediaaudio/ExampleAudio.kt",
             "viewer-host/src/main/kotlin/app/linkpoint/viewer/host/ExampleHost.kt",
             "wear-contract/src/main/kotlin/app/linkpoint/core/wear/WearDataLayerContract.kt",
+            "wear-contract/build.gradle.kts",
         )
         non_matching_paths = (
             "core/src/main/kotlin/Example.kt",
             "mockgrid/src/main/kotlin/Example.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt",
             "wear/src/main/kotlin/Wear.kt",
+            "wear-contract/src/test/kotlin/app/linkpoint/core/wear/WearDataLayerContractTest.kt",
             "README.md",
             "docs/AUTO-PUBLISH.md",
             "media-audio/README.md",

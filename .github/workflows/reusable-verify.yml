@@ -265,10 +265,13 @@ jobs:
         uses: ./.github/actions/setup-gradle-config-cache
         with:
           scope: core-and-mockgrid-spotless-${{ needs.detect-changes.outputs.spotless }}-core-${{ needs.detect-changes.outputs.core }}-mockgrid-${{ needs.detect-changes.outputs.mockgrid }}-oar-${{ inputs.verify_mockgrid_oar }}
-          key-version: v3
-          extra-restore-keys: gradle-config-cache-v3-${{ runner.os }}-core-and-mockgrid-
+          key-version: v4
+          key-suffix: ${{ github.run_id }}-${{ github.run_attempt }}
+          task-signature: "spotlessCheck :build-logic:test :wear-contract:test :core:test :core:settingsTest :core:compileBenchmarkTestKotlin :core:compileLiveTestKotlin :mockgrid:test :mockgrid:runOar -Plinkpoint.jvmOnly=true -Plinkpoint.coreTestMaxParallelForks=2"
+          extra-restore-keys: gradle-config-cache-v4-${{ runner.os }}-core-and-mockgrid-
           path: |
             .gradle/configuration-cache
+            build-logic/build
             ~/.gradle/caches/*/dependencies-accessors
 
       - name: Run Spotless, core & mockgrid tests, and optional OAR check
@@ -420,6 +423,7 @@ jobs:
         with:
           path: |
             .gradle/configuration-cache
+            build-logic/build
             ~/.gradle/caches/*/dependencies-accessors
           key: ${{ steps.restore-config-cache.outputs.cache-key }}
 
@@ -451,6 +455,9 @@ jobs:
         with:
           include-ndk: false
 
+      - name: Set up Filament matc
+        uses: ./.github/actions/setup-filament-matc
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
@@ -473,9 +480,12 @@ jobs:
         uses: ./.github/actions/setup-gradle-config-cache
         with:
           scope: app-compile-debug
-          key-version: v3
+          key-version: v4
+          key-suffix: ${{ github.run_id }}-${{ github.run_attempt }}
+          task-signature: ":viewer-contracts:compileDebugKotlin :world:compileDebugKotlin :viewer-data:compileDebugKotlin :media-audio:compileDebugKotlin :viewer-host:compileDebugKotlin :app:compileDebugKotlin :app:compileDebugUnitTestKotlin :app:mergeDexBenchmark -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true"
           path: |
             .gradle/configuration-cache
+            build-logic/build
             ~/.gradle/caches/*/dependencies-accessors
 
       - name: Compile shared Android debug Kotlin module graph
@@ -501,6 +511,7 @@ jobs:
             :viewer-data:compileDebugKotlin \
             :media-audio:compileDebugKotlin \
             :viewer-host:compileDebugKotlin \
+            :app:compileFilamentMaterials \
             :app:compileDebugKotlin \
             :app:compileDebugUnitTestKotlin \
             :app:mergeDexBenchmark \
@@ -572,6 +583,7 @@ jobs:
         with:
           path: |
             .gradle/configuration-cache
+            build-logic/build
             ~/.gradle/caches/*/dependencies-accessors
           key: ${{ steps.restore-config-cache.outputs.cache-key }}
 
@@ -631,6 +643,7 @@ jobs:
           include-ndk: false
 
       - name: Set up Filament matc
+        if: needs.detect-changes.outputs.filament_matc == 'true'
         uses: ./.github/actions/setup-filament-matc
 
       - name: Set up Gradle
@@ -676,10 +689,22 @@ jobs:
         uses: ./.github/actions/setup-gradle-config-cache
         with:
           scope: app-checks
-          key-version: v3
+          key-version: v4
+          key-suffix: ${{ github.run_id }}-${{ github.run_attempt }}
+          task-signature: ":app:verifyDesignTokensParity :app:testNativeTexcomp :app:testNativeJ2k :app:testNativeVorbis :viewer-contracts:testDebugUnitTest :world:testDebugUnitTest :viewer-data:testDebugUnitTest :media-audio:testDebugUnitTest :viewer-host:testDebugUnitTest :app:compileDebugAndroidTestKotlin :app:checkDebugAarMetadata -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true"
           path: |
             .gradle/configuration-cache
+            build-logic/build
             ~/.gradle/caches/*/dependencies-accessors
+
+      - name: Checkout upstream linkpoint-design repository
+        if: needs.detect-changes.outputs.app == 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: Kaleaon/linkpoint-design
+          ref: main
+          fetch-depth: 0
+          path: .linkpoint-design
 
       - name: Run design token parity check, native texcomp, occlusion, J2K & Vorbis tests, library unit tests, androidTest Kotlin compilation, and debug AAR metadata check
         id: app-checks
@@ -696,6 +721,7 @@ jobs:
           ./gradlew \
             --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
             :app:verifyDesignTokensParity \
+            -Plinkpoint.designRepoDir="${GITHUB_WORKSPACE}/.linkpoint-design" \
             :app:testNativeTexcomp \
             :app:testNativeOcclusion \
             :app:testNativeJ2k \
@@ -760,6 +786,7 @@ jobs:
         with:
           path: |
             .gradle/configuration-cache
+            build-logic/build
             ~/.gradle/caches/*/dependencies-accessors
           key: ${{ steps.restore-config-cache.outputs.cache-key }}
 
@@ -835,9 +862,12 @@ jobs:
         uses: ./.github/actions/setup-gradle-config-cache
         with:
           scope: app-unit-tests-shard-${{ matrix.shard_index }}-of-3
-          key-version: v3
+          key-version: v4
+          key-suffix: ${{ github.run_id }}-${{ github.run_attempt }}
+          task-signature: ":app:testDebugUnitTest -Plinkpoint.testShardIndex=${{ matrix.shard_index }} -Plinkpoint.testShardCount=3 -Plinkpoint.enableSpotless=false -Plinkpoint.excludeRoborazzi=true -Plinkpoint.skipNativeBuild=true"
           path: |
             .gradle/configuration-cache
+            build-logic/build
             ~/.gradle/caches/*/dependencies-accessors
 
       - name: Run Android App unit tests (Shard ${{ matrix.shard_index }}/3)
@@ -898,6 +928,7 @@ jobs:
         with:
           path: |
             .gradle/configuration-cache
+            build-logic/build
             ~/.gradle/caches/*/dependencies-accessors
           key: ${{ steps.restore-config-cache.outputs.cache-key }}
 
@@ -969,9 +1000,12 @@ jobs:
         uses: ./.github/actions/setup-gradle-config-cache
         with:
           scope: app-roborazzi
-          key-version: v3
+          key-version: v4
+          key-suffix: ${{ github.run_id }}-${{ github.run_attempt }}
+          task-signature: ":app:verifyRoborazziDebug -Plinkpoint.roborazziOnly=true -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true"
           path: |
             .gradle/configuration-cache
+            build-logic/build
             ~/.gradle/caches/*/dependencies-accessors
 
       - name: Run Roborazzi visual snapshot verification
@@ -1032,6 +1066,7 @@ jobs:
         with:
           path: |
             .gradle/configuration-cache
+            build-logic/build
             ~/.gradle/caches/*/dependencies-accessors
           key: ${{ steps.restore-config-cache.outputs.cache-key }}
 
@@ -1100,9 +1135,12 @@ jobs:
         uses: ./.github/actions/setup-gradle-config-cache
         with:
           scope: app-lint-debug
-          key-version: v3
+          key-version: v4
+          key-suffix: ${{ github.run_id }}-${{ github.run_attempt }}
+          task-signature: ":viewer-contracts:lintDebug :world:lintDebug :viewer-data:lintDebug :media-audio:lintDebug :viewer-host:lintDebug :app:lintDebug -Plinkpoint.skipNativeBuild=true -Plinkpoint.maxConcurrentLibraryLintModules=2 -Plinkpoint.enableSpotless=false"
           path: |
             .gradle/configuration-cache
+            build-logic/build
             ~/.gradle/caches/*/dependencies-accessors
       - name: Run Android Debug Lint
         id: app-lint-debug-gradle
@@ -1159,6 +1197,7 @@ jobs:
         with:
           path: |
             .gradle/configuration-cache
+            build-logic/build
             ~/.gradle/caches/*/dependencies-accessors
           key: ${{ steps.restore-config-cache.outputs.cache-key }}
 
@@ -1210,9 +1249,12 @@ jobs:
         uses: ./.github/actions/setup-gradle-config-cache
         with:
           scope: app-lint-release
-          key-version: v3
+          key-version: v4
+          key-suffix: ${{ github.run_id }}-${{ github.run_attempt }}
+          task-signature: ":viewer-contracts:lintRelease :world:lintRelease :viewer-data:lintRelease :media-audio:lintRelease :viewer-host:lintRelease :app:lintRelease -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true -Plinkpoint.maxConcurrentLibraryLintModules=2"
           path: |
             .gradle/configuration-cache
+            build-logic/build
             ~/.gradle/caches/*/dependencies-accessors
 
       - name: Run Android Release Lint
@@ -1270,6 +1312,7 @@ jobs:
         with:
           path: |
             .gradle/configuration-cache
+            build-logic/build
             ~/.gradle/caches/*/dependencies-accessors
           key: ${{ steps.restore-config-cache.outputs.cache-key }}
 
@@ -1322,9 +1365,12 @@ jobs:
         uses: ./.github/actions/setup-gradle-config-cache
         with:
           scope: app-build
-          key-version: v3
+          key-version: v4
+          key-suffix: ${{ github.run_id }}-${{ github.run_attempt }}
+          task-signature: ":app:checkReleaseAarMetadata :app:assembleRelease -x lintVitalRelease -Plinkpoint.ccachePath -Plinkpoint.enableSpotless=false"
           path: |
             .gradle/configuration-cache
+            build-logic/build
             ~/.gradle/caches/*/dependencies-accessors
 
       - name: Set up and restore ccache (app-build)
@@ -1349,7 +1395,6 @@ jobs:
             :app:checkReleaseAarMetadata \
             :app:assembleRelease \
             -x lintVitalRelease \
-            "-Plinkpoint.ccachePath=$(command -v ccache)" \
             -Plinkpoint.enableSpotless=false \
             --dependency-verification=strict \
             --continue \
@@ -1375,7 +1420,6 @@ jobs:
             :macrobenchmark:assembleBenchmark \
             -Plinkpoint.debugAbis=arm64-v8a \
             -Plinkpoint.benchmarkAbis=arm64-v8a \
-            "-Plinkpoint.ccachePath=$(command -v ccache)" \
             -Plinkpoint.enableSpotless=false \
             --dependency-verification=strict \
             --no-configuration-cache \
@@ -1428,6 +1472,7 @@ jobs:
         with:
           path: |
             .gradle/configuration-cache
+            build-logic/build
             ~/.gradle/caches/*/dependencies-accessors
           key: ${{ steps.restore-config-cache.outputs.cache-key }}
 
@@ -1546,7 +1591,6 @@ jobs:
             --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
             :app:pixel6Api34AtdDebugAndroidTest \
             -Plinkpoint.debugAbis=x86_64 \
-            "-Plinkpoint.ccachePath=$(command -v ccache)" \
             -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect \
             -Plinkpoint.enableSpotless=false \
             --dependency-verification=strict \
@@ -1783,7 +1827,6 @@ jobs:
             :macrobenchmark:checkBenchmarkAarMetadata \
             :macrobenchmark:assembleBenchmark \
             -Plinkpoint.benchmarkAbis=x86_64 \
-            "-Plinkpoint.ccachePath=$(command -v ccache)" \
             -Plinkpoint.enableSpotless=false \
             --dependency-verification=strict \
             --build-cache \
@@ -1816,7 +1859,6 @@ jobs:
           ./gradlew "${GRADLE_ARGS[@]}" \
             --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
             -Plinkpoint.benchmarkAbis=x86_64 \
-            "-Plinkpoint.ccachePath=$(command -v ccache)" \
             -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect \
             -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.suppressErrors=EMULATOR \
             -Pandroid.testInstrumentationRunnerArguments.notClass=app.linkpoint.macrobenchmark.BaselineProfileGenerator \
@@ -2006,9 +2048,12 @@ jobs:
         uses: ./.github/actions/setup-gradle-config-cache
         with:
           scope: wear-test-and-lint
-          key-version: v3
+          key-version: v4
+          key-suffix: ${{ github.run_id }}-${{ github.run_attempt }}
+          task-signature: ":wear:testDebugUnitTest :wear:checkDebugAarMetadata :wear:lintDebug :wear:checkReleaseAarMetadata :wear:lintRelease :wear:assembleRelease -x lintVitalRelease -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true"
           path: |
             .gradle/configuration-cache
+            build-logic/build
             ~/.gradle/caches/*/dependencies-accessors
 
       - name: Run Wear OS unit tests, AAR metadata checks, Android Lint, and optional release build
@@ -2118,6 +2163,7 @@ jobs:
         with:
           path: |
             .gradle/configuration-cache
+            build-logic/build
             ~/.gradle/caches/*/dependencies-accessors
           key: ${{ steps.restore-config-cache.outputs.cache-key }}
 
@@ -2201,10 +2247,13 @@ jobs:
         uses: ./.github/actions/setup-gradle-config-cache
         with:
           scope: import-build-compile
-          key-version: v3
+          key-version: v4
+          key-suffix: ${{ github.run_id }}-${{ github.run_attempt }}
           include-import-build-scripts: 'true'
+          task-signature: ":app:assembleDebug -Plinkpoint.debugAbis=x86_64 -Plinkpoint.ccachePath"
           path: |
             ${{ runner.temp }}/import-build-verify/import-build/.gradle/configuration-cache
+            ${{ runner.temp }}/import-build-verify/import-build/build-logic/build
             ~/.gradle/caches/*/dependencies-accessors
 
       - name: Set up and restore ccache (import-build-compile)
@@ -2231,7 +2280,6 @@ jobs:
             --init-script "${GITHUB_WORKSPACE}/tools/ci/gradle-cache-retention.init.gradle.kts" \
             :app:assembleDebug \
             -Plinkpoint.debugAbis=x86_64 \
-            "-Plinkpoint.ccachePath=$(command -v ccache)" \
             --dependency-verification=strict \
             --build-cache \
             --no-daemon \
@@ -2286,6 +2334,7 @@ jobs:
         with:
           path: |
             ${{ runner.temp }}/import-build-verify/import-build/.gradle/configuration-cache
+            ${{ runner.temp }}/import-build-verify/import-build/build-logic/build
             ~/.gradle/caches/*/dependencies-accessors
           key: ${{ steps.restore-config-cache.outputs.cache-key }}
 
@@ -2377,9 +2426,12 @@ jobs:
         uses: ./.github/actions/setup-gradle-config-cache
         with:
           scope: benchmarks
-          key-version: v3
+          key-version: v4
+          key-suffix: ${{ github.run_id }}-${{ github.run_attempt }}
+          task-signature: ":core:benchmarkTest :world:benchmarkTest :viewer-data:benchmarkTest :media-audio:benchmarkTest :app:benchmarkTest :app:benchmarkNativeJ2k :app:benchmarkNativeTexcomp :app:benchmarkNativeVorbis -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true"
           path: |
             .gradle/configuration-cache
+            build-logic/build
             ~/.gradle/caches/*/dependencies-accessors
 
       - name: Run core, world, viewer-data, media-audio, app JVM, and host native benchmark suites
@@ -2619,6 +2671,7 @@ jobs:
         with:
           path: |
             .gradle/configuration-cache
+            build-logic/build
             ~/.gradle/caches/*/dependencies-accessors
           key: ${{ steps.restore-config-cache.outputs.cache-key }}
 
