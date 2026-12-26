@@ -3140,7 +3140,7 @@ internal class ViewerSessionMessageSyncHandler(
                     if (matched.revisedText.isNotBlank()) {
                         val parsed = LocalChatCommandParser.parse(matched.revisedText, defaultChatType = chatType)
                         if (parsed != null && rlva.canSendChat(parsed.channel)) {
-                            for (chunk in ChatOutboundPipeline.splitForTransmission(parsed.message, outboundOptions)) {
+                            for (chunk in ChatOutboundPipeline.splitForTransmission(parsed.message, outboundOptions, parsed.channel)) {
                                 circuit!!.send(Messages.chatFromViewer(agentId, sessionId, chunk, parsed.chatType, parsed.channel))
                             }
                         }
@@ -3148,7 +3148,7 @@ internal class ViewerSessionMessageSyncHandler(
                     return
                 }
             }
-            for (chunk in ChatOutboundPipeline.splitForTransmission(transformed, outboundOptions)) {
+            for (chunk in ChatOutboundPipeline.splitForTransmission(transformed, outboundOptions, channel)) {
                 circuit!!.send(Messages.chatFromViewer(agentId, sessionId, chunk, chatType, channel))
             }
         }
