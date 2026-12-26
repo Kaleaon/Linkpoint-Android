@@ -91,7 +91,9 @@ internal fun OutfitColorSwatchFilterBar(
     onMatchColorClick: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
-    val swatchShape = LocalLinkpointLook.current.swatchShape
+    val look = LocalLinkpointLook.current
+    val density = look.densityTokens
+    val swatchShape = look.swatchShape
     val normalizedSelected = selectedColorArgb?.let(OutfitColorPalette::toOpaqueArgb)
     val isPresetSelected = normalizedSelected != null &&
         PresetColorSwatch.entries.any { OutfitColorPalette.toOpaqueArgb(it.argb) == normalizedSelected }
@@ -101,7 +103,7 @@ internal fun OutfitColorSwatchFilterBar(
             .fillMaxWidth()
             .selectableGroup()
             .testTag("${testTagPrefix}_color_filter_bar"),
-        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+        horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (onMatchColorClick != null) {
@@ -195,7 +197,9 @@ internal fun OutfitDominantPaletteRow(
 ) {
     if (dominantColors.isEmpty()) return
     val cs = MaterialTheme.colorScheme
-    val swatchShape = LocalLinkpointLook.current.swatchShape
+    val look = LocalLinkpointLook.current
+    val density = look.densityTokens
+    val swatchShape = look.swatchShape
     val matchPercent = remember(dominantColors, targetColorArgb) {
         targetColorArgb?.let { target ->
             OutfitColorPalette.minCieLabDistance(target, dominantColors)
@@ -211,7 +215,7 @@ internal fun OutfitDominantPaletteRow(
     ) {
         Row(
             modifier = Modifier.semantics { contentDescription = dotsDescription },
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+            horizontalArrangement = Arrangement.spacedBy(density.microSpacing),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             for (argb in dominantColors.take(maxDots)) {
@@ -285,8 +289,8 @@ internal fun ManualColorSwatchPickerDialog(
             )
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
+                verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
             ) {
                 for ((key, argb) in EXTENDED_MANUAL_SWATCHES) {
                     val opaque = OutfitColorPalette.toOpaqueArgb(argb)

@@ -62,6 +62,7 @@ internal object LocalBoxProbeBindingLogic {
         val maxMipLevel: Float,
         val iblIntensity: Float,
         val weight: Float,
+        val isSphere: Boolean = false,
     ) {
         companion object {
             fun fromTransform(
@@ -71,6 +72,7 @@ internal object LocalBoxProbeBindingLogic {
                 maxMipLevel: Float,
                 iblIntensity: Float,
                 weight: Float,
+                isSphere: Boolean = false,
             ): BoxProbeUniforms = BoxProbeUniforms(
                 center = center,
                 axisX = rotation.rotate(Vec3(1f, 0f, 0f)).normalized(),
@@ -84,6 +86,7 @@ internal object LocalBoxProbeBindingLogic {
                 maxMipLevel = if (maxMipLevel.isFinite()) maxMipLevel.coerceAtLeast(0f) else 0f,
                 iblIntensity = if (iblIntensity.isFinite()) iblIntensity.coerceAtLeast(0f) else 0f,
                 weight = if (weight.isFinite()) weight.coerceIn(0f, 1f) else 0f,
+                isSphere = isSphere,
             )
         }
     }
@@ -163,7 +166,13 @@ internal object LocalBoxProbeBindingLogic {
                 setFloat3(PARAM_HALF_EXTENTS, uniforms.halfExtents.x, uniforms.halfExtents.y, uniforms.halfExtents.z)
             }
             if (delta.writeParams) {
-                setFloat4(PARAM_PARAMS, uniforms.maxMipLevel, uniforms.iblIntensity, 0f, 0f)
+                setFloat4(
+                    PARAM_PARAMS,
+                    uniforms.maxMipLevel,
+                    uniforms.iblIntensity,
+                    if (uniforms.isSphere) 1f else 0f,
+                    0f,
+                )
             }
         } else {
             if (delta.writeMap) {
@@ -461,6 +470,7 @@ internal class LocalBoxProbeBucketCoordinator<MI : Any, T : Any> {
         maxMipLevel: Float,
         iblIntensity: Float,
         weight: Float,
+        isSphere: Boolean = false,
         crossinline isInstanceAlive: (MI) -> Boolean,
         crossinline applyToInstance: (
             MI,
@@ -486,6 +496,7 @@ internal class LocalBoxProbeBucketCoordinator<MI : Any, T : Any> {
             maxMipLevel = maxMipLevel,
             iblIntensity = iblIntensity,
             weight = weight,
+            isSphere = isSphere,
         )
         if (!delta.hasChanges) {
             if (!state.hasBoundProbe) {
@@ -592,6 +603,7 @@ internal class LocalBoxProbeBindingState<T : Any> {
         maxMipLevel: Float,
         iblIntensity: Float,
         weight: Float,
+        isSphere: Boolean = false,
     ): LocalBoxProbeBindingLogic.BoxProbeUpdateDelta {
         val clampedWeight = if (weight.isFinite()) weight.coerceIn(0f, 1f) else 0f
         val effectiveTex = if (texture != null && clampedWeight > 1e-4f) texture else null
@@ -610,7 +622,8 @@ internal class LocalBoxProbeBindingState<T : Any> {
         val prevUniforms = currentUniforms
         if (prevTex === effectiveTex && prevUniforms != null) {
             val paramsClose = kotlin.math.abs(mip - prevUniforms.maxMipLevel) <= UNIFORM_EPSILON &&
-                kotlin.math.abs(intensity - prevUniforms.iblIntensity) <= UNIFORM_EPSILON
+                kotlin.math.abs(intensity - prevUniforms.iblIntensity) <= UNIFORM_EPSILON &&
+                isSphere == prevUniforms.isSphere
             val weightDiff = kotlin.math.abs(clampedWeight - prevUniforms.weight)
             val settlingToFullWeight = clampedWeight >= 1f - WEIGHT_ENDPOINT_EPSILON &&
                 prevUniforms.weight < 1f - WEIGHT_ENDPOINT_EPSILON
@@ -636,6 +649,7 @@ internal class LocalBoxProbeBindingState<T : Any> {
             maxMipLevel = mip,
             iblIntensity = intensity,
             weight = clampedWeight,
+            isSphere = isSphere,
         )
         val delta = updateInternal(effectiveTex, nextUniforms)
         if (delta.writeGeometry || prevUniforms == null) {
@@ -681,7 +695,8 @@ internal class LocalBoxProbeBindingState<T : Any> {
         val writeMap = effectiveTex !== prevTex
         val writeGeometry = !geometryClose(nextUniforms, prevUniforms)
         val writeParams = kotlin.math.abs(nextUniforms.maxMipLevel - prevUniforms.maxMipLevel) > UNIFORM_EPSILON ||
-            kotlin.math.abs(nextUniforms.iblIntensity - prevUniforms.iblIntensity) > UNIFORM_EPSILON
+            kotlin.math.abs(nextUniforms.iblIntensity - prevUniforms.iblIntensity) > UNIFORM_EPSILON ||
+            nextUniforms.isSphere != prevUniforms.isSphere
         val weightDiff = kotlin.math.abs(nextUniforms.weight - prevUniforms.weight)
         val settlingToFullWeight = nextUniforms.weight >= 1f - WEIGHT_ENDPOINT_EPSILON &&
             prevUniforms.weight < 1f - WEIGHT_ENDPOINT_EPSILON
@@ -707,6 +722,7 @@ internal class LocalBoxProbeBindingState<T : Any> {
             maxMipLevel = if (delta.writeParams) nextUniforms.maxMipLevel else prevUniforms.maxMipLevel,
             iblIntensity = if (delta.writeParams) nextUniforms.iblIntensity else prevUniforms.iblIntensity,
             weight = if (delta.writeWeight) nextUniforms.weight else prevUniforms.weight,
+            isSphere = if (delta.writeParams) nextUniforms.isSphere else prevUniforms.isSphere,
         )
         return delta
     }
