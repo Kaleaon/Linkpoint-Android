@@ -2591,7 +2591,11 @@ class PruneMergedBranchesTest(unittest.TestCase):
         self.assertIn('MIN_COMMITS_BEHIND="${INPUT_MIN_COMMITS_BEHIND:-250}"', hygiene_wf)
         self.assertIn('CLEAN_GRACE_DAYS="${INPUT_CLEAN_GRACE_DAYS:-2}"', hygiene_wf)
         self.assertIn('ARCHIVE_REF_PREFIX="${INPUT_ARCHIVE_REF_PREFIX:-archive/post-merge/}"', hygiene_wf)
-        self.assertIn("PR_CREATE_TOKEN: ${{ secrets.PR_AUTOMATION_TOKEN }}", hygiene_wf)
+        self.assertIn("actions/create-github-app-token@", hygiene_wf)
+        self.assertIn(
+            "PR_CREATE_TOKEN: ${{ steps.app-token.outputs.token || secrets.PR_AUTOMATION_TOKEN }}",
+            hygiene_wf,
+        )
         self.assertNotIn("secrets.PR_AUTOMATION_TOKEN || github.token", hygiene_wf)
 
     def test_lowered_commit_threshold_and_age_based_expiry(self) -> None:
