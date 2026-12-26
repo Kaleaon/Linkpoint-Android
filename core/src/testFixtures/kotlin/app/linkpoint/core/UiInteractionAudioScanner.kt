@@ -178,7 +178,7 @@ object UiInteractionAudioScanner {
     private val PRIMITIVE_MARKER_REGEX = Regex("""//\s*ui-audio-primitive\s*:\s*\S+""")
     private val QUIET_MARKER_REGEX = Regex("""//\s*ui-audio-quiet\s*:\s*\S+""")
     private val AUDIO_DISPATCH_REGEX = Regex(
-        """(?<![A-Za-z0-9_])(performUiAudio|currentPerformUiAudio|LocalUiAudioFeedback|LinkpointUiAudio|UiInteractionSound|LocalWearUiAudioFeedback|playSoundEffect)(?![A-Za-z0-9_])""",
+        """(?<![A-Za-z0-9_])(?:(?:performUiAudio|currentPerformUiAudio|latestPerformUiAudio|performClickAudio|playSoundEffect)(?:\s*\.\s*invoke)?|(?:LocalUiAudioFeedback|LocalWearUiAudioFeedback)\s*\.\s*current(?:\s*\??\.\s*invoke)?|LinkpointUiAudio\s*\.\s*performToggle)\s*\(""",
     )
     private val RAW_MODIFIER_REGEX = Regex("""\.(clickable|combinedClickable|selectable|toggleable)\s*[\(\{]""")
     private val GLANCE_CLICKABLE_IMPORT_REGEX = Regex(
@@ -237,7 +237,7 @@ object UiInteractionAudioScanner {
         (normalizedPath.startsWith("ui/") && normalizedPath.removePrefix("ui/") in ALLOWED_AUDIO_PRIMITIVE_FILES)
 
     private fun isAllowedWearAudioPrimitiveFile(normalizedPath: String): Boolean = normalizedPath in ALLOWED_WEAR_AUDIO_PRIMITIVE_FILES ||
-        normalizedPath.substringAfterLast('/') in ALLOWED_WEAR_AUDIO_PRIMITIVE_FILES
+        (normalizedPath.startsWith("ui/") && normalizedPath.removePrefix("ui/") in ALLOWED_WEAR_AUDIO_PRIMITIVE_FILES)
 
     fun scanDirectory(root: File): List<Violation> {
         val violations = mutableListOf<Violation>()
@@ -269,7 +269,7 @@ object UiInteractionAudioScanner {
     ): List<Violation> {
         val normalizedPath = relativePath.replace('\\', '/')
         val isPrimitiveFile = isAllowedAudioPrimitiveFile(normalizedPath)
-        val sanitized = maskCommentsAndStrings(source)
+        val (sanitized, markers) = maskSourceAndCollectMarkers(source)
         val rawLines = source.lines()
         val indexedViolations = mutableListOf<Pair<Int, Violation>>()
         val isGlanceOnlyClickable = GLANCE_CLICKABLE_IMPORT_REGEX.containsMatchIn(sanitized) &&
@@ -279,7 +279,7 @@ object UiInteractionAudioScanner {
             val modifierName = match.groupValues[1]
             if (modifierName == "clickable" && isGlanceOnlyClickable) continue
             val lineNumber = countNewlinesBefore(source, match.range.first) + 1
-            if (isPrimitiveFile && hasPrimitiveMarker(rawLines, lineNumber)) continue
+            if (isPrimitiveFile && hasPrimitiveMarker(markers, lineNumber)) continue
             indexedViolations += match.range.first to Violation(
                 filePath = normalizedPath,
                 lineNumber = lineNumber,
@@ -292,7 +292,7 @@ object UiInteractionAudioScanner {
             if (isDeclarationKeywordBefore(sanitized, match.range.first)) continue
             val controlName = match.groupValues[1]
             val lineNumber = countNewlinesBefore(source, match.range.first) + 1
-            if (isPrimitiveFile && hasPrimitiveMarker(rawLines, lineNumber)) continue
+            if (isPrimitiveFile && hasPrimitiveMarker(markers, lineNumber)) continue
             indexedViolations += match.range.first to Violation(
                 filePath = normalizedPath,
                 lineNumber = lineNumber,
@@ -306,7 +306,7 @@ object UiInteractionAudioScanner {
             val openParenIndex = match.range.last
             val topLevelArgs = extractTopLevelArguments(sanitized, openParenIndex) ?: continue
             val lineNumber = countNewlinesBefore(source, match.range.first) + 1
-            if (isPrimitiveFile && hasPrimitiveMarker(rawLines, lineNumber)) continue
+            if (isPrimitiveFile && hasPrimitiveMarker(markers, lineNumber)) continue
             if (TOP_LEVEL_ON_CLICK_REGEX.containsMatchIn(topLevelArgs)) {
                 indexedViolations += match.range.first to Violation(
                     filePath = normalizedPath,
@@ -331,7 +331,7 @@ object UiInteractionAudioScanner {
             val topLevelArgs = extractTopLevelArguments(sanitized, openParenIndex) ?: continue
             if (TOP_LEVEL_ON_CLICK_REGEX.containsMatchIn(topLevelArgs)) {
                 val lineNumber = countNewlinesBefore(source, match.range.first) + 1
-                if (isPrimitiveFile && hasPrimitiveMarker(rawLines, lineNumber)) continue
+                if (isPrimitiveFile && hasPrimitiveMarker(markers, lineNumber)) continue
                 val violationKind = when (cardName) {
                     "ElevatedCard" -> CLICKABLE_ELEVATED_CARD_VIOLATION
                     "OutlinedCard" -> CLICKABLE_OUTLINED_CARD_VIOLATION
@@ -351,6 +351,7 @@ object UiInteractionAudioScanner {
             source = source,
             sanitized = sanitized,
             rawLines = rawLines,
+            markers = markers,
             isPrimitiveFile = isPrimitiveFile,
             indexedViolations = indexedViolations,
         )
@@ -364,14 +365,14 @@ object UiInteractionAudioScanner {
     ): List<Violation> {
         val normalizedPath = relativePath.replace('\\', '/')
         val isPrimitiveFile = isAllowedWearAudioPrimitiveFile(normalizedPath)
-        val sanitized = maskCommentsAndStrings(source)
+        val (sanitized, markers) = maskSourceAndCollectMarkers(source)
         val rawLines = source.lines()
         val indexedViolations = mutableListOf<Pair<Int, Violation>>()
 
         for (match in RAW_MODIFIER_REGEX.findAll(sanitized)) {
             val modifierName = match.groupValues[1]
             val lineNumber = countNewlinesBefore(source, match.range.first) + 1
-            if (isPrimitiveFile && hasPrimitiveMarker(rawLines, lineNumber)) continue
+            if (isPrimitiveFile && hasPrimitiveMarker(markers, lineNumber)) continue
             indexedViolations += match.range.first to Violation(
                 filePath = normalizedPath,
                 lineNumber = lineNumber,
@@ -385,7 +386,7 @@ object UiInteractionAudioScanner {
             if (isDeclarationKeywordBefore(sanitized, match.range.first)) continue
             val controlName = match.groupValues[1]
             val lineNumber = countNewlinesBefore(source, match.range.first) + 1
-            if (isPrimitiveFile && hasPrimitiveMarker(rawLines, lineNumber)) continue
+            if (isPrimitiveFile && hasPrimitiveMarker(markers, lineNumber)) continue
             indexedViolations += match.range.first to Violation(
                 filePath = normalizedPath,
                 lineNumber = lineNumber,
@@ -404,7 +405,7 @@ object UiInteractionAudioScanner {
                 !TOP_LEVEL_ENABLED_FALSE_REGEX.containsMatchIn(topLevelArgs)
             ) {
                 val lineNumber = countNewlinesBefore(source, match.range.first) + 1
-                if (isPrimitiveFile && hasPrimitiveMarker(rawLines, lineNumber)) continue
+                if (isPrimitiveFile && hasPrimitiveMarker(markers, lineNumber)) continue
                 indexedViolations += match.range.first to Violation(
                     filePath = normalizedPath,
                     lineNumber = lineNumber,
@@ -420,6 +421,7 @@ object UiInteractionAudioScanner {
             source = source,
             sanitized = sanitized,
             rawLines = rawLines,
+            markers = markers,
             isPrimitiveFile = isPrimitiveFile,
             indexedViolations = indexedViolations,
         )
@@ -432,6 +434,7 @@ object UiInteractionAudioScanner {
         source: String,
         sanitized: String,
         rawLines: List<String>,
+        markers: Map<Int, SourceMarker>,
         isPrimitiveFile: Boolean,
         indexedViolations: MutableList<Pair<Int, Violation>>,
     ) {
@@ -440,8 +443,8 @@ object UiInteractionAudioScanner {
             val (body, _) = extractCallBody(sanitized, match.range.last) ?: continue
             val lineNumber = countNewlinesBefore(source, match.range.first) + 1
             if (AUDIO_DISPATCH_REGEX.containsMatchIn(body)) continue
-            if (hasQuietMarker(rawLines, lineNumber)) continue
-            if (isPrimitiveFile && hasPrimitiveMarker(rawLines, lineNumber)) continue
+            if (hasQuietMarker(markers, lineNumber)) continue
+            if (isPrimitiveFile && hasPrimitiveMarker(markers, lineNumber)) continue
             indexedViolations += match.range.first to Violation(
                 filePath = normalizedPath,
                 lineNumber = lineNumber,
@@ -455,8 +458,8 @@ object UiInteractionAudioScanner {
             if (!body.contains('{')) continue
             val lineNumber = countNewlinesBefore(source, match.range.first) + 1
             if (AUDIO_DISPATCH_REGEX.containsMatchIn(body)) continue
-            if (hasQuietMarker(rawLines, lineNumber)) continue
-            if (isPrimitiveFile && hasPrimitiveMarker(rawLines, lineNumber)) continue
+            if (hasQuietMarker(markers, lineNumber)) continue
+            if (isPrimitiveFile && hasPrimitiveMarker(markers, lineNumber)) continue
             indexedViolations += match.range.first to Violation(
                 filePath = normalizedPath,
                 lineNumber = lineNumber,
@@ -481,25 +484,42 @@ object UiInteractionAudioScanner {
         }
     }
 
+    private data class SourceMarker(val comment: String, val standalone: Boolean)
+
+    private data class MaskedAuditSource(val sanitized: String, val markers: Map<Int, SourceMarker>)
+
+    private fun maskSourceAndCollectMarkers(source: String): MaskedAuditSource {
+        val markers = mutableMapOf<Int, SourceMarker>()
+        val sanitized = KotlinSourceMasking.maskCommentsAndStrings(source, preserveStringDelimiters = false) { start, end ->
+            val comment = source.substring(start, end)
+            if (PRIMITIVE_MARKER_REGEX.matchesAt(comment, 0) || QUIET_MARKER_REGEX.matchesAt(comment, 0)) {
+                val lineStart = if (start == 0) 0 else source.lastIndexOf('\n', startIndex = start - 1) + 1
+                markers[countNewlinesBefore(source, start) + 1] = SourceMarker(
+                    comment = comment,
+                    standalone = source.substring(lineStart, start).isBlank(),
+                )
+            }
+        }
+        return MaskedAuditSource(sanitized, markers)
+    }
+
     private fun hasPrimitiveMarker(
-        rawLines: List<String>,
+        markers: Map<Int, SourceMarker>,
         lineNumber: Int,
-    ): Boolean = hasMarkerOnLineOrPreceding(rawLines, lineNumber, PRIMITIVE_MARKER_REGEX)
+    ): Boolean = hasMarkerOnLineOrPreceding(markers, lineNumber, PRIMITIVE_MARKER_REGEX)
 
     private fun hasQuietMarker(
-        rawLines: List<String>,
+        markers: Map<Int, SourceMarker>,
         lineNumber: Int,
-    ): Boolean = hasMarkerOnLineOrPreceding(rawLines, lineNumber, QUIET_MARKER_REGEX)
+    ): Boolean = hasMarkerOnLineOrPreceding(markers, lineNumber, QUIET_MARKER_REGEX)
 
     private fun hasMarkerOnLineOrPreceding(
-        rawLines: List<String>,
+        markers: Map<Int, SourceMarker>,
         lineNumber: Int,
         markerRegex: Regex,
     ): Boolean {
-        val currentLine = rawLines.getOrElse(lineNumber - 1) { "" }
-        if (markerRegex.containsMatchIn(currentLine)) return true
-        val prevLine = rawLines.getOrElse(lineNumber - 2) { "" }
-        return markerRegex.containsMatchIn(prevLine)
+        if (markers[lineNumber]?.let { markerRegex.matchesAt(it.comment, 0) } == true) return true
+        return markers[lineNumber - 1]?.let { it.standalone && markerRegex.matchesAt(it.comment, 0) } == true
     }
 
     private fun hasChainedAudioClickable(
@@ -703,6 +723,4 @@ object UiInteractionAudioScanner {
         }
         return count
     }
-
-    private fun maskCommentsAndStrings(source: String): String = KotlinSourceMasking.maskCommentsAndStrings(source, preserveStringDelimiters = false)
 }
