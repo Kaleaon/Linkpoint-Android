@@ -38,6 +38,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -966,6 +967,8 @@ internal fun ConnectionSettingsPanel(
     val meteredSessionBytes by host.meteredSessionBytes.collectAsStateWithLifecycle()
     val budgetWarningActive by host.cellularBudgetWarningActive.collectAsStateWithLifecycle()
     val exactAlarmSchedulerState by host.backgroundKeepaliveExactAlarmState.collectAsStateWithLifecycle()
+    val proxyConfig by host.proxyConfig.collectAsStateWithLifecycle()
+    var showProxySettingsSheet by rememberSaveable { mutableStateOf(false) }
     var batteryComplianceState by remember(ctx) {
         mutableStateOf(readBatteryComplianceState(ctx))
     }
@@ -1120,6 +1123,63 @@ internal fun ConnectionSettingsPanel(
                 Spacer(Modifier.width(densityTokens.compactSpacing))
                 Text(stringResource(R.string.settings_connection_open_cache_manager))
             }
+        }
+        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+        val proxySummary = proxyRoutingStatusSummary(proxyConfig)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
+                .clip(MaterialTheme.shapes.small)
+                .audioClickable(role = Role.Button) {
+                    showProxySettingsSheet = true
+                }
+                .padding(vertical = 6.dp)
+                .testTag("settings_proxy_row"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.settings_proxy_row_title),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = cs.onSurface,
+                )
+                Text(
+                    text = proxySummary,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                )
+            }
+            val (proxyBadgeBg, proxyBadgeFg) = if (proxyConfig.isAnyProxyEnabled) {
+                cs.primaryContainer to cs.onPrimaryContainer
+            } else {
+                cs.surfaceVariant to cs.onSurfaceVariant
+            }
+            ThemedSurface(
+                containerColor = proxyBadgeBg,
+                shape = MaterialTheme.shapes.small,
+                modifier = Modifier.testTag("settings_proxy_status_badge"),
+            ) {
+                Text(
+                    text = stringResource(
+                        if (proxyConfig.isAnyProxyEnabled) {
+                            R.string.settings_proxy_status_badge_active
+                        } else {
+                            R.string.settings_proxy_status_badge_direct
+                        },
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = proxyBadgeFg,
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
+                )
+            }
+        }
+        if (showProxySettingsSheet) {
+            ProxySettingsSheet(
+                host = host,
+                onDismiss = { showProxySettingsSheet = false },
+            )
         }
         ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
         ThemedSwitchRow(
