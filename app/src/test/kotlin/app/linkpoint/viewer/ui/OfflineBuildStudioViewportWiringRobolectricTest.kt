@@ -4,6 +4,7 @@ import android.content.Context
 import android.view.SurfaceView
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -20,6 +21,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -1064,6 +1066,121 @@ class OfflineBuildStudioViewportWiringRobolectricTest {
             "Unlocking the selected prim must immediately clear ViewportGizmoConfig.isObjectLocked",
             renderer.configuredGizmos.last().isObjectLocked,
         )
+    }
+
+    @Test
+    @Config(qualifiers = "w840dp-h768dp-land")
+    fun imeHeightShrinkDoesNotFlipCompactScrollAndStructuralCompactTogglePreservesRendererAndFocus() {
+        val state = OfflineBuildStudioState()
+        val createdRenderers = ArrayList<RecordingBuildStudioRenderer>()
+        var containerHeightDp by mutableStateOf(768.dp)
+        var windowLayoutClass by mutableStateOf(
+            WindowLayoutClass(
+                widthDp = 420f,
+                heightDp = 768f,
+                posture = WindowPostureState.FLAT,
+            ),
+        )
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalWindowPosture provides WindowPostureState.FLAT,
+                LocalWindowLayoutClass provides windowLayoutClass,
+            ) {
+                LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
+                    Box(
+                        modifier = Modifier
+                            .width(420.dp)
+                            .height(containerHeightDp),
+                    ) {
+                        OfflineBuildStudioScreen(
+                            state = state,
+                            host = host,
+                            preFlightEvaluator = filamentSupportedPreFlight,
+                            rendererFactory = { _, _ ->
+                                RecordingBuildStudioRenderer().also { val _ = createdRenderers.add(it) }
+                            },
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertEquals(1, createdRenderers.size)
+        val renderer = createdRenderers.first()
+        assertEquals(0, renderer.destroyCount)
+
+        // Open parcel budget controls and focus the custom budget ThemedTextField (.preserveBuildStudioFocus()).
+        val budgetToggle = composeRule.onNodeWithTag("offline_build_budget_toggle")
+        val _ = budgetToggle.performScrollTo()
+        val _ = budgetToggle.performClick()
+        composeRule.waitForIdle()
+
+        val customBudgetInput = composeRule.onNodeWithTag("offline_build_budget_custom_input")
+        val _ = customBudgetInput.performScrollTo()
+        val _ = customBudgetInput.performClick()
+        customBudgetInput.performTextReplacement("512")
+        composeRule.waitForIdle()
+        val _ = customBudgetInput.assertIsFocused()
+        val _ = customBudgetInput.assertTextContains("512")
+
+        // Before IME shrink, FoldableTwoPaneScaffold is active so inspectorPane owns vertical scroll.
+        assertTrue(
+            "Inspector pane should own vertical scroll when structural height >= 440dp",
+            hasScrollAction().matches(composeRule.onNodeWithTag("offline_build_inspector_pane").fetchSemanticsNode()),
+        )
+
+        // 1. Simulate soft keyboard opening: live container height shrinks below 440dp while structural window height stays 768dp.
+        composeRule.runOnIdle {
+            containerHeightDp = 320.dp
+        }
+        composeRule.waitForIdle()
+        assertEquals(1, createdRenderers.size)
+        assertEquals(0, renderer.destroyCount)
+        assertTrue(
+            "IME container shrink must not flip useUnifiedCompactScroll when structural height >= 440dp",
+            hasScrollAction().matches(composeRule.onNodeWithTag("offline_build_inspector_pane").fetchSemanticsNode()),
+        )
+        val _ = composeRule.onNodeWithTag("offline_build_budget_custom_input").assertIsFocused()
+        val _ = composeRule.onNodeWithTag("offline_build_budget_custom_input").assertTextContains("512")
+
+        // 2. Genuine structural compact-height transition (< 440dp) toggles useUnifiedCompactScroll = true.
+        composeRule.runOnIdle {
+            windowLayoutClass = WindowLayoutClass(
+                widthDp = 420f,
+                heightDp = 400f,
+                posture = WindowPostureState.FLAT,
+            )
+        }
+        composeRule.waitForIdle()
+        assertEquals(1, createdRenderers.size)
+        assertEquals(0, renderer.destroyCount)
+        assertFalse(
+            "Inspector pane should delegate scroll to unified compact Column when structural height < 440dp",
+            hasScrollAction().matches(composeRule.onNodeWithTag("offline_build_inspector_pane").fetchSemanticsNode()),
+        )
+        val _ = composeRule.onNodeWithTag("offline_build_budget_custom_input").assertIsFocused()
+        val _ = composeRule.onNodeWithTag("offline_build_budget_custom_input").assertTextContains("512")
+
+        // 3. Structural height expands back >= 440dp: toggles useUnifiedCompactScroll = false while preserving renderer & focus.
+        composeRule.runOnIdle {
+            containerHeightDp = 768.dp
+            windowLayoutClass = WindowLayoutClass(
+                widthDp = 420f,
+                heightDp = 768f,
+                posture = WindowPostureState.FLAT,
+            )
+        }
+        composeRule.waitForIdle()
+        assertEquals(1, createdRenderers.size)
+        assertEquals(0, renderer.destroyCount)
+        assertTrue(
+            "Inspector pane should re-own vertical scroll when structural height returns >= 440dp",
+            hasScrollAction().matches(composeRule.onNodeWithTag("offline_build_inspector_pane").fetchSemanticsNode()),
+        )
+        val _ = composeRule.onNodeWithTag("offline_build_budget_custom_input").assertIsFocused()
+        val _ = composeRule.onNodeWithTag("offline_build_budget_custom_input").assertTextContains("512")
     }
 
     @Test

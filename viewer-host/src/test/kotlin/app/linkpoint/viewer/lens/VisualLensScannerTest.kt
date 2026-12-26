@@ -1,10 +1,16 @@
 package app.linkpoint.viewer.lens
 
+import android.content.Context
 import android.graphics.Bitmap
 import androidx.core.graphics.createBitmap
+import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.tools.PairingPayload
 import app.linkpoint.core.tools.PairingPayloadCodec
 import app.linkpoint.core.tools.ViewerUriAction
+import app.linkpoint.viewer.ui.qr.GmsAvailabilityChecker
+import com.google.mlkit.common.MlKitException
+import com.google.mlkit.vision.text.Text
+import com.google.mlkit.vision.text.TextRecognizer
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
@@ -17,8 +23,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.lang.reflect.Proxy
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -254,5 +260,143 @@ class VisualLensScannerTest {
         advanceUntilIdle()
 
         assertTrue(bitmap.isRecycled)
+    }
+
+    @Test
+    fun mlKitOcrEngine_skipsOcrCleanlyWhenPlayServicesUnavailableAndVisualLensStillDecodesQr() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val bitmap = createBitmap(32, 32, Bitmap.Config.ARGB_8888)
+        var recognizerCreated = false
+        val ocrEngine = MlKitVisualLensOcrEngine(
+            context = context,
+            ioDispatcher = dispatcher,
+            gmsAvailabilityChecker = GmsAvailabilityChecker { false },
+            recognizerFactory = {
+                recognizerCreated = true
+                error("TextRecognizer must not be initialized when Play Services is unavailable")
+            },
+        )
+        val scanner = VisualLensScanner(
+            ocrEngine = ocrEngine,
+            qrEngine = VisualLensQrEngine { "secondlife://Ahern/128/128/25" },
+            workerDispatcher = dispatcher,
+        )
+
+        val outcome = scanner.analyzeBitmap(
+            bitmap = bitmap,
+            sourceKind = VisualLensSourceKind.PRIM_TEXTURE,
+            recycleBitmapOnFinish = true,
+        )
+
+        assertFalse(recognizerCreated)
+        assertTrue(bitmap.isRecycled)
+        val content = outcome as VisualLensScanOutcome.Content
+        assertTrue(content.failedEngines.isEmpty())
+        assertEquals("", content.result.extractedText)
+        assertEquals(listOf("secondlife://Ahern/128/128/25"), content.result.qrPayloads)
+        assertEquals(1, content.result.actionItems.size)
+        ocrEngine.close()
+    }
+
+    @Test
+    fun mlKitOcrEngine_returnsRecognizedTextWhenPlayServicesAndModuleAvailable() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val bitmap = createBitmap(32, 32, Bitmap.Config.ARGB_8888)
+        var processCalls = 0
+        var closed = false
+        val fakeRecognizer = Proxy.newProxyInstance(
+            TextRecognizer::class.java.classLoader,
+            arrayOf(TextRecognizer::class.java),
+        ) { _, method, _ ->
+            when (method.name) {
+                "close" -> {
+                    closed = true
+                    null
+                }
+
+                else -> null
+            }
+        } as TextRecognizer
+
+        val ocrEngine = MlKitVisualLensOcrEngine(
+            context = context,
+            ioDispatcher = dispatcher,
+            gmsAvailabilityChecker = GmsAvailabilityChecker { true },
+            recognizerFactory = { fakeRecognizer },
+            moduleAvailabilityChecker = { _, _ -> true },
+            processBitmap = { _, _ ->
+                processCalls++
+                Text("  Welcome to Ahern  ", emptyList<Text.TextBlock>())
+            },
+        )
+
+        val recognized = ocrEngine.recognizeText(bitmap)
+
+        assertEquals("Welcome to Ahern", recognized)
+        assertEquals(1, processCalls)
+        ocrEngine.close()
+        assertTrue(closed)
+        bitmap.recycle()
+    }
+
+    @Test
+    fun mlKitOcrEngine_skipsOcrCleanlyWhenOptionalModuleUnavailable() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val bitmap = createBitmap(32, 32, Bitmap.Config.ARGB_8888)
+        var processCalls = 0
+        val fakeRecognizer = Proxy.newProxyInstance(
+            TextRecognizer::class.java.classLoader,
+            arrayOf(TextRecognizer::class.java),
+        ) { _, _, _ -> null } as TextRecognizer
+
+        val ocrEngine = MlKitVisualLensOcrEngine(
+            context = context,
+            ioDispatcher = dispatcher,
+            gmsAvailabilityChecker = GmsAvailabilityChecker { true },
+            recognizerFactory = { fakeRecognizer },
+            moduleAvailabilityChecker = { _, _ -> false },
+            processBitmap = { _, _ ->
+                processCalls++
+                Text("Should not run", emptyList<Text.TextBlock>())
+            },
+        )
+
+        val recognized = ocrEngine.recognizeText(bitmap)
+
+        assertEquals("", recognized)
+        assertEquals(0, processCalls)
+        ocrEngine.close()
+        bitmap.recycle()
+    }
+
+    @Test
+    fun mlKitOcrEngine_skipsOcrCleanlyWhenProcessThrowsMlKitUnavailable() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val bitmap = createBitmap(32, 32, Bitmap.Config.ARGB_8888)
+        val fakeRecognizer = Proxy.newProxyInstance(
+            TextRecognizer::class.java.classLoader,
+            arrayOf(TextRecognizer::class.java),
+        ) { _, _, _ -> null } as TextRecognizer
+
+        val ocrEngine = MlKitVisualLensOcrEngine(
+            context = context,
+            ioDispatcher = dispatcher,
+            gmsAvailabilityChecker = GmsAvailabilityChecker { true },
+            recognizerFactory = { fakeRecognizer },
+            moduleAvailabilityChecker = { _, _ -> true },
+            processBitmap = { _, _ ->
+                throw MlKitException("Waiting for the text optional module to be downloaded.", MlKitException.UNAVAILABLE)
+            },
+        )
+
+        val recognized = ocrEngine.recognizeText(bitmap)
+
+        assertEquals("", recognized)
+        ocrEngine.close()
+        bitmap.recycle()
     }
 }

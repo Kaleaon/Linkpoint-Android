@@ -231,6 +231,15 @@ interface WorldRenderEngine :
     var showComplexityXRay: Boolean
         get() = false
         set(_) = Unit
+    var showObjectBudgetXRay: Boolean
+        get() = false
+        set(_) = Unit
+    var objectBudgetBadges: Map<Long, app.linkpoint.viewer.world.shared.ObjectBudgetBadgeData>
+        get() = emptyMap()
+        set(_) = Unit
+
+    /** Thread-safe resident GPU bytes for texture [id], or `null` when not currently resident. */
+    fun residentBytesForTexture(id: UUID): Long? = null
     var showLookAtCrosshairs: Boolean
         get() = false
         set(_) {}

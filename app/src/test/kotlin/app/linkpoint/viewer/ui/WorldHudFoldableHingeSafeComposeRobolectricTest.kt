@@ -770,4 +770,67 @@ class WorldHudFoldableHingeSafeComposeRobolectricTest {
             host.resetHud2dClusterPositions(Hud2dLayoutOrientation.PORTRAIT)
         }
     }
+
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun worldDockedOverlayBandPreservesToolStateAcross600dpPlacementTransition() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        var containerWidthDp by mutableStateOf(420.dp)
+
+        try {
+            host.closePlacesDrawer()
+            composeRule.setContent {
+                val selection = remember { FakeWorldRenderEngine() to RenderBackendStatus() }
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(
+                        modifier = Modifier
+                            .width(containerWidthDp)
+                            .fillMaxHeight(),
+                    ) {
+                        WorldScreenHudTestHost(
+                            host = host,
+                            selection = selection,
+                        )
+                    }
+                }
+            }
+
+            composeRule.waitForIdle()
+            composeRule.runOnUiThread {
+                host.openPlacesDrawer(PlacesTab.DESTINATIONS)
+            }
+            composeRule.waitForIdle()
+
+            // Below 600dp: docked tool mounts in BOTTOM_SHEET inside WorldDockedBottomCenterColumn.
+            val _ = composeRule.onNodeWithTag("world_docked_bottom_center_column").assertIsDisplayed()
+            composeRule.onNodeWithTag("world_docked_trailing_drawer_slot").assertDoesNotExist()
+
+            val slurlInput = composeRule.onNodeWithTag("places_slurl_input")
+            val _ = slurlInput.assertIsDisplayed()
+            val _ = slurlInput.performClick()
+            slurlInput.performTextInput("secondlife://Ahern/128/128/24")
+            composeRule.waitForIdle()
+            val _ = slurlInput.assertTextContains("secondlife://Ahern/128/128/24")
+
+            // Cross 600dp upward -> TRAILING_SIDE_DRAWER: local tool input must survive intact.
+            composeRule.runOnUiThread { containerWidthDp = 720.dp }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("world_docked_trailing_drawer_slot").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("places_slurl_input")
+                .assertIsDisplayed()
+                .assertTextContains("secondlife://Ahern/128/128/24")
+
+            // Cross 600dp downward -> BOTTOM_SHEET: local tool input must still survive intact.
+            composeRule.runOnUiThread { containerWidthDp = 420.dp }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("world_docked_bottom_center_column").assertIsDisplayed()
+            composeRule.onNodeWithTag("world_docked_trailing_drawer_slot").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("places_slurl_input")
+                .assertIsDisplayed()
+                .assertTextContains("secondlife://Ahern/128/128/24")
+        } finally {
+            host.closePlacesDrawer()
+        }
+    }
 }

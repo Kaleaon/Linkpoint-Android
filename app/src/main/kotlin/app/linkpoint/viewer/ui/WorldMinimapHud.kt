@@ -15,7 +15,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
-import app.linkpoint.core.scene.CameraFocusTarget
 import app.linkpoint.core.scene.MiniMapNavigation
 import app.linkpoint.core.scene.MiniMapSpatialPin
 import app.linkpoint.core.scene.MiniMapState
@@ -154,14 +153,13 @@ internal fun BoxScope.WorldMinimapHud(
             }
         },
         onFocusAvatar = { pip ->
-            val sceneObj = host.session.scene.findByFullId(pip.id)
-            val fallbackPos = sceneObj?.let { host.session.scene.interpolatedWorldTransform(it)?.first }
-                ?: Vec3(pip.x, pip.y, pip.z)
-            host.focusCameraTarget.value = CameraFocusTarget(
-                fallbackPosition = fallbackPos,
-                localId = sceneObj?.localId,
-                fullId = pip.id,
-                displayName = pip.name.takeIf { it.isNotBlank() },
+            host.focusCameraTarget.value = buildResidentCameraFocusTarget(
+                scene = host.session.scene,
+                residentId = pip.id,
+                fallbackX = pip.x,
+                fallbackY = pip.y,
+                fallbackZ = pip.z,
+                displayName = pip.name,
             )
         },
         onOpenProfile = { pip ->

@@ -68,6 +68,12 @@ internal enum class OfflinePrimShapePreset(
     }
 }
 
+/** Outcome of deleting the current selection in [OfflineBuildStudioState]. */
+internal data class OfflineDeleteSelectionResult(
+    val deletedCount: Int,
+    val skippedLockedCount: Int,
+)
+
 /** Category of a reversible edit recorded in [OfflineSceneHistory]. */
 internal enum class OfflineSceneEditKind(
     @param:StringRes val labelRes: Int,
@@ -382,6 +388,11 @@ internal class OfflineBuildStudioState(
         mutate: () -> Unit,
     ): Boolean {
         val idList = LinkedHashSet<Long>(affectedLocalIds).toList()
+        if (kind != OfflineSceneEditKind.PERMISSIONS && kind != OfflineSceneEditKind.CREATE) {
+            if (idList.any { isPrimLocked(it) }) {
+                return false
+            }
+        }
         val beforeObjects = beforeObjectsOverride ?: idList.mapNotNull { id ->
             scene.get(id)?.let { id to it }
         }.toMap()
@@ -905,17 +916,32 @@ internal class OfflineBuildStudioState(
         }
     }
 
-    fun deleteSelectedPrims(): Int {
-        if (selectedLocalIds.isEmpty()) return 0
+    fun deleteSelectedPrims(): Int = deleteSelectedPrimsWithResult().deletedCount
+
+    internal fun deleteSelectedPrimsWithResult(): OfflineDeleteSelectionResult {
+        if (selectedLocalIds.isEmpty()) return OfflineDeleteSelectionResult(deletedCount = 0, skippedLockedCount = 0)
         val beforeSelected = selectedLocalIds
         val beforeReference = referenceLocalId
         val beforeFaceIndex = selectedFaceIndex
         val beforeSnapshot = scene.snapshot().associateBy { it.localId }
-        val toDeleteSet = LinksetRules.collectTransitiveDescendants(
-            seedIds = selectedLocalIds,
-            objects = beforeSnapshot.values,
-            includeSeeds = true,
-        )
+        val toDeleteSet = LinkedHashSet<Long>()
+        var skippedLockedCount = 0
+        for (seedId in selectedLocalIds.distinct()) {
+            if (seedId !in beforeSnapshot) continue
+            val descendants = LinksetRules.collectTransitiveDescendants(
+                seedIds = listOf(seedId),
+                objects = beforeSnapshot.values,
+                includeSeeds = true,
+            )
+            if (descendants.any { isPrimLocked(it) }) {
+                skippedLockedCount++
+                continue
+            }
+            val _ = toDeleteSet.addAll(descendants)
+        }
+        if (toDeleteSet.isEmpty()) {
+            return OfflineDeleteSelectionResult(deletedCount = 0, skippedLockedCount = skippedLockedCount)
+        }
         val beforeOverridesAll = snapshotOverrides(beforeSnapshot.keys)
         val beforeLegacyMaterialsAll = snapshotLegacyMaterials(beforeSnapshot.keys)
         var removed = 0
@@ -942,7 +968,10 @@ internal class OfflineBuildStudioState(
                     val _ = committedSnapshots.remove(id)
                 }
             }
-            selectedLocalIds = remaining.lastOrNull()?.let { listOf(it.localId) } ?: emptyList()
+            val remainingSelected = beforeSelected.filter { it in remainingIds }
+            selectedLocalIds = remainingSelected.ifEmpty {
+                remaining.lastOrNull()?.let { listOf(it.localId) } ?: emptyList()
+            }
             if (referenceLocalId != null && scene.get(referenceLocalId!!) == null) {
                 referenceLocalId = remaining.firstOrNull()?.localId
             }
@@ -968,9 +997,12 @@ internal class OfflineBuildStudioState(
             )
             sceneGeometryVersion++
             markSceneMutated()
-            return removedObjects.size
+            return OfflineDeleteSelectionResult(
+                deletedCount = removedObjects.size,
+                skippedLockedCount = skippedLockedCount,
+            )
         }
-        return 0
+        return OfflineDeleteSelectionResult(deletedCount = 0, skippedLockedCount = skippedLockedCount)
     }
 
     fun updateGridSettings(next: BuildGridSettings) {
@@ -1047,6 +1079,7 @@ internal class OfflineBuildStudioState(
     }
 
     fun updatePosition(localId: Long, targetPosition: Vec3): SimObject? {
+        if (isPrimLocked(localId)) return null
         val current = scene.get(localId) ?: return null
         val basis = resolveActiveFrameBasis(current)
         val snapped = BuildTransformGridSolver.snapPositionInFrame(
@@ -1067,6 +1100,7 @@ internal class OfflineBuildStudioState(
     }
 
     fun nudgePosition(localId: Long, axis: TransformAxis, direction: Int): SimObject? {
+        if (isPrimLocked(localId)) return null
         val current = scene.get(localId) ?: return null
         val basis = resolveActiveFrameBasis(current)
         val nudged = BuildTransformGridSolver.nudgePositionAlongFrameAxis(
@@ -1090,6 +1124,7 @@ internal class OfflineBuildStudioState(
     }
 
     fun updateRotationEuler(localId: Long, eulerDegrees: Vec3): SimObject? {
+        if (isPrimLocked(localId)) return null
         val current = scene.get(localId) ?: return null
         val snappedDeg = BuildTransformGridSolver.snapRotationDegrees(eulerDegrees, gridSettings)
         val nextQuat = Quat.fromEulerDegrees(snappedDeg)
@@ -1105,6 +1140,7 @@ internal class OfflineBuildStudioState(
     }
 
     fun updateScale(localId: Long, targetScale: Vec3): SimObject? {
+        if (isPrimLocked(localId)) return null
         val current = scene.get(localId) ?: return null
         val snappedScale = BuildTransformGridSolver.snapSize(targetScale, gridSettings)
         val refObj = referenceLocalId?.let { scene.get(it) }
@@ -1149,6 +1185,7 @@ internal class OfflineBuildStudioState(
     }
 
     fun updateShapePreset(localId: Long, preset: OfflinePrimShapePreset): SimObject? {
+        if (isPrimLocked(localId)) return null
         val current = scene.get(localId) ?: return null
         scene.updateObjectLocal(localId) { prim ->
             val holeBits = prim.params.profileCurve and 0xF0
@@ -1170,6 +1207,7 @@ internal class OfflineBuildStudioState(
     }
 
     fun updatePrimParams(localId: Long, transform: (PrimParams) -> PrimParams): SimObject? {
+        if (isPrimLocked(localId)) return null
         val current = scene.get(localId) ?: return null
         scene.updateObjectLocal(localId) { prim ->
             val raw = transform(prim.params)
@@ -1206,6 +1244,7 @@ internal class OfflineBuildStudioState(
         faceIndex: Int = selectedFaceIndex,
         transform: (FaceAppearance) -> FaceAppearance,
     ): SimObject? {
+        if (isPrimLocked(localId)) return null
         val current = scene.get(localId) ?: return null
         val baseEntry = current.textures ?: TextureEntry(defaultFaceAppearance(), emptyMap())
         val faceCount = current.resolvedFaceCount()
@@ -1254,7 +1293,7 @@ internal class OfflineBuildStudioState(
             axis = axis,
             edge = edge,
             anchorToLastRoot = anchorToRoot,
-            isMovable = { true },
+            isMovable = { !isPrimLocked(it.localId) },
         )
         if (result.moves.isEmpty()) return result
         val beforeMap = LinkedHashMap<Long, SimObject>(result.moves.size)
