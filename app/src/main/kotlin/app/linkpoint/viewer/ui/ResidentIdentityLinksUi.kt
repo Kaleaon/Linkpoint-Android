@@ -31,6 +31,7 @@ import app.linkpoint.core.RecentPerson
 import app.linkpoint.core.tools.ContactSetState
 import app.linkpoint.core.tools.ContactSets
 import app.linkpoint.core.tools.ResolvedContactSetInfo
+import app.linkpoint.core.util.LocaleCollation
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.linkContactAlt
@@ -318,7 +319,11 @@ internal fun ResidentIdentityLinksAndNotesSection(
             for (f in friends) consider(f.id, f.name)
             for (r in recentPeople) consider(r.id, r.name)
             for (n in nearby) consider(n.id, n.name)
-            byId.values.sortedBy { it.displayName.lowercase(Locale.getDefault()) }
+            val nameComparator = LocaleCollation.stringComparator()
+            byId.values.sortedWith(
+                compareBy<AltLinkCandidate, String>(nameComparator) { it.displayName }
+                    .thenBy { it.id.toString() },
+            )
         }
         LinkAltPickerDialog(
             host = host,
