@@ -1,6 +1,5 @@
 #include "linkpoint_occlusion.h"
 
-#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -154,7 +153,7 @@ void test_inner_conservative_thin_sliver_never_over_occludes() {
     }
 }
 
-void test_benchmark_128_occluders_1000_boxes() {
+void test_dense_scene_128_occluders_1000_boxes_correctness() {
     const int32_t w = linkpoint::occlusion::kDefaultWidth;
     const int32_t h = linkpoint::occlusion::kDefaultHeight;
     const int32_t count = linkpoint::occlusion::hiz_pyramid_float_count(w, h);
@@ -176,26 +175,20 @@ void test_benchmark_128_occluders_1000_boxes() {
     std::vector<float> hiz(static_cast<size_t>(count), 1.0f);
     std::vector<uint8_t> out(1000, 0);
 
-    // Warmup
-    linkpoint::occlusion::rasterize_occluders_and_build_hiz(w, h, vp, occluders.data(), 128, hiz.data(), count);
-    linkpoint::occlusion::test_boxes_against_hiz(w, h, vp, hiz.data(), count, test_boxes.data(), 1000, out.data());
+    const int32_t rasterized = linkpoint::occlusion::rasterize_occluders_and_build_hiz(
+        w, h, vp, occluders.data(), 128, hiz.data(), count);
+    CHECK(rasterized > 0, "dense scene should rasterize occluders");
 
-    constexpr int kIters = 20;
-    const auto t0 = std::chrono::steady_clock::now();
-    int32_t total_occ = 0;
-    for (int it = 0; it < kIters; ++it) {
-        linkpoint::occlusion::rasterize_occluders_and_build_hiz(w, h, vp, occluders.data(), 128, hiz.data(), count);
-        total_occ += linkpoint::occlusion::test_boxes_against_hiz(
-            w, h, vp, hiz.data(), count, test_boxes.data(), 1000, out.data());
+    const int32_t occluded = linkpoint::occlusion::test_boxes_against_hiz(
+        w, h, vp, hiz.data(), count, test_boxes.data(), 1000, out.data());
+    CHECK(occluded > 0 && occluded <= 1000, "dense scene should occlude boxes behind walls");
+
+    int32_t flagged = 0;
+    for (uint8_t flag : out) {
+        CHECK(flag == 0 || flag == 1, "occlusion flag must be boolean 0 or 1");
+        flagged += flag;
     }
-    const auto t1 = std::chrono::steady_clock::now();
-    const double avg_ms =
-        std::chrono::duration<double, std::milli>(t1 - t0).count() / static_cast<double>(kIters);
-    std::printf(
-        "linkpoint_occlusion_test: 128 occluders + 1000 boxes avg=%.3f ms (occluded/frame=%d)\n",
-        avg_ms,
-        total_occ / kIters);
-    CHECK(total_occ > 0, "benchmark scene should occlude boxes behind walls");
+    CHECK(flagged == occluded, "returned occluded count must match flagged output entries");
 }
 
 }  // namespace
@@ -204,7 +197,7 @@ int main() {
     test_pyramid_size_and_invariants();
     test_occluded_vs_visible_and_near_clip();
     test_inner_conservative_thin_sliver_never_over_occludes();
-    test_benchmark_128_occluders_1000_boxes();
+    test_dense_scene_128_occluders_1000_boxes_correctness();
     std::printf("linkpoint_occlusion_test: ALL PASSED\n");
     return 0;
 }

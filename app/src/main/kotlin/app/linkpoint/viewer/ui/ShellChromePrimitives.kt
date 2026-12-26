@@ -1625,8 +1625,13 @@ internal data class ShellChromeState(
     val onLogout: () -> Unit,
     val selectedDestination: NavDestination,
     val onSelectDestination: (NavDestination) -> Unit,
+    val compactItems: List<NavDestination> = NavDestination.COMPACT_ITEMS,
+    val onOpenSettings: () -> Unit = {
+        host.openSettingsRequested.value = true
+        onSelectDestination(NavDestination.MORE)
+    },
     val dockedDestination: NavDestination? = null,
-    val navLayout: NavigationLayoutProjection = NavigationLayoutProjection.DEFAULT,
+    val navLayout: NavigationLayoutProjection = NavigationLayoutProjection(compactItems = compactItems),
     val layout: LayoutPack = LayoutPacks.DEFAULT,
     val look: ResolvedLook = LookResolver.default(),
     val packGeometry: LpPackGeometry = LpLayoutModel.geometryFor(layout.key),
@@ -1645,6 +1650,7 @@ internal data class ShellChromeState(
 
     fun badgeCount(destination: NavDestination): Int = (destinationBadges[destination] ?: 0).coerceAtLeast(0)
     fun isDestinationActive(destination: NavDestination): Boolean = selectedDestination == destination || dockedDestination == destination
+    fun compactSelectedDestination(): NavDestination = navLayout.compactSelectionFor(selectedDestination)
 }
 
 /**
@@ -1658,6 +1664,7 @@ internal fun resolveShellDestinationBadges(
 ): Map<NavDestination, Int> = mapOf(
     NavDestination.CHAT to chatUnread.totalCount.coerceAtLeast(0),
     NavDestination.FRIENDS to (unreadNotices.coerceAtLeast(0) + pendingOffersCount.coerceAtLeast(0)),
+    NavDestination.GROUPS to unreadNotices.coerceAtLeast(0),
 )
 
 /**
@@ -3853,6 +3860,15 @@ internal fun MetroCompactPivotTab(
     }
 }
 
+/**
+ * Computes Metro secondary overflow destinations by subtracting the active [visiblePivotDestinations]
+ * from [NavDestination.ALL_ITEMS] so any destination absent from the pivot remains reachable.
+ */
+internal fun resolveMetroOverflowDestinations(
+    visiblePivotDestinations: List<NavDestination> = NavDestination.COMPACT_PIVOT_ITEMS,
+    allDestinations: List<NavDestination> = NavDestination.ALL_ITEMS,
+): List<NavDestination> = allDestinations.filterNot { it in visiblePivotDestinations }
+
 @Composable
 internal fun metroOverflowMenuActions(
     state: ShellChromeState,
@@ -3862,7 +3878,10 @@ internal fun metroOverflowMenuActions(
     val secondaryDestinations = if (pivotItems == state.navLayout.pivotItems) {
         state.navLayout.overflowItems
     } else {
-        state.navLayout.wideItems.filterNot { it in pivotItems }
+        resolveMetroOverflowDestinations(
+            visiblePivotDestinations = pivotItems,
+            allDestinations = state.navLayout.wideItems,
+        )
     }
     val balanceLabel = "${state.balance} · ${stringResource(R.string.shell_root_refresh_balance)}"
     val profileLabel = stringResource(R.string.shell_root_my_profile)

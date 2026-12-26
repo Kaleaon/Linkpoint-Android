@@ -1164,10 +1164,9 @@
     <string name="shell_bug_report_circuit">Соединение: %1$s</string>
     <string name="shell_bug_report_clear">Очистить</string>
     <string name="shell_bug_report_clear_all">Очистить все</string>
-    <string name="shell_bug_report_clear_staging_failed">Не удалось безопасно очистить отчёты. Диагностические файлы, доступные для восстановления, сохранены.</string>
-    <string name="shell_bug_report_restore_staging_failed">Не удалось восстановить все файлы. Существующие и временно сохранённые диагностические файлы сохранены.</string>
     <string name="shell_bug_report_clear_mobile_filamat_shader_cache">Очистить кэш мобильных шейдеров .filamat</string>
     <string name="shell_bug_report_clear_snapshot_cd">Удалить выбранный снимок</string>
+    <string name="shell_bug_report_clear_staging_failed">Не удалось безопасно очистить отчёты. Диагностические файлы, доступные для восстановления, сохранены.</string>
     <plurals name="shell_bug_report_cleared_filamat_cache">
         <item quantity="one">Очищен %1$d кэшированный мобильный файл .filamat. Он перекомпилируется при следующей загрузке 3D-вида.</item>
         <item quantity="few">Очищено %1$d кэшированных мобильных файла .filamat. Они перекомпилируются при следующей загрузке 3D-вида.</item>
@@ -1320,6 +1319,7 @@
     <string name="shell_bug_report_replace_snapshot">Заменить снимок</string>
     <string name="shell_bug_report_reporting">Отправка: %1$s</string>
     <string name="shell_bug_report_rescan_3d_assets">Пересканировать 3D-ресурсы</string>
+    <string name="shell_bug_report_restore_staging_failed">Не удалось восстановить все файлы. Существующие и временно сохранённые диагностические файлы сохранены.</string>
     <string name="shell_bug_report_save">Сохранить</string>
     <string name="shell_bug_report_save_all">Сохранить все</string>
     <string name="shell_bug_report_save_all_downloads_cd">Сохранить все собранные отчёты в папку «Загрузки»</string>
@@ -2056,6 +2056,11 @@
     <string name="shell_pipboy_telemetry_unavailable">Недоступно</string>
     <string name="shell_rail_scroll_down">Прокрутить панель навигации вниз</string>
     <string name="shell_rail_scroll_up">Прокрутить панель навигации вверх</string>
+    <string name="shell_reader_typography_large">Aa КРУПНЫЙ</string>
+    <string name="shell_reader_typography_normal">Aa ОБЫЧНЫЙ</string>
+    <string name="shell_reader_typography_state_large">Крупный текст</string>
+    <string name="shell_reader_typography_state_normal">Обычный текст</string>
+    <string name="shell_reader_typography_toggle_cd">Размер текста в окне чтения</string>
     <string name="shell_reconnecting_action_unavailable">Переподключение к симулятору. Подождите завершения подключения.</string>
     <string name="shell_reconnecting_simulator_notice">Переподключение к симулятору. Действия симулятора приостановлены до восстановления связи.</string>
     <string name="shell_redo_action">Повторить</string>
@@ -2235,6 +2240,7 @@
     <string name="shell_undo_action">Отменить</string>
     <string name="shell_update_available_body">У вас установлена v%1$s. Новая сборка загружается из релизов проекта на GitHub и устанавливается поверх текущей — все настройки сохранятся.</string>
     <string name="shell_update_available_title">Доступно обновление</string>
+    <string name="shell_update_cancel_download">Отменить загрузку</string>
     <string name="shell_update_check_for_updates">Проверить обновления</string>
     <string name="shell_update_checking">Проверка обновлений…</string>
     <string name="shell_update_dismiss">Закрыть</string>
@@ -2279,7 +2285,6 @@
     <string name="shell_update_open_settings">Открыть настройки</string>
     <string name="shell_update_permission_body">Обновление загружено, но Android требует вашего разрешения на установку. Откройте Настройки, включите «Разрешить установку из этого источника» для Linkpoint, затем вернитесь и нажмите «Установить».</string>
     <string name="shell_update_permission_title">Разрешите Linkpoint устанавливать обновления</string>
-    <string name="shell_update_please_wait">Пожалуйста, подождите</string>
     <string name="shell_update_ready_body">Обновление загружено и прошло проверку. Нажмите «Установить», чтобы открыть установщик Android.</string>
     <string name="shell_update_ready_title">Обновление готово</string>
     <string name="shell_update_ready_to_install">Linkpoint %1$s готов к установке.</string>
@@ -2335,7 +2340,12 @@
     <string name="split_detail_object_sat_notice">Посадка на «%1$s»</string>
     <string name="split_detail_object_sit_failed">Не удалось сесть на «%1$s»</string>
     <string name="split_detail_object_take_failed">Не удалось забрать «%1$s»</string>
+    <string name="split_detail_object_take_requested_notice">Отправлен запрос на перенос «%1$s» в инвентарь</string>
     <string name="split_detail_object_taken_notice">«%1$s» взято в инвентарь</string>
+    <string name="split_detail_object_task_inventory_empty">В этом объекте нет содержимого.</string>
+    <string name="split_detail_object_task_inventory_loading">Загрузка содержимого объекта…</string>
+    <string name="split_detail_object_task_inventory_refresh">Обновить</string>
+    <string name="split_detail_object_task_inventory_title">Инвентарь объекта</string>
     <string name="split_detail_object_touch_failed">Не удалось коснуться «%1$s»</string>
     <string name="split_detail_object_touched_notice">Касание «%1$s»</string>
     <string name="split_detail_object_unmute_failed">Не удалось снять заглушение с «%1$s»</string>
@@ -2358,6 +2368,7 @@
     <string name="tab_chat">Чат</string>
     <string name="tab_chat_compact">Чат</string>
     <string name="tab_friends">Друзья</string>
+    <string name="tab_groups">Группы</string>
     <string name="tab_inventory">Инвентарь</string>
     <string name="tab_inventory_rail">Инв.</string>
     <string name="tab_map">Карта</string>

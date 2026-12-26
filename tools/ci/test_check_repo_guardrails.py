@@ -3684,6 +3684,39 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(expected_error, result.stderr)
 
+    def test_fails_when_pre_commit_or_agents_md_or_ci_omits_native_occlusion_task(self) -> None:
+        cases = (
+            (
+                ".githooks/pre-commit",
+                (".githooks",),
+                '.githooks/pre-commit: missing required CI task ":app:testNativeOcclusion"',
+            ),
+            (
+                "AGENTS.md",
+                (),
+                'AGENTS.md: missing required CI task ":app:testNativeOcclusion"',
+            ),
+            (
+                ".github/workflows/reusable-verify.yml",
+                (".github",),
+                'reusable-verify.yml: expected active CI task ":app:testNativeOcclusion" not found in workflow steps',
+            ),
+        )
+        for rel_path, writable_dirs, expected_error in cases:
+            with self.subTest(file=rel_path):
+                fixture = self._create_repo_fixture(writable_dirs=writable_dirs)
+                target_path = fixture / rel_path
+                content = target_path.read_text(encoding="utf-8")
+                self.assertIn(":app:testNativeOcclusion", content)
+                target_path.write_text(
+                    content.replace(":app:testNativeOcclusion", "REMOVED_TASK"),
+                    encoding="utf-8",
+                )
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(expected_error, result.stderr)
+
     def test_fails_when_pre_commit_or_agents_md_or_ci_omits_native_j2k_task(self) -> None:
         cases = (
             (
@@ -6500,6 +6533,45 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertIn("gradle configuration-cache: duplicate (key-version, scope)", rejected_result.stderr)
         self.assertIn("app-build", rejected_result.stderr)
 
+    def test_fails_when_config_cache_omits_task_signature_or_build_logic_path(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        reusable = fixture / ".github/workflows/reusable-verify.yml"
+        original = reusable.read_text(encoding="utf-8")
+
+        task_sig_line = '          task-signature: ":app:verifyRoborazziDebug -Plinkpoint.roborazziOnly=true -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true"\n'
+        self.assertIn(task_sig_line, original)
+        reusable.write_text(original.replace(task_sig_line, "", 1), encoding="utf-8")
+
+        missing_sig_result = self._run_guardrails(fixture)
+        self.assertNotEqual(missing_sig_result.returncode, 0)
+        self.assertIn("must define a non-empty task-signature", missing_sig_result.stderr)
+        self.assertIn("app-roborazzi", missing_sig_result.stderr)
+
+        # Restore task-signature, but omit build-logic/build from restore and save paths.
+        target_block = (
+            "      - name: Restore Gradle configuration cache (app-roborazzi)\n"
+            "        id: restore-config-cache\n"
+            "        uses: ./.github/actions/setup-gradle-config-cache\n"
+            "        with:\n"
+            "          scope: app-roborazzi\n"
+            "          key-version: v4\n"
+            "          key-suffix: ${{ github.run_id }}-${{ github.run_attempt }}\n"
+            '          task-signature: ":app:verifyRoborazziDebug -Plinkpoint.roborazziOnly=true -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true"\n'
+            "          path: |\n"
+            "            .gradle/configuration-cache\n"
+            "            build-logic/build\n"
+            "            ~/.gradle/caches/*/dependencies-accessors\n"
+        )
+        self.assertIn(target_block, original)
+        reusable.write_text(
+            original.replace(target_block, target_block.replace("            build-logic/build\n", ""), 1),
+            encoding="utf-8",
+        )
+        missing_path_result = self._run_guardrails(fixture)
+        self.assertNotEqual(missing_path_result.returncode, 0)
+        self.assertIn("path must include build-logic/build", missing_path_result.stderr)
+        self.assertIn("app-roborazzi", missing_path_result.stderr)
+
     def test_physical_device_lab_guardrails_pass_on_hardened_workflow(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
         result = self._run_guardrails(fixture)
@@ -6893,19 +6965,19 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 result.stderr,
             )
 
-        with self.subTest(case="agents md omits wear-contract roborazzi trigger path"):
+        with self.subTest(case="agents md omits viewer-host roborazzi trigger path"):
             fixture = self._create_repo_fixture()
             agents = fixture / "AGENTS.md"
             content = agents.read_text(encoding="utf-8")
-            self.assertIn("`wear-contract/`", content)
+            self.assertIn("`viewer-host/`", content)
             agents.write_text(
-                content.replace("`wear-contract/`", "`removed-path/`"),
+                content.replace("`viewer-host/`", "`removed-path/`"),
                 encoding="utf-8",
             )
             result = self._run_guardrails(fixture)
             self.assertNotEqual(result.returncode, 0)
             self.assertIn(
-                'AGENTS.md: must document pre-commit Roborazzi trigger path "wear-contract/"',
+                'AGENTS.md: must document pre-commit Roborazzi trigger path "viewer-host/"',
                 result.stderr,
             )
 

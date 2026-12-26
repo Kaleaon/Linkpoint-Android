@@ -323,80 +323,10 @@ internal class GlesPostPassTelemetrySnapshot {
 }
 
 /**
- * Reusable, zero-allocation GPU memory breakdown populated by [GlesWorldRenderer.computeGpuMemoryBreakdown].
+ * Source-compatible alias for the shared [app.linkpoint.viewer.world.shared.GpuMemoryBreakdown]
+ * populated by [GlesWorldRenderer.computeGpuMemoryBreakdown].
  */
-internal class GlesGpuMemoryBreakdown {
-    var textureBytes: Long = 0L
-        private set
-    var geometryBytes: Long = 0L
-        private set
-    var passBufferBytes: Long = 0L
-        private set
-
-    val totalBytes: Long
-        get() = textureBytes + geometryBytes + passBufferBytes
-
-    fun update(
-        textureBytes: Long,
-        geometryBytes: Long,
-        passBufferBytes: Long,
-    ): GlesGpuMemoryBreakdown {
-        this.textureBytes = textureBytes.coerceAtLeast(0L)
-        this.geometryBytes = geometryBytes.coerceAtLeast(0L)
-        this.passBufferBytes = passBufferBytes.coerceAtLeast(0L)
-        return this
-    }
-
-    companion object {
-        /**
-         * Pure-Kotlin aggregation helper summing all live GLES GPU memory owners without
-         * allocating or including transient CPU scratch pools.
-         */
-        fun populate(
-            out: GlesGpuMemoryBreakdown,
-            cachedTextureBytes: Long,
-            mediaTextureBytes: Long,
-            legacyBumpTextureBytes: Long,
-            skyIblTextureBytes: Long = 0L,
-            splitSpecularTextureBytes: Long = 0L,
-            environmentTextureBytes: Long = 0L,
-            sharedGeometryCacheBytes: Long,
-            ownedDrawnGeometryBytes: Long,
-            environmentGeometryBytes: Long,
-            waterPrimGeometryBytes: Long,
-            parcelOverlayGeometryBytes: Long,
-            hudGeometryBytes: Long,
-            postPassGeometryBytes: Long,
-            shadowTargetBytes: Long,
-            postTargetBytes: Long,
-            waterReflectionTargetBytes: Long,
-            localProbeTargetBytes: Long = 0L,
-            planarMirrorTargetBytes: Long = 0L,
-        ): GlesGpuMemoryBreakdown = out.update(
-            textureBytes =
-            cachedTextureBytes.coerceAtLeast(0L) +
-                mediaTextureBytes.coerceAtLeast(0L) +
-                legacyBumpTextureBytes.coerceAtLeast(0L) +
-                skyIblTextureBytes.coerceAtLeast(0L) +
-                splitSpecularTextureBytes.coerceAtLeast(0L) +
-                environmentTextureBytes.coerceAtLeast(0L),
-            geometryBytes =
-            sharedGeometryCacheBytes.coerceAtLeast(0L) +
-                ownedDrawnGeometryBytes.coerceAtLeast(0L) +
-                environmentGeometryBytes.coerceAtLeast(0L) +
-                waterPrimGeometryBytes.coerceAtLeast(0L) +
-                parcelOverlayGeometryBytes.coerceAtLeast(0L) +
-                hudGeometryBytes.coerceAtLeast(0L) +
-                postPassGeometryBytes.coerceAtLeast(0L),
-            passBufferBytes =
-            shadowTargetBytes.coerceAtLeast(0L) +
-                postTargetBytes.coerceAtLeast(0L) +
-                waterReflectionTargetBytes.coerceAtLeast(0L) +
-                localProbeTargetBytes.coerceAtLeast(0L) +
-                planarMirrorTargetBytes.coerceAtLeast(0L),
-        )
-    }
-}
+internal typealias GlesGpuMemoryBreakdown = app.linkpoint.viewer.world.shared.GpuMemoryBreakdown
 
 /**
  * Incremental tracker for unshared GPU face buffers owned by [GlesDrawnObject] entries where

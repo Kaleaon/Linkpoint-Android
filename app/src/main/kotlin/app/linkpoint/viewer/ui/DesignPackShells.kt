@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -1107,7 +1106,7 @@ private fun PipBoyLinkGaugeCell(
 }
 
 /**
- * Exhaustive 7-sector SGC chevron mapping for all 12 [NavDestination] entries in [StargateCommandShell].
+ * Exhaustive 7-sector SGC chevron mapping for all 13 [NavDestination] entries in [StargateCommandShell].
  */
 internal enum class StargateChevronSector(
     val chevronIndex: Int,
@@ -1130,7 +1129,7 @@ internal enum class StargateChevronSector(
 
         fun forDestination(destination: NavDestination): StargateChevronSector = when (destination) {
             NavDestination.CHAT -> COMMS
-            NavDestination.FRIENDS, NavDestination.RADAR -> CONTACTS
+            NavDestination.FRIENDS, NavDestination.RADAR, NavDestination.GROUPS -> CONTACTS
             NavDestination.MAP, NavDestination.PARCEL -> CARTOGRAPHY
             NavDestination.WORLD -> GATE_ROOM
             NavDestination.INVENTORY, NavDestination.OUTFITS -> ARMORY
@@ -1285,6 +1284,15 @@ internal fun StargateCommandShell(
                     letterSpacing = 2.sp,
                     color = stargateColors.labelColor,
                 )
+                if (compactPolicy.mergeHeaderIntoRail) {
+                    StargateChevronStrip(
+                        activeSector = activeSector,
+                        destinationLabel = destinationLabel,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(STARGATE_RAIL_CHEVRON_STRIP_HEIGHT),
+                    )
+                }
                 ThemedHorizontalDivider(thickness = chromeRuleWidth, color = stargateColors.divider)
                 val activeTabColors = cs.opaqueContainerColors(ContainerTone.PRIMARY)
                 val railTabChromeColors = resolveStargateTabChromeColors(
@@ -2293,7 +2301,6 @@ internal fun M3ExpressiveShell(
                 }
                 state.navLayout.wideItems.forEach { dest ->
                     val active = state.isDestinationActive(dest)
-                    val interactionSource = remember { MutableInteractionSource() }
                     AdaptiveM3NavigationRailItem(
                         selected = active,
                         destination = dest,
@@ -2331,9 +2338,7 @@ internal fun M3ExpressiveShell(
                         indicatorShape = navShape,
                         selectedTextColor = selectedRailTextColor,
                         unselectedTextColor = cs.onSurfaceVariant,
-                        interactionSource = interactionSource,
                         modifier = Modifier
-                            .shellTabFocusRing(interactionSource, navShape)
                             .shellChatDropTarget(state, dest, navShape)
                             .testTag("nav_tab_${dest.testTagKey}"),
                     )
@@ -2457,7 +2462,6 @@ internal fun M3ExpressiveShell(
                     ) {
                         state.navLayout.compactItems.forEach { dest ->
                             val active = state.navLayout.compactSelectionFor(state.selectedDestination) == dest
-                            val interactionSource = remember { MutableInteractionSource() }
                             ThemedNavigationBarItem(
                                 selected = active,
                                 onClick = { state.onSelectDestination(dest) },
@@ -2485,10 +2489,8 @@ internal fun M3ExpressiveShell(
                                     unselectedIconColor = cs.onSurfaceVariant,
                                     unselectedTextColor = cs.onSurfaceVariant,
                                 ),
-                                interactionSource = interactionSource,
                                 playInteractionSound = false,
                                 modifier = Modifier
-                                    .shellTabFocusRing(interactionSource, navShape)
                                     .compactTabFullLabelSemantics(destination = dest, isScrollable = false)
                                     .semantics { selected = active }
                                     .testTag("nav_tab_${dest.testTagKey}"),

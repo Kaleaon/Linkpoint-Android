@@ -1047,10 +1047,9 @@
     <string name="shell_bug_report_circuit">회로: %1$s</string>
     <string name="shell_bug_report_clear">지우기</string>
     <string name="shell_bug_report_clear_all">모든 것</string>
-    <string name="shell_bug_report_clear_staging_failed">보고서를 안전하게 지울 수 없습니다. 복구 가능한 진단 파일을 보존했습니다.</string>
-    <string name="shell_bug_report_restore_staging_failed">모든 파일을 복원할 수 없습니다. 기존 진단 파일과 임시 보관 파일을 보존했습니다.</string>
     <string name="shell_bug_report_clear_mobile_filamat_shader_cache">명확한 이동할 수 있는 .filamat Shader 캐시</string>
     <string name="shell_bug_report_clear_snapshot_cd">선택한 스냅샷 이미지 지우기</string>
+    <string name="shell_bug_report_clear_staging_failed">보고서를 안전하게 지울 수 없습니다. 복구 가능한 진단 파일을 보존했습니다.</string>
     <plurals name="shell_bug_report_cleared_filamat_cache">
         <item quantity="other">캐시된 모바일 .filamat 파일 %1$d개를 지웠습니다. 다음 3D 보기 로드 시 다시 컴파일됩니다.</item>
     </plurals>
@@ -1173,6 +1172,7 @@
     <string name="shell_bug_report_replace_snapshot">스냅샷 교체</string>
     <string name="shell_bug_report_reporting">보고: %1$s</string>
     <string name="shell_bug_report_rescan_3d_assets">3D 에셋 다시 스캔</string>
+    <string name="shell_bug_report_restore_staging_failed">모든 파일을 복원할 수 없습니다. 기존 진단 파일과 임시 보관 파일을 보존했습니다.</string>
     <string name="shell_bug_report_save">저장</string>
     <string name="shell_bug_report_save_all">모두 저장</string>
     <string name="shell_bug_report_save_all_downloads_cd">캡처된 모든 버그 보고서를 다운로드 폴더에 저장</string>
@@ -1852,6 +1852,11 @@
     <string name="shell_pipboy_telemetry_unavailable">사용 불가</string>
     <string name="shell_rail_scroll_down">탐색 레일 아래로 스크롤</string>
     <string name="shell_rail_scroll_up">탐색 레일 위로 스크롤</string>
+    <string name="shell_reader_typography_large">Aa 크게</string>
+    <string name="shell_reader_typography_normal">Aa 보통</string>
+    <string name="shell_reader_typography_state_large">큰 텍스트</string>
+    <string name="shell_reader_typography_state_normal">보통 텍스트</string>
+    <string name="shell_reader_typography_toggle_cd">리더 텍스트 크기</string>
     <string name="shell_reconnecting_action_unavailable">시뮬레이터에 다시 연결하는 중입니다. 연결될 때까지 기다려 주세요.</string>
     <string name="shell_reconnecting_simulator_notice">시뮬레이터에 다시 연결하는 중입니다. 연결될 때까지 시뮬레이터 작업이 일시 중지됩니다.</string>
     <string name="shell_redo_action">다시 실행</string>
@@ -2019,6 +2024,7 @@
     <string name="shell_undo_action">실행 취소</string>
     <string name="shell_update_available_body">v%1$s에 있습니다. 프로젝트의 GitHub 릴리스에서 새로운 빌드 다운로드를 시작하고이 작업을 통해 설치됩니다. 설정이 유지됩니다.</string>
     <string name="shell_update_available_title">업데이트 가능</string>
+    <string name="shell_update_cancel_download">다운로드 취소</string>
     <string name="shell_update_check_for_updates">자주 묻는 질문</string>
     <string name="shell_update_checking">업데이트에 대한 확인 …</string>
     <string name="shell_update_dismiss">닫기</string>
@@ -2054,7 +2060,6 @@
     <string name="shell_update_open_settings">설정 열기</string>
     <string name="shell_update_permission_body">업데이트가 다운로드되었지만 Linkpoint를 설치하려면 Android의 승인이 필요합니다. 설정을 열어 Linkpoint의 \"이 출처 허용\"을 켠 다음 여기로 돌아와 설치를 탭하세요.</string>
     <string name="shell_update_permission_title">Linkpoint를 사용하여 업데이트를 설치하십시오.</string>
-    <string name="shell_update_please_wait">자주 묻는 질문</string>
     <string name="shell_update_ready_body">업데이트 다운로드 및 검증이 완료되었습니다. 설치를 탭하여 Android 설치 프로그램을 여세요.</string>
     <string name="shell_update_ready_title">업데이트 준비 완료</string>
     <string name="shell_update_ready_to_install">Linkpoint %1$s는 설치 준비가되어 있습니다.</string>
@@ -2110,7 +2115,12 @@
     <string name="split_detail_object_sat_notice">“%1$s”에 앉았습니다</string>
     <string name="split_detail_object_sit_failed">“%1$s”에 앉지 못했습니다</string>
     <string name="split_detail_object_take_failed">“%1$s”을(를) 가져오지 못했습니다</string>
+    <string name="split_detail_object_take_requested_notice">\"%1$s\"을(를) 인벤토리로 가져오기 요청함</string>
     <string name="split_detail_object_taken_notice">“%1$s”을(를) 인벤토리로 가져왔습니다</string>
+    <string name="split_detail_object_task_inventory_empty">이 오브젝트에 콘텐츠가 없습니다.</string>
+    <string name="split_detail_object_task_inventory_loading">오브젝트 콘텐츠 불러오는 중…</string>
+    <string name="split_detail_object_task_inventory_refresh">새로고침</string>
+    <string name="split_detail_object_task_inventory_title">오브젝트 인벤토리</string>
     <string name="split_detail_object_touch_failed">“%1$s”을(를) 터치하지 못했습니다</string>
     <string name="split_detail_object_touched_notice">“%1$s”을(를) 터치했습니다</string>
     <string name="split_detail_object_unmute_failed">“%1$s” 음소거를 해제하지 못했습니다</string>
@@ -2133,6 +2143,7 @@
     <string name="tab_chat">채팅</string>
     <string name="tab_chat_compact">채팅</string>
     <string name="tab_friends">친구</string>
+    <string name="tab_groups">그룹</string>
     <string name="tab_inventory">인벤토리</string>
     <string name="tab_inventory_rail">보관함</string>
     <string name="tab_map">지도</string>

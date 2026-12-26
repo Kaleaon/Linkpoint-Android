@@ -104,14 +104,18 @@ EXPECTED_CONFIG_CACHE_HASH = (
     "hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', "
     "'build-logic/settings.gradle.kts', 'build-logic/src/main/**', "
     "'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', "
-    "'tools/ci/gradle-cache-retention.init.gradle.kts')"
+    "'tools/ci/gradle-cache-retention.init.gradle.kts', "
+    "'gradle/verification-metadata.xml', 'gradle/verification-keyring.keys', "
+    "'compose_stability.conf', 'app/google-services.json')"
 )
 EXPECTED_IMPORT_BUILD_SCRIPTS_HASH = (
     "hashFiles('tools/ci/export_sync_branches.py', 'tools/ci/import_build_manifest.py')"
 )
 EXPECTED_CONFIG_CACHE_SAVE_KEY = "${{ steps.restore-config-cache.outputs.cache-key }}"
+EXPECTED_CONFIG_CACHE_KEY_SUFFIX = "${{ github.run_id }}-${{ github.run_attempt }}"
 
 EXPECTED_DEPENDENCIES_ACCESSORS_PATH = "~/.gradle/caches/*/dependencies-accessors"
+EXPECTED_BUILD_LOGIC_BUILD_PATH = "build-logic/build"
 
 EXPECTED_MODE_SCOPED_CONFIG_CACHE_SCOPES = {
     "core-and-mockgrid": (
@@ -379,10 +383,14 @@ def _composite_config_cache_identity(step: dict) -> tuple[str, str, list[str]]:
     """Return (scope, canonical_key, prefix_fallbacks) for a setup-gradle-config-cache step."""
     with_cfg = step.get("with", {}) if isinstance(step.get("with"), dict) else {}
     scope = str(with_cfg.get("scope") or "").strip()
-    key_version = str(with_cfg.get("key-version") or "v3").strip() or "v3"
+    key_version = str(with_cfg.get("key-version") or "v4").strip() or "v4"
     include_import = str(with_cfg.get("include-import-build-scripts") or "false").strip()
+    task_signature = str(with_cfg.get("task-signature") or "").strip()
     key_suffix = str(with_cfg.get("key-suffix") or "").strip()
-    base = f"setup-gradle-config-cache:{key_version}:{scope}:import={include_import}"
+    base = (
+        f"setup-gradle-config-cache:{key_version}:{scope}:"
+        f"import={include_import}:tasks={task_signature}"
+    )
     if key_suffix:
         return scope, f"{base}:{key_suffix}", [f"{base}:"]
     return scope, base, []
@@ -627,8 +635,14 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                     if job_id == "import-build-compile"
                     else ".gradle/configuration-cache"
                 )
+                expected_build_logic_path = (
+                    "${{ runner.temp }}/import-build-verify/import-build/build-logic/build"
+                    if job_id == "import-build-compile"
+                    else EXPECTED_BUILD_LOGIC_BUILD_PATH
+                )
                 expected_config_paths = [
                     expected_config_path,
+                    expected_build_logic_path,
                     EXPECTED_DEPENDENCIES_ACCESSORS_PATH,
                 ]
 
@@ -702,18 +716,22 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                 self.assertEqual(
                     _step_cache_paths(config_restores[0]),
                     expected_config_paths,
-                    f"{job_id}: config-cache restore must co-package dependencies-accessors",
+                    f"{job_id}: config-cache restore must co-package build-logic/build and dependencies-accessors",
                 )
 
                 expected_scope = EXPECTED_MODE_SCOPED_CONFIG_CACHE_SCOPES.get(job_id, job_id)
                 restore_with = config_restores[0].get("with", {})
                 self.assertEqual(config_restores[0].get("id"), "restore-config-cache")
                 self.assertEqual(restore_with.get("scope"), expected_scope)
-                self.assertEqual(restore_with.get("key-version"), "v3")
+                self.assertEqual(restore_with.get("key-version"), "v4")
                 self.assertEqual(
                     str(restore_with.get("key-suffix") or "").strip(),
-                    "",
-                    f"{job_id}: config-cache restore must omit per-SHA key-suffix for content-addressed reuse",
+                    EXPECTED_CONFIG_CACHE_KEY_SUFFIX,
+                    f"{job_id}: v4 config-cache restore must pass run-scoped key-suffix for miss-aware refresh",
+                )
+                self.assertTrue(
+                    str(restore_with.get("task-signature") or "").strip(),
+                    f"{job_id}: v4 config-cache restore must pass a non-empty task-signature",
                 )
                 if job_id == "import-build-compile":
                     self.assertEqual(str(restore_with.get("include-import-build-scripts")), "true")
@@ -726,7 +744,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                     if line.strip()
                 ]
                 expected_extra_fallbacks = (
-                    ["gradle-config-cache-v3-${{ runner.os }}-core-and-mockgrid-"]
+                    ["gradle-config-cache-v4-${{ runner.os }}-core-and-mockgrid-"]
                     if job_id == "core-and-mockgrid"
                     else []
                 )
@@ -1043,6 +1061,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
 
         expected_config_paths = [
             ".gradle/configuration-cache",
+            EXPECTED_BUILD_LOGIC_BUILD_PATH,
             "~/.gradle/caches/*/dependencies-accessors",
         ]
 
@@ -1135,21 +1154,25 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         restore_with = config_restore.get("with", {})
         self.assertEqual(config_restore.get("id"), "restore-config-cache")
         self.assertEqual(restore_with.get("scope"), config_scope)
-        self.assertEqual(restore_with.get("key-version"), "v3")
+        self.assertEqual(restore_with.get("key-version"), "v4")
         self.assertEqual(
             str(restore_with.get("key-suffix") or "").strip(),
-            "",
-            f"{job_label}: config-cache restore must omit per-SHA key-suffix for content-addressed reuse",
+            EXPECTED_CONFIG_CACHE_KEY_SUFFIX,
+            f"{job_label}: v4 config-cache restore must pass run-scoped key-suffix for miss-aware refresh",
+        )
+        self.assertTrue(
+            str(restore_with.get("task-signature") or "").strip(),
+            f"{job_label}: v4 config-cache restore must pass a non-empty task-signature",
         )
         self.assertEqual(
             _cache_paths(config_restore),
             expected_config_paths,
-            f"{job_label}: config-cache restore must co-package dependencies-accessors",
+            f"{job_label}: config-cache restore must co-package build-logic/build and dependencies-accessors",
         )
         self.assertEqual(
             _cache_paths(config_save),
             expected_config_paths,
-            f"{job_label}: config-cache save must co-package dependencies-accessors",
+            f"{job_label}: config-cache save must co-package build-logic/build and dependencies-accessors",
         )
         self.assertEqual(config_save["with"]["key"], EXPECTED_CONFIG_CACHE_SAVE_KEY)
 
@@ -1278,7 +1301,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         gradle_idx, gradle_step = gradle_steps[0]
         self.assertEqual(gradle_step.get("id"), required_test_step_id)
         gradle_run = str(gradle_step.get("run") or "")
-        self.assertIn("-Plinkpoint.ccachePath=$(command -v ccache)", gradle_run)
+        self.assertNotIn("-Plinkpoint.ccachePath=", gradle_run)
         self.assertIn("--dependency-verification=strict", gradle_run)
 
         self.assertLess(restore_idx, gradle_idx)
@@ -1347,6 +1370,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             ":viewer-data:compileDebugKotlin",
             ":media-audio:compileDebugKotlin",
             ":viewer-host:compileDebugKotlin",
+            ":app:compileFilamentMaterials",
             ":app:compileDebugKotlin",
             ":app:compileDebugUnitTestKotlin",
             ":app:mergeDexBenchmark",
@@ -1401,6 +1425,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         for task in (
             ":app:verifyDesignTokensParity",
             ":app:testNativeTexcomp",
+            ":app:testNativeOcclusion",
             ":app:testNativeJ2k",
             ":app:testNativeVorbis",
             ":viewer-contracts:testDebugUnitTest",
@@ -2218,6 +2243,120 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             gate_run,
         )
 
+    def test_firestore_rules_tests_job_and_verify_gate_wiring(self) -> None:
+        preflight_outputs = self._jobs["detect-changes"]["outputs"]
+        self.assertEqual(
+            preflight_outputs.get("firestore_rules"),
+            "${{ steps.changes.outputs.firestore_rules }}",
+        )
+
+        self.assertIn("firestore-rules-tests", self._jobs)
+        rules_job = self._jobs["firestore-rules-tests"]
+        self.assertEqual(rules_job.get("name"), "Firestore Rules Tests")
+        self.assertEqual(rules_job.get("needs"), ["detect-changes"])
+        self.assertEqual(
+            rules_job.get("if"),
+            "needs.detect-changes.outputs.firestore_rules == 'true' || github.event_name != 'pull_request'",
+        )
+        self.assertEqual(rules_job.get("runs-on"), "ubuntu-latest")
+        self.assertEqual(rules_job.get("timeout-minutes"), 15)
+
+        steps = rules_job.get("steps", [])
+        checkout_steps = [
+            step
+            for step in steps
+            if isinstance(step, dict)
+            and re.fullmatch(r"actions/checkout@[0-9a-f]{40}", str(step.get("uses") or ""))
+        ]
+        self.assertEqual(len(checkout_steps), 1, "firestore-rules-tests must pin actions/checkout to a 40-char SHA")
+
+        setup_node_steps = [
+            step
+            for step in steps
+            if isinstance(step, dict)
+            and re.fullmatch(r"actions/setup-node@[0-9a-f]{40}", str(step.get("uses") or ""))
+        ]
+        self.assertEqual(len(setup_node_steps), 1, "firestore-rules-tests must pin actions/setup-node to a 40-char SHA")
+        node_with = setup_node_steps[0].get("with", {})
+        self.assertEqual(str(node_with.get("node-version")), "24")
+        self.assertEqual(node_with.get("cache"), "npm")
+        self.assertEqual(
+            node_with.get("cache-dependency-path"),
+            "tools/firebase-rules-tests/package-lock.json",
+        )
+
+        setup_java_steps = [
+            step
+            for step in steps
+            if isinstance(step, dict)
+            and step.get("uses") == "actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880"
+        ]
+        self.assertEqual(len(setup_java_steps), 1, "firestore-rules-tests must use SHA-pinned actions/setup-java")
+        java_with = setup_java_steps[0].get("with", {})
+        self.assertEqual(java_with.get("distribution"), "temurin")
+        self.assertEqual(str(java_with.get("java-version")), "25")
+
+        cache_steps = [
+            step
+            for step in steps
+            if isinstance(step, dict)
+            and step.get("uses") == f"actions/cache@{EXPECTED_CACHE_SHA}"
+        ]
+        self.assertEqual(
+            len(cache_steps),
+            1,
+            f"firestore-rules-tests must use uniform actions/cache@{EXPECTED_CACHE_SHA}",
+        )
+        cache_step = cache_steps[0]
+        cache_id = cache_step.get("id")
+        self.assertTrue(cache_id, "Firestore Emulator cache step must define an id")
+        cache_with = cache_step.get("with", {})
+        cache_key = str(cache_with.get("key") or "")
+        self.assertIn("${{ runner.os }}", cache_key)
+        self.assertIn("05fc86a1b77fd2c2cb145b54a23755a48fdd990699aff2916b8d560bff55867a", cache_key)
+
+        download_steps = [
+            step
+            for step in steps
+            if isinstance(step, dict)
+            and "cloud-firestore-emulator-v1.23.0.jar" in str(step.get("run") or "")
+            and "curl " in str(step.get("run") or "")
+        ]
+        self.assertEqual(len(download_steps), 1, "firestore-rules-tests must download the emulator JAR on cache miss")
+        self.assertEqual(
+            download_steps[0].get("if"),
+            f"steps.{cache_id}.outputs.cache-hit != 'true'",
+        )
+
+        run_steps = [
+            step
+            for step in steps
+            if isinstance(step, dict) and "./run-local.sh" in str(step.get("run") or "")
+        ]
+        self.assertEqual(len(run_steps), 1, "firestore-rules-tests must run ./run-local.sh")
+        run_script = str(run_steps[0].get("run") or "")
+        self.assertIn("npm ci --ignore-scripts --no-audit --no-fund", run_script)
+        self.assertIn("FIRESTORE_EMULATOR_JAR=", run_script)
+        self.assertIn("cloud-firestore-emulator-v1.23.0.jar", run_script)
+
+        verify_gate = self._jobs["verify-gate"]
+        self.assertIn("firestore-rules-tests", verify_gate.get("needs", []))
+        gate_step = verify_gate["steps"][0]
+        gate_env = gate_step.get("env", {})
+        self.assertEqual(
+            gate_env.get("RUN_FIRESTORE_RULES_TESTS"),
+            "${{ needs.detect-changes.outputs.firestore_rules == 'true' || github.event_name != 'pull_request' }}",
+        )
+        self.assertEqual(
+            gate_env.get("FIRESTORE_RULES_TESTS_RESULT"),
+            "${{ needs.firestore-rules-tests.result }}",
+        )
+        gate_run = str(gate_step.get("run") or "")
+        self.assertIn(
+            'check_job "firestore-rules-tests" "${RUN_FIRESTORE_RULES_TESTS}" "${FIRESTORE_RULES_TESTS_RESULT}"',
+            gate_run,
+        )
+
     def test_benchmarks_job_and_verify_gate_use_preflight_benchmarks_output(self) -> None:
         preflight_outputs = self._jobs["detect-changes"]["outputs"]
         self.assertEqual(
@@ -2267,6 +2406,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             ":media-audio:benchmarkTest",
             ":app:benchmarkTest",
             ":app:benchmarkNativeJ2k",
+            ":app:benchmarkNativeOcclusion",
             ":app:benchmarkNativeTexcomp",
             ":app:benchmarkNativeVorbis",
             "--continue",
@@ -2467,16 +2607,21 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
 
         inputs = action.get("inputs", {})
         self.assertTrue(inputs["scope"]["required"])
-        self.assertEqual(inputs["key-version"]["default"], "v3")
+        self.assertEqual(inputs["key-version"]["default"], "v4")
         self.assertEqual(
             [
                 line.strip()
                 for line in str(inputs["path"]["default"] or "").splitlines()
                 if line.strip()
             ],
-            [".gradle/configuration-cache", "~/.gradle/caches/*/dependencies-accessors"],
+            [
+                ".gradle/configuration-cache",
+                "build-logic/build",
+                "~/.gradle/caches/*/dependencies-accessors",
+            ],
         )
         self.assertEqual(inputs["include-import-build-scripts"]["default"], "false")
+        self.assertEqual(inputs["task-signature"]["default"], "")
         self.assertEqual(inputs["key-suffix"]["default"], "")
 
         outputs = action.get("outputs", {})
@@ -2494,11 +2639,42 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             s for s in steps if isinstance(s, dict) and s.get("id") == "compute-key"
         )
         compute_env = compute_step.get("env", {})
+        self.assertEqual(
+            compute_env.get("INPUT_TASK_SIGNATURE"),
+            "${{ inputs.task-signature }}",
+        )
+        compute_run = str(compute_step.get("run") or "")
+        self.assertIn("INPUT_TASK_SIGNATURE", compute_run)
+        self.assertIn("TASK_SIGNATURE_HASH", compute_run)
+        self.assertIn("v2|v3|v4", compute_run)
         base_hash_expr = str(compute_env.get("BASE_CONFIG_HASH") or "")
+        self.assertEqual(base_hash_expr, f"${{{{ {EXPECTED_CONFIG_CACHE_HASH} }}}}")
         self.assertIn(EXPECTED_CONFIG_CACHE_HASH, base_hash_expr)
         self.assertIn("'build-logic/src/main/**'", base_hash_expr)
         self.assertNotIn("'build-logic/src/**'", base_hash_expr)
         self.assertIn("'tools/ci/gradle-cache-retention.init.gradle.kts'", base_hash_expr)
+        expected_hashed_patterns = (
+            "gradle.properties",
+            "settings.gradle.kts",
+            "**/build.gradle.kts",
+            "build-logic/settings.gradle.kts",
+            "build-logic/src/main/**",
+            "gradle/libs.versions.toml",
+            "gradle/wrapper/gradle-wrapper.properties",
+            "tools/ci/gradle-cache-retention.init.gradle.kts",
+            "gradle/verification-metadata.xml",
+            "gradle/verification-keyring.keys",
+            "compose_stability.conf",
+            "app/google-services.json",
+        )
+        self.assertEqual(len(expected_hashed_patterns), 12)
+        for pattern in expected_hashed_patterns:
+            self.assertIn(f"'{pattern}'", base_hash_expr)
+            if "*" not in pattern:
+                self.assertTrue(
+                    (REPO_ROOT / pattern).is_file(),
+                    f"BASE_CONFIG_HASH literal input missing from repository: {pattern}",
+                )
         import_hash_expr = str(compute_env.get("IMPORT_BUILD_SCRIPTS_HASH") or "")
         self.assertIn(EXPECTED_IMPORT_BUILD_SCRIPTS_HASH, import_hash_expr)
 
@@ -2576,6 +2752,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             "CCACHE_MAXSIZE=2G",
             "CCACHE_COMPRESS=1",
             "CCACHE_NOHASHDIR=1",
+            "CCACHE_COMPILERCHECK=content",
             "CCACHE_BASEDIR=",
             "CCACHE_PATH=",
         ):
@@ -3077,7 +3254,7 @@ fi
                     self.assertNotIn("if", gradle_steps[1][1])
                 for gradle_idx, gradle_step in gradle_steps:
                     gradle_run = str(gradle_step.get("run") or "")
-                    self.assertIn("-Plinkpoint.ccachePath=$(command -v ccache)", gradle_run)
+                    self.assertNotIn("-Plinkpoint.ccachePath=", gradle_run)
                     self.assertIn("--dependency-verification=strict", gradle_run)
                     if job_id == "import-build-compile":
                         self.assertIn("-Plinkpoint.debugAbis=x86_64", gradle_run)
@@ -3140,9 +3317,10 @@ fi
         self.assertIn(":app:assembleDebug", sync_gradle_run)
         self.assertIn(":app:assembleRelease", sync_gradle_run)
         self.assertIn("-Plinkpoint.debugAbis=x86_64", sync_gradle_run)
-        self.assertIn("-Plinkpoint.ccachePath=$(command -v ccache)", sync_gradle_run)
+        self.assertNotIn("-Plinkpoint.ccachePath=", sync_gradle_run)
         expected_sync_config_paths = [
             "${{ runner.temp }}/sync-verify-staging/import-build/.gradle/configuration-cache",
+            "${{ runner.temp }}/sync-verify-staging/import-build/build-logic/build",
             "~/.gradle/caches/*/dependencies-accessors",
         ]
 
@@ -3172,10 +3350,13 @@ fi
         self.assertGreater(sync_config_save_idx, sync_gradle_idx)
         self.assertEqual(sync_config_restores[0].get("id"), "restore-config-cache")
         self.assertEqual(sync_config_restores[0]["with"]["scope"], "import-build-sync")
-        self.assertEqual(sync_config_restores[0]["with"]["key-version"], "v3")
+        self.assertEqual(sync_config_restores[0]["with"]["key-version"], "v4")
         self.assertEqual(
             str(sync_config_restores[0]["with"].get("key-suffix") or "").strip(),
-            "",
+            EXPECTED_CONFIG_CACHE_KEY_SUFFIX,
+        )
+        self.assertTrue(
+            str(sync_config_restores[0]["with"].get("task-signature") or "").strip(),
         )
         self.assertEqual(
             _sync_cache_paths(sync_config_restores[0]),
@@ -3269,7 +3450,8 @@ fi
                     for s in steps
                     if isinstance(s, dict) and "./gradlew" in str(s.get("run") or "")
                 ]
-                self.assertTrue(any("-Plinkpoint.ccachePath=$(command -v ccache)" in r for r in gradle_runs))
+                self.assertTrue(len(gradle_runs) >= 1)
+                self.assertTrue(all("-Plinkpoint.ccachePath=" not in r for r in gradle_runs))
                 ccache_saves = [
                     s for s in steps
                     if isinstance(s, dict)

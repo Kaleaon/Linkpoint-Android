@@ -5,7 +5,6 @@ import android.database.ContentObserver
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
-import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.ScrollState
@@ -2944,6 +2943,12 @@ fun ThemedExpandableRow(
         modifier = modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
+            .themedEnabledState(enabled)
+            .themedInteractiveState(
+                interactionSource = resolvedInteractionSource,
+                enabled = enabled,
+                shape = rowShape,
+            )
             .linkpointFocusRingIndicator(resolvedInteractionSource, shape = rowShape)
             .semantics(mergeDescendants = true) {
                 if (!contentDescription.isNullOrBlank()) {
