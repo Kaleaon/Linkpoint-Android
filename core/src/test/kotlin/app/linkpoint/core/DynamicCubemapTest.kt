@@ -492,4 +492,49 @@ class DynamicCubemapTest {
             assertEquals("32x32 mismatch after aggressive trim at level=$level", before32.levelBuffer(level), afterAggressive32.levelBuffer(level))
         }
     }
+
+    @Test fun supersededWorkerRequestsCannotRestoreTrimmedLookupTables() {
+        val noon = noonSample()
+        try {
+            DynamicCubemap.trimMemory(aggressive = true)
+            val stale64Request = DynamicCubemap.captureLookupGeneration()
+            val expected32 = DynamicCubemap.generate(noon.sky, noon.state, 32)
+            DynamicCubemap.trimForMaxCubemapSize(32)
+
+            // Reproduce work already dequeued just before the render thread invalidates it.
+            val stale64 = DynamicCubemap.generate(noon.sky, noon.state, DynamicCubemap.Scratch(64), stale64Request)
+            assertFalse(DynamicCubemap.hasBaseLevel0Table)
+            assertFalse(DynamicCubemap.hasBaseTangentBasis)
+            assertEquals(setOf(32), DynamicCubemap.cachedGgxTableSizes)
+
+            val staleLevel0 = DynamicCubemap.captureLookupGeneration()
+            DynamicCubemap.trimMemory(aggressive = true)
+            val oldLevel0 =
+                DynamicCubemap.generateLevel0(
+                    noon.sky,
+                    noon.state,
+                    DynamicCubemap.Scratch(64, level0Only = true),
+                    staleLevel0,
+                )
+            assertFalse(DynamicCubemap.hasBaseLevel0Table)
+            assertFalse(DynamicCubemap.hasBaseTangentBasis)
+            assertTrue(DynamicCubemap.cachedGgxTableSizes.isEmpty())
+            assertEquals(stale64.levelBuffer(0), oldLevel0.levelBuffer(0))
+
+            // Legitimate fresh requests can repopulate the active generation after a trim.
+            val fresh32 = DynamicCubemap.generate(noon.sky, noon.state, 32)
+            assertEquals(setOf(32), DynamicCubemap.cachedGgxTableSizes)
+            for (level in 0 until expected32.levels) {
+                assertEquals(expected32.levelBuffer(level), fresh32.levelBuffer(level))
+            }
+            val fresh64 = DynamicCubemap.generate(noon.sky, noon.state, 64)
+            for (level in 0 until stale64.levels) {
+                assertEquals(stale64.levelBuffer(level), fresh64.levelBuffer(level))
+            }
+            assertTrue(DynamicCubemap.hasBaseLevel0Table)
+            assertTrue(DynamicCubemap.hasBaseTangentBasis)
+        } finally {
+            DynamicCubemap.trimMemory(aggressive = true)
+        }
+    }
 }

@@ -22,6 +22,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -624,6 +625,9 @@ class AssetUploadFlowTest {
         val mintedItem2 = UUID.randomUUID()
         val mintedAsset3 = UUID.randomUUID()
         val mintedItem3 = UUID.randomUUID()
+        val mintedAsset4 = UUID.randomUUID()
+        val mintedItem4 = UUID.randomUUID()
+        var beforeUploadCompletion: () -> Unit = {}
 
         val fetchCapCalls = AtomicInteger(0)
         val step2Calls = AtomicInteger(0)
@@ -719,8 +723,10 @@ class AssetUploadFlowTest {
                     val (assetId, itemId) = when (call) {
                         1 -> mintedAsset1 to mintedItem1
                         2 -> mintedAsset2 to mintedItem2
-                        else -> mintedAsset3 to mintedItem3
+                        3 -> mintedAsset3 to mintedItem3
+                        else -> mintedAsset4 to mintedItem4
                     }
+                    beforeUploadCompletion()
                     HttpResponse(
                         200,
                         Llsd.toXml(
@@ -817,6 +823,37 @@ class AssetUploadFlowTest {
                     balanceReqsBefore + 1,
                     sim.distinctBalanceRequestCount,
                 )
+
+                val staleQuote = session.requestTextureUploadQuote(name = "Stale", targetFolderId = texturesFolderId)
+                assertTrue(session.isAssetUploadQuoteCurrent(staleQuote))
+                val originalAgent = session.agentIdBacking
+                val originalSession = session.sessionIdBacking
+                try {
+                    // Deterministic identity transition without opening another real grid connection.
+                    session.sessionIdBacking = UUID.randomUUID()
+                    assertFalse(session.isAssetUploadQuoteCurrent(staleQuote))
+                    assertThrows(IllegalStateException::class.java) {
+                        runBlocking { session.confirmAssetUpload(staleQuote, j2cPayload) }
+                    }
+                    assertEquals(3, step2Calls.get())
+                    val currentQuote = session.requestTextureUploadQuote(name = "In flight", targetFolderId = texturesFolderId)
+                    assertTrue(session.isAssetUploadQuoteCurrent(currentQuote))
+                    val fetchesBeforeSwitch = fetchCapCalls.get()
+                    beforeUploadCompletion = {
+                        session.agentIdBacking = UUID.randomUUID()
+                        session.sessionIdBacking = UUID.randomUUID()
+                    }
+                    val completed = session.confirmAssetUpload(currentQuote, j2cPayload)
+                    assertEquals(mintedAsset4, completed.assetId)
+                    assertEquals(mintedItem4, completed.inventoryItemId)
+                    assertFalse(session.isAssetUploadQuoteCurrent(currentQuote))
+                    assertFalse(session.inventory.value.items[texturesFolderId].orEmpty().any { it.id == mintedItem4 })
+                    assertEquals(fetchesBeforeSwitch, fetchCapCalls.get())
+                    assertEquals(4, step2Calls.get())
+                } finally {
+                    session.agentIdBacking = originalAgent
+                    session.sessionIdBacking = originalSession
+                }
             } finally {
                 try {
                     session.logout()

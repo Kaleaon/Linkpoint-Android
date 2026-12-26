@@ -74,6 +74,13 @@
 
         <profileable android:shell="true" />
 
+        <!-- Keep Firebase crash reporting disabled at SDK initialization. Existing
+             Linkpoint bug-report preferences govern a separate, sanitized pipeline.
+             Enable Crashlytics only after a dedicated, informed user opt-in is implemented. -->
+        <meta-data
+            android:name="firebase_crashlytics_collection_enabled"
+            android:value="false" />
+
         <!-- Credential Manager is password-only here (GetPasswordOption /
              CreatePasswordRequest in LoginCredentialGateway): no passkeys
              and no app-to-website credential sharing, so there is no

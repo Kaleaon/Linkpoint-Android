@@ -396,8 +396,8 @@ internal fun EstateTopObjectsContent(
                 text = stringResource(R.string.settings_estate_top_objects_caption, countText, sortDescription),
                 style = MaterialTheme.typography.labelMedium,
                 color = cs.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                // The current sort is meaningful status, not expendable overflow.
+                // Let it wrap under Large Type rather than hiding the active sort.
                 modifier = Modifier
                     .weight(1f)
                     .testTag("estate_top_objects_caption"),

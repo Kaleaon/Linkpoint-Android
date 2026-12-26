@@ -254,6 +254,10 @@ class TranscriptAutoScrollController internal constructor(
  * Isolates all [LazyListState.layoutInfo] and [LazyListState.canScrollForward] reads inside
  * `derivedStateOf` and `snapshotFlow` so scrolling never triggers full transcript recompositions.
  */
+/** Non-message chrome participates in LazyColumn indices, but not unread-message accounting. */
+internal fun transcriptLayoutItemCount(messageCount: Int, extraLayoutItems: Int): Int =
+    messageCount.coerceAtLeast(0) + extraLayoutItems.coerceAtLeast(0)
+
 @Composable
 fun rememberTranscriptAutoScrollState(
     listState: LazyListState,
@@ -263,6 +267,7 @@ fun rememberTranscriptAutoScrollState(
     conversationKey: Any? = null,
     paused: Boolean = false,
     initialAtBottom: Boolean = true,
+    extraLayoutItems: Int = 0,
 ): TranscriptAutoScrollController {
     val autoScrollState = remember(listState, conversationKey) {
         TranscriptAutoScrollState(initialAtBottom = initialAtBottom)
@@ -281,6 +286,7 @@ fun rememberTranscriptAutoScrollState(
     }
 
     val currentItems by rememberUpdatedState(items)
+    val currentExtraLayoutItems by rememberUpdatedState(extraLayoutItems)
     val currentImeOpen by rememberUpdatedState(imeOpen)
     val currentPaused by rememberUpdatedState(paused)
     var lastHandledImeOpen by remember(listState, conversationKey) { mutableStateOf(imeOpen) }
@@ -315,7 +321,7 @@ fun rememberTranscriptAutoScrollState(
                     scrollInProgress -> autoScrollState.onAtBottomChanged(false)
 
                     !autoScrollState.isProgrammaticScrollInProgress &&
-                        layoutItemCount == autoScrollState.lastHandledItemCount &&
+                        layoutItemCount == transcriptLayoutItemCount(autoScrollState.lastHandledItemCount, currentExtraLayoutItems) &&
                         currentItems.lastOrNull()?.id == autoScrollState.lastSeenNewestId &&
                         currentImeOpen == lastHandledImeOpen -> {
                         autoScrollState.onAtBottomChanged(false)
@@ -325,10 +331,10 @@ fun rememberTranscriptAutoScrollState(
     }
 
     val newestItemId = items.lastOrNull()?.id
-    LaunchedEffect(autoScrollState, newestItemId, items.size) {
+    LaunchedEffect(autoScrollState, newestItemId, items.size, extraLayoutItems) {
         val shouldScroll = autoScrollState.onItemsUpdated(items)
         if (!currentPaused && shouldScroll && items.isNotEmpty()) {
-            val targetIndex = items.lastIndex
+            val targetIndex = transcriptLayoutItemCount(items.size, extraLayoutItems) - 1
             autoScrollState.isProgrammaticScrollInProgress = true
             try {
                 if (useAnimation) {
@@ -349,7 +355,7 @@ fun rememberTranscriptAutoScrollState(
             val shouldScroll = autoScrollState.shouldScrollOnImeToggle()
             lastHandledImeOpen = imeOpen
             if (!currentPaused && shouldScroll && items.isNotEmpty()) {
-                val targetIndex = items.lastIndex
+                val targetIndex = transcriptLayoutItemCount(items.size, extraLayoutItems) - 1
                 autoScrollState.isProgrammaticScrollInProgress = true
                 try {
                     if (useAnimation) {
@@ -366,11 +372,11 @@ fun rememberTranscriptAutoScrollState(
         }
     }
 
-    val jumpToBottom = remember(listState, autoScrollState, items.size, useAnimation) {
+    val jumpToBottom = remember(listState, autoScrollState, items.size, useAnimation, extraLayoutItems) {
         {
             autoScrollState.onJumpToBottom()
             if (items.isNotEmpty()) {
-                val targetIndex = items.lastIndex
+                val targetIndex = transcriptLayoutItemCount(items.size, extraLayoutItems) - 1
                 val _ = coroutineScope.launch {
                     autoScrollState.isProgrammaticScrollInProgress = true
                     try {

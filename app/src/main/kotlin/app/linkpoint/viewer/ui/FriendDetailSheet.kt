@@ -470,6 +470,13 @@ internal fun FriendDetailSheetContent(
                 },
                 onOpenSetsManager = onOpenSetsManager,
             )
+
+            ResidentIdentityLinksAndNotesSection(
+                host = host,
+                residentId = friend.id,
+                residentDisplayName = resolvedSetInfo.displayName(friend.name),
+                onOpenAltProfile = { altId, altName -> host.openProfile(altId, altName) },
+            )
         }
     }
 }
