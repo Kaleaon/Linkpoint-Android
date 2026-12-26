@@ -3467,6 +3467,7 @@
     <string name="world_mouselook_click_to_recapture">点击视口以重新捕获鼠标</string>
     <string name="world_movement_hide_cd">隐藏移动垫</string>
     <string name="world_movement_reveal_cd">显示移动垫</string>
+    <string name="world_nameplate_distance_typing">%1$s · 正在输入…</string>
     <string name="world_nearby_resident">附近居民</string>
     <string name="world_notecard_tp_chip">传送：%1$s</string>
     <plurals name="world_object_buy_contents_header">

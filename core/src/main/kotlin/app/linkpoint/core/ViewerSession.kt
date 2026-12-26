@@ -1262,9 +1262,11 @@ class ViewerSession(
      */
     val localTypingPeers: StateFlow<Map<UUID, String>> = _localTypingPeers
     internal val localTypingPeerTracker = TypingPeerTracker()
+    internal val localTypingLock = Any()
 
     internal fun noteTypingPeer(from: UUID, typing: Boolean) = mediaVoiceHandler.noteTypingPeer(from, typing)
     internal fun noteLocalTypingPeer(from: UUID, fromName: String, typing: Boolean) = mediaVoiceHandler.noteLocalTypingPeer(from, fromName, typing)
+    internal fun clearLocalTypingPeers() = mediaVoiceHandler.clearLocalTypingPeers()
     internal fun clearTypingPeers() = mediaVoiceHandler.clearTypingPeers()
     internal val outgoingTypingLock = Any()
     internal var localTypingIndicatorSent = false
