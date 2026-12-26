@@ -123,12 +123,12 @@ internal fun LinkedAltBadge(
     ThemedSurface(
         containerColor = cs.subtleContainerTint(ContainerTone.SECONDARY, alpha = 0.16f),
         shape = look.chipShape,
-        border = look.borderStroke(color = cs.secondary.copy(alpha = 0.55f)),
+        border = look.borderStroke(color = cs.secondary),
         modifier = modifier.testTagForPersonId("linked_alt_badge", residentId),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
         ) {
             Icon(
@@ -157,9 +157,10 @@ internal fun PrivateNotePreview(
 ) {
     val trimmed = note?.trim()?.replace('\n', ' ')?.takeIf { it.isNotEmpty() } ?: return
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
         modifier = modifier.testTagForPersonId("private_note_preview", residentId),
     ) {
         Icon(
@@ -188,9 +189,10 @@ internal fun ResidentIdentityContextSummary(
     modifier: Modifier = Modifier,
 ) {
     if (!resolved.hasLinkedAlts && !resolved.hasPrivateNote) return
+    val look = LocalLinkpointLook.current
     Column(
         modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+        verticalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing),
     ) {
         if (resolved.hasLinkedAlts) {
             LinkedAltBadge(
@@ -217,10 +219,11 @@ internal fun ImHeaderTitleWithContactContext(
 ) {
     val resolved = ContactSets.resolve(contactSetState, peerId, isBlocked = blocked)
     val cs = MaterialTheme.colorScheme
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    val look = LocalLinkpointLook.current
+    Column(verticalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing)) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
         ) {
             Text(
                 text = displayName,
@@ -531,7 +534,7 @@ private fun LinkAltPickerDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(max = 260.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
                 ) {
                     items(filtered, key = { it.id }) { candidate ->
                         ThemedSurface(
@@ -543,7 +546,7 @@ private fun LinkAltPickerDialog(
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                             ) {
                                 Icon(

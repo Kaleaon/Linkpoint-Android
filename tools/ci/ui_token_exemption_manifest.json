@@ -106,29 +106,5 @@
     "WorldPhototoolsOverlay.kt": 1,
     "components/SkinNativeControls.kt": 6
   },
-  "tracked_live_regression_budgets": {
-    "app/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioMaterialSwatchTray.kt": 20,
-    "app/src/main/kotlin/app/linkpoint/viewer/ui/ChatEmojiPickerSheet.kt": 3,
-    "app/src/main/kotlin/app/linkpoint/viewer/ui/DestinationScreens.kt": 3,
-    "app/src/main/kotlin/app/linkpoint/viewer/ui/EstatePathfindingTab.kt": 8,
-    "app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryGridAndRecents.kt": 3,
-    "app/src/main/kotlin/app/linkpoint/viewer/ui/MaterialEditorDialog.kt": 37,
-    "app/src/main/kotlin/app/linkpoint/viewer/ui/ParcelBudgetInspectorSheet.kt": 5,
-    "app/src/main/kotlin/app/linkpoint/viewer/ui/QuickPrefsDrawer.kt": 3,
-    "app/src/main/kotlin/app/linkpoint/viewer/ui/Root.kt": 3,
-    "app/src/main/kotlin/app/linkpoint/viewer/ui/ScriptDialogInteractionContent.kt": 11,
-    "app/src/main/kotlin/app/linkpoint/viewer/ui/SocialAndRlvaUi.kt": 3,
-    "app/src/main/kotlin/app/linkpoint/viewer/ui/SystemDialogSheetHost.kt": 12,
-    "app/src/main/kotlin/app/linkpoint/viewer/ui/TerrainSculptStudio.kt": 38,
-    "app/src/main/kotlin/app/linkpoint/viewer/ui/ViewportHoverTooltipOverlay.kt": 2,
-    "app/src/main/kotlin/app/linkpoint/viewer/ui/VoiceUi.kt": 1,
-    "app/src/main/kotlin/app/linkpoint/viewer/ui/WorldHudTopOverlay.kt": 2,
-    "app/src/main/kotlin/app/linkpoint/viewer/ui/WorldMinimapOverlay.kt": 1,
-    "app/src/main/kotlin/app/linkpoint/viewer/ui/WorldTopCenterBannerSlot.kt": 1,
-    "app/src/main/kotlin/app/linkpoint/viewer/ui/WorldViewportAndOverlayHost.kt": 1,
-    "app/src/main/kotlin/app/linkpoint/viewer/ui/components/AccessibleControls.kt": 1,
-    "app/src/main/kotlin/app/linkpoint/viewer/ui/components/BlockKeypad.kt": 2,
-    "app/src/main/kotlin/app/linkpoint/viewer/ui/components/LcarsPrimitives.kt": 1,
-    "app/src/main/kotlin/app/linkpoint/viewer/ui/components/SkinNativeControls.kt": 4
-  }
+  "tracked_live_regression_budgets": {}
 }
