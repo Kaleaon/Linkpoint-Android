@@ -342,15 +342,6 @@ fun AutoPilotStatusBanner(
     }
 }
 
-/** Five unified social sections hosted inside [PeopleHubScreen]. */
-enum class PeopleHubTab(@param:androidx.annotation.StringRes val labelRes: Int) {
-    FRIENDS(R.string.social_people_hub_tab_friends),
-    NEARBY(R.string.social_people_hub_tab_nearby),
-    GROUPS(R.string.social_people_hub_tab_groups),
-    RECENT(R.string.social_people_hub_tab_recent),
-    CONTACTS(R.string.social_people_hub_tab_contacts),
-}
-
 /**
  * Unified People hub uniting Friends, Nearby (Radar), Groups, Recent, and Contacts under one navigation
  * destination (phone `Tab.PEOPLE` and wide-screen `SplitCockpitPane.PEOPLE`).
