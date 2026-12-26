@@ -284,16 +284,12 @@ object AccessibleControlsDefaults {
     const val CHAT_ANNOUNCE_THROTTLE_MS: Long = 1_500L
 
     /**
-     * Compact 4.dp corner radius used by [FOCUSABLE_HEADER_FOCUS_SHAPE].
-     */
-    val FOCUSABLE_HEADER_FOCUS_CORNER_RADIUS: Dp = 4.dp
-
-    /**
      * Optional compact 4.dp rounded focus ring shape for callers of
      * [Modifier.linkpointFocusableHeader] that explicitly opt out of inheriting
      * [app.linkpoint.viewer.theme.LocalFocusRingShape] / `look.tileShape`.
      */
-    val FOCUSABLE_HEADER_FOCUS_SHAPE: Shape = RoundedCornerShape(FOCUSABLE_HEADER_FOCUS_CORNER_RADIUS)
+    val FOCUSABLE_HEADER_FOCUS_RADIUS: Dp = 4.dp
+    val FOCUSABLE_HEADER_FOCUS_SHAPE: Shape = RoundedCornerShape(FOCUSABLE_HEADER_FOCUS_RADIUS)
 
     /**
      * Default horizontal inset padding inside [Modifier.linkpointFocusableHeader] so the inset

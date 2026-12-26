@@ -24,7 +24,6 @@ internal fun ChatScreenTopBanners(
     scope: CoroutineScope,
     chatContext: Context,
 ) {
-    val density = LocalLinkpointDensity.current
     val incomingVoiceCall by host.session.incomingVoiceCall.collectAsStateWithLifecycle()
     val micPermRequester = rememberMicrophonePermissionRequester(
         host = host,
@@ -33,7 +32,7 @@ internal fun ChatScreenTopBanners(
     if (!isConnected) {
         ResponsiveReadingChromeContainer {
             SimulatorReconnectingBanner(
-                modifier = Modifier.padding(horizontal = density.listSpacing, vertical = density.compactSpacing),
+                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.compactSpacing),
                 testTag = "chat_reconnecting_banner",
             )
         }
@@ -88,14 +87,14 @@ internal fun ChatScreenTopBanners(
                     host.silenceIncomingCallRingtone()
                 },
                 busy = callActionState.isBusy,
-                modifier = Modifier.padding(horizontal = density.listSpacing, vertical = density.compactSpacing),
+                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.compactSpacing),
             )
         }
     }
     ResponsiveReadingChromeContainer {
         LinkpointInlineStatusBanner(
             feedback = callActionState.feedbackForScope("incoming"),
-            modifier = Modifier.padding(horizontal = density.listSpacing, vertical = density.microSpacing),
+            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.microSpacing),
             onDismiss = { host.voiceActionCoordinator.dismiss(VoiceActionGroup.CALL_SIGNALING, "incoming") },
             testTag = "chat_incoming_voice_call_feedback_banner",
         )

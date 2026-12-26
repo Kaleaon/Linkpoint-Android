@@ -586,7 +586,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                     viewportWidthDp = maxWidth,
                     viewportHeightDp = maxHeight,
                 )
-                val minimapFontScale = currentEffectiveFontScale(largeTypeEnabled = false)
+                val minimapFontScale = currentEffectiveFontScale()
                 val minimapLargeTypeEnabled = LocalLargeTypeEnabled.current
                 val minimapDensityTokens = LocalLinkpointLook.current.densityTokens
                 val (desktopCameraHudPlacement, desktopCameraHudObstacles) = resolveDesktopCameraHudPlacementAndObstacles(

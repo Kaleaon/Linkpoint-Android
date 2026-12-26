@@ -886,12 +886,12 @@ fun WorldMinimapOverlay(
         }
     }
 
-    val rawFontScale = currentEffectiveFontScale(largeTypeEnabled = false)
+    val effectiveFontScaleValue = currentEffectiveFontScale()
     val largeTypeEnabled = LocalLargeTypeEnabled.current
     val overlayWidthDp = widthOverride ?: if (compact) HUD_MINIMAP_COMPACT_WIDTH else HUD_MINIMAP_STANDARD_WIDTH
     val chromeMetrics = computeMinimapChromeMetrics(
         overlayWidthDp = overlayWidthDp,
-        fontScale = rawFontScale,
+        fontScale = effectiveFontScaleValue,
         largeTypeEnabled = largeTypeEnabled,
         densityTokens = look.densityTokens,
         isPanned = state.isPanned,
