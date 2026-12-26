@@ -64,7 +64,11 @@ permissions:
   pull-requests: read
 
 concurrency:
-  group: opensim-live-${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  group: >-
+    ${{
+      (github.event_name == 'pull_request' && (github.event.action == 'labeled' || github.event.action == 'unlabeled') && github.event.label.name != 'duplicate-pr' && github.event.label.name != 'run-opensim-benchmarks') && format('opensim-live-noop-{0}', github.run_id) ||
+      format('opensim-live-{0}-{1}-{2}', github.workflow, github.event_name, github.event.pull_request.number || github.ref)
+    }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}
 
 jobs:
@@ -323,7 +327,7 @@ jobs:
         (
           needs.opensim-live-gate.result == 'success' && (
             (github.event_name == 'merge_group' && needs.opensim-live-gate.outputs.run_opensim == 'true') ||
-            (github.event_name == 'pull_request' && !github.event.pull_request.draft && github.event.action != 'closed' && (needs.opensim-live-gate.outputs.run_opensim == 'true' || contains(github.event.pull_request.labels.*.name, 'run-opensim-benchmarks')))
+            (github.event_name == 'pull_request' && !github.event.pull_request.draft && github.event.action != 'closed' && ((github.event.action != 'labeled' && github.event.action != 'unlabeled') || github.event.label.name == 'duplicate-pr' || github.event.label.name == 'run-opensim-benchmarks') && (needs.opensim-live-gate.outputs.run_opensim == 'true' || contains(github.event.pull_request.labels.*.name, 'run-opensim-benchmarks')))
           )
         )
       )
