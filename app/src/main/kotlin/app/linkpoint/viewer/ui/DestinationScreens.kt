@@ -1426,15 +1426,9 @@ fun OfflineGridScreen(
                         gridX = LocalGridServer.REGION_X,
                         gridY = LocalGridServer.REGION_Y,
                         primCount = maxOf(imported.prims.size, updatedPrims.size),
-                        assetEntryCount = imported.assetEntryCount,
+                        assetEntryCount = imported.loadedAssetCount,
                     )
-                    oarNotice = ctx.resources.getQuantityString(
-                        R.plurals.shell_dest_oar_imported,
-                        imported.prims.size,
-                        imported.prims.size,
-                        imported.assetEntryCount,
-                        imported.regionName,
-                    )
+                    oarNotice = formatOarImportNotice(ctx, imported)
                 },
                 onFailure = { err ->
                     oarNotice = formatOarImportError(ctx, err)
@@ -2826,6 +2820,28 @@ internal fun importOarFromStream(
     limits: OarReadLimits = LocalGridRuntime.resolveDeviceTierDefaults(context).oarReadLimits,
     importer: (InputStream, OarReadLimits) -> OarImportResult = LocalGridRuntime::importOar,
 ): OarImportResult = importer(input, limits)
+
+internal fun formatOarImportNotice(context: Context, result: OarImportResult): String {
+    val regionLabel = result.regionName?.takeIf { it.isNotBlank() } ?: LocalGridServer.REGION_NAME
+    return if (result.skippedAssetCount > 0) {
+        context.resources.getQuantityString(
+            R.plurals.shell_dest_oar_imported_with_skipped,
+            result.prims.size,
+            result.prims.size,
+            result.loadedAssetCount,
+            result.skippedAssetCount,
+            regionLabel,
+        )
+    } else {
+        context.resources.getQuantityString(
+            R.plurals.shell_dest_oar_imported,
+            result.prims.size,
+            result.prims.size,
+            result.loadedAssetCount,
+            regionLabel,
+        )
+    }
+}
 
 internal fun formatOarImportError(context: Context, error: Throwable): String {
     val limitEx = findOarLimitExceededException(error)

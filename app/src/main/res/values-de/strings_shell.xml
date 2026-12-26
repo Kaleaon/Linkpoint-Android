@@ -1495,8 +1495,12 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_dest_oar_import_failed">OAR-Import fehlgeschlagen: %1$s</string>
     <string name="shell_dest_oar_import_open_failed">Ausgewähltes OAR-Archiv konnte nicht geöffnet werden</string>
     <plurals name="shell_dest_oar_imported">
-        <item quantity="one">%1$d Prim (%2$d Archiveinträge) aus %3$s importiert.</item>
-        <item quantity="other">%1$d Prims (%2$d Archiveinträge) aus %3$s importiert.</item>
+        <item quantity="one">%1$d Prim (%2$d Assets geladen) aus %3$s importiert.</item>
+        <item quantity="other">%1$d Prims (%2$d Assets geladen) aus %3$s importiert.</item>
+    </plurals>
+    <plurals name="shell_dest_oar_imported_with_skipped">
+        <item quantity="one">%1$d Prim (%2$d Assets geladen, %3$d übersprungen) aus %4$s importiert.</item>
+        <item quantity="other">%1$d Prims (%2$d Assets geladen, %3$d übersprungen) aus %4$s importiert.</item>
     </plurals>
     <string name="shell_dest_oar_limit_entries">Das Archiv überschreitet das Limit dieses Geräts von %1$s Einträgen.</string>
     <string name="shell_dest_oar_limit_entry_size">Ein Archiveintrag überschreitet das Dateigrößenlimit dieses Geräts von %1$s.</string>

@@ -1499,8 +1499,12 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_dest_oar_import_failed">OAR import failed: %1$s</string>
     <string name="shell_dest_oar_import_open_failed">Unable to open selected OAR archive</string>
     <plurals name="shell_dest_oar_imported">
-        <item quantity="one">Imported %1$d prim (%2$d archive entries) from %3$s.</item>
-        <item quantity="other">Imported %1$d prims (%2$d archive entries) from %3$s.</item>
+        <item quantity="one">Imported %1$d prim (%2$d assets loaded) from %3$s.</item>
+        <item quantity="other">Imported %1$d prims (%2$d assets loaded) from %3$s.</item>
+    </plurals>
+    <plurals name="shell_dest_oar_imported_with_skipped">
+        <item quantity="one">Imported %1$d prim (%2$d assets loaded, %3$d skipped) from %4$s.</item>
+        <item quantity="other">Imported %1$d prims (%2$d assets loaded, %3$d skipped) from %4$s.</item>
     </plurals>
     <string name="shell_dest_oar_limit_entries">Archive exceeds this device\'s %1$s entry limit.</string>
     <string name="shell_dest_oar_limit_entry_size">An archive entry exceeds this device\'s %1$s file size limit.</string>
