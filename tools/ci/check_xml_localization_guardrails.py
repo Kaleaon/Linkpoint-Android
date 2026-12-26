@@ -101,7 +101,7 @@ SENTENCE_DOMAIN_RE = re.compile(
     re.IGNORECASE,
 )
 SENTENCE_FILE_EXT_RE = re.compile(r"(?<!\w)\.[a-z0-9]{1,8}\b", re.IGNORECASE)
-SENTENCE_IPV4_OR_DECIMAL_RE = re.compile(r"\b\d+(?:\.\d+)+\b")
+SENTENCE_IPV4_OR_DECIMAL_RE = re.compile(r"\b[vV]?\d+(?:\.\d+)+\b")
 SENTENCE_ELLIPSIS_RE = re.compile(r"\.\.\.|…")
 SENTENCE_ABBREV_RE = re.compile(
     r"\b(?:e\.g|i\.e|vs|etc|approx|est|min|max|sec|hr|hrs|no|L|R|Mr|Mrs|Ms|Dr|St)\.",

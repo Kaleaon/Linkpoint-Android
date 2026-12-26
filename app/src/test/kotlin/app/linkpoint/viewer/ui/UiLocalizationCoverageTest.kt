@@ -1811,7 +1811,7 @@ class UiLocalizationCoverageTest {
         RegexOption.IGNORE_CASE,
     )
     private val sentenceFileExtRegex = Regex("""(?<!\w)\.[a-z0-9]{1,8}\b""", RegexOption.IGNORE_CASE)
-    private val sentenceIpv4OrDecimalRegex = Regex("""\b\d+(?:\.\d+)+\b""")
+    private val sentenceIpv4OrDecimalRegex = Regex("""\b[vV]?\d+(?:\.\d+)+\b""")
     private val sentenceEllipsisRegex = Regex("""\.\.\.|…""")
     private val sentenceAbbrevRegex = Regex(
         """\b(?:e\.g|i\.e|vs|etc|approx|est|min|max|sec|hr|hrs|no|L|R|Mr|Mrs|Ms|Dr|St)\.""",

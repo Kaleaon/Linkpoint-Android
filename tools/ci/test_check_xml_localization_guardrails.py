@@ -426,6 +426,10 @@ class CheckXmlLocalizationGuardrailsTest(unittest.TestCase):
             guard.count_sentences("1. Uses scoped TLS only for *.lovense.club endpoints."),
             1,
         )
+        self.assertEqual(
+            guard.count_sentences("Wear Firestorm LSL Bridge or name the prim #Linkpoint LSL Bridge v1.0."),
+            1,
+        )
 
     def test_rejects_arabic_hallucinated_prefix_and_glossary_mistranslations(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
