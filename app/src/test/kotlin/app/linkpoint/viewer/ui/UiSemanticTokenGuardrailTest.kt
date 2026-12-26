@@ -6232,7 +6232,6 @@ class UiSemanticTokenGuardrailTest {
         "DestinationsGuidePane.kt" to 1,
         "HudOverlayLayoutControls.kt" to 1,
         "InventoryShoppingToolsUi.kt" to 1,
-        "OfflineBuildStudioScreen.kt" to 1,
         "ShellChromePrimitives.kt" to 1,
         "components/StatePrimitives.kt" to 1,
         "poser/PoseCaptureDialog.kt" to 3,
