@@ -4255,4 +4255,3 @@ fun ThemedStatusCard(
         content(colors)
     }
 }
-
