@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -65,12 +67,14 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveTwoColumnGrid
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedCircularProgressIndicator
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
@@ -612,71 +616,123 @@ internal fun MaterialEditorContent(
                 .fillMaxSize()
                 .testTag("material_editor_dialog"),
         ) {
-            Column(modifier = Modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .safeAreaChromePadding()
+                    .imePadding()
+                    .testTag("material_editor_content"),
+            ) {
                 // Top App Bar matching Stitch design
-                Row(
+                val isUltraCompactHeader = rememberIsUltraCompactWidth()
+                BoxWithConstraints(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(cs.surface)
                         .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    ThemedIconButton(
-                        onClick = requestClose,
-                        enabled = !saving,
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("material_editor_close"),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Action.Close,
-                            contentDescription = stringResource(R.string.social_info_close),
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(R.string.material_editor_title),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = materialName.ifBlank { stringResource(R.string.material_editor_default_new_name) },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.testTag("material_editor_subtitle"),
-                        )
-                    }
-                    ThemedButton(
-                        onClick = {
-                            saveAsName = defaultCopyName
-                            showSaveAsDialog = true
+                    val stackHeaderActions =
+                        isUltraCompactHeader || maxWidth < SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT
+                    val stackActionRowVertically = isUltraCompactHeader || maxWidth < 312.dp
+                    AdaptiveCompactEntityHeader(
+                        isUltraCompact = stackHeaderActions,
+                        horizontalSpacing = 8.dp,
+                        verticalSpacing = 8.dp,
+                        trailingSpacing = 8.dp,
+                        leading = {
+                            ThemedIconButton(
+                                onClick = requestClose,
+                                enabled = !saving,
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("material_editor_close"),
+                            ) {
+                                Icon(
+                                    imageVector = LinkpointIcons.Action.Close,
+                                    contentDescription = stringResource(R.string.social_info_close),
+                                )
+                            }
                         },
-                        enabled = canTriggerSaveAs,
-                        variant = ThemedButtonVariant.OUTLINED,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("material_editor_save_as"),
-                    ) {
-                        Text(stringResource(R.string.material_editor_save_as))
-                    }
-                    ThemedButton(
-                        onClick = onSave,
-                        enabled = canSave,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("material_editor_save"),
-                    ) {
-                        Text(
-                            stringResource(
-                                if (saving) R.string.material_editor_saving else R.string.material_editor_save,
-                            ),
-                        )
-                    }
+                        title = {
+                            Text(
+                                text = stringResource(R.string.material_editor_title),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.testTag("material_editor_title"),
+                            )
+                            Text(
+                                text = materialName.ifBlank { stringResource(R.string.material_editor_default_new_name) },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.testTag("material_editor_subtitle"),
+                            )
+                        },
+                        trailing = {
+                            if (stackHeaderActions) {
+                                AdaptiveCompactActionRow(
+                                    isUltraCompact = stackActionRowVertically,
+                                    spacing = 8.dp,
+                                    primaryAction = { actionModifier ->
+                                        ThemedButton(
+                                            onClick = {
+                                                saveAsName = defaultCopyName
+                                                showSaveAsDialog = true
+                                            },
+                                            enabled = canTriggerSaveAs,
+                                            variant = ThemedButtonVariant.OUTLINED,
+                                            modifier = actionModifier.testTag("material_editor_save_as"),
+                                        ) {
+                                            Text(stringResource(R.string.material_editor_save_as))
+                                        }
+                                    },
+                                    secondaryAction = { actionModifier ->
+                                        ThemedButton(
+                                            onClick = onSave,
+                                            enabled = canSave,
+                                            modifier = actionModifier.testTag("material_editor_save"),
+                                        ) {
+                                            Text(
+                                                stringResource(
+                                                    if (saving) R.string.material_editor_saving else R.string.material_editor_save,
+                                                ),
+                                            )
+                                        }
+                                    },
+                                )
+                            } else {
+                                ThemedButton(
+                                    onClick = {
+                                        saveAsName = defaultCopyName
+                                        showSaveAsDialog = true
+                                    },
+                                    enabled = canTriggerSaveAs,
+                                    variant = ThemedButtonVariant.OUTLINED,
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("material_editor_save_as"),
+                                ) {
+                                    Text(stringResource(R.string.material_editor_save_as))
+                                }
+                                ThemedButton(
+                                    onClick = onSave,
+                                    enabled = canSave,
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("material_editor_save"),
+                                ) {
+                                    Text(
+                                        stringResource(
+                                            if (saving) R.string.material_editor_saving else R.string.material_editor_save,
+                                        ),
+                                    )
+                                }
+                            }
+                        },
+                    )
                 }
                 ThemedHorizontalDivider()
 
@@ -1174,30 +1230,30 @@ private fun MaterialSurfacePropertiesCard(
                 valueFormatter = { "${it.roundToInt()}%" },
                 modifier = Modifier.testTag("material_editor_transparency_slider"),
             )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                MaterialColorSwatchButton(
-                    label = stringResource(R.string.material_editor_base_color),
-                    hex = draft.baseColorHex(),
-                    color = Color(draft.baseColorR, draft.baseColorG, draft.baseColorB, 1f),
-                    enabled = enabled,
-                    onClick = onPickBaseColor,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("material_editor_base_color_swatch"),
-                )
-                MaterialColorSwatchButton(
-                    label = stringResource(R.string.material_editor_emissive),
-                    hex = draft.emissiveHex(),
-                    color = Color(draft.emissiveR, draft.emissiveG, draft.emissiveB, 1f),
-                    enabled = enabled,
-                    onClick = onPickEmissiveColor,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("material_editor_emissive_swatch"),
-                )
+            AdaptiveTwoColumnGrid(
+                items = ColorTarget.entries,
+                horizontalSpacing = 12.dp,
+                verticalSpacing = 12.dp,
+            ) { target, itemModifier ->
+                when (target) {
+                    ColorTarget.BASE_COLOR -> MaterialColorSwatchButton(
+                        label = stringResource(R.string.material_editor_base_color),
+                        hex = draft.baseColorHex(),
+                        color = Color(draft.baseColorR, draft.baseColorG, draft.baseColorB, 1f),
+                        enabled = enabled,
+                        onClick = onPickBaseColor,
+                        modifier = itemModifier.testTag("material_editor_base_color_swatch"),
+                    )
+
+                    ColorTarget.EMISSIVE -> MaterialColorSwatchButton(
+                        label = stringResource(R.string.material_editor_emissive),
+                        hex = draft.emissiveHex(),
+                        color = Color(draft.emissiveR, draft.emissiveG, draft.emissiveB, 1f),
+                        enabled = enabled,
+                        onClick = onPickEmissiveColor,
+                        modifier = itemModifier.testTag("material_editor_emissive_swatch"),
+                    )
+                }
             }
         }
     }
@@ -1279,9 +1335,9 @@ private fun MaterialAlphaRenderingCard(
                 style = MaterialTheme.typography.titleSmall,
                 color = cs.onSurface,
             )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ThemedFlowActionRow(
+                horizontalSpacing = 8.dp,
+                verticalSpacing = 8.dp,
             ) {
                 val modes = listOf(
                     Triple(AlphaMode.OPAQUE, R.string.material_editor_alpha_opaque, "material_editor_alpha_opaque"),
@@ -1374,31 +1430,32 @@ private fun MaterialTexturesCard(
                     assetId == null -> noneLabel
                     else -> textureNames[assetId]?.takeIf { it.isNotBlank() } ?: assetId.toString().take(8)
                 }
-                Row(
+                AdaptiveCompactEntityHeader(
                     modifier = Modifier
-                        .fillMaxWidth()
                         .defaultMinSize(minHeight = 56.dp)
                         .padding(vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(look.tileShape)
-                            .background(
-                                if (assetId != null) cs.primaryContainer.copy(alpha = 0.2f) else cs.surfaceContainerLowest,
+                    horizontalSpacing = 12.dp,
+                    verticalSpacing = 8.dp,
+                    trailingSpacing = 8.dp,
+                    leading = {
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(look.tileShape)
+                                .background(
+                                    if (assetId != null) cs.primaryContainer.copy(alpha = 0.2f) else cs.surfaceContainerLowest,
+                                )
+                                .border(1.dp, cs.outlineVariant, look.tileShape),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Inventory.Texture,
+                                contentDescription = null,
+                                tint = if (assetId != null) cs.primary else cs.onSurfaceVariant,
                             )
-                            .border(1.dp, cs.outlineVariant, look.tileShape),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Inventory.Texture,
-                            contentDescription = null,
-                            tint = if (assetId != null) cs.primary else cs.onSurfaceVariant,
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
+                        }
+                    },
+                    title = {
                         Text(
                             text = stringResource(entry.labelRes()),
                             style = MaterialTheme.typography.bodyMedium,
@@ -1414,31 +1471,33 @@ private fun MaterialTexturesCard(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.testTag("material_editor_texture_name_${entry.tagKey}"),
                         )
-                    }
-                    if (assetId != null && enabled) {
-                        ThemedIconButton(
-                            onClick = { onClear(entry) },
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("material_editor_clear_${entry.tagKey}"),
-                        ) {
-                            Icon(
-                                imageVector = LinkpointIcons.Action.Trash,
-                                contentDescription = stringResource(R.string.material_editor_clear_texture_cd),
-                            )
+                    },
+                    trailing = {
+                        if (assetId != null && enabled) {
+                            ThemedIconButton(
+                                onClick = { onClear(entry) },
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("material_editor_clear_${entry.tagKey}"),
+                            ) {
+                                Icon(
+                                    imageVector = LinkpointIcons.Action.Trash,
+                                    contentDescription = stringResource(R.string.material_editor_clear_texture_cd),
+                                )
+                            }
                         }
-                    }
-                    ThemedButton(
-                        onClick = { onBrowse(entry) },
-                        enabled = enabled,
-                        variant = ThemedButtonVariant.OUTLINED,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("material_editor_browse_${entry.tagKey}"),
-                    ) {
-                        Text(stringResource(R.string.material_editor_browse))
-                    }
-                }
+                        ThemedButton(
+                            onClick = { onBrowse(entry) },
+                            enabled = enabled,
+                            variant = ThemedButtonVariant.OUTLINED,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("material_editor_browse_${entry.tagKey}"),
+                        ) {
+                            Text(stringResource(R.string.material_editor_browse))
+                        }
+                    },
+                )
             }
         }
     }
@@ -1514,9 +1573,9 @@ private fun MaterialUvTransformsCard(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     // Per-slot selector chips
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ThemedFlowActionRow(
+                        horizontalSpacing = 8.dp,
+                        verticalSpacing = 8.dp,
                     ) {
                         MaterialEditorTextureSlot.entries.forEach { slot ->
                             ThemedChip(

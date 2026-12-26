@@ -1,12 +1,16 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -15,6 +19,13 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpRect
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.width
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
@@ -22,14 +33,20 @@ import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.AdaptiveActionBarDefaults
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowDialog
 import java.util.UUID
+import kotlin.math.roundToInt
 
 @RunWith(RobolectricTestRunner::class)
 class MaterialEditorComposeRobolectricTest {
@@ -281,5 +298,394 @@ class MaterialEditorComposeRobolectricTest {
         composeRule.waitForIdle()
 
         assertEquals("Custom Brass", saveAsRequestedName)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpLayoutsAt1xFontScaleStayWithinViewport() {
+        assertEditorLayoutsWithinViewport(
+            viewportWidth = 360.dp,
+            fontScale = 1.0f,
+            expectStackedHeaderActions = false,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpLayoutsAt1_5xFontScaleStayWithinViewport() {
+        assertEditorLayoutsWithinViewport(
+            viewportWidth = 360.dp,
+            fontScale = 1.5f,
+            expectStackedHeaderActions = true,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpLayoutsAt2xFontScaleStayWithinViewport() {
+        assertEditorLayoutsWithinViewport(
+            viewportWidth = 360.dp,
+            fontScale = 2.0f,
+            expectStackedHeaderActions = true,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h533dp")
+    fun ultraCompact320dpLayoutsAt1xFontScaleStayWithinViewport() {
+        assertEditorLayoutsWithinViewport(
+            viewportWidth = 320.dp,
+            fontScale = 1.0f,
+            expectStackedHeaderActions = true,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h533dp")
+    fun ultraCompact320dpLayoutsAt1_5xFontScaleStayWithinViewport() {
+        assertEditorLayoutsWithinViewport(
+            viewportWidth = 320.dp,
+            fontScale = 1.5f,
+            expectStackedHeaderActions = true,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h533dp")
+    fun ultraCompact320dpLayoutsAt2xFontScaleStayWithinViewport() {
+        assertEditorLayoutsWithinViewport(
+            viewportWidth = 320.dp,
+            fontScale = 2.0f,
+            expectStackedHeaderActions = true,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun safeAreaAndImeInsetsClearSystemBarsAndKeyboardWithoutDoubleCounting() {
+        var loadError by mutableStateOf<String?>(null)
+        var capturedDensity by mutableFloatStateOf(1f)
+
+        composeRule.setContent {
+            capturedDensity = LocalDensity.current.density
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                MaterialEditorContent(
+                    mode = MaterialEditMode.Edit(materialItem),
+                    materialName = materialItem.name,
+                    onMaterialNameChange = {},
+                    draft = MaterialEditorDraft(),
+                    baselineDraft = MaterialEditorDraft(),
+                    onDraftChange = {},
+                    readOnlyReason = null,
+                    canSaveAs = true,
+                    loading = false,
+                    loadError = loadError,
+                    onRetryLoad = {},
+                    saving = false,
+                    saveError = null,
+                    textureNames = emptyMap(),
+                    onBrowseTexture = {},
+                    onSave = {},
+                    onSaveAs = {},
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val dialogDecorView = ShadowDialog.getLatestDialog()?.window?.decorView
+        assertNotNull("Expected MaterialEditorContent dialog window decorView", dialogDecorView)
+        val decorView = dialogDecorView!!
+
+        val statusTopDp = 36.dp
+        val navBottomDp = 48.dp
+        val imeBottomDp = 280.dp
+        val statusTopPx = (statusTopDp.value * capturedDensity).roundToInt()
+        val navBottomPx = (navBottomDp.value * capturedDensity).roundToInt()
+        val imeBottomPx = (imeBottomDp.value * capturedDensity).roundToInt()
+
+        // 1. Status bar + navigation bar insets without keyboard
+        composeRule.runOnIdle {
+            val systemInsets = WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, statusTopPx, 0, 0))
+                .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, navBottomPx))
+                .setInsets(WindowInsetsCompat.Type.ime(), Insets.NONE)
+                .build()
+            val _ = ViewCompat.dispatchApplyWindowInsets(decorView, systemInsets)
+        }
+        composeRule.waitForIdle()
+
+        val dialogBoundsNav = composeRule.onNodeWithTag("material_editor_dialog").getUnclippedBoundsInRoot()
+        val contentBoundsNav = composeRule.onNodeWithTag("material_editor_content").getUnclippedBoundsInRoot()
+        val closeBoundsNav = composeRule.onNodeWithTag("material_editor_close").getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Expected content top >= $statusTopDp to clear status bar, actual=${contentBoundsNav.top}",
+            contentBoundsNav.top >= statusTopDp - 1.dp,
+        )
+        assertTrue(
+            "Expected Close button top >= $statusTopDp to clear status bar, actual=${closeBoundsNav.top}",
+            closeBoundsNav.top >= statusTopDp - 1.dp,
+        )
+        val bottomInsetWithNav = dialogBoundsNav.bottom - contentBoundsNav.bottom
+        assertTrue(
+            "Expected bottom inset >= $navBottomDp to clear navigation bar, actual=$bottomInsetWithNav",
+            bottomInsetWithNav >= navBottomDp - 1.dp,
+        )
+
+        // 2. Status bar + navigation bar + soft keyboard (IME) — must clear keyboard without double-counting nav bar
+        composeRule.runOnIdle {
+            val imeInsets = WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, statusTopPx, 0, 0))
+                .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, navBottomPx))
+                .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, imeBottomPx))
+                .build()
+            val _ = ViewCompat.dispatchApplyWindowInsets(decorView, imeInsets)
+        }
+        composeRule.waitForIdle()
+
+        val dialogBoundsIme = composeRule.onNodeWithTag("material_editor_dialog").getUnclippedBoundsInRoot()
+        val contentBoundsIme = composeRule.onNodeWithTag("material_editor_content").getUnclippedBoundsInRoot()
+        val bottomInsetWithIme = dialogBoundsIme.bottom - contentBoundsIme.bottom
+
+        assertTrue(
+            "Expected bottom inset >= $imeBottomDp to clear IME, actual=$bottomInsetWithIme",
+            bottomInsetWithIme >= imeBottomDp - 2.dp,
+        )
+        assertTrue(
+            "Expected IME + nav bar not to double-count (${navBottomDp + imeBottomDp}), actual=$bottomInsetWithIme",
+            bottomInsetWithIme <= imeBottomDp + 2.dp,
+        )
+
+        // 3. Load error state stays inside the inset-padded content root
+        composeRule.runOnIdle { loadError = "Failed to load material asset" }
+        composeRule.waitForIdle()
+
+        val retryNode = composeRule.onNodeWithTag("material_editor_retry_load")
+        retryNode.assertIsDisplayed().assertHeightIsAtLeast(AdaptiveActionBarDefaults.MIN_TOUCH_TARGET)
+        val retryBounds = retryNode.getUnclippedBoundsInRoot()
+        val errorContentBounds = composeRule.onNodeWithTag("material_editor_content").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected Retry button top >= content top (${errorContentBounds.top}), actual=${retryBounds.top}",
+            retryBounds.top >= errorContentBounds.top - 1.dp,
+        )
+        assertTrue(
+            "Expected Retry button bottom <= content bottom (${errorContentBounds.bottom}), actual=${retryBounds.bottom}",
+            retryBounds.bottom <= errorContentBounds.bottom + 1.dp,
+        )
+    }
+
+    private fun assertEditorLayoutsWithinViewport(
+        viewportWidth: Dp,
+        fontScale: Float,
+        expectStackedHeaderActions: Boolean,
+    ) {
+        val baseTexId = UUID.fromString("30000000-0000-4000-8000-000000000001")
+        var draft by mutableStateOf(
+            MaterialEditorDraft(
+                textures = mapOf(TextureSlot.BASE_COLOR to baseTexId),
+            ),
+        )
+
+        RuntimeEnvironment.setFontScale(fontScale)
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    MaterialEditorContent(
+                        mode = MaterialEditMode.Edit(materialItem),
+                        materialName = materialItem.name,
+                        onMaterialNameChange = {},
+                        draft = draft,
+                        baselineDraft = MaterialEditorDraft(),
+                        onDraftChange = { draft = it },
+                        readOnlyReason = null,
+                        canSaveAs = true,
+                        loading = false,
+                        loadError = null,
+                        onRetryLoad = {},
+                        saving = false,
+                        saveError = null,
+                        textureNames = mapOf(baseTexId to "Brushed_Brass_Albedo_2048.png"),
+                        onBrowseTexture = {},
+                        onSave = {},
+                        onSaveAs = {},
+                        onDismiss = {},
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Expand UV Transforms so its channel chips are checked at this font scale.
+            composeRule.onNodeWithTag("material_editor_uv_toggle")
+                .performScrollTo()
+                .performClick()
+            composeRule.waitForIdle()
+
+            // Header controls & title visibility
+            val closeNode = composeRule.onNodeWithTag("material_editor_close")
+            val titleNode = composeRule.onNodeWithTag("material_editor_title")
+            val subtitleNode = composeRule.onNodeWithTag("material_editor_subtitle")
+            val saveAsNode = composeRule.onNodeWithTag("material_editor_save_as")
+            val saveNode = composeRule.onNodeWithTag("material_editor_save")
+
+            closeNode.assertIsDisplayed().assertHeightIsAtLeast(AdaptiveActionBarDefaults.MIN_TOUCH_TARGET)
+            titleNode.assertIsDisplayed()
+            subtitleNode.assertIsDisplayed()
+            saveAsNode.assertIsDisplayed().assertHeightIsAtLeast(AdaptiveActionBarDefaults.MIN_TOUCH_TARGET)
+            saveNode.assertIsDisplayed().assertHeightIsAtLeast(AdaptiveActionBarDefaults.MIN_TOUCH_TARGET)
+
+            val closeBounds = closeNode.getUnclippedBoundsInRoot()
+            val titleBounds = titleNode.getUnclippedBoundsInRoot()
+            val subtitleBounds = subtitleNode.getUnclippedBoundsInRoot()
+            val saveAsBounds = saveAsNode.getUnclippedBoundsInRoot()
+            val saveBounds = saveNode.getUnclippedBoundsInRoot()
+
+            assertTrue(
+                "Expected positive title width at width=$viewportWidth fontScale=$fontScale, actual=${titleBounds.width}",
+                titleBounds.width > 0.dp,
+            )
+            assertTrue(
+                "Expected positive subtitle width at width=$viewportWidth fontScale=$fontScale, actual=${subtitleBounds.width}",
+                subtitleBounds.width > 0.dp,
+            )
+            assertWithinViewport("material_editor_close", closeBounds, viewportWidth, fontScale)
+            assertWithinViewport("material_editor_title", titleBounds, viewportWidth, fontScale)
+            assertWithinViewport("material_editor_subtitle", subtitleBounds, viewportWidth, fontScale)
+            assertWithinViewport("material_editor_save_as", saveAsBounds, viewportWidth, fontScale)
+            assertWithinViewport("material_editor_save", saveBounds, viewportWidth, fontScale)
+            assertFalse(
+                "Expected Save As and Save not to overlap at width=$viewportWidth fontScale=$fontScale " +
+                    "(saveAs=$saveAsBounds, save=$saveBounds)",
+                rectsOverlap(saveAsBounds, saveBounds),
+            )
+            assertFalse(
+                "Expected title and Save As not to overlap at width=$viewportWidth fontScale=$fontScale " +
+                    "(title=$titleBounds, saveAs=$saveAsBounds)",
+                rectsOverlap(titleBounds, saveAsBounds),
+            )
+            if (expectStackedHeaderActions) {
+                assertTrue(
+                    "Expected Save As and Save to stack vertically at width=$viewportWidth fontScale=$fontScale " +
+                        "(saveAs=$saveAsBounds, save=$saveBounds)",
+                    saveBounds.top >= saveAsBounds.bottom - 1.dp,
+                )
+            }
+
+            // Color swatches (Base Color & Emissive)
+            val baseSwatchNode = composeRule.onNodeWithTag("material_editor_base_color_swatch")
+            val emissiveSwatchNode = composeRule.onNodeWithTag("material_editor_emissive_swatch")
+            baseSwatchNode.performScrollTo()
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(AdaptiveActionBarDefaults.MIN_TOUCH_TARGET)
+            emissiveSwatchNode.performScrollTo()
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(AdaptiveActionBarDefaults.MIN_TOUCH_TARGET)
+            val baseSwatchBounds = baseSwatchNode.getUnclippedBoundsInRoot()
+            val emissiveSwatchBounds = emissiveSwatchNode.getUnclippedBoundsInRoot()
+            assertWithinViewport("material_editor_base_color_swatch", baseSwatchBounds, viewportWidth, fontScale)
+            assertWithinViewport("material_editor_emissive_swatch", emissiveSwatchBounds, viewportWidth, fontScale)
+            assertFalse(
+                "Expected Base Color and Emissive swatches not to overlap at width=$viewportWidth fontScale=$fontScale",
+                rectsOverlap(baseSwatchBounds, emissiveSwatchBounds),
+            )
+
+            // Alpha mode chips
+            val alphaTags = listOf(
+                "material_editor_alpha_opaque",
+                "material_editor_alpha_mask",
+                "material_editor_alpha_blend",
+            )
+            val alphaBounds = alphaTags.map { tag ->
+                val node = composeRule.onNodeWithTag(tag)
+                node.performScrollTo()
+                    .assertIsDisplayed()
+                    .assertHeightIsAtLeast(AdaptiveActionBarDefaults.MIN_TOUCH_TARGET)
+                tag to node.getUnclippedBoundsInRoot().also { bounds ->
+                    assertWithinViewport(tag, bounds, viewportWidth, fontScale)
+                }
+            }
+            assertPairwiseNonOverlapping(alphaBounds, viewportWidth, fontScale)
+
+            // Texture slot rows (including Clear + Browse on Base Color)
+            val baseTexNameNode = composeRule.onNodeWithTag("material_editor_texture_name_base_color")
+            val baseTexClearNode = composeRule.onNodeWithTag("material_editor_clear_base_color")
+            val baseTexBrowseNode = composeRule.onNodeWithTag("material_editor_browse_base_color")
+            baseTexNameNode.performScrollTo().assertIsDisplayed()
+            baseTexClearNode.performScrollTo()
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(AdaptiveActionBarDefaults.MIN_TOUCH_TARGET)
+            baseTexBrowseNode.performScrollTo()
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(AdaptiveActionBarDefaults.MIN_TOUCH_TARGET)
+            val baseTexNameBounds = baseTexNameNode.getUnclippedBoundsInRoot()
+            val baseTexClearBounds = baseTexClearNode.getUnclippedBoundsInRoot()
+            val baseTexBrowseBounds = baseTexBrowseNode.getUnclippedBoundsInRoot()
+            assertTrue(
+                "Expected positive texture name width at width=$viewportWidth fontScale=$fontScale, actual=${baseTexNameBounds.width}",
+                baseTexNameBounds.width > 0.dp,
+            )
+            assertWithinViewport("material_editor_texture_name_base_color", baseTexNameBounds, viewportWidth, fontScale)
+            assertWithinViewport("material_editor_clear_base_color", baseTexClearBounds, viewportWidth, fontScale)
+            assertWithinViewport("material_editor_browse_base_color", baseTexBrowseBounds, viewportWidth, fontScale)
+            assertFalse(
+                "Expected texture Clear and Browse buttons not to overlap at width=$viewportWidth fontScale=$fontScale",
+                rectsOverlap(baseTexClearBounds, baseTexBrowseBounds),
+            )
+
+            // UV channel selector chips
+            val uvTags = MaterialEditorTextureSlot.entries.map { "material_editor_uv_slot_${it.tagKey}" }
+            val uvBounds = uvTags.map { tag ->
+                val node = composeRule.onNodeWithTag(tag)
+                node.performScrollTo()
+                    .assertIsDisplayed()
+                    .assertHeightIsAtLeast(AdaptiveActionBarDefaults.MIN_TOUCH_TARGET)
+                tag to node.getUnclippedBoundsInRoot().also { bounds ->
+                    assertWithinViewport(tag, bounds, viewportWidth, fontScale)
+                }
+            }
+            assertPairwiseNonOverlapping(uvBounds, viewportWidth, fontScale)
+        } finally {
+            RuntimeEnvironment.setFontScale(1.0f)
+        }
+    }
+
+    private fun rectsOverlap(a: DpRect, b: DpRect): Boolean {
+        val horizontalOverlap = a.left < b.right - 0.5.dp && b.left < a.right - 0.5.dp
+        val verticalOverlap = a.top < b.bottom - 0.5.dp && b.top < a.bottom - 0.5.dp
+        return horizontalOverlap && verticalOverlap
+    }
+
+    private fun assertWithinViewport(
+        label: String,
+        bounds: DpRect,
+        viewportWidth: Dp,
+        fontScale: Float,
+    ) {
+        assertTrue(
+            "Expected $label left >= 0.dp at width=$viewportWidth fontScale=$fontScale, actual=${bounds.left} ($bounds)",
+            bounds.left >= -1.dp,
+        )
+        assertTrue(
+            "Expected $label right <= $viewportWidth at width=$viewportWidth fontScale=$fontScale, actual=${bounds.right} ($bounds)",
+            bounds.right <= viewportWidth + 1.dp,
+        )
+    }
+
+    private fun assertPairwiseNonOverlapping(
+        items: List<Pair<String, DpRect>>,
+        viewportWidth: Dp,
+        fontScale: Float,
+    ) {
+        for (i in items.indices) {
+            for (j in i + 1 until items.size) {
+                val (labelA, boundsA) = items[i]
+                val (labelB, boundsB) = items[j]
+                assertFalse(
+                    "Expected $labelA and $labelB not to overlap at width=$viewportWidth fontScale=$fontScale " +
+                        "($labelA=$boundsA, $labelB=$boundsB)",
+                    rectsOverlap(boundsA, boundsB),
+                )
+            }
+        }
     }
 }
