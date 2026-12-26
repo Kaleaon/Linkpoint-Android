@@ -6,7 +6,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -1884,7 +1883,7 @@ internal fun PspXmbShell(
                                                     modifier = Modifier
                                                         .width(if (active) 24.dp else 0.dp)
                                                         .height(2.dp)
-                                                        .clip(CircleShape)
+                                                        .clip(LocalLinkpointLook.current.badgeShape)
                                                         .background(if (active) chromeColors.accentForeground else Color.Transparent)
                                                         .then(if (active) Modifier.testTag("xmb_pivot_active_bar_${dest.testTagKey}") else Modifier),
                                                 )
@@ -1903,7 +1902,7 @@ internal fun PspXmbShell(
                                                 Box(
                                                     modifier = Modifier
                                                         .size(if (active) 7.dp else 5.dp)
-                                                        .clip(CircleShape)
+                                                        .clip(LocalLinkpointLook.current.statusDotShape)
                                                         .background(if (active) chromeColors.accentForeground else chromeColors.secondaryForeground)
                                                         .testTag("xmb_pivot_dot_${dest.testTagKey}"),
                                                 )

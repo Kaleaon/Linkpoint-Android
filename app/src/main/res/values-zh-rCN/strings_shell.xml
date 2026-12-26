@@ -101,6 +101,7 @@
     <string name="dest_grid_console_empty_all_severities_off">所有严重级别筛选均已关闭。请启用某个级别或清除筛选以查看已缓冲的日志。</string>
     <string name="dest_grid_console_empty_filter_no_match">没有与当前严重级别和搜索筛选匹配的已缓冲日志。</string>
     <string name="dest_grid_console_empty_query_no_match">没有与\"%1$s\"匹配的已缓冲日志。</string>
+    <string name="dest_grid_console_empty_title">暂无遥测日志</string>
     <string name="dest_grid_console_errors_count">错误:%1$d</string>
     <string name="dest_grid_console_errors_empty">没有记录出错的遥测条目 。</string>
     <string name="dest_grid_console_export_create_failed">MediaStore 拒绝在“下载”中创建 %1$s。</string>
@@ -108,6 +109,7 @@
     <string name="dest_grid_console_export_unknown_error">未知错误</string>
     <string name="dest_grid_console_filter_label">过滤遥测日志</string>
     <string name="dest_grid_console_info_count">信息: %1$d</string>
+    <string name="dest_grid_console_no_match_title">无匹配的日志</string>
     <string name="dest_grid_console_pause">暂停</string>
     <string name="dest_grid_console_resume">继续</string>
     <plurals name="dest_grid_console_resume_buffered">
@@ -1440,7 +1442,10 @@
     <string name="shell_dest_oar_import_failed">OAR 导入失败：%1$s</string>
     <string name="shell_dest_oar_import_open_failed">无法打开所选的 OAR 存档</string>
     <plurals name="shell_dest_oar_imported">
-        <item quantity="other">已从 %3$s 导入 %1$d 个图元（%2$d 个归档条目）。</item>
+        <item quantity="other">已从 %3$s 导入 %1$d 个图元（已加载 %2$d 个资产）。</item>
+    </plurals>
+    <plurals name="shell_dest_oar_imported_with_skipped">
+        <item quantity="other">已从 %4$s 导入 %1$d 个图元（已加载 %2$d 个资产，跳过 %3$d 个）。</item>
     </plurals>
     <string name="shell_dest_oar_limit_entries">归档超出了此设备的 %1$s 个条目上限。</string>
     <string name="shell_dest_oar_limit_entry_size">归档条目超出了此设备的 %1$s 单文件大小上限。</string>
@@ -1643,7 +1648,7 @@
     <string name="shell_login_mode_offline">离线</string>
     <string name="shell_login_need_help_logging_in">需要帮忙吗?</string>
     <string name="shell_login_offline_build_studio">离线建造工作室</string>
-    <string name="shell_login_orbital_cockpit_link">有机锁链</string>
+    <string name="shell_login_orbital_cockpit_link">轨道驾驶舱链路</string>
     <string name="shell_login_overlay_controls">控制与按键绑定</string>
     <string name="shell_login_overlay_developer_settings">开发者设置</string>
     <string name="shell_login_overlay_diagnostics">诊断与错误报告</string>
@@ -1784,7 +1789,9 @@
     <string name="shell_notification_badge_new">新消息</string>
     <string name="shell_notification_bell_do_not_disturb_cd">勿扰模式已开启</string>
     <string name="shell_notification_bell_security_warning_cd">安全警告待处理</string>
-    <string name="shell_notification_center_accept">接受</string>
+    <string name="shell_notification_center_accept_friend">接受好友</string>
+    <string name="shell_notification_center_accept_item">接收物品</string>
+    <string name="shell_notification_center_accept_teleport">接受传送</string>
     <string name="shell_notification_center_blocked_unsafe_link">被封锁的不安全链接: %1$s</string>
     <string name="shell_notification_center_call_back">回拨</string>
     <string name="shell_notification_center_clear_read">清除读取</string>
@@ -1798,17 +1805,22 @@
     <string name="shell_notification_center_do_not_disturb">不要烦恼</string>
     <string name="shell_notification_center_from">发讯人: %1$s</string>
     <string name="shell_notification_center_grant">赠款</string>
+    <string name="shell_notification_center_join_chat">加入聊天</string>
+    <string name="shell_notification_center_join_group">加入群组</string>
     <string name="shell_notification_center_mark_all_read">标记全部已读</string>
     <string name="shell_notification_center_no_notifications_in">%1$s中未通知</string>
     <string name="shell_notification_center_notifications">通知</string>
     <string name="shell_notification_center_ok">罢</string>
     <string name="shell_notification_center_open_external_web_link">打开外部网络链接吗 ?</string>
+    <string name="shell_notification_center_open_group_chat">打开群聊</string>
     <string name="shell_notification_center_open_link">打开链接</string>
     <string name="shell_notification_center_owner">%1$s 拥有者: %2$s</string>
     <string name="shell_notification_center_requested">要求:%1$s</string>
     <string name="shell_notification_center_response">回应</string>
+    <string name="shell_notification_center_send_teleport">发送传送</string>
     <string name="shell_notification_center_show_all">显示全部</string>
     <string name="shell_notification_center_submit">提交</string>
+    <string name="shell_notification_center_teleport_now">立即传送</string>
     <string name="shell_notification_center_this_link_will_open_in">此链接将在 Linkpoint 外的设备浏览器中打开。 在继续前验证主机 。</string>
     <string name="shell_notification_drawer_open_full_screen_cd">打开完整通知页面</string>
     <string name="shell_notification_hub_empty_im">没有社交或可操作通知</string>

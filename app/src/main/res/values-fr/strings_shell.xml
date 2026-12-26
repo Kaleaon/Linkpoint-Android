@@ -111,6 +111,7 @@
     <string name="dest_grid_console_empty_all_severities_off">Tous les filtres de gravité sont désactivés. Activez un niveau ou effacez les filtres pour afficher les journaux en mémoire tampon.</string>
     <string name="dest_grid_console_empty_filter_no_match">Aucun journal en mémoire tampon ne correspond aux filtres de gravité et de recherche actifs.</string>
     <string name="dest_grid_console_empty_query_no_match">Aucun journal en mémoire tampon ne correspond à \"%1$s\".</string>
+    <string name="dest_grid_console_empty_title">Aucun journal de télémétrie</string>
     <string name="dest_grid_console_errors_count">ERREURS: %1$d</string>
     <string name="dest_grid_console_errors_empty">Aucune erreur d\'entrée de télémétrie enregistrée.</string>
     <string name="dest_grid_console_export_create_failed">MediaStore a refusé de créer %1$s dans Téléchargements.</string>
@@ -118,6 +119,7 @@
     <string name="dest_grid_console_export_unknown_error">Erreur inconnue</string>
     <string name="dest_grid_console_filter_label">Filter les journaux de télémétrie</string>
     <string name="dest_grid_console_info_count">INFO : %1$d</string>
+    <string name="dest_grid_console_no_match_title">Aucun journal correspondant</string>
     <string name="dest_grid_console_pause">PAUSE</string>
     <string name="dest_grid_console_resume">REPRENDRE</string>
     <plurals name="dest_grid_console_resume_buffered">
@@ -1550,9 +1552,14 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_dest_oar_import_failed">Échec de l\'importation OAR : %1$s</string>
     <string name="shell_dest_oar_import_open_failed">Impossible d\'ouvrir l\'archive OAR sélectionnée</string>
     <plurals name="shell_dest_oar_imported">
-        <item quantity="one">%1$d prim importé (%2$d entrées d\'archive) depuis %3$s.</item>
-        <item quantity="many">%1$d prims importés (%2$d entrées d\'archive) depuis %3$s.</item>
-        <item quantity="other">%1$d prims importés (%2$d entrées d\'archive) depuis %3$s.</item>
+        <item quantity="one">%1$d prim importé (%2$d ressources chargées) depuis %3$s.</item>
+        <item quantity="many">%1$d prims importés (%2$d ressources chargées) depuis %3$s.</item>
+        <item quantity="other">%1$d prims importés (%2$d ressources chargées) depuis %3$s.</item>
+    </plurals>
+    <plurals name="shell_dest_oar_imported_with_skipped">
+        <item quantity="one">%1$d prim importé (%2$d ressources chargées, %3$d ignorées) depuis %4$s.</item>
+        <item quantity="many">%1$d prims importés (%2$d ressources chargées, %3$d ignorées) depuis %4$s.</item>
+        <item quantity="other">%1$d prims importés (%2$d ressources chargées, %3$d ignorées) depuis %4$s.</item>
     </plurals>
     <string name="shell_dest_oar_limit_entries">L\'archive dépasse la limite de %1$s entrées de cet appareil.</string>
     <string name="shell_dest_oar_limit_entry_size">Une entrée de l\'archive dépasse la limite de taille de fichier de %1$s de cet appareil.</string>
@@ -1908,7 +1915,9 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_notification_badge_new">NOUVEAU</string>
     <string name="shell_notification_bell_do_not_disturb_cd">Ne pas déranger activé</string>
     <string name="shell_notification_bell_security_warning_cd">avertissement de sécurité en attente</string>
-    <string name="shell_notification_center_accept">Accepter</string>
+    <string name="shell_notification_center_accept_friend">Accepter l\'ami</string>
+    <string name="shell_notification_center_accept_item">Accepter l\'objet</string>
+    <string name="shell_notification_center_accept_teleport">Accepter la téléportation</string>
     <string name="shell_notification_center_blocked_unsafe_link">Lien non sécurisé bloqué : %1$s</string>
     <string name="shell_notification_center_call_back">Rappeler</string>
     <string name="shell_notification_center_clear_read">Effacer la lecture</string>
@@ -1924,17 +1933,22 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_notification_center_do_not_disturb">Ne pas déranger</string>
     <string name="shell_notification_center_from">De : %1$s</string>
     <string name="shell_notification_center_grant">Subvention</string>
+    <string name="shell_notification_center_join_chat">Rejoindre la discussion</string>
+    <string name="shell_notification_center_join_group">Rejoindre le groupe</string>
     <string name="shell_notification_center_mark_all_read">Marquer tout ce qui est lu</string>
     <string name="shell_notification_center_no_notifications_in">Aucune notification dans %1$s</string>
     <string name="shell_notification_center_notifications">Notifications</string>
     <string name="shell_notification_center_ok">Très bien.</string>
     <string name="shell_notification_center_open_external_web_link">Ouvrir un lien Web externe?</string>
+    <string name="shell_notification_center_open_group_chat">Ouvrir le chat de groupe</string>
     <string name="shell_notification_center_open_link">Ouvrir le lien</string>
     <string name="shell_notification_center_owner">%1$s · Propriétaire: %2$s</string>
     <string name="shell_notification_center_requested">Demande : %1$s</string>
     <string name="shell_notification_center_response">Réponse</string>
+    <string name="shell_notification_center_send_teleport">Envoyer une téléportation</string>
     <string name="shell_notification_center_show_all">Tout afficher</string>
     <string name="shell_notification_center_submit">Soumettre</string>
+    <string name="shell_notification_center_teleport_now">Téléporter maintenant</string>
     <string name="shell_notification_center_this_link_will_open_in">Ce lien s\'ouvrira dans votre navigateur de périphérique à l\'extérieur de Linkpoint. Vérifiez l\'hôte avant de continuer.</string>
     <string name="shell_notification_drawer_open_full_screen_cd">Ouvrir l\'écran complet des avis</string>
     <string name="shell_notification_hub_empty_im">Aucun avis social ou nécessitant une action</string>
