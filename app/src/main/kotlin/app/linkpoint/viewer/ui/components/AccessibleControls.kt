@@ -288,9 +288,9 @@ object AccessibleControlsDefaults {
     const val CHAT_ANNOUNCE_THROTTLE_MS: Long = 1_500L
 
     /**
-     * Compact default focus ring shape for [Modifier.linkpointFocusableHeader] so single-line
-     * modal and panel titles never inherit pill-clamped container radii (such as LCARS
-     * `tileShape` / `cornerSmall`).
+     * Optional compact 4.dp rounded focus ring shape for callers of
+     * [Modifier.linkpointFocusableHeader] that explicitly opt out of inheriting
+     * [app.linkpoint.viewer.theme.LocalFocusRingShape] / `look.tileShape`.
      */
     val FOCUSABLE_HEADER_FOCUS_SHAPE: Shape = RoundedCornerShape(4.dp)
 
@@ -2026,8 +2026,8 @@ fun Modifier.linkpointDpadCapture(
  * [NonModalPanelFocusEffect] and Tab navigation always display a visible focus ring without
  * clipping title glyphs in LTR or RTL (WCAG 2.2 SC 2.4.3, SC 2.4.7).
  *
- * When [shape] is `null`, defaults to [AccessibleControlsDefaults.FOCUSABLE_HEADER_FOCUS_SHAPE]
- * instead of inheriting pill-clamped container shapes such as LCARS `tileShape`.
+ * When [shape] is `null`, delegates to [app.linkpoint.viewer.theme.LocalFocusRingShape] /
+ * `look.tileShape` (Brutalist `RectangleShape`; LCARS inherits `tileShape` unless overridden).
  */
 @Composable
 fun Modifier.linkpointFocusableHeader(
@@ -2038,7 +2038,7 @@ fun Modifier.linkpointFocusableHeader(
 ): Modifier = this
     .focusRequester(focusRequester)
     .linkpointFocusable(
-        shape = shape ?: AccessibleControlsDefaults.FOCUSABLE_HEADER_FOCUS_SHAPE,
+        shape = shape,
         enabled = enabled,
     )
     .padding(contentPadding)

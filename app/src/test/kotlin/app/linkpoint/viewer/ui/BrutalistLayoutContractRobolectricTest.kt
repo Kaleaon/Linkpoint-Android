@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
@@ -23,13 +24,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.LayoutInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -37,6 +41,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontFamily
@@ -82,6 +87,7 @@ import app.linkpoint.viewer.theme.KeywordAlertStyleResolver
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LoginHeaderStyle
@@ -108,11 +114,13 @@ import app.linkpoint.viewer.ui.components.PipBoyTerminalLogRow
 import app.linkpoint.viewer.ui.components.SkinCheckboxIndicator
 import app.linkpoint.viewer.ui.components.SkinRadioIndicator
 import app.linkpoint.viewer.ui.components.SkinSwitchIndicator
+import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.TranscriptSearchField
 import app.linkpoint.viewer.ui.components.TranscriptSearchMatch
 import app.linkpoint.viewer.ui.components.hudChipBackgroundColor
 import app.linkpoint.viewer.ui.components.hudChipBorder
+import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
 import app.linkpoint.viewer.world.HudStableKey
 import app.linkpoint.viewer.world.HudTapMacro
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -1924,6 +1932,107 @@ class BrutalistLayoutContractRobolectricTest {
         assertTrue(
             "Liquid Glass Account Hub sheet presence dot must preserve 1.5.dp border, got $lgSheetWidths",
             1.5.dp in lgSheetWidths,
+        )
+    }
+
+    private fun extractFocusRingShapeOverride(layoutInfo: LayoutInfo): Shape? {
+        val focusRingModifier = layoutInfo.getModifierInfo()
+            .firstOrNull { it.modifier.javaClass.simpleName == "LinkpointFocusRingElement" }
+            ?.modifier
+        assertNotNull(
+            "Expected LinkpointFocusRingElement modifier on focusable header",
+            focusRingModifier,
+        )
+        val field = requireNotNull(focusRingModifier).javaClass.getDeclaredField("shapeOverride")
+        field.isAccessible = true
+        return field.get(focusRingModifier) as Shape?
+    }
+
+    @Test
+    fun focusableHeader_delegatesToBrutalistRectangleShapeAndHonorsExplicitOverride() {
+        var observedLocalFocusRingShape: Shape? = null
+        var observedTileShape: Shape? = null
+        val explicitOverrideShape = RoundedCornerShape(4.dp)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = brutalistPack,
+            ) {
+                observedLocalFocusRingShape = LocalFocusRingShape.current
+                observedTileShape = LocalLinkpointLook.current.tileShape
+                val defaultFocusRequester = remember { FocusRequester() }
+                val overrideFocusRequester = remember { FocusRequester() }
+                Column {
+                    Text(
+                        text = "DEFAULT BRUTALIST HEADER",
+                        modifier = Modifier
+                            .linkpointFocusableHeader(defaultFocusRequester)
+                            .testTag("brutalist_default_focusable_header"),
+                    )
+                    Text(
+                        text = "OVERRIDE HEADER",
+                        modifier = Modifier
+                            .linkpointFocusableHeader(
+                                focusRequester = overrideFocusRequester,
+                                shape = explicitOverrideShape,
+                            )
+                            .testTag("brutalist_override_focusable_header"),
+                    )
+                    ThemedDialog(
+                        onDismissRequest = {},
+                        title = "Brutalist Modal",
+                    ) {
+                        Text("Modal body")
+                    }
+                }
+            }
+        }
+
+        // Brutalist LinkpointTheme provides RectangleShape via LocalFocusRingShape and look.tileShape.
+        assertEquals(RectangleShape, observedLocalFocusRingShape)
+        assertEquals(RectangleShape, observedTileShape)
+
+        // Default linkpointFocusableHeader omits shapeOverride so LinkpointFocusRingNode resolves
+        // LocalFocusRingShape (RectangleShape) while preserving focusability and heading semantics.
+        val defaultHeaderNode = composeRule.onNodeWithTag("brutalist_default_focusable_header")
+        val _ = defaultHeaderNode.requestFocus().assertIsFocused()
+        val defaultSemantics = defaultHeaderNode.fetchSemanticsNode()
+        assertTrue(
+            "Default focusable header must expose heading semantics",
+            SemanticsProperties.Heading in defaultSemantics.config,
+        )
+        assertEquals(
+            "Default linkpointFocusableHeader must pass null shapeOverride to delegate to LocalFocusRingShape",
+            null,
+            extractFocusRingShapeOverride(defaultSemantics.layoutInfo),
+        )
+
+        // Explicit shape overrides continue to supersede LocalFocusRingShape.
+        val overrideHeaderNode = composeRule.onNodeWithTag("brutalist_override_focusable_header")
+        val _ = overrideHeaderNode.requestFocus().assertIsFocused()
+        val overrideSemantics = overrideHeaderNode.fetchSemanticsNode()
+        assertTrue(
+            "Explicit-override focusable header must expose heading semantics",
+            SemanticsProperties.Heading in overrideSemantics.config,
+        )
+        assertEquals(
+            "Explicit shape passed to linkpointFocusableHeader must be preserved as shapeOverride",
+            explicitOverrideShape,
+            extractFocusRingShapeOverride(overrideSemantics.layoutInfo),
+        )
+
+        // Production ThemedDialog header inherits Brutalist RectangleShape via null shapeOverride.
+        val dialogTitleSemantics = composeRule.onNodeWithText("BRUTALIST MODAL", useUnmergedTree = true)
+            .fetchSemanticsNode()
+        assertTrue(
+            "ThemedDialog header must expose heading semantics",
+            SemanticsProperties.Heading in dialogTitleSemantics.config,
+        )
+        assertEquals(
+            "ThemedDialog header must delegate focus ring shape to Brutalist LocalFocusRingShape",
+            null,
+            extractFocusRingShapeOverride(dialogTitleSemantics.layoutInfo),
         )
     }
 }
