@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import android.content.Context
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -27,7 +26,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -72,7 +70,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
-import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.Hud2dClusterPosition
 import app.linkpoint.viewer.data.Hud2dLayoutOrientation
@@ -105,9 +102,6 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
-import app.linkpoint.viewer.ui.components.showUndoSnackbar
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 private const val SCALE_STEP = 0.05f
@@ -2452,55 +2446,6 @@ internal fun BoxScope.Hud2dClusterSlotBox(
                     }
                 }
             }
-        }
-    }
-}
-
-/**
- * Snapshots custom 2D HUD cluster positions, resets them to defaults, and presents an
- * accessibility-aware Undo snackbar that restores the prior cluster positions while
- * preserving scale and padding settings.
- */
-internal fun resetHud2dClusterPositionsWithUndo(
-    host: ViewerHost,
-    ctx: Context,
-    scope: CoroutineScope,
-    snackbarHost: SnackbarHostState?,
-    orientation: Hud2dLayoutOrientation = Hud2dLayoutOrientation.PORTRAIT,
-) {
-    val previousPositions = host.hudOverlayLayoutSettings.value.clusterPositionsFor(orientation).toMap()
-    if (previousPositions.isEmpty()) return
-    host.resetHud2dClusterPositions(orientation)
-    if (snackbarHost == null) return
-    val orientationLabel = ctx.getString(hud2dOrientationLabelRes(orientation))
-    val msg = ctx.getString(R.string.hud_layout_edit_2d_reset_undo, orientationLabel)
-    val undoLabel = ctx.getString(R.string.shell_undo_action)
-    scope.launch {
-        val _ = showUndoSnackbar(snackbarHost, msg, undoLabel) {
-            host.updateHudOverlayLayoutSettings { it.withClusterPositions(previousPositions, orientation) }
-        }
-    }
-}
-
-/**
- * Snapshots all [HudOverlayLayoutSettings] fields, resets them to defaults, and presents an
- * accessibility-aware Undo snackbar that restores the full prior snapshot.
- */
-internal fun resetHudOverlayLayoutSettingsWithUndo(
-    host: ViewerHost,
-    ctx: Context,
-    scope: CoroutineScope,
-    snackbarHost: SnackbarHostState?,
-) {
-    val previousLayout = host.hudOverlayLayoutSettings.value
-    if (previousLayout.isDefault) return
-    host.resetHudOverlayLayoutSettings()
-    if (snackbarHost == null) return
-    val msg = ctx.getString(R.string.hud_layout_reset_undo)
-    val undoLabel = ctx.getString(R.string.shell_undo_action)
-    scope.launch {
-        val _ = showUndoSnackbar(snackbarHost, msg, undoLabel) {
-            host.updateHudOverlayLayoutSettings { previousLayout }
         }
     }
 }

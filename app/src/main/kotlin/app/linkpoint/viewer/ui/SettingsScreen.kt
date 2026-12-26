@@ -960,6 +960,7 @@ internal fun SettingsScreen(
                                         onCheckedChange = { enabled -> host.setCompactDensityEnabled(enabled) },
                                         modifier = Modifier.testTag("settings_compact_density_toggle"),
                                     )
+                                    SettingsCompactGroupsPinSection(host = host)
                                     ThemedSwitchRow(
                                         title = stringResource(R.string.settings_large_type_title),
                                         summary =
