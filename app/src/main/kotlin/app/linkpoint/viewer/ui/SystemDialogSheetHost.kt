@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -101,6 +100,7 @@ import app.linkpoint.viewer.ui.components.ThemedSheetDragHandle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.rememberModalTransitionAudioController
@@ -1803,7 +1803,7 @@ private fun ScriptDialogSheetContent(
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .clip(look.chipShape)
-                        .clickable(role = Role.Button) {
+                        .audioClickable(role = Role.Button) {
                             if (activeRecording == null) {
                                 showSaveMacroForm = false
                                 session.startScriptDialogMacroRecording(dialog)
@@ -2113,7 +2113,7 @@ private fun ScriptDialogTabPill(
         modifier = Modifier
             .defaultMinSize(minHeight = 48.dp)
             .clip(look.chipShape)
-            .clickable(role = Role.Tab, onClick = onClick)
+            .audioClickable(role = Role.Tab, onClick = onClick)
             .testTag(testTag),
     ) {
         Box(

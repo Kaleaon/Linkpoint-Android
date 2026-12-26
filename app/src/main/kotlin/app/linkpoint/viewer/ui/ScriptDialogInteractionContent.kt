@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -50,6 +49,7 @@ import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.audioCombinedClickable
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 
 internal data class ScriptDialogButtonItem(
@@ -337,7 +337,8 @@ internal fun ScriptDialogInteractionContent(
                                         .weight(1f)
                                         .defaultMinSize(minHeight = 48.dp)
                                         .clip(look.buttonShape)
-                                        .combinedClickable(
+                                        .audioCombinedClickable(
+                                            onClickLabel = item.label.ifBlank { longClickLabel },
                                             enabled = isConnected,
                                             role = Role.Button,
                                             onLongClickLabel = longClickLabel,
@@ -435,6 +436,12 @@ private fun ScriptDialogShortcutDeck(
             ) {
                 macros.forEachIndexed { index, macro ->
                     val deleteCd = stringResource(R.string.script_dialog_delete_macro_cd, macro.name)
+                    val macroChipLabel = pluralStringResource(
+                        R.plurals.script_dialog_macro_chip_label,
+                        macro.steps.size,
+                        macro.name,
+                        macro.steps.size,
+                    )
                     val chipEnabled = isConnected && !isReplayRunning && onRunMacro != null
                     ThemedSurface(
                         shape = look.chipShape,
@@ -445,7 +452,8 @@ private fun ScriptDialogShortcutDeck(
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .clip(look.chipShape)
-                            .combinedClickable(
+                            .audioCombinedClickable(
+                                onClickLabel = macroChipLabel.ifBlank { deleteCd },
                                 enabled = chipEnabled,
                                 role = Role.Button,
                                 onLongClickLabel = deleteCd,
@@ -467,12 +475,7 @@ private fun ScriptDialogShortcutDeck(
                                 modifier = Modifier.size(16.dp),
                             )
                             Text(
-                                text = pluralStringResource(
-                                    R.plurals.script_dialog_macro_chip_label,
-                                    macro.steps.size,
-                                    macro.name,
-                                    macro.steps.size,
-                                ),
+                                text = macroChipLabel,
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Medium,
                                 maxLines = 1,
@@ -502,7 +505,8 @@ private fun ScriptDialogShortcutDeck(
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .clip(look.chipShape)
-                            .combinedClickable(
+                            .audioCombinedClickable(
+                                onClickLabel = item.label.ifBlank { unpinCd },
                                 enabled = isConnected,
                                 role = Role.Button,
                                 onLongClickLabel = unpinCd,
