@@ -353,10 +353,11 @@ class PoseStandComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("dot_shape_check_pose_stand_card").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("dot_shape_check_pose_stand_toggle").assertIsDisplayed()
         assertEquals(RectangleShape, observedLook?.statusDotShape)
+        assertEquals(RectangleShape, observedLook?.hudStatusIndicatorShape)
 
-        val artDecoToggle = captureNodeBitmap(rootView, "dot_shape_check_pose_stand_toggle")
-        val artDecoDotLeft = 12
-        val artDecoDotTop = ((artDecoToggle.height - 8) / 2).coerceAtLeast(0)
+        val artDecoToggle = captureNodeBitmap(rootView, "dot_shape_check_pose_stand_status_dot", useUnmergedTree = true)
+        val artDecoDotLeft = 0
+        val artDecoDotTop = 0
         val artDecoCorner = Color(artDecoToggle.getPixel(artDecoDotLeft, artDecoDotTop))
         val artDecoCenter = Color(artDecoToggle.getPixel(artDecoDotLeft + 4, artDecoDotTop + 4))
         assertTrue(
@@ -371,10 +372,11 @@ class PoseStandComposeRobolectricTest {
         composeRule.runOnIdle { activePack = LayoutPacks.LIQUID_GLASS }
         val _ = composeRule.onNodeWithTag("dot_shape_check_pose_stand_toggle").assertIsDisplayed()
         assertEquals(CircleShape, observedLook?.statusDotShape)
+        assertEquals(CircleShape, observedLook?.hudStatusIndicatorShape)
 
-        val lgToggle = captureNodeBitmap(rootView, "dot_shape_check_pose_stand_toggle")
-        val lgDotLeft = 12
-        val lgDotTop = ((lgToggle.height - 8) / 2).coerceAtLeast(0)
+        val lgToggle = captureNodeBitmap(rootView, "dot_shape_check_pose_stand_status_dot", useUnmergedTree = true)
+        val lgDotLeft = 0
+        val lgDotTop = 0
         val lgCorner = Color(lgToggle.getPixel(lgDotLeft, lgDotTop))
         val lgCenter = Color(lgToggle.getPixel(lgDotLeft + 4, lgDotTop + 4))
         assertTrue(
@@ -487,9 +489,14 @@ class PoseStandComposeRobolectricTest {
         abs(a.green - b.green) <= tolerance &&
         abs(a.blue - b.blue) <= tolerance
 
-    private fun captureNodeBitmap(rootView: View, tag: String): Bitmap {
+    private fun captureNodeBitmap(
+        rootView: View,
+        tag: String,
+        useUnmergedTree: Boolean = false,
+    ): Bitmap {
         composeRule.waitForIdle()
-        val bounds = composeRule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+        // Callers can pass useUnmergedTree = true for nodes nested inside merged semantics (e.g. status dots).
+        val bounds = composeRule.onNodeWithTag(tag, useUnmergedTree = useUnmergedTree).fetchSemanticsNode().boundsInRoot
         val fullBitmap = createBitmap(
             width = rootView.width.coerceAtLeast(1),
             height = rootView.height.coerceAtLeast(1),

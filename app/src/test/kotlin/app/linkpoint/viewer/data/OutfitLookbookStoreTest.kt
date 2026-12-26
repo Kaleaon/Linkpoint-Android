@@ -617,6 +617,21 @@ class OutfitLookbookStoreTest {
         assertTrue(byId[legacyTwoColId]?.tags.orEmpty().isEmpty())
         assertEquals("Legacy Three Col", byId[legacyThreeColId]?.name)
         assertEquals(14, byId[legacyThreeColId]?.itemCount)
+        assertTrue(
+            CachedOutfitMetadataCodec.decode("00000000-0000-0000-0000-000000000000|Nil Outfit|3").isEmpty(),
+        )
+        assertEquals(
+            "",
+            CachedOutfitMetadataCodec.encode(
+                listOf(
+                    CachedOutfitMetadata(
+                        folderId = UUID.fromString("00000000-0000-0000-0000-000000000000"),
+                        name = "Nil Outfit",
+                        itemCount = 3,
+                    ),
+                ),
+            ),
+        )
         assertTrue(byId[legacyThreeColId]?.tags.orEmpty().isEmpty())
 
         val taggedId = UUID.randomUUID()

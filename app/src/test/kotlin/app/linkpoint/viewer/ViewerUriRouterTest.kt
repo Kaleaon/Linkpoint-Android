@@ -51,6 +51,7 @@ class ViewerUriRouterTest {
         var groupInvite: PairingPayload.GroupInvite? = null
         var paymentRequest: PairingPayload.PaymentRequest? = null
         var disconnectedPassOrPayment: PairingPayload? = null
+        var importedSpatialPins: Pair<ViewerUriAction.SpatialPinPack, String?>? = null
         val breadcrumbs = mutableListOf<Pair<String, String>>()
 
         override fun onDisconnectedTeleport(
@@ -172,6 +173,13 @@ class ViewerUriRouterTest {
 
         override fun onDisconnectedPassOrPayment(payload: PairingPayload) {
             disconnectedPassOrPayment = payload
+        }
+
+        override fun onImportSpatialPins(
+            action: ViewerUriAction.SpatialPinPack,
+            sourceLabel: String?,
+        ) {
+            importedSpatialPins = action to sourceLabel
         }
 
         override fun onRecordBreadcrumb(
@@ -576,6 +584,33 @@ class ViewerUriRouterTest {
                 target.disconnectedPassOrPayment,
             )
             assertNull(target.paymentRequest)
+        }
+    }
+
+    @Test
+    fun spatialPinAndPinPackSlurlsRouteBothConnectedAndOfflineWithSourceLabel() {
+        val singlePin = app.linkpoint.core.scene.SpatialPin(
+            gridScope = "agni",
+            regionName = "Nautilus City",
+            x = 142f,
+            y = 112f,
+            z = 26f,
+            title = "Sunset Photo Spot",
+            note = "Golden hour lens",
+            category = app.linkpoint.core.scene.SpatialPinCategory.PHOTO_SPOT,
+            color = app.linkpoint.core.scene.SpatialPinColor.CYAN,
+        )
+        val singleSlurl = app.linkpoint.core.tools.SlurlParser.buildSpatialPinSlurl(singlePin)
+
+        for (connected in listOf(true, false)) {
+            val target = FakeRouteTarget(isConnected = connected)
+            val router = ViewerUriRouter(target)
+            assertTrue(router.route(singleSlurl, sourceLabel = "Nearby Chat"))
+            val routed = target.importedSpatialPins
+            assertTrue(routed != null)
+            assertEquals("Nearby Chat", routed!!.second)
+            assertEquals(1, routed.first.pins.size)
+            assertEquals("Sunset Photo Spot", routed.first.pins.single().title)
         }
     }
 }

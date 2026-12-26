@@ -67,6 +67,8 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -481,7 +483,6 @@ internal fun ProfileExtrasDialog(
 
         DisposableEffect(Unit) {
             onDispose {
-                host.worldInput.textInputFocused = false
                 pendingDeletePick = null
                 pendingDeleteClassified = null
             }
@@ -533,13 +534,13 @@ internal fun ProfileExtrasDialog(
                     ThemedButton(
                         onClick = { showEditDisplayName = true },
                         variant = ThemedButtonVariant.TONAL,
-                        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
+                        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("profile_edit_display_name_btn"),
                     ) {
                         Icon(LinkpointIcons.Action.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                         Text(
                             text = stringResource(R.string.social_profile_edit_display_name),
                             style = MaterialTheme.typography.labelMedium,
@@ -580,6 +581,7 @@ internal fun ProfileExtrasDialog(
                 )
             }
 
+            val imeVisible = rememberImeVisible()
             // Scrollable body
             Column(
                 modifier = Modifier
@@ -642,22 +644,40 @@ internal fun ProfileExtrasDialog(
                         )
                     }
                 }
+                if (imeVisible) {
+                    QuickActionsBar(
+                        host = host,
+                        id = id,
+                        isOwnProfile = isOwnProfile,
+                        showSocialQuickActions = showSocialQuickActions,
+                        isConnected = isConnected,
+                        isBlocked = isBlocked,
+                        friendRecord = friendRecord,
+                        isFriendOfferSent = isFriendOfferSent,
+                        resolvedTitle = resolvedTitle,
+                        onSendIm = onSendIm,
+                        onPayResident = onPayResident,
+                        onDismiss = dismissDialog,
+                    )
+                }
             }
 
-            QuickActionsBar(
-                host = host,
-                id = id,
-                isOwnProfile = isOwnProfile,
-                showSocialQuickActions = showSocialQuickActions,
-                isConnected = isConnected,
-                isBlocked = isBlocked,
-                friendRecord = friendRecord,
-                isFriendOfferSent = isFriendOfferSent,
-                resolvedTitle = resolvedTitle,
-                onSendIm = onSendIm,
-                onPayResident = onPayResident,
-                onDismiss = dismissDialog,
-            )
+            if (!imeVisible) {
+                QuickActionsBar(
+                    host = host,
+                    id = id,
+                    isOwnProfile = isOwnProfile,
+                    showSocialQuickActions = showSocialQuickActions,
+                    isConnected = isConnected,
+                    isBlocked = isBlocked,
+                    friendRecord = friendRecord,
+                    isFriendOfferSent = isFriendOfferSent,
+                    resolvedTitle = resolvedTitle,
+                    onSendIm = onSendIm,
+                    onPayResident = onPayResident,
+                    onDismiss = dismissDialog,
+                )
+            }
         }
 
         if (showEditDisplayName) {
@@ -912,25 +932,21 @@ private fun ProfileExtrasDialogState.AboutTabContent(
                     val safeWebUri = parseSafeHttpUri(rawUrl)
                     if (safeWebUri != null) {
                         ThemedButton(
-                            onClick = {
-                                val _ = runCatching {
-                                    context.startActivity(
-                                        Intent(Intent.ACTION_VIEW, safeWebUri)
-                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                                    )
-                                }
-                            },
-                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp),
+                            onClick = { val _ = runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, safeWebUri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } },
+                            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.microSpacing, vertical = 2.dp),
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                             variant = ThemedButtonVariant.TEXT,
                         ) {
                             Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
+                            Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                             Text(rawUrl, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     } else {
                         Text(stringResource(R.string.social_profile_extras_web, rawUrl), style = MaterialTheme.typography.labelSmall, color = cs.primary)
                     }
+                }
+                if (!isOwnProfile) {
+                    ResidentIdentityLinksAndNotesSection(host = host, residentId = id, residentDisplayName = resolvedTitle, onOpenAltProfile = host::openProfile)
                 }
                 if (isOwnProfile) {
                     ThemedSurface(
@@ -972,13 +988,13 @@ private fun ProfileExtrasDialogState.AboutTabContent(
                                         activeTexturePickerSlot = ProfilePortraitSlot.SECOND_LIFE
                                     },
                                     variant = ThemedButtonVariant.TONAL,
-                                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
+                                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
                                         .testTag("profile_portraits_quick_pick_btn"),
                                 ) {
                                     Icon(Icons.Filled.PhotoLibrary, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(6.dp))
+                                    Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                                     Text(stringResource(R.string.social_profile_portrait_pick_from_inventory))
                                 }
                             }
@@ -1046,7 +1062,7 @@ private fun ProfileExtrasDialogState.AboutTabContent(
                         variant = ThemedButtonVariant.OUTLINED,
                     ) {
                         Icon(LinkpointIcons.Action.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                         Text(stringResource(R.string.social_profile_extras_edit_own_profile))
                     }
                 }
@@ -1257,13 +1273,13 @@ private fun ProfileExtrasDialogState.GroupsTabContent(
                 enabled = isConnected,
                 onClick = { showGroupInviteDialog = true },
                 variant = ThemedButtonVariant.TONAL,
-                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
+                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("profile_groups_invite_btn"),
             ) {
                 Icon(Icons.Filled.GroupAdd, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(4.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                 Text(
                     text = stringResource(R.string.social_profile_invite_to_group),
                     style = MaterialTheme.typography.labelMedium,
@@ -1382,7 +1398,7 @@ private fun ProfileExtrasDialogState.PicksTabContent(
             variant = ThemedButtonVariant.OUTLINED,
         ) {
             Icon(Icons.Filled.AddLocationAlt, contentDescription = null, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
             Text(
                 stringResource(
                     if (showPickForm) {
@@ -2088,7 +2104,7 @@ private fun ProfileLocationDetailPanel(
                     variant = ThemedButtonVariant.OUTLINED,
                 ) {
                     Icon(LinkpointIcons.Action.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                     Text(stringResource(R.string.social_info_edit))
                 }
             }
@@ -2102,7 +2118,7 @@ private fun ProfileLocationDetailPanel(
                         .testTag(teleportTestTag),
                 ) {
                     Icon(Icons.Filled.TravelExplore, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                     Text(teleportLabel)
                 }
             }
@@ -2200,7 +2216,7 @@ private fun ProfileExtrasDialogState.QuickActionsBar(
                     variant = ThemedButtonVariant.OUTLINED,
                 ) {
                     Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                     Text(stringResource(R.string.social_profile_action_im))
                 }
             }
@@ -2222,7 +2238,7 @@ private fun ProfileExtrasDialogState.QuickActionsBar(
                     variant = ThemedButtonVariant.OUTLINED,
                 ) {
                     Icon(LinkpointIcons.Action.Share, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                     Text(stringResource(R.string.inventory_share_action_short))
                 }
             }
@@ -2240,7 +2256,7 @@ private fun ProfileExtrasDialogState.QuickActionsBar(
                 variant = ThemedButtonVariant.OUTLINED,
             ) {
                 Icon(Icons.Filled.FlightTakeoff, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(4.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                 Text(stringResource(R.string.social_profile_extras_offer_tp))
             }
             ThemedButton(
@@ -2257,7 +2273,7 @@ private fun ProfileExtrasDialogState.QuickActionsBar(
                 variant = ThemedButtonVariant.OUTLINED,
             ) {
                 Icon(LinkpointIcons.Comms.Send, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(4.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                 Text(stringResource(R.string.social_profile_request_tp))
             }
             if (id != Messages.NULL_UUID) {
@@ -2268,7 +2284,7 @@ private fun ProfileExtrasDialogState.QuickActionsBar(
                     variant = ThemedButtonVariant.OUTLINED,
                 ) {
                     Icon(Icons.Filled.GroupAdd, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                     Text(stringResource(R.string.social_profile_invite_to_group))
                 }
             }
@@ -2292,7 +2308,7 @@ private fun ProfileExtrasDialogState.QuickActionsBar(
                     variant = ThemedButtonVariant.OUTLINED,
                 ) {
                     Icon(LinkpointIcons.World.TargetCrosshair, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                     Text(stringResource(R.string.social_profile_find_on_map))
                 }
                 ThemedButton(
@@ -2301,7 +2317,7 @@ private fun ProfileExtrasDialogState.QuickActionsBar(
                     variant = ThemedButtonVariant.OUTLINED,
                 ) {
                     Icon(Icons.Filled.ManageAccounts, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                     Text(stringResource(R.string.social_profile_friend_controls))
                 }
             }
@@ -2338,7 +2354,7 @@ private fun ProfileExtrasDialogState.QuickActionsBar(
                 variant = ThemedButtonVariant.OUTLINED,
             ) {
                 Icon(LinkpointIcons.Action.BlockBan, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(4.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                 Text(
                     stringResource(
                         if (isBlocked) {
@@ -2362,7 +2378,7 @@ private fun ProfileExtrasDialogState.QuickActionsBar(
                 variant = ThemedButtonVariant.OUTLINED,
             ) {
                 Icon(LinkpointIcons.Status.ReportAbuse, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(4.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                 Text(stringResource(R.string.report_abuse_title))
             }
         }
@@ -2430,7 +2446,7 @@ private fun ProfilePortraitEditCard(
                     ThemedButton(
                         onClick = onPick,
                         variant = ThemedButtonVariant.TONAL,
-                        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
+                        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag(pickTag),
@@ -2501,7 +2517,7 @@ private fun ProfileAboutHeader(
                 val pName = partnerName ?: pid.toString()
                 ThemedButton(
                     onClick = { host.openProfile(pid, pName) },
-                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.microSpacing, vertical = 0.dp),
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("profile_partner_btn"),
@@ -2543,14 +2559,14 @@ private fun ProfileAboutHeader(
                         onStatus(context.getString(R.string.social_profile_status_clipboard_unavailable), true)
                     }
                 },
-                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.microSpacing, vertical = 0.dp),
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("profile_copy_uuid_btn"),
                 variant = ThemedButtonVariant.TEXT,
             ) {
                 Icon(LinkpointIcons.Action.Copy, contentDescription = null, modifier = Modifier.size(14.dp))
-                Spacer(Modifier.width(4.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                 Text(stringResource(R.string.social_profile_extras_copy_uuid), style = MaterialTheme.typography.labelSmall)
             }
         }
@@ -2563,27 +2579,29 @@ private fun ProfileExtrasTabBar(
     scopedTabs: Set<ProfileTab>? = null,
     onSelectTab: (ProfileTab) -> Unit,
 ) {
-    ThemedFlowActionRow(
-        modifier = Modifier.selectableGroup(),
-        horizontalSpacing = 6.dp,
-    ) {
-        listOf(
-            Triple(ProfileTab.ABOUT, LinkpointIcons.Avatar.Profile, "profile_tab_about"),
-            Triple(ProfileTab.GROUPS, LinkpointIcons.Avatar.NearbyGroup, "profile_tab_groups"),
-            Triple(ProfileTab.PICKS, LinkpointIcons.Action.Favorite, "profile_tab_picks"),
-            Triple(ProfileTab.CLASSIFIEDS, LinkpointIcons.Comms.GroupNotice, "profile_tab_classifieds"),
-            Triple(ProfileTab.NOTES, LinkpointIcons.Action.RenameAnnotate, "profile_tab_notes"),
-        ).forEach { (candidateTab, icon, tag) ->
-            if (scopedTabs == null || candidateTab in scopedTabs) {
-                ThemedHudChip(
-                    label = stringResource(candidateTab.labelRes),
-                    icon = icon,
-                    selected = selectedTab == candidateTab,
-                    role = Role.Tab,
-                    onClick = { onSelectTab(candidateTab) },
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag(tag),
-                )
-            }
+    val options = listOf(
+        Triple(ProfileTab.ABOUT, LinkpointIcons.Avatar.Profile, "profile_tab_about"),
+        Triple(ProfileTab.GROUPS, LinkpointIcons.Avatar.NearbyGroup, "profile_tab_groups"),
+        Triple(ProfileTab.PICKS, LinkpointIcons.Action.Favorite, "profile_tab_picks"),
+        Triple(ProfileTab.CLASSIFIEDS, LinkpointIcons.Comms.GroupNotice, "profile_tab_classifieds"),
+        Triple(ProfileTab.NOTES, LinkpointIcons.Action.RenameAnnotate, "profile_tab_notes"),
+    ).mapNotNull { (candidateTab, icon, tag) ->
+        if (scopedTabs == null || candidateTab in scopedTabs) {
+            ThemedSegmentedOption(
+                value = candidateTab,
+                label = stringResource(candidateTab.labelRes),
+                icon = icon,
+                testTag = tag,
+            )
+        } else {
+            null
         }
     }
+    ThemedSegmentedSelector(
+        options = options,
+        selectedValue = selectedTab,
+        onSelect = onSelectTab,
+        compact = true,
+        scrollable = options.size > 3,
+    )
 }

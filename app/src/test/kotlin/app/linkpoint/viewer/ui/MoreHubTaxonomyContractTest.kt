@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.resolveAppLocaleCatalogFile
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -66,6 +67,7 @@ class MoreHubTaxonomyContractTest {
             "CONTROLS" to MoreScreen.CONTROLS,
             "DESTINATIONS" to MoreScreen.DESTINATIONS,
             "SOUND" to MoreScreen.SOUND,
+            "PERFORMANCE_DECK" to MoreScreen.PERFORMANCE_DECK,
             "ASSET_BLACKLIST" to MoreScreen.ASSET_BLACKLIST,
             "AVATAR_RENDER_SETTINGS" to MoreScreen.AVATAR_RENDER_SETTINGS,
             "MY_LAND" to MoreScreen.MY_LAND,
@@ -91,12 +93,8 @@ class MoreHubTaxonomyContractTest {
     }
 
     private fun loadEnglishShellStrings(): Map<String, String> {
-        val candidates = listOf(
-            File("src/main/res/values/strings_shell.xml"),
-            File("app/src/main/res/values/strings_shell.xml"),
-        )
-        val xmlFile = candidates.firstOrNull { it.isFile }
-            ?: error("Could not locate values/strings_shell.xml from ${File(".").absolutePath}")
+        val xmlFile = resolveAppLocaleCatalogFile("src/main/res/values/strings_shell.xml")
+        check(xmlFile.isFile) { "Could not locate values/strings_shell.xml from ${File(".").absolutePath}" }
         val doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(xmlFile)
         val nodes = doc.getElementsByTagName("string")
         val map = mutableMapOf<String, String>()

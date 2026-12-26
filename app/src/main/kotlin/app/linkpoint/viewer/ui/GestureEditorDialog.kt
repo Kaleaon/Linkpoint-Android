@@ -884,10 +884,6 @@ fun GestureEditorDialog(
 
     ScopedSoundPreviewEffect(previewController = host.inventorySoundPreview)
 
-    DisposableEffect(host.worldInput) {
-        onDispose { host.worldInput.textInputFocused = false }
-    }
-
     GestureEditorDialogContent(
         mode = mode,
         inventoryItems = emptyList(),

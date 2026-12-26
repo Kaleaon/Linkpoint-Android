@@ -440,10 +440,17 @@ class InteractiveMapSearchTeleportTest {
 
         val mapSrc = readRepoFile("app/src/main/kotlin/app/linkpoint/viewer/ui/MapScreen.kt") +
             readRepoFile("app/src/main/kotlin/app/linkpoint/viewer/ui/MapInspectorSearchAndSelectionSection.kt")
-        val portraitBranch = mapSrc.substringAfter("} else if (availW >= 600.dp) {").substringAfter("} else {").substringBefore("if (showBookmarkDialog)")
-        assertFalse(
-            "Portrait world map container must not wrap worldMapCanvas in verticalScroll",
-            portraitBranch.contains(".verticalScroll("),
+        val portraitBranch = mapSrc.substringAfter("val showPortraitBottomChrome").substringBefore("if (showBookmarkDialog)")
+        // Only the bounded teleport-recovery sheet may scroll in portrait;
+        // the map canvas container itself must not be wrapped in verticalScroll.
+        assertEquals(
+            "Portrait branch must contain exactly the bounded recovery-sheet verticalScroll",
+            1,
+            Regex("\\.verticalScroll\\(").findAll(portraitBranch).count(),
+        )
+        assertTrue(
+            "Portrait recovery scroll must stay height-bounded",
+            portraitBranch.contains(".heightIn(max = portraitRecoveryMaxHeight)"),
         )
         assertTrue(
             "Portrait world map must render pinned portrait action footer",

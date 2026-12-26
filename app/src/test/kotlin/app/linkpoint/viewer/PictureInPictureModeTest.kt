@@ -131,12 +131,22 @@ class PictureInPictureModeTest {
             ),
         )
 
-        // Paused without PiP stops rendering
-        assertFalse(
+        // Paused while still STARTED outside PiP (e.g. translucent dialog or paused multi-window) keeps rendering
+        assertTrue(
             PictureInPicturePolicy.shouldRenderWorldViewport(
                 isActive = true,
                 isResumed = false,
                 isStarted = true,
+                isInPictureInPictureMode = false,
+            ),
+        )
+
+        // Moving to STOPPED outside PiP must stop rendering
+        assertFalse(
+            PictureInPicturePolicy.shouldRenderWorldViewport(
+                isActive = true,
+                isResumed = false,
+                isStarted = false,
                 isInPictureInPictureMode = false,
             ),
         )
@@ -161,7 +171,15 @@ class PictureInPictureModeTest {
             ),
         )
 
-        // Inactive World tab never renders visible even in PiP
+        // Inactive World tab never renders visible even when resumed or in PiP
+        assertFalse(
+            PictureInPicturePolicy.shouldRenderWorldViewport(
+                isActive = false,
+                isResumed = true,
+                isStarted = true,
+                isInPictureInPictureMode = false,
+            ),
+        )
         assertFalse(
             PictureInPicturePolicy.shouldRenderWorldViewport(
                 isActive = false,

@@ -552,6 +552,8 @@ class PreCommitMatcTriggerTest(unittest.TestCase):
                 main_args = gradle_calls[0].split()
                 for expected in (
                     "spotlessCheck",
+                    ":build-logic:test",
+                    ":wear-contract:test",
                     ":core:test",
                     ":core:settingsTest",
                     ":core:compileBenchmarkTestKotlin",
@@ -561,11 +563,14 @@ class PreCommitMatcTriggerTest(unittest.TestCase):
                     ":app:testNativeTexcomp",
                     ":app:testNativeJ2k",
                     ":app:testNativeVorbis",
+                    ":viewer-host:testDebugUnitTest",
                     ":app:testDebugUnitTest",
                     ":app:compileDebugAndroidTestKotlin",
                     ":app:checkDebugAarMetadata",
                     ":app:checkReleaseAarMetadata",
+                    ":viewer-host:lintDebug",
                     ":app:lintDebug",
+                    ":viewer-host:lintRelease",
                     ":app:lintRelease",
                     "--dependency-verification=strict",
                     "--build-cache",
@@ -749,11 +754,18 @@ class PreCommitMatcTriggerTest(unittest.TestCase):
             "app/src/main/kotlin/app/linkpoint/viewer/ui/ExampleScreen.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/theme/Colors.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/layout/HudLayout.kt",
+            "app/src/main/design-tokens/canonical-tokens.json",
             "app/src/main/res/values/colors.xml",
             "app/src/test/kotlin/app/linkpoint/viewer/ui/ExampleSnapshotTest.kt",
             "app/src/test/snapshots/example_snapshot.png",
             "app/build.gradle.kts",
             "gradle/libs.versions.toml",
+            "viewer-contracts/src/main/kotlin/app/linkpoint/contracts/ExampleContract.kt",
+            "world/src/main/kotlin/app/linkpoint/world/ExampleWorld.kt",
+            "viewer-data/src/main/kotlin/app/linkpoint/data/ExampleData.kt",
+            "media-audio/src/main/kotlin/app/linkpoint/mediaaudio/ExampleAudio.kt",
+            "viewer-host/src/main/kotlin/app/linkpoint/viewer/host/ExampleHost.kt",
+            "wear-contract/src/main/kotlin/app/linkpoint/core/wear/WearDataLayerContract.kt",
         )
         for rel_path in trigger_paths:
             with self.subTest(staged_path=rel_path):
@@ -777,6 +789,7 @@ class PreCommitMatcTriggerTest(unittest.TestCase):
                 gradle_calls = (repo / ".gradlew-calls.log").read_text(encoding="utf-8").splitlines()
                 self.assertEqual(len(gradle_calls), 2)
                 self.assertIn(":app:verifyRoborazziDebug", gradle_calls[0].split())
+                self.assertNotIn("-Plinkpoint.roborazziOnly=true", gradle_calls[0].split())
                 self.assertNotIn(":app:verifyRoborazziDebug", gradle_calls[1].split())
 
     def test_roborazzi_skipped_for_non_ui_staged_changes(self) -> None:
@@ -811,7 +824,29 @@ class PreCommitMatcTriggerTest(unittest.TestCase):
 
         result = self._run_pre_commit_without_matc(repo)
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("./gradlew :app:recordRoborazziDebug", result.stderr)
+        self.assertIn(
+            "./gradlew :app:recordRoborazziDebug -Plinkpoint.roborazziOnly=true --dependency-verification=strict",
+            result.stderr,
+        )
+
+    def test_roborazzi_fails_open_when_classifier_errors(self) -> None:
+        repo = self._create_git_fixture()
+        (repo / "tools/ci/detect_ci_changes.py").write_text("raise RuntimeError('boom')\n", encoding="utf-8")
+        kt_file = repo / "core/src/main/kotlin/Example.kt"
+        kt_file.parent.mkdir(parents=True, exist_ok=True)
+        kt_file.write_text("class Example\n", encoding="utf-8")
+        self._git(repo, "add", "core/src/main/kotlin/Example.kt")
+
+        result = self._run_pre_commit_without_matc(repo)
+        self.assertEqual(
+            result.returncode,
+            0,
+            msg=f"Expected exit code 0.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
+        )
+        self.assertIn("failing open and running :app:verifyRoborazziDebug", result.stderr)
+        gradle_calls = (repo / ".gradlew-calls.log").read_text(encoding="utf-8").splitlines()
+        self.assertEqual(len(gradle_calls), 2)
+        self.assertIn(":app:verifyRoborazziDebug", gradle_calls[0].split())
 
 
 if __name__ == "__main__":

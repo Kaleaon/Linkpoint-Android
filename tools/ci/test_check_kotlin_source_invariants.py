@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import sys
 import tempfile
 import unittest
@@ -14,21 +15,28 @@ if _TOOLS_CI_DIR not in sys.path:
 from check_kotlin_source_invariants import (
     COLLECT_AS_STATE_ALLOWLIST_REL_PATH,
     COMPOSE_STABILITY_CONF_REL_PATH,
+    CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST,
     ICON_REGISTRY_REL_PATH,
     MAIN_KOTLIN_REL_PATH,
     MEDIA_AUDIO_MAIN_KOTLIN_REL_PATH,
+    NON_COMPOSE_LIBRARY_MAIN_KOTLIN_REL_PATHS,
     RAW_MATERIAL_ICONS_ALLOWLIST_REL_PATH,
+    STABILITY_MODULE_MAIN_KOTLIN_REL_PATHS,
     UI_KOTLIN_REL_PATH,
     VIEWER_CONTRACTS_MAIN_KOTLIN_REL_PATH,
     VIEWER_DATA_MAIN_KOTLIN_REL_PATH,
+    VIEWER_HOST_MAIN_KOTLIN_REL_PATH,
     WORLD_MAIN_KOTLIN_REL_PATH,
     check_repo,
     find_android10_version_code_violations,
+    find_branded_loading_state_violations,
     find_collect_as_state_violations,
     find_compose_stability_config_violations,
+    find_creative_studio_sheet_spec_usage_violations,
     find_dialog_properties_insets_violations,
     find_fixed_dp_rounded_corner_shape_violations,
     find_inverted_fill_max_before_width_in,
+    find_local_config_screen_dimension_violations,
     find_material_icon_family_and_direction_violations,
     find_nested_perform_ui_audio_violations,
     find_raw_compose_dialog_violations,
@@ -43,11 +51,55 @@ from check_kotlin_source_invariants import (
     load_collect_as_state_allowlist,
     load_icon_registry_material_names,
     load_raw_material_icons_allowlist,
+    mask_kotlin_strings_and_comments,
     raw_material_icons_allowlist_shard_name,
 )
 
 
 class CheckKotlinSourceInvariantsTest(unittest.TestCase):
+    def test_branded_loader_migration_preserves_wrapper_and_secondary_contracts(self) -> None:
+        prefix = UI_KOTLIN_REL_PATH.as_posix() + "/"
+        wrapper = prefix + "components/ThemedControls.kt"
+        sources = {
+            wrapper: (
+                "import androidx.compose.material3.CircularProgressIndicator as MaterialCircularProgressIndicator\n"
+                "MaterialCircularProgressIndicator()\nMaterialCircularProgressIndicator()"
+            ),
+            prefix + "InfoScreens.kt": "LinkpointLoadingState(",
+            prefix + "InventoryScreen.kt": "R.string.loading_folder_contents",
+            prefix + "GroupsScreen.kt": "LiveRegionMode.Polite",
+            prefix + "InventoryHeaderAndBreadcrumbs.kt": "R.plurals.inventory_folder_item_count",
+            prefix + "ProfileScreen.kt": "R.string.loading_profile AsyncLoadState.Loading(loadingProfileLabel)",
+            prefix + "ProfileExtrasDialog.kt": "R.string.loading_profile LinkpointLoadingState(",
+            prefix + "ErrorRecoveryComponents.kt": (
+                "LinkpointLoadingState( LinkpointLoadingLayout.Inline "
+                "R.string.error_recovery_reconnecting R.string.error_recovery_retrying"
+            ),
+        }
+        self.assertEqual([], find_branded_loading_state_violations(sources))
+
+        variants = [
+            (prefix + "Unexpected.kt", "CircularProgressIndicator()"),
+            (prefix + "Unexpected.kt", "import androidx.compose.material3.CircularProgressIndicator as MaterialCircularProgressIndicator"),
+            (prefix + "Unexpected.kt", "MaterialCircularProgressIndicator()"),
+            (wrapper, sources[wrapper].replace("MaterialCircularProgressIndicator()", "", 1)),
+            (prefix + "ProfileScreen.kt", "R.string.loading_profile"),
+            (prefix + "ErrorRecoveryComponents.kt", "LinkpointLoadingState("),
+        ]
+        for path, replacement in variants:
+            with self.subTest(path=path, replacement=replacement):
+                changed = dict(sources)
+                changed[path] = replacement
+                self.assertTrue(find_branded_loading_state_violations(changed))
+        missing = dict(sources)
+        del missing[wrapper]
+        self.assertTrue(find_branded_loading_state_violations(missing))
+
+    def test_branded_loader_raw_call_is_rejected_in_sparse_fixture(self) -> None:
+        path = UI_KOTLIN_REL_PATH.as_posix() + "/Synthetic.kt"
+        self.assertTrue(find_branded_loading_state_violations({path: "CircularProgressIndicator()"}))
+        self.assertEqual([], find_branded_loading_state_violations({path: "LinkpointLoadingState()"}))
+
     # --- Invariant 1: Raw Compose Dialog ---
 
     def test_raw_compose_dialog_rejects_import_and_call_outside_wrappers(self) -> None:
@@ -1283,6 +1335,12 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
                 "app/linkpoint/viewer/audio",
                 "app.linkpoint.viewer.audio",
             ),
+            (
+                "viewer-host",
+                VIEWER_HOST_MAIN_KOTLIN_REL_PATH,
+                "app/linkpoint/viewer",
+                "app.linkpoint.viewer",
+            ),
         )
         for module_name, rel_root, pkg_dir, pkg_name in module_cases:
             with self.subTest(module=module_name):
@@ -1735,6 +1793,316 @@ fun syncAuroraFog(aurora: AuroraAtmosphereFrame) {
         self.assertTrue(any("predictivePreloadCoordinator.run" in v for v in violations))
         self.assertTrue(any("FilamentRenderPolicy.resolveViewFog" in v for v in violations))
         self.assertTrue(any("FilamentRenderPolicy.resolveAerialFog" in v for v in violations))
+
+    # --- Invariant 18: CREATIVE_STUDIO sheet LocalAdaptiveSheetSpec / allowlist ---
+
+    def test_creative_studio_sheet_rejects_unallowlisted_single_column_sheet(self) -> None:
+        sources = {
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/PickerSheet.kt": (
+                "fun PickerSheet() {\n"
+                "    ThemedBottomSheet(\n"
+                "        onDismissRequest = {},\n"
+                "        archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,\n"
+                "    ) {\n"
+                "        Text(\"Single column picker\")\n"
+                "    }\n"
+                "}\n"
+            ),
+        }
+        violations = find_creative_studio_sheet_spec_usage_violations(
+            sources,
+            allowlist=frozenset(),
+        )
+        self.assertEqual(len(violations), 1)
+        self.assertIn("PickerSheet.kt:2:", violations[0])
+        self.assertIn("LocalAdaptiveSheetSpec.current", violations[0])
+
+    def test_creative_studio_sheet_allows_spec_readers_and_explicit_allowlist_and_rejects_stale(
+        self,
+    ) -> None:
+        spec_reader = "app/src/main/kotlin/app/linkpoint/viewer/ui/AdaptiveStudioSheet.kt"
+        allowlisted_studio = "app/src/main/kotlin/app/linkpoint/viewer/ui/AllowlistedStudioSheet.kt"
+        stale_entry = "app/src/main/kotlin/app/linkpoint/viewer/ui/ReclassifiedPickerSheet.kt"
+        sources = {
+            spec_reader: (
+                "fun AdaptiveStudioSheet() {\n"
+                "    ThemedBottomSheet(\n"
+                "        onDismissRequest = {},\n"
+                "        archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,\n"
+                "    ) {\n"
+                "        val spec = LocalAdaptiveSheetSpec.current\n"
+                "    }\n"
+                "}\n"
+            ),
+            allowlisted_studio: (
+                "fun AllowlistedStudioSheet() {\n"
+                "    ThemedBottomSheet(\n"
+                "        onDismissRequest = {},\n"
+                "        archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,\n"
+                "    ) {}\n"
+                "}\n"
+            ),
+            stale_entry: (
+                "fun ReclassifiedPickerSheet() {\n"
+                "    ThemedBottomSheet(\n"
+                "        onDismissRequest = {},\n"
+                "        archetype = AdaptiveSheetArchetype.CONTENT_READER,\n"
+                "    ) {}\n"
+                "}\n"
+            ),
+        }
+        self.assertEqual(
+            find_creative_studio_sheet_spec_usage_violations(
+                sources,
+                allowlist=frozenset({allowlisted_studio}),
+            ),
+            [],
+        )
+        stale_violations = find_creative_studio_sheet_spec_usage_violations(
+            sources,
+            allowlist=frozenset({allowlisted_studio, spec_reader, stale_entry}),
+        )
+        self.assertEqual(len(stale_violations), 2)
+        self.assertTrue(any(spec_reader in v and "stale" in v for v in stale_violations))
+        self.assertTrue(any(stale_entry in v and "stale" in v for v in stale_violations))
+
+    def test_real_repo_overlay_archetype_reclassifications_and_allowlist_pass(self) -> None:
+        repo_root = Path(__file__).resolve().parents[2]
+        self.assertNotIn(
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/ChangeThumbnailSheet.kt",
+            CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST,
+        )
+        change_thumb = (
+            repo_root / "app/src/main/kotlin/app/linkpoint/viewer/ui/ChangeThumbnailSheet.kt"
+        ).read_text(encoding="utf-8")
+        self.assertIn("archetype = AdaptiveSheetArchetype.CONTENT_READER", change_thumb)
+        self.assertNotIn("archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO", change_thumb)
+
+        roleplay_ui = (
+            repo_root / "app/src/main/kotlin/app/linkpoint/viewer/ui/RoleplayStudioUi.kt"
+        ).read_text(encoding="utf-8")
+        self.assertIn("archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO", roleplay_ui)
+        self.assertIn("LocalAdaptiveSheetSpec.current", roleplay_ui)
+        self.assertNotIn(
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/RoleplayStudioUi.kt",
+            CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST,
+        )
+
+        routines = (
+            repo_root / "app/src/main/kotlin/app/linkpoint/viewer/ui/RoutinesAndRulesScreen.kt"
+        ).read_text(encoding="utf-8")
+        self.assertIn("archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO", routines)
+        self.assertIn("LocalAdaptiveSheetSpec.current", routines)
+        self.assertNotIn(
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/RoutinesAndRulesScreen.kt",
+            CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST,
+        )
+
+        shared_media = (
+            repo_root / "app/src/main/kotlin/app/linkpoint/viewer/ui/SharedMediaSheet.kt"
+        ).read_text(encoding="utf-8")
+        self.assertIn("archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO", shared_media)
+        self.assertIn("LocalAdaptiveSheetSpec.current", shared_media)
+        self.assertNotIn(
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/SharedMediaSheet.kt",
+            CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST,
+        )
+
+        area_search = (
+            repo_root / "app/src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchPanel.kt"
+        ).read_text(encoding="utf-8")
+        self.assertIn("archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO", area_search)
+        self.assertIn("LocalAdaptiveSheetSpec.current", area_search)
+        self.assertNotIn(
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchPanel.kt",
+            CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST,
+        )
+        self.assertEqual(CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST, frozenset())
+
+        link_manager = (
+            repo_root / "app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryLinkManagerSheet.kt"
+        ).read_text(encoding="utf-8")
+        self.assertIn("archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO", link_manager)
+        self.assertIn("LocalAdaptiveSheetSpec.current", link_manager)
+        self.assertNotIn(
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryLinkManagerSheet.kt",
+            CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST,
+        )
+
+        pose_dialog = (
+            repo_root / "app/src/main/kotlin/app/linkpoint/viewer/ui/poser/PoseCaptureDialog.kt"
+        ).read_text(encoding="utf-8")
+        self.assertIn("archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO", pose_dialog)
+
+        backup_dialog = (
+            repo_root / "app/src/main/kotlin/app/linkpoint/viewer/ui/ObjectBackupExportDialog.kt"
+        ).read_text(encoding="utf-8")
+        self.assertIn("archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO", backup_dialog)
+
+    # --- Invariant 20: LocalConfiguration.current.screenWidthDp / screenHeightDp ---
+
+    def test_local_config_screen_dimensions_rejected_and_comments_ignored(self) -> None:
+        source = (
+            "package app.linkpoint.viewer.ui\n"
+            "fun Sample() {\n"
+            "    val w = LocalConfiguration.current.screenWidthDp\n"
+            "    val h = LocalConfiguration.current.screenHeightDp\n"
+            "    val windowClass = currentLinkpointWindowClass()\n"
+            "    // LocalConfiguration.current.screenWidthDp\n"
+            '    val doc = "LocalConfiguration.current.screenWidthDp"\n'
+            "}\n"
+        )
+        violations = find_local_config_screen_dimension_violations(source, "SampleScreen.kt")
+        self.assertEqual(len(violations), 2)
+        self.assertIn("SampleScreen.kt:3:", violations[0])
+        self.assertIn("SampleScreen.kt:4:", violations[1])
+
+    def test_compose_stability_enforces_viewer_host_models_and_excludes_arrays(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            vh_dir = root / VIEWER_HOST_MAIN_KOTLIN_REL_PATH / "app/linkpoint/viewer"
+            vh_dir.mkdir(parents=True)
+            (vh_dir / "ViewerHostModels.kt").write_text(
+                "package app.linkpoint.viewer\n"
+                "data class DisconnectNotice(val message: String)\n"
+                "sealed interface CacheOperationState {\n"
+                "    data object Idle : CacheOperationState\n"
+                "}\n"
+                "data class McpUiCaptureResult(val pngBytes: ByteArray)\n",
+                encoding="utf-8",
+            )
+            ui_dir = root / UI_KOTLIN_REL_PATH
+            ui_dir.mkdir(parents=True)
+            (ui_dir / "ViewerHostPanel.kt").write_text(
+                "package app.linkpoint.viewer.ui\n"
+                "import app.linkpoint.viewer.CacheOperationState\n"
+                "import app.linkpoint.viewer.DisconnectNotice\n"
+                "import app.linkpoint.viewer.McpUiCaptureResult\n"
+                "@Composable\n"
+                "fun ViewerHostPanel(\n"
+                "    notice: DisconnectNotice,\n"
+                "    cacheState: CacheOperationState,\n"
+                "    capture: McpUiCaptureResult?,\n"
+                ") {}\n",
+                encoding="utf-8",
+            )
+            (root / COMPOSE_STABILITY_CONF_REL_PATH).write_text(
+                "app.linkpoint.viewer.CacheOperationState\n",
+                encoding="utf-8",
+            )
+
+            violations, _, _ = check_repo(root)
+            self.assertEqual(len(violations), 2, msg="\n".join(violations))
+            self.assertTrue(
+                any(
+                    "missing sealed subtype wildcard 'app.linkpoint.viewer.CacheOperationState.*'"
+                    in v
+                    for v in violations
+                )
+            )
+            self.assertTrue(
+                any(
+                    "missing immutable :viewer-host model 'app.linkpoint.viewer.DisconnectNotice'"
+                    in v
+                    for v in violations
+                )
+            )
+
+            (root / COMPOSE_STABILITY_CONF_REL_PATH).write_text(
+                "app.linkpoint.viewer.CacheOperationState\n"
+                "app.linkpoint.viewer.CacheOperationState.*\n"
+                "app.linkpoint.viewer.DisconnectNotice\n",
+                encoding="utf-8",
+            )
+            violations_after, _, _ = check_repo(root)
+            self.assertEqual(violations_after, [])
+
+    def test_settings_gradle_non_compose_android_library_modules_are_registered(self) -> None:
+        repo_root = Path(__file__).resolve().parents[2]
+        raw_settings = (repo_root / "settings.gradle.kts").read_text(encoding="utf-8")
+        masked_settings = mask_kotlin_strings_and_comments(raw_settings)
+
+        included_modules: list[str] = []
+        for raw_line, masked_line in zip(raw_settings.splitlines(), masked_settings.splitlines()):
+            if "include(" not in masked_line:
+                continue
+            for match in re.finditer(r'include\(\s*"(:[^"]+)"\s*\)', raw_line):
+                included_modules.append(match.group(1))
+
+        self.assertIn(":viewer-host", included_modules)
+
+        non_library_modules = {":app", ":wear", ":mockgrid", ":macrobenchmark"}
+        expected_android_libs: dict[str, Path] = {}
+        pure_jvm_modules: set[str] = set()
+
+        for module_name in included_modules:
+            if module_name in non_library_modules:
+                continue
+            module_dir_name = module_name.lstrip(":").replace(":", "/")
+            build_file = repo_root / module_dir_name / "build.gradle.kts"
+            kotlin_src_rel = Path(module_dir_name) / "src/main/kotlin"
+            if not build_file.is_file() or not (repo_root / kotlin_src_rel).is_dir():
+                continue
+            build_masked = mask_kotlin_strings_and_comments(
+                build_file.read_text(encoding="utf-8")
+            )
+            is_android_library = bool(
+                re.search(
+                    r"\b(?:libs\.plugins\.android\.library|com\.android\.library)\b",
+                    build_masked,
+                )
+            )
+            is_kotlin_jvm = bool(
+                re.search(
+                    r"\b(?:libs\.plugins\.kotlin\.jvm|org\.jetbrains\.kotlin\.jvm)\b",
+                    build_masked,
+                )
+            )
+            uses_compose = bool(
+                re.search(
+                    r"\b(?:libs\.plugins\.kotlin\.compose|org\.jetbrains\.kotlin\.plugin\.compose)\b"
+                    r"|\bcompose\s*=\s*true\b",
+                    build_masked,
+                )
+            )
+            if is_android_library and not uses_compose:
+                expected_android_libs[module_name] = kotlin_src_rel
+            elif is_kotlin_jvm:
+                pure_jvm_modules.add(module_name)
+
+        registered_paths = set(NON_COMPOSE_LIBRARY_MAIN_KOTLIN_REL_PATHS)
+        registered_stability = dict(STABILITY_MODULE_MAIN_KOTLIN_REL_PATHS)
+
+        missing_paths = sorted(
+            mod for mod, rel in expected_android_libs.items() if rel not in registered_paths
+        )
+        missing_stability = sorted(set(expected_android_libs) - set(registered_stability))
+
+        self.assertEqual(
+            missing_paths,
+            [],
+            msg=(
+                f"Non-Compose android.library module(s) missing from "
+                f"NON_COMPOSE_LIBRARY_MAIN_KOTLIN_REL_PATHS: {missing_paths}"
+            ),
+        )
+        self.assertEqual(
+            missing_stability,
+            [],
+            msg=(
+                f"Non-Compose android.library module(s) missing from "
+                f"STABILITY_MODULE_MAIN_KOTLIN_REL_PATHS: {missing_stability}"
+            ),
+        )
+        for module_name, expected_rel_path in expected_android_libs.items():
+            self.assertEqual(registered_stability[module_name], expected_rel_path)
+
+        # Pure kotlin.jvm modules (:wear-contract, :core) and non-library modules
+        # (:app, :wear, :mockgrid, :macrobenchmark) must not be added to these tuples.
+        for excluded_module in pure_jvm_modules | non_library_modules:
+            self.assertNotIn(excluded_module, registered_stability)
+            excluded_rel = Path(excluded_module.lstrip(":").replace(":", "/")) / "src/main/kotlin"
+            self.assertNotIn(excluded_rel, registered_paths)
 
 
 if __name__ == "__main__":

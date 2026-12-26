@@ -30,6 +30,10 @@ data class RecentPerson(
     val name: String?,
     val source: RecentInteractionSource,
     val lastSeenAtMs: Long,
+    val lastRegionName: String? = null,
+    val lastParcelName: String? = null,
+    val firstSeenAtMs: Long = lastSeenAtMs,
+    val encounterCount: Int = 1,
 )
 
 @Serializable
@@ -38,6 +42,10 @@ internal data class PersistedRecentPerson(
     val name: String? = null,
     val source: String = RecentInteractionSource.NEARBY.name,
     val lastSeenAtMs: Long = 0L,
+    val lastRegionName: String? = null,
+    val lastParcelName: String? = null,
+    val firstSeenAtMs: Long? = null,
+    val encounterCount: Int = 1,
 )
 
 /**
@@ -49,11 +57,19 @@ internal data class PersistedRecentPerson(
  */
 object RecentPeopleCodec {
     const val MAX_NAME_LENGTH = 120
+    const val MAX_LOCATION_NAME_LENGTH = 120
 
     private val json = Json {
         ignoreUnknownKeys = true
         encodeDefaults = true
     }
+
+    internal fun cleanLocationName(raw: String?): String? = raw
+        ?.replace('\n', ' ')
+        ?.replace('\r', ' ')
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() }
+        ?.take(MAX_LOCATION_NAME_LENGTH)
 
     fun encode(entries: Collection<RecentPerson>): String {
         val bounded = entries
@@ -61,11 +77,17 @@ object RecentPeopleCodec {
             .sortedWith(RECENT_PERSON_ORDER)
             .take(RecentPeopleTracker.MAX_ENTRIES)
             .map { person ->
+                val ts = person.lastSeenAtMs.coerceAtLeast(0L)
+                val firstTs = person.firstSeenAtMs.coerceAtLeast(0L).let { if (it == 0L) ts else minOf(it, ts) }
                 PersistedRecentPerson(
                     id = person.id.toString(),
                     name = person.name?.trim()?.takeIf { it.isNotEmpty() }?.take(MAX_NAME_LENGTH),
                     source = person.source.name,
-                    lastSeenAtMs = person.lastSeenAtMs,
+                    lastSeenAtMs = ts,
+                    lastRegionName = cleanLocationName(person.lastRegionName),
+                    lastParcelName = cleanLocationName(person.lastParcelName),
+                    firstSeenAtMs = firstTs,
+                    encounterCount = person.encounterCount.coerceAtLeast(1),
                 )
             }
         return json.encodeToString(ListSerializer(PersistedRecentPerson.serializer()), bounded)
@@ -90,21 +112,64 @@ object RecentPeopleCodec {
                 ?: RecentInteractionSource.NEARBY
             val cleanName = item.name?.trim()?.takeIf { it.isNotEmpty() }?.take(MAX_NAME_LENGTH)
             val ts = item.lastSeenAtMs.coerceAtLeast(0L)
+            val cleanRegion = cleanLocationName(item.lastRegionName)
+            val cleanParcel = cleanLocationName(item.lastParcelName)
+            val rawFirst = item.firstSeenAtMs?.coerceAtLeast(0L)
+            val firstTs = when {
+                rawFirst == null || rawFirst == 0L -> ts
+                ts == 0L -> rawFirst
+                else -> minOf(rawFirst, ts)
+            }
+            val count = item.encounterCount.coerceAtLeast(1)
             val existing = byId[uuid]
             if (existing == null || ts > existing.lastSeenAtMs) {
+                val mergedFirst = if (existing == null) {
+                    firstTs
+                } else {
+                    minPositive(existing.firstSeenAtMs, firstTs, fallback = ts)
+                }
                 byId[uuid] = RecentPerson(
                     id = uuid,
                     name = cleanName ?: existing?.name,
                     source = source,
                     lastSeenAtMs = ts,
+                    lastRegionName = cleanRegion ?: existing?.lastRegionName,
+                    lastParcelName = cleanParcel ?: existing?.lastParcelName,
+                    firstSeenAtMs = mergedFirst,
+                    encounterCount = maxOf(count, existing?.encounterCount ?: 1),
                 )
-            } else if (existing.name == null && cleanName != null) {
-                byId[uuid] = existing.copy(name = cleanName)
+            } else {
+                val mergedName = existing.name ?: cleanName
+                val mergedRegion = existing.lastRegionName ?: cleanRegion
+                val mergedParcel = existing.lastParcelName ?: cleanParcel
+                val mergedFirst = minPositive(existing.firstSeenAtMs, firstTs, fallback = existing.lastSeenAtMs)
+                val mergedCount = maxOf(existing.encounterCount, count)
+                if (mergedName != existing.name ||
+                    mergedRegion != existing.lastRegionName ||
+                    mergedParcel != existing.lastParcelName ||
+                    mergedFirst != existing.firstSeenAtMs ||
+                    mergedCount != existing.encounterCount
+                ) {
+                    byId[uuid] = existing.copy(
+                        name = mergedName,
+                        lastRegionName = mergedRegion,
+                        lastParcelName = mergedParcel,
+                        firstSeenAtMs = mergedFirst,
+                        encounterCount = mergedCount,
+                    )
+                }
             }
         }
         return byId.values
             .sortedWith(RECENT_PERSON_ORDER)
             .take(RecentPeopleTracker.MAX_ENTRIES)
+    }
+
+    private fun minPositive(a: Long, b: Long, fallback: Long): Long = when {
+        a > 0L && b > 0L -> minOf(a, b)
+        a > 0L -> a
+        b > 0L -> b
+        else -> fallback
     }
 
     internal val RECENT_PERSON_ORDER: Comparator<RecentPerson> =
@@ -121,9 +186,12 @@ object RecentPeopleCodec {
  */
 class RecentPeopleTracker(
     private val maxEntries: Int = MAX_ENTRIES,
+    private val encounterCooldownMs: Long = ENCOUNTER_COOLDOWN_MS,
+    private val locationProvider: () -> Pair<String?, String?> = { null to null },
 ) {
     init {
         require(maxEntries > 0) { "maxEntries must be positive" }
+        require(encounterCooldownMs >= 0L) { "encounterCooldownMs must be non-negative" }
     }
 
     private val lock = Any()
@@ -155,12 +223,24 @@ class RecentPeopleTracker(
             val resolvedName = cleanName(knownNameLookup(item.id)) ?: cleanName(item.name)
             val existing = entries[item.id]
             val ts = item.lastSeenAtMs.coerceAtLeast(0L)
+            val firstTs = item.firstSeenAtMs.coerceAtLeast(0L).let { if (it == 0L) ts else minOf(it, ts) }
+            val region = RecentPeopleCodec.cleanLocationName(item.lastRegionName)
+            val parcel = RecentPeopleCodec.cleanLocationName(item.lastParcelName)
+            val count = item.encounterCount.coerceAtLeast(1)
             if (existing == null || ts >= existing.lastSeenAtMs) {
                 entries[item.id] = RecentPerson(
                     id = item.id,
                     name = resolvedName ?: existing?.name,
                     source = item.source,
                     lastSeenAtMs = ts,
+                    lastRegionName = region ?: existing?.lastRegionName,
+                    lastParcelName = parcel ?: existing?.lastParcelName,
+                    firstSeenAtMs = if (existing != null && existing.firstSeenAtMs > 0L) {
+                        minOf(existing.firstSeenAtMs, firstTs)
+                    } else {
+                        firstTs
+                    },
+                    encounterCount = maxOf(count, existing?.encounterCount ?: 1),
                 )
             }
         }
@@ -178,8 +258,10 @@ class RecentPeopleTracker(
         source: RecentInteractionSource,
         timestampMs: Long,
         selfId: UUID? = null,
+        regionName: String? = null,
+        parcelName: String? = null,
     ): List<RecentPerson>? = synchronized(lock) {
-        if (!upsertLocked(id, name, source, timestampMs, selfId)) return null
+        if (!upsertLocked(id, name, source, timestampMs, selfId, regionName, parcelName)) return null
         evictOverflowLocked()
         snapshotLocked()
     }
@@ -192,6 +274,8 @@ class RecentPeopleTracker(
         entry: ChatEntry,
         selfId: UUID? = null,
         knownNameLookup: (UUID) -> String? = { null },
+        regionName: String? = null,
+        parcelName: String? = null,
     ): List<RecentPerson>? {
         if (entry.isHistorical) return null
         val id = entry.fromId ?: return null
@@ -222,6 +306,8 @@ class RecentPeopleTracker(
             source = source,
             timestampMs = entry.timestampMs,
             selfId = selfId,
+            regionName = regionName,
+            parcelName = parcelName,
         )
     }
 
@@ -238,8 +324,11 @@ class RecentPeopleTracker(
         timestampMs: Long,
         selfId: UUID? = null,
         knownNameLookup: (UUID) -> String? = { null },
+        regionName: String? = null,
+        parcelName: String? = null,
     ): List<RecentPerson>? = synchronized(lock) {
         if (nearby.isEmpty()) return null
+        val (cleanRegion, cleanParcel) = resolveLocation(regionName, parcelName)
         var changed = false
         for (av in nearby) {
             if (isExcluded(av.id, selfId)) continue
@@ -251,6 +340,10 @@ class RecentPeopleTracker(
                     name = resolvedName,
                     source = RecentInteractionSource.NEARBY,
                     lastSeenAtMs = timestampMs,
+                    lastRegionName = cleanRegion,
+                    lastParcelName = cleanParcel,
+                    firstSeenAtMs = timestampMs,
+                    encounterCount = 1,
                 )
                 changed = true
             } else {
@@ -260,14 +353,28 @@ class RecentPeopleTracker(
                 } else {
                     existing.source
                 }
+                val isNewEncounter = shouldIncrementEncounter(existing, timestampMs, cleanRegion)
                 val shouldBumpTimestamp = existing.source == RecentInteractionSource.LEFT_REGION ||
+                    isNewEncounter ||
                     (existing.source == RecentInteractionSource.NEARBY && timestampMs - existing.lastSeenAtMs >= NEARBY_TOUCH_INTERVAL_MS)
                 val nextTs = if (shouldBumpTimestamp) maxOf(existing.lastSeenAtMs, timestampMs) else existing.lastSeenAtMs
-                if (nextName != existing.name || nextSource != existing.source || nextTs != existing.lastSeenAtMs) {
+                val nextRegion = cleanRegion ?: existing.lastRegionName
+                val nextParcel = cleanParcel ?: existing.lastParcelName
+                val nextCount = if (isNewEncounter) existing.encounterCount + 1 else existing.encounterCount
+                if (nextName != existing.name ||
+                    nextSource != existing.source ||
+                    nextTs != existing.lastSeenAtMs ||
+                    nextRegion != existing.lastRegionName ||
+                    nextParcel != existing.lastParcelName ||
+                    nextCount != existing.encounterCount
+                ) {
                     entries[av.id] = existing.copy(
                         name = nextName,
                         source = nextSource,
                         lastSeenAtMs = nextTs,
+                        lastRegionName = nextRegion,
+                        lastParcelName = nextParcel,
+                        encounterCount = nextCount,
                     )
                     changed = true
                 }
@@ -290,8 +397,11 @@ class RecentPeopleTracker(
         events: List<RadarPresenceEvent>,
         selfId: UUID? = null,
         knownNameLookup: (UUID) -> String? = { null },
+        regionName: String? = null,
+        parcelName: String? = null,
     ): List<RecentPerson>? = synchronized(lock) {
         if (events.isEmpty()) return null
+        val (cleanRegion, cleanParcel) = resolveLocation(regionName, parcelName)
         var changed = false
         for (event in events) {
             if (event.zone != RadarPresenceZone.REGION) continue
@@ -307,6 +417,10 @@ class RecentPeopleTracker(
                             name = resolvedName,
                             source = RecentInteractionSource.NEARBY,
                             lastSeenAtMs = event.timestampMs,
+                            lastRegionName = cleanRegion,
+                            lastParcelName = cleanParcel,
+                            firstSeenAtMs = event.timestampMs,
+                            encounterCount = 1,
                         )
                         changed = true
                     } else {
@@ -317,11 +431,24 @@ class RecentPeopleTracker(
                         }
                         val nextName = resolvedName ?: existing.name
                         val nextTs = maxOf(existing.lastSeenAtMs, event.timestampMs)
-                        if (nextName != existing.name || nextSource != existing.source || nextTs != existing.lastSeenAtMs) {
+                        val nextRegion = cleanRegion ?: existing.lastRegionName
+                        val nextParcel = cleanParcel ?: existing.lastParcelName
+                        val isNewEncounter = shouldIncrementEncounter(existing, event.timestampMs, cleanRegion)
+                        val nextCount = if (isNewEncounter) existing.encounterCount + 1 else existing.encounterCount
+                        if (nextName != existing.name ||
+                            nextSource != existing.source ||
+                            nextTs != existing.lastSeenAtMs ||
+                            nextRegion != existing.lastRegionName ||
+                            nextParcel != existing.lastParcelName ||
+                            nextCount != existing.encounterCount
+                        ) {
                             entries[id] = existing.copy(
                                 name = nextName,
                                 source = nextSource,
                                 lastSeenAtMs = nextTs,
+                                lastRegionName = nextRegion,
+                                lastParcelName = nextParcel,
+                                encounterCount = nextCount,
                             )
                             changed = true
                         }
@@ -335,6 +462,10 @@ class RecentPeopleTracker(
                             name = resolvedName,
                             source = RecentInteractionSource.LEFT_REGION,
                             lastSeenAtMs = event.timestampMs,
+                            lastRegionName = cleanRegion,
+                            lastParcelName = cleanParcel,
+                            firstSeenAtMs = event.timestampMs,
+                            encounterCount = 1,
                         )
                         changed = true
                     } else {
@@ -345,11 +476,20 @@ class RecentPeopleTracker(
                         }
                         val nextName = resolvedName ?: existing.name
                         val nextTs = maxOf(existing.lastSeenAtMs, event.timestampMs)
-                        if (nextName != existing.name || nextSource != existing.source || nextTs != existing.lastSeenAtMs) {
+                        val nextRegion = cleanRegion ?: existing.lastRegionName
+                        val nextParcel = cleanParcel ?: existing.lastParcelName
+                        if (nextName != existing.name ||
+                            nextSource != existing.source ||
+                            nextTs != existing.lastSeenAtMs ||
+                            nextRegion != existing.lastRegionName ||
+                            nextParcel != existing.lastParcelName
+                        ) {
                             entries[id] = existing.copy(
                                 name = nextName,
                                 source = nextSource,
                                 lastSeenAtMs = nextTs,
+                                lastRegionName = nextRegion,
+                                lastParcelName = nextParcel,
                             )
                             changed = true
                         }
@@ -391,16 +531,44 @@ class RecentPeopleTracker(
         snapshotLocked()
     }
 
+    private fun resolveLocation(regionName: String?, parcelName: String?): Pair<String?, String?> {
+        val (fallbackRegion, fallbackParcel) = if (regionName == null && parcelName == null) {
+            locationProvider()
+        } else {
+            null to null
+        }
+        return RecentPeopleCodec.cleanLocationName(regionName ?: fallbackRegion) to
+            RecentPeopleCodec.cleanLocationName(parcelName ?: fallbackParcel)
+    }
+
+    private fun shouldIncrementEncounter(
+        existing: RecentPerson,
+        timestampMs: Long,
+        cleanRegion: String?,
+    ): Boolean {
+        if (timestampMs - existing.lastSeenAtMs >= encounterCooldownMs) return true
+        if (cleanRegion != null &&
+            existing.lastRegionName != null &&
+            !cleanRegion.equals(existing.lastRegionName, ignoreCase = true)
+        ) {
+            return true
+        }
+        return false
+    }
+
     private fun upsertLocked(
         id: UUID,
         name: String?,
         source: RecentInteractionSource,
         timestampMs: Long,
         selfId: UUID?,
+        regionName: String?,
+        parcelName: String?,
     ): Boolean {
         if (isExcluded(id, selfId)) return false
         val clean = cleanName(name)
         val ts = timestampMs.coerceAtLeast(0L)
+        val (cleanRegion, cleanParcel) = resolveLocation(regionName, parcelName)
         val existing = entries[id]
         if (existing == null) {
             entries[id] = RecentPerson(
@@ -408,19 +576,46 @@ class RecentPeopleTracker(
                 name = clean,
                 source = source,
                 lastSeenAtMs = ts,
+                lastRegionName = cleanRegion,
+                lastParcelName = cleanParcel,
+                firstSeenAtMs = ts,
+                encounterCount = 1,
             )
             return true
         }
         val nextName = clean ?: existing.name
         val nextTs = maxOf(existing.lastSeenAtMs, ts)
         val nextSource = if (ts >= existing.lastSeenAtMs) source else existing.source
-        if (nextName == existing.name && nextTs == existing.lastSeenAtMs && nextSource == existing.source) {
+        val nextRegion = cleanRegion ?: existing.lastRegionName
+        val nextParcel = cleanParcel ?: existing.lastParcelName
+        val nextFirstSeen = if (existing.firstSeenAtMs > 0L && ts > 0L) {
+            minOf(existing.firstSeenAtMs, ts)
+        } else if (existing.firstSeenAtMs > 0L) {
+            existing.firstSeenAtMs
+        } else {
+            ts
+        }
+        val isNewEncounter = source != RecentInteractionSource.LEFT_REGION &&
+            shouldIncrementEncounter(existing, ts, cleanRegion)
+        val nextCount = if (isNewEncounter) existing.encounterCount + 1 else existing.encounterCount
+        if (nextName == existing.name &&
+            nextTs == existing.lastSeenAtMs &&
+            nextSource == existing.source &&
+            nextRegion == existing.lastRegionName &&
+            nextParcel == existing.lastParcelName &&
+            nextFirstSeen == existing.firstSeenAtMs &&
+            nextCount == existing.encounterCount
+        ) {
             return false
         }
         entries[id] = existing.copy(
             name = nextName,
             source = nextSource,
             lastSeenAtMs = nextTs,
+            lastRegionName = nextRegion,
+            lastParcelName = nextParcel,
+            firstSeenAtMs = nextFirstSeen,
+            encounterCount = nextCount,
         )
         return true
     }
@@ -444,5 +639,6 @@ class RecentPeopleTracker(
     companion object {
         const val MAX_ENTRIES = 200
         internal const val NEARBY_TOUCH_INTERVAL_MS = 60_000L
+        const val ENCOUNTER_COOLDOWN_MS = 30 * 60_000L
     }
 }

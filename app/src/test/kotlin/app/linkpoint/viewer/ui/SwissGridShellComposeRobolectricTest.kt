@@ -11,6 +11,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
@@ -22,6 +24,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
@@ -35,6 +38,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -397,10 +401,7 @@ class SwissGridShellComposeRobolectricTest {
 
         val badgeBounds = chatBadgeNode.getUnclippedBoundsInRoot()
         val labelBounds = chatLabelNode.getUnclippedBoundsInRoot()
-        assertTrue(
-            "Compressed rail badge right (${badgeBounds.right}) must not overlap Chat label left (${labelBounds.left})",
-            badgeBounds.right <= labelBounds.left,
-        )
+        assertChatBadgeAboveLabel(badgeBounds, labelBounds, "Compressed rail at default font scale")
 
         composeRule.onNodeWithTag("nav_tab_indicator_${NavDestination.INVENTORY.testTagKey}", useUnmergedTree = true)
             .assertIsDisplayed()
@@ -467,11 +468,153 @@ class SwissGridShellComposeRobolectricTest {
 
         val badgeBounds = chatBadgeNode.getUnclippedBoundsInRoot()
         val labelBounds = chatLabelNode.getUnclippedBoundsInRoot()
-        assertTrue(
-            "Compressed rail 99+ badge right (${badgeBounds.right}) must not overlap Chat label left (${labelBounds.left}) at 1.5x font scale",
-            badgeBounds.right <= labelBounds.left,
-        )
+        assertChatBadgeAboveLabel(badgeBounds, labelBounds, "Compressed rail 99+ at 1.5x font scale")
         composeRule.onNodeWithTag("nav_tab_indicator_${NavDestination.CHAT.testTagKey}", useUnmergedTree = true)
             .assertIsDisplayed()
     }
+
+    @Test
+    fun railTabsExposeFullLabelSemanticsForAbbreviatedDestinationsAndPreserveBadgeClearanceAtLargeFontScale() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var badges by mutableStateOf<Map<NavDestination, Int>>(emptyMap())
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 1.5f),
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("bauhaus"),
+                    layout = LayoutPacks.SWISS,
+                ) {
+                    val state = ShellChromeState(
+                        title = "Chat",
+                        subtitle = "128, 128, 25",
+                        balance = "L$ 0",
+                        isWide = true,
+                        snack = SnackbarHostState(),
+                        host = app.host,
+                        destinationBadges = badges,
+                        onOpenBalance = {},
+                        onOpenMyProfile = {},
+                        onOpenAppearance = {},
+                        onLogout = {},
+                        selectedDestination = NavDestination.CHAT,
+                        onSelectDestination = {},
+                        layout = LocalLinkpointLayout.current,
+                        look = LocalLinkpointLook.current,
+                        packGeometry = LpLayoutModel.geometryFor("swiss"),
+                    )
+                    Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                        SwissGridShell(state = state) {
+                            Box(Modifier.fillMaxSize())
+                        }
+                    }
+                }
+            }
+        }
+
+        val inventoryNode = composeRule.onNodeWithTag("nav_tab_${NavDestination.INVENTORY.testTagKey}").fetchSemanticsNode()
+        assertEquals(
+            listOf(app.getString(R.string.tab_inventory)),
+            inventoryNode.config.getOrNull(SemanticsProperties.ContentDescription),
+        )
+        val muteNode = composeRule.onNodeWithTag("nav_tab_${NavDestination.MUTE_LIST.testTagKey}").fetchSemanticsNode()
+        assertEquals(
+            listOf(app.getString(R.string.tab_mute_list)),
+            muteNode.config.getOrNull(SemanticsProperties.ContentDescription),
+        )
+        val chatNode = composeRule.onNodeWithTag("nav_tab_${NavDestination.CHAT.testTagKey}").fetchSemanticsNode()
+        assertNull(chatNode.config.getOrNull(SemanticsProperties.ContentDescription))
+
+        composeRule.runOnUiThread {
+            badges = mapOf(
+                NavDestination.CHAT to 3,
+                NavDestination.INVENTORY to 2,
+                NavDestination.MUTE_LIST to 1,
+            )
+        }
+        composeRule.waitForIdle()
+
+        val badgedInventoryNode = composeRule.onNodeWithTag("nav_tab_${NavDestination.INVENTORY.testTagKey}").fetchSemanticsNode()
+        assertEquals(
+            listOf(
+                app.getString(R.string.tab_inventory),
+                app.resources.getQuantityString(R.plurals.shell_tab_unread_count, 2, 2),
+            ),
+            badgedInventoryNode.config.getOrNull(SemanticsProperties.ContentDescription),
+        )
+        val badgedMuteNode = composeRule.onNodeWithTag("nav_tab_${NavDestination.MUTE_LIST.testTagKey}").fetchSemanticsNode()
+        assertEquals(
+            listOf(
+                app.getString(R.string.tab_mute_list),
+                app.resources.getQuantityString(R.plurals.shell_tab_unread_count, 1, 1),
+            ),
+            badgedMuteNode.config.getOrNull(SemanticsProperties.ContentDescription),
+        )
+
+        val singleDigitBadgeBounds = composeRule
+            .onNodeWithTag("nav_tab_badge_chat", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val chatLabelBounds = composeRule
+            .onNode(
+                hasText("Chat") and hasAnyAncestor(hasTestTag("nav_tab_chat")),
+                useUnmergedTree = true,
+            )
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertChatBadgeAboveLabel(singleDigitBadgeBounds, chatLabelBounds, "Compressed rail single-digit at 1.5x font scale")
+
+        composeRule.runOnUiThread {
+            badges = mapOf(NavDestination.CHAT to 120)
+        }
+        composeRule.waitForIdle()
+
+        val multiDigitBadgeBounds = composeRule
+            .onNodeWithTag("nav_tab_badge_chat", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val updatedChatLabelBounds = composeRule
+            .onNode(
+                hasText("Chat") and hasAnyAncestor(hasTestTag("nav_tab_chat")),
+                useUnmergedTree = true,
+            )
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertChatBadgeAboveLabel(multiDigitBadgeBounds, updatedChatLabelBounds, "Compressed rail 99+ at 1.5x font scale")
+    }
+
+    private fun assertChatBadgeAboveLabel(
+        badgeBounds: DpRect,
+        labelBounds: DpRect,
+        context: String,
+    ) {
+        val iconBounds = composeRule
+            .onNodeWithTag("nav_tab_icon_chat", useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+        val tabBounds = composeRule
+            .onNodeWithTag("nav_tab_chat", useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+
+        assertSwissRailBadgeGeometry(badgeBounds, iconBounds, labelBounds, tabBounds, context)
+    }
+}
+
+private fun assertSwissRailBadgeGeometry(
+    badge: DpRect,
+    icon: DpRect,
+    label: DpRect,
+    tab: DpRect,
+    context: String,
+) {
+    fun DpRect.containsBounds(child: DpRect): Boolean = child.left >= left && child.right <= right && child.top >= top && child.bottom <= bottom
+
+    // ShellVerticalRailItemColumn offsets badged icons horizontally within their tab.
+    assertTrue("$context: badge ($badge) must stay within tab ($tab)", tab.containsBounds(badge))
+    assertTrue("$context: badge must share the icon row", badge.top >= icon.top && badge.bottom <= icon.bottom)
+    assertTrue("$context: icon ($icon) must stay within tab ($tab)", tab.containsBounds(icon))
+    assertTrue("$context: label ($label) must stay within tab ($tab)", tab.containsBounds(label))
+    assertTrue("$context: icon ($icon) must sit above label ($label)", icon.bottom <= label.top)
+    assertTrue("$context: badge ($badge) must not overlap label ($label)", badge.bottom <= label.top)
 }

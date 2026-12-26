@@ -28,9 +28,9 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.calibrateThemedButtonColors
+import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 
 /** Computes a clamped `0f..1f` share ratio for a cached grid entry relative to total reclaimable grid bytes. */
 internal fun computeCachedGridShareRatio(
@@ -58,7 +58,7 @@ internal fun SharedCachePurgeActionRow(
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val densityTokens = look.densityTokens
-    val stateTokens = ThemedControlStateTokens.resolve(look, cs)
+    val stateTokens = rememberThemedControlStateTokens()
     val destructiveColors = calibrateThemedButtonColors(
         colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
         variant = ThemedButtonVariant.OUTLINED,

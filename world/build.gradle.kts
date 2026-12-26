@@ -1,6 +1,6 @@
 import app.linkpoint.buildlogic.BenchmarkReportDirArgProvider
 import app.linkpoint.buildlogic.RobolectricOfflineArgProvider
-import app.linkpoint.buildlogic.findSharedRobolectricDependenciesTask
+import app.linkpoint.buildlogic.createSharedRobolectricDependenciesConfiguration
 import app.linkpoint.buildlogic.isImportBuild
 import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import org.gradle.api.tasks.testing.logging.TestLogEvent
@@ -17,8 +17,9 @@ plugins {
 }
 
 val isImportBuild = isImportBuild(project)
+val rootProjectDir = isolated.rootProject.projectDirectory
 val hasCoreTestFixtures =
-    !isImportBuild && rootProject.layout.projectDirectory.dir("core/src/testFixtures").asFile.isDirectory
+    !isImportBuild && rootProjectDir.dir("core/src/testFixtures").asFile.isDirectory
 val hasWorldTestSources =
     !isImportBuild && layout.projectDirectory.dir("src/test").asFile.isDirectory
 val hasWorldBenchmarkTestSources =
@@ -55,8 +56,7 @@ dependencies {
     implementation(libs.androidx.core)
     implementation(libs.androidx.tracing)
     implementation(libs.kotlinx.coroutines.android)
-    api(libs.filament.android)
-    api(libs.filamat.android)
+    implementation(libs.filament.android)
     implementation(libs.arcore)
     if (hasWorldTestFixtures) {
         testFixturesImplementation(project(":core"))
@@ -77,15 +77,14 @@ dependencies {
 }
 
 if (hasWorldBenchmarkTestSources) {
-    val rootProjectDir = rootProject.layout.projectDirectory
     val worldBenchmarkReportDir =
         providers
             .gradleProperty("linkpoint.benchmark.reportDir")
             .map { rootProjectDir.dir(it) }
             .orElse(layout.buildDirectory.dir("reports/benchmarks"))
-    val prepareSharedRobolectricDependencies =
+    val sharedRobolectricDependencies =
         if (hasAnyWorldUnitTestSources) {
-            findSharedRobolectricDependenciesTask(project)
+            createSharedRobolectricDependenciesConfiguration(project)
         } else {
             null
         }
@@ -110,12 +109,9 @@ if (hasWorldBenchmarkTestSources) {
         val debugUnitTests = tasks.withType<Test>().matching { it.name == "testDebugUnitTest" }
         testClassesDirs = files(providers.provider { debugUnitTests.map { it.testClassesDirs } })
         classpath = files(providers.provider { debugUnitTests.map { it.classpath } })
-        prepareSharedRobolectricDependencies?.let { robolectricTask ->
-            dependsOn(robolectricTask)
+        sharedRobolectricDependencies?.let { robolectricDeps ->
             jvmArgumentProviders.add(
-                RobolectricOfflineArgProvider(
-                    robolectricTask.map { it.destinationDir },
-                ),
+                RobolectricOfflineArgProvider(robolectricDeps),
             )
         }
         testLogging {

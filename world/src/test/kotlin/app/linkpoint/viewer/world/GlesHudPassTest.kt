@@ -748,6 +748,7 @@ class GlesHudPassTest {
         var lastEmissiveG = Float.NaN
         var lastEmissiveB = Float.NaN
         var lastGlow = Float.NaN
+        var lastModelMatrix: FloatArray? = null
 
         val totalUniformCalls: Int
             get() = modelMatrixCalls + texFlipYCalls + emissiveFlipYCalls + colorCalls + uvTransformCalls +
@@ -783,6 +784,7 @@ class GlesHudPassTest {
 
         override fun uniformModelMatrix(loc: Int, matrix: FloatArray) {
             lastModelLoc = loc
+            lastModelMatrix = matrix.copyOf()
             modelMatrixCalls++
         }
 
@@ -2788,6 +2790,74 @@ class GlesHudPassTest {
                 "Unreferenced stale texture must be evicted instead of active HUD emissive texture",
                 harness.textures.peekResident(staleTexId),
             )
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun spinningHudMemberUpdatesModelMatrixPerFrameOnCachedPlanWithoutRebuildingSlotGeometry() {
+        val harness = createHudPassHarness(facesPerPrim = 1)
+        try {
+            val baseNs = 1_000_000_000L
+            val texId = UUID.randomUUID()
+            harness.pool.putTexture(texId, sampleRgbaTexture(size = 16))
+            val hudRoot = SimObject(
+                localId = 850L,
+                fullId = UUID.randomUUID(),
+                parentId = 1L,
+                pcode = PCode.PRIM,
+                attachmentPoint = AttachmentPoint.HUD_CENTER,
+                position = Vec3.ZERO,
+                rotation = Quat.IDENTITY,
+                scale = Vec3(0.05f, 0.25f, 0.25f),
+                angularVelocity = Vec3((kotlin.math.PI / 2.0).toFloat(), 0f, 0f),
+                motionTimestampNanos = baseNs,
+                textures = TextureEntry(default = faceApp(texId), faces = emptyMap()),
+            )
+            harness.session.scene.putForTest(hudRoot)
+            harness.hudPass.setViewport(1000, 1000)
+
+            // Frame 0: builds slot and draw plan once.
+            val _ = harness.hudPass.syncAndDraw(
+                program = harness.program,
+                visibleHudIds = listOf(850L),
+                transformFor = { HudLayoutTransform() },
+                elapsedSeconds = 0f,
+                nowNanos = baseNs,
+                structuralVersion = harness.session.scene.structuralVersion,
+                hudStateRevision = 1L,
+            )
+            val matrixAtT0 = harness.uploader.lastModelMatrix!!.copyOf()
+            assertEquals(1, harness.hudPass.slotRebuildCount)
+            assertEquals(1, harness.hudPass.planBuildCount)
+            assertEquals(0, harness.hudPass.planReuseCount)
+            assertEquals(1, harness.hudPass.angularStepCount)
+
+            // Frame 1 at +1.0s (past 0.5s dead-reckoning cap): reuses cached plan & slot geometry,
+            // steps spinning member matrix in place.
+            val _ = harness.hudPass.syncAndDraw(
+                program = harness.program,
+                visibleHudIds = listOf(850L),
+                transformFor = { HudLayoutTransform() },
+                elapsedSeconds = 1f,
+                nowNanos = baseNs + 1_000_000_000L,
+                structuralVersion = harness.session.scene.structuralVersion,
+                hudStateRevision = 1L,
+            )
+            val matrixAtT1 = harness.uploader.lastModelMatrix!!.copyOf()
+            assertEquals("Spinning HUD must not rebuild slot geometry each frame", 1, harness.hudPass.slotRebuildCount)
+            assertEquals("Spinning HUD must reuse cached draw plan", 1, harness.hudPass.planBuildCount)
+            assertEquals(1, harness.hudPass.planReuseCount)
+            assertEquals(2, harness.hudPass.angularStepCount)
+
+            // Verify model matrix rotated by 90 degrees (rotation elements differ significantly).
+            var maxRotDiff = 0f
+            for (i in 0 until 12) {
+                val diff = kotlin.math.abs(matrixAtT1[i] - matrixAtT0[i])
+                if (diff > maxRotDiff) maxRotDiff = diff
+            }
+            assertTrue("Expected rotated modelMatrix after 1.0s spin, maxRotDiff=$maxRotDiff", maxRotDiff > 0.2f)
         } finally {
             harness.close()
         }

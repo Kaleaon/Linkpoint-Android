@@ -18,9 +18,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
@@ -46,16 +49,24 @@ internal fun WorldScreenState.WorldDockedOverlayBand(
     boxScope: BoxScope,
     metrics: WorldHudLayoutMetrics,
 ) {
+    val currentState by rememberUpdatedState(this)
+    val currentMetrics by rememberUpdatedState(metrics)
+    val dockedToolContent = remember {
+        movableContentOf {
+            currentState.WorldDockedToolContent(currentMetrics)
+        }
+    }
     with(boxScope) {
         with(metrics) {
             val dockedBottomSheetActive = dockedViewportHostActive && !dockedTrailingDrawerActive
             if (!zenMode && (isSeated || banner != null || pick != null || dockedViewportHostActive)) {
-                val showBottomCenterBand = isSeated || banner != null || pick != null || dockedBottomSheetActive || showMacroStrip
+                val showBottomCenterBand = isSeated || banner != null || pick != null || dockedBottomSheetActive
                 if (showBottomCenterBand) {
                     WorldDockedBottomCenterColumn(
                         boxScope = boxScope,
                         metrics = metrics,
                         dockedBottomSheetActive = dockedBottomSheetActive,
+                        dockedToolContent = dockedToolContent,
                     )
                 }
 
@@ -116,16 +127,10 @@ internal fun WorldScreenState.WorldDockedOverlayBand(
                                 .testTag("world_docked_trailing_drawer_slot"),
                             contentAlignment = Alignment.TopEnd,
                         ) {
-                            WorldDockedToolContent(metrics)
+                            dockedToolContent()
                         }
                     }
                 }
-            } else if (!zenMode && showMacroStrip) {
-                WorldDockedBottomCenterColumn(
-                    boxScope = boxScope,
-                    metrics = metrics,
-                    dockedBottomSheetActive = false,
-                )
             }
         }
     }
@@ -136,6 +141,7 @@ private fun WorldScreenState.WorldDockedBottomCenterColumn(
     boxScope: BoxScope,
     metrics: WorldHudLayoutMetrics,
     dockedBottomSheetActive: Boolean,
+    dockedToolContent: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
     with(boxScope) {
@@ -228,33 +234,27 @@ private fun WorldScreenState.WorldDockedBottomCenterColumn(
                         }
                     }
 
+                    if (buildFaceDropperActive && activeTool == ActiveWorldTool.BUILD_STUDIO) {
+                        BuildStudioFaceDropperBar(
+                            onCancel = {
+                                buildFaceDropperActive = false
+                                buildFaceDropperPreviousDetent?.let { prev ->
+                                    dockedDetent = prev
+                                    if (prev != DockedViewportDetent.PEEK) {
+                                        lastNonPeekDetent = prev
+                                    }
+                                }
+                                buildFaceDropperPreviousDetent = null
+                            },
+                        )
+                    }
+
                     if (banner != null && pick == null) {
                         WorldQuickTouchBanner(
                             message = banner.second,
                             onOpenMenu = {
                                 quickTouchBanner = null
                                 openPick(banner.first)
-                            },
-                        )
-                    }
-
-                    if (showMacroStrip) {
-                        HudMacroStripOverlay(
-                            macros = hudTapMacros,
-                            canShowHuds = rlvaCanShowHud,
-                            recordModeEnabled = hudMacroRecordModeEnabled,
-                            onTriggerMacro = { macro -> triggerHudMacroWithFeedback(macro) },
-                            onToggleRecordMode = {
-                                performHaptic(HapticEffect.CHIP_TAP)
-                                hudMacroRecordModeEnabled = !hudMacroRecordModeEnabled
-                            },
-                            onCollapse = {
-                                performHaptic(HapticEffect.CHIP_TAP)
-                                host.setHudMacroStripVisible(false)
-                            },
-                            modifier = Modifier.onSizeChanged { size ->
-                                macroStripWidthPx = size.width
-                                macroStripHeightPx = size.height
                             },
                         )
                     }
@@ -340,7 +340,7 @@ private fun WorldScreenState.WorldDockedBottomCenterColumn(
                     }
 
                     if (dockedBottomSheetActive) {
-                        WorldDockedToolContent(metrics)
+                        dockedToolContent()
                     }
                 }
             }

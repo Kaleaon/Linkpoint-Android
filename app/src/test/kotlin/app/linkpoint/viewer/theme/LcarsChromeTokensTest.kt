@@ -1,6 +1,8 @@
 package app.linkpoint.viewer.theme
 
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.ui.components.hudChipBackgroundColor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -49,6 +51,37 @@ class LcarsChromeTokensTest {
             assertTrue("${layout.key} settingsCapWidth must be > 0", tokens.settingsCapWidth > 0.dp)
             assertTrue("${layout.key} dragHandlePrimaryWidth must be > 0", tokens.dragHandlePrimaryWidth > 0.dp)
             assertTrue("${layout.key} dragHandleSecondaryWidth must be > 0", tokens.dragHandleSecondaryWidth > 0.dp)
+            assertTrue("${layout.key} dialogSweepBodyVerticalPadding must be > 0", tokens.dialogSweepBodyVerticalPadding > 0.dp)
+            assertTrue(
+                "${layout.key} dialogSweepBodyVerticalPadding must not exceed 18.dp",
+                tokens.dialogSweepBodyVerticalPadding <= 18.dp,
+            )
+            assertTrue("${layout.key} cardAccentBarWidth must be > 0", tokens.cardAccentBarWidth > 0.dp)
+            assertTrue("${layout.key} sweepDeskTitleBarEndPadding must be > 0", tokens.sweepDeskTitleBarEndPadding > 0.dp)
+            assertTrue("${layout.key} toolHeaderHorizontalPadding must be > 0", tokens.toolHeaderHorizontalPadding > 0.dp)
+            assertTrue("${layout.key} toolHeaderVerticalPadding must be > 0", tokens.toolHeaderVerticalPadding > 0.dp)
+            assertTrue(
+                "${layout.key} slimRailLabelLetterSpacing must be > 0.sp",
+                tokens.slimRailLabelLetterSpacing.isSp && tokens.slimRailLabelLetterSpacing.value > 0f,
+            )
+            assertTrue(
+                "${layout.key} labelLetterSpacing must be > 0.sp",
+                tokens.labelLetterSpacing.isSp && tokens.labelLetterSpacing.value > 0f,
+            )
+            assertTrue(
+                "${layout.key} headerTitleLetterSpacing must be > 0.sp",
+                tokens.headerTitleLetterSpacing.isSp && tokens.headerTitleLetterSpacing.value > 0f,
+            )
+            assertTrue(
+                "${layout.key} sweepTitleLetterSpacing must be > 0.sp",
+                tokens.sweepTitleLetterSpacing.isSp && tokens.sweepTitleLetterSpacing.value > 0f,
+            )
+            assertTrue(
+                "${layout.key} tracking tokens must be strictly ordered",
+                tokens.slimRailLabelLetterSpacing.value < tokens.labelLetterSpacing.value &&
+                    tokens.labelLetterSpacing.value < tokens.headerTitleLetterSpacing.value &&
+                    tokens.headerTitleLetterSpacing.value < tokens.sweepTitleLetterSpacing.value,
+            )
             assertTrue("${layout.key} sliderSegmentGap must be > 0", tokens.sliderSegmentGap > 0.dp)
             assertTrue("${layout.key} sliderSegmentHeight must be > 0", tokens.sliderSegmentHeight > 0.dp)
             assertTrue(
@@ -155,6 +188,31 @@ class LcarsChromeTokensTest {
         assertMonotonic("worldHeaderHorizontalPadding", compact.worldHeaderHorizontalPadding, standard.worldHeaderHorizontalPadding, comfortable.worldHeaderHorizontalPadding)
         assertMonotonic("worldBadgeHorizontalPadding", compact.worldBadgeHorizontalPadding, standard.worldBadgeHorizontalPadding, comfortable.worldBadgeHorizontalPadding)
         assertMonotonic("worldBadgeVerticalPadding", compact.worldBadgeVerticalPadding, standard.worldBadgeVerticalPadding, comfortable.worldBadgeVerticalPadding)
+        assertMonotonic(
+            "dialogSweepBodyVerticalPadding",
+            compact.dialogSweepBodyVerticalPadding,
+            standard.dialogSweepBodyVerticalPadding,
+            comfortable.dialogSweepBodyVerticalPadding,
+        )
+        assertMonotonic("cardAccentBarWidth", compact.cardAccentBarWidth, standard.cardAccentBarWidth, comfortable.cardAccentBarWidth)
+        assertMonotonic(
+            "sweepDeskTitleBarEndPadding",
+            compact.sweepDeskTitleBarEndPadding,
+            standard.sweepDeskTitleBarEndPadding,
+            comfortable.sweepDeskTitleBarEndPadding,
+        )
+        assertMonotonic(
+            "toolHeaderHorizontalPadding",
+            compact.toolHeaderHorizontalPadding,
+            standard.toolHeaderHorizontalPadding,
+            comfortable.toolHeaderHorizontalPadding,
+        )
+        assertMonotonic(
+            "toolHeaderVerticalPadding",
+            compact.toolHeaderVerticalPadding,
+            standard.toolHeaderVerticalPadding,
+            comfortable.toolHeaderVerticalPadding,
+        )
         assertMonotonic("hudSurfaceBorderWidth", compact.hudSurfaceBorderWidth, standard.hudSurfaceBorderWidth, comfortable.hudSurfaceBorderWidth)
         assertMonotonic("sliderSegmentGap", compact.sliderSegmentGap, standard.sliderSegmentGap, comfortable.sliderSegmentGap)
         assertMonotonic("sliderSegmentHeight", compact.sliderSegmentHeight, standard.sliderSegmentHeight, comfortable.sliderSegmentHeight)
@@ -170,6 +228,9 @@ class LcarsChromeTokensTest {
         assertEquals(48.dp, compact.compactHeaderMinHeight)
         assertEquals(52.dp, standard.compactHeaderMinHeight)
         assertEquals(59.8.dp, comfortable.compactHeaderMinHeight)
+        assertEquals(14.dp, compact.dialogSweepBodyVerticalPadding)
+        assertEquals(16.dp, standard.dialogSweepBodyVerticalPadding)
+        assertEquals(18.dp, comfortable.dialogSweepBodyVerticalPadding)
         assertTrue(
             "hudSurfaceBorderWidth must remain >= 1.dp in COMPACT density",
             compact.hudSurfaceBorderWidth >= 1.dp,
@@ -178,5 +239,33 @@ class LcarsChromeTokensTest {
             "sliderSegmentHeight must remain <= 14.dp even in COMFORTABLE density (got ${comfortable.sliderSegmentHeight})",
             comfortable.sliderSegmentHeight <= 14.dp,
         )
+        assertTrue(
+            "cardAccentBarWidth must remain > 1.dp in COMPACT density (got ${compact.cardAccentBarWidth})",
+            compact.cardAccentBarWidth > 1.dp,
+        )
+        assertTrue(
+            "sweepDeskTitleBarEndPadding must remain > 1.dp in COMPACT density (got ${compact.sweepDeskTitleBarEndPadding})",
+            compact.sweepDeskTitleBarEndPadding > 1.dp,
+        )
+        assertTrue(
+            "toolHeaderHorizontalPadding must remain > 1.dp in COMPACT density (got ${compact.toolHeaderHorizontalPadding})",
+            compact.toolHeaderHorizontalPadding > 1.dp,
+        )
+        assertTrue(
+            "toolHeaderVerticalPadding must remain > 1.dp in COMPACT density (got ${compact.toolHeaderVerticalPadding})",
+            compact.toolHeaderVerticalPadding > 1.dp,
+        )
+        assertEquals(10.dp, standard.cardAccentBarWidth)
+        assertEquals(5.dp, standard.sweepDeskTitleBarEndPadding)
+        assertEquals(12.dp, standard.toolHeaderHorizontalPadding)
+        assertEquals(6.dp, standard.toolHeaderVerticalPadding)
+        assertEquals(
+            RoundedCornerShape(topStart = 16.dp, topEnd = 8.dp, bottomStart = 8.dp, bottomEnd = 8.dp),
+            standard.feedCardShape,
+        )
+        assertEquals(0.2.sp, standard.slimRailLabelLetterSpacing)
+        assertEquals(0.8.sp, standard.labelLetterSpacing)
+        assertEquals(1.2.sp, standard.headerTitleLetterSpacing)
+        assertEquals(1.6.sp, standard.sweepTitleLetterSpacing)
     }
 }

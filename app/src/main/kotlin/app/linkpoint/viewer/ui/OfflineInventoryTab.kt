@@ -675,6 +675,7 @@ private fun OfflineNotecardReaderSheet(
     onDismiss: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointLook.current.densityTokens
     val context = LocalContext.current
     val subtitle = if (notecard.entry.folderPath.isNotBlank()) {
         stringResource(R.string.offline_hub_notecard_sheet_subtitle_with_path, notecard.entry.folderPath)

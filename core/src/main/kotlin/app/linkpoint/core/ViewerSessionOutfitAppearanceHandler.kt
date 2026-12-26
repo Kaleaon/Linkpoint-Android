@@ -388,6 +388,7 @@ internal class ViewerSessionOutfitAppearanceHandler(
             _capabilities.value = profile.capabilities
             refreshAccountMaturityCapability(profile.capabilities)
             refreshExperienceCapabilities(profile.capabilities)
+            pathfindingHandler.syncCapabilityAvailability(profile.capabilities)
             configureRegionAppearanceSsa(profile.capabilities, inlineFeatures)
         }
     }
@@ -724,6 +725,12 @@ internal class ViewerSessionOutfitAppearanceHandler(
                                 avatarId = myId,
                                 incoming = params,
                             ),
+                            // params derives from the appearance snapshot taken at bake
+                            // start; if an authoritative AvatarAppearance landed while
+                            // wearables were fetching, its clean-slot bytes are newer
+                            // than this snapshot and must not be rolled back.
+                            expectedAppearanceVersion = appearance?.appearanceVersion ?: -1,
+                            expectedCofVersion = appearance?.cofVersion ?: -1,
                         )
                     }
                 }
@@ -1789,6 +1796,15 @@ internal class ViewerSessionOutfitAppearanceHandler(
             return attachmentStateReconciler.resolvePointId(targetId, scene, selfId)
                 ?: if (targetId != itemId) attachmentStateReconciler.resolvePointId(itemId, scene, selfId) else null
         }
+    }
+
+    fun classifyAttachmentSlot(
+        itemId: UUID,
+        targetId: UUID = itemId,
+    ): AttachmentSlotKind {
+        val resolvedPointId = resolveAttachmentPointId(targetId)
+            ?: if (itemId != targetId) resolveAttachmentPointId(itemId) else null
+        return WornAttachmentTracker.classifyPointId(resolvedPointId)
     }
 
     fun parseCategoryVersionUuids(raw: Map<String, Int>): Map<UUID, Int> {
@@ -4889,4 +4905,13 @@ internal class ViewerSessionOutfitAppearanceHandler(
             "Skipped $skippedCount Library item${if (skippedCount == 1) "" else "s"} that cannot be linked in an outfit."
         }
     }
+}
+
+internal fun ViewerSession.classifyAttachmentSlot(
+    itemId: UUID,
+    targetId: UUID = itemId,
+): AttachmentSlotKind {
+    val resolvedPointId = resolveAttachmentPointId(targetId)
+        ?: if (itemId != targetId) resolveAttachmentPointId(itemId) else null
+    return WornAttachmentTracker.classifyPointId(resolvedPointId)
 }

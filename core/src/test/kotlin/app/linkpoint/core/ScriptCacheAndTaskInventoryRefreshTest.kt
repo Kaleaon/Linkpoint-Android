@@ -5,6 +5,10 @@ import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.ObjectInspectInfo
+import app.linkpoint.core.model.ObjectPermissionsLogic
+import app.linkpoint.core.model.SessionNoticeReason
+import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.net.Circuit
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
@@ -16,10 +20,12 @@ import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.SimObject
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -1142,6 +1148,220 @@ class ScriptCacheAndTaskInventoryRefreshTest {
                 session.circuit = originalCircuit
             } finally {
                 replacementCircuit.close()
+                session.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun copyInventoryToTaskEnforcesTransferPermissionAndRlvaGuards() = runBlocking {
+        val rootId = UUID.fromString("00000000-0000-4000-8000-000000000931")
+        val objectsId = UUID.fromString("00000000-0000-4000-8000-000000000932")
+        val otherOwnerId = UUID.fromString("00000000-0000-4000-8000-000000000933")
+        val groupId = UUID.fromString("00000000-0000-4000-8000-000000000934")
+        val controllerId = UUID.fromString("00000000-0000-4000-8000-000000000935")
+
+        val noTransferMask = InventoryItem.PERM_MODIFY or InventoryItem.PERM_COPY
+        val transferableMask = InventoryItem.PERM_MODIFY or InventoryItem.PERM_COPY or InventoryItem.PERM_TRANSFER
+
+        FakeSim().use { sim ->
+            val scheduler = TestCoroutineScheduler()
+            val sc = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(scheduler))
+            val session = createTestViewerSession(http = stubHttp(), scope = sc)
+            val collectedNotices = java.util.concurrent.CopyOnWriteArrayList<ViewerNotice>()
+            val noticeJob = sc.launch(start = CoroutineStart.UNDISPATCHED) {
+                session.notices.collect { val _ = collectedNotices.add(it) }
+            }
+            try {
+                session.connect(
+                    login(
+                        sim = sim,
+                        inventoryRootId = rootId.toString(),
+                        inventorySkeleton = listOf(
+                            InventoryFolder(rootId, Messages.NULL_UUID, "My Inventory", 8, 1),
+                            InventoryFolder(objectsId, rootId, "Objects", 6, 1),
+                        ),
+                    ),
+                )
+
+                val selfObjId = UUID.randomUUID()
+                val groupObjId = UUID.randomUUID()
+                val thirdPartyObjId = UUID.randomUUID()
+                val pendingObjId = UUID.randomUUID()
+
+                session.scene.putForTest(SimObject(localId = 1001L, fullId = selfObjId, ownerId = sim.agent))
+                session.scene.putForTest(SimObject(localId = 1002L, fullId = groupObjId, ownerId = null))
+                session.scene.putForTest(SimObject(localId = 1003L, fullId = thirdPartyObjId, ownerId = otherOwnerId))
+                session.scene.putForTest(SimObject(localId = 1004L, fullId = pendingObjId, ownerId = null))
+
+                session._activeGroupId.value = groupId
+                val _ = session.objectPropertiesBacking.put(
+                    selfObjId,
+                    ObjectInspectInfo(
+                        objectId = selfObjId,
+                        ownerId = sim.agent,
+                        ownerMask = ObjectPermissionsLogic.PERM_ALL,
+                    ),
+                )
+                val _ = session.objectPropertiesBacking.put(
+                    groupObjId,
+                    ObjectInspectInfo(
+                        objectId = groupObjId,
+                        ownerId = Messages.NULL_UUID,
+                        groupId = groupId,
+                        ownerMask = ObjectPermissionsLogic.PERM_MODIFY,
+                    ),
+                )
+                val _ = session.objectPropertiesBacking.put(
+                    thirdPartyObjId,
+                    ObjectInspectInfo(
+                        objectId = thirdPartyObjId,
+                        ownerId = otherOwnerId,
+                        everyoneMask = ObjectPermissionsLogic.PERM_MODIFY,
+                    ),
+                )
+
+                val noTransferItem = InventoryItem(
+                    id = UUID.randomUUID(),
+                    parentId = objectsId,
+                    name = "Personal HUD",
+                    assetType = 6,
+                    invType = 6,
+                    description = "",
+                    assetId = UUID.randomUUID(),
+                    ownerMask = noTransferMask,
+                )
+                val transferableItem = InventoryItem(
+                    id = UUID.randomUUID(),
+                    parentId = objectsId,
+                    name = "Gift Box",
+                    assetType = 6,
+                    invType = 6,
+                    description = "",
+                    assetId = UUID.randomUUID(),
+                    ownerMask = transferableMask,
+                )
+
+                // 1. Group-owned modifiable prim rejects no-transfer item without transmitting UpdateTaskInventory.
+                sim.packets.clear()
+                collectedNotices.clear()
+                var groupThrew = false
+                try {
+                    session.copyInventoryToTask(1002L, noTransferItem)
+                } catch (_: IllegalArgumentException) {
+                    groupThrew = true
+                }
+                assertTrue("Expected group-owned prim to reject no-transfer item", groupThrew)
+                assertEquals(0, sim.packets.count { it.first == Msg.UpdateTaskInventory })
+                assertTrue(
+                    "Expected NoTransferPermissionForObjectDrop notice, got $collectedNotices",
+                    collectedNotices.any {
+                        (it as? ViewerNotice.Error)?.typedReason ==
+                            SessionNoticeReason.NoTransferPermissionForObjectDrop(noTransferItem.name)
+                    },
+                )
+
+                // 2. Third-party modifiable prim rejects no-transfer item without transmitting UpdateTaskInventory.
+                sim.packets.clear()
+                collectedNotices.clear()
+                var thirdPartyThrew = false
+                try {
+                    session.copyInventoryToTask(1003L, noTransferItem)
+                } catch (_: IllegalArgumentException) {
+                    thirdPartyThrew = true
+                }
+                assertTrue("Expected third-party prim to reject no-transfer item", thirdPartyThrew)
+                assertEquals(0, sim.packets.count { it.first == Msg.UpdateTaskInventory })
+                assertTrue(
+                    collectedNotices.any {
+                        (it as? ViewerNotice.Error)?.typedReason ==
+                            SessionNoticeReason.NoTransferPermissionForObjectDrop(noTransferItem.name)
+                    },
+                )
+
+                // 3. Self-owned and metadata-pending prims permit no-transfer items when RLVa is unrestricted.
+                sim.packets.clear()
+                session.copyInventoryToTask(1001L, noTransferItem)
+                val _ = sim.awaitState(what = "UpdateTaskInventory for self-owned no-transfer") { f ->
+                    f.packets.firstOrNull { it.first == Msg.UpdateTaskInventory }
+                }
+
+                sim.packets.clear()
+                session.copyInventoryToTask(1004L, noTransferItem)
+                val _ = sim.awaitState(what = "UpdateTaskInventory for metadata-pending no-transfer") { f ->
+                    f.packets.firstOrNull { it.first == Msg.UpdateTaskInventory }
+                }
+
+                // 4. RLVa @rez=n blocks drops even on self-owned prims.
+                session.setRlvaEnabled(true)
+                val _ = session.rlva.processCommand(controllerId, "Collar", "@rez=n")
+                sim.packets.clear()
+                collectedNotices.clear()
+                var rezBlocked = false
+                try {
+                    session.copyInventoryToTask(1001L, transferableItem)
+                } catch (_: IllegalArgumentException) {
+                    rezBlocked = true
+                }
+                assertTrue("Expected @rez=n to block copyInventoryToTask", rezBlocked)
+                assertEquals(0, sim.packets.count { it.first == Msg.UpdateTaskInventory })
+                assertTrue(
+                    collectedNotices.any {
+                        (it as? ViewerNotice.Error)?.typedReason == SessionNoticeReason.RlvaRezRestricted
+                    },
+                )
+
+                // 5. Lift @rez=n, apply @share=n: blocks group-owned & third-party, allows self-owned.
+                val _ = session.rlva.processCommand(controllerId, "Collar", "@rez=y,share=n")
+                sim.packets.clear()
+                collectedNotices.clear()
+                var groupShareBlocked = false
+                try {
+                    session.copyInventoryToTask(1002L, transferableItem)
+                } catch (_: IllegalArgumentException) {
+                    groupShareBlocked = true
+                }
+                assertTrue("Expected @share=n to block group-owned drop", groupShareBlocked)
+                assertEquals(0, sim.packets.count { it.first == Msg.UpdateTaskInventory })
+                assertTrue(
+                    collectedNotices.any {
+                        (it as? ViewerNotice.Error)?.typedReason == SessionNoticeReason.RlvaShareRestricted
+                    },
+                )
+
+                sim.packets.clear()
+                collectedNotices.clear()
+                var thirdPartyShareBlocked = false
+                try {
+                    session.copyInventoryToTask(1003L, transferableItem)
+                } catch (_: IllegalArgumentException) {
+                    thirdPartyShareBlocked = true
+                }
+                assertTrue("Expected @share=n to block third-party drop", thirdPartyShareBlocked)
+                assertEquals(0, sim.packets.count { it.first == Msg.UpdateTaskInventory })
+                assertTrue(
+                    collectedNotices.any {
+                        (it as? ViewerNotice.Error)?.typedReason == SessionNoticeReason.RlvaShareRestricted
+                    },
+                )
+
+                // Self-owned drop still succeeds under @share=n.
+                sim.packets.clear()
+                session.copyInventoryToTask(1001L, noTransferItem)
+                val _ = sim.awaitState(what = "UpdateTaskInventory for self-owned under @share=n") { f ->
+                    f.packets.firstOrNull { it.first == Msg.UpdateTaskInventory }
+                }
+
+                // 6. Per-resident @share:<ownerId>=add exception permits transferable drop to that owner's prim.
+                val _ = session.rlva.processCommand(controllerId, "Collar", "@share:$otherOwnerId=add")
+                sim.packets.clear()
+                session.copyInventoryToTask(1003L, transferableItem)
+                val _ = sim.awaitState(what = "UpdateTaskInventory for exempted third-party owner") { f ->
+                    f.packets.firstOrNull { it.first == Msg.UpdateTaskInventory }
+                }
+            } finally {
+                noticeJob.cancel()
                 session.logout()
                 sc.cancel()
             }

@@ -49,6 +49,7 @@ import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -263,13 +264,7 @@ fun InventoryScreen(
             clearActiveSelection()
             filterQuery = ""
             selectedAssetTypes = emptySet()
-            baseFilterState = baseFilterState.copy(
-                assetFilter = InventoryAssetFilter.ALL,
-                permissionFilters = emptySet(),
-                includeTrash = false,
-                demosOnly = false,
-                dateFilter = InventoryDateFilter(),
-            )
+            baseFilterState = InventoryFilterState(tab = baseFilterState.tab)
         }
         fun currentNavigationLocation(): InventoryNavigationLocation = InventoryNavigationLocation(
             tab = activeTab,
@@ -460,8 +455,11 @@ fun InventoryScreen(
 
                     isLibraryTab && libraryPath.isNotEmpty() -> {
                         clearActiveSelection()
-                        host.inventoryNavigation.navigateToLibraryPath(
-                            newPath = libraryPath.dropLast(1),
+                        navigateToLocation(
+                            target = InventoryNavigationLocation(
+                                tab = InventoryTab.LIBRARY,
+                                path = libraryPath.dropLast(1),
+                            ),
                             recordHistory = false,
                         )
                     }
@@ -474,8 +472,11 @@ fun InventoryScreen(
 
                     else -> {
                         clearActiveSelection()
-                        host.inventoryNavigation.navigateToAllPath(
-                            newPath = path.dropLast(1),
+                        navigateToLocation(
+                            target = InventoryNavigationLocation(
+                                tab = InventoryTab.ALL,
+                                path = path.dropLast(1),
+                            ),
                             recordHistory = false,
                         )
                     }
@@ -515,9 +516,7 @@ fun InventoryScreen(
                 launchBulkPickerOnOpen = false
                 uploadTargetFolderId = null
             }
-            val isCrawlComplete = !crawlProgress.isCrawling &&
-                inv.unloadedFolderCount == 0 &&
-                InventoryActionLogic.unloadedLibraryFolderCount(inv) == 0
+            val isCrawlComplete = InventoryActionLogic.isFullCrawlComplete(inv, crawlProgress)
             applyFindOriginalResolution(
                 InventoryActionLogic.resolveRevealTargetById(
                     state = inv,
@@ -714,6 +713,10 @@ fun InventoryScreen(
         val defaultLoadError = stringResource(R.string.inventory_load_failed)
         val bulkVerbMoving = stringResource(R.string.inventory_bulk_verb_moving)
         val bulkPastMoved = stringResource(R.string.inventory_bulk_past_moved)
+        val bulkVerbCopying = stringResource(R.string.inventory_bulk_verb_copying)
+        val bulkPastCopied = stringResource(R.string.inventory_bulk_past_copied)
+        val bulkVerbLinking = stringResource(R.string.inventory_bulk_verb_linking)
+        val bulkPastLinked = stringResource(R.string.inventory_bulk_past_linked)
         val paneWritableFolderId: UUID? = when {
             hasActiveSearch || libraryMissing -> null
             activeTab == InventoryTab.ALL -> current
@@ -791,20 +794,12 @@ fun InventoryScreen(
         fun moveSelectionToOtherPane(destTarget: InventoryOtherPaneTarget) {
             if (mutationBusy || !isConnected || inventoryLocked) return
             val dest = destTarget.folder
-            val movableFolders = selectedTargets
-                .mapNotNull { (it as? InventoryTarget.Folder)?.folder }
-                .filter { folder ->
-                    folder.id != dest.id &&
-                        folder.parentId != dest.id &&
-                        dest.id !in inv.navigationPathTo(folder.id) &&
-                        folder.id !in inv.navigationPathTo(dest.id)
-                }
-            val movableItems = selectedTargets
-                .mapNotNull { (it as? InventoryTarget.Item)?.item }
-                .filter { it.parentId != dest.id }
+            val plan = InventoryActionLogic.planCrossPaneBulkTransfer(inv, selectedTargets, dest.id)
+            val movableFolders = plan.movableFolders
+            val movableItems = plan.movableItems
             val folderIds = movableFolders.map { it.id }
             val itemIds = movableItems.map { it.id }
-            val totalToMove = folderIds.size + itemIds.size
+            val totalToMove = plan.totalMovableCount
             if (totalToMove == 0) return
             val folderMeta = movableFolders.associateBy { it.id }
             val itemMeta = movableItems.associateBy { it.id }
@@ -859,46 +854,74 @@ fun InventoryScreen(
         fun copySelectionToOtherPane(destTarget: InventoryOtherPaneTarget) {
             if (mutationBusy || !isConnected || inventoryLocked) return
             val dest = destTarget.folder
-            val copyableItems = selectedTargets
-                .mapNotNull { (it as? InventoryTarget.Item)?.item }
-                .filter { it.canOwnerCopy && !it.isLink }
+            val copyableItems = InventoryActionLogic.planCrossPaneBulkTransfer(inv, selectedTargets, dest.id).copyableItems
             if (copyableItems.isEmpty()) return
-            val destName = dest.name.ifBlank { ctx.getString(R.string.social_info_my_inventory) }
-            runMutation("copy") {
+            var batchOutcome: InventoryActionLogic.CrossPaneBulkBatchOutcome? = null
+            launchBulkInventoryOperation(
+                ctx = ctx,
+                uiScope = uiScope,
+                uiState = uiState,
+                snack = snack,
+                totalCount = copyableItems.size,
+                verb = bulkVerbCopying,
+                pastTense = bulkPastCopied,
+                syncSelection = true,
+                routeSingleTotalFailureToErrorBanner = true,
+                onResult = { result ->
+                    val notice = InventoryActionLogic.formatCrossPaneCopyNotice(
+                        succeededNames = batchOutcome?.succeededNames.orEmpty(),
+                        failedCount = result.failed,
+                        folderName = dest.name,
+                        pastTenseLabel = bulkPastCopied,
+                    )?.asString(ctx)
+                    outfitNotice = notice
+                    notice
+                },
+            ) { onProgress ->
                 val batch = host.session.copyInventoryItemsBatchAsync(
                     itemIds = copyableItems.map { it.id },
                     targetFolderId = dest.id,
                 )
-                val succeededCount = batch.outcomes.count { it.error == null }
-                if (succeededCount > 0) {
-                    clearActiveSelection()
-                    outfitNotice = if (succeededCount == 1) {
-                        ctx.getString(
-                            R.string.social_info_notice_copied_item,
-                            copyableItems.first().name,
-                            destName,
-                        )
-                    } else {
-                        ctx.resources.getQuantityString(
-                            R.plurals.inventory_clipboard_pasted_many,
-                            succeededCount,
-                            succeededCount,
-                            destName,
-                        )
-                    }
+                onProgress(copyableItems.size, copyableItems.size)
+                val adapted = InventoryActionLogic.adaptCopyBatchResult(
+                    items = copyableItems,
+                    batch = batch,
+                ) { item, cause ->
+                    val fallback = ctx.getString(R.string.social_inventory_action_failed, "copy")
+                    val reason = cause?.toUserFacingError(ctx, fallbackMessage = fallback) ?: fallback
+                    "${item.name}: $reason"
                 }
+                batchOutcome = adapted
+                adapted.bulkResult
             }
         }
 
         fun linkSelectionToOtherPane(destTarget: InventoryOtherPaneTarget) {
             if (mutationBusy || !isConnected || inventoryLocked) return
             val dest = destTarget.folder
-            val linkableItems = selectedTargets
-                .mapNotNull { (it as? InventoryTarget.Item)?.item }
-                .filter { !it.isLink }
+            val linkableItems = InventoryActionLogic.planCrossPaneBulkTransfer(inv, selectedTargets, dest.id).linkableItems
             if (linkableItems.isEmpty()) return
-            val destName = dest.name.ifBlank { ctx.getString(R.string.social_info_my_inventory) }
-            runMutation("create link") {
+            var batchOutcome: InventoryActionLogic.CrossPaneBulkBatchOutcome? = null
+            launchBulkInventoryOperation(
+                ctx = ctx,
+                uiScope = uiScope,
+                uiState = uiState,
+                snack = snack,
+                totalCount = linkableItems.size,
+                verb = bulkVerbLinking,
+                pastTense = bulkPastLinked,
+                syncSelection = true,
+                routeSingleTotalFailureToErrorBanner = true,
+                onResult = { result ->
+                    val notice = InventoryActionLogic.formatCrossPaneLinkNotice(
+                        succeededNames = batchOutcome?.succeededNames.orEmpty(),
+                        failedCount = result.failed,
+                        folderName = dest.name,
+                    )?.asString(ctx)
+                    outfitNotice = notice
+                    notice
+                },
+            ) { onProgress ->
                 val batch = host.session.createInventoryLinksBatchAsync(
                     requests = linkableItems.map { item ->
                         InventoryLinkBatchRequest(
@@ -911,21 +934,21 @@ fun InventoryScreen(
                     },
                     targetFolderId = dest.id,
                 )
-                val succeededCount = batch.outcomes.count { it.error == null }
-                if (succeededCount > 0) {
-                    clearActiveSelection()
-                    outfitNotice = ctx.getString(
-                        R.string.social_info_notice_created_link,
-                        linkableItems.first().name,
-                        destName,
-                    )
+                onProgress(linkableItems.size, linkableItems.size)
+                val adapted = InventoryActionLogic.adaptLinkBatchResult(batch) { request, cause ->
+                    val fallback = ctx.getString(R.string.social_inventory_action_failed, "create link")
+                    val reason = cause?.toUserFacingError(ctx, fallbackMessage = fallback) ?: fallback
+                    "${request.name}: $reason"
                 }
+                batchOutcome = adapted
+                adapted.bulkResult
             }
         }
 
         fun moveSingleTargetToOtherPane(target: InventoryTarget, destTarget: InventoryOtherPaneTarget) {
             if (mutationBusy || !isConnected || inventoryLocked) return
             val dest = destTarget.folder
+            if (!InventoryActionLogic.crossPaneEligibilityFor(inv, target, dest.id).canMove) return
             val destName = dest.name.ifBlank { ctx.getString(R.string.social_info_my_inventory) }
             val previousParentId = when (target) {
                 is InventoryTarget.Folder -> target.folder.parentId
@@ -972,6 +995,7 @@ fun InventoryScreen(
         fun copySingleItemToOtherPane(item: InventoryItem, destTarget: InventoryOtherPaneTarget) {
             if (mutationBusy || !isConnected || inventoryLocked) return
             val dest = destTarget.folder
+            if (!InventoryActionLogic.crossPaneEligibilityFor(inv, InventoryTarget.Item(item), dest.id).canCopy) return
             val destName = dest.name.ifBlank { ctx.getString(R.string.social_info_my_inventory) }
             runMutation("copy") {
                 host.session.copyInventoryItemAsync(item.id, dest.id)
@@ -982,6 +1006,7 @@ fun InventoryScreen(
         fun linkSingleItemToOtherPane(item: InventoryItem, destTarget: InventoryOtherPaneTarget) {
             if (mutationBusy || !isConnected || inventoryLocked) return
             val dest = destTarget.folder
+            if (!InventoryActionLogic.crossPaneEligibilityFor(inv, InventoryTarget.Item(item), dest.id).canLink) return
             val destName = dest.name.ifBlank { ctx.getString(R.string.social_info_my_inventory) }
             runMutation("create link") {
                 host.session.createInventoryLinkAsync(item.id, dest.id)
@@ -1178,13 +1203,11 @@ fun InventoryScreen(
             activeSplit.consumeInventoryOpenRequest(request)
             if (targetItem != null) {
                 handleInventoryPrimaryItemTap(
-                    host = host,
                     inv = inv,
                     uiState = uiState,
                     item = targetItem,
                     clearSearchAndFilters = ::clearSearchAndFilters,
-                    onPathChange = ::navigateToPath,
-                    onLibraryPathChange = ::navigateToLibraryPath,
+                    onNavigateToLocation = ::navigateToLocation,
                 )
             }
         }
@@ -1205,13 +1228,11 @@ fun InventoryScreen(
                 }
                 if (splitSelection.selectedInventoryItemId == item.id) {
                     handleInventoryPrimaryItemTap(
-                        host = host,
                         inv = inv,
                         uiState = uiState,
                         item = item,
                         clearSearchAndFilters = ::clearSearchAndFilters,
-                        onPathChange = ::navigateToPath,
-                        onLibraryPathChange = ::navigateToLibraryPath,
+                        onNavigateToLocation = ::navigateToLocation,
                     )
                     return
                 }
@@ -1219,20 +1240,12 @@ fun InventoryScreen(
                 return
             }
             handleInventoryPrimaryItemTap(
-                host = host,
                 inv = inv,
                 uiState = uiState,
                 item = item,
                 clearSearchAndFilters = ::clearSearchAndFilters,
-                onPathChange = ::navigateToPath,
-                onLibraryPathChange = ::navigateToLibraryPath,
+                onNavigateToLocation = ::navigateToLocation,
             )
-        }
-
-        DisposableEffect(host.worldInput) {
-            onDispose {
-                host.worldInput.textInputFocused = false
-            }
         }
 
         val isPipBoyTerminal = LocalLinkpointLayout.current.navChrome == NavChrome.PIP_BOY
@@ -1245,17 +1258,13 @@ fun InventoryScreen(
         val unpackProgressState by host.unpackProgress.collectAsStateWithLifecycle()
         val activeGridCacheKey by host.activeGridCacheKey.collectAsStateWithLifecycle()
         val quickRecentsCutoffSec = uiState.recentWindow.cutoffEpochSec(nowEpochSec, host.session.loginTimestampSec)
-        val quickRecentItems = remember(inv, knownNames, filterState.tab, visible.isGlobalSearch, quickRecentsCutoffSec) {
-            if (filterState.tab == InventoryTab.ALL && !visible.isGlobalSearch) {
-                inv.recentItems(
-                    minCreationDateSec = quickRecentsCutoffSec,
-                    sortOrder = InventorySortOrder.NEWEST_FIRST,
-                    knownNames = knownNames,
-                ).take(INVENTORY_QUICK_RECENTS_LIMIT)
-            } else {
-                emptyList()
-            }
-        }
+        val shouldShowQuickRecents = filterState.tab == InventoryTab.ALL && !visible.isGlobalSearch
+        val quickRecentItems = rememberQuickRecentItems(
+            inv = inv,
+            cutoffSec = quickRecentsCutoffSec,
+            shouldShow = shouldShowQuickRecents,
+            isCrawling = crawlProgress.isCrawling,
+        )
         val hasStatusBanners = remember(
             visible.unloadedFolderCount,
             visible.isRecentView,
@@ -1391,12 +1400,14 @@ fun InventoryScreen(
                         wornAttachmentIds = wornAttachmentIds,
                         path = path,
                         libraryPath = libraryPath,
-                        onPathChange = ::navigateToPath,
-                        onLibraryPathChange = ::navigateToLibraryPath,
+                        onPathChange = { navigateToPath(it) },
+                        onLibraryPathChange = { navigateToLibraryPath(it) },
+                        onSelectSubView = { key, recordHistory -> selectSubView(key, recordHistory) },
+                        onNavigateToLocation = { navigateToLocation(it) },
                         canGoBack = navHistory.canGoBack,
                         canGoForward = navHistory.canGoForward,
-                        onNavigateBack = ::stepNavigationBack,
-                        onNavigateForward = ::stepNavigationForward,
+                        onNavigateBack = { stepNavigationBack() },
+                        onNavigateForward = { stepNavigationForward() },
                         canUndo = undoState.canUndo,
                         canRedo = undoState.canRedo,
                         onUndo = ::performUndo,
@@ -1458,12 +1469,13 @@ fun InventoryScreen(
                         wornAttachmentIds = wornAttachmentIds,
                         path = path,
                         libraryPath = libraryPath,
-                        onPathChange = ::navigateToPath,
-                        onLibraryPathChange = ::navigateToLibraryPath,
+                        onPathChange = { navigateToPath(it) },
+                        onLibraryPathChange = { navigateToLibraryPath(it) },
+                        onNavigateToLocation = { navigateToLocation(it) },
                         canGoBack = navHistory.canGoBack,
                         canGoForward = navHistory.canGoForward,
-                        onNavigateBack = ::stepNavigationBack,
-                        onNavigateForward = ::stepNavigationForward,
+                        onNavigateBack = { stepNavigationBack() },
+                        onNavigateForward = { stepNavigationForward() },
                         canUndo = undoState.canUndo,
                         canRedo = undoState.canRedo,
                         onUndo = ::performUndo,
@@ -1558,6 +1570,40 @@ fun InventoryScreen(
     }
 }
 
+@Composable
+internal fun rememberQuickRecentItems(
+    inv: InventoryState,
+    cutoffSec: Int,
+    shouldShow: Boolean,
+    isCrawling: Boolean,
+    dispatcher: CoroutineDispatcher = Dispatchers.Default,
+    resolver: suspend (
+        state: InventoryState,
+        minCreationDateSec: Int,
+        limit: Int,
+        isCrawling: Boolean,
+        hasPreviousResult: Boolean,
+        dispatcher: CoroutineDispatcher,
+    ) -> List<InventoryItem> = InventoryActionLogic::resolveQuickRecentItemsOffMainThread,
+): List<InventoryItem> {
+    var asyncQuickRecentItems by remember { mutableStateOf<List<InventoryItem>?>(null) }
+    LaunchedEffect(inv, cutoffSec, shouldShow) {
+        if (!shouldShow) {
+            asyncQuickRecentItems = null
+            return@LaunchedEffect
+        }
+        asyncQuickRecentItems = resolver(
+            inv,
+            cutoffSec,
+            INVENTORY_QUICK_RECENTS_LIMIT,
+            isCrawling,
+            asyncQuickRecentItems != null,
+            dispatcher,
+        )
+    }
+    return if (shouldShow) asyncQuickRecentItems.orEmpty() else emptyList()
+}
+
 internal fun classicInventoryLeadingHeaderItemCount(
     hasStatusBanners: Boolean,
     hasQuickRecents: Boolean,
@@ -1592,6 +1638,7 @@ private fun ClassicInventoryBody(
     libraryPath: List<UUID>,
     onPathChange: (List<UUID>) -> Unit,
     onLibraryPathChange: (List<UUID>) -> Unit,
+    onNavigateToLocation: (InventoryNavigationLocation) -> Unit,
     canGoBack: Boolean = false,
     canGoForward: Boolean = false,
     onNavigateBack: () -> Unit = {},
@@ -1846,6 +1893,7 @@ private fun ClassicInventoryBody(
                         libraryPath = libraryPath,
                         onPathChange = onPathChange,
                         onLibraryPathChange = onLibraryPathChange,
+                        onNavigateToLocation = onNavigateToLocation,
                         filterQuery = filterQuery,
                         onFilterQueryChange = onFilterQueryChange,
                         nowEpochSec = nowEpochSec,
@@ -1909,13 +1957,11 @@ private fun launchInventoryMutation(
 }
 
 private fun handleInventoryPrimaryItemTap(
-    host: ViewerHost,
     inv: InventoryState,
     uiState: InventoryUiState,
     item: InventoryItem,
     clearSearchAndFilters: () -> Unit,
-    onPathChange: (List<UUID>) -> Unit,
-    onLibraryPathChange: (List<UUID>) -> Unit,
+    onNavigateToLocation: (InventoryNavigationLocation) -> Unit,
 ) {
     val resolved = inv.resolveItem(item)
     when (InventoryActionLogic.primaryTapDecision(inv, item)) {
@@ -1932,19 +1978,12 @@ private fun handleInventoryPrimaryItemTap(
             val targetFolderId = inv.resolveLinkedFolderId(item)
             if (targetFolderId != null) {
                 clearSearchAndFilters()
-                if (inv.isLibraryFolder(targetFolderId)) {
-                    val targetPath = inv.navigationPathTo(targetFolderId)
-                    host.inventoryNavigation.navigateToLocation(
-                        InventoryNavigationLocation(tab = InventoryTab.LIBRARY, path = targetPath),
-                    )
-                    onLibraryPathChange(targetPath)
-                } else {
-                    val targetPath = inv.navigationPathTo(targetFolderId)
-                    host.inventoryNavigation.navigateToLocation(
-                        InventoryNavigationLocation(tab = InventoryTab.ALL, path = targetPath),
-                    )
-                    onPathChange(targetPath)
-                }
+                onNavigateToLocation(
+                    InventoryNavigationLocation(
+                        tab = if (inv.isLibraryFolder(targetFolderId)) InventoryTab.LIBRARY else InventoryTab.ALL,
+                        path = inv.navigationPathTo(targetFolderId),
+                    ),
+                )
             } else {
                 uiState.activeSheetTarget = InventoryTarget.Item(item)
             }
@@ -1953,6 +1992,10 @@ private fun handleInventoryPrimaryItemTap(
         InventoryPrimaryTapDecision.OPEN_SCRIPT_EDITOR -> {
             uiState.editingScriptIsNewState.value = false
             uiState.editingScript = item
+        }
+
+        InventoryPrimaryTapDecision.OPEN_MATERIAL_EDITOR -> {
+            uiState.editingMaterialItem = item
         }
 
         InventoryPrimaryTapDecision.OPEN_SOUND_PREVIEW,
@@ -2049,6 +2092,8 @@ private fun launchBulkInventoryOperation(
     buildUndoCommand: ((BulkInventoryResult) -> InventoryUndoCommand?)? = null,
     onRecordUndoCommand: ((InventoryUndoCommand) -> Unit)? = null,
     onUndoAction: (() -> Unit)? = null,
+    routeSingleTotalFailureToErrorBanner: Boolean = false,
+    onResult: ((BulkInventoryResult) -> String?)? = null,
     block: suspend (onProgress: (Int, Int) -> Unit) -> BulkInventoryResult,
 ) {
     with(uiState) {
@@ -2073,20 +2118,30 @@ private fun launchBulkInventoryOperation(
                     syncSelection = syncSelection,
                 )
                 if (result.hasFailures) {
-                    bulkFailureDetails = InventoryActionLogic.formatBulkFailureDetails(ctx, result)
+                    val details = InventoryActionLogic.formatBulkFailureDetails(ctx, result)
                         .filter { it.isNotBlank() }
                         .distinct()
+                    if (routeSingleTotalFailureToErrorBanner && result.succeeded == 0 && result.failed == 1 && details.size == 1) {
+                        bulkFailureDetails = emptyList()
+                        error = details.single()
+                    } else if (routeSingleTotalFailureToErrorBanner && result.succeeded == 0 && details.isEmpty()) {
+                        bulkFailureDetails = emptyList()
+                        error = ctx.getString(R.string.social_inventory_complete_failed, verb)
+                    } else {
+                        bulkFailureDetails = details
+                    }
                 }
                 val undoCommand = buildUndoCommand?.invoke(result)
                 if (undoCommand != null && onRecordUndoCommand != null) {
                     onRecordUndoCommand(undoCommand)
                     undoRecorded = true
                 }
-                completionSummary = InventoryActionLogic.formatBulkActionSummary(
-                    actionPastTense = pastTense,
-                    succeeded = result.succeeded,
-                    failed = result.failed,
-                ).asString(ctx)
+                completionSummary = onResult?.invoke(result)
+                    ?: InventoryActionLogic.formatBulkActionSummary(
+                        actionPastTense = pastTense,
+                        succeeded = result.succeeded,
+                        failed = result.failed,
+                    ).asString(ctx)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

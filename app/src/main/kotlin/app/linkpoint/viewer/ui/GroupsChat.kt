@@ -307,7 +307,7 @@ internal fun GroupsChat(
                         ThemedCard(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .testTag("group_chat_item_${g.id}"),
+                                .testTagForGroupId("group_chat_item", g.id),
                             onClick = { chatNavigationState.openGroup(g.id, g.name) },
                             contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: SafeListItem applies densityTokens row padding
                         ) {
@@ -339,7 +339,7 @@ internal fun GroupsChat(
                                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 modifier = Modifier
                                                     .size(16.dp)
-                                                    .testTag("group_chat_muted_icon_${g.id}"),
+                                                    .testTagForGroupId("group_chat_muted_icon", g.id),
                                             )
                                         }
                                         LinkpointBadge(count = groupUnread)
@@ -841,8 +841,13 @@ internal fun GroupsChat(
                     val keywordAlertStyle = resolveKeywordAlertStyle(keywordAlertConfig.highlightStyle)
                     val windowLayoutClass = LocalWindowLayoutClass.current
                     val splitSelection = LocalNonWorldSplitSelection.current
+                    val inSplitCockpitPane = LocalInSplitCockpitPane.current
                     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-                        val isWide = windowLayoutClass.canUseInternalTwoPaneSplit(maxWidth, splitSelection)
+                        val isWide = windowLayoutClass.canUseInternalTwoPaneSplit(
+                            containerWidthDp = maxWidth,
+                            splitSelection = splitSelection,
+                            inSplitCockpitPane = inSplitCockpitPane,
+                        )
                         val transcriptPane: @Composable (Modifier) -> Unit = { mod ->
                             TranscriptList(
                                 messages = transcriptMessages,
@@ -956,6 +961,7 @@ internal fun GroupsChat(
                                     onDismissRequest = { showRoster = false },
                                     paneTitleText = stringResource(R.string.social_chat_group_roster),
                                     sheetState = sheetState,
+                                    compactHeightScrollAdaptive = false,
                                     delegateHeaderFocus = true,
                                     archetype = AdaptiveSheetArchetype.CONTENT_READER,
                                 ) {
@@ -1065,7 +1071,6 @@ private fun GroupChatComposerSection(
         },
         hint = stringResource(R.string.chat_message_hint, LocaleFormatters.isolateBidi(resolvedGroupName)),
         errorMessage = groupError,
-        onFocusChange = { host.worldInput.textInputFocused = it },
         dictationKey = groupDraftKey,
         canAutoSend = isConnected || host.canQueueOutboundChat(),
         onDictationError = onGroupErrorChange,

@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.DisplayNameFormat
 import app.linkpoint.core.tools.LovenseConfig
+import app.linkpoint.core.tools.LovenseError
 import app.linkpoint.core.tools.LovenseLocalTlsPolicy
 import app.linkpoint.core.tools.RlvaOwnerVerificationMode
 import app.linkpoint.viewer.R
@@ -533,6 +534,7 @@ internal fun SettingsScreen(
     val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
     val rlvaOwnerVerificationMode by host.rlvaOwnerVerificationMode.collectAsStateWithLifecycle()
     val rlvaTrustedOwners by host.rlvaTrustedOwners.collectAsStateWithLifecycle()
+    val rlvaTrustPolicy by host.rlvaTrustPolicy.collectAsStateWithLifecycle()
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
     val lovenseConfig by host.lovenseConfig.collectAsStateWithLifecycle()
     val lovenseStatus by host.lovenseStatus.collectAsStateWithLifecycle()
@@ -858,12 +860,13 @@ internal fun SettingsScreen(
                             }
 
                             SETTINGS_APPEARANCE_PANEL_KEY -> item(key = "settings_appearance_panel") {
-                                val crtEnabled by host.crtEffectsEnabled.collectAsStateWithLifecycle()
+                                val uiEffects by host.uiEffectsState.collectAsStateWithLifecycle()
                                 var showAppearanceStudio by rememberSaveable { mutableStateOf(false) }
                                 AppearanceStudioLauncherCard(
                                     currentLayoutKey = currentLayout,
                                     currentPaletteKey = currentPalette,
-                                    crtEffectsEnabled = crtEnabled,
+                                    crtEffectsEnabled = uiEffects.crtEffectsEnabled,
+                                    crtPausedByPowerPolicy = uiEffects.crtPausedByPowerPolicy,
                                     onOpenStudio = { showAppearanceStudio = true },
                                     collapsible = descriptor.collapsible,
                                     expanded = panelExpanded,
@@ -1404,7 +1407,9 @@ internal fun SettingsScreen(
                                                                     )
                                                                 }
                                                             } else {
-                                                                ctx.getString(R.string.settings_lovense_discovery_failed, res.message)
+                                                                val reason = (res.error ?: LovenseError.CompanionUnreachable())
+                                                                    .formatLocalized(ctx)
+                                                                ctx.getString(R.string.settings_lovense_discovery_failed, reason)
                                                             }
                                                         } catch (e: CancellationException) {
                                                             throw e
@@ -1433,7 +1438,7 @@ internal fun SettingsScreen(
                                                     lovenseScope.launch {
                                                         try {
                                                             val res = host.sendLovenseTestPulse()
-                                                            lovenseFeedback = formatLovensePulseFeedback(ctx, res.ok, res.message)
+                                                            lovenseFeedback = formatLovensePulseFeedback(ctx, res.ok, res.error)
                                                         } catch (e: CancellationException) {
                                                             throw e
                                                         } catch (e: Exception) {
@@ -1454,12 +1459,14 @@ internal fun SettingsScreen(
                                                 Text(stringResource(R.string.settings_lovense_test_pulse))
                                             }
                                         }
-                                        val statusLine = lovenseFeedback ?: lovenseStatus.lastError?.let { "Error: $it" }
+                                        val statusLine = lovenseFeedback ?: lovenseStatus.lastErrorReason?.let { err ->
+                                            stringResource(R.string.settings_lovense_error_status, err.formatLocalized())
+                                        }
                                         if (!statusLine.isNullOrBlank()) {
                                             Text(
                                                 text = statusLine,
                                                 style = MaterialTheme.typography.bodySmall,
-                                                color = if (lovenseStatus.lastError != null) cs.error else cs.onSurfaceVariant,
+                                                color = if (lovenseStatus.lastErrorReason != null) cs.error else cs.onSurfaceVariant,
                                                 modifier = Modifier.linkpointPoliteStatus(),
                                             )
                                         }
@@ -1736,6 +1743,15 @@ internal fun SettingsScreen(
                                                 }
                                             }
                                         }
+                                        Text(
+                                            text = stringResource(
+                                                R.string.settings_rlva_trust_policy_summary,
+                                                rlvaPresetDisplayName(rlvaTrustPolicy.preset),
+                                            ),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = cs.onSurfaceVariant,
+                                            modifier = Modifier.testTag("settings_rlva_trust_policy_summary"),
+                                        )
                                         ThemedButton(
                                             onClick = { showRlvaAudit = !showRlvaAudit },
                                             shape = buttonShape,
@@ -1748,9 +1764,13 @@ internal fun SettingsScreen(
                                         ) {
                                             Text(
                                                 if (showRlvaAudit) {
-                                                    stringResource(R.string.settings_rlva_hide_active_restrictions)
+                                                    stringResource(R.string.settings_rlva_hide_safety_hub)
                                                 } else {
-                                                    stringResource(R.string.settings_rlva_inspect_active_restrictions, rlvaRestrictions.size)
+                                                    pluralStringResource(
+                                                        R.plurals.settings_rlva_open_safety_hub,
+                                                        rlvaRestrictions.size,
+                                                        rlvaRestrictions.size,
+                                                    )
                                                 },
                                             )
                                         }
@@ -1963,9 +1983,10 @@ private fun formatLovenseError(
 private fun formatLovensePulseFeedback(
     ctx: android.content.Context,
     ok: Boolean,
-    message: String,
+    error: LovenseError?,
 ): String = if (ok) {
     ctx.getString(R.string.settings_lovense_test_pulse_sent)
 } else {
-    ctx.getString(R.string.settings_lovense_test_pulse_failed, message)
+    val reason = (error ?: LovenseError.TestPulseFailed()).formatLocalized(ctx)
+    ctx.getString(R.string.settings_lovense_test_pulse_failed, reason)
 }

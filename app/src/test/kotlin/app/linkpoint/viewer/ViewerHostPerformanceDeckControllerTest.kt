@@ -5,13 +5,18 @@ import app.linkpoint.core.model.PaymentNotice
 import app.linkpoint.core.model.PaymentStatus
 import app.linkpoint.viewer.audio.ParcelAudioState
 import app.linkpoint.viewer.audio.StreamMeta
+import app.linkpoint.viewer.data.BuiltInHostCuePreset
 import app.linkpoint.viewer.data.PerformanceDeckConfig
 import app.linkpoint.viewer.data.PerformanceDeckStore
 import app.linkpoint.viewer.data.StreamBookmark
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -22,6 +27,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.util.Locale
 import java.util.UUID
 
 class ViewerHostPerformanceDeckControllerTest {
@@ -33,7 +39,7 @@ class ViewerHostPerformanceDeckControllerTest {
     private val sentChats = mutableListOf<Pair<Int, String>>()
     private val pushedParcelUrls = mutableListOf<String>()
     private val playedLocalBookmarks = mutableListOf<StreamBookmark>()
-    private val notificationSummaries = mutableListOf<String?>()
+    private val notificationStates = mutableListOf<LiveSetNotificationState?>()
 
     private var nowMs: Long = 100_000L
     private var allowChannelZeroChat: Boolean = true
@@ -67,8 +73,8 @@ class ViewerHostPerformanceDeckControllerTest {
             parcelNameProvider = { parcelName },
             regionNameProvider = { regionName },
             hideLocationProvider = { hideLocationFlag },
-            onLiveSetNotificationChanged = { summary ->
-                notificationSummaries.add(summary)
+            onLiveSetNotificationChanged = { state ->
+                notificationStates.add(state)
             },
             ioDispatcher = Dispatchers.Unconfined,
             clockMs = { nowMs },
@@ -303,16 +309,270 @@ class ViewerHostPerformanceDeckControllerTest {
     }
 
     @Test
-    fun foregroundNotificationSummaryReflectsActiveSetWithoutLeakingLocation() {
-        assertNull(controller.currentNotificationSummary())
+    fun foregroundNotificationStateReflectsActiveSetWithoutLeakingLocation() {
+        assertNull(controller.currentNotificationState())
         controller.startSet()
-        val activeSummary = controller.currentNotificationSummary()
-        assertNotNull(activeSummary)
-        assertTrue(activeSummary!!.contains("Live Set"))
-        assertFalse(activeSummary.contains("Neon Pulse Club"))
+        val activeState = controller.currentNotificationState()
+        assertNotNull(activeState)
+        assertEquals(
+            LiveSetNotificationState(
+                active = true,
+                totalTipsLinden = 0,
+                tipCount = 0,
+                trackTitle = null,
+            ),
+            activeState,
+        )
+
+        controller.onParcelAudioStateChanged(
+            ParcelAudioState(
+                musicMeta = StreamMeta(nowPlaying = "Starlight Groove", station = "Club FM"),
+            ),
+        )
+        assertEquals(
+            LiveSetNotificationState(
+                active = true,
+                totalTipsLinden = 0,
+                tipCount = 0,
+                trackTitle = "Starlight Groove",
+            ),
+            controller.currentNotificationState(),
+        )
 
         controller.endSet()
-        assertNull(controller.currentNotificationSummary())
-        assertTrue(notificationSummaries.isNotEmpty())
+        assertNull(controller.currentNotificationState())
+        assertTrue(notificationStates.isNotEmpty())
     }
+
+    @Test
+    fun blankSupporterNameStaysEmptyAndUsesLocalizedFallbackAndLocaleGroupingInThankYou() {
+        var activeLocale = Locale.GERMANY
+        var residentFallback = "Bewohner"
+        var defaultThankTemplate = "Danke {supporter} für L$ {amount}!"
+        var defaultTrackTemplate = "Aktueller Titel: {track} — {station}"
+        val resolver = object : PerformanceDeckStringResolver {
+            override fun residentFallback(): String = residentFallback
+            override fun defaultTrackTemplate(): String = defaultTrackTemplate
+            override fun defaultThankYouTemplate(): String = defaultThankTemplate
+            override fun defaultCueLabel(preset: BuiltInHostCuePreset): String = "Willkommen im Club!"
+            override fun defaultCueMessage(preset: BuiltInHostCuePreset): String = "Willkommen auf der Tanzfläche!"
+            override fun activeLocale(): Locale = activeLocale
+        }
+        val localizedController = ViewerHostPerformanceDeckController(
+            store = store,
+            scope = scope,
+            sendChatAction = { text, channel ->
+                sentChats.add(channel to text)
+                true
+            },
+            canSendChat = { true },
+            canManageParcel = { true },
+            pushParcelMusicUrlAction = { true },
+            playBookmarkLocallyAction = {},
+            parcelNameProvider = { parcelName },
+            regionNameProvider = { regionName },
+            hideLocationProvider = { false },
+            stringResolver = resolver,
+            ioDispatcher = Dispatchers.Unconfined,
+            clockMs = { nowMs },
+        )
+        localizedController.bindAccount("agni_dj_localized")
+        localizedController.startSet()
+
+        val blankNameTip = PaymentNotice(
+            id = 42L,
+            direction = PaymentDirection.INCOMING,
+            status = PaymentStatus.RECEIVED,
+            targetId = UUID.randomUUID(),
+            targetName = "   ",
+            isResident = true,
+            amount = 1_250,
+            timestampMs = 105_000L,
+        )
+        localizedController.onSessionPaymentNoticesChanged("agni_dj_localized", listOf(blankNameTip))
+
+        // Blank supporter name stays empty on LiveSetSupporterEntry so UI resolves it per active locale.
+        val entry = localizedController.state.value.supporters.single()
+        assertEquals("", entry.supporterName)
+
+        // Thank-you message resolves localized resident fallback, template, and German grouping separator.
+        assertTrue(localizedController.thankSupporter(42L))
+        assertEquals(0 to "Danke Bewohner für L$ 1.250!", sentChats.last())
+
+        // Triggering an unedited built-in cue resolves its localized message and preserves preset metadata.
+        assertTrue(localizedController.triggerCueMacro(BuiltInHostCuePreset.WELCOME.cueId))
+        assertEquals(0 to "Willkommen auf der Tanzfläche!", sentChats.last())
+        assertEquals(
+            PerformanceDeckFeedback.CueSent(
+                label = "Willkommen im Club!",
+                preset = BuiltInHostCuePreset.WELCOME,
+            ),
+            localizedController.state.value.lastFeedback,
+        )
+
+        // Live language switch updates subsequent announcements immediately.
+        activeLocale = Locale.FRANCE
+        residentFallback = "Résident"
+        defaultThankTemplate = "Merci {supporter} pour L$ {amount} !"
+        defaultTrackTemplate = "Lecture en cours : {track} — {station}"
+        localizedController.onParcelAudioStateChanged(
+            ParcelAudioState(
+                musicMeta = StreamMeta(nowPlaying = "Velvet Echo", station = "Paris FM"),
+            ),
+        )
+        assertTrue(localizedController.announceCurrentTrackNow())
+        assertEquals(0 to "Lecture en cours : Velvet Echo — Paris FM", sentChats.last())
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun queuedUpdateConfigCannotRecreateFilesAfterClearAccountAndImmediateRebindLoadsDefaults() {
+        val testDispatcher = StandardTestDispatcher()
+        val testScope = TestScope(testDispatcher)
+        val testStore = PerformanceDeckStore(tempFolder.newFolder("perf_deck_clear_account_race"))
+        val testController = createController(testStore, testScope, testDispatcher)
+        val accountKey = "agni_dj_kael"
+
+        try {
+            // Persist an initial config and let it flush to disk.
+            testController.bindAccount(accountKey)
+            testController.setAnnounceChannel(5)
+            testScope.advanceUntilIdle()
+            assertTrue(testStore.configFile(accountKey).isFile)
+            assertEquals(5, testStore.load(accountKey).announceChannel)
+
+            // Queue a new updateConfig write that has NOT yet run on testDispatcher.
+            testController.setAnnounceChannel(12)
+            assertEquals(12, testController.state.value.config.announceChannel)
+
+            // clearAccount must cancel the queued write and delete disk files synchronously.
+            testController.clearAccount(accountKey)
+            assertFalse(testStore.accountDirectory(accountKey).exists())
+            assertEquals(PerformanceDeckConfig(), testStore.load(accountKey))
+
+            // Immediate re-bind before draining the dispatcher must see defaults.
+            testController.bindAccount(accountKey)
+            assertEquals(
+                PerformanceDeckConfig.DEFAULT_ANNOUNCE_CHANNEL,
+                testController.state.value.config.announceChannel,
+            )
+
+            // Draining the dispatcher must not resurrect the deleted file.
+            testScope.advanceUntilIdle()
+            assertFalse(testStore.accountDirectory(accountKey).exists())
+            assertEquals(PerformanceDeckConfig(), testStore.load(accountKey))
+        } finally {
+            testScope.cancel()
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun queuedUpdateConfigCannotRecreateFilesAfterClearGridForCanonicalAndLegacyKeys() {
+        val testDispatcher = StandardTestDispatcher()
+        val testScope = TestScope(testDispatcher)
+        val testStore = PerformanceDeckStore(tempFolder.newFolder("perf_deck_clear_grid_race"))
+        val testController = createController(testStore, testScope, testDispatcher)
+        val canonicalHash = "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"
+        val canonicalAccount = "agni_$canonicalHash"
+        val legacyAccount = "agni_dj_kael"
+
+        try {
+            // Flush initial configs for both canonical and legacy Agni accounts.
+            testController.bindAccount(canonicalAccount)
+            testController.setAnnounceChannel(7)
+            testScope.advanceUntilIdle()
+            assertTrue(testStore.configFile(canonicalAccount).isFile)
+
+            testController.bindAccount(legacyAccount)
+            testController.setAnnounceChannel(9)
+            testScope.advanceUntilIdle()
+            assertTrue(testStore.configFile(legacyAccount).isFile)
+
+            // Queue pending writes for both accounts without advancing the dispatcher.
+            testController.bindAccount(canonicalAccount)
+            testController.setAnnounceChannel(15)
+            testController.bindAccount(legacyAccount)
+            testController.setAnnounceChannel(18)
+
+            // clearGrid must delete disk directories synchronously and cancel both pending writes.
+            testController.clearGrid("agni")
+            assertFalse(testStore.accountDirectory(canonicalAccount).exists())
+            assertFalse(testStore.accountDirectory(legacyAccount).exists())
+
+            // Immediate re-binds must observe defaults.
+            testController.bindAccount(canonicalAccount)
+            assertEquals(
+                PerformanceDeckConfig.DEFAULT_ANNOUNCE_CHANNEL,
+                testController.state.value.config.announceChannel,
+            )
+            testController.bindAccount(legacyAccount)
+            assertEquals(
+                PerformanceDeckConfig.DEFAULT_ANNOUNCE_CHANNEL,
+                testController.state.value.config.announceChannel,
+            )
+
+            // Advancing the dispatcher must not recreate either account directory.
+            testScope.advanceUntilIdle()
+            assertFalse(testStore.accountDirectory(canonicalAccount).exists())
+            assertFalse(testStore.accountDirectory(legacyAccount).exists())
+        } finally {
+            testScope.cancel()
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun rapidConsecutiveUpdateConfigCallsPersistOnlyLatestConfig() {
+        val testDispatcher = StandardTestDispatcher()
+        val testScope = TestScope(testDispatcher)
+        val testStore = PerformanceDeckStore(tempFolder.newFolder("perf_deck_rapid_updates"))
+        val testController = createController(testStore, testScope, testDispatcher)
+        val accountKey = "agni_dj_kael"
+
+        try {
+            testController.bindAccount(accountKey)
+            testController.setAnnounceChannel(3)
+            testController.setCooldownSeconds(45)
+            testController.setAnnounceChannel(11)
+            testController.setCooldownSeconds(90)
+
+            testScope.advanceUntilIdle()
+            val persisted = testStore.load(accountKey)
+            assertEquals(11, persisted.announceChannel)
+            assertEquals(90, persisted.cooldownSeconds)
+        } finally {
+            testScope.cancel()
+        }
+    }
+
+    private fun createController(
+        targetStore: PerformanceDeckStore,
+        targetScope: CoroutineScope,
+        dispatcher: kotlinx.coroutines.CoroutineDispatcher,
+    ): ViewerHostPerformanceDeckController = ViewerHostPerformanceDeckController(
+        store = targetStore,
+        scope = targetScope,
+        sendChatAction = { text, channel ->
+            sentChats.add(channel to text)
+            true
+        },
+        canSendChat = { channel -> channel != 0 || allowChannelZeroChat },
+        canManageParcel = { canManageParcelFlag },
+        pushParcelMusicUrlAction = { url ->
+            pushedParcelUrls.add(url)
+            true
+        },
+        playBookmarkLocallyAction = { bookmark ->
+            playedLocalBookmarks.add(bookmark)
+        },
+        parcelNameProvider = { parcelName },
+        regionNameProvider = { regionName },
+        hideLocationProvider = { hideLocationFlag },
+        onLiveSetNotificationChanged = { state ->
+            notificationStates.add(state)
+        },
+        ioDispatcher = dispatcher,
+        clockMs = { nowMs },
+    )
 }

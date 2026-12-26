@@ -5,6 +5,7 @@ import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.scene.*
 import app.linkpoint.viewer.world.WorldRenderOptimization
 import java.util.UUID
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.tan
 
@@ -96,6 +97,9 @@ data class SceneCullingResult(
     val attachmentsCount: Int,
     val culledCount: Int,
     val culledAvatarIds: Set<Long>,
+    val occludedCount: Int = 0,
+    val occludedLocalIds: Set<Long> = emptySet(),
+    val pendingOcclusionCount: Int = 0,
 )
 
 /**
@@ -187,6 +191,50 @@ object SharedSceneCuller {
             get() = reflectionOnlyAvatarMasks.keys
         internal val secondaryCandidateIndex = HashMap<Long, Int>(128)
 
+        // Reusable zero-per-frame-allocation software Hi-Z occlusion buffers (lazily sized on first use).
+        internal var hizPyramid: FloatArray = FloatArray(0)
+        internal var occluderBoxes: FloatArray = FloatArray(0)
+        internal var occluderScores: FloatArray = FloatArray(0)
+        internal var occluderCandidateIndices: IntArray = IntArray(0)
+        internal var testBoxes: FloatArray = FloatArray(0)
+        internal var testResults: ByteArray = ByteArray(0)
+        internal var testCandidateIndices: IntArray = IntArray(0)
+        internal var occludedCandidateFlags: BooleanArray = BooleanArray(0)
+        internal val occlusionHysteresis: OcclusionHysteresisTracker = OcclusionHysteresisTracker()
+
+        internal fun ensureOcclusionBuffers(
+            hizFloats: Int,
+            maxOccluders: Int,
+            candidateCount: Int,
+        ) {
+            if (hizPyramid.size < hizFloats) {
+                hizPyramid = FloatArray(hizFloats)
+            }
+            val occBoxFloats = maxOccluders * KotlinSoftwareOcclusionRasterizer.BOX_STRIDE_FLOATS
+            if (occluderBoxes.size < occBoxFloats) {
+                occluderBoxes = FloatArray(occBoxFloats)
+            }
+            if (occluderScores.size < maxOccluders) {
+                occluderScores = FloatArray(maxOccluders)
+            }
+            if (occluderCandidateIndices.size < maxOccluders) {
+                occluderCandidateIndices = IntArray(maxOccluders)
+            }
+            val testBoxFloats = candidateCount * KotlinSoftwareOcclusionRasterizer.BOX_STRIDE_FLOATS
+            if (testBoxes.size < testBoxFloats) {
+                testBoxes = FloatArray(maxOf(testBoxFloats, 256 * KotlinSoftwareOcclusionRasterizer.BOX_STRIDE_FLOATS))
+            }
+            if (testResults.size < candidateCount) {
+                testResults = ByteArray(maxOf(candidateCount, 256))
+            }
+            if (testCandidateIndices.size < candidateCount) {
+                testCandidateIndices = IntArray(maxOf(candidateCount, 256))
+            }
+            if (occludedCandidateFlags.size < candidateCount) {
+                occludedCandidateFlags = BooleanArray(maxOf(candidateCount, 256))
+            }
+        }
+
         internal var sizeCullEnabled: Boolean = false
         internal var sizeCullTwoFocalPx: Float = 0f
         internal var sizeCullMinPxSq: Float = 0f
@@ -275,6 +323,7 @@ object SharedSceneCuller {
         localProbeVolume: LocalProbeCullingVolume? = null,
         planarMirrorCuller: FrustumCuller? = null,
         scratch: Scratch? = null,
+        occlusionConfig: OcclusionCullingConfig? = null,
     ): SceneCullingResult {
         val maxDistSq = drawDistanceMeters * drawDistanceMeters
         val s = scratch ?: Scratch()
@@ -570,6 +619,25 @@ object SharedSceneCuller {
         }
         reflectionOnlyAvatarMasks.clear()
 
+        var occludedCount = 0
+        var occludedLocalIds: Set<Long> = emptySet()
+        var pendingOcclusionCount = 0
+        if (occlusionConfig != null) {
+            val occ = applySoftwareOcclusionCulling(
+                candidates = candidates,
+                scene = scene,
+                filter = filter,
+                selfLocalId = selfLocalId,
+                exemptLocalIds = exemptLocalIds,
+                config = occlusionConfig,
+                scratch = s,
+            )
+            occludedCount = occ.occludedCount
+            occludedLocalIds = occ.occludedLocalIds
+            pendingOcclusionCount = occ.pendingOcclusionCount
+            culled += occludedCount
+        }
+
         candidates.sortWith(CANDIDATE_COMPARATOR)
         return SceneCullingResult(
             candidates = candidates,
@@ -577,6 +645,9 @@ object SharedSceneCuller {
             attachmentsCount = attachments,
             culledCount = culled,
             culledAvatarIds = culledAvatarIds ?: emptySet(),
+            occludedCount = occludedCount,
+            occludedLocalIds = occludedLocalIds,
+            pendingOcclusionCount = pendingOcclusionCount,
         )
     }
 
@@ -610,6 +681,7 @@ object SharedSceneCuller {
         localProbeVolume: LocalProbeCullingVolume? = null,
         planarMirrorCuller: FrustumCuller? = null,
         scratch: Scratch? = null,
+        occlusionConfig: OcclusionCullingConfig? = null,
     ): SceneCullingResult {
         val maxDistSq = drawDistanceMeters * drawDistanceMeters
         val isolatedId = filter.isolatedLocalId
@@ -979,6 +1051,25 @@ object SharedSceneCuller {
             mainWorldIds.clear()
         }
 
+        var occludedCount = 0
+        var occludedLocalIds: Set<Long> = emptySet()
+        var pendingOcclusionCount = 0
+        if (occlusionConfig != null) {
+            val occ = applySoftwareOcclusionCulling(
+                candidates = candidates,
+                scene = scene,
+                filter = filter,
+                selfLocalId = selfLocalId,
+                exemptLocalIds = exemptLocalIds,
+                config = occlusionConfig,
+                scratch = s,
+            )
+            occludedCount = occ.occludedCount
+            occludedLocalIds = occ.occludedLocalIds
+            pendingOcclusionCount = occ.pendingOcclusionCount
+            culled += occludedCount
+        }
+
         candidates.sortWith(CANDIDATE_COMPARATOR)
         return SceneCullingResult(
             candidates = candidates,
@@ -986,7 +1077,264 @@ object SharedSceneCuller {
             attachmentsCount = attachments,
             culledCount = culled,
             culledAvatarIds = culledAvatarIds ?: emptySet(),
+            occludedCount = occludedCount,
+            occludedLocalIds = occludedLocalIds,
+            pendingOcclusionCount = pendingOcclusionCount,
         )
+    }
+
+    private data class OcclusionPassOutcome(
+        val occludedCount: Int,
+        val occludedLocalIds: Set<Long>,
+        val pendingOcclusionCount: Int,
+    )
+
+    private val EMPTY_OCCLUSION_OUTCOME = OcclusionPassOutcome(0, emptySet(), 0)
+
+    private fun applySoftwareOcclusionCulling(
+        candidates: ArrayList<SceneDrawCandidate>,
+        scene: SceneStore,
+        filter: RenderDebugFilter,
+        selfLocalId: Long?,
+        exemptLocalIds: Set<Long>,
+        config: OcclusionCullingConfig,
+        scratch: Scratch,
+    ): OcclusionPassOutcome {
+        val viewProj = config.viewProj
+        if (!config.enabled || viewProj == null || viewProj.size < 16 ||
+            !filter.enableOcclusionCulling || filter.isolatedLocalId != null || candidates.isEmpty()
+        ) {
+            scratch.occlusionHysteresis.clear()
+            return EMPTY_OCCLUSION_OUTCOME
+        }
+
+        val width = config.width
+        val height = config.height
+        val hizFloats = KotlinSoftwareOcclusionRasterizer.hizPyramidFloatCount(width, height)
+        val maxOccluders = config.maxOccluders.coerceIn(1, 128)
+        if (hizFloats <= 0) {
+            scratch.occlusionHysteresis.clear()
+            return EMPTY_OCCLUSION_OUTCOME
+        }
+
+        scratch.ensureOcclusionBuffers(hizFloats, maxOccluders, candidates.size)
+        val occScores = scratch.occluderScores
+        val occCandIdx = scratch.occluderCandidateIndices
+        var selectedOccluders = 0
+
+        // 1. Select conservative opaque box occluders sorted descending by screen-space coverage.
+        for (i in 0 until candidates.size) {
+            val c = candidates[i]
+            if (c.reflectionOnly || (c.visibilityMask and SceneDrawCandidate.PASS_SECONDARY_MASK) != 0) continue
+            if (c.ownerAvatar != null || c.obj.isAvatar) continue
+            if (!SoftwareOcclusionPolicy.isEligibleOpaqueBoxOccluder(
+                    o = c.obj,
+                    pbrAlphaModeForFace = config.pbrAlphaModeForFace,
+                    textureHasAlpha = config.textureHasAlpha,
+                )
+            ) {
+                continue
+            }
+            val sx = abs(c.obj.scale.x)
+            val sy = abs(c.obj.scale.y)
+            val sz = abs(c.obj.scale.z)
+            val maxFaceArea = maxOf(sx * sy, maxOf(sy * sz, sx * sz))
+            val score = maxFaceArea / maxOf(c.distSq, 1f)
+
+            if (selectedOccluders < maxOccluders) {
+                var pos = selectedOccluders
+                while (pos > 0 && score > occScores[pos - 1]) {
+                    occScores[pos] = occScores[pos - 1]
+                    occCandIdx[pos] = occCandIdx[pos - 1]
+                    pos--
+                }
+                occScores[pos] = score
+                occCandIdx[pos] = i
+                selectedOccluders++
+            } else if (score > occScores[selectedOccluders - 1]) {
+                var pos = selectedOccluders - 1
+                while (pos > 0 && score > occScores[pos - 1]) {
+                    occScores[pos] = occScores[pos - 1]
+                    occCandIdx[pos] = occCandIdx[pos - 1]
+                    pos--
+                }
+                occScores[pos] = score
+                occCandIdx[pos] = i
+            }
+        }
+
+        if (selectedOccluders == 0) {
+            scratch.occlusionHysteresis.beginFrame()
+            scratch.occlusionHysteresis.endFrame()
+            return EMPTY_OCCLUSION_OUTCOME
+        }
+
+        // 2. Pack selected occluders and rasterize + build Hi-Z pyramid.
+        val occBoxes = scratch.occluderBoxes
+        for (k in 0 until selectedOccluders) {
+            val c = candidates[occCandIdx[k]]
+            val o = c.obj
+            OcclusionViewProj.packObb(
+                center = c.pos,
+                rot = c.rot,
+                hx = abs(o.scale.x) * 0.5f,
+                hy = abs(o.scale.y) * 0.5f,
+                hz = abs(o.scale.z) * 0.5f,
+                out = occBoxes,
+                offset = k * KotlinSoftwareOcclusionRasterizer.BOX_STRIDE_FLOATS,
+            )
+        }
+
+        val rasterized = config.backend.rasterizeAndBuildHiZ(
+            width = width,
+            height = height,
+            viewProj = viewProj,
+            occluderBoxes = occBoxes,
+            occluderCount = selectedOccluders,
+            hizPyramid = scratch.hizPyramid,
+        )
+        if (rasterized <= 0) {
+            scratch.occlusionHysteresis.beginFrame()
+            scratch.occlusionHysteresis.endFrame()
+            return EMPTY_OCCLUSION_OUTCOME
+        }
+
+        // 3. Gather non-exempt main-pass candidates to test against the Hi-Z pyramid.
+        // Note: occluders themselves cannot self-occlude because their minZ <= frontFaceZ <= maxOccluderZ + bias,
+        // while distant box prims behind closer walls can still be occluded cleanly.
+        val testBoxes = scratch.testBoxes
+        val testCandIdx = scratch.testCandidateIndices
+        var testCount = 0
+        for (i in 0 until candidates.size) {
+            val c = candidates[i]
+            // Preserve reflection-pass, near-guard, self, exempt, and functional exemptions.
+            if (c.reflectionOnly || (c.visibilityMask and SceneDrawCandidate.PASS_SECONDARY_MASK) != 0) continue
+            if (c.distSq <= NEAR_GUARD_DIST_SQ) continue
+            val o = c.obj
+            if (selfLocalId != null) {
+                if (o.localId == selfLocalId) continue
+                if (c.ownerAvatar?.localId == selfLocalId) continue
+            }
+            if (exemptLocalIds.isNotEmpty() && o.localId in exemptLocalIds) continue
+            if (isSizeCullExemptFunctional(o)) continue
+
+            val boxOff = testCount * KotlinSoftwareOcclusionRasterizer.BOX_STRIDE_FLOATS
+            if (o.isAvatar) {
+                OcclusionViewProj.packAabb(
+                    cx = c.pos.x,
+                    cy = c.pos.y,
+                    cz = c.pos.z,
+                    hx = maxOf(abs(o.scale.x) * 0.5f, 0.6f),
+                    hy = maxOf(abs(o.scale.y) * 0.5f, 0.6f),
+                    hz = maxOf(abs(o.scale.z) * 0.5f, 1.1f),
+                    out = testBoxes,
+                    offset = boxOff,
+                )
+            } else if (c.ownerAvatar != null) {
+                val r = maxOf(rawBoundingRadius(o), 0.75f)
+                OcclusionViewProj.packAabb(
+                    cx = c.pos.x,
+                    cy = c.pos.y,
+                    cz = c.pos.z,
+                    hx = r,
+                    hy = r,
+                    hz = maxOf(r, 1.2f),
+                    out = testBoxes,
+                    offset = boxOff,
+                )
+            } else if (o.isAnimesh || scene.animeshRoot(o) != null) {
+                val r = worldObjectRadius(o)
+                OcclusionViewProj.packAabb(
+                    cx = c.pos.x,
+                    cy = c.pos.y,
+                    cz = c.pos.z,
+                    hx = r,
+                    hy = r,
+                    hz = r,
+                    out = testBoxes,
+                    offset = boxOff,
+                )
+            } else {
+                OcclusionViewProj.packObb(
+                    center = c.pos,
+                    rot = c.rot,
+                    hx = maxOf(abs(o.scale.x) * 0.5f, 0.05f),
+                    hy = maxOf(abs(o.scale.y) * 0.5f, 0.05f),
+                    hz = maxOf(abs(o.scale.z) * 0.5f, 0.05f),
+                    out = testBoxes,
+                    offset = boxOff,
+                )
+            }
+            testCandIdx[testCount] = i
+            testCount++
+        }
+
+        if (testCount == 0) {
+            scratch.occlusionHysteresis.beginFrame()
+            scratch.occlusionHysteresis.endFrame()
+            return EMPTY_OCCLUSION_OUTCOME
+        }
+
+        val testResults = scratch.testResults
+        val rawOccludedCount = config.backend.testBoxes(
+            width = width,
+            height = height,
+            viewProj = viewProj,
+            hizPyramid = scratch.hizPyramid,
+            testBoxes = testBoxes,
+            testCount = testCount,
+            outOccluded = testResults,
+        )
+        if (rawOccludedCount < 0) {
+            scratch.occlusionHysteresis.clear()
+            return EMPTY_OCCLUSION_OUTCOME
+        }
+
+        // 4. Apply 2-frame hide hysteresis with immediate unhide on first visible frame.
+        val requiredFrames = config.hysteresisFrames.coerceAtLeast(1)
+        val occFlags = scratch.occludedCandidateFlags
+        for (i in 0 until candidates.size) {
+            occFlags[i] = false
+        }
+        var confirmedOccluded = 0
+        var pendingOccluded = 0
+        scratch.occlusionHysteresis.beginFrame()
+        for (i in 0 until testCount) {
+            val candIdx = testCandIdx[i]
+            val c = candidates[candIdx]
+            val rawOccluded = testResults[i].toInt() != 0
+            val streak = scratch.occlusionHysteresis.recordResult(c.obj.localId, rawOccluded)
+            if (streak >= requiredFrames) {
+                occFlags[candIdx] = true
+                confirmedOccluded++
+            } else if (streak > 0) {
+                pendingOccluded++
+            }
+        }
+        scratch.occlusionHysteresis.endFrame()
+
+        if (confirmedOccluded == 0) {
+            return OcclusionPassOutcome(0, emptySet(), pendingOccluded)
+        }
+
+        // 5. Compact candidates in-place and collect confirmed-occluded IDs.
+        val occludedIds = HashSet<Long>(confirmedOccluded * 2)
+        var writeIdx = 0
+        for (readIdx in 0 until candidates.size) {
+            val c = candidates[readIdx]
+            if (occFlags[readIdx]) {
+                val _ = occludedIds.add(c.obj.localId)
+            } else {
+                if (writeIdx != readIdx) {
+                    candidates[writeIdx] = c
+                }
+                writeIdx++
+            }
+        }
+        for (i in candidates.size - 1 downTo writeIdx) {
+            val _ = candidates.removeAt(i)
+        }
+        return OcclusionPassOutcome(confirmedOccluded, occludedIds, pendingOccluded)
     }
 
     /**

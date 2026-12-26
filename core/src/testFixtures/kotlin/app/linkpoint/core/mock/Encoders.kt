@@ -390,6 +390,7 @@ class ObjectSpec(
     val state: Int = 0,
     val updateFlags: Long = 0L,
     val pcode: Int = PCode.PRIM,
+    val physicalMaterial: Int = PhysicalMaterial.WOOD,
     val clickAction: Int = ClickAction.TOUCH,
     val position: Vec3,
     val rotation: Quat = Quat.IDENTITY,
@@ -477,7 +478,7 @@ object ObjectPackets {
         }
         val q = quant(o.params)
         val w = WireWriter().u64(0).u16(0).u8(1)
-        w.u32(o.localId).u8(o.state).uuid(o.fullId).u32(0).u8(o.pcode).u8(0).u8(o.clickAction).vec3(o.scale.x, o.scale.y, o.scale.z).bin1(motion)
+        w.u32(o.localId).u8(o.state).uuid(o.fullId).u32(0).u8(o.pcode).u8(o.physicalMaterial and 0xFF).u8(o.clickAction).vec3(o.scale.x, o.scale.y, o.scale.z).bin1(motion)
         w.u32(o.parent).u32(o.updateFlags)
         w.u8(o.params.pathCurve).u8(o.params.profileCurve).u16(q[0]).u16(q[1]).u8(q[2]).u8(q[3])
         for (i in 4..12) w.u8(q[i] and 0xFF) // shear x/y, twist, twist begin, radius offset, taper x/y, revolutions, skew
@@ -505,7 +506,7 @@ object ObjectPackets {
         if (o.sound != null) flags = flags or 0x10
         val q = quant(o.params)
         val d = WireWriter()
-        d.uuid(o.fullId).u32(o.localId).u8(o.pcode).u8(0).u32(0).u8(0).u8(o.clickAction)
+        d.uuid(o.fullId).u32(o.localId).u8(o.pcode).u8(0).u32(0).u8(o.physicalMaterial and 0xFF).u8(o.clickAction)
         d.vec3(o.scale.x, o.scale.y, o.scale.z).vec3(o.position.x, o.position.y, o.position.z)
         val r = packRot(o.rotation)
         d.vec3(r.first, r.second, r.third)

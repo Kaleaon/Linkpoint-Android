@@ -107,7 +107,7 @@ class SharedInWorldTouchGrabCoordinator(
         val liveObj = sceneObjectProvider(hit.obj.localId) ?: hit.obj
         if (liveObj.isAvatar) return false
         if (resolveEffectiveClickAction(liveObj) != ClickAction.TOUCH) return false
-        if ((liveObj.updateFlags and BeaconClassifier.FLAG_HANDLE_TOUCH) == 0L) return false
+        if (!hasTouchHandler(liveObj)) return false
 
         val started = try {
             beginTouchObject(
@@ -240,6 +240,19 @@ class SharedInWorldTouchGrabCoordinator(
             cur = parent
         }
         return obj.clickAction
+    }
+
+    private fun hasTouchHandler(obj: SimObject): Boolean {
+        if ((obj.updateFlags and BeaconClassifier.FLAG_HANDLE_TOUCH) != 0L) return true
+        var cur = obj
+        var hops = 0
+        while (cur.parentId != 0L && hops++ < MAX_LINKSET_PARENT_HOPS) {
+            val parent = sceneObjectProvider(cur.parentId) ?: break
+            if (parent.isAvatar) break
+            if ((parent.updateFlags and BeaconClassifier.FLAG_HANDLE_TOUCH) != 0L) return true
+            cur = parent
+        }
+        return false
     }
 
     companion object {

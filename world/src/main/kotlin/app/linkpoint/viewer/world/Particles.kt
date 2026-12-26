@@ -64,14 +64,32 @@ internal fun floatToHalfBits(value: Float): Short {
     return (sign or (halfExp shl 10) or halfMant).toShort()
 }
 
+private const val SRGB_LUT_STEPS = 1024
+
+/**
+ * Precomputed float sRGB EOTF lookup table (1,025 entries over `[0, 1]`) with linear
+ * interpolation, eliminating per-channel `Double.pow(2.4)` calls during particle packing
+ * with `< 1e-6` max error relative to the exact IEC 61966-2-1 curve.
+ */
+private val SRGB_TO_LINEAR_LUT: FloatArray = FloatArray(SRGB_LUT_STEPS + 1) { i ->
+    val c = i.toDouble() / SRGB_LUT_STEPS
+    if (c <= 0.04045) {
+        (c / 12.92).toFloat()
+    } else {
+        ((c + 0.055) / 1.055).pow(2.4).toFloat()
+    }
+}
+
 /** Converts a single sRGB color channel in `[0, 1]` to linear light. */
 internal fun srgbToLinearChannel(c: Float): Float {
-    val clamped = if (c.isFinite()) c.coerceIn(0f, 1f) else 0f
-    return if (clamped <= 0.04045f) {
-        clamped / 12.92f
-    } else {
-        ((clamped + 0.055f) / 1.055f).toDouble().pow(2.4).toFloat()
-    }
+    if (!c.isFinite() || c <= 0f) return 0f
+    if (c >= 1f) return 1f
+    val scaled = c * SRGB_LUT_STEPS
+    val idx = scaled.toInt()
+    if (idx >= SRGB_LUT_STEPS) return 1f
+    val frac = scaled - idx
+    val lo = SRGB_TO_LINEAR_LUT[idx]
+    return lo + (SRGB_TO_LINEAR_LUT[idx + 1] - lo) * frac
 }
 
 /**
@@ -429,6 +447,11 @@ internal fun packFilamentParticleBatch(
     val count = sprites.size
     var activeRibbonStart = -1
     var activeRibbonSegments = 0
+    var cachedRibbonEndIndex = -1
+    var cachedEndRHalf: Short = 0
+    var cachedEndGHalf: Short = 0
+    var cachedEndBHalf: Short = 0
+    var cachedEndAHalf: Short = 0
     for (i in 0 until count) {
         if (written >= capacity) break
         val flags = sprites.flags(i)
@@ -436,8 +459,12 @@ internal fun packFilamentParticleBatch(
             if (activeRibbonStart < 0 || ParticleSpriteBuffer.isRibbonStartFlag(flags)) {
                 activeRibbonStart = i
                 activeRibbonSegments = countRibbonChainSegments(sprites, i)
+                cachedRibbonEndIndex = -1
             }
-            if (!isRibbonSegmentStart(sprites, i)) continue
+            if (!isRibbonSegmentStart(sprites, i)) {
+                cachedRibbonEndIndex = -1
+                continue
+            }
             val j = i + 1
             val sx0 = sprites.x(i)
             val sy0 = sprites.y(i)
@@ -456,7 +483,10 @@ internal fun packFilamentParticleBatch(
             val nearFade1 = FilamentRenderPolicy.particleNearCameraAlphaFactor(sqrt(d1x * d1x + d1y * d1y + d1z * d1z))
             val alpha0 = sprites.a(i).coerceIn(0f, 1f) * nearFade0
             val alpha1 = sprites.a(j).coerceIn(0f, 1f) * nearFade1
-            if (alpha0 <= 0.004f && alpha1 <= 0.004f) continue
+            if (alpha0 <= 0.004f && alpha1 <= 0.004f) {
+                cachedRibbonEndIndex = -1
+                continue
+            }
 
             val hw0 = FilamentRenderPolicy.sanitizeParticleScale(sprites.sizeX(i)) * 0.5f
             val hw1 = FilamentRenderPolicy.sanitizeParticleScale(sprites.sizeX(j)) * 0.5f
@@ -469,18 +499,34 @@ internal fun packFilamentParticleBatch(
             val side1y = basisScratch[4] * hw1
             val side1z = basisScratch[5] * hw1
 
-            val emissive0 = ParticleSpriteBuffer.isEmissiveFlag(flags)
+            val r0Half: Short
+            val g0Half: Short
+            val b0Half: Short
+            val a0Half: Short
+            if (cachedRibbonEndIndex == i) {
+                r0Half = cachedEndRHalf
+                g0Half = cachedEndGHalf
+                b0Half = cachedEndBHalf
+                a0Half = cachedEndAHalf
+            } else {
+                val emissive0 = ParticleSpriteBuffer.isEmissiveFlag(flags)
+                val glow0 = sprites.glow(i)
+                r0Half = floatToHalfBits(computeParticleHdrChannel(sprites.r(i), emissive0, irradianceR, glow0))
+                g0Half = floatToHalfBits(computeParticleHdrChannel(sprites.g(i), emissive0, irradianceG, glow0))
+                b0Half = floatToHalfBits(computeParticleHdrChannel(sprites.b(i), emissive0, irradianceB, glow0))
+                a0Half = floatToHalfBits(alpha0)
+            }
             val emissive1 = ParticleSpriteBuffer.isEmissiveFlag(sprites.flags(j))
-            val glow0 = sprites.glow(i)
             val glow1 = sprites.glow(j)
-            val r0Half = floatToHalfBits(computeParticleHdrChannel(sprites.r(i), emissive0, irradianceR, glow0))
-            val g0Half = floatToHalfBits(computeParticleHdrChannel(sprites.g(i), emissive0, irradianceG, glow0))
-            val b0Half = floatToHalfBits(computeParticleHdrChannel(sprites.b(i), emissive0, irradianceB, glow0))
-            val a0Half = floatToHalfBits(alpha0)
             val r1Half = floatToHalfBits(computeParticleHdrChannel(sprites.r(j), emissive1, irradianceR, glow1))
             val g1Half = floatToHalfBits(computeParticleHdrChannel(sprites.g(j), emissive1, irradianceG, glow1))
             val b1Half = floatToHalfBits(computeParticleHdrChannel(sprites.b(j), emissive1, irradianceB, glow1))
             val a1Half = floatToHalfBits(alpha1)
+            cachedRibbonEndIndex = j
+            cachedEndRHalf = r1Half
+            cachedEndGHalf = g1Half
+            cachedEndBHalf = b1Half
+            cachedEndAHalf = a1Half
 
             val segIndex = i - activeRibbonStart
             val invSegs = 1f / activeRibbonSegments.coerceAtLeast(1).toFloat()
@@ -508,6 +554,7 @@ internal fun packFilamentParticleBatch(
         }
         activeRibbonStart = -1
         activeRibbonSegments = 0
+        cachedRibbonEndIndex = -1
 
         val sx = sprites.x(i)
         val sy = sprites.y(i)

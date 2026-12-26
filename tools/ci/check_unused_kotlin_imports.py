@@ -23,12 +23,14 @@ from pathlib import Path
 
 PRODUCTION_KOTLIN_ROOTS = (
     Path("app/src/main/kotlin"),
+    Path("wear-contract/src/main/kotlin"),
     Path("core/src/main/kotlin"),
     Path("core/src/mcpSchema/kotlin"),
     Path("viewer-contracts/src/main/kotlin"),
     Path("world/src/main/kotlin"),
     Path("viewer-data/src/main/kotlin"),
     Path("media-audio/src/main/kotlin"),
+    Path("viewer-host/src/main/kotlin"),
     Path("wear/src/main/kotlin"),
     Path("mockgrid/src/main/kotlin"),
 )

@@ -113,6 +113,36 @@ class ObjectCodecTest {
         assertEquals(13f, afterTerse.position.x, 1e-3f)
     }
 
+    @Test fun physicalMaterialDecodesWithMaskInFullAndCompressedAndSurvivesTerseUpdate() {
+        val maskedMaterialSpec = ObjectSpec(
+            localId = 102L,
+            fullId = UUID(7, 102L),
+            physicalMaterial = 0xF0 or PhysicalMaterial.GLASS,
+            position = Vec3(14f, 26f, 38f),
+        )
+        val fullObj = (ObjectDecoder.decode(Msg.ObjectUpdate, ObjectPackets.full(maskedMaterialSpec)).single() as ObjectChange.Full).obj
+        assertEquals(PhysicalMaterial.GLASS, fullObj.physicalMaterial)
+
+        val compressedObj = (ObjectDecoder.decode(Msg.ObjectUpdateCompressed, ObjectPackets.compressed(maskedMaterialSpec)).single() as ObjectChange.Full).obj
+        assertEquals(PhysicalMaterial.GLASS, compressedObj.physicalMaterial)
+
+        val scene = SceneStore()
+        assertTrue(scene.process(Received(Msg.ObjectUpdateCompressed, ObjectPackets.compressed(maskedMaterialSpec))).isEmpty())
+        assertEquals(PhysicalMaterial.GLASS, scene.get(102L)?.physicalMaterial)
+
+        assertTrue(
+            scene.process(
+                Received(
+                    Msg.ImprovedTerseObjectUpdate,
+                    ObjectPackets.terse(localId = 102L, pos = Vec3(15f, 27f, 39f)),
+                ),
+            ).isEmpty(),
+        )
+        val afterTerse = scene.get(102L)!!
+        assertEquals(PhysicalMaterial.GLASS, afterTerse.physicalMaterial)
+        assertEquals(15f, afterTerse.position.x, 1e-3f)
+    }
+
     @Test fun terseStateByteDecodesAttachmentPoint() {
         fun encodeState(pointId: Int): Int = ((pointId and 0x0F) shl 4) or ((pointId and 0xF0) shr 4)
 

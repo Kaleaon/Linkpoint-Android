@@ -388,6 +388,8 @@ class LiveHarnessTest(unittest.TestCase):
 
     def test_opensim_live_workflow_preflights_big_oar_before_toolchain_setup(self):
         wf_path = os.path.join(live.ROOT, ".github", "workflows", "opensim-live.yml")
+        if not os.path.isfile(wf_path) and os.path.isfile(os.path.join(live.ROOT, "SYNC_MANIFEST.json")):
+            self.skipTest(".github/workflows/opensim-live.yml is omitted from split tests-only exports")
         with open(wf_path, encoding="utf-8") as f:
             wf = f.read()
 
@@ -603,6 +605,50 @@ class WorkloadProfileHarnessTest(unittest.TestCase):
         self.assertEqual([r["udp_port"] for r in churn["regions"]], [9100, 9101, 9102])
         self.assertEqual([r["region_index"] for r in churn["regions"]], [0, 1, 2])
 
+    def test_resolve_profile_spec_tracks_canonical_manifest_updates_and_matches_baselines(self):
+        manifest = live.load_canonical_workloads()
+        self.assertEqual(manifest["schemaVersion"], 1)
+        for tier in manifest["tiers"]:
+            spec = live.resolve_profile_spec(tier["id"], udp_port=9100, neighbour_udp=9101)
+            self.assertEqual(len(spec["regions"]), tier["regionCount"])
+            self.assertEqual(len(spec["accounts"]), tier["opensimAccountCount"])
+            self.assertEqual(spec["tier"], tier)
+
+        # Updating manifest counts dynamically updates resolve_profile_spec without hardcoded Python tables.
+        mutated = {
+            "schemaVersion": 1,
+            "tiers": [
+                {
+                    **manifest["tiers"][0],
+                    "id": "custom-tier",
+                    "regionCount": 4,
+                    "opensimAccountCount": 5,
+                }
+            ],
+        }
+        custom = live.resolve_profile_spec("custom-tier", udp_port=9400, neighbour_udp=9401, manifest=mutated)
+        self.assertEqual(len(custom["regions"]), 4)
+        self.assertEqual([r["udp_port"] for r in custom["regions"]], [9400, 9401, 9402, 9403])
+        self.assertEqual(len(custom["accounts"]), 5)
+
+        # Baseline files must record matching tier fingerprints from canonical_workloads.json.
+        expected_fingerprints = live.compute_tier_fingerprints(manifest)
+        expected_manifest_sha = live.compute_manifest_sha256(manifest)
+        for rel_baseline in (
+            "tools/ci/opensim_workload_baseline.json",
+            "tools/ci/macrobenchmark_baseline.json",
+            "tools/ci/macrobenchmark_baseline_physical.json",
+        ):
+            baseline_path = os.path.join(live.ROOT, rel_baseline)
+            with open(baseline_path, encoding="utf-8") as fh:
+                baseline_doc = live.json.load(fh)
+            contract = baseline_doc.get("workloadContract")
+            self.assertIsInstance(contract, dict, f"{rel_baseline} missing workloadContract metadata")
+            self.assertEqual(contract.get("manifest"), "tools/ci/canonical_workloads.json")
+            self.assertEqual(contract.get("schemaVersion"), 1)
+            self.assertEqual(contract.get("manifestSha256"), expected_manifest_sha)
+            self.assertEqual(contract.get("tierFingerprints"), expected_fingerprints)
+
     def test_configure_writes_all_regions_for_teleport_churn_profile(self):
         with tempfile.TemporaryDirectory() as tmp:
             cache = os.path.join(tmp, "cache")
@@ -797,7 +843,13 @@ class WorkloadProfileHarnessTest(unittest.TestCase):
         ci_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "ci"))
         if ci_dir not in sys.path:
             sys.path.insert(0, ci_dir)
-        import report_benchmarks
+        has_report_benchmarks = os.path.isfile(os.path.join(ci_dir, "report_benchmarks.py"))
+        is_split_export = os.path.isfile(os.path.join(live.ROOT, "SYNC_MANIFEST.json"))
+        report_benchmarks = None
+        if has_report_benchmarks or not is_split_export:
+            import report_benchmarks as _report_benchmarks
+
+            report_benchmarks = _report_benchmarks
 
         with tempfile.TemporaryDirectory() as tmp:
             report_dir = os.path.join(tmp, "reports")
@@ -851,13 +903,14 @@ class WorkloadProfileHarnessTest(unittest.TestCase):
             for idx in range(1, 4):
                 self.assertTrue(os.path.isfile(os.path.join(report_path, f"sample-{idx}.json")))
 
-            records, errors, file_count = report_benchmarks.parse_benchmark_reports([report_path])
-            self.assertEqual(errors, [])
-            self.assertEqual(file_count, 3)
-            self.assertEqual(records["sparse-baseline::loginDurationMs"]["sampleCount"], 3)
-            self.assertEqual(records["sparse-baseline::loginDurationMs"]["median"], 1500.0)
-            self.assertEqual(records["sparse-baseline::heapDeltaMb"]["sampleCount"], 3)
-            self.assertAlmostEqual(records["sparse-baseline::heapDeltaMb"]["median"], 3.6, places=3)
+            if report_benchmarks is not None:
+                records, errors, file_count = report_benchmarks.parse_benchmark_reports([report_path])
+                self.assertEqual(errors, [])
+                self.assertEqual(file_count, 3)
+                self.assertEqual(records["sparse-baseline::loginDurationMs"]["sampleCount"], 3)
+                self.assertEqual(records["sparse-baseline::loginDurationMs"]["median"], 1500.0)
+                self.assertEqual(records["sparse-baseline::heapDeltaMb"]["sampleCount"], 3)
+                self.assertAlmostEqual(records["sparse-baseline::heapDeltaMb"]["median"], 3.6, places=3)
 
             bad_args = live.build_arg_parser().parse_args([
                 "--profile", "sparse-baseline",

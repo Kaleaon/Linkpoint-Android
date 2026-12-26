@@ -267,6 +267,7 @@ class PersonalSystemFolderLookupTest {
             // buyObject (Copy) -> personal Received Items
             sim.packets.clear()
             sim.received.clear()
+            @Suppress("DEPRECATION")
             val buyResult = session.buyObject(localId = objLocalId, saleType = 2, salePrice = 0, objectName = "Box")
             assertEquals(personalReceivedId, (buyResult as BuyObjectResult.Sent).destinationFolderId)
             assertEquals(personalReceivedId, readObjectBuyCategoryId(sim.awaitPacket(Msg.ObjectBuy)))
@@ -334,6 +335,7 @@ class PersonalSystemFolderLookupTest {
             // buyObject / buyObjectAsync fall back to personal rootId, never Library Objects/Received Items.
             sim.packets.clear()
             sim.received.clear()
+            @Suppress("DEPRECATION")
             val buyFallback = session.buyObject(localId = objLocalId, saleType = 2, salePrice = 0, objectName = "Box")
             assertEquals(rootId, (buyFallback as BuyObjectResult.Sent).destinationFolderId)
             assertNotEquals(libObjectsId, buyFallback.destinationFolderId)
@@ -465,6 +467,7 @@ class PersonalSystemFolderLookupTest {
             // buyObject on child prim resolves linkset root, encodes active groupId, routes Original to Objects
             sim.packets.clear()
             sim.received.clear()
+            @Suppress("DEPRECATION")
             val syncRes = session.buyObject(
                 localId = childLocalId,
                 saleType = 1,
@@ -529,6 +532,7 @@ class PersonalSystemFolderLookupTest {
                 session.buyObjectAsync(localId = 5001L, saleType = 2, salePrice = 10, objectName = "Box"),
             )
             val _ = assertThrows(IllegalStateException::class.java) {
+                @Suppress("DEPRECATION")
                 val _ = session.buyObject(localId = 5001L, saleType = 2, salePrice = 10, objectName = "Box")
             }
 
@@ -541,9 +545,11 @@ class PersonalSystemFolderLookupTest {
                 BuyObjectResult.Disconnected,
                 session.buyObjectAsync(localId = 5001L, saleType = 2, salePrice = 10, objectName = "Box"),
             )
+            @Suppress("DEPRECATION")
+            val syncDisconnected = session.buyObject(localId = 5001L, saleType = 2, salePrice = 10, objectName = "Box")
             assertEquals(
                 BuyObjectResult.Disconnected,
-                session.buyObject(localId = 5001L, saleType = 2, salePrice = 10, objectName = "Box"),
+                syncDisconnected,
             )
         } finally {
             scope.cancel()

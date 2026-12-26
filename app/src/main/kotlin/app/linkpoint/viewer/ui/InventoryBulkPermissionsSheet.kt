@@ -150,9 +150,12 @@ internal fun InventoryBulkPermissionsSheet(
         sheetState = sheetState,
         paneTitleText = stringResource(R.string.inventory_bulk_permissions_title),
         canDismiss = !applying,
+        compactHeightScrollAdaptive = false,
         modifier = Modifier.testTag("inventory_bulk_permissions_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
+        val densityTokens = LocalLinkpointLook.current.densityTokens
+        val compactGap = (densityTokens.listSpacing / 2).coerceAtMost(4.dp)
         Column(modifier = Modifier.fillMaxWidth()) {
             // Sheet Header
             Column(
@@ -197,6 +200,7 @@ internal fun InventoryBulkPermissionsSheet(
                     ThemedSurface(
                         containerColor = MaterialTheme.colorScheme.errorContainer,
                         shape = MaterialTheme.shapes.small,
+                        useDefaultBorder = false,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("inventory_bulk_permissions_subtree_error"),

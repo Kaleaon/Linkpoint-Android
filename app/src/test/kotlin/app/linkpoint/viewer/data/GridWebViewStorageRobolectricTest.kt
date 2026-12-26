@@ -790,7 +790,7 @@ class GridWebViewStorageRobolectricTest {
         val uiRootRelPath = "app/src/main/kotlin/app/linkpoint/viewer/ui"
         val sharedMediaSrc = readRepoFile("$uiRootRelPath/SharedMediaSheet.kt")
         val splashSrc = readRepoFile("$uiRootRelPath/GridSplashPanel.kt")
-        val placesSrc = readRepoFile("$uiRootRelPath/PlacesDrawer.kt")
+        val placesSrc = readRepoFile("$uiRootRelPath/DestinationsGuidePane.kt")
 
         val smAttachIdx = sharedMediaSrc.indexOf("webViewStorage?.attachWebView(this, gridCacheKey)")
         val smLoadIdx = sharedMediaSrc.indexOf("loadUrl(url, headers)", startIndex = smAttachIdx.coerceAtLeast(0))
@@ -812,7 +812,7 @@ class GridWebViewStorageRobolectricTest {
 
         val expectedWebViewCallSiteFiles = setOf(
             "GridSplashPanel.kt",
-            "PlacesDrawer.kt",
+            "DestinationsGuidePane.kt",
             "SharedMediaSheet.kt",
         )
         val uiDir = locateRepoDir(uiRootRelPath)

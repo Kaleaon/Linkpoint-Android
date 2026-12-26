@@ -334,7 +334,7 @@ class WorldActionSheetUnpackRobolectricTest {
             name = "Group Supply Crate",
             ownerId = null,
             groupId = groupId,
-            groupMask = ObjectPermissionsLogic.PERM_MODIFY,
+            ownerMask = ObjectPermissionsLogic.PERM_MODIFY,
         )
 
         app.host.session.scene.clear()

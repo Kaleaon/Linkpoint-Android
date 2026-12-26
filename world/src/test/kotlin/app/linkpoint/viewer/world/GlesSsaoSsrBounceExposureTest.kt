@@ -992,6 +992,242 @@ class GlesSsaoSsrBounceExposureTest {
     }
 
     @Test
+    fun finishAndCompositeBindsSsaoAndSsrTexturesForDofPass3WithoutFeedbackLoops() {
+        val sceneColorTexId = 101
+        val sceneDepthTexId = 102
+        val sceneMaterialTexId = 103
+        val dofFboAId = 301
+        val dofTexAId = 302
+        val dofFboBId = 303
+        val dofTexBId = 304
+        val ssaoFboAId = 401
+        val ssaoTexAId = 402
+        val ssaoFboBId = 403
+        val ssaoTexBId = 404
+        val ssrFboId = 501
+        val ssrTexId = 502
+
+        val fboColorAttachments = mapOf(
+            dofFboAId to dofTexAId,
+            dofFboBId to dofTexBId,
+            ssaoFboAId to ssaoTexAId,
+            ssaoFboBId to ssaoTexBId,
+            ssrFboId to ssrTexId,
+        )
+
+        val locScene = 10
+        val locBloom = 11
+        val locDepth = 12
+        val locDof = 13
+        val locSsao = 14
+        val locSsr = 15
+        val locMode = 16
+        val locToneMapper = 17
+        val locMaterialMask = 18
+
+        val postProgram = GlesProgram(
+            id = GlesShaderProgramId.POST_BLOOM,
+            handle = 42,
+            glslVersionLabel = "300 es",
+            maxBones = 0,
+        )
+        val uniformCacheField =
+            GlesProgram::class.java.getDeclaredField("uniformCache").apply { isAccessible = true }
+        val uniformCache = uniformCacheField.get(postProgram)
+        val putMethod = Map::class.java.getMethod("put", Any::class.java, Any::class.java)
+        for ((name, loc) in mapOf(
+            "uSceneTex" to locScene,
+            "uBloomTex" to locBloom,
+            "uDepthTex" to locDepth,
+            "uDofTex" to locDof,
+            "uSsaoTex" to locSsao,
+            "uSsrTex" to locSsr,
+            "uMaterialMaskTex" to locMaterialMask,
+            "uPassMode" to locMode,
+            "uToneMapper" to locToneMapper,
+        )) {
+            check(putMethod.invoke(uniformCache, name, loc) == null)
+        }
+
+        data class Pass3BindingSnapshot(
+            val fbo: Int,
+            val sceneTex: Int,
+            val ssaoUnit: Int,
+            val ssaoTex: Int,
+            val ssrUnit: Int,
+            val ssrTex: Int,
+        )
+
+        var boundFbo = 0
+        var activeTexture = GLES20.GL_TEXTURE0
+        val boundTextures = IntArray(7)
+        val uniformInts = HashMap<Int, Int>()
+        val executedModes = mutableListOf<Int>()
+        val pass3Snapshots = mutableListOf<Pass3BindingSnapshot>()
+
+        val pass = GlesPostBloomPass(
+            isEs3 = true,
+            glBindFramebuffer = { target, framebuffer ->
+                if (target == GLES20.GL_FRAMEBUFFER) {
+                    boundFbo = framebuffer
+                }
+            },
+            glViewport = { _, _, _, _ -> },
+            glActiveTexture = { texture -> activeTexture = texture },
+            glBindTexture = { target, texture ->
+                if (target == GLES20.GL_TEXTURE_2D) {
+                    val unit = activeTexture - GLES20.GL_TEXTURE0
+                    if (unit in boundTextures.indices) {
+                        boundTextures[unit] = texture
+                    }
+                }
+            },
+            glUniform1i = { location, value -> uniformInts[location] = value },
+            glDrawArrays = { _, _, _ ->
+                val mode = uniformInts[locMode] ?: -1
+                executedModes += mode
+                val attachedTex = fboColorAttachments[boundFbo]
+                if (attachedTex != null) {
+                    for ((samplerName, loc) in listOf(
+                        "uSceneTex" to locScene,
+                        "uBloomTex" to locBloom,
+                        "uDepthTex" to locDepth,
+                        "uDofTex" to locDof,
+                        "uSsaoTex" to locSsao,
+                        "uSsrTex" to locSsr,
+                        "uMaterialMaskTex" to locMaterialMask,
+                    )) {
+                        val unit = uniformInts[loc] ?: 0
+                        val sampledTex = boundTextures.getOrElse(unit) { 0 }
+                        assertFalse(
+                            "Feedback loop on FBO $boundFbo (attachment $attachedTex): " +
+                                "$samplerName points to GL_TEXTURE$unit which binds $sampledTex",
+                            sampledTex == attachedTex,
+                        )
+                    }
+                }
+                if (mode == 3) {
+                    val sceneUnit = uniformInts[locScene] ?: -1
+                    val ssaoUnit = uniformInts[locSsao] ?: -1
+                    val ssrUnit = uniformInts[locSsr] ?: -1
+                    pass3Snapshots += Pass3BindingSnapshot(
+                        fbo = boundFbo,
+                        sceneTex = boundTextures.getOrElse(sceneUnit) { 0 },
+                        ssaoUnit = ssaoUnit,
+                        ssaoTex = boundTextures.getOrElse(ssaoUnit) { 0 },
+                        ssrUnit = ssrUnit,
+                        ssrTex = boundTextures.getOrElse(ssrUnit) { 0 },
+                    )
+                }
+            },
+        )
+
+        fun setField(name: String, value: Any) {
+            GlesPostBloomPass::class.java.getDeclaredField(name).apply {
+                isAccessible = true
+                set(pass, value)
+            }
+        }
+
+        setField("quadVbo", 7)
+        setField("fboWidth", 640)
+        setField("fboHeight", 360)
+        setField("sceneFbo", 100)
+        setField("sceneColorTex", sceneColorTexId)
+        setField("sceneMaterialTex", sceneMaterialTexId)
+        setField("materialMaskAllocated", true)
+        setField("sceneDepthTex", sceneDepthTexId)
+        setField("depthTexAllocated", true)
+        setField("dofFboA", dofFboAId)
+        setField("dofTexA", dofTexAId)
+        setField("dofFboB", dofFboBId)
+        setField("dofTexB", dofTexBId)
+        setField("ssaoFboA", ssaoFboAId)
+        setField("ssaoTexA", ssaoTexAId)
+        setField("ssaoFboB", ssaoFboBId)
+        setField("ssaoTexB", ssaoTexBId)
+        setField("ssrFbo", ssrFboId)
+        setField("ssrTex", ssrTexId)
+        setField("activeColorTarget", GlesOffscreenFormatPolicy.SPEC_RGBA16F)
+
+        val dofGrade = CinematicLook.resolve(
+            CinematicLookSettings.DEFAULT.copy(
+                dofEnabled = true,
+                dofApertureFStop = 2.8f,
+            ),
+        )
+        val noDofGrade = CinematicLook.resolve(CinematicLookSettings.DEFAULT.copy(dofEnabled = false))
+
+        // Frame 1: SSAO + SSR + DoF all active; Pass 3 must bind ssaoTexA on unit 5 and ssrTex on unit 6.
+        setField("activeOffscreen", true)
+        pass.finishAndComposite(
+            program = postProgram,
+            viewportWidth = 1080,
+            viewportHeight = 1920,
+            frame = sampleAuroraFrame(bloomEnabled = false),
+            grade = dofGrade,
+            ssaoQuality = SsaoQuality.HIGH,
+            ssrEnabled = true,
+        )
+
+        assertEquals(listOf(6, 7, 7, 8, 3, 4, 2), executedModes)
+        assertEquals(
+            listOf(
+                Pass3BindingSnapshot(
+                    fbo = dofFboAId,
+                    sceneTex = sceneColorTexId,
+                    ssaoUnit = 5,
+                    ssaoTex = ssaoTexAId,
+                    ssrUnit = 6,
+                    ssrTex = ssrTexId,
+                ),
+            ),
+            pass3Snapshots,
+        )
+        for (unit in 1..6) {
+            assertEquals("GL_TEXTURE$unit must be unbound after composite", 0, boundTextures[unit])
+        }
+
+        // Frame 2: Split-wipe where only reference look enables DoF and SSAO/SSR are disabled;
+        // Pass 3 must still bind sceneColorTex fallback on units 5 and 6 instead of stale FBO attachments.
+        executedModes.clear()
+        pass3Snapshots.clear()
+        boundTextures[5] = ssaoTexAId
+        boundTextures[6] = ssrTexId
+        setField("activeOffscreen", true)
+        pass.finishAndComposite(
+            program = postProgram,
+            viewportWidth = 1080,
+            viewportHeight = 1920,
+            frame = sampleAuroraFrame(bloomEnabled = false),
+            grade = noDofGrade,
+            ssaoQuality = SsaoQuality.OFF,
+            ssrEnabled = false,
+            referenceGrade = dofGrade,
+            splitWipeEnabled = true,
+            splitWipeRatio = 0.5f,
+        )
+
+        assertEquals(listOf(3, 4, 2), executedModes)
+        assertEquals(
+            listOf(
+                Pass3BindingSnapshot(
+                    fbo = dofFboAId,
+                    sceneTex = sceneColorTexId,
+                    ssaoUnit = 5,
+                    ssaoTex = sceneColorTexId,
+                    ssrUnit = 6,
+                    ssrTex = sceneColorTexId,
+                ),
+            ),
+            pass3Snapshots,
+        )
+        for (unit in 1..6) {
+            assertEquals("GL_TEXTURE$unit must be unbound after split-wipe composite", 0, boundTextures[unit])
+        }
+    }
+
+    @Test
     fun isGlesOptionalPostAllowedShedsOnThermalPreThrottling() {
         assertTrue(
             isGlesOptionalPostAllowed(

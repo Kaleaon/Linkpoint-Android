@@ -13,6 +13,7 @@ import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.terrain.Heightmap
+import app.linkpoint.core.terrain.TerrainComposition
 import app.linkpoint.viewer.world.gles.GlesDrawnObject
 import app.linkpoint.viewer.world.gles.GlesEnvironmentPasses
 import app.linkpoint.viewer.world.gles.GlesGpuMemoryBreakdown
@@ -592,8 +593,15 @@ class TerrainVramAccountingAndTieredTrimTest {
 
         assertEquals(5_592_384L, terrain.estimatedGpuTextureBytes)
 
-        // 1. MODERATE trim retains all 4 arrays.
+        // 1. MODERATE trim retains all 4 arrays and clears TerrainComposition noise cache.
+        val noiseParams = TerrainComposition.Params(
+            startHeights = floatArrayOf(10f, 10f, 10f, 10f),
+            heightRanges = floatArrayOf(40f, 40f, 40f, 40f),
+        )
+        val _ = TerrainComposition.compose(FloatArray(32 * 32) { 20f }, 32, noiseParams)
+        assertTrue(TerrainComposition.hasCachedNoiseTable)
         terrain.trimMemory(MemoryTrimTier.MODERATE, nowNanos = 1_000_000_000L)
+        assertFalse("Terrain.trimMemory must clear TerrainComposition noise cache", TerrainComposition.hasCachedNoiseTable)
         assertEquals(0, destroyer.pendingCount)
         assertEquals(5_592_384L, terrain.estimatedGpuTextureBytes)
         assertFalse(terrain.secondaryTrimCooldown.isActive)
@@ -613,11 +621,14 @@ class TerrainVramAccountingAndTieredTrimTest {
         assertTrue(terrain.secondaryTrimCooldown.isSuppressed(tNormal + 5_000_000_000L))
         assertFalse(terrain.secondaryTrimCooldown.isSuppressed(tNormal + TERRAIN_SECONDARY_TRIM_COOLDOWN_NS + 1L))
 
-        // 3. Cooldown clears on region change.
+        // 3. Cooldown and TerrainComposition noise cache clear on region change.
         terrain.trimMemory(MemoryTrimTier.NORMAL, nowNanos = tNormal)
         assertTrue(terrain.secondaryTrimCooldown.isActive)
+        val _ = TerrainComposition.compose(FloatArray(32 * 32) { 20f }, 32, noiseParams)
+        assertTrue(TerrainComposition.hasCachedNoiseTable)
         terrain.onRegionChanged()
         assertFalse(terrain.secondaryTrimCooldown.isActive)
+        assertFalse("Terrain.onRegionChanged must clear TerrainComposition noise cache", TerrainComposition.hasCachedNoiseTable)
 
         // 4. Cooldown clears on DeviceTier upgrade (CONSTRAINED -> STANDARD).
         terrain.trimMemory(MemoryTrimTier.NORMAL, nowNanos = tNormal)

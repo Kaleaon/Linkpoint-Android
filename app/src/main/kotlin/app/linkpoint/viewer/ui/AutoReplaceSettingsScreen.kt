@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import android.net.Uri
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -101,7 +100,10 @@ internal fun AutoReplaceSettingsScreen(
     modifier: Modifier = Modifier,
     embeddedInModal: Boolean = false,
 ) {
-    BackHandler(onBack = onBack)
+    BackHandlerWithSoftKey(
+        registerSoftKeys = !embeddedInModal,
+        onBack = onBack,
+    )
 
     val cs = MaterialTheme.colorScheme
     val ctx = LocalContext.current

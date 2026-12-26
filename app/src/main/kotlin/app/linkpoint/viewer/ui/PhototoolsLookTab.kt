@@ -17,7 +17,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -46,6 +45,7 @@ import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.CameraPassthroughLens
@@ -131,7 +131,7 @@ internal fun PhototoolsLookTabContent(
         modifier =
         Modifier
             .fillMaxWidth()
-            .alpha(if (offscreenPostEnabled) 1f else 0.55f),
+            .themedEnabledState(offscreenPostEnabled),
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         ThemedFlowActionRow(
@@ -546,7 +546,7 @@ internal fun PhototoolsLookTabContent(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .alpha(if (controlCap.filamentQualityEnabled) 1f else 0.55f),
+            .themedEnabledState(controlCap.filamentQualityEnabled),
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         Text(

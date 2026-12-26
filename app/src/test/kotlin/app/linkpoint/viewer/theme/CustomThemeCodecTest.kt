@@ -749,6 +749,91 @@ class CustomThemeCodecTest {
     }
 
     @Test
+    fun auditCustomThemeContrastVoidModeFlagsFailingLightPaletteAccentsAndMatchesRenderedVoidSurfaces() {
+        val voidLayout = LayoutPacks.ALL.first { it.useVoidBackground }
+        val lightPalettes = Palettes.ALL.filter { it.light && !it.isDynamicPalette() }
+        assertEquals(17, lightPalettes.size)
+
+        for (palette in lightPalettes) {
+            val colors = CustomThemeCodec.fallbackColorsForPalette(palette)
+            val voidWarnings = CustomThemeCodec.auditCustomThemeContrast(
+                colors = colors,
+                fallbackColors = colors,
+                useVoidBackground = true,
+                fallbackLight = palette.light,
+            )
+            assertTrue(
+                "Expected void-mode contrast warnings for light palette ${palette.key}",
+                voidWarnings.isNotEmpty(),
+            )
+            assertTrue(
+                "All void-mode warnings must be below WCAG AA for ${palette.key}",
+                voidWarnings.all { it.ratio < CustomThemeCodec.CONTRAST_AA_MIN },
+            )
+            // Light-palette ink and ink2 are overridden to light void inks, so they must not fail on void surfaces
+            assertFalse(
+                "Void light ink should pass on void bg for ${palette.key}",
+                voidWarnings.any { it.foregroundKey == "ink" && it.backgroundKey == "bg" },
+            )
+            assertFalse(
+                "Void light ink2 should pass on void surf for ${palette.key}",
+                voidWarnings.any { it.foregroundKey == "ink2" && it.backgroundKey == "surf" },
+            )
+
+            // Verify shared OLED Void constants match rendered buildLinkpointColorScheme output
+            val scheme = buildLinkpointColorScheme(palette, voidLayout)
+            assertEquals(OledVoidTokens.BG, scheme.background)
+            assertEquals(OledVoidTokens.SURF, scheme.surface)
+            assertEquals(OledVoidTokens.SURF2, scheme.surfaceContainerHigh)
+            assertEquals(OledVoidTokens.SURF_LOW, scheme.surfaceContainerLow)
+            assertEquals(OledVoidTokens.LIGHT_INK, scheme.onSurface)
+            assertEquals(OledVoidTokens.LIGHT_INK2, scheme.onSurfaceVariant)
+        }
+
+        // Explicitly verify representative light palettes flag failing dark accents on OLED Void surfaces
+        val representativeKeys = listOf("retro_os", "paper", "aero", "win95_classic")
+        for (key in representativeKeys) {
+            val palette = Palettes.byKey(key)
+            val colors = CustomThemeCodec.fallbackColorsForPalette(palette)
+            val voidWarnings = CustomThemeCodec.auditCustomThemeContrast(
+                colors = colors,
+                fallbackColors = colors,
+                useVoidBackground = true,
+                fallbackLight = palette.light,
+            )
+            val failingForegrounds = voidWarnings.map { it.foregroundKey }.toSet()
+            assertTrue(
+                "Expected dark accent failure on OLED Void for $key, got $failingForegrounds",
+                failingForegrounds.any { it in setOf("pri", "sec", "sec2", "ok", "warn", "err") },
+            )
+        }
+    }
+
+    @Test
+    fun auditCustomThemeContrastNonVoidModeUnchangedAndDarkVoidPreservesUserInk() {
+        val defaultAudit = CustomThemeCodec.auditCustomThemeContrast(LIGHT_CUSTOM_COLORS)
+        val explicitNonVoidAudit = CustomThemeCodec.auditCustomThemeContrast(
+            colors = LIGHT_CUSTOM_COLORS,
+            useVoidBackground = false,
+            fallbackLight = true,
+        )
+        assertEquals(defaultAudit, explicitNonVoidAudit)
+
+        // Dark-polarity theme on a void layout overrides bg/surf/surf2 but keeps user ink/ink2
+        val darkWithDimInk = DARK_CUSTOM_COLORS.toMutableMap().apply {
+            put("ink", "#222230")
+            put("ink2", "#262634")
+        }
+        val darkVoidWarnings = CustomThemeCodec.auditCustomThemeContrast(
+            colors = darkWithDimInk,
+            useVoidBackground = true,
+            fallbackLight = false,
+        )
+        assertTrue(darkVoidWarnings.any { it.foregroundKey == "ink" && it.backgroundKey == "bg" })
+        assertTrue(darkVoidWarnings.any { it.foregroundKey == "ink2" && it.backgroundKey == "surf" })
+    }
+
+    @Test
     fun prefsKeyRegistryRegistersCustomThemeKeyUnderAppearanceUi() {
         val spec = PrefsKeyRegistry.EXACT_KEYS.find { it.key == Prefs.KEY_CUSTOM_THEME_JSON }
         assertNotNull(spec)
