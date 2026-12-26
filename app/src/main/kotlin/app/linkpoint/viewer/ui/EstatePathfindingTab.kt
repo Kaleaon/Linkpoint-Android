@@ -1,0 +1,1118 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.model.NavMeshStatusState
+import app.linkpoint.core.model.PathfindingCharacter
+import app.linkpoint.core.model.PathfindingLinkset
+import app.linkpoint.core.model.PathfindingLinksetUseType
+import app.linkpoint.core.model.PathfindingWalkability
+import app.linkpoint.core.net.Caps
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AsyncActionFeedback
+import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
+import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.worldTextInputFocus
+import kotlinx.coroutines.launch
+import java.util.Locale
+import java.util.UUID
+
+internal enum class PathfindingSubView(val testTag: String) {
+    LINKSETS("pathfinding_subview_linksets"),
+    CHARACTERS("pathfinding_subview_characters"),
+}
+
+internal object EstatePathfindingLogic {
+    const val UNKNOWN_VALUE = "—"
+
+    fun filterLinksets(
+        linksets: List<PathfindingLinkset>,
+        query: String,
+        useTypeLabelOf: (PathfindingLinksetUseType) -> String,
+        locale: Locale = Locale.getDefault(),
+    ): List<PathfindingLinkset> {
+        val needle = query.trim().lowercase(locale)
+        if (needle.isEmpty()) return linksets
+        return linksets.filter { ls ->
+            ls.name.lowercase(locale).contains(needle) ||
+                useTypeLabelOf(ls.useType).lowercase(locale).contains(needle) ||
+                ls.objectId.toString().lowercase(locale).contains(needle)
+        }
+    }
+
+    fun sortCharactersByCpuDesc(characters: List<PathfindingCharacter>): List<PathfindingCharacter> = characters.sortedByDescending { it.cpuTimeUs }
+
+    fun parseWalkabilityDraft(
+        aRaw: String,
+        bRaw: String,
+        cRaw: String,
+        dRaw: String,
+    ): PathfindingWalkability? {
+        val a = aRaw.trim().toIntOrNull() ?: return null
+        val b = bRaw.trim().toIntOrNull() ?: return null
+        val c = cRaw.trim().toIntOrNull() ?: return null
+        val d = dRaw.trim().toIntOrNull() ?: return null
+        return PathfindingWalkability(a, b, c, d).clamped()
+    }
+}
+
+@Composable
+internal fun pathfindingUseTypeLabel(useType: PathfindingLinksetUseType): String = when (useType) {
+    PathfindingLinksetUseType.WALKABLE -> stringResource(R.string.settings_estate_pathfinding_type_walkable)
+    PathfindingLinksetUseType.STATIC_OBSTACLE -> stringResource(R.string.settings_estate_pathfinding_type_static_obstacle)
+    PathfindingLinksetUseType.DYNAMIC_OBSTACLE -> stringResource(R.string.settings_estate_pathfinding_type_dynamic_obstacle)
+    PathfindingLinksetUseType.MATERIAL_VOLUME -> stringResource(R.string.settings_estate_pathfinding_type_material_volume)
+    PathfindingLinksetUseType.EXCLUSION_VOLUME -> stringResource(R.string.settings_estate_pathfinding_type_exclusion_volume)
+    PathfindingLinksetUseType.DYNAMIC_PHANTOM -> stringResource(R.string.settings_estate_pathfinding_type_dynamic_phantom)
+    PathfindingLinksetUseType.UNKNOWN -> EstatePathfindingLogic.UNKNOWN_VALUE
+}
+
+@Composable
+internal fun EstatePathfindingTabContent(
+    host: ViewerHost,
+    isConnected: Boolean,
+    disconnectedMsg: String,
+    onStatus: (String) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val density = LocalLinkpointLook.current.densityTokens
+    val pathfindingState by host.session.pathfindingState.collectAsStateWithLifecycle()
+    val capabilities by host.session.capabilities.collectAsStateWithLifecycle()
+    val knownNames by host.session.knownNames.collectAsStateWithLifecycle()
+
+    val isAvailable = pathfindingState.isAvailable ||
+        !capabilities[Caps.CAP_RETRIEVE_NAV_MESH_SRC].isNullOrBlank()
+    val canModifyNavMesh = isConnected && isAvailable && pathfindingState.canModifyNavMesh
+
+    var activeSubView by remember { mutableStateOf(PathfindingSubView.LINKSETS) }
+    var filterQuery by remember { mutableStateOf("") }
+    var feedback by remember { mutableStateOf<AsyncActionFeedback>(AsyncActionFeedback.Idle) }
+    var editingLinkset by remember { mutableStateOf<PathfindingLinkset?>(null) }
+    var showTerrainWalkabilityDialog by remember { mutableStateOf(false) }
+
+    LaunchedEffect(isConnected, isAvailable) {
+        if (isConnected && isAvailable && !pathfindingState.loaded && !pathfindingState.loading) {
+            val _ = host.session.refreshPathfinding()
+        }
+    }
+
+    LaunchedEffect(pathfindingState.linksets, pathfindingState.characters, isConnected) {
+        if (isConnected) {
+            val ownerIds = buildList {
+                pathfindingState.linksets.forEach { it.ownerId?.let(::add) }
+                pathfindingState.characters.forEach { it.ownerId?.let(::add) }
+            }.distinct()
+            if (ownerIds.isNotEmpty()) {
+                host.session.requestAvatarNames(ownerIds)
+            }
+        }
+    }
+
+    fun report(message: String, isError: Boolean = false) {
+        feedback = if (isError) AsyncActionFeedback.Error(message) else AsyncActionFeedback.Success(message)
+        onStatus(message)
+    }
+
+    fun resolveOwnerName(ownerId: UUID?): String = ownerId?.let { id -> knownNames[id] ?: host.session.knownName(id) ?: id.toString() }
+        ?: EstatePathfindingLogic.UNKNOWN_VALUE
+
+    Column(
+        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("estate_pathfinding_tab"),
+    ) {
+        if (!isAvailable) {
+            ThemedSurface(
+                role = ThemedSurfaceRole.CARD,
+                containerColor = cs.surfaceContainerLow,
+                borderColor = cs.outlineVariant,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("pathfinding_unavailable_banner"),
+            ) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
+                    modifier = Modifier.padding(LocalLinkpointDensity.current.sectionSpacing),
+                ) {
+                    Text(
+                        text = stringResource(R.string.settings_estate_pathfinding_unavailable_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = cs.onSurface,
+                    )
+                    Text(
+                        text = stringResource(R.string.settings_estate_pathfinding_unavailable_body),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                    )
+                }
+            }
+            return@Column
+        }
+
+        // 1. Live Navmesh Status Banner + Rebake region CTA
+        PathfindingNavMeshStatusBanner(
+            state = pathfindingState.navMeshStatus.state,
+            canRebake = canModifyNavMesh && !pathfindingState.rebaking,
+            rebaking = pathfindingState.rebaking,
+            onRebake = {
+                if (!isConnected) {
+                    report(disconnectedMsg, isError = true)
+                    return@PathfindingNavMeshStatusBanner
+                }
+                feedback = AsyncActionFeedback.Running(context.getString(R.string.settings_estate_pathfinding_rebaking_status))
+                val _ = scope.launch {
+                    val result = host.session.requestRebakeNavMesh()
+                    result.onSuccess {
+                        report(context.getString(R.string.settings_estate_pathfinding_rebake_started))
+                    }.onFailure { err ->
+                        report(
+                            err.message ?: context.getString(R.string.settings_estate_pathfinding_rebake_failed),
+                            isError = true,
+                        )
+                    }
+                }
+            },
+        )
+
+        LinkpointInlineStatusBanner(
+            feedback = feedback,
+            onDismiss = { feedback = AsyncActionFeedback.Idle },
+            testTag = "pathfinding_status_banner",
+        )
+
+        // 2. Sub-view Toggle Chips (Linksets / Characters)
+        ThemedFlowActionRow(horizontalSpacing = 8.dp) {
+            val linksetsSelected = activeSubView == PathfindingSubView.LINKSETS
+            ThemedChip(
+                selected = linksetsSelected,
+                onClick = { activeSubView = PathfindingSubView.LINKSETS },
+                leadingIcon = if (linksetsSelected) {
+                    {
+                        Icon(
+                            imageVector = LinkpointIcons.Status.Confirm,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                } else {
+                    null
+                },
+                label = {
+                    Text(stringResource(R.string.settings_estate_pathfinding_subview_linksets, pathfindingState.linksets.size))
+                },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag(PathfindingSubView.LINKSETS.testTag),
+            )
+            val charactersSelected = activeSubView == PathfindingSubView.CHARACTERS
+            ThemedChip(
+                selected = charactersSelected,
+                onClick = { activeSubView = PathfindingSubView.CHARACTERS },
+                leadingIcon = if (charactersSelected) {
+                    {
+                        Icon(
+                            imageVector = LinkpointIcons.Status.Confirm,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                } else {
+                    null
+                },
+                label = {
+                    Text(stringResource(R.string.settings_estate_pathfinding_subview_characters, pathfindingState.characters.size))
+                },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag(PathfindingSubView.CHARACTERS.testTag),
+            )
+        }
+
+        // 3. Sub-view Content
+        when (activeSubView) {
+            PathfindingSubView.LINKSETS -> {
+                val useTypeLabels = mapOf(
+                    PathfindingLinksetUseType.WALKABLE to stringResource(R.string.settings_estate_pathfinding_type_walkable),
+                    PathfindingLinksetUseType.STATIC_OBSTACLE to stringResource(R.string.settings_estate_pathfinding_type_static_obstacle),
+                    PathfindingLinksetUseType.DYNAMIC_OBSTACLE to stringResource(R.string.settings_estate_pathfinding_type_dynamic_obstacle),
+                    PathfindingLinksetUseType.MATERIAL_VOLUME to stringResource(R.string.settings_estate_pathfinding_type_material_volume),
+                    PathfindingLinksetUseType.EXCLUSION_VOLUME to stringResource(R.string.settings_estate_pathfinding_type_exclusion_volume),
+                    PathfindingLinksetUseType.DYNAMIC_PHANTOM to stringResource(R.string.settings_estate_pathfinding_type_dynamic_phantom),
+                    PathfindingLinksetUseType.UNKNOWN to EstatePathfindingLogic.UNKNOWN_VALUE,
+                )
+                val filteredLinksets = remember(pathfindingState.linksets, filterQuery, useTypeLabels) {
+                    EstatePathfindingLogic.filterLinksets(
+                        linksets = pathfindingState.linksets,
+                        query = filterQuery,
+                        useTypeLabelOf = { useTypeLabels[it] ?: EstatePathfindingLogic.UNKNOWN_VALUE },
+                    )
+                }
+
+                ThemedTextField(
+                    value = filterQuery,
+                    onValueChange = { filterQuery = it },
+                    label = { Text(stringResource(R.string.settings_estate_pathfinding_filter_placeholder)) },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .worldTextInputFocus(host.worldInput)
+                        .testTag("pathfinding_linksets_filter"),
+                )
+
+                if (filteredLinksets.isEmpty()) {
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.CARD,
+                        containerColor = cs.surfaceContainerLow,
+                        borderColor = cs.outlineVariant,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("pathfinding_linksets_empty"),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.settings_estate_pathfinding_linksets_empty),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                            modifier = Modifier.padding(LocalLinkpointDensity.current.sectionSpacing),
+                        )
+                    }
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing)) {
+                        for (linkset in filteredLinksets) {
+                            PathfindingLinksetCard(
+                                linkset = linkset,
+                                ownerName = resolveOwnerName(linkset.ownerId),
+                                canEdit = canModifyNavMesh,
+                                onEditClick = { editingLinkset = linkset },
+                            )
+                        }
+                    }
+                }
+
+                // 4. Terrain Walkability Footer Card
+                val terrainWalkability = pathfindingState.terrainWalkability
+                ThemedSurface(
+                    role = ThemedSurfaceRole.CARD,
+                    containerColor = cs.surfaceContainer,
+                    borderColor = cs.outlineVariant,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("pathfinding_terrain_walkability_bar"),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(LocalLinkpointDensity.current.menuItemHorizontalPadding),
+                    ) {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.settings_estate_pathfinding_terrain_walkability),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = cs.onSurface,
+                            )
+                            Text(
+                                text = stringResource(
+                                    R.string.settings_estate_pathfinding_walkability_summary,
+                                    terrainWalkability.a,
+                                    terrainWalkability.b,
+                                    terrainWalkability.c,
+                                    terrainWalkability.d,
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant,
+                                modifier = Modifier.testTag("pathfinding_terrain_walkability_values"),
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        ThemedButton(
+                            onClick = { showTerrainWalkabilityDialog = true },
+                            enabled = canModifyNavMesh,
+                            variant = ThemedButtonVariant.OUTLINED,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("pathfinding_terrain_walkability_edit_btn"),
+                        ) {
+                            Text(stringResource(R.string.settings_estate_pathfinding_terrain_edit))
+                        }
+                    }
+                }
+            }
+
+            PathfindingSubView.CHARACTERS -> {
+                val sortedCharacters = remember(pathfindingState.characters) {
+                    EstatePathfindingLogic.sortCharactersByCpuDesc(pathfindingState.characters)
+                }
+                if (sortedCharacters.isEmpty()) {
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.CARD,
+                        containerColor = cs.surfaceContainerLow,
+                        borderColor = cs.outlineVariant,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("pathfinding_characters_empty"),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.settings_estate_pathfinding_characters_empty),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                            modifier = Modifier.padding(LocalLinkpointDensity.current.sectionSpacing),
+                        )
+                    }
+                } else {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                        modifier = Modifier.testTag("pathfinding_characters_list"),
+                    ) {
+                        for (character in sortedCharacters) {
+                            val resolvedLocalId = character.localId
+                                ?: host.session.scene.findByFullId(character.objectId)?.localId
+                            PathfindingCharacterCard(
+                                character = character,
+                                ownerName = resolveOwnerName(character.ownerId),
+                                isConnected = isConnected,
+                                hasLocalId = resolvedLocalId != null,
+                                onTeleportTo = {
+                                    val loc = character.location ?: return@PathfindingCharacterCard
+                                    if (runConnectedSessionAction(host.session, disconnectedMsg, { report(it, isError = true) }) {
+                                            val _ = host.session.teleportLocal(loc.x, loc.y, loc.z)
+                                        }
+                                    ) {
+                                        report(
+                                            context.getString(
+                                                R.string.settings_estate_pathfinding_character_teleported,
+                                                character.name.ifBlank { EstatePathfindingLogic.UNKNOWN_VALUE },
+                                            ),
+                                        )
+                                    }
+                                },
+                                onTake = {
+                                    val localId = resolvedLocalId ?: return@PathfindingCharacterCard
+                                    if (runConnectedSessionAction(host.session, disconnectedMsg, { report(it, isError = true) }) {
+                                            host.session.takeObject(localId)
+                                        }
+                                    ) {
+                                        report(
+                                            context.getString(
+                                                R.string.settings_estate_pathfinding_character_taken,
+                                                character.name.ifBlank { EstatePathfindingLogic.UNKNOWN_VALUE },
+                                            ),
+                                        )
+                                    }
+                                },
+                                onReturn = {
+                                    val localId = resolvedLocalId ?: return@PathfindingCharacterCard
+                                    if (runConnectedSessionAction(host.session, disconnectedMsg, { report(it, isError = true) }) {
+                                            host.session.returnObject(localId)
+                                        }
+                                    ) {
+                                        report(
+                                            context.getString(
+                                                R.string.settings_estate_pathfinding_character_returned,
+                                                character.name.ifBlank { EstatePathfindingLogic.UNKNOWN_VALUE },
+                                            ),
+                                        )
+                                    }
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Refresh button
+        ThemedButton(
+            onClick = {
+                if (!isConnected) {
+                    report(disconnectedMsg, isError = true)
+                    return@ThemedButton
+                }
+                feedback = AsyncActionFeedback.Running(context.getString(R.string.settings_estate_pathfinding_refreshing))
+                val _ = scope.launch {
+                    val result = host.session.refreshPathfinding()
+                    result.onSuccess {
+                        report(context.getString(R.string.settings_estate_pathfinding_refreshed))
+                    }.onFailure { err ->
+                        report(
+                            err.message ?: context.getString(R.string.settings_estate_pathfinding_refresh_failed),
+                            isError = true,
+                        )
+                    }
+                }
+            },
+            enabled = isConnected && !pathfindingState.loading,
+            variant = ThemedButtonVariant.OUTLINED,
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("pathfinding_refresh_btn"),
+        ) {
+            Text(stringResource(R.string.settings_estate_pathfinding_refresh_btn))
+        }
+    }
+
+    editingLinkset?.let { target ->
+        PathfindingLinksetEditDialog(
+            linkset = target,
+            worldInput = host.worldInput,
+            onDismiss = { editingLinkset = null },
+            onSave = { nextType, nextWalkability ->
+                editingLinkset = null
+                val _ = scope.launch {
+                    val result = host.session.updatePathfindingLinkset(
+                        objectId = target.objectId,
+                        useType = nextType,
+                        walkability = nextWalkability,
+                    )
+                    result.onSuccess {
+                        report(
+                            context.getString(
+                                R.string.settings_estate_pathfinding_linkset_updated,
+                                target.name.ifBlank { target.objectId.toString() },
+                            ),
+                        )
+                    }.onFailure { err ->
+                        report(
+                            err.message ?: context.getString(R.string.settings_estate_pathfinding_linkset_update_failed),
+                            isError = true,
+                        )
+                    }
+                }
+            },
+        )
+    }
+
+    if (showTerrainWalkabilityDialog) {
+        PathfindingTerrainWalkabilityDialog(
+            initial = pathfindingState.terrainWalkability,
+            worldInput = host.worldInput,
+            onDismiss = { showTerrainWalkabilityDialog = false },
+            onSave = { nextWalkability ->
+                showTerrainWalkabilityDialog = false
+                val _ = scope.launch {
+                    val result = host.session.updateTerrainWalkability(nextWalkability)
+                    result.onSuccess {
+                        report(context.getString(R.string.settings_estate_pathfinding_terrain_updated))
+                    }.onFailure { err ->
+                        report(
+                            err.message ?: context.getString(R.string.settings_estate_pathfinding_terrain_update_failed),
+                            isError = true,
+                        )
+                    }
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun PathfindingNavMeshStatusBanner(
+    state: NavMeshStatusState,
+    canRebake: Boolean,
+    rebaking: Boolean,
+    onRebake: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val isDirty = state.isDirty
+    val borderColor = when {
+        isDirty -> cs.tertiary.copy(alpha = 0.6f)
+        state == NavMeshStatusState.BUILDING || rebaking -> cs.primary.copy(alpha = 0.6f)
+        else -> cs.outlineVariant
+    }
+    val titleColor = when {
+        isDirty -> cs.tertiary
+        state == NavMeshStatusState.BUILDING || rebaking -> cs.primary
+        else -> cs.onSurface
+    }
+    val headline = when {
+        rebaking || state == NavMeshStatusState.BUILDING -> stringResource(R.string.settings_estate_pathfinding_status_building)
+        isDirty -> stringResource(R.string.settings_estate_pathfinding_status_pending)
+        state == NavMeshStatusState.COMPLETE -> stringResource(R.string.settings_estate_pathfinding_status_complete)
+        else -> stringResource(R.string.settings_estate_pathfinding_status_unknown)
+    }
+    val subtitle = when {
+        rebaking || state == NavMeshStatusState.BUILDING -> stringResource(R.string.settings_estate_pathfinding_status_building_sub)
+        isDirty -> stringResource(R.string.settings_estate_pathfinding_status_pending_sub)
+        state == NavMeshStatusState.COMPLETE -> stringResource(R.string.settings_estate_pathfinding_status_complete_sub)
+        else -> stringResource(R.string.settings_estate_pathfinding_status_unknown_sub)
+    }
+
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        containerColor = cs.surfaceContainerLow,
+        borderColor = borderColor,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("pathfinding_navmesh_banner"),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(LocalLinkpointDensity.current.menuItemHorizontalPadding),
+        ) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+                modifier = Modifier.weight(1f),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    if (isDirty) {
+                        Icon(
+                            imageVector = LinkpointIcons.Status.Warning,
+                            contentDescription = null,
+                            tint = cs.tertiary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    Text(
+                        text = headline,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = titleColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("pathfinding_navmesh_status_text"),
+                    )
+                }
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            ThemedButton(
+                onClick = onRebake,
+                enabled = canRebake,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("pathfinding_rebake_btn"),
+            ) {
+                Text(stringResource(R.string.settings_estate_pathfinding_rebake_btn))
+            }
+        }
+    }
+}
+
+@Composable
+private fun PathfindingLinksetCard(
+    linkset: PathfindingLinkset,
+    ownerName: String,
+    canEdit: Boolean,
+    onEditClick: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointLook.current.densityTokens
+    val title = linkset.name.ifBlank { EstatePathfindingLogic.UNKNOWN_VALUE }
+    val typeLabel = pathfindingUseTypeLabel(linkset.useType)
+
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        containerColor = cs.surfaceContainerLow,
+        borderColor = cs.outlineVariant,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("pathfinding_linkset_card_${linkset.objectId}"),
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(LocalLinkpointDensity.current.menuItemHorizontalPadding),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = cs.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = stringResource(
+                            R.string.settings_estate_pathfinding_linkset_meta,
+                            linkset.landImpact,
+                            ownerName,
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                ThemedButton(
+                    onClick = onEditClick,
+                    enabled = canEdit,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("pathfinding_linkset_edit_${linkset.objectId}"),
+                ) {
+                    Text(typeLabel)
+                    Spacer(Modifier.width(4.dp))
+                    Icon(
+                        imageVector = LinkpointIcons.Nav.ChevronDown,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+            if (linkset.useType.supportsWalkability) {
+                Text(
+                    text = stringResource(
+                        R.string.settings_estate_pathfinding_walkability_summary,
+                        linkset.walkability.a,
+                        linkset.walkability.b,
+                        linkset.walkability.c,
+                        linkset.walkability.d,
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PathfindingCharacterCard(
+    character: PathfindingCharacter,
+    ownerName: String,
+    isConnected: Boolean,
+    hasLocalId: Boolean,
+    onTeleportTo: () -> Unit,
+    onTake: () -> Unit,
+    onReturn: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointLook.current.densityTokens
+    val title = character.name.ifBlank { EstatePathfindingLogic.UNKNOWN_VALUE }
+    val cpuFormatted = LocaleFormatters.formatDecimal(character.cpuTimeMs.toFloat(), decimals = 2)
+    val orientation = stringResource(
+        if (character.isHorizontal) {
+            R.string.settings_estate_pathfinding_capsule_horizontal
+        } else {
+            R.string.settings_estate_pathfinding_capsule_vertical
+        },
+    )
+    val lengthFormatted = LocaleFormatters.formatDecimal(character.length, decimals = 2)
+    val radiusFormatted = LocaleFormatters.formatDecimal(character.radius, decimals = 2)
+
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        containerColor = cs.surfaceContainerLow,
+        borderColor = cs.outlineVariant,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("pathfinding_character_card_${character.objectId}"),
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(LocalLinkpointDensity.current.menuItemHorizontalPadding),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = cs.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = stringResource(R.string.settings_estate_pathfinding_character_cpu, cpuFormatted),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = cs.primary,
+                    modifier = Modifier.testTag("pathfinding_character_cpu_${character.objectId}"),
+                )
+            }
+            Text(
+                text = stringResource(R.string.settings_estate_pathfinding_character_owner, ownerName),
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = stringResource(
+                    R.string.settings_estate_pathfinding_character_capsule,
+                    orientation,
+                    lengthFormatted,
+                    radiusFormatted,
+                ),
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.testTag("pathfinding_character_capsule_${character.objectId}"),
+            )
+            ThemedFlowActionRow(horizontalSpacing = 8.dp) {
+                ThemedButton(
+                    onClick = onTeleportTo,
+                    enabled = isConnected && character.location != null,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("pathfinding_character_tp_${character.objectId}"),
+                ) {
+                    Text(stringResource(R.string.settings_estate_pathfinding_character_tp))
+                }
+                ThemedButton(
+                    onClick = onTake,
+                    enabled = isConnected && hasLocalId,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("pathfinding_character_take_${character.objectId}"),
+                ) {
+                    Text(stringResource(R.string.settings_estate_pathfinding_character_take))
+                }
+                ThemedButton(
+                    onClick = onReturn,
+                    enabled = isConnected && hasLocalId,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("pathfinding_character_return_${character.objectId}"),
+                ) {
+                    Text(stringResource(R.string.settings_estate_pathfinding_character_return))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PathfindingLinksetEditDialog(
+    linkset: PathfindingLinkset,
+    worldInput: app.linkpoint.viewer.input.WorldInputController,
+    onDismiss: () -> Unit,
+    onSave: (PathfindingLinksetUseType, PathfindingWalkability?) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointLook.current.densityTokens
+    var selectedType by remember(linkset.objectId) {
+        mutableStateOf(
+            if (linkset.useType == PathfindingLinksetUseType.UNKNOWN) {
+                PathfindingLinksetUseType.WALKABLE
+            } else {
+                linkset.useType
+            },
+        )
+    }
+    var aText by remember(linkset.objectId) { mutableStateOf(linkset.walkability.a.toString()) }
+    var bText by remember(linkset.objectId) { mutableStateOf(linkset.walkability.b.toString()) }
+    var cText by remember(linkset.objectId) { mutableStateOf(linkset.walkability.c.toString()) }
+    var dText by remember(linkset.objectId) { mutableStateOf(linkset.walkability.d.toString()) }
+    var invalidInput by remember(linkset.objectId) { mutableStateOf(false) }
+
+    ThemedDialog(
+        title = linkset.name.ifBlank { stringResource(R.string.settings_estate_pathfinding_edit_linkset_title) },
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            ThemedButton(
+                onClick = {
+                    val walkability = if (selectedType.supportsWalkability) {
+                        val parsed = EstatePathfindingLogic.parseWalkabilityDraft(aText, bText, cText, dText)
+                        if (parsed == null) {
+                            invalidInput = true
+                            return@ThemedButton
+                        }
+                        parsed
+                    } else {
+                        null
+                    }
+                    onSave(selectedType, walkability)
+                },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("pathfinding_linkset_dialog_save"),
+            ) {
+                Text(stringResource(R.string.settings_estate_pathfinding_save_btn))
+            }
+        },
+        dismissButton = {
+            ThemedButton(
+                onClick = onDismiss,
+                variant = ThemedButtonVariant.TEXT,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("pathfinding_linkset_dialog_cancel"),
+            ) {
+                Text(stringResource(R.string.settings_cache_settings_cancel))
+            }
+        },
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing)) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                for (useType in PathfindingLinksetUseType.EDITABLE_ENTRIES) {
+                    val isSelected = selectedType == useType
+                    ThemedChip(
+                        selected = isSelected,
+                        onClick = { selectedType = useType },
+                        label = { Text(pathfindingUseTypeLabel(useType)) },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("pathfinding_dialog_type_${useType.name.lowercase()}"),
+                    )
+                }
+            }
+            if (selectedType.supportsWalkability) {
+                WalkabilityFieldsGrid(
+                    aText = aText,
+                    bText = bText,
+                    cText = cText,
+                    dText = dText,
+                    onAChange = {
+                        aText = it
+                        invalidInput = false
+                    },
+                    onBChange = {
+                        bText = it
+                        invalidInput = false
+                    },
+                    onCChange = {
+                        cText = it
+                        invalidInput = false
+                    },
+                    onDChange = {
+                        dText = it
+                        invalidInput = false
+                    },
+                    worldInput = worldInput,
+                    tagPrefix = "pathfinding_linkset_walk",
+                )
+                if (invalidInput) {
+                    Text(
+                        text = stringResource(R.string.settings_estate_pathfinding_invalid_walkability),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.error,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PathfindingTerrainWalkabilityDialog(
+    initial: PathfindingWalkability,
+    worldInput: app.linkpoint.viewer.input.WorldInputController,
+    onDismiss: () -> Unit,
+    onSave: (PathfindingWalkability) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointLook.current.densityTokens
+    var aText by remember(initial) { mutableStateOf(initial.a.toString()) }
+    var bText by remember(initial) { mutableStateOf(initial.b.toString()) }
+    var cText by remember(initial) { mutableStateOf(initial.c.toString()) }
+    var dText by remember(initial) { mutableStateOf(initial.d.toString()) }
+    var invalidInput by remember(initial) { mutableStateOf(false) }
+
+    ThemedDialog(
+        title = stringResource(R.string.settings_estate_pathfinding_terrain_walkability),
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            ThemedButton(
+                onClick = {
+                    val parsed = EstatePathfindingLogic.parseWalkabilityDraft(aText, bText, cText, dText)
+                    if (parsed == null) {
+                        invalidInput = true
+                        return@ThemedButton
+                    }
+                    onSave(parsed)
+                },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("pathfinding_terrain_dialog_save"),
+            ) {
+                Text(stringResource(R.string.settings_estate_pathfinding_save_btn))
+            }
+        },
+        dismissButton = {
+            ThemedButton(
+                onClick = onDismiss,
+                variant = ThemedButtonVariant.TEXT,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("pathfinding_terrain_dialog_cancel"),
+            ) {
+                Text(stringResource(R.string.settings_cache_settings_cancel))
+            }
+        },
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing)) {
+            WalkabilityFieldsGrid(
+                aText = aText,
+                bText = bText,
+                cText = cText,
+                dText = dText,
+                onAChange = {
+                    aText = it
+                    invalidInput = false
+                },
+                onBChange = {
+                    bText = it
+                    invalidInput = false
+                },
+                onCChange = {
+                    cText = it
+                    invalidInput = false
+                },
+                onDChange = {
+                    dText = it
+                    invalidInput = false
+                },
+                worldInput = worldInput,
+                tagPrefix = "pathfinding_terrain_walk",
+            )
+            if (invalidInput) {
+                Text(
+                    text = stringResource(R.string.settings_estate_pathfinding_invalid_walkability),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.error,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun WalkabilityFieldsGrid(
+    aText: String,
+    bText: String,
+    cText: String,
+    dText: String,
+    onAChange: (String) -> Unit,
+    onBChange: (String) -> Unit,
+    onCChange: (String) -> Unit,
+    onDChange: (String) -> Unit,
+    worldInput: app.linkpoint.viewer.input.WorldInputController,
+    tagPrefix: String,
+) {
+    val density = LocalLinkpointLook.current.densityTokens
+    val numberOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+    Column(verticalArrangement = Arrangement.spacedBy(density.compactSpacing)) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            ThemedTextField(
+                value = aText,
+                onValueChange = onAChange,
+                label = { Text(stringResource(R.string.settings_estate_pathfinding_walkability_a)) },
+                singleLine = true,
+                keyboardOptions = numberOptions,
+                modifier = Modifier
+                    .weight(1f)
+                    .worldTextInputFocus(worldInput)
+                    .testTag("${tagPrefix}_a"),
+            )
+            ThemedTextField(
+                value = bText,
+                onValueChange = onBChange,
+                label = { Text(stringResource(R.string.settings_estate_pathfinding_walkability_b)) },
+                singleLine = true,
+                keyboardOptions = numberOptions,
+                modifier = Modifier
+                    .weight(1f)
+                    .worldTextInputFocus(worldInput)
+                    .testTag("${tagPrefix}_b"),
+            )
+        }
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            ThemedTextField(
+                value = cText,
+                onValueChange = onCChange,
+                label = { Text(stringResource(R.string.settings_estate_pathfinding_walkability_c)) },
+                singleLine = true,
+                keyboardOptions = numberOptions,
+                modifier = Modifier
+                    .weight(1f)
+                    .worldTextInputFocus(worldInput)
+                    .testTag("${tagPrefix}_c"),
+            )
+            ThemedTextField(
+                value = dText,
+                onValueChange = onDChange,
+                label = { Text(stringResource(R.string.settings_estate_pathfinding_walkability_d)) },
+                singleLine = true,
+                keyboardOptions = numberOptions,
+                modifier = Modifier
+                    .weight(1f)
+                    .worldTextInputFocus(worldInput)
+                    .testTag("${tagPrefix}_d"),
+            )
+        }
+    }
+}

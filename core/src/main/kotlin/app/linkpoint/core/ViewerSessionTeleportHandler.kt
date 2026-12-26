@@ -1116,6 +1116,7 @@ internal class ViewerSessionTeleportHandler(
             _estateAccess.value = EstateAccessState()
             _estateSettings.value = EstateSettingsState()
             _telehubState.value = TelehubState()
+            pathfindingHandler.reset()
             clearLandStatState()
             _parcelAllowsFly.value = true
             _mediaPlayback.value = MediaPlayback() // the old parcel's stream must not follow us
@@ -3179,6 +3180,14 @@ internal class ViewerSessionTeleportHandler(
                     val message = data["Message"]?.toString().orEmpty()
                     val url = data["URL"]?.toString().orEmpty()
                     onLoadUrl(objectName, objectId, ownerId, ownerIsGroup, message, url)
+                }
+
+                "NavMeshStatusUpdate" -> {
+                    pathfindingHandler.onNavMeshStatusUpdate(e.body)
+                }
+
+                "AgentStateUpdate" -> {
+                    pathfindingHandler.onAgentStateUpdate(e.body)
                 }
             }
         }

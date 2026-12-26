@@ -2,6 +2,9 @@ package app.linkpoint.viewer.ui
 
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.ObjectInspectInfo
+import app.linkpoint.core.model.PathfindingLinkset
+import app.linkpoint.core.model.PathfindingLinksetUseType
+import app.linkpoint.core.model.PathfindingWalkability
 import app.linkpoint.core.model.PrimPreset
 import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.scene.AlignAxis
@@ -263,6 +266,23 @@ interface BuildMutationBackend {
         enabled: Boolean,
         onError: (String) -> Unit = {},
     ): Boolean
+
+    // ---- Pathfinding Linkset ----
+
+    /** True when the backend supports querying and updating Second Life Pathfinding linkset attributes. */
+    val supportsPathfinding: Boolean
+        get() = false
+
+    suspend fun requestObjectPathfinding(objectId: UUID): PathfindingLinkset? = null
+
+    suspend fun requestPathfindingCanModifyNavMesh(): Boolean = false
+
+    suspend fun updateObjectPathfinding(
+        objectId: UUID,
+        useType: PathfindingLinksetUseType,
+        walkability: PathfindingWalkability? = null,
+        onError: (String) -> Unit = {},
+    ): Boolean = false
 
     // ---- Flags, click action, sale, metadata, permissions, group ----
 

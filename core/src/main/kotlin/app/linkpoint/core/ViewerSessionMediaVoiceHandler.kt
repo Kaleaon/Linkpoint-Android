@@ -1570,6 +1570,7 @@ internal class ViewerSessionMediaVoiceHandler(
             _estateAccess.value = EstateAccessState()
             _estateSettings.value = EstateSettingsState()
             _telehubState.value = TelehubState()
+            pathfindingHandler.reset()
             _knownGroupNames.value = emptyMap()
             clearLandStatState()
             _offers.value = emptyList()

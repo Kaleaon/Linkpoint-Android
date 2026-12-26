@@ -1883,6 +1883,11 @@
     <string name="world_build_studio_features_light_intensity">Intensity</string>
     <string name="world_build_studio_features_light_radius">Radius</string>
     <string name="world_build_studio_features_light_updated">Point light updated</string>
+    <string name="world_build_studio_features_pathfinding_child_disabled">Select the linkset root prim to change Pathfinding type.</string>
+    <string name="world_build_studio_features_pathfinding_current">Current type: %1$s</string>
+    <string name="world_build_studio_features_pathfinding_readonly">Read-only: modify permission and navmesh access are required.</string>
+    <string name="world_build_studio_features_pathfinding_unavailable">Pathfinding is unavailable on this region.</string>
+    <string name="world_build_studio_features_pathfinding_updated">Pathfinding linkset type saved (navmesh rebake pending).</string>
     <string name="world_build_studio_features_physics_apply">Apply Physics</string>
     <string name="world_build_studio_features_physics_current">Current shape: %1$s</string>
     <string name="world_build_studio_features_physics_density">Density (kg/m³)</string>
@@ -1934,6 +1939,7 @@
     <string name="world_build_studio_features_section_animesh">Animated Mesh</string>
     <string name="world_build_studio_features_section_flexible">Flexible Path</string>
     <string name="world_build_studio_features_section_light">Point Light</string>
+    <string name="world_build_studio_features_section_pathfinding">Pathfinding Linkset</string>
     <string name="world_build_studio_features_section_physics">Physics</string>
     <string name="world_build_studio_features_section_projector">Light Projector</string>
     <string name="world_build_studio_features_section_reflection_probe">Reflection Probe</string>

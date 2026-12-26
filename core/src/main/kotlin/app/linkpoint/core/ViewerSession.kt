@@ -203,6 +203,7 @@ class ViewerSession(
     private val profileLandMapHandler = ViewerSessionProfileLandMapHandler(this)
     private val shapeAppearanceHandler = ViewerSessionShapeAppearanceHandler(this)
     private val teleportHandler = ViewerSessionTeleportHandler(this)
+    internal val pathfindingHandler = ViewerSessionPathfindingHandler(this)
 
     @Volatile
     internal var chatOutboundOptionsBacking: ChatOutboundOptions = initialChatOutboundOptions
@@ -1672,6 +1673,10 @@ class ViewerSession(
 
     /** Reactive region Telehub state from incoming `TelehubInfo` (`Low 10`) replies. */
     val telehubState: StateFlow<TelehubState> = _telehubState.asStateFlow()
+    internal val _pathfindingState = MutableStateFlow(PathfindingState())
+
+    /** Reactive Pathfinding capability availability, navmesh status, linksets, terrain walkability, and characters. */
+    val pathfindingState: StateFlow<PathfindingState> = _pathfindingState.asStateFlow()
     internal val landStatLock = Any()
     internal val landStatEntriesByKey = LinkedHashMap<String, LandStatEntry>()
     internal val _landStatReport = MutableStateFlow(LandStatReportState())
@@ -4993,7 +4998,36 @@ class ViewerSession(
     internal fun handleEstateOwnerReply(reply: EstateOwnerReply) = profileLandMapHandler.handleEstateOwnerReply(reply)
     internal fun setCapabilitiesForTest(caps: Map<String, String>) {
         _capabilities.value = caps
+        pathfindingHandler.syncCapabilityAvailability(caps)
     }
+
+    /** Refreshes Pathfinding agent state, navmesh status, region linksets, terrain walkability, and characters. */
+    suspend fun refreshPathfinding(): Result<PathfindingState> = pathfindingHandler.refreshRegionPathfinding()
+
+    /** Queries `AgentState` to update `can_modify_navmesh` permission. */
+    suspend fun fetchPathfindingAgentState(): Boolean = pathfindingHandler.fetchAgentState()
+
+    /** Queries `NavMeshGenerationStatus` for the current region. */
+    suspend fun fetchPathfindingNavMeshStatus(): NavMeshStatus? = pathfindingHandler.fetchNavMeshStatus()
+
+    /** Requests a region navmesh rebuild (`POST NavMeshGenerationStatus` with `command: "rebuild"`). */
+    suspend fun requestRebakeNavMesh(): Result<NavMeshStatus> = pathfindingHandler.requestRebakeNavMesh()
+
+    /** Fetches `ObjectNavMeshProperties` for a single object UUID. */
+    suspend fun fetchObjectPathfindingProperties(objectId: UUID): PathfindingLinkset? = pathfindingHandler.fetchObjectNavMeshProperties(objectId)
+
+    /** Updates a linkset's Pathfinding type and optional walkability percentages via `PUT ObjectNavMeshProperties`. */
+    suspend fun updatePathfindingLinkset(
+        objectId: UUID,
+        useType: PathfindingLinksetUseType,
+        walkability: PathfindingWalkability? = null,
+    ): Result<Unit> = pathfindingHandler.updateLinksetProperties(objectId, useType, walkability)
+
+    /** Updates region terrain walkability percentages via `PUT TerrainNavMeshProperties`. */
+    suspend fun updateTerrainWalkability(walkability: PathfindingWalkability): Result<Unit> = pathfindingHandler.updateTerrainWalkability(walkability)
+
+    /** Clears cached Pathfinding state (invoked on region change or disconnect). */
+    fun resetPathfindingState() = pathfindingHandler.reset()
 
     fun buyCurrentParcel(
         buyForGroup: Boolean = false,
