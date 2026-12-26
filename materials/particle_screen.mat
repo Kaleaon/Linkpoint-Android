@@ -1,5 +1,6 @@
 // Particle billboards (screen blend): per-vertex colour (RGBA) times an optional texture.
 // Vertex positions are already in world space, so the entity uses an identity transform.
+//!define PBR_WATER_FOG_UNLIT
 material {
     name : particle_screen,
     shadingModel : unlit,
@@ -61,7 +62,7 @@ fragment {
 //!include pbr_aerial_fog.glsl
             c.rgb *= (1.0 - fogFactor);
         } else {
-//!include pbr_water_fog_unlit.glsl
+//!include pbr_water_fog.glsl
             c.rgb *= D;
         }
         // Clamp exposed screen RGB to [0, 1] so hardware screen blending (src + dst * (1 - src))

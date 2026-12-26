@@ -130,6 +130,7 @@ import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementTracker
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
+import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PIP_BOY_MIN_TOUCH_TARGET
 import app.linkpoint.viewer.ui.components.PIP_BOY_SHOUT_RING_ALPHA
@@ -160,6 +161,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.TransitionPoliteAnnouncer
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioCombinedClickable
 import app.linkpoint.viewer.ui.components.autoPilotAnnouncementLabels
@@ -188,8 +190,7 @@ internal fun canLocateFriendOnMap(friend: Friend, selfId: UUID?): Boolean = frie
  * teleport, moderation, conference), and two nil entries would collide on
  * the radar list key. Partial-zero ids are real identities and are kept.
  */
-internal fun nearbyWithIdentity(nearby: List<NearbyAvatar>): List<NearbyAvatar> =
-    nearby.filter { it.id.mostSignificantBits != 0L || it.id.leastSignificantBits != 0L }
+internal fun nearbyWithIdentity(nearby: List<NearbyAvatar>): List<NearbyAvatar> = nearby.filter { it.id.mostSignificantBits != 0L || it.id.leastSignificantBits != 0L }
 
 internal enum class FriendSortOrder(@param:StringRes val labelRes: Int) {
     STATUS(R.string.social_people_friends_sort_status),
@@ -682,7 +683,7 @@ fun FriendsScreen(
             )
         }
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-            val isExpanded = windowLayoutClass.canUseInternalTwoPaneSplit(maxWidth, splitSelection)
+            val isExpanded = windowLayoutClass.canUseInternalTwoPaneSplitInPane(maxWidth, splitSelection)
             val cs = MaterialTheme.colorScheme
             val friendListColumn: @Composable (Modifier) -> Unit = { listMod ->
                 val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
@@ -2249,7 +2250,7 @@ internal fun RadarScreenContent(
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                 val availW = maxWidth
                 val availH = maxHeight
-                if (windowLayoutClass.canUseInternalTwoPaneSplit(availW, splitSelection)) {
+                if (windowLayoutClass.canUseInternalTwoPaneSplitInPane(availW, splitSelection)) {
                     Row(Modifier.fillMaxSize().testTag("radar_two_pane_row")) {
                         val plotPaneWidth = (availW * 0.45f).coerceAtMost(420.dp)
                         radarPlot(Modifier.width(plotPaneWidth).fillMaxHeight(), false, 120.dp, false, null)
@@ -3329,6 +3330,7 @@ private fun RadarPlotCanvas(
             host.session.startAutoPilotTo(128f, 128f, safeZ)
         }
     }
+    val performUiAudio = LocalUiAudioFeedback.current
     Canvas(
         Modifier
             .fillMaxSize()
@@ -3341,11 +3343,14 @@ private fun RadarPlotCanvas(
                     onActivate = {
                         if (isObjectMode) {
                             nearestObject?.let { obj ->
+                                performUiAudio(UiInteractionSound.BUTTON_TAP)
                                 onSelectObject(obj.localId)
                             }
                         } else if (nearestAvatar != null) {
+                            performUiAudio(UiInteractionSound.BUTTON_TAP)
                             onSelectAvatar(nearestAvatar.id)
                         } else {
+                            performUiAudio(UiInteractionSound.BUTTON_TAP)
                             activateRegionCenter()
                         }
                     },
@@ -3397,6 +3402,7 @@ private fun RadarPlotCanvas(
                             hitRadiusPx = hitRadiusPx,
                         )
                         if (hitObj != null) {
+                            performUiAudio(UiInteractionSound.BUTTON_TAP)
                             onSelectObject(hitObj.localId)
                         }
                     } else {
@@ -3411,8 +3417,10 @@ private fun RadarPlotCanvas(
                             hitRadiusPx = hitRadiusPx,
                         )
                         if (hit != null) {
+                            performUiAudio(UiInteractionSound.BUTTON_TAP)
                             onSelectAvatar(hit.id)
                         } else {
+                            performUiAudio(UiInteractionSound.BUTTON_TAP)
                             val (rx, ry) = RadarAccessibility.polarCanvasOffsetToRegionCoords(
                                 tapX = offset.x,
                                 tapY = offset.y,

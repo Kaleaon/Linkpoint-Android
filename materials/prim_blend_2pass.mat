@@ -4,6 +4,7 @@
 // doubleSided : true so double-sided translucent surfaces (hair, glass, foliage,
 // clothing) render back-faces before front-faces without self-sorting artifacts.
 // The face colour and optional texture come from the object's TextureEntry.
+//!define PBR_WATER_FOG_UNLIT
 material {
     name : prim_blend_2pass,
     shadingModel : unlit,
@@ -103,7 +104,7 @@ fragment {
 //!include pbr_aerial_fog.glsl
             finalColor = mix(finalColor, fogColor, fogFactor);
         } else {
-//!include pbr_water_fog_unlit.glsl
+//!include pbr_water_fog.glsl
             finalColor = finalColor * D + srgbToLinear(materialParams.uWaterFogColor) * L;
         }
         vec3 outColor = materialParams.uOutputLinear > 0.5 ? finalColor : linearToSrgb(finalColor);

@@ -86,7 +86,7 @@ class ParticleAndUnlitPrimFogTest {
             assertTrue("$name must include pbr_water_fog_params.glsl", raw.contains("//!include pbr_water_fog_params.glsl"))
             assertTrue("$name must include pbr_aerial_fog_params.glsl", raw.contains("//!include pbr_aerial_fog_params.glsl"))
             assertTrue("$name must include pbr_aerial_fog.glsl", raw.contains("//!include pbr_aerial_fog.glsl"))
-            assertTrue("$name must include pbr_water_fog_unlit.glsl", raw.contains("//!include pbr_water_fog_unlit.glsl"))
+            assertTrue("$name must include pbr_water_fog.glsl", raw.contains("//!include pbr_water_fog.glsl"))
 
             val parsed = MatFileParser.parse(expandedMat(name))
             val byName = parsed.parameters.associateBy { it.name }
@@ -154,7 +154,7 @@ class ParticleAndUnlitPrimFogTest {
             assertTrue("$name must include pbr_water_fog_params.glsl", raw.contains("//!include pbr_water_fog_params.glsl"))
             assertTrue("$name must include pbr_aerial_fog_params.glsl", raw.contains("//!include pbr_aerial_fog_params.glsl"))
             assertTrue("$name must include pbr_aerial_fog.glsl", raw.contains("//!include pbr_aerial_fog.glsl"))
-            assertTrue("$name must include pbr_water_fog_unlit.glsl", raw.contains("//!include pbr_water_fog_unlit.glsl"))
+            assertTrue("$name must include pbr_water_fog.glsl", raw.contains("//!include pbr_water_fog.glsl"))
             assertFalse(
                 "$name must replace duplicated inline waterFog() with shared includes",
                 raw.contains("vec3 waterFog("),

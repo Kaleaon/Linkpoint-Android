@@ -1,6 +1,7 @@
 // Second Life prim and mesh faces, INSTANCED-TINT UNLIT MASKED.
 // Dedicated lazy-loaded variant of prim_mask.mat declaring uUseInstanceColors and
 // uInstanceColors[64] for multi-tint static hardware instancing batches.
+//!define PBR_WATER_FOG_UNLIT
 material {
     name : prim_mask_instanced,
     shadingModel : unlit,
@@ -102,7 +103,7 @@ fragment {
 //!include pbr_aerial_fog.glsl
             finalColor = mix(finalColor, fogColor, fogFactor);
         } else {
-//!include pbr_water_fog_unlit.glsl
+//!include pbr_water_fog.glsl
             finalColor = finalColor * D + srgbToLinear(materialParams.uWaterFogColor) * L;
         }
         vec3 outColor = materialParams.uOutputLinear > 0.5 ? finalColor * getExposure() : linearToSrgb(finalColor);

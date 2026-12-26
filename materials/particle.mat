@@ -1,5 +1,6 @@
 // Particle billboards: per-vertex colour (RGBA) times an optional texture. Vertex positions are
 // already in world space, so the entity uses an identity transform.
+//!define PBR_WATER_FOG_UNLIT
 material {
     name : particle,
     shadingModel : unlit,
@@ -62,7 +63,7 @@ fragment {
 //!include pbr_aerial_fog.glsl
             c.rgb = mix(c.rgb, fogColor, fogFactor);
         } else {
-//!include pbr_water_fog_unlit.glsl
+//!include pbr_water_fog.glsl
             c.rgb = c.rgb * D + srgbToLinear(materialParams.uWaterFogColor) * L;
         }
         material.baseColor = vec4(c.rgb * getExposure() * c.a, c.a);

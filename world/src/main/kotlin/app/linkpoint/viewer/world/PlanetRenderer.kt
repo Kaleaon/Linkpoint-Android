@@ -388,6 +388,7 @@ object PlanetRendererConfig {
         stereoActive = false,
         fxaaSupported = fxaaSupported,
         postProcessingSupported = postProcessingSupported,
+        hasRefractiveMaterials = false,
     )
 
     /**
@@ -634,7 +635,7 @@ class PlanetRenderer(
             v.camera = cam
             v.colorGrading = cg
             v.isPostProcessingEnabled = postProcessingSupported
-            v.isScreenSpaceRefractionEnabled = postProcessingSupported
+            v.isScreenSpaceRefractionEnabled = false
             syncViewQuality()
             syncVSyncAndDisplayInfo()
 
