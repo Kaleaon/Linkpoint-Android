@@ -55,6 +55,7 @@ import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.core.chat.AutoReplaceList
 import app.linkpoint.core.chat.BoundedTranslationCache
 import app.linkpoint.core.chat.ChatOutboundOptions
+import app.linkpoint.core.chat.EmojiDictionary
 import app.linkpoint.core.chat.OocBracketStyle
 import app.linkpoint.core.chat.SupportedTranslationLanguages
 import app.linkpoint.core.chat.UnreadSliceCapture
@@ -3727,6 +3728,9 @@ class ViewerHost(
 
     /** Priority-ordered chat auto-replace lists (index 0 has highest priority). */
     val chatAutoReplaceLists = MutableStateFlow(prefs.loadChatAutoReplaceLists())
+
+    /** Persisted recently used emoji shortcodes (most recent first, capped at [Prefs.MAX_RECENT_EMOJIS]). */
+    val recentEmojiShortcodes = MutableStateFlow(prefs.loadChatRecentEmojis())
 
     val incomingVoiceCallRingtoneUri = MutableStateFlow(
         normalizeNotificationToneUri(
@@ -14295,6 +14299,20 @@ class ViewerHost(
     fun setChatAutoReplaceLists(lists: List<AutoReplaceList>) {
         prefs.saveChatAutoReplaceLists(lists)
         chatAutoReplaceLists.value = lists
+    }
+
+    fun recordRecentEmoji(shortcode: String) {
+        val canonical = EmojiDictionary.findByShortcode(shortcode)?.shortcode ?: return
+        val updated = buildList(Prefs.MAX_RECENT_EMOJIS) {
+            add(canonical)
+            for (existing in recentEmojiShortcodes.value) {
+                if (existing != canonical && size < Prefs.MAX_RECENT_EMOJIS) {
+                    add(existing)
+                }
+            }
+        }
+        prefs.saveChatRecentEmojis(updated)
+        recentEmojiShortcodes.value = updated
     }
 
     fun addAutoReplaceList(name: String): Boolean {
