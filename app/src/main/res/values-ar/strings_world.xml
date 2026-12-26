@@ -1982,6 +1982,7 @@
         <item quantity="many">%1$d نسيجًا محليًا مشار إليها</item>
         <item quantity="other">%1$d نسيج محلي مشار إليه</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_memory_trimmed_notice">تم مسح خطة الاستوديو المحمّلة لتحرير الذاكرة. اختر ملف .pfs مرة أخرى للمتابعة.</string>
     <string name="world_build_rez_studio_plan_parcel_label">القطعة: %1$s</string>
     <string name="world_build_rez_studio_plan_parse_empty_file">ملف خطة الاستوديو فارغ.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_archive">أرشيف مشروع الاستوديو ‎.pfs غير صالح أو غير قابل للقراءة.</string>

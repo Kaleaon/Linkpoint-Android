@@ -1602,6 +1602,7 @@
     <plurals name="world_build_rez_studio_plan_local_texture_count">
         <item quantity="other">로컬 텍스처 %1$d개 참조됨</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_memory_trimmed_notice">메모리를 확보하기 위해 불러온 스튜디오 플랜을 지웠습니다. 계속하려면 .pfs 파일을 다시 선택하세요.</string>
     <string name="world_build_rez_studio_plan_parcel_label">구획: %1$s</string>
     <string name="world_build_rez_studio_plan_parse_empty_file">스튜디오 플랜 파일이 비어 있습니다.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_archive">.pfs 스튜디오 프로젝트 아카이브가 잘못되었거나 읽을 수 없습니다.</string>

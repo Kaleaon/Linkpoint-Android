@@ -1685,6 +1685,7 @@
         <item quantity="one">%1$d local texture referenced</item>
         <item quantity="other">%1$d local textures referenced</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_memory_trimmed_notice">Loaded studio plan was cleared to free memory. Select the .pfs file again to continue.</string>
     <string name="world_build_rez_studio_plan_parcel_label">Parcel: %1$s</string>
     <string name="world_build_rez_studio_plan_parse_empty_file">Studio plan file is empty.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_archive">Invalid or unreadable .pfs studio project archive.</string>

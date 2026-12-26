@@ -1754,6 +1754,7 @@
         <item quantity="many">%1$d texturas locais referenciadas</item>
         <item quantity="other">%1$d texturas locais referenciadas</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_memory_trimmed_notice">O plano de estúdio carregado foi limpo para liberar memória. Selecione o arquivo .pfs novamente para continuar.</string>
     <string name="world_build_rez_studio_plan_parcel_label">Terreno: %1$s</string>
     <string name="world_build_rez_studio_plan_parse_empty_file">O arquivo do plano de estúdio está vazio.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_archive">Arquivo de projeto de estúdio .pfs inválido ou ilegível.</string>
