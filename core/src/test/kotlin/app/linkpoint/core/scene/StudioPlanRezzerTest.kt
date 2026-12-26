@@ -2603,7 +2603,7 @@ class StudioPlanRezzerTest {
         val first = coordinator.rezOrReconcileProject(project)
         assertTrue("Expected Completed, got $first", first is StudioPlanRezOutcome.Completed)
         val completed = first as StudioPlanRezOutcome.Completed
-        assertTrue(completed.linked)
+        assertFalse("Sending ObjectLink without confirmation is not linked", completed.linked)
         assertEquals(
             listOf(
                 listOf(1001L, 1002L),
@@ -3478,6 +3478,67 @@ class StudioPlanRezzerTest {
             preSyncLampHash,
             coordinator.loadManifest(updatedProject)!!.prims[2L]!!.lastLivePropertyHash,
         )
+    }
+
+    @Test
+    fun phase4MissingOrReplacedMemberDoesNotConfirmDelinkOrReceiveLink() = runTest {
+        for (replace in listOf(false, true)) {
+            val session = FakeStudioPlanRezSession()
+            val coordinator = StudioPlanRezCoordinator(
+                session = session,
+                rezObjectTimeoutMs = 50L,
+                manifestStore = InMemoryStudioBuildSyncManifestStore(),
+                accountScope = "agni_phase4_missing_member",
+            )
+            val rootA = testLocalPrim(localId = 1L, name = "Root A", parentId = 0L)
+            val lamp = testLocalPrim(localId = 2L, name = "Lamp", parentId = 1L)
+            val rootB = testLocalPrim(localId = 3L, name = "Root B", parentId = 0L)
+            val project = PrimforgeProject(
+                manifest = PfsManifest(projectId = "proj-phase4-missing", projectName = "Missing member"),
+                prims = listOf(rootA, lamp, rootB),
+            )
+            assertTrue(coordinator.rezOrReconcileProject(project) is StudioPlanRezOutcome.Completed)
+            val oldHash = coordinator.loadManifest(project)!!.prims[2L]!!.lastLivePropertyHash
+            session.autoUpdateSceneOnDelink = false
+            session.sentLinkCalls.clear()
+            session.onDelink = {
+                val _ = session.scene.removeObjectLocal(1002L)
+                if (replace) {
+                    session.emitSimObject(localId = 1002L, fullId = UUID.randomUUID())
+                }
+            }
+            val updated = project.copy(prims = listOf(rootA, lamp.copy(parentId = 3L), rootB))
+            val result = coordinator.rezOrReconcileProject(updated) as StudioPlanRezOutcome.Completed
+            assertFalse(result.linked)
+            assertTrue(session.sentLinkCalls.isEmpty())
+            assertEquals(oldHash, coordinator.loadManifest(updated)!!.prims[2L]!!.lastLivePropertyHash)
+        }
+    }
+
+    @Test
+    fun phase4MissingRootCannotConfirmLink() = runTest {
+        val session = FakeStudioPlanRezSession()
+        session.autoApplyLinkToScene = false
+        val coordinator = StudioPlanRezCoordinator(
+            session = session,
+            rezObjectTimeoutMs = 50L,
+            manifestStore = InMemoryStudioBuildSyncManifestStore(),
+            accountScope = "agni_phase4_missing_root",
+        )
+        val root = testLocalPrim(localId = 1L, name = "Root", parentId = 0L)
+        val child = testLocalPrim(localId = 2L, name = "Child", parentId = 1L)
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-phase4-missing-root", projectName = "Missing root"),
+            prims = listOf(root, child),
+        )
+        session.onLink = {
+            val childId = requireNotNull(session.scene.get(1002L)?.fullId)
+            val _ = session.scene.removeObjectLocal(1001L)
+            session.emitSimObject(localId = 1002L, fullId = childId, parent = 1001L)
+        }
+        val result = coordinator.rezOrReconcileProject(project) as StudioPlanRezOutcome.Completed
+        assertFalse(result.linked)
+        assertEquals(listOf(listOf(1001L, 1002L)), session.sentLinkCalls)
     }
 
     @Test
