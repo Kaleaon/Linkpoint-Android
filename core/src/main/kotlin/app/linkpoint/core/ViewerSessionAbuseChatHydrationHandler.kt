@@ -771,27 +771,15 @@ internal class ViewerSessionAbuseChatHydrationHandler(
                 }
 
                 evictedSingle?.let(::handleEvictedChatEntry)
-                evictedMany?.let { evictedList ->
-                    for (evicted in evictedList) {
-                        handleEvictedChatEntry(evicted)
-                    }
-                }
+                evictedMany?.forEach(::handleEvictedChatEntry)
 
                 val localChanged = unreadLocalCount != prevLocalCount
-                val imChanged = otherImChanged ||
-                    (appendedImSid != null && (unreadImCountsBacking[appendedImSid] ?: 0) != prevAppendedImCount)
-                publishChatUnreadChanges(
-                    localChanged = localChanged,
-                    imChanged = imChanged,
-                )
+                val imChanged = otherImChanged || (appendedImSid != null && (unreadImCountsBacking[appendedImSid] ?: 0) != prevAppendedImCount)
+                publishChatUnreadChanges(localChanged = localChanged, imChanged = imChanged)
             }
             e
         }
-        recentPeopleTracker.recordChatEntry(
-            entry = e,
-            selfId = agentIdBacking,
-            knownNameLookup = { id -> names[id] },
-        )?.let { _recentPeople.value = it }
+        recentPeopleTracker.recordChatEntry(entry = e, selfId = agentIdBacking, knownNameLookup = { id -> names[id] })?.let { _recentPeople.value = it }
         e
     }
 }

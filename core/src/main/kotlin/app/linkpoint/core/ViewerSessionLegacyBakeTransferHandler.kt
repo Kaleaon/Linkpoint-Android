@@ -32,8 +32,6 @@ import java.util.concurrent.ConcurrentHashMap
 internal class ViewerSessionLegacyBakeTransferHandler(
     private val session: ViewerSession,
 ) {
-    private class LegacyBakeSupersededException : java.io.IOException("Legacy appearance bake superseded; retry with current appearance inputs.")
-
     /** True when [item] (or its link target) represents a clothing wearable or body part. */
     fun isWearableItem(item: InventoryItem, state: InventoryState = session._inventory.value): Boolean {
         with(session) {
@@ -892,52 +890,15 @@ internal class ViewerSessionLegacyBakeTransferHandler(
             // Stage 4: commit resolvedBaked, lastBakedTextures, and lastBakeCacheHashes in deterministic hashes order.
             val failedLayers = ArrayList<BakedTextureLayer>()
             requirePublication {
-                val resolvedBaked = LinkedHashMap<Int, UUID>()
-                val existingTe = appearance?.textures
-
-                fun preservePriorBaked(layer: BakedTextureLayer) {
-                    val priorValidId = lastBakedTextures[layer.bakeIndex]
-                        ?.takeIf { it != Messages.NULL_UUID && !AvatarTextureSlots.isUnsetTexture(it) }
-                        ?: existingTe
-                            ?.takeIf { layer.textureEntrySlot in it.explicitFaces }
-                            ?.face(layer.textureEntrySlot)
-                            ?.textureId
-                            ?.takeIf { it != Messages.NULL_UUID && !AvatarTextureSlots.isUnsetTexture(it) }
-                    if (priorValidId != null) {
-                        resolvedBaked[layer.bakeIndex] = priorValidId
-                    }
-                }
-
-                fun recordLayerFailure(layer: BakedTextureLayer) {
-                    failedLayers += layer
-                    preservePriorBaked(layer)
-                }
-
-                for ((bakeIdx, hashId) in hashes) {
-                    val layer = BakedTextureLayer.fromBakeIndex(bakeIdx) ?: continue
-                    val preResolved = preResolvedByIndex[bakeIdx]
-                    if (preResolved != null) {
-                        resolvedBaked[bakeIdx] = preResolved
-                        lastBakedTextures[bakeIdx] = preResolved
-                        lastBakeCacheHashes[bakeIdx] = hashId
-                        continue
-                    }
-                    val outcome = bakedOutcomesByIndex[bakeIdx] ?: continue
-                    if (outcome.emptyBom) {
-                        resolvedBaked[bakeIdx] = AvatarTextureSlots.IMG_INVISIBLE
-                        lastBakedTextures[bakeIdx] = AvatarTextureSlots.IMG_INVISIBLE
-                        lastBakeCacheHashes[bakeIdx] = hashId
-                    } else if (outcome.clearToDefault) {
-                        lastBakedTextures.remove(bakeIdx)
-                        lastBakeCacheHashes.remove(bakeIdx)
-                    } else if (outcome.uploadedId != null) {
-                        resolvedBaked[bakeIdx] = outcome.uploadedId
-                        lastBakedTextures[bakeIdx] = outcome.uploadedId
-                        lastBakeCacheHashes[bakeIdx] = hashId
-                    } else {
-                        recordLayerFailure(layer)
-                    }
-                }
+                val resolvedBaked = resolveLegacyBakedLayers(
+                    hashes = hashes,
+                    preResolvedByIndex = preResolvedByIndex,
+                    bakedOutcomesByIndex = bakedOutcomesByIndex,
+                    existingTe = appearance?.textures,
+                    lastBakedTextures = lastBakedTextures,
+                    lastBakeCacheHashes = lastBakeCacheHashes,
+                    failedLayers = failedLayers,
+                )
 
                 val teBytes = AvatarLayerCompositor.buildBakedTextureEntry(resolvedBaked, hasSkirt).serialize()
                 val avatarSize = VisualParams.computeAvatarSize(params)
