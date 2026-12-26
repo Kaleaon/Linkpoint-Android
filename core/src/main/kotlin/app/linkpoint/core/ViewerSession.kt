@@ -6554,16 +6554,3 @@ class ViewerSession(
     internal fun appendLiveChat(trackUnread: Boolean = true, create: (Long) -> ChatEntry): Long =
         messageSyncHandler.appendLiveChat(trackUnread, create)
 }
-
-internal enum class AutoPilotFlightSuppressionReason {
-    SIM_FORCED_LANDING,
-    VERTICAL_STALL,
-}
-
-internal data class AutoPilotFlightSuppression(
-    val reason: AutoPilotFlightSuppressionReason,
-    val suppressedAtMs: Long,
-    val targetX: Float,
-    val targetY: Float,
-    val targetZ: Float,
-)
