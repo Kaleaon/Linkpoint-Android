@@ -807,6 +807,7 @@ object WorldRenderOptimization {
         val terrainTriplanarFadeEndMeters: Float = 0f,
         val cloudShadingTier: CloudShadingTier = CloudShadingTier.LEGACY_SINGLE_TAP,
         val taaPlan: FilamentTaaQualityPlan = FilamentTaaQualityPlan.DISABLED,
+        val screenSpaceRefractionEnabled: Boolean = false,
     ) {
         val taaPreventFlickering: Boolean
             get() = taaPlan.preventFlickering
@@ -873,6 +874,8 @@ object WorldRenderOptimization {
         fxaaSupported: Boolean = true,
         postProcessingSupported: Boolean = true,
         directionalContactShadowsActive: Boolean = presetLevel.coerceIn(0, GraphicsPreset.ULTRA.level) >= GraphicsPreset.HIGH.level,
+        conserveMode: Boolean = false,
+        hasRefractiveMaterials: Boolean = true,
         cubemapCaptureActive: Boolean = false,
     ): QualityPostOptionsProfile {
         val tierPolicy = RenderTierPolicy.forTier(deviceTier)
@@ -1000,6 +1003,15 @@ object WorldRenderOptimization {
             SsaoQuality.HIGH -> 0.04f
         }
 
+        val screenSpaceRefractionEnabled = FilamentRenderPolicy.resolveScreenSpaceRefractionEnabled(
+            postProcessingSupported = postProcessingSupported,
+            deviceTier = deviceTier,
+            batterySaverEnabled = batterySaverEnabled,
+            thermalThrottling = thermalThrottling,
+            conserveMode = conserveMode,
+            hasRefractiveMaterials = hasRefractiveMaterials,
+        )
+
         return QualityPostOptionsProfile(
             fxaaEnabled = fxaaEnabled,
             taaEnabled = taaEnabled,
@@ -1030,6 +1042,7 @@ object WorldRenderOptimization {
             terrainTriplanarFadeEndMeters = terrainTriplanarFadeEndMeters,
             cloudShadingTier = cloudShadingTier,
             taaPlan = taaPlan,
+            screenSpaceRefractionEnabled = screenSpaceRefractionEnabled,
         )
     }
 
@@ -1848,7 +1861,7 @@ object WorldRenderOptimization {
 
     /**
      * Whether lit screen-space refraction (`prim_lit_refract`) is permitted under the current
-     * post-processing, power, frame-budget, device-tier, and material-readiness state.
+     * post-processing, power, thermal, frame-budget, device-tier, and material-readiness state.
      */
     fun isLitRefractionAllowed(
         postProcessingSupported: Boolean,
@@ -1856,11 +1869,15 @@ object WorldRenderOptimization {
         budgetTier: AdaptiveFrameGovernor.BudgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
         tierPolicy: RenderTierPolicy = RenderTierPolicy.STANDARD,
         primLitRefractReady: Boolean = true,
-    ): Boolean = postProcessingSupported &&
-        !batterySaverActive &&
-        budgetTier != AdaptiveFrameGovernor.BudgetTier.CONSERVE &&
-        tierPolicy.allowScreenSpaceRefraction &&
-        primLitRefractReady
+        thermalThrottling: Boolean = false,
+    ): Boolean = FilamentRenderPolicy.resolveScreenSpaceRefractionEnabled(
+        postProcessingSupported = postProcessingSupported,
+        deviceTier = tierPolicy.tier,
+        batterySaverEnabled = batterySaverActive,
+        thermalThrottling = thermalThrottling,
+        conserveMode = budgetTier == AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+        hasRefractiveMaterials = primLitRefractReady,
+    ) && tierPolicy.allowScreenSpaceRefraction
 
     /**
      * Whether dedicated Filament subsurface avatar skin rendering (`avatar_skin_sss` /
