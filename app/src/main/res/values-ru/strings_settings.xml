@@ -41,7 +41,12 @@
     <string name="avatar_render_settings_filter_all">Все (%1$d)</string>
     <string name="avatar_render_settings_filter_always_render">Всегда отрисовывать (%1$d)</string>
     <string name="avatar_render_settings_filter_jellydoll">JellyDoll (%1$d)</string>
-    <string name="avatar_render_settings_footer_count">Использовано %1$d из %2$d переопределений</string>
+    <plurals name="avatar_render_settings_footer_count">
+        <item quantity="one">Использовано %1$d из %2$d переопределения</item>
+        <item quantity="few">Использовано %1$d из %2$d переопределений</item>
+        <item quantity="many">Использовано %1$d из %2$d переопределений</item>
+        <item quantity="other">Использовано %1$d из %2$d переопределения</item>
+    </plurals>
     <string name="avatar_render_settings_friend_label">Друг</string>
     <string name="avatar_render_settings_meta_friend_and_updated">Друг · %1$s</string>
     <string name="avatar_render_settings_open_button">Настройки отрисовки аватаров</string>
@@ -484,6 +489,27 @@
     <string name="quick_routine_stealth_away_step_1">Статус «Отошёл»</string>
     <string name="quick_routine_stealth_away_step_2">Сбросить позу</string>
     <string name="quick_routine_stealth_away_summary">Остановить движение, поставить «Отошёл» и сбросить позу аватара</string>
+    <string name="region_debug_console_capability_unavailable">Недоступно</string>
+    <string name="region_debug_console_clear_cd">Очистить консоль</string>
+    <string name="region_debug_console_clipboard_label">Консоль отладки региона</string>
+    <string name="region_debug_console_copied_feedback">Вывод консоли скопирован в буфер обмена.</string>
+    <string name="region_debug_console_copy_cd">Копировать вывод консоли</string>
+    <string name="region_debug_console_empty_hint">Выберите быструю команду выше или введите команду симулятора ниже.</string>
+    <string name="region_debug_console_history_next_cd">Следующая команда</string>
+    <string name="region_debug_console_history_prev_cd">Предыдущая команда</string>
+    <string name="region_debug_console_input_cd">Команда консоли симулятора</string>
+    <string name="region_debug_console_input_placeholder">Введите команду симулятора…</string>
+    <string name="region_debug_console_open_btn">Консоль отладки региона</string>
+    <string name="region_debug_console_open_cd">Открыть консоль отладки региона</string>
+    <string name="region_debug_console_quick_chip_cd">Вставить команду %1$s</string>
+    <string name="region_debug_console_region_divider">Переход в %1$s</string>
+    <string name="region_debug_console_send">Отправить</string>
+    <string name="region_debug_console_subtitle_format">%1$s · %2$s</string>
+    <string name="region_debug_console_title">Консоль отладки региона</string>
+    <string name="region_debug_console_unavailable_capability">Этот регион не поддерживает SimConsoleAsync или SimConsole.</string>
+    <string name="region_debug_console_unavailable_disconnected">Подключитесь к симулятору, чтобы использовать консоль отладки региона.</string>
+    <string name="region_debug_console_unavailable_permissions">Для выполнения команд консоли симулятора требуются права управляющего имением или владельца региона.</string>
+    <string name="region_debug_console_unknown_region">—</string>
     <string name="render_engine_filament_subtitle">Физически корректные PBR-материалы, небесный IBL, каскадные солнечные тени и bloom</string>
     <string name="render_engine_gles_subtitle">Лёгкий движок GLES 3.0 (с откатом на ES 2.0) со списком отрисовки в стиле Lumiya</string>
     <string name="settings_abandon_land_confirm">Отказаться от земли</string>
@@ -2184,9 +2210,15 @@
     <string name="settings_outfits_appearance_xml_import_apply_button">Применить к черновику (%1$d)</string>
     <string name="settings_outfits_appearance_xml_import_cancel">Отмена</string>
     <string name="settings_outfits_appearance_xml_import_category_header">%1$s (изменено: %2$d)</string>
+    <plurals name="settings_outfits_appearance_xml_import_changed_count">
+        <item quantity="one">Изменён %1$d</item>
+        <item quantity="few">Изменено %1$d</item>
+        <item quantity="many">Изменено %1$d</item>
+        <item quantity="other">Изменено %1$d</item>
+    </plurals>
     <string name="settings_outfits_appearance_xml_import_close_cd">Закрыть предпросмотр импорта</string>
     <string name="settings_outfits_appearance_xml_import_collapse_cat_cd">Свернуть %1$s</string>
-    <string name="settings_outfits_appearance_xml_import_counts">Изменено: %1$d · без изменений: %2$d</string>
+    <string name="settings_outfits_appearance_xml_import_counts">%1$s · %2$s</string>
     <string name="settings_outfits_appearance_xml_import_dismiss_error_cd">Скрыть ошибку XML</string>
     <string name="settings_outfits_appearance_xml_import_empty_input">Выбранный XML-файл пуст.</string>
     <string name="settings_outfits_appearance_xml_import_empty_params">Выбранный XML-файл не содержит распознанных параметров формы.</string>
@@ -2200,6 +2232,12 @@
     <string name="settings_outfits_appearance_xml_import_sex_change_to_female">Этот XML меняет пол аватара с мужского на женский и обновляет ползунки, зависящие от пола.</string>
     <string name="settings_outfits_appearance_xml_import_sex_change_to_male">Этот XML меняет пол аватара с женского на мужской и обновляет ползунки, зависящие от пола.</string>
     <string name="settings_outfits_appearance_xml_import_too_large">Выбранный XML-файл превышает ограничение безопасности 512 KB.</string>
+    <plurals name="settings_outfits_appearance_xml_import_unchanged_count">
+        <item quantity="one">%1$d ползунок без изменений</item>
+        <item quantity="few">%1$d ползунка без изменений</item>
+        <item quantity="many">%1$d ползунков без изменений</item>
+        <item quantity="other">%1$d ползунка без изменений</item>
+    </plurals>
     <string name="settings_outfits_appearance_xml_import_unsupported_version">Неподдерживаемая версия XML linden_genepool. Ожидается версия 1.0.</string>
     <string name="settings_outfits_default_shape_name">Моя форма</string>
     <string name="settings_outfits_discard_slot_undo">Несохранённые изменения %1$s отменены</string>
@@ -2485,16 +2523,17 @@
         <item quantity="many">Активно (%1$d огранич.) — надетые объекты могут отправлять @команды</item>
         <item quantity="other">Активно (%1$d огранич.) — надетые объекты могут отправлять @команды</item>
     </plurals>
-    <string name="settings_rlva_hide_active_restrictions">Скрыть активные ограничения</string>
-    <string name="settings_rlva_inspect_active_restrictions">Просмотреть активные ограничения (%1$d)</string>
+    <string name="settings_rlva_hide_safety_hub">Скрыть Центр безопасности RLVa</string>
     <string name="settings_rlva_mode_allow_all">Разрешить всем</string>
     <string name="settings_rlva_mode_allow_all_desc">Внимание: проверка владельца отключена — любой объект поблизости может отправлять RLVa @команды.</string>
     <string name="settings_rlva_mode_owner_only">Только владелец</string>
     <string name="settings_rlva_mode_owner_only_desc">Только объекты, принадлежащие вашему аватару, могут выполнять RLVa @команды.</string>
     <string name="settings_rlva_mode_trusted_owners">Доверенные владельцы</string>
     <string name="settings_rlva_mode_trusted_owners_desc">Разрешает RLVa @команды от ваших объектов и доверенных владельцев по UUID ниже.</string>
+    <string name="settings_rlva_open_safety_hub">Открыть Центр безопасности RLVa (активно: %1$d)</string>
     <string name="settings_rlva_owner_verification_title">Проверка владельца команд</string>
     <string name="settings_rlva_remove_trusted_owner_cd">Удалить доверенного владельца %1$s</string>
+    <string name="settings_rlva_trust_policy_summary">Политика доверия: %1$s</string>
     <string name="settings_rlva_trusted_owner_add">Добавить</string>
     <string name="settings_rlva_trusted_owner_empty">Доверенные владельцы ещё не добавлены. Вставьте UUID аватара выше, чтобы разрешить его объекты.</string>
     <string name="settings_rlva_trusted_owner_invalid">Введите корректный ненулевой UUID (напр., a1b2c3d4-e5f6-a7b8-c9d0-e1f2a3b4c5d6).</string>

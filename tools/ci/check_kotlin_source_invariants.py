@@ -2,9 +2,9 @@
 """CI guardrail enforcing static Kotlin production source invariants.
 
 Runs fast static checks across app/src/main/kotlin/, world/src/main/kotlin/,
-viewer-contracts/src/main/kotlin/, viewer-data/src/main/kotlin/, and
-media-audio/src/main/kotlin/ that previously lived as source-scraping unit tests
-under app/src/test/kotlin/:
+viewer-contracts/src/main/kotlin/, viewer-data/src/main/kotlin/,
+media-audio/src/main/kotlin/, and viewer-host/src/main/kotlin/ that previously
+lived as source-scraping unit tests under app/src/test/kotlin/:
 
   1. Raw androidx.compose.ui.window.Dialog imports and Dialog(...) calls under
      app/src/main/kotlin/app/linkpoint/viewer/ui/ outside
@@ -20,9 +20,9 @@ under app/src/test/kotlin/:
      app/src/main/kotlin/app/linkpoint/viewer/ui/.
   5. References to Build.VERSION_CODES.O, O_MR1, P, or Q under
      app/src/main/kotlin/, world/src/main/kotlin/,
-     viewer-contracts/src/main/kotlin/, viewer-data/src/main/kotlin/, and
-     media-audio/src/main/kotlin/ (enforcing the Android 10 / minSdk >= 29
-     baseline).
+     viewer-contracts/src/main/kotlin/, viewer-data/src/main/kotlin/,
+     media-audio/src/main/kotlin/, and viewer-host/src/main/kotlin/ (enforcing
+     the Android 10 / minSdk >= 29 baseline).
   6. Direct localized enum .label/.shortLabel reads and hardcoded
      "${routine.name} Copy" suffixes under
      app/src/main/kotlin/app/linkpoint/viewer/ui/.
@@ -51,12 +51,12 @@ under app/src/test/kotlin/:
      allowlisted file's site budget, or leaving stale zero-count shard files
      behind.
  14. compose_stability.conf hygiene and non-Compose library coverage (:world,
-     :viewer-contracts, :viewer-data, and :media-audio): forbids package-level
-     wildcards, forbids excluded mutable, Bitmap-backed, or array-backed
-     classes, and requires every immutable :world, :viewer-contracts,
-     :viewer-data, and :media-audio data/sealed model referenced as a direct
-     parameter in :app @Composable functions to be allowlisted (including
-     `Type.*` for sealed types).
+     :viewer-contracts, :viewer-data, :media-audio, and :viewer-host): forbids
+     package-level wildcards, forbids excluded mutable, Bitmap-backed, or
+     array-backed classes, and requires every immutable :world,
+     :viewer-contracts, :viewer-data, :media-audio, and :viewer-host
+     data/sealed model referenced as a direct parameter in :app @Composable
+     functions to be allowlisted (including `Type.*` for sealed types).
  15. Parameterless hudOverlaySurface() declarations or calls under
      app/src/main/kotlin/ (enforcing look-aware hudOverlaySurface(look) usage
      so Brutalist overlays stay opaque).
@@ -78,6 +78,9 @@ under app/src/test/kotlin/:
  19. Branded loading-state contracts: only the skin-aware shared controls may
      import/call the Material fallback; inventory, profile and recovery
      adoption remains wired to the localized, accessible loading states.
+ 20. Direct LocalConfiguration.current.screenWidthDp / screenHeightDp reads
+     under app/src/main/kotlin/app/linkpoint/viewer/ui/ (enforcing
+     currentLinkpointWindowClass() / LocalWindowInfo / BoxWithConstraints).
 """
 
 from __future__ import annotations
@@ -94,11 +97,13 @@ WORLD_MAIN_KOTLIN_REL_PATH = Path("world/src/main/kotlin")
 VIEWER_CONTRACTS_MAIN_KOTLIN_REL_PATH = Path("viewer-contracts/src/main/kotlin")
 VIEWER_DATA_MAIN_KOTLIN_REL_PATH = Path("viewer-data/src/main/kotlin")
 MEDIA_AUDIO_MAIN_KOTLIN_REL_PATH = Path("media-audio/src/main/kotlin")
+VIEWER_HOST_MAIN_KOTLIN_REL_PATH = Path("viewer-host/src/main/kotlin")
 NON_COMPOSE_LIBRARY_MAIN_KOTLIN_REL_PATHS = (
     WORLD_MAIN_KOTLIN_REL_PATH,
     VIEWER_CONTRACTS_MAIN_KOTLIN_REL_PATH,
     VIEWER_DATA_MAIN_KOTLIN_REL_PATH,
     MEDIA_AUDIO_MAIN_KOTLIN_REL_PATH,
+    VIEWER_HOST_MAIN_KOTLIN_REL_PATH,
 )
 MAIN_KOTLIN_REL_PATHS = (
     MAIN_KOTLIN_REL_PATH,
@@ -109,6 +114,7 @@ STABILITY_MODULE_MAIN_KOTLIN_REL_PATHS = (
     (":viewer-contracts", VIEWER_CONTRACTS_MAIN_KOTLIN_REL_PATH),
     (":viewer-data", VIEWER_DATA_MAIN_KOTLIN_REL_PATH),
     (":media-audio", MEDIA_AUDIO_MAIN_KOTLIN_REL_PATH),
+    (":viewer-host", VIEWER_HOST_MAIN_KOTLIN_REL_PATH),
 )
 UI_KOTLIN_REL_PATH = Path("app/src/main/kotlin/app/linkpoint/viewer/ui")
 COLLECT_AS_STATE_ALLOWLIST_REL_PATH = Path("tools/ci/collect_as_state_allowlist.txt")
@@ -178,6 +184,9 @@ _OPT_OUT_RE = re.compile(r"\bplayInteractionSound\s*=\s*false\b")
 _FILL_START_RE = re.compile(r"\b(?:fillMaxSize|fillMaxWidth)\s*\(")
 _WIDTH_IN_CALL_RE = re.compile(r"\bwidthIn\s*\(")
 _MAX_ARG_RE = re.compile(r"\bmax\s*=")
+_LOCAL_CONFIG_SCREEN_DIM_RE = re.compile(
+    r"\bLocalConfiguration\.current\.screen(?:Width|Height)Dp\b"
+)
 
 _FORBIDDEN_ANDROID10_VERSION_CODES_RE = re.compile(
     r"\bBuild\.VERSION_CODES\.(?:O(?:_MR1)?|P|Q)\b"
@@ -2022,6 +2031,23 @@ def find_branded_loading_state_violations(main_sources: Mapping[str, str]) -> li
     return errors
 
 
+def find_local_config_screen_dimension_violations(source: str, rel_ui_path: str) -> list[str]:
+    """Invariant 20: reject direct LocalConfiguration.current.screenWidthDp/screenHeightDp reads."""
+    masked = mask_kotlin_strings_and_comments(source)
+    lines = source.splitlines()
+    violations: list[str] = []
+    for line_idx, masked_line in enumerate(masked.splitlines()):
+        if _LOCAL_CONFIG_SCREEN_DIM_RE.search(masked_line):
+            raw_line = lines[line_idx].strip() if line_idx < len(lines) else ""
+            violations.append(
+                f"{UI_KOTLIN_REL_PATH.as_posix()}/{rel_ui_path}:{line_idx + 1}: "
+                f"direct LocalConfiguration.current.screenWidthDp/screenHeightDp read "
+                f"(use currentLinkpointWindowClass(), LocalWindowInfo.current.containerSize, "
+                f"or BoxWithConstraints instead): {raw_line}"
+            )
+    return violations
+
+
 def check_repo(
     repo_root: Path,
     *,
@@ -2106,6 +2132,7 @@ def check_repo(
         violations.extend(find_raw_enum_label_or_routine_copy_violations(source, rel_ui))
         violations.extend(find_fixed_dp_rounded_corner_shape_violations(source, rel_ui))
         violations.extend(find_material_icon_family_and_direction_violations(source, rel_ui))
+        violations.extend(find_local_config_screen_dimension_violations(source, rel_ui))
         raw_icon_violations, raw_icon_count = find_raw_material_icons_violations(
             source,
             rel_repo,
@@ -2186,7 +2213,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     print(
-        f"[check_kotlin_source_invariants] OK: all 19 static Kotlin source invariants passed "
+        f"[check_kotlin_source_invariants] OK: all 20 static Kotlin source invariants passed "
         f"({ui_count} UI file(s), {main_count} production file(s) scanned)."
     )
     return 0

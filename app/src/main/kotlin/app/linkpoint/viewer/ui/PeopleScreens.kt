@@ -128,13 +128,14 @@ import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementHelper
 import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementTracker
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
-import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
+import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.LocaleFormatters
-import app.linkpoint.viewer.ui.components.PIP_BOY_MIN_TOUCH_TARGET
 import app.linkpoint.viewer.ui.components.PIP_BOY_SHOUT_RING_ALPHA
 import app.linkpoint.viewer.ui.components.PIP_BOY_WHISPER_RING_ALPHA
+import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
+import app.linkpoint.viewer.ui.components.ResponsiveReadingChromeContainer
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
@@ -151,8 +152,6 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
-import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
-import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -160,6 +159,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.TransitionPoliteAnnouncer
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioCombinedClickable
 import app.linkpoint.viewer.ui.components.autoPilotAnnouncementLabels
@@ -181,6 +181,14 @@ import kotlin.math.hypot
 
 /** True when [friend] is online, not the local resident, and has granted map location permission. */
 internal fun canLocateFriendOnMap(friend: Friend, selfId: UUID?): Boolean = friend.id != selfId && friend.online == true && (friend.rightsHas and FriendRights.MAP) != 0
+
+/**
+ * Nil UUID is no identity: a coarse-location entry with the nil id is not a
+ * resident who can be counted, keyed, selected or acted on (profile, IM,
+ * teleport, moderation, conference), and two nil entries would collide on
+ * the radar list key. Partial-zero ids are real identities and are kept.
+ */
+internal fun nearbyWithIdentity(nearby: List<NearbyAvatar>): List<NearbyAvatar> = nearby.filter { it.id.mostSignificantBits != 0L || it.id.leastSignificantBits != 0L }
 
 internal enum class FriendSortOrder(@param:StringRes val labelRes: Int) {
     STATUS(R.string.social_people_friends_sort_status),
@@ -350,7 +358,8 @@ fun AutoPilotStatusBanner(
 @Composable
 fun PeopleHubScreen(host: ViewerHost) {
     val friends by host.session.friends.collectAsStateWithLifecycle()
-    val nearby by host.session.nearby.collectAsStateWithLifecycle()
+    val rawNearby by host.session.nearby.collectAsStateWithLifecycle()
+    val nearby = remember(rawNearby) { nearbyWithIdentity(rawNearby) }
     val groups by host.session.groups.collectAsStateWithLifecycle()
     val recentPeople by host.session.recentPeople.collectAsStateWithLifecycle()
     val contacts by host.contacts.collectAsStateWithLifecycle()
@@ -441,13 +450,17 @@ fun PeopleHubScreen(host: ViewerHost) {
         if (selectedTab != PeopleHubTab.NEARBY) {
             val autoPilotStoppedMessage =
                 stringResource(R.string.world_chat_status_autopilot_stopped)
-            AutoPilotStatusBanner(
-                autoPilot = autoPilot,
-                onStop = { host.session.stopAutoPilot(autoPilotStoppedMessage) },
-            )
+            ResponsiveReadingChromeContainer {
+                AutoPilotStatusBanner(
+                    autoPilot = autoPilot,
+                    onStop = { host.session.stopAutoPilot(autoPilotStoppedMessage) },
+                )
+            }
         }
         if (!dockParentTabsAtBottom) {
-            renderParentHubTabs()
+            ResponsiveReadingChromeContainer {
+                renderParentHubTabs()
+            }
         }
         val saveableStateHolder = rememberSaveableStateHolder()
         Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -467,70 +480,12 @@ fun PeopleHubScreen(host: ViewerHost) {
                     .fillMaxWidth()
                     .testTag("people_hub_pipboy_bottom_tabs"),
             ) {
-                renderParentHubTabs()
+                ResponsiveReadingChromeContainer {
+                    renderParentHubTabs()
+                }
             }
         }
     }
-}
-
-internal fun shouldDockPeopleHubParentTabsAtBottom(
-    navChrome: NavChrome,
-    useStartRail: Boolean,
-    inSplitPane: Boolean = false,
-): Boolean = navChrome == NavChrome.PIP_BOY && !useStartRail && !inSplitPane
-
-internal fun peopleSubScreenFilterTabTag(screenKey: String, entryId: String): String = when (screenKey) {
-    ScreenSubViewRegistry.SCREEN_PEOPLE -> "people_tab_$entryId"
-    ScreenSubViewRegistry.SCREEN_RADAR -> "radar_tab_$entryId"
-    ScreenSubViewRegistry.SCREEN_CONTACTS -> "contacts_tab_$entryId"
-    else -> "subview_tab_${screenKey.lowercase()}_$entryId"
-}
-
-/**
- * Visually subordinate secondary child filter strip hosted inside People hub sub-screens
- * ([FriendsScreen], [RadarScreen], [GroupsScreen], and [ContactsScreen]) directly beneath the
- * anchored parent [PeopleHubTab] bar. Backed by [ViewerHost.subViews] so filter state, deep links,
- * and canonical test tags (`people_tab_*`, `radar_tab_*`, `subview_tab_groups_*`, `contacts_tab_*`)
- * stay intact.
- */
-@Composable
-internal fun PeopleSubScreenFilterStrip(
-    host: ViewerHost,
-    screenKey: String,
-    modifier: Modifier = Modifier,
-) {
-    val entries = remember(screenKey) { host.subViews.entriesFor(screenKey) }
-    if (entries.isEmpty()) return
-
-    val subViewSelections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
-    val activeSubId = subViewSelections[screenKey] ?: entries.first().id
-    val look = LocalLinkpointLook.current
-    val densityTokens = look.densityTokens
-    val isPipBoy = look.navChrome == NavChrome.PIP_BOY
-    val options = entries.map { entry ->
-        ThemedSegmentedOption(
-            value = entry.id,
-            label = entry.labelRes?.let { stringResource(it) } ?: entry.label,
-            testTag = peopleSubScreenFilterTabTag(screenKey, entry.id),
-        )
-    }
-
-    ThemedSegmentedSelector(
-        options = options,
-        selectedValue = activeSubId,
-        onSelect = { host.subViews.select(screenKey, it) },
-        modifier = modifier.padding(
-            horizontal = densityTokens.listSpacing,
-            vertical = 2.dp,
-        ),
-        role = Role.Tab,
-        fillMaxWidth = true,
-        scrollable = entries.size > 3,
-        compact = true,
-        minTouchTargetHeight = if (isPipBoy) PIP_BOY_MIN_TOUCH_TARGET else 48.dp,
-        containerTestTag = "people_subscreen_filter_strip_${screenKey.lowercase()}",
-        hapticEffect = if (isPipBoy) HapticEffect.SELECTION_TICK else null,
-    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -542,7 +497,8 @@ fun FriendsScreen(
     val sessionState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
     val friends by host.session.friends.collectAsStateWithLifecycle()
-    val nearby by host.session.nearby.collectAsStateWithLifecycle()
+    val rawNearby by host.session.nearby.collectAsStateWithLifecycle()
+    val nearby = remember(rawNearby) { nearbyWithIdentity(rawNearby) }
     val region by host.session.region.collectAsStateWithLifecycle()
     val mapBlocks by host.session.mapBlocks.collectAsStateWithLifecycle()
     val friendLocations by host.session.friendLocations.collectAsStateWithLifecycle()
@@ -663,374 +619,386 @@ fun FriendsScreen(
 
     val windowLayoutClass = LocalWindowLayoutClass.current
     val splitSelection = LocalNonWorldSplitSelection.current
-    Column(Modifier.fillMaxSize()) {
-        if (showSubViewFilterBar) {
-            PeopleSubScreenFilterStrip(
-                host = host,
-                screenKey = ScreenSubViewRegistry.SCREEN_PEOPLE,
-            )
-        }
-        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-            val isExpanded = windowLayoutClass.canUseInternalTwoPaneSplit(maxWidth, splitSelection)
-            val cs = MaterialTheme.colorScheme
-            val friendListColumn: @Composable (Modifier) -> Unit = { listMod ->
-                val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
-                val defaultLocale = Locale.getDefault()
-                val visibleFriends = remember(friends, activePeopleSubView, searchQuery, sortOrder, activeSet, contactSetState, activeLocaleTags, defaultLocale) {
-                    filterAndSortFriends(
-                        friends = friends,
-                        activePeopleSubView = activePeopleSubView,
-                        searchQuery = searchQuery,
-                        sortOrder = sortOrder,
-                        activeSet = activeSet,
-                        contactSetState = contactSetState,
-                        locale = defaultLocale,
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val availableWidth = maxWidth
+        val isExpanded = windowLayoutClass.canUseInternalTwoPaneSplitInPane(availableWidth, splitSelection)
+        val isTwoPaneActive = isExpanded && selectedFriend != null
+        Column(Modifier.fillMaxSize()) {
+            if (showSubViewFilterBar) {
+                ResponsiveReadingChromeContainer(
+                    widthPolicy = if (isTwoPaneActive) {
+                        PanelContentWidthPolicy.FULL_WORKSPACE
+                    } else {
+                        PanelContentWidthPolicy.READING
+                    },
+                ) {
+                    PeopleSubScreenFilterStrip(
+                        host = host,
+                        screenKey = ScreenSubViewRegistry.SCREEN_PEOPLE,
                     )
-                }
-                val remoteLocatableFriendIds = remember(visibleFriends, nearbyById, host.session.selfId) {
-                    visibleFriends.mapNotNull { friend ->
-                        if (canLocateFriendOnMap(friend, host.session.selfId) && friend.id !in nearbyById) {
-                            friend.id
-                        } else {
-                            null
-                        }
-                    }
-                }
-                LaunchedEffect(isConnected, remoteLocatableFriendIds) {
-                    if (isConnected && remoteLocatableFriendIds.isNotEmpty()) {
-                        var remaining = remoteLocatableFriendIds.size
-                        while (remaining > 0) {
-                            val sent = host.session.requestFriendLocations(remoteLocatableFriendIds)
-                            if (sent <= 0) break
-                            remaining -= sent
-                            if (sent < ViewerSession.AUTO_FIND_AGENT_MAX_BATCH_SIZE || remaining <= 0) break
-                            delay(ViewerSession.AUTO_FIND_AGENT_MIN_BATCH_INTERVAL_MS)
-                        }
-                    }
-                }
-                val look = LocalLinkpointLook.current
-                Column(listMod) {
-                    Box(
-                        modifier = Modifier.weight(1f).fillMaxWidth(),
-                        contentAlignment = Alignment.TopCenter,
-                    ) {
-                        LazyColumn(
-                            modifier = Modifier
-                                .widthIn(max = effectiveResponsiveMaxWidth(maxWidth = 760.dp, lookMeasure = look.measure))
-                                .fillMaxSize()
-                                .testTag("friends_list"),
-                            contentPadding = PaddingValues(bottom = LocalLinkpointDensity.current.menuItemVerticalPadding).withAddedBottom(
-                                LocalShellOverlayInsets.current.calculateBottomPadding(),
-                            ),
-                        ) {
-                            item(key = "friends_header_section") {
-                                Column(Modifier.fillMaxWidth()) {
-                                    if (!isConnected) {
-                                        SimulatorReconnectingBanner(
-                                            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
-                                            testTag = "people_friends_reconnecting_banner",
-                                        )
-                                    }
-                                    FriendsHeaderSection(
-                                        host = host,
-                                        friends = friends,
-                                        conferenceSelectMode = conferenceSelectMode,
-                                        onToggleConferenceSelect = {
-                                            conferenceSelectMode = !conferenceSelectMode
-                                            selectedConferenceIds = emptySet()
-                                            if (conferenceSelectMode) selectedFriendId = null
-                                        },
-                                        sortOrder = sortOrder,
-                                        sortMenuExpanded = sortMenuExpanded,
-                                        onSortMenuExpandedChange = { sortMenuExpanded = it },
-                                        onSelectSortOrder = { sortOrder = it },
-                                        searchQuery = searchQuery,
-                                        onSearchQueryChange = { searchQuery = it },
-                                        onAddFriend = {
-                                            host.subViews.select(ScreenSubViewRegistry.SCREEN_SEARCH, "people")
-                                            host.requestAppNavigation(tab = "MORE", moreScreen = "GRID_SEARCH")
-                                        },
-                                    )
-                                    ThemedHorizontalDivider()
-                                    if (pendingFriendOffers.isNotEmpty()) {
-                                        PendingFriendRequestsBanner(
-                                            pendingOffers = pendingFriendOffers,
-                                            isConnected = isConnected,
-                                            onAccept = { offer ->
-                                                val _ = runConnectedSessionAction(host.session) {
-                                                    host.session.acceptOffer(offer)
-                                                }
-                                            },
-                                            onDecline = { offer ->
-                                                val _ = runConnectedSessionAction(host.session) {
-                                                    host.session.declineOffer(offer)
-                                                }
-                                            },
-                                        )
-                                    }
-                                    ContactSetFilterBar(
-                                        sets = contactSetState.sets,
-                                        selectedSetId = selectedSetId,
-                                        friends = friends,
-                                        onSelectSet = { nextId ->
-                                            selectedSetId = nextId
-                                            batchTeleportFeedback = AsyncActionFeedback.Idle
-                                        },
-                                        onOpenManager = { showSetsManager = true },
-                                    )
-                                    activeRally?.let { rally ->
-                                        TeleportRallyStatusCard(
-                                            rally = rally,
-                                            isConnected = isConnected,
-                                            onExpandDetails = { showRallySheet = true },
-                                            onResendPending = { host.resendTeleportRallyToPending() },
-                                            onStartConference = { launchRallyConference(host, rally) },
-                                            onDismiss = { host.dismissTeleportRally() },
-                                        )
-                                    }
-                                    activeSet?.let { currentSet ->
-                                        val onlineRecipients = remember(currentSet, friends, host.session.selfId) {
-                                            ContactSets.onlineBatchRecipients(
-                                                set = currentSet,
-                                                friends = friends,
-                                                selfId = host.session.selfId,
-                                            )
-                                        }
-                                        val offlineRecipients = remember(currentSet, friends, host.session.selfId, onlineRecipients.size) {
-                                            val remainingCap = (ContactSets.MAX_BATCH_TELEPORT_RECIPIENTS - onlineRecipients.size).coerceAtLeast(0)
-                                            ContactSets.offlineBatchRecipients(
-                                                set = currentSet,
-                                                friends = friends,
-                                                selfId = host.session.selfId,
-                                                maxCount = remainingCap,
-                                            )
-                                        }
-                                        ContactSetBatchActionBar(
-                                            set = currentSet,
-                                            onlineRecipients = onlineRecipients,
-                                            isConnected = isConnected,
-                                            feedback = batchTeleportFeedback,
-                                            onDismissFeedback = { batchTeleportFeedback = AsyncActionFeedback.Idle },
-                                            onStartConference = {
-                                                val sid = runCatching {
-                                                    host.session.startConferenceSession(
-                                                        participantIds = onlineRecipients.map { it.id },
-                                                        title = currentSet.name,
-                                                    )
-                                                }.getOrNull()
-                                                if (sid != null) {
-                                                    val title = host.session.conferenceSessions.value[sid]?.title.orEmpty()
-                                                    host.conferenceTarget.value = sid to title
-                                                }
-                                            },
-                                            onRequestBatchTeleport = {
-                                                if (onlineRecipients.isNotEmpty() || offlineRecipients.isNotEmpty()) {
-                                                    confirmBatchTeleport = PendingBatchTeleport(
-                                                        title = currentSet.name,
-                                                        onlineRecipients = onlineRecipients,
-                                                        offlineRecipients = offlineRecipients,
-                                                    )
-                                                }
-                                            },
-                                        )
-                                    }
-                                }
-                            }
-                            if (visibleFriends.isEmpty()) {
-                                item(key = "friends_empty_state") {
-                                    val emptyFriendsMessage = when {
-                                        searchQuery.isNotBlank() -> stringResource(R.string.social_people_friends_search_empty)
-
-                                        activeSet != null -> stringResource(
-                                            R.string.social_contact_sets_no_friends_in_set,
-                                            LocaleFormatters.isolateBidi(activeSet.name),
-                                        )
-
-                                        activePeopleSubView == "online" -> stringResource(R.string.social_people_friends_online_empty)
-
-                                        activePeopleSubView == "offline" -> stringResource(R.string.social_people_friends_offline_empty)
-
-                                        else -> stringResource(R.string.social_people_friends_list_empty)
-                                    }
-                                    LinkpointStateBlock(
-                                        message = emptyFriendsMessage,
-                                        scrollable = false,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.controlHorizontalPadding),
-                                    )
-                                }
-                            } else {
-                                itemsIndexed(visibleFriends, key = { _, it -> it.id }) { index, f ->
-                                    val blocked = f.id in mutedIds
-                                    val resolvedSet = ContactSets.resolve(contactSetState, f.id, isBlocked = blocked)
-                                    val isConferenceSelected = conferenceSelectMode && f.id in selectedConferenceIds
-                                    val isSelected = if (conferenceSelectMode) isConferenceSelected else selectedFriend?.id == f.id
-                                    val onlineLocation = resolveFriendOnlineLocation(
-                                        friend = f,
-                                        selfId = host.session.selfId,
-                                        nearbyById = nearbyById,
-                                        region = region,
-                                        friendLocations = friendLocations,
-                                        mapBlocks = mapBlocks,
-                                    )
-                                    Box(
-                                        modifier = Modifier.padding(
-                                            start = LocalLinkpointDensity.current.screenPadding,
-                                            end = LocalLinkpointDensity.current.screenPadding,
-                                            top = if (index == 0) LocalLinkpointDensity.current.menuItemVerticalPadding else look.listSpacing,
-                                        ),
-                                    ) {
-                                        FriendListCard(
-                                            friend = f,
-                                            selfId = host.session.selfId,
-                                            isConnected = isConnected,
-                                            blocked = blocked,
-                                            resolvedSet = resolvedSet,
-                                            onlineLocation = onlineLocation,
-                                            conferenceSelectMode = conferenceSelectMode,
-                                            isConferenceSelected = isConferenceSelected,
-                                            isSelected = isSelected,
-                                            onRowClick = {
-                                                if (conferenceSelectMode) {
-                                                    if (f.id != host.session.selfId) {
-                                                        selectedConferenceIds = if (f.id in selectedConferenceIds) {
-                                                            selectedConferenceIds - f.id
-                                                        } else {
-                                                            selectedConferenceIds + f.id
-                                                        }
-                                                    }
-                                                } else {
-                                                    selectedFriendId = f.id
-                                                }
-                                            },
-                                            onLocateOnMap = { host.locateFriendOnMap(f.id) },
-                                            onQuickMessage = {
-                                                host.imTarget.value = f.id to (f.name ?: "")
-                                            },
-                                            onQuickOfferTeleport = {
-                                                pendingQuickFriendTp = PendingTeleportPrompt(
-                                                    targetId = f.id,
-                                                    recipientName = f.name.orEmpty(),
-                                                    mode = TeleportMessageMode.OFFER,
-                                                    isFriend = true,
-                                                )
-                                            },
-                                            onOpenProfile = {
-                                                host.openProfile(f.id, f.name ?: "")
-                                            },
-                                            onPayLinden = {
-                                                host.openPaymentModal(PaymentTarget.Resident(f.id, f.name ?: "—"))
-                                            },
-                                            onToggleRight = { updatedMask ->
-                                                val _ = runConnectedSessionAction(host.session) {
-                                                    host.session.grantFriendRights(f.id, updatedMask)
-                                                }
-                                            },
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    if (conferenceSelectMode) {
-                        val adHocTitle = stringResource(R.string.social_batch_teleport_adhoc_title)
-                        val (adHocOnline, adHocOffline) = remember(selectedConferenceIds, friends, host.session.selfId) {
-                            ContactSets.partitionAdHocBatchRecipients(
-                                selectedIds = selectedConferenceIds,
-                                friends = friends,
-                                selfId = host.session.selfId,
-                            )
-                        }
-                        ConferenceSelectionActionBar(
-                            selectedCount = selectedConferenceIds.size,
-                            onStart = {
-                                val sid = runCatching {
-                                    host.session.startConferenceSession(selectedConferenceIds)
-                                }.getOrNull()
-                                if (sid != null) {
-                                    val title = host.session.conferenceSessions.value[sid]?.title.orEmpty()
-                                    conferenceSelectMode = false
-                                    selectedConferenceIds = emptySet()
-                                    host.conferenceTarget.value = sid to title
-                                }
-                            },
-                            onCancel = {
-                                conferenceSelectMode = false
-                                selectedConferenceIds = emptySet()
-                            },
-                            barTestTag = "friends_conference_action_bar",
-                            buttonTestTag = "friends_conference_start_btn",
-                            onTeleport = {
-                                if (adHocOnline.isNotEmpty() || adHocOffline.isNotEmpty()) {
-                                    confirmBatchTeleport = PendingBatchTeleport(
-                                        title = adHocTitle,
-                                        onlineRecipients = adHocOnline,
-                                        offlineRecipients = adHocOffline,
-                                    )
-                                }
-                            },
-                            teleportEnabled = isConnected && (adHocOnline.isNotEmpty() || adHocOffline.isNotEmpty()),
-                            teleportButtonTestTag = "friends_conference_teleport_btn",
-                        )
-                    }
                 }
             }
-
-            if (isExpanded) {
-                val activeFriend = selectedFriend
-                if (activeFriend != null) {
-                    val detailPaneWidth = computeAdaptiveSidePaneWidth(
-                        containerWidth = maxWidth,
-                        fraction = FRIEND_DETAIL_PANE_WIDTH_FRACTION,
-                        minWidth = FRIEND_DETAIL_PANE_MIN_WIDTH,
-                        maxWidth = FRIEND_DETAIL_PANE_MAX_WIDTH,
-                        minPrimaryWidth = FRIEND_LIST_MIN_PRIMARY_WIDTH,
-                    )
-                    Row(Modifier.fillMaxSize()) {
-                        friendListColumn(Modifier.weight(1f).fillMaxHeight().testTag("friends_primary_pane"))
-                        ThemedVerticalDivider()
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                val cs = MaterialTheme.colorScheme
+                val friendListColumn: @Composable (Modifier) -> Unit = { listMod ->
+                    val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
+                    val defaultLocale = Locale.getDefault()
+                    val visibleFriends = remember(friends, activePeopleSubView, searchQuery, sortOrder, activeSet, contactSetState, activeLocaleTags, defaultLocale) {
+                        filterAndSortFriends(
+                            friends = friends,
+                            activePeopleSubView = activePeopleSubView,
+                            searchQuery = searchQuery,
+                            sortOrder = sortOrder,
+                            activeSet = activeSet,
+                            contactSetState = contactSetState,
+                            locale = defaultLocale,
+                        )
+                    }
+                    val remoteLocatableFriendIds = remember(visibleFriends, nearbyById, host.session.selfId) {
+                        visibleFriends.mapNotNull { friend ->
+                            if (canLocateFriendOnMap(friend, host.session.selfId) && friend.id !in nearbyById) {
+                                friend.id
+                            } else {
+                                null
+                            }
+                        }
+                    }
+                    LaunchedEffect(isConnected, remoteLocatableFriendIds) {
+                        if (isConnected && remoteLocatableFriendIds.isNotEmpty()) {
+                            var remaining = remoteLocatableFriendIds.size
+                            while (remaining > 0) {
+                                val sent = host.session.requestFriendLocations(remoteLocatableFriendIds)
+                                if (sent <= 0) break
+                                remaining -= sent
+                                if (sent < ViewerSession.AUTO_FIND_AGENT_MAX_BATCH_SIZE || remaining <= 0) break
+                                delay(ViewerSession.AUTO_FIND_AGENT_MIN_BATCH_INTERVAL_MS)
+                            }
+                        }
+                    }
+                    val look = LocalLinkpointLook.current
+                    Column(listMod) {
                         Box(
-                            modifier = Modifier
-                                .width(detailPaneWidth)
-                                .fillMaxHeight()
-                                .testTag("friends_detail_pane")
-                                .padding(LocalLinkpointDensity.current.listSpacing),
+                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                            contentAlignment = Alignment.TopCenter,
                         ) {
-                            friendDetailContent(activeFriend, { selectedFriendId = null }, Modifier)
+                            LazyColumn(
+                                modifier = Modifier
+                                    .widthIn(max = effectiveResponsiveMaxWidth(maxWidth = 760.dp, lookMeasure = look.measure))
+                                    .fillMaxSize()
+                                    .testTag("friends_list"),
+                                contentPadding = PaddingValues(bottom = LocalLinkpointDensity.current.menuItemVerticalPadding).withAddedBottom(
+                                    LocalShellOverlayInsets.current.calculateBottomPadding(),
+                                ),
+                            ) {
+                                item(key = "friends_header_section") {
+                                    Column(Modifier.fillMaxWidth()) {
+                                        if (!isConnected) {
+                                            SimulatorReconnectingBanner(
+                                                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
+                                                testTag = "people_friends_reconnecting_banner",
+                                            )
+                                        }
+                                        FriendsHeaderSection(
+                                            host = host,
+                                            friends = friends,
+                                            conferenceSelectMode = conferenceSelectMode,
+                                            onToggleConferenceSelect = {
+                                                conferenceSelectMode = !conferenceSelectMode
+                                                selectedConferenceIds = emptySet()
+                                                if (conferenceSelectMode) selectedFriendId = null
+                                            },
+                                            sortOrder = sortOrder,
+                                            sortMenuExpanded = sortMenuExpanded,
+                                            onSortMenuExpandedChange = { sortMenuExpanded = it },
+                                            onSelectSortOrder = { sortOrder = it },
+                                            searchQuery = searchQuery,
+                                            onSearchQueryChange = { searchQuery = it },
+                                            onAddFriend = {
+                                                host.subViews.select(ScreenSubViewRegistry.SCREEN_SEARCH, "people")
+                                                host.requestAppNavigation(tab = "MORE", moreScreen = "GRID_SEARCH")
+                                            },
+                                        )
+                                        ThemedHorizontalDivider()
+                                        if (pendingFriendOffers.isNotEmpty()) {
+                                            PendingFriendRequestsBanner(
+                                                pendingOffers = pendingFriendOffers,
+                                                isConnected = isConnected,
+                                                onAccept = { offer ->
+                                                    val _ = runConnectedSessionAction(host.session) {
+                                                        host.session.acceptOffer(offer)
+                                                    }
+                                                },
+                                                onDecline = { offer ->
+                                                    val _ = runConnectedSessionAction(host.session) {
+                                                        host.session.declineOffer(offer)
+                                                    }
+                                                },
+                                            )
+                                        }
+                                        ContactSetFilterBar(
+                                            sets = contactSetState.sets,
+                                            selectedSetId = selectedSetId,
+                                            friends = friends,
+                                            onSelectSet = { nextId ->
+                                                selectedSetId = nextId
+                                                batchTeleportFeedback = AsyncActionFeedback.Idle
+                                            },
+                                            onOpenManager = { showSetsManager = true },
+                                        )
+                                        activeRally?.let { rally ->
+                                            TeleportRallyStatusCard(
+                                                rally = rally,
+                                                isConnected = isConnected,
+                                                onExpandDetails = { showRallySheet = true },
+                                                onResendPending = { host.resendTeleportRallyToPending() },
+                                                onStartConference = { launchRallyConference(host, rally) },
+                                                onDismiss = { host.dismissTeleportRally() },
+                                            )
+                                        }
+                                        activeSet?.let { currentSet ->
+                                            val onlineRecipients = remember(currentSet, friends, host.session.selfId) {
+                                                ContactSets.onlineBatchRecipients(
+                                                    set = currentSet,
+                                                    friends = friends,
+                                                    selfId = host.session.selfId,
+                                                )
+                                            }
+                                            val offlineRecipients = remember(currentSet, friends, host.session.selfId, onlineRecipients.size) {
+                                                val remainingCap = (ContactSets.MAX_BATCH_TELEPORT_RECIPIENTS - onlineRecipients.size).coerceAtLeast(0)
+                                                ContactSets.offlineBatchRecipients(
+                                                    set = currentSet,
+                                                    friends = friends,
+                                                    selfId = host.session.selfId,
+                                                    maxCount = remainingCap,
+                                                )
+                                            }
+                                            ContactSetBatchActionBar(
+                                                set = currentSet,
+                                                onlineRecipients = onlineRecipients,
+                                                isConnected = isConnected,
+                                                feedback = batchTeleportFeedback,
+                                                onDismissFeedback = { batchTeleportFeedback = AsyncActionFeedback.Idle },
+                                                onStartConference = {
+                                                    val sid = runCatching {
+                                                        host.session.startConferenceSession(
+                                                            participantIds = onlineRecipients.map { it.id },
+                                                            title = currentSet.name,
+                                                        )
+                                                    }.getOrNull()
+                                                    if (sid != null) {
+                                                        val title = host.session.conferenceSessions.value[sid]?.title.orEmpty()
+                                                        host.conferenceTarget.value = sid to title
+                                                    }
+                                                },
+                                                onRequestBatchTeleport = {
+                                                    if (onlineRecipients.isNotEmpty() || offlineRecipients.isNotEmpty()) {
+                                                        confirmBatchTeleport = PendingBatchTeleport(
+                                                            title = currentSet.name,
+                                                            onlineRecipients = onlineRecipients,
+                                                            offlineRecipients = offlineRecipients,
+                                                        )
+                                                    }
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
+                                if (visibleFriends.isEmpty()) {
+                                    item(key = "friends_empty_state") {
+                                        val emptyFriendsMessage = when {
+                                            searchQuery.isNotBlank() -> stringResource(R.string.social_people_friends_search_empty)
+
+                                            activeSet != null -> stringResource(
+                                                R.string.social_contact_sets_no_friends_in_set,
+                                                LocaleFormatters.isolateBidi(activeSet.name),
+                                            )
+
+                                            activePeopleSubView == "online" -> stringResource(R.string.social_people_friends_online_empty)
+
+                                            activePeopleSubView == "offline" -> stringResource(R.string.social_people_friends_offline_empty)
+
+                                            else -> stringResource(R.string.social_people_friends_list_empty)
+                                        }
+                                        LinkpointStateBlock(
+                                            message = emptyFriendsMessage,
+                                            scrollable = false,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.controlHorizontalPadding),
+                                        )
+                                    }
+                                } else {
+                                    itemsIndexed(visibleFriends, key = { _, it -> it.id }) { index, f ->
+                                        val blocked = f.id in mutedIds
+                                        val resolvedSet = ContactSets.resolve(contactSetState, f.id, isBlocked = blocked)
+                                        val isConferenceSelected = conferenceSelectMode && f.id in selectedConferenceIds
+                                        val isSelected = if (conferenceSelectMode) isConferenceSelected else selectedFriend?.id == f.id
+                                        val onlineLocation = resolveFriendOnlineLocation(
+                                            friend = f,
+                                            selfId = host.session.selfId,
+                                            nearbyById = nearbyById,
+                                            region = region,
+                                            friendLocations = friendLocations,
+                                            mapBlocks = mapBlocks,
+                                        )
+                                        Box(
+                                            modifier = Modifier.padding(
+                                                start = LocalLinkpointDensity.current.screenPadding,
+                                                end = LocalLinkpointDensity.current.screenPadding,
+                                                top = if (index == 0) LocalLinkpointDensity.current.menuItemVerticalPadding else look.listSpacing,
+                                            ),
+                                        ) {
+                                            FriendListCard(
+                                                friend = f,
+                                                selfId = host.session.selfId,
+                                                isConnected = isConnected,
+                                                blocked = blocked,
+                                                resolvedSet = resolvedSet,
+                                                onlineLocation = onlineLocation,
+                                                conferenceSelectMode = conferenceSelectMode,
+                                                isConferenceSelected = isConferenceSelected,
+                                                isSelected = isSelected,
+                                                onRowClick = {
+                                                    if (conferenceSelectMode) {
+                                                        if (f.id != host.session.selfId) {
+                                                            selectedConferenceIds = if (f.id in selectedConferenceIds) {
+                                                                selectedConferenceIds - f.id
+                                                            } else {
+                                                                selectedConferenceIds + f.id
+                                                            }
+                                                        }
+                                                    } else {
+                                                        selectedFriendId = f.id
+                                                    }
+                                                },
+                                                onLocateOnMap = { host.locateFriendOnMap(f.id) },
+                                                onQuickMessage = {
+                                                    host.imTarget.value = f.id to (f.name ?: "")
+                                                },
+                                                onQuickOfferTeleport = {
+                                                    pendingQuickFriendTp = PendingTeleportPrompt(
+                                                        targetId = f.id,
+                                                        recipientName = f.name.orEmpty(),
+                                                        mode = TeleportMessageMode.OFFER,
+                                                        isFriend = true,
+                                                    )
+                                                },
+                                                onOpenProfile = {
+                                                    host.openProfile(f.id, f.name ?: "")
+                                                },
+                                                onPayLinden = {
+                                                    host.openPaymentModal(PaymentTarget.Resident(f.id, f.name ?: "—"))
+                                                },
+                                                onToggleRight = { updatedMask ->
+                                                    val _ = runConnectedSessionAction(host.session) {
+                                                        host.session.grantFriendRights(f.id, updatedMask)
+                                                    }
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if (conferenceSelectMode) {
+                            val adHocTitle = stringResource(R.string.social_batch_teleport_adhoc_title)
+                            val (adHocOnline, adHocOffline) = remember(selectedConferenceIds, friends, host.session.selfId) {
+                                ContactSets.partitionAdHocBatchRecipients(
+                                    selectedIds = selectedConferenceIds,
+                                    friends = friends,
+                                    selfId = host.session.selfId,
+                                )
+                            }
+                            ConferenceSelectionActionBar(
+                                selectedCount = selectedConferenceIds.size,
+                                onStart = {
+                                    val sid = runCatching {
+                                        host.session.startConferenceSession(selectedConferenceIds)
+                                    }.getOrNull()
+                                    if (sid != null) {
+                                        val title = host.session.conferenceSessions.value[sid]?.title.orEmpty()
+                                        conferenceSelectMode = false
+                                        selectedConferenceIds = emptySet()
+                                        host.conferenceTarget.value = sid to title
+                                    }
+                                },
+                                onCancel = {
+                                    conferenceSelectMode = false
+                                    selectedConferenceIds = emptySet()
+                                },
+                                barTestTag = "friends_conference_action_bar",
+                                buttonTestTag = "friends_conference_start_btn",
+                                onTeleport = {
+                                    if (adHocOnline.isNotEmpty() || adHocOffline.isNotEmpty()) {
+                                        confirmBatchTeleport = PendingBatchTeleport(
+                                            title = adHocTitle,
+                                            onlineRecipients = adHocOnline,
+                                            offlineRecipients = adHocOffline,
+                                        )
+                                    }
+                                },
+                                teleportEnabled = isConnected && (adHocOnline.isNotEmpty() || adHocOffline.isNotEmpty()),
+                                teleportButtonTestTag = "friends_conference_teleport_btn",
+                            )
+                        }
+                    }
+                }
+
+                if (isExpanded) {
+                    val activeFriend = selectedFriend
+                    if (activeFriend != null) {
+                        val detailPaneWidth = computeAdaptiveSidePaneWidth(
+                            containerWidth = availableWidth,
+                            fraction = FRIEND_DETAIL_PANE_WIDTH_FRACTION,
+                            minWidth = FRIEND_DETAIL_PANE_MIN_WIDTH,
+                            maxWidth = FRIEND_DETAIL_PANE_MAX_WIDTH,
+                            minPrimaryWidth = FRIEND_LIST_MIN_PRIMARY_WIDTH,
+                        )
+                        Row(Modifier.fillMaxSize()) {
+                            friendListColumn(Modifier.weight(1f).fillMaxHeight().testTag("friends_primary_pane"))
+                            ThemedVerticalDivider()
+                            Box(
+                                modifier = Modifier
+                                    .width(detailPaneWidth)
+                                    .fillMaxHeight()
+                                    .testTag("friends_detail_pane")
+                                    .padding(LocalLinkpointDensity.current.listSpacing),
+                            ) {
+                                friendDetailContent(activeFriend, { selectedFriendId = null }, Modifier)
+                            }
+                        }
+                    } else {
+                        ResponsiveScreenContainer(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: friendListColumn applies section and list padding
+                            contentModifier = Modifier.testTag("friends_screen_content"),
+                        ) {
+                            friendListColumn(Modifier.fillMaxSize())
                         }
                     }
                 } else {
-                    ResponsiveScreenContainer(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: friendListColumn applies section and list padding
-                        contentModifier = Modifier.testTag("friends_screen_content"),
-                    ) {
-                        friendListColumn(Modifier.fillMaxSize())
-                    }
-                }
-            } else {
-                friendListColumn(Modifier.fillMaxSize())
-                selectedFriend?.let { activeFriend ->
-                    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-                    val friendPaneTitle = ContactSets.resolve(
-                        contactSetState,
-                        activeFriend.id,
-                        isBlocked = activeFriend.id in mutedIds,
-                    ).displayName(activeFriend.name)
-                    ThemedBottomSheet(
-                        onDismissRequest = { selectedFriendId = null },
-                        paneTitleText = friendPaneTitle,
-                        sheetState = sheetState,
-                        delegateHeaderFocus = true,
-                        compactHeightScrollAdaptive = false,
-                        archetype = AdaptiveSheetArchetype.CONTENT_READER,
-                    ) {
-                        friendDetailContent(
-                            activeFriend,
-                            { selectedFriendId = null },
-                            Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
-                        )
+                    friendListColumn(Modifier.fillMaxSize())
+                    selectedFriend?.let { activeFriend ->
+                        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+                        val friendPaneTitle = ContactSets.resolve(
+                            contactSetState,
+                            activeFriend.id,
+                            isBlocked = activeFriend.id in mutedIds,
+                        ).displayName(activeFriend.name)
+                        ThemedBottomSheet(
+                            onDismissRequest = { selectedFriendId = null },
+                            paneTitleText = friendPaneTitle,
+                            sheetState = sheetState,
+                            delegateHeaderFocus = true,
+                            compactHeightScrollAdaptive = false,
+                            archetype = AdaptiveSheetArchetype.CONTENT_READER,
+                        ) {
+                            friendDetailContent(
+                                activeFriend,
+                                { selectedFriendId = null },
+                                Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
+                            )
+                        }
                     }
                 }
             }
@@ -1729,7 +1697,7 @@ internal fun RadarScreenContent(
         val subViewSelections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
         val activeRadarSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_RADAR] ?: "avatar"
         val isObjectMode = activeRadarSubView == "object"
-        val nearby = rawNearby
+        val nearby = remember(rawNearby) { nearbyWithIdentity(rawNearby) }
         val objectTick = rememberRadarObjectSceneTick(
             isObjectMode = isObjectMode,
             scene = host.session.scene,
@@ -2238,7 +2206,7 @@ internal fun RadarScreenContent(
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                 val availW = maxWidth
                 val availH = maxHeight
-                if (windowLayoutClass.canUseInternalTwoPaneSplit(availW, splitSelection)) {
+                if (windowLayoutClass.canUseInternalTwoPaneSplitInPane(availW, splitSelection)) {
                     Row(Modifier.fillMaxSize().testTag("radar_two_pane_row")) {
                         val plotPaneWidth = (availW * 0.45f).coerceAtMost(420.dp)
                         radarPlot(Modifier.width(plotPaneWidth).fillMaxHeight(), false, 120.dp, false, null)
@@ -2877,7 +2845,8 @@ internal fun RadarScope(
     modifier: Modifier = Modifier,
     tapToTeleportMode: Boolean = false,
 ) {
-    val nearby by host.session.nearby.collectAsStateWithLifecycle()
+    val rawNearby by host.session.nearby.collectAsStateWithLifecycle()
+    val nearby = remember(rawNearby) { nearbyWithIdentity(rawNearby) }
     val friends by host.session.friends.collectAsStateWithLifecycle()
     val mutedIds by host.session.mutedIds.collectAsStateWithLifecycle()
     val contactSetState by host.contactSetState.collectAsStateWithLifecycle()
@@ -3317,6 +3286,7 @@ private fun RadarPlotCanvas(
             host.session.startAutoPilotTo(128f, 128f, safeZ)
         }
     }
+    val performUiAudio = LocalUiAudioFeedback.current
     Canvas(
         Modifier
             .fillMaxSize()
@@ -3329,11 +3299,14 @@ private fun RadarPlotCanvas(
                     onActivate = {
                         if (isObjectMode) {
                             nearestObject?.let { obj ->
+                                performUiAudio(UiInteractionSound.BUTTON_TAP)
                                 onSelectObject(obj.localId)
                             }
                         } else if (nearestAvatar != null) {
+                            performUiAudio(UiInteractionSound.BUTTON_TAP)
                             onSelectAvatar(nearestAvatar.id)
                         } else {
+                            performUiAudio(UiInteractionSound.BUTTON_TAP)
                             activateRegionCenter()
                         }
                     },
@@ -3385,6 +3358,7 @@ private fun RadarPlotCanvas(
                             hitRadiusPx = hitRadiusPx,
                         )
                         if (hitObj != null) {
+                            performUiAudio(UiInteractionSound.BUTTON_TAP)
                             onSelectObject(hitObj.localId)
                         }
                     } else {
@@ -3399,8 +3373,10 @@ private fun RadarPlotCanvas(
                             hitRadiusPx = hitRadiusPx,
                         )
                         if (hit != null) {
+                            performUiAudio(UiInteractionSound.BUTTON_TAP)
                             onSelectAvatar(hit.id)
                         } else {
+                            performUiAudio(UiInteractionSound.BUTTON_TAP)
                             val (rx, ry) = RadarAccessibility.polarCanvasOffsetToRegionCoords(
                                 tapX = offset.x,
                                 tapY = offset.y,
@@ -4940,306 +4916,266 @@ private fun RadarAvatarCard(
             accentBarColor = avatarBorderStyle.accentBarColor,
             contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: SafeListItem applies densityTokens row padding
         ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                SafeListItem(
-                    leadingContent = {
-                        if (conferenceSelectMode) {
-                            Icon(
-                                imageVector = if (isConferenceSelected) {
-                                    Icons.Filled.CheckCircle
-                                } else {
-                                    Icons.Filled.RadioButtonUnchecked
-                                },
-                                contentDescription = null,
-                                tint = if (isConferenceSelected) cs.primary else cs.onSurfaceVariant,
+            val fontScale = currentEffectiveFontScale()
+            val showComplexityControls = complexityReport != null && a.id != host.session.selfId
+            val hasStatusBadges = isFriend || blocked || resolvedSet.sets.isNotEmpty() || showComplexityControls
+            val statusBadgesRow: @Composable () -> Unit = {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                ) {
+                    if (isFriend) {
+                        val friendLabel = stringResource(R.string.social_people_badge_friend)
+                        ThemedStatusBadge(
+                            label = friendLabel,
+                            icon = LinkpointIcons.Status.Confirm,
+                            tone = StatusBadgeTone.POSITIVE,
+                            stateDescriptionText = friendLabel,
+                        )
+                    }
+                    if (blocked) {
+                        val blockedLabel = stringResource(R.string.social_people_badge_blocked)
+                        ThemedStatusBadge(
+                            label = blockedLabel,
+                            icon = LinkpointIcons.Action.BlockBan,
+                            tone = StatusBadgeTone.ERROR,
+                            stateDescriptionText = blockedLabel,
+                        )
+                    } else {
+                        for (set in resolvedSet.sets.take(2)) {
+                            ContactSetBadge(
+                                set = set,
+                                modifier = Modifier.testTagForPersonId("radar_set_badge", a.id, set.id),
                             )
-                        } else {
-                            ThemedSurface(
-                                role = ThemedSurfaceRole.BADGE,
-                                shape = LocalLinkpointLook.current.badgeShape,
-                                containerColor = markerTint.copy(alpha = 0.14f),
-                                borderColor = markerTint.copy(alpha = 0.45f),
-                                modifier = Modifier.size(36.dp),
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    RadarMarkerIcon(
-                                        kind = markerKind,
-                                        color = markerTint,
-                                        outlineColor = if (blocked) cs.error else cs.onSurfaceVariant,
-                                    )
+                        }
+                    }
+                    if (showComplexityControls) {
+                        RadarAvatarComplexityControls(
+                            avatarId = a.id,
+                            residentDisplayName = residentDisplayName,
+                            report = complexityReport,
+                            avatarOverride = avatarOverride,
+                            maxAvatarComplexity = maxAvatarComplexity,
+                            onSetOverride = {
+                                host.setAvatarOverride(
+                                    avatarId = a.id,
+                                    override = it,
+                                    displayName = residentDisplayName,
+                                )
+                            },
+                        )
+                    }
+                }
+            }
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val stackStatusBadgesBelow = maxWidth < SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT &&
+                    fontScale >= COMPACT_FONT_SCALE_BREAKPOINT
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    SafeListItem(
+                        leadingContent = {
+                            if (conferenceSelectMode) {
+                                Icon(
+                                    imageVector = if (isConferenceSelected) {
+                                        Icons.Filled.CheckCircle
+                                    } else {
+                                        Icons.Filled.RadioButtonUnchecked
+                                    },
+                                    contentDescription = null,
+                                    tint = if (isConferenceSelected) cs.primary else cs.onSurfaceVariant,
+                                )
+                            } else {
+                                ThemedSurface(
+                                    role = ThemedSurfaceRole.BADGE,
+                                    shape = LocalLinkpointLook.current.badgeShape,
+                                    containerColor = markerTint.copy(alpha = 0.14f),
+                                    borderColor = markerTint.copy(alpha = 0.45f),
+                                    modifier = Modifier.size(36.dp),
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        RadarMarkerIcon(
+                                            kind = markerKind,
+                                            color = markerTint,
+                                            outlineColor = if (blocked) cs.error else cs.onSurfaceVariant,
+                                        )
+                                    }
                                 }
                             }
-                        }
-                    },
-                    headlineContent = {
-                        Text(
-                            text = residentDisplayName,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                    supportingContent = {
-                        Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
+                        },
+                        headlineContent = {
                             Text(
-                                text = detail,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurfaceVariant,
-                                maxLines = 1,
+                                text = residentDisplayName,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            val showComplexityControls = complexityReport != null && a.id != host.session.selfId
-                            if (isFriend || blocked || resolvedSet.sets.isNotEmpty() || showComplexityControls) {
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                                ) {
-                                    if (isFriend) {
-                                        val friendLabel = stringResource(R.string.social_people_badge_friend)
-                                        ThemedStatusBadge(
-                                            label = friendLabel,
-                                            icon = LinkpointIcons.Status.Confirm,
-                                            tone = StatusBadgeTone.POSITIVE,
-                                            stateDescriptionText = friendLabel,
-                                        )
-                                    }
-                                    if (blocked) {
-                                        val blockedLabel = stringResource(R.string.social_people_badge_blocked)
-                                        ThemedStatusBadge(
-                                            label = blockedLabel,
-                                            icon = LinkpointIcons.Action.BlockBan,
-                                            tone = StatusBadgeTone.ERROR,
-                                            stateDescriptionText = blockedLabel,
-                                        )
-                                    } else {
-                                        for (set in resolvedSet.sets.take(2)) {
-                                            ContactSetBadge(
-                                                set = set,
-                                                modifier = Modifier.testTagForPersonId("radar_set_badge", a.id, set.id),
-                                            )
-                                        }
-                                    }
-                                    if (showComplexityControls) {
-                                        RadarAvatarComplexityControls(
-                                            avatarId = a.id,
-                                            residentDisplayName = residentDisplayName,
-                                            report = complexityReport,
-                                            avatarOverride = avatarOverride,
-                                            maxAvatarComplexity = maxAvatarComplexity,
-                                            onSetOverride = {
-                                                host.setAvatarOverride(
-                                                    avatarId = a.id,
-                                                    override = it,
-                                                    displayName = residentDisplayName,
-                                                )
-                                            },
-                                        )
-                                    }
+                        },
+                        supportingContent = {
+                            Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
+                                Text(
+                                    text = detail,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (hasStatusBadges && !stackStatusBadgesBelow) {
+                                    statusBadgesRow()
                                 }
                             }
-                        }
-                    },
-                    trailingContent = {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                        ) {
-                            RadarElevationBadge(
-                                deltaMeters = avatarZDelta,
-                                hideLocation = hideLocation,
-                            )
-                            RadarDistanceChip(
-                                distanceMeters = distMeters,
-                                distanceBand = band,
-                            )
-                        }
-                    },
-                    containerColor = Color.Transparent,
-                    modifier = Modifier
-                        .testTagForPersonId("radar_row", a.id)
-                        .semantics { selected = isSelected }
-                        .audioCombinedClickable(
-                            role = Role.Button,
-                            onClickLabel = stringResource(
-                                R.string.social_radar_action_select_target,
-                                residentDisplayName,
-                            ),
-                            onLongClickLabel = if (!conferenceSelectMode) toggleAvatarModLabel else null,
-                            onClick = {
-                                if (conferenceSelectMode) {
-                                    if (a.id != host.session.selfId) {
-                                        selectedConferenceIds = if (a.id in selectedConferenceIds) {
-                                            selectedConferenceIds - a.id
-                                        } else {
-                                            selectedConferenceIds + a.id
-                                        }
-                                    }
-                                } else if (selectedAvatarId == a.id) {
-                                    selectedAvatarId = null
-                                    if (moderationAvatarId == a.id) moderationAvatarId = null
-                                } else {
-                                    selectedAvatarId = a.id
-                                }
-                            },
-                            onLongClick = if (!conferenceSelectMode) {
-                                {
-                                    selectedAvatarId = a.id
-                                    moderationAvatarId = if (isModerationOpen) null else a.id
-                                }
-                            } else {
-                                null
-                            },
-                        ),
-                )
-                if (!conferenceSelectMode && isSelected) {
-                    var moreActionsExpanded by remember(a.id) { mutableStateOf(false) }
-                    var markPickerExpanded by remember(a.id) { mutableStateOf(false) }
-                    Column(
+                        },
+                        trailingContent = {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                            ) {
+                                RadarElevationBadge(
+                                    deltaMeters = avatarZDelta,
+                                    hideLocation = hideLocation,
+                                )
+                                RadarDistanceChip(
+                                    distanceMeters = distMeters,
+                                    distanceBand = band,
+                                )
+                            }
+                        },
+                        containerColor = Color.Transparent,
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = LocalLinkpointDensity.current.screenPadding, end = LocalLinkpointDensity.current.screenPadding, bottom = LocalLinkpointDensity.current.rowVerticalPadding)
-                            .testTag("radar_selected_action_bar"),
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    ) {
-                        ThemedFlowActionRow(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalSpacing = 6.dp,
-                            verticalSpacing = 6.dp,
-                        ) {
-                            val profileRadarLabel = stringResource(R.string.social_people_profile)
-                            ThemedHudChip(
-                                label = profileRadarLabel,
-                                icon = LinkpointIcons.Status.Info,
-                                accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
-                                    profileRadarLabel,
+                            .testTagForPersonId("radar_row", a.id)
+                            .semantics { selected = isSelected }
+                            .audioCombinedClickable(
+                                role = Role.Button,
+                                onClickLabel = stringResource(
+                                    R.string.social_radar_action_select_target,
                                     residentDisplayName,
-                                    stringResource(R.string.social_people_resident_fallback),
                                 ),
-                                onClick = { host.openProfile(a.id, a.name ?: "—") },
-                                modifier = Modifier.testTag("radar_action_profile"),
-                            )
-                            val imLabel = stringResource(R.string.login_disconnect_chat_tab_im)
-                            ThemedHudChip(
-                                label = imLabel,
-                                icon = Icons.AutoMirrored.Filled.Chat,
-                                accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
-                                    imLabel,
-                                    residentDisplayName,
-                                    stringResource(R.string.social_people_resident_fallback),
-                                ),
-                                onClick = { host.imTarget.value = a.id to (a.name ?: "—") },
-                                modifier = Modifier.testTag("radar_action_im"),
-                            )
-                            val trackLabel = stringResource(R.string.radar_object_beacon)
-                            ThemedHudChip(
-                                label = trackLabel,
-                                icon = Icons.Filled.Place,
-                                checked = isTrackingThis,
-                                accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
-                                    trackLabel,
-                                    residentDisplayName,
-                                    stringResource(R.string.social_people_resident_fallback),
-                                ),
+                                onLongClickLabel = if (!conferenceSelectMode) toggleAvatarModLabel else null,
                                 onClick = {
-                                    if (isTrackingThis) {
-                                        host.setActiveBeacon(null)
+                                    if (conferenceSelectMode) {
+                                        if (a.id != host.session.selfId) {
+                                            selectedConferenceIds = if (a.id in selectedConferenceIds) {
+                                                selectedConferenceIds - a.id
+                                            } else {
+                                                selectedConferenceIds + a.id
+                                            }
+                                        }
+                                    } else if (selectedAvatarId == a.id) {
+                                        selectedAvatarId = null
+                                        if (moderationAvatarId == a.id) moderationAvatarId = null
                                     } else {
-                                        host.setActiveBeacon(
-                                            WorldBeacon(
-                                                label = residentDisplayName,
-                                                position = Vec3(a.x.toFloat(), a.y.toFloat(), a.z.toFloat()),
-                                                localId = null,
-                                            ),
-                                        )
+                                        selectedAvatarId = a.id
                                     }
                                 },
-                                modifier = Modifier.testTag("radar_action_track"),
-                            )
-                            val teleportLabel = stringResource(R.string.social_info_teleport)
-                            ThemedHudChip(
-                                label = teleportLabel,
-                                icon = Icons.Filled.Place,
-                                enabled = isConnected,
-                                accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
-                                    teleportLabel,
-                                    residentDisplayName,
-                                    stringResource(R.string.social_people_resident_fallback),
-                                ),
-                                onClick = {
-                                    val _ = runConnectedSessionAction(host.session) {
-                                        host.session.teleportToAvatar(a.id)
+                                onLongClick = if (!conferenceSelectMode) {
+                                    {
+                                        selectedAvatarId = a.id
+                                        moderationAvatarId = if (isModerationOpen) null else a.id
                                     }
+                                } else {
+                                    null
                                 },
-                                modifier = Modifier.testTag("radar_action_teleport"),
-                            )
-                            val offerLabel = stringResource(R.string.social_people_offer_teleport)
-                            ThemedHudChip(
-                                label = offerLabel,
-                                icon = LinkpointIcons.Comms.Send,
-                                enabled = isConnected,
-                                accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
-                                    offerLabel,
-                                    residentDisplayName,
-                                    stringResource(R.string.social_people_resident_fallback),
+                            ),
+                    )
+                    if (hasStatusBadges && stackStatusBadgesBelow) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(
+                                    start = LocalLinkpointDensity.current.screenPadding,
+                                    end = LocalLinkpointDensity.current.screenPadding,
+                                    bottom = LocalLinkpointDensity.current.rowVerticalPadding,
                                 ),
-                                onClick = {
-                                    pendingTeleportPrompt = PendingTeleportPrompt(
-                                        targetId = a.id,
-                                        recipientName = residentDisplayName,
-                                        mode = TeleportMessageMode.OFFER,
-                                        isFriend = isFriend,
-                                    )
-                                },
-                                modifier = Modifier.testTag("radar_action_offer"),
-                            )
-                            val moreActionsLabel = stringResource(R.string.tab_more)
-                            ThemedHudChip(
-                                label = moreActionsLabel,
-                                icon = if (moreActionsExpanded) LinkpointIcons.Nav.ChevronUp else LinkpointIcons.Nav.ChevronDown,
-                                checked = moreActionsExpanded,
-                                accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
-                                    moreActionsLabel,
-                                    residentDisplayName,
-                                    stringResource(R.string.social_people_resident_fallback),
-                                ),
-                                onClick = {
-                                    moreActionsExpanded = !moreActionsExpanded
-                                    if (!moreActionsExpanded) {
-                                        markPickerExpanded = false
-                                    }
-                                },
-                                modifier = Modifier.testTag("radar_action_more_${a.id}"),
-                            )
-                            val modToggleLabel = stringResource(R.string.radar_action_moderation)
-                            ThemedHudChip(
-                                label = modToggleLabel,
-                                icon = Icons.Filled.Gavel,
-                                checked = isModerationOpen,
-                                accent = cs.error,
-                                accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
-                                    toggleAvatarModLabel,
-                                    residentDisplayName,
-                                    stringResource(R.string.social_people_resident_fallback),
-                                ),
-                                onClick = {
-                                    moderationAvatarId = if (isModerationOpen) null else a.id
-                                },
-                                modifier = Modifier.testTagForPersonId("radar_moderation_toggle", a.id),
-                            )
+                        ) {
+                            statusBadgesRow()
                         }
-                        if (moreActionsExpanded) {
+                    }
+                    if (!conferenceSelectMode && isSelected) {
+                        var moreActionsExpanded by remember(a.id) { mutableStateOf(false) }
+                        var markPickerExpanded by remember(a.id) { mutableStateOf(false) }
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = LocalLinkpointDensity.current.screenPadding, end = LocalLinkpointDensity.current.screenPadding, bottom = LocalLinkpointDensity.current.rowVerticalPadding)
+                                .testTag("radar_selected_action_bar"),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                        ) {
                             ThemedFlowActionRow(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalSpacing = 6.dp,
                                 verticalSpacing = 6.dp,
                             ) {
-                                val requestLabel = stringResource(R.string.social_people_request)
+                                val profileRadarLabel = stringResource(R.string.social_people_profile)
                                 ThemedHudChip(
-                                    label = requestLabel,
+                                    label = profileRadarLabel,
+                                    icon = LinkpointIcons.Status.Info,
+                                    accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                                        profileRadarLabel,
+                                        residentDisplayName,
+                                        stringResource(R.string.social_people_resident_fallback),
+                                    ),
+                                    onClick = { host.openProfile(a.id, a.name ?: "—") },
+                                    modifier = Modifier.testTag("radar_action_profile"),
+                                )
+                                val imLabel = stringResource(R.string.login_disconnect_chat_tab_im)
+                                ThemedHudChip(
+                                    label = imLabel,
+                                    icon = Icons.AutoMirrored.Filled.Chat,
+                                    accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                                        imLabel,
+                                        residentDisplayName,
+                                        stringResource(R.string.social_people_resident_fallback),
+                                    ),
+                                    onClick = { host.imTarget.value = a.id to (a.name ?: "—") },
+                                    modifier = Modifier.testTag("radar_action_im"),
+                                )
+                                val trackLabel = stringResource(R.string.radar_object_beacon)
+                                ThemedHudChip(
+                                    label = trackLabel,
+                                    icon = Icons.Filled.Place,
+                                    checked = isTrackingThis,
+                                    accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                                        trackLabel,
+                                        residentDisplayName,
+                                        stringResource(R.string.social_people_resident_fallback),
+                                    ),
+                                    onClick = {
+                                        if (isTrackingThis) {
+                                            host.setActiveBeacon(null)
+                                        } else {
+                                            host.setActiveBeacon(
+                                                WorldBeacon(
+                                                    label = residentDisplayName,
+                                                    position = Vec3(a.x.toFloat(), a.y.toFloat(), a.z.toFloat()),
+                                                    localId = null,
+                                                ),
+                                            )
+                                        }
+                                    },
+                                    modifier = Modifier.testTag("radar_action_track"),
+                                )
+                                val teleportLabel = stringResource(R.string.social_info_teleport)
+                                ThemedHudChip(
+                                    label = teleportLabel,
+                                    icon = Icons.Filled.Place,
+                                    enabled = isConnected,
+                                    accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                                        teleportLabel,
+                                        residentDisplayName,
+                                        stringResource(R.string.social_people_resident_fallback),
+                                    ),
+                                    onClick = {
+                                        val _ = runConnectedSessionAction(host.session) {
+                                            host.session.teleportToAvatar(a.id)
+                                        }
+                                    },
+                                    modifier = Modifier.testTag("radar_action_teleport"),
+                                )
+                                val offerLabel = stringResource(R.string.social_people_offer_teleport)
+                                ThemedHudChip(
+                                    label = offerLabel,
                                     icon = LinkpointIcons.Comms.Send,
                                     enabled = isConnected,
                                     accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
-                                        requestLabel,
+                                        offerLabel,
                                         residentDisplayName,
                                         stringResource(R.string.social_people_resident_fallback),
                                     ),
@@ -5247,159 +5183,221 @@ private fun RadarAvatarCard(
                                         pendingTeleportPrompt = PendingTeleportPrompt(
                                             targetId = a.id,
                                             recipientName = residentDisplayName,
-                                            mode = TeleportMessageMode.REQUEST,
+                                            mode = TeleportMessageMode.OFFER,
                                             isFriend = isFriend,
                                         )
                                     },
-                                    modifier = Modifier.testTag("radar_action_request"),
+                                    modifier = Modifier.testTag("radar_action_offer"),
                                 )
-                                val followLabel =
-                                    if (isFollowingThis) {
-                                        stringResource(R.string.social_people_stop)
-                                    } else {
-                                        stringResource(R.string.social_people_follow)
-                                    }
-                                val stoppedFollowingMessage =
-                                    stringResource(R.string.social_people_stopped_following)
+                                val moreActionsLabel = stringResource(R.string.tab_more)
                                 ThemedHudChip(
-                                    label = followLabel,
-                                    icon = if (isFollowingThis) Icons.Filled.Stop else LinkpointIcons.Avatar.Walk,
-                                    checked = isFollowingThis,
-                                    enabled = isConnected || isFollowingThis,
-                                    accent = if (isFollowingThis) cs.error else cs.primary,
+                                    label = moreActionsLabel,
+                                    icon = if (moreActionsExpanded) LinkpointIcons.Nav.ChevronUp else LinkpointIcons.Nav.ChevronDown,
+                                    checked = moreActionsExpanded,
                                     accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
-                                        followLabel,
+                                        moreActionsLabel,
                                         residentDisplayName,
                                         stringResource(R.string.social_people_resident_fallback),
                                     ),
                                     onClick = {
-                                        if (isFollowingThis) {
-                                            host.session.stopAutoPilot(stoppedFollowingMessage)
-                                        } else {
-                                            val _ = runConnectedSessionAction(host.session) {
-                                                host.session.startFollowAvatar(a.id, a.name)
-                                            }
+                                        moreActionsExpanded = !moreActionsExpanded
+                                        if (!moreActionsExpanded) {
+                                            markPickerExpanded = false
                                         }
                                     },
-                                    modifier = Modifier.testTag("radar_action_follow"),
+                                    modifier = Modifier.testTagForPersonId("radar_action_more", a.id),
                                 )
-                                val lookAtLabel = stringResource(R.string.social_people_look_at)
+                                val modToggleLabel = stringResource(R.string.radar_action_moderation)
                                 ThemedHudChip(
-                                    label = lookAtLabel,
-                                    icon = Icons.Filled.CenterFocusStrong,
+                                    label = modToggleLabel,
+                                    icon = Icons.Filled.Gavel,
+                                    checked = isModerationOpen,
+                                    accent = cs.error,
                                     accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
-                                        lookAtLabel,
+                                        toggleAvatarModLabel,
                                         residentDisplayName,
                                         stringResource(R.string.social_people_resident_fallback),
                                     ),
                                     onClick = {
-                                        host.focusCameraTarget.value = buildResidentCameraFocusTarget(
-                                            scene = host.session.scene,
-                                            residentId = a.id,
-                                            fallbackX = a.x.toFloat(),
-                                            fallbackY = a.y.toFloat(),
-                                            fallbackZ = a.z.toFloat(),
-                                            displayName = residentDisplayName,
-                                        )
+                                        moderationAvatarId = if (isModerationOpen) null else a.id
                                     },
-                                    modifier = Modifier.testTag("radar_action_lookat"),
-                                )
-                                val walkToLabel = stringResource(R.string.social_people_walk_to)
-                                ThemedHudChip(
-                                    label = walkToLabel,
-                                    icon = LinkpointIcons.Avatar.Walk,
-                                    accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
-                                        walkToLabel,
-                                        residentDisplayName,
-                                        stringResource(R.string.social_people_resident_fallback),
-                                    ),
-                                    onClick = {
-                                        host.session.startAutoPilotTo(
-                                            a.x.toFloat(),
-                                            a.y.toFloat(),
-                                            a.z.toFloat(),
-                                            label = a.name ?: residentFallback,
-                                        )
-                                    },
-                                    modifier = Modifier.testTag("radar_action_walk"),
-                                )
-                                val friendActionLabel = if (isFriend) {
-                                    stringResource(R.string.social_people_unfriend)
-                                } else {
-                                    stringResource(R.string.social_profile_extras_add_friend)
-                                }
-                                ThemedHudChip(
-                                    label = friendActionLabel,
-                                    icon = if (isFriend) LinkpointIcons.Avatar.RemoveBlock else LinkpointIcons.Avatar.AddFriend,
-                                    enabled = isConnected,
-                                    accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
-                                        friendActionLabel,
-                                        residentDisplayName,
-                                        stringResource(R.string.social_people_resident_fallback),
-                                    ),
-                                    onClick = {
-                                        if (isFriend) {
-                                            confirmRemoveFriendId = a.id to (a.name ?: residentFallback)
-                                        } else {
-                                            val _ = runConnectedSessionAction(host.session) {
-                                                host.session.sendFriendRequest(a.id)
-                                            }
-                                        }
-                                    },
-                                    modifier = Modifier.testTag("radar_action_friend"),
-                                )
-                                val payRadarLabel = stringResource(R.string.social_people_pay_l)
-                                ThemedHudChip(
-                                    label = payRadarLabel,
-                                    icon = Icons.Filled.AttachMoney,
-                                    accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
-                                        payRadarLabel,
-                                        residentDisplayName,
-                                        stringResource(R.string.social_people_resident_fallback),
-                                    ),
-                                    onClick = {
-                                        host.openPaymentModal(PaymentTarget.Resident(a.id, a.name ?: "—"))
-                                    },
-                                    modifier = Modifier.testTag("radar_action_pay"),
-                                )
-                                val markLabel = stringResource(R.string.world_minimap_mark)
-                                ThemedHudChip(
-                                    label = markLabel,
-                                    icon = LinkpointIcons.System.ThemeStudio,
-                                    active = markPickerExpanded || activeMarkColor != null,
-                                    checked = markPickerExpanded,
-                                    accent = cs.primary,
-                                    accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
-                                        markLabel,
-                                        residentDisplayName,
-                                        stringResource(R.string.social_people_resident_fallback),
-                                    ),
-                                    onClick = { markPickerExpanded = !markPickerExpanded },
-                                    modifier = Modifier.testTag("radar_action_mark"),
+                                    modifier = Modifier.testTagForPersonId("radar_moderation_toggle", a.id),
                                 )
                             }
-                        }
-                        if (markPickerExpanded) {
-                            AvatarMarkColorPickerStrip(
-                                selectedColor = activeMarkColor,
-                                onSelectColor = { color -> host.setAvatarMarkColor(a.id, color) },
-                                onClearColor = { host.clearAvatarMarkColor(a.id) },
-                                testTagPrefix = "radar_mark",
+                            if (moreActionsExpanded) {
+                                ThemedFlowActionRow(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalSpacing = 6.dp,
+                                    verticalSpacing = 6.dp,
+                                ) {
+                                    val requestLabel = stringResource(R.string.social_people_request)
+                                    ThemedHudChip(
+                                        label = requestLabel,
+                                        icon = LinkpointIcons.Comms.Send,
+                                        enabled = isConnected,
+                                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                                            requestLabel,
+                                            residentDisplayName,
+                                            stringResource(R.string.social_people_resident_fallback),
+                                        ),
+                                        onClick = {
+                                            pendingTeleportPrompt = PendingTeleportPrompt(
+                                                targetId = a.id,
+                                                recipientName = residentDisplayName,
+                                                mode = TeleportMessageMode.REQUEST,
+                                                isFriend = isFriend,
+                                            )
+                                        },
+                                        modifier = Modifier.testTag("radar_action_request"),
+                                    )
+                                    val followLabel =
+                                        if (isFollowingThis) {
+                                            stringResource(R.string.social_people_stop)
+                                        } else {
+                                            stringResource(R.string.social_people_follow)
+                                        }
+                                    val stoppedFollowingMessage =
+                                        stringResource(R.string.social_people_stopped_following)
+                                    ThemedHudChip(
+                                        label = followLabel,
+                                        icon = if (isFollowingThis) Icons.Filled.Stop else LinkpointIcons.Avatar.Walk,
+                                        checked = isFollowingThis,
+                                        enabled = isConnected || isFollowingThis,
+                                        accent = if (isFollowingThis) cs.error else cs.primary,
+                                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                                            followLabel,
+                                            residentDisplayName,
+                                            stringResource(R.string.social_people_resident_fallback),
+                                        ),
+                                        onClick = {
+                                            if (isFollowingThis) {
+                                                host.session.stopAutoPilot(stoppedFollowingMessage)
+                                            } else {
+                                                val _ = runConnectedSessionAction(host.session) {
+                                                    host.session.startFollowAvatar(a.id, a.name)
+                                                }
+                                            }
+                                        },
+                                        modifier = Modifier.testTag("radar_action_follow"),
+                                    )
+                                    val lookAtLabel = stringResource(R.string.social_people_look_at)
+                                    ThemedHudChip(
+                                        label = lookAtLabel,
+                                        icon = Icons.Filled.CenterFocusStrong,
+                                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                                            lookAtLabel,
+                                            residentDisplayName,
+                                            stringResource(R.string.social_people_resident_fallback),
+                                        ),
+                                        onClick = {
+                                            host.focusCameraTarget.value = buildResidentCameraFocusTarget(
+                                                scene = host.session.scene,
+                                                residentId = a.id,
+                                                fallbackX = a.x.toFloat(),
+                                                fallbackY = a.y.toFloat(),
+                                                fallbackZ = a.z.toFloat(),
+                                                displayName = residentDisplayName,
+                                            )
+                                        },
+                                        modifier = Modifier.testTag("radar_action_lookat"),
+                                    )
+                                    val walkToLabel = stringResource(R.string.social_people_walk_to)
+                                    ThemedHudChip(
+                                        label = walkToLabel,
+                                        icon = LinkpointIcons.Avatar.Walk,
+                                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                                            walkToLabel,
+                                            residentDisplayName,
+                                            stringResource(R.string.social_people_resident_fallback),
+                                        ),
+                                        onClick = {
+                                            host.session.startAutoPilotTo(
+                                                a.x.toFloat(),
+                                                a.y.toFloat(),
+                                                a.z.toFloat(),
+                                                label = a.name ?: residentFallback,
+                                            )
+                                        },
+                                        modifier = Modifier.testTag("radar_action_walk"),
+                                    )
+                                    val friendActionLabel = if (isFriend) {
+                                        stringResource(R.string.social_people_unfriend)
+                                    } else {
+                                        stringResource(R.string.social_profile_extras_add_friend)
+                                    }
+                                    ThemedHudChip(
+                                        label = friendActionLabel,
+                                        icon = if (isFriend) LinkpointIcons.Avatar.RemoveBlock else LinkpointIcons.Avatar.AddFriend,
+                                        enabled = isConnected,
+                                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                                            friendActionLabel,
+                                            residentDisplayName,
+                                            stringResource(R.string.social_people_resident_fallback),
+                                        ),
+                                        onClick = {
+                                            if (isFriend) {
+                                                confirmRemoveFriendId = a.id to (a.name ?: residentFallback)
+                                            } else {
+                                                val _ = runConnectedSessionAction(host.session) {
+                                                    host.session.sendFriendRequest(a.id)
+                                                }
+                                            }
+                                        },
+                                        modifier = Modifier.testTag("radar_action_friend"),
+                                    )
+                                    val payRadarLabel = stringResource(R.string.social_people_pay_l)
+                                    ThemedHudChip(
+                                        label = payRadarLabel,
+                                        icon = Icons.Filled.AttachMoney,
+                                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                                            payRadarLabel,
+                                            residentDisplayName,
+                                            stringResource(R.string.social_people_resident_fallback),
+                                        ),
+                                        onClick = {
+                                            host.openPaymentModal(PaymentTarget.Resident(a.id, a.name ?: "—"))
+                                        },
+                                        modifier = Modifier.testTag("radar_action_pay"),
+                                    )
+                                    val markLabel = stringResource(R.string.world_minimap_mark)
+                                    ThemedHudChip(
+                                        label = markLabel,
+                                        icon = LinkpointIcons.System.ThemeStudio,
+                                        active = markPickerExpanded || activeMarkColor != null,
+                                        checked = markPickerExpanded,
+                                        accent = cs.primary,
+                                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                                            markLabel,
+                                            residentDisplayName,
+                                            stringResource(R.string.social_people_resident_fallback),
+                                        ),
+                                        onClick = { markPickerExpanded = !markPickerExpanded },
+                                        modifier = Modifier.testTag("radar_action_mark"),
+                                    )
+                                }
+                            }
+                            if (markPickerExpanded) {
+                                AvatarMarkColorPickerStrip(
+                                    selectedColor = activeMarkColor,
+                                    onSelectColor = { color -> host.setAvatarMarkColor(a.id, color) },
+                                    onClearColor = { host.clearAvatarMarkColor(a.id) },
+                                    testTagPrefix = "radar_mark",
+                                )
+                            }
+
+                            RadarAvatarModerationPanel(
+                                host = host,
+                                uiState = uiState,
+                                a = a,
+                                blocked = blocked,
+                                isModerationOpen = isModerationOpen,
+                                residentDisplayName = residentDisplayName,
+                                isConnected = isConnected,
+                                canModerateLand = canModerateLand,
+                                canModerateParcelAvatars = canModerateParcelAvatars,
+                                canManageEstate = canManageEstate,
                             )
                         }
-
-                        RadarAvatarModerationPanel(
-                            host = host,
-                            uiState = uiState,
-                            a = a,
-                            blocked = blocked,
-                            isModerationOpen = isModerationOpen,
-                            residentDisplayName = residentDisplayName,
-                            isConnected = isConnected,
-                            canModerateLand = canModerateLand,
-                            canModerateParcelAvatars = canModerateParcelAvatars,
-                            canManageEstate = canManageEstate,
-                        )
                     }
                 }
             }

@@ -349,6 +349,13 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.NOTIF_OFFER_LURE_FALLBACK -> R.string.notif_offer_lure_fallback
         ViewerHostStringKey.NOTIF_OFFER_TELEPORT_REQUEST -> R.string.notif_offer_teleport_request
         ViewerHostStringKey.NOTIF_OFFER_TELEPORT_REQUEST_FALLBACK -> R.string.notif_offer_teleport_request_fallback
+        ViewerHostStringKey.NOTIF_PAYMENT_PAID -> R.string.notif_payment_paid
+        ViewerHostStringKey.NOTIF_PAYMENT_PAID_DETAIL -> R.string.notif_payment_paid_detail
+        ViewerHostStringKey.NOTIF_PAYMENT_RECEIVED -> R.string.notif_payment_received
+        ViewerHostStringKey.NOTIF_PAYMENT_RECEIVED_DETAIL -> R.string.notif_payment_received_detail
+        ViewerHostStringKey.NOTIF_PAYMENT_SYSTEM -> R.string.notif_payment_system
+        ViewerHostStringKey.NOTIF_PAYMENT_SYSTEM_DETAIL -> R.string.notif_payment_system_detail
+        ViewerHostStringKey.NOTIF_PAYMENT_SYSTEM_FALLBACK -> R.string.notif_payment_system_fallback
         ViewerHostStringKey.NOTIF_PERMISSION_DEBIT -> R.string.notif_permission_debit
         ViewerHostStringKey.NOTIF_PERMISSION_FALLBACK -> R.string.notif_permission_fallback
         ViewerHostStringKey.NOTIF_PERMISSION_REQUEST -> R.string.notif_permission_request
@@ -366,6 +373,20 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.OUTFITS_ITEM_ADDED -> R.string.outfits_item_added
         ViewerHostStringKey.OUTFITS_ITEM_WEARING -> R.string.outfits_item_wearing
         ViewerHostStringKey.PARCEL_ACTION_LANDMARK -> R.string.parcel_action_landmark
+        ViewerHostStringKey.PERFORMANCE_DECK_CUE_NEXT_DJ_LABEL -> R.string.performance_deck_cue_next_dj_label
+        ViewerHostStringKey.PERFORMANCE_DECK_CUE_NEXT_DJ_MESSAGE -> R.string.performance_deck_cue_next_dj_message
+        ViewerHostStringKey.PERFORMANCE_DECK_CUE_REQUESTS_LABEL -> R.string.performance_deck_cue_requests_label
+        ViewerHostStringKey.PERFORMANCE_DECK_CUE_REQUESTS_MESSAGE -> R.string.performance_deck_cue_requests_message
+        ViewerHostStringKey.PERFORMANCE_DECK_CUE_TIPJAR_LABEL -> R.string.performance_deck_cue_tipjar_label
+        ViewerHostStringKey.PERFORMANCE_DECK_CUE_TIPJAR_MESSAGE -> R.string.performance_deck_cue_tipjar_message
+        ViewerHostStringKey.PERFORMANCE_DECK_CUE_WELCOME_LABEL -> R.string.performance_deck_cue_welcome_label
+        ViewerHostStringKey.PERFORMANCE_DECK_CUE_WELCOME_MESSAGE -> R.string.performance_deck_cue_welcome_message
+        ViewerHostStringKey.PERFORMANCE_DECK_DEFAULT_THANK_YOU_TEMPLATE -> R.string.performance_deck_default_thank_you_template
+        ViewerHostStringKey.PERFORMANCE_DECK_DEFAULT_TRACK_TEMPLATE -> R.string.performance_deck_default_track_template
+        ViewerHostStringKey.PERFORMANCE_DECK_NOTIF_ACTIVE -> R.string.performance_deck_notif_active
+        ViewerHostStringKey.PERFORMANCE_DECK_NOTIF_TIPS -> R.string.performance_deck_notif_tips
+        ViewerHostStringKey.PERFORMANCE_DECK_NOTIF_TRACK -> R.string.performance_deck_notif_track
+        ViewerHostStringKey.PERFORMANCE_DECK_RESIDENT_FALLBACK -> R.string.performance_deck_resident_fallback
         ViewerHostStringKey.PRESENCE_STATUS_AWAY -> R.string.presence_status_away
         ViewerHostStringKey.PRESENCE_STATUS_BUSY -> R.string.presence_status_busy
         ViewerHostStringKey.PRESENCE_STATUS_OFFLINE -> R.string.presence_status_offline
@@ -792,6 +813,12 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.TRY_ON_NOTICE_RLVA_BLOCKED_REVERT -> R.string.try_on_notice_rlva_blocked_revert
         ViewerHostStringKey.TRY_ON_NOTICE_SLOT_LIST_PAIR -> R.string.try_on_notice_slot_list_pair
         ViewerHostStringKey.TRY_ON_NOTICE_UNRESOLVED_REVERT -> R.string.try_on_notice_unresolved_revert
+        ViewerHostStringKey.CROWD_DIET_NOTICE_ALREADY_LIGHT -> R.string.crowd_diet_notice_already_light
+        ViewerHostStringKey.CROWD_DIET_NOTICE_NOT_CONNECTED -> R.string.crowd_diet_notice_not_connected
+        ViewerHostStringKey.CROWD_DIET_NOTICE_RESTORED -> R.string.crowd_diet_notice_restored
+        ViewerHostStringKey.CROWD_DIET_NOTICE_RLVA_BLOCKED_RESTORE -> R.string.crowd_diet_notice_rlva_blocked_restore
+        ViewerHostStringKey.CROWD_DIET_NOTICE_RLVA_BLOCKED_SHED -> R.string.crowd_diet_notice_rlva_blocked_shed
+        ViewerHostStringKey.CROWD_DIET_NOTICE_TRY_ON_ACTIVE -> R.string.crowd_diet_notice_try_on_active
         ViewerHostStringKey.QS_TILE_POCKET_MODE_LABEL -> R.string.qs_tile_pocket_mode_label
         ViewerHostStringKey.QS_TILE_POCKET_MODE_OFF -> R.string.qs_tile_pocket_mode_off
         ViewerHostStringKey.QS_TILE_POCKET_MODE_ON -> R.string.qs_tile_pocket_mode_on
@@ -840,6 +867,7 @@ internal object AppViewerHostResources {
         ViewerHostPluralKey.OFFLINE_OUTBOX_SYNC_NOTICE_PARTIAL_FAILED -> R.plurals.offline_outbox_sync_notice_partial_failed
         ViewerHostPluralKey.OFFLINE_OUTBOX_SYNC_NOTICE_PARTIAL_SYNCED -> R.plurals.offline_outbox_sync_notice_partial_synced
         ViewerHostPluralKey.OFFLINE_OUTBOX_SYNC_NOTICE_SUCCEEDED -> R.plurals.offline_outbox_sync_notice_succeeded
+        ViewerHostPluralKey.PERFORMANCE_DECK_TIP_COUNT -> R.plurals.performance_deck_tip_count
         ViewerHostPluralKey.QUICK_ROUTINE_STATUS_COMPLETED -> R.plurals.quick_routine_status_completed
         ViewerHostPluralKey.SERVICE_STATUS_COMPANION_ALTS_ONLINE -> R.plurals.service_status_companion_alts_online
         ViewerHostPluralKey.SETTINGS_CACHE_OPERATION_PURGED -> R.plurals.settings_cache_operation_purged

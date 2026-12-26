@@ -5,10 +5,14 @@ import android.content.ComponentName
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.speech.RecognitionService
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -17,6 +21,7 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -42,6 +47,10 @@ import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.PredictivePreloadTelemetry
 import app.linkpoint.viewer.QuickRoutineStartResult
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.audio.AudioSettings
+import app.linkpoint.viewer.audio.ParcelAudioState
+import app.linkpoint.viewer.audio.StreamMeta
+import app.linkpoint.viewer.audio.StreamStatus
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -53,16 +62,25 @@ import app.linkpoint.viewer.theme.PreviewCardChrome
 import app.linkpoint.viewer.theme.SurfaceCornerFrame
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
+import app.linkpoint.viewer.ui.components.ParcelAudioBarContent
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.cyberpunkTacticalColors
+import app.linkpoint.viewer.ui.components.resolveChromeSurfaceFramingSpec
 import app.linkpoint.viewer.ui.components.resolveCyberpunkFpsRatio
 import app.linkpoint.viewer.ui.components.resolveCyberpunkTelemetrySegments
+import app.linkpoint.viewer.ui.components.resolveLinkpointSnackbarStyle
+import app.linkpoint.viewer.ui.components.themedChromeSurfaceFrame
 import app.linkpoint.viewer.world.ExternalPresentationState
 import app.linkpoint.viewer.world.WorldStats
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -789,6 +807,215 @@ class CyberpunkTacticalFramingComposeRobolectricTest {
                 firstRoutineId,
                 startedRoutineId,
             )
+        }
+    }
+
+    @Test
+    fun unifiedChromeSurfaceFramingSpecAndModifierSupportCyberpunkAndStargateAcrossPalettes() {
+        val sampleBorder = BorderStroke(1.25.dp, Color(0xFF00F0FF))
+        for (palette in Palettes.ALL) {
+            val cyberCs = buildLinkpointColorScheme(palette, LayoutPacks.CYBERPUNK)
+            val cyberLp = buildLinkpointExtraColors(palette, LayoutPacks.CYBERPUNK)
+            val cyberLook = LookResolver.resolve(LayoutPacks.CYBERPUNK, cyberCs, cyberLp)
+
+            val containers = listOf(
+                "parcelAudioBar(surfaceContainerLow)" to cyberCs.surfaceContainerLow,
+                "chatComposer(surfaceContainerLow)" to cyberCs.surfaceContainerLow,
+                "snackbar(inverseSurface)" to cyberCs.inverseSurface,
+            )
+            for ((label, bg) in containers) {
+                val opaqueBg = bg.copy(alpha = 1f)
+                val showTopTicks = label != "snackbar(inverseSurface)"
+                val spec = resolveChromeSurfaceFramingSpec(
+                    pack = LayoutPacks.CYBERPUNK,
+                    colorScheme = cyberCs,
+                    containerColor = bg,
+                    border = sampleBorder,
+                    showChevronNotches = showTopTicks,
+                    showTopEdgeTicks = showTopTicks,
+                )
+                assertTrue("Expected isTacticalFrame=true for CYBERPUNK ${palette.key}/$label", spec.isTacticalFrame)
+                assertEquals(SurfaceCornerFrame.CYBERPUNK_CORNER_TICKS, spec.surfaceCornerFrame)
+                assertEquals(showTopTicks, spec.showTopEdgeTicks)
+                assertEquals(
+                    "Expected CYBERPUNK to preserve fallback surfaceBorder for ${palette.key}/$label",
+                    sampleBorder,
+                    spec.surfaceBorder,
+                )
+                val dividerColor = requireNotNull(spec.dividerColor) {
+                    "Expected non-null dividerColor for CYBERPUNK ${palette.key}/$label"
+                }
+                assertTrue(
+                    "CYBERPUNK divider contrast < 3.0:1 for ${palette.key}/$label",
+                    ColorContrast.contrastRatio(dividerColor, opaqueBg) >= ColorContrast.WCAG_AA_CHROME,
+                )
+                val cyberColors = requireNotNull(spec.cyberpunkTacticalColors) {
+                    "Expected non-null cyberpunkTacticalColors for ${palette.key}/$label"
+                }
+                assertTrue(
+                    "CYBERPUNK border contrast < 3.0:1 for ${palette.key}/$label",
+                    ColorContrast.contrastRatio(cyberColors.border, opaqueBg) >= ColorContrast.WCAG_AA_CHROME,
+                )
+                assertTrue(
+                    "CYBERPUNK tick contrast < 3.0:1 for ${palette.key}/$label",
+                    ColorContrast.contrastRatio(cyberColors.tick, opaqueBg) >= ColorContrast.WCAG_AA_CHROME,
+                )
+
+                val framedModifier = Modifier.themedChromeSurfaceFrame(
+                    pack = LayoutPacks.CYBERPUNK,
+                    colorScheme = cyberCs,
+                    containerColor = bg,
+                    showChevronNotches = showTopTicks,
+                    showTopEdgeTicks = showTopTicks,
+                )
+                assertNotEquals(
+                    "Expected themedChromeSurfaceFrame to attach draw modifier for CYBERPUNK ${palette.key}/$label",
+                    Modifier,
+                    framedModifier,
+                )
+            }
+
+            val cyberSnackbarStyle = resolveLinkpointSnackbarStyle(cyberLook, cyberCs, LayoutPacks.CYBERPUNK)
+            assertNotNull(
+                "CYBERPUNK LinkpointSnackbarStyle must preserve contrast-safe outer border (${palette.key})",
+                cyberSnackbarStyle.border,
+            )
+
+            val stargateCs = buildLinkpointColorScheme(palette, LayoutPacks.STARGATE)
+            val stargateSpec = resolveChromeSurfaceFramingSpec(
+                pack = LayoutPacks.STARGATE,
+                colorScheme = stargateCs,
+                containerColor = stargateCs.surfaceContainerLow,
+                border = sampleBorder,
+            )
+            assertTrue("Expected isTacticalFrame=true for STARGATE ${palette.key}", stargateSpec.isTacticalFrame)
+            assertNull(
+                "Expected STARGATE to suppress outer Surface border (${palette.key})",
+                stargateSpec.surfaceBorder,
+            )
+            val stargateDivider = requireNotNull(stargateSpec.dividerColor) {
+                "Expected non-null dividerColor for STARGATE ${palette.key}"
+            }
+            assertTrue(
+                "STARGATE divider contrast < 3.0:1 for ${palette.key}",
+                ColorContrast.contrastRatio(stargateDivider, stargateCs.surfaceContainerLow.copy(alpha = 1f)) >=
+                    ColorContrast.WCAG_AA_CHROME,
+            )
+            assertNotEquals(
+                "Expected themedChromeSurfaceFrame to attach draw modifier for STARGATE ${palette.key}",
+                Modifier,
+                Modifier.themedChromeSurfaceFrame(
+                    pack = LayoutPacks.STARGATE,
+                    colorScheme = stargateCs,
+                    containerColor = stargateCs.surfaceContainerLow,
+                ),
+            )
+        }
+
+        val testPalette = cyberpunkTestPalettes.first()
+        val nonTacticalPacks = listOf(
+            LayoutPacks.DEFAULT,
+            LayoutPacks.PIP_BOY,
+            LayoutPacks.ORBITAL,
+            LayoutPacks.METRO,
+            LayoutPacks.MAC_AQUA,
+            LayoutPacks.LIQUID_GLASS,
+        )
+        for (pack in nonTacticalPacks) {
+            val cs = buildLinkpointColorScheme(testPalette, pack)
+            val spec = resolveChromeSurfaceFramingSpec(
+                pack = pack,
+                colorScheme = cs,
+                containerColor = cs.surfaceContainerLow,
+                border = sampleBorder,
+            )
+            assertFalse("Expected isTacticalFrame=false for ${pack.key}", spec.isTacticalFrame)
+            assertNull("Expected null dividerColor for ${pack.key}", spec.dividerColor)
+            assertEquals("Expected preserved surfaceBorder for ${pack.key}", sampleBorder, spec.surfaceBorder)
+            val baseModifier = Modifier
+            assertSame(
+                "Expected themedChromeSurfaceFrame to be a no-op for ${pack.key}",
+                baseModifier,
+                baseModifier.themedChromeSurfaceFrame(
+                    pack = pack,
+                    colorScheme = cs,
+                    containerColor = cs.surfaceContainerLow,
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun parcelAudioBarChatComposerAndSnackbarRenderCyberpunkFramingAndPreserveSiblingPacks() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var palette by mutableStateOf(cyberpunkTestPalettes.first())
+        var layout by mutableStateOf(LayoutPacks.CYBERPUNK)
+        val snackbarHostState = SnackbarHostState()
+        val audioState = ParcelAudioState(
+            activeMusicUrl = "https://radio.example.com/nightcity",
+            music = StreamStatus.PLAYING,
+            musicMeta = StreamMeta(nowPlaying = "Neon Overdrive", station = "Night City FM"),
+        )
+        val audioSettings = AudioSettings(musicOn = true, musicVolume = 0.7f)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = layout) {
+                LaunchedEffect(Unit) {
+                    val _ = snackbarHostState.showSnackbar(
+                        message = "Cyberdeck link synced",
+                        actionLabel = "Undo",
+                        withDismissAction = true,
+                        duration = SnackbarDuration.Indefinite,
+                    )
+                }
+                Box(modifier = Modifier.fillMaxSize()) {
+                    ParcelAudioBarContent(
+                        audioState = audioState,
+                        audioSettings = audioSettings,
+                        compact = false,
+                        onPrimaryAction = {},
+                        onToggleMusicMute = {},
+                        onVolumeChange = {},
+                    )
+                    Composer(
+                        host = app.host,
+                        text = "",
+                        onText = {},
+                        hint = "Send message",
+                        onSend = {},
+                    )
+                    LinkpointSnackbarHost(hostState = snackbarHostState)
+                }
+            }
+        }
+
+        val packs = listOf(
+            LayoutPacks.CYBERPUNK,
+            LayoutPacks.STARGATE,
+            LayoutPacks.PIP_BOY,
+            LayoutPacks.MAC_AQUA,
+            LayoutPacks.LIQUID_GLASS,
+            LayoutPacks.DEFAULT,
+        )
+        for (targetPalette in cyberpunkTestPalettes) {
+            for (targetPack in packs) {
+                composeRule.runOnIdle {
+                    palette = targetPalette
+                    layout = targetPack
+                }
+                composeRule.waitForIdle()
+                val _ = composeRule.onNodeWithTag("parcel_audio_bar").assertIsDisplayed()
+                val _ = composeRule.onNodeWithTag("chat_composer_bar").assertIsDisplayed()
+                val _ = composeRule.onNodeWithTag("linkpoint_snackbar_surface").assertIsDisplayed()
+                val _ = composeRule.onNodeWithTag("undo_snackbar_action")
+                    .assertIsDisplayed()
+                    .assertWidthIsAtLeast(48.dp)
+                    .assertHeightIsAtLeast(48.dp)
+                val _ = composeRule.onNodeWithTag("undo_snackbar_dismiss")
+                    .assertIsDisplayed()
+                    .assertWidthIsAtLeast(48.dp)
+                    .assertHeightIsAtLeast(48.dp)
+            }
         }
     }
 

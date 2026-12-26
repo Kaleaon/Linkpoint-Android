@@ -35,7 +35,9 @@
     <string name="avatar_render_settings_filter_all">全部（%1$d）</string>
     <string name="avatar_render_settings_filter_always_render">始终渲染（%1$d）</string>
     <string name="avatar_render_settings_filter_jellydoll">JellyDoll（%1$d）</string>
-    <string name="avatar_render_settings_footer_count">已使用 %1$d / %2$d 条覆盖设置</string>
+    <plurals name="avatar_render_settings_footer_count">
+        <item quantity="other">已使用 %1$d / %2$d 条覆盖设置</item>
+    </plurals>
     <string name="avatar_render_settings_friend_label">好友</string>
     <string name="avatar_render_settings_meta_friend_and_updated">好友 · %1$s</string>
     <string name="avatar_render_settings_open_button">化身渲染设置</string>
@@ -463,6 +465,27 @@
     <string name="quick_routine_stealth_away_step_1">离开状态</string>
     <string name="quick_routine_stealth_away_step_2">重置姿势</string>
     <string name="quick_routine_stealth_away_summary">停止移动、将状态设为离开并重置化身姿势</string>
+    <string name="region_debug_console_capability_unavailable">不可用</string>
+    <string name="region_debug_console_clear_cd">清空控制台</string>
+    <string name="region_debug_console_clipboard_label">区域调试控制台</string>
+    <string name="region_debug_console_copied_feedback">控制台输出已复制到剪贴板。</string>
+    <string name="region_debug_console_copy_cd">复制控制台输出</string>
+    <string name="region_debug_console_empty_hint">在上方选择快捷命令，或在下方输入模拟器命令。</string>
+    <string name="region_debug_console_history_next_cd">下一条命令</string>
+    <string name="region_debug_console_history_prev_cd">上一条命令</string>
+    <string name="region_debug_console_input_cd">模拟器控制台命令</string>
+    <string name="region_debug_console_input_placeholder">输入模拟器命令…</string>
+    <string name="region_debug_console_open_btn">区域调试控制台</string>
+    <string name="region_debug_console_open_cd">打开区域调试控制台</string>
+    <string name="region_debug_console_quick_chip_cd">插入命令 %1$s</string>
+    <string name="region_debug_console_region_divider">已进入 %1$s</string>
+    <string name="region_debug_console_send">发送</string>
+    <string name="region_debug_console_subtitle_format">%1$s · %2$s</string>
+    <string name="region_debug_console_title">区域调试控制台</string>
+    <string name="region_debug_console_unavailable_capability">该区域未提供 SimConsoleAsync 或 SimConsole 功能。</string>
+    <string name="region_debug_console_unavailable_disconnected">请先连接到模拟器以使用区域调试控制台。</string>
+    <string name="region_debug_console_unavailable_permissions">运行模拟器控制台命令需要庄园管理员或区域所有者权限。</string>
+    <string name="region_debug_console_unknown_region">—</string>
     <string name="render_engine_filament_subtitle">基于物理的 PBR 材质、天空 IBL、级联太阳阴影与泛光效果</string>
     <string name="render_engine_gles_subtitle">轻量级 GLES 3.0 (带有ES 2.0回落) 阴影和绘图列表引擎以Lumiya为模型</string>
     <string name="settings_abandon_land_confirm">放弃土地</string>
@@ -684,7 +707,7 @@
         <item quantity="other">本次会话已自动清理 %1$d 个较旧资产（%2$s）。</item>
     </plurals>
     <string name="settings_cache_settings_automatic_disk_space_purging">自动磁盘- 空间清理</string>
-    <string name="settings_cache_settings_automatically_evicts_older_cached_files" formatted="false">当自由存储降至阈值以下或缓存达到90%时,自动将更旧的缓存文件驱逐出,使最近的avatar glTF和纹理保存更长.</string>
+    <string name="settings_cache_settings_automatically_evicts_older_cached_files" formatted="false">当可用存储空间低于阈值或缓存达到 90% 时，自动清除较旧的缓存文件，使最近的虚拟化身 glTF 和纹理保留更长时间。</string>
     <string name="settings_cache_settings_cancel">取消</string>
     <string name="settings_cache_settings_clear">清除</string>
     <string name="settings_cache_settings_clear_all">全部清除</string>
@@ -699,7 +722,7 @@
     <string name="settings_cache_settings_clear_saved_passwords">清除已保存的密码吗 ?</string>
     <string name="settings_cache_settings_free_space">空闲空间: %1$s</string>
     <string name="settings_cache_settings_max_total_limit">最大总限制: %1$s</string>
-    <string name="settings_cache_settings_minimum_free_disk_space_headroom">最小自由磁盘空间前厅: %1$s</string>
+    <string name="settings_cache_settings_minimum_free_disk_space_headroom">最小可用磁盘空间余量：%1$s</string>
     <string name="settings_cache_settings_note_configured_cap_exceeds_current">注意:配置的封顶已超过当前空闲空间——LRU 驱取修饰缓存自动保持空间安全.</string>
     <string name="settings_cache_settings_purge_older_assets_now">现在就清理旧资产</string>
     <string name="settings_cache_settings_remove_passwords">删除密码</string>
@@ -1001,7 +1024,7 @@
     <string name="settings_controls_settings_hardware_keyboard_sl_standard">硬件键盘( SL 标准)</string>
     <string name="settings_controls_settings_invert_look_x_yaw">倒转 Look X (Yaw)</string>
     <string name="settings_controls_settings_invert_look_y_pitch">反向 Look Y (Pitch) (中文(简体) ).</string>
-    <string name="settings_controls_settings_is_already_assigned_to_reassign">%1$s已经被分配到“%2$s”。</string>
+    <string name="settings_controls_settings_is_already_assigned_to_reassign">%1$s 已分配给“%2$s”。要重新分配吗？</string>
     <string name="settings_controls_settings_keyboard_stick_turn_speed">键盘 / 杆转速: %1$s</string>
     <string name="settings_controls_settings_left_stick_moves_right_stick">左起杆动,右起杆旋转相机,一起跳出,一起蹲出,一起Y起飞出,一起LT/RT缩放</string>
     <string name="settings_controls_settings_listening_for_hardware_input">正在收听硬件输入…</string>
@@ -1323,7 +1346,7 @@
     <string name="settings_graphics_aa_summary">使用 FXAA 、 时用 TAA 或 Filament 上的 4x MSAA 的平滑相接边</string>
     <string name="settings_graphics_aa_summary_battery_saver">在电池保护程序启动时, TAA 和 MSAA 暂停</string>
     <string name="settings_graphics_aa_summary_constrained">受限设备已禁用 TAA 与 4x MSAA；无抗锯齿和 FXAA 仍可使用</string>
-    <string name="settings_graphics_aa_summary_gles">反变异模式需要 Filament PBR引擎</string>
+    <string name="settings_graphics_aa_summary_gles">抗锯齿模式需要 Filament PBR 引擎</string>
     <string name="settings_graphics_aa_summary_thermal">温控保护生效期间已暂停 TAA 和 MSAA</string>
     <string name="settings_graphics_aa_title">反联络</string>
     <string name="settings_graphics_atmospheric_sky">大气 / 动态天空光照</string>
@@ -2022,9 +2045,12 @@
     <string name="settings_outfits_appearance_xml_import_apply_button">应用到草稿 (%1$d)</string>
     <string name="settings_outfits_appearance_xml_import_cancel">取消</string>
     <string name="settings_outfits_appearance_xml_import_category_header">%1$s（已更改 %2$d 项）</string>
+    <plurals name="settings_outfits_appearance_xml_import_changed_count">
+        <item quantity="other">%1$d 项已更改</item>
+    </plurals>
     <string name="settings_outfits_appearance_xml_import_close_cd">关闭导入预览</string>
     <string name="settings_outfits_appearance_xml_import_collapse_cat_cd">折叠 %1$s</string>
-    <string name="settings_outfits_appearance_xml_import_counts">%1$d 项已更改 · %2$d 个滑块未更改</string>
+    <string name="settings_outfits_appearance_xml_import_counts">%1$s · %2$s</string>
     <string name="settings_outfits_appearance_xml_import_dismiss_error_cd">关闭 XML 错误</string>
     <string name="settings_outfits_appearance_xml_import_empty_input">所选 XML 文件为空。</string>
     <string name="settings_outfits_appearance_xml_import_empty_params">所选 XML 文件不包含可识别的体型参数。</string>
@@ -2038,6 +2064,9 @@
     <string name="settings_outfits_appearance_xml_import_sex_change_to_female">此 XML 会将虚拟形象性别从男性更改为女性，并更新与性别相关的滑块。</string>
     <string name="settings_outfits_appearance_xml_import_sex_change_to_male">此 XML 会将虚拟形象性别从女性更改为男性，并更新与性别相关的滑块。</string>
     <string name="settings_outfits_appearance_xml_import_too_large">所选 XML 文件超出了 512 KB 的安全限制。</string>
+    <plurals name="settings_outfits_appearance_xml_import_unchanged_count">
+        <item quantity="other">%1$d 个滑块未更改</item>
+    </plurals>
     <string name="settings_outfits_appearance_xml_import_unsupported_version">不支持的 linden_genepool XML 版本。需要版本 1.0。</string>
     <string name="settings_outfits_default_shape_name">我的体型</string>
     <string name="settings_outfits_discard_slot_undo">已放弃未保存的%1$s更改</string>
@@ -2311,16 +2340,17 @@
     <plurals name="settings_rlva_enabled_summary">
         <item quantity="other">已开启（%1$d 项限制）— 穿戴的物品可发出 @指令</item>
     </plurals>
-    <string name="settings_rlva_hide_active_restrictions">隐藏生效中的限制</string>
-    <string name="settings_rlva_inspect_active_restrictions">查看生效中的限制 (%1$d)</string>
+    <string name="settings_rlva_hide_safety_hub">隐藏 RLVa 安全中心</string>
     <string name="settings_rlva_mode_allow_all">允许全部</string>
     <string name="settings_rlva_mode_allow_all_desc">警告: 主人检查已禁用 —— 任何在范围中的对象都可以发布 RLVa @ commands.</string>
     <string name="settings_rlva_mode_owner_only">仅拥有者</string>
     <string name="settings_rlva_mode_owner_only_desc">只有您的avatar所拥有的对象才能执行 RLVa @ commands 。</string>
     <string name="settings_rlva_mode_trusted_owners">信任的拥有者</string>
     <string name="settings_rlva_mode_trusted_owners_desc">允许 RLVa @ commands 从您自己的对象和下面列出的可信任的拥有者 UUID 中获取命令 。</string>
+    <string name="settings_rlva_open_safety_hub">打开 RLVa 安全中心（%1$d 项生效）</string>
     <string name="settings_rlva_owner_verification_title">命令所有者验证</string>
     <string name="settings_rlva_remove_trusted_owner_cd">删除信任的拥有者 %1$s</string>
+    <string name="settings_rlva_trust_policy_summary">信任策略：%1$s</string>
     <string name="settings_rlva_trusted_owner_add">添加</string>
     <string name="settings_rlva_trusted_owner_empty">尚未添加可信任的拥有者。 上面粘贴一个可显示对象的 UUID 。</string>
     <string name="settings_rlva_trusted_owner_invalid">输入有效的非零 UUID(例如:a1b2c3d4-e5f6-a7b8-c9d0-e1f2a3b4c5d6).</string>

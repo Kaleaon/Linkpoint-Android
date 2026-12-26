@@ -39,7 +39,11 @@
     <string name="avatar_render_settings_filter_all">Tous (%1$d)</string>
     <string name="avatar_render_settings_filter_always_render">Toujours afficher (%1$d)</string>
     <string name="avatar_render_settings_filter_jellydoll">JellyDoll (%1$d)</string>
-    <string name="avatar_render_settings_footer_count">%1$d sur %2$d exceptions utilisées</string>
+    <plurals name="avatar_render_settings_footer_count">
+        <item quantity="one">%1$d sur %2$d exception utilisée</item>
+        <item quantity="many">%1$d sur %2$d exceptions utilisées</item>
+        <item quantity="other">%1$d sur %2$d exceptions utilisées</item>
+    </plurals>
     <string name="avatar_render_settings_friend_label">Ami</string>
     <string name="avatar_render_settings_meta_friend_and_updated">Ami · %1$s</string>
     <string name="avatar_render_settings_open_button">Paramètres de rendu d\'avatar</string>
@@ -477,6 +481,27 @@
     <string name="quick_routine_stealth_away_step_1">Statut Absent</string>
     <string name="quick_routine_stealth_away_step_2">Réinitialiser la pose</string>
     <string name="quick_routine_stealth_away_summary">Arrêter le mouvement, passer en Absent et réinitialiser la pose de l\'avatar</string>
+    <string name="region_debug_console_capability_unavailable">Indisponible</string>
+    <string name="region_debug_console_clear_cd">Effacer la console</string>
+    <string name="region_debug_console_clipboard_label">Console de débogage de région</string>
+    <string name="region_debug_console_copied_feedback">Sortie de la console copiée dans le presse-papiers.</string>
+    <string name="region_debug_console_copy_cd">Copier la sortie de la console</string>
+    <string name="region_debug_console_empty_hint">Sélectionnez une commande rapide ci-dessus ou saisissez une commande du simulateur ci-dessous.</string>
+    <string name="region_debug_console_history_next_cd">Commande suivante</string>
+    <string name="region_debug_console_history_prev_cd">Commande précédente</string>
+    <string name="region_debug_console_input_cd">Commande de console du simulateur</string>
+    <string name="region_debug_console_input_placeholder">Saisir une commande du simulateur…</string>
+    <string name="region_debug_console_open_btn">Console de débogage de région</string>
+    <string name="region_debug_console_open_cd">Ouvrir la console de débogage de région</string>
+    <string name="region_debug_console_quick_chip_cd">Insérer la commande %1$s</string>
+    <string name="region_debug_console_region_divider">Entrée dans %1$s</string>
+    <string name="region_debug_console_send">Envoyer</string>
+    <string name="region_debug_console_subtitle_format">%1$s · %2$s</string>
+    <string name="region_debug_console_title">Console de débogage de région</string>
+    <string name="region_debug_console_unavailable_capability">Cette région n\'annonce ni SimConsoleAsync ni SimConsole.</string>
+    <string name="region_debug_console_unavailable_disconnected">Connectez-vous à un simulateur pour utiliser la console de débogage de région.</string>
+    <string name="region_debug_console_unavailable_permissions">Des autorisations de gestionnaire de domaine ou de propriétaire de région sont requises pour exécuter des commandes de console du simulateur.</string>
+    <string name="region_debug_console_unknown_region">—</string>
     <string name="render_engine_filament_subtitle">Matériaux à base physique PBR, ciel IBL, ombres solaires en cascade et floraison</string>
     <string name="render_engine_gles_subtitle">Léger GLES 3.0 (avec le moteur ES 2.0 de recul) shader &amp; draw-list modelé sur Lumiya</string>
     <string name="settings_abandon_land_confirm">Abandonner le terrain</string>
@@ -737,7 +762,7 @@
     <string name="settings_cache_settings_clear_saved_passwords">Effacer les mots de passe enregistrés ?</string>
     <string name="settings_cache_settings_free_space">Espace libre: %1$s</string>
     <string name="settings_cache_settings_max_total_limit">Limite totale maximale : %1$s</string>
-    <string name="settings_cache_settings_minimum_free_disk_space_headroom">Salle de tête d\'espace disque libre minimum: %1$s</string>
+    <string name="settings_cache_settings_minimum_free_disk_space_headroom">Marge minimale d\'espace disque libre : %1$s</string>
     <string name="settings_cache_settings_note_configured_cap_exceeds_current">Remarque : Le capuchon configuré dépasse l\'espace libre actuel — LRU éviction parures caches automatiquement pour garder l\'espace sûr.</string>
     <string name="settings_cache_settings_purge_older_assets_now">Purger des biens plus anciens maintenant</string>
     <string name="settings_cache_settings_remove_passwords">Supprimer les mots de passe</string>
@@ -2130,9 +2155,14 @@
     <string name="settings_outfits_appearance_xml_import_apply_button">Appliquer au brouillon (%1$d)</string>
     <string name="settings_outfits_appearance_xml_import_cancel">Annuler</string>
     <string name="settings_outfits_appearance_xml_import_category_header">%1$s (%2$d modifiés)</string>
+    <plurals name="settings_outfits_appearance_xml_import_changed_count">
+        <item quantity="one">%1$d modifié</item>
+        <item quantity="many">%1$d modifiés</item>
+        <item quantity="other">%1$d modifiés</item>
+    </plurals>
     <string name="settings_outfits_appearance_xml_import_close_cd">Fermer l\'aperçu d\'importation</string>
     <string name="settings_outfits_appearance_xml_import_collapse_cat_cd">Réduire %1$s</string>
-    <string name="settings_outfits_appearance_xml_import_counts">%1$d modifiés · %2$d curseurs inchangés</string>
+    <string name="settings_outfits_appearance_xml_import_counts">%1$s · %2$s</string>
     <string name="settings_outfits_appearance_xml_import_dismiss_error_cd">Fermer l\'erreur XML</string>
     <string name="settings_outfits_appearance_xml_import_empty_input">Le fichier XML sélectionné est vide.</string>
     <string name="settings_outfits_appearance_xml_import_empty_params">Le fichier XML sélectionné ne contient aucun paramètre de forme reconnu.</string>
@@ -2146,6 +2176,11 @@
     <string name="settings_outfits_appearance_xml_import_sex_change_to_female">Ce fichier XML change le sexe de l\'avatar de Masculin à Féminin et met à jour les curseurs liés au sexe.</string>
     <string name="settings_outfits_appearance_xml_import_sex_change_to_male">Ce fichier XML change le sexe de l\'avatar de Féminin à Masculin et met à jour les curseurs liés au sexe.</string>
     <string name="settings_outfits_appearance_xml_import_too_large">Le fichier XML sélectionné dépasse la limite de sécurité de 512 KB.</string>
+    <plurals name="settings_outfits_appearance_xml_import_unchanged_count">
+        <item quantity="one">%1$d curseur inchangé</item>
+        <item quantity="many">%1$d curseurs inchangés</item>
+        <item quantity="other">%1$d curseurs inchangés</item>
+    </plurals>
     <string name="settings_outfits_appearance_xml_import_unsupported_version">Version XML linden_genepool non prise en charge. Version 1.0 attendue.</string>
     <string name="settings_outfits_default_shape_name">Ma silhouette</string>
     <string name="settings_outfits_discard_slot_undo">Modifications non enregistrées de %1$s ignorées</string>
@@ -2266,9 +2301,9 @@
     <string name="settings_parcel_admin_brush_radius">Rayon du pinceau</string>
     <string name="settings_parcel_admin_brush_size">Taille de la brosse: %1$s</string>
     <string name="settings_parcel_admin_brush_small">Petit</string>
-    <string name="settings_parcel_admin_confirm_return_group_message">Retourne tous les objets appartenant à un groupe ou à un groupe sur ce colis aux inventaires de leurs propriétaires.</string>
+    <string name="settings_parcel_admin_confirm_return_group_message">Renvoie tous les objets appartenant ou affectés à un groupe sur cette parcelle dans l\'inventaire de leurs propriétaires. Cette action est irréversible.</string>
     <string name="settings_parcel_admin_confirm_return_group_title">Retour d\'objets de groupe ?</string>
-    <string name="settings_parcel_admin_confirm_return_others_message">Retourne tous les objets de cette parcelle appartenant à d\'autres résidents à l\'inventaire de leurs propriétaires.</string>
+    <string name="settings_parcel_admin_confirm_return_others_message">Renvoie tous les objets de cette parcelle appartenant à d\'autres résidents dans l\'inventaire de leurs propriétaires. Cette action est irréversible.</string>
     <string name="settings_parcel_admin_confirm_return_others_title">Retour d\'objets non-propriétaires?</string>
     <string name="settings_parcel_admin_confirm_return_selected_action">Renvoyer la sélection</string>
     <string name="settings_parcel_admin_confirm_return_selected_message">Renvoie tous les objets sur cette parcelle appartenant aux résidents ou groupes sélectionnés (sélectionnés : %1$d) dans leurs inventaires. Cette action est irréversible.</string>
@@ -2427,16 +2462,17 @@
         <item quantity="many">Actif (%1$d restrictions) — les objets portés peuvent envoyer des @commandes</item>
         <item quantity="other">Actif (%1$d restrictions) — les objets portés peuvent envoyer des @commandes</item>
     </plurals>
-    <string name="settings_rlva_hide_active_restrictions">Masquer les restrictions actives</string>
-    <string name="settings_rlva_inspect_active_restrictions">Inspecter les restrictions actives (%1$d)</string>
+    <string name="settings_rlva_hide_safety_hub">Masquer le Centre de sécurité RLVa</string>
     <string name="settings_rlva_mode_allow_all">Permettre tout</string>
     <string name="settings_rlva_mode_allow_all_desc">Avertissement: le propriétaire vérifie désactivé — n\'importe quel objet dans la plage peut émettre RLVa @commands.</string>
     <string name="settings_rlva_mode_owner_only">Propriétaire seulement</string>
     <string name="settings_rlva_mode_owner_only_desc">Seuls les objets appartenant à votre avatar peuvent exécuter RLVa @commands.</string>
     <string name="settings_rlva_mode_trusted_owners">Propriétaires fiables</string>
     <string name="settings_rlva_mode_trusted_owners_desc">Permet RLVa @commands à partir de vos propres objets et des UUIDs de propriétaire de confiance énumérés ci-dessous.</string>
+    <string name="settings_rlva_open_safety_hub">Ouvrir le Centre de sécurité RLVa (%1$d actifs)</string>
     <string name="settings_rlva_owner_verification_title">Vérification du propriétaire du commandement</string>
     <string name="settings_rlva_remove_trusted_owner_cd">Supprimer le propriétaire de confiance %1$s</string>
+    <string name="settings_rlva_trust_policy_summary">Règle de confiance : %1$s</string>
     <string name="settings_rlva_trusted_owner_add">Ajouter</string>
     <string name="settings_rlva_trusted_owner_empty">Aucun propriétaire de confiance n\'a encore été ajouté. Collez un avatar UUID ci-dessus pour autoriser leurs objets.</string>
     <string name="settings_rlva_trusted_owner_invalid">Entrez un UUID non nul valide (p. ex. a1b2c3d4-e5f6-a7b8-c9d0-e1f2a3b4c5d6).</string>

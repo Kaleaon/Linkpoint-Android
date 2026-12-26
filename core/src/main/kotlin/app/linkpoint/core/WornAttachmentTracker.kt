@@ -6,6 +6,18 @@ import app.linkpoint.core.scene.SceneStore
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
+/** Tri-state classification of a resolved attachment slot. */
+internal enum class AttachmentSlotKind {
+    /** Confirmed non-HUD body attachment point (`1..30`, `39..55`). */
+    BODY,
+
+    /** Confirmed HUD attachment point (`31..38`). */
+    HUD,
+
+    /** Attachment point is unresolved (`null`, `0`, or unrecognized point ID). */
+    UNKNOWN,
+}
+
 /**
  * Tracks worn attachment points for inventory items using live simulator [SceneStore]
  * objects (`SimObject.attachItemId` + `SimObject.attachmentPoint`) with a fallback map
@@ -77,6 +89,16 @@ internal class WornAttachmentTracker {
         scene: SceneStore,
         selfId: UUID?,
     ): String? = resolvePointId(itemId, scene, selfId)?.let(::canonicalNameForPointId)
+
+    /**
+     * Classify the attachment slot for [itemId] as [AttachmentSlotKind.BODY],
+     * [AttachmentSlotKind.HUD], or [AttachmentSlotKind.UNKNOWN] when unrezzed with no fallback point.
+     */
+    fun classifySlot(
+        itemId: UUID,
+        scene: SceneStore,
+        selfId: UUID?,
+    ): AttachmentSlotKind = classifyPointId(resolvePointId(itemId, scene, selfId))
 
     /**
      * Return all attachment inventory item IDs currently worn on [pointId] (`1..55`)
@@ -158,6 +180,15 @@ internal class WornAttachmentTracker {
 
         /** Canonical lowercase RLVa name for [pointId] (`1..55`), or null for `0` / unknown. */
         fun canonicalNameForPointId(pointId: Int): String? = if (pointId > 0) canonicalById[pointId] else null
+
+        /** Classify a numeric attachment point ID (`1..55`) into [AttachmentSlotKind]. */
+        fun classifyPointId(pointId: Int?): AttachmentSlotKind {
+            if (pointId == null || pointId <= 0) return AttachmentSlotKind.UNKNOWN
+            val normalized = pointId and ATTACHMENT_POINT_MASK
+            if (normalized <= 0) return AttachmentSlotKind.UNKNOWN
+            val point = AttachmentPoint.of(normalized) ?: return AttachmentSlotKind.UNKNOWN
+            return if (point.isHud) AttachmentSlotKind.HUD else AttachmentSlotKind.BODY
+        }
 
         /** Normalize a caller-supplied attachment point label to canonical lowercase RLVa form. */
         fun normalizePointName(rawName: String): String {

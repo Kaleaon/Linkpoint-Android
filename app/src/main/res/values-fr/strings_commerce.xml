@@ -23,7 +23,7 @@
     <string name="commerce_balance_refresh_disconnected">Déconnecté du simulateur. Reconnectez-vous et touchez Actualiser pour réessayer.</string>
     <string name="commerce_balance_refresh_timeout">Délai dépassé en attente de la réponse du solde. Touchez Actualiser pour réessayer.</string>
     <string name="commerce_balance_refreshing">Actualisation…</string>
-    <string name="commerce_buy_land_balance_unavailable">Le solde L$ en direct n\'est pas disponible actuellement.</string>
+    <string name="commerce_buy_land_balance_unavailable">Le solde L$ en direct n\'est pas disponible actuellement. Actualisez pour vérifier les fonds.</string>
     <string name="commerce_buy_land_confirm_price">Confirmer l\'achat · L$ %1$s</string>
     <string name="commerce_buy_land_covenant_accept">J\'accepte l\'alliance successorale</string>
     <string name="commerce_buy_land_covenant_empty">La carte de l\'alliance successorale est vide.</string>
