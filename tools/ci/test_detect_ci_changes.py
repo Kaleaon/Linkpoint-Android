@@ -43,6 +43,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             {
                 "code": True,
                 "ci_helpers": True,
+                "firestore_rules": False,
                 "spotless": False,
                 "spotless_full": False,
                 "core": False,
@@ -67,6 +68,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             {
                 "code": True,
                 "ci_helpers": False,
+                "firestore_rules": False,
                 "spotless": False,
                 "spotless_full": False,
                 "core": True,
@@ -91,6 +93,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             {
                 "code": True,
                 "ci_helpers": True,
+                "firestore_rules": False,
                 "spotless": False,
                 "spotless_full": False,
                 "core": False,
@@ -192,6 +195,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             {
                 "code": True,
                 "ci_helpers": False,
+                "firestore_rules": False,
                 "spotless": True,
                 "spotless_full": False,
                 "core": True,
@@ -216,6 +220,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             {
                 "code": True,
                 "ci_helpers": False,
+                "firestore_rules": False,
                 "spotless": False,
                 "spotless_full": False,
                 "core": True,
@@ -240,6 +245,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             {
                 "code": True,
                 "ci_helpers": False,
+                "firestore_rules": False,
                 "spotless": False,
                 "spotless_full": False,
                 "core": True,
@@ -276,6 +282,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             {
                 "code": True,
                 "ci_helpers": False,
+                "firestore_rules": False,
                 "spotless": True,
                 "spotless_full": False,
                 "core": True,
@@ -305,6 +312,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                     {
                         "code": True,
                         "ci_helpers": False,
+                        "firestore_rules": False,
                         "spotless": True,
                         "spotless_full": False,
                         "core": True,
@@ -437,6 +445,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             {
                 "code": True,
                 "ci_helpers": True,
+                "firestore_rules": False,
                 "spotless": False,
                 "spotless_full": False,
                 "core": True,
@@ -462,6 +471,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             {
                 "code": True,
                 "ci_helpers": False,
+                "firestore_rules": False,
                 "spotless": True,
                 "spotless_full": False,
                 "core": False,
@@ -486,6 +496,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             {
                 "code": True,
                 "ci_helpers": False,
+                "firestore_rules": False,
                 "spotless": True,
                 "spotless_full": False,
                 "core": False,
@@ -510,6 +521,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             {
                 "code": True,
                 "ci_helpers": False,
+                "firestore_rules": False,
                 "spotless": False,
                 "spotless_full": False,
                 "core": False,
@@ -534,6 +546,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             {
                 "code": True,
                 "ci_helpers": False,
+                "firestore_rules": False,
                 "spotless": False,
                 "spotless_full": False,
                 "core": False,
@@ -558,6 +571,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             {
                 "code": True,
                 "ci_helpers": False,
+                "firestore_rules": False,
                 "spotless": True,
                 "spotless_full": False,
                 "core": False,
@@ -582,6 +596,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             {
                 "code": True,
                 "ci_helpers": False,
+                "firestore_rules": False,
                 "spotless": True,
                 "spotless_full": False,
                 "core": False,
@@ -606,6 +621,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             {
                 "code": True,
                 "ci_helpers": False,
+                "firestore_rules": False,
                 "spotless": False,
                 "spotless_full": False,
                 "core": False,
@@ -630,6 +646,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             {
                 "code": True,
                 "ci_helpers": False,
+                "firestore_rules": False,
                 "spotless": False,
                 "spotless_full": False,
                 "core": False,
@@ -840,6 +857,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                     {
                         "code": True,
                         "ci_helpers": True,
+                        "firestore_rules": False,
                         "spotless": False,
                         "spotless_full": False,
                         "core": False,
@@ -864,6 +882,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             {
                 "code": True,
                 "ci_helpers": True,
+                "firestore_rules": False,
                 "spotless": True,
                 "spotless_full": False,
                 "core": True,
@@ -928,6 +947,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
         expected_flags = {
             "code": True,
             "ci_helpers": True,
+            "firestore_rules": False,
             "spotless": False,
             "spotless_full": False,
             "core": True,
@@ -1000,6 +1020,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             {
                 "code": True,
                 "ci_helpers": False,
+                "firestore_rules": False,
                 "spotless": True,
                 "spotless_full": False,
                 "core": True,
@@ -1025,6 +1046,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             {
                 "code": True,
                 "ci_helpers": False,
+                "firestore_rules": False,
                 "spotless": False,
                 "spotless_full": False,
                 "core": True,
@@ -1055,6 +1077,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                     {
                         "code": True,
                         "ci_helpers": False,
+                        "firestore_rules": False,
                         "spotless": True,
                         "spotless_full": False,
                         "core": True,
@@ -1109,6 +1132,73 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                     self.assertTrue(flags["filament_matc"])
                 else:
                     self.assertFalse(flags["filament_matc"])
+                if path in (
+                    ".github/workflows/ci.yml",
+                    ".github/workflows/reusable-verify.yml",
+                    "tools/ci/detect_ci_changes.py",
+                ):
+                    self.assertTrue(flags["firestore_rules"])
+                else:
+                    self.assertFalse(flags["firestore_rules"])
+
+    def test_firestore_rules_flag_matches_expected_paths_only(self) -> None:
+        firestore_paths = (
+            "firestore.rules",
+            "tools/firebase-rules-tests/rules.test.mjs",
+            "tools/firebase-rules-tests/run-local.sh",
+            "tools/firebase-rules-tests/package.json",
+            "tools/firebase-rules-tests/package-lock.json",
+            "firebase.json",
+            "firestore.indexes.json",
+            ".github/workflows/ci.yml",
+            ".github/workflows/reusable-verify.yml",
+            "tools/ci/detect_ci_changes.py",
+        )
+        for path in firestore_paths:
+            with self.subTest(firestore_path=path):
+                flags = detector.classify_changed_files([path])
+                self.assertTrue(flags["code"], flags)
+                self.assertTrue(flags["firestore_rules"], f"Expected firestore_rules=True for {path}")
+                if path in (
+                    "firestore.rules",
+                    "tools/firebase-rules-tests/rules.test.mjs",
+                    "tools/firebase-rules-tests/run-local.sh",
+                    "tools/firebase-rules-tests/package.json",
+                    "tools/firebase-rules-tests/package-lock.json",
+                    "firebase.json",
+                    "firestore.indexes.json",
+                ):
+                    self.assertFalse(flags["jvm_gradle"], flags)
+                    self.assertFalse(flags["app"], flags)
+                    self.assertFalse(flags["wear"], flags)
+                    self.assertFalse(flags["app_build"], flags)
+                    self.assertFalse(flags["app_instrumentation"], flags)
+                    self.assertFalse(flags["opensim"], flags)
+
+        non_firestore_paths = (
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/Hud.kt",
+            "core/src/main/kotlin/app/linkpoint/core/Protocol.kt",
+            "app/build.gradle.kts",
+            "gradle/libs.versions.toml",
+            "tools/ci/check_pinned_actions.sh",
+            "README.md",
+            "AGENTS.md",
+            "docs/AUTO-PUBLISH.md",
+            "tools/firebase-rules-tests/README.md",
+        )
+        for path in non_firestore_paths:
+            with self.subTest(non_firestore_path=path):
+                flags = detector.classify_changed_files([path])
+                self.assertFalse(flags["firestore_rules"], f"Expected firestore_rules=False for {path}")
+
+    def test_format_job_summary_for_firestore_rules_tests(self) -> None:
+        enabled_flags = detector.classify_changed_files(["firestore.rules"])
+        enabled_msg = detector.format_job_summary("firestore-rules-tests", enabled_flags, "Detected 1 changed file(s).")
+        self.assertIn("running local Firestore Emulator rules tests", enabled_msg)
+
+        skipped_flags = detector.classify_changed_files(["app/src/main/kotlin/app/linkpoint/viewer/ui/Hud.kt"])
+        skipped_msg = detector.format_job_summary("firestore-rules-tests", skipped_flags, "Detected 1 changed file(s).")
+        self.assertIn("skipping Firestore rules tests", skipped_msg)
 
     def test_spotless_full_flag_matches_formatter_config_only(self) -> None:
         for path in (
@@ -1217,6 +1307,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                     {
                         "code": True,
                         "ci_helpers": False,
+                        "firestore_rules": False,
                         "spotless": False,
                         "spotless_full": False,
                         "core": False,
@@ -1246,6 +1337,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                     {
                         "code": True,
                         "ci_helpers": False,
+                        "firestore_rules": False,
                         "spotless": True,
                         "spotless_full": False,
                         "core": False,
@@ -1279,6 +1371,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                     {
                         "code": True,
                         "ci_helpers": False,
+                        "firestore_rules": False,
                         "spotless": True,
                         "spotless_full": False,
                         "core": True,
@@ -1357,6 +1450,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                     {
                         "code": True,
                         "ci_helpers": True,
+                        "firestore_rules": False,
                         "spotless": False,
                         "spotless_full": False,
                         "core": False,
@@ -1387,6 +1481,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                     {
                         "code": True,
                         "ci_helpers": True,
+                        "firestore_rules": False,
                         "spotless": False,
                         "spotless_full": False,
                         "core": False,
@@ -1534,6 +1629,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             {
                 "code": True,
                 "ci_helpers": False,
+                "firestore_rules": False,
                 "spotless": False,
                 "spotless_full": False,
                 "core": False,
@@ -1563,6 +1659,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                     {
                         "code": True,
                         "ci_helpers": False,
+                        "firestore_rules": False,
                         "spotless": False,
                         "spotless_full": False,
                         "core": False,
@@ -3414,6 +3511,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
             for key in (
                 "code",
                 "ci_helpers",
+                "firestore_rules",
                 "spotless",
                 "spotless_full",
                 "core",
@@ -4259,6 +4357,57 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
                     uncovered,
                     f"Expected parity check to report {rel_path} as uncovered when omitted, got: {uncovered}",
                 )
+
+    def test_ccache_matc_hardening_and_native_occlusion_wiring(self) -> None:
+        setup_ccache = self._load_workflow_yaml(".github/actions/setup-ccache/action.yml")
+        install_steps = [
+            step
+            for step in setup_ccache["runs"]["steps"]
+            if isinstance(step, dict) and step.get("id") == "install-ccache"
+        ]
+        self.assertEqual(len(install_steps), 1)
+        self.assertIn("CCACHE_COMPILERCHECK=content", str(install_steps[0].get("run") or ""))
+
+        reusable = self._load_workflow_yaml(".github/workflows/reusable-verify.yml")
+        jobs = reusable["jobs"]
+
+        compile_steps = jobs["app-compile-debug"]["steps"]
+        compile_uses = [str(step.get("uses") or "") for step in compile_steps if isinstance(step, dict)]
+        self.assertIn("./.github/actions/setup-filament-matc", compile_uses)
+        compile_gradle = [
+            str(step.get("run") or "")
+            for step in compile_steps
+            if isinstance(step, dict) and step.get("id") == "app-compile-debug"
+        ]
+        self.assertEqual(len(compile_gradle), 1)
+        self.assertIn(":app:compileFilamentMaterials", compile_gradle[0])
+
+        checks_steps = jobs["app-checks"]["steps"]
+        checks_matc_steps = [
+            step
+            for step in checks_steps
+            if isinstance(step, dict) and step.get("uses") == "./.github/actions/setup-filament-matc"
+        ]
+        self.assertEqual(len(checks_matc_steps), 1)
+        self.assertEqual(
+            str(checks_matc_steps[0].get("if") or "").strip(),
+            "needs.detect-changes.outputs.filament_matc == 'true'",
+        )
+        checks_gradle = [
+            str(step.get("run") or "")
+            for step in checks_steps
+            if isinstance(step, dict) and step.get("id") == "app-checks"
+        ]
+        self.assertEqual(len(checks_gradle), 1)
+        self.assertIn(":app:testNativeOcclusion", checks_gradle[0])
+
+        spotless_apply = self._load_workflow_yaml(".github/workflows/spotless-apply.yml")
+        spotless_uses = [
+            str(step.get("uses") or "")
+            for step in spotless_apply["jobs"]["apply"]["steps"]
+            if isinstance(step, dict)
+        ]
+        self.assertNotIn("./.github/actions/setup-filament-matc", spotless_uses)
 
 
 class AndroidTestInstrumentationParityTest(unittest.TestCase):

@@ -1164,10 +1164,9 @@
     <string name="shell_bug_report_circuit">Соединение: %1$s</string>
     <string name="shell_bug_report_clear">Очистить</string>
     <string name="shell_bug_report_clear_all">Очистить все</string>
-    <string name="shell_bug_report_clear_staging_failed">Не удалось безопасно очистить отчёты. Диагностические файлы, доступные для восстановления, сохранены.</string>
-    <string name="shell_bug_report_restore_staging_failed">Не удалось восстановить все файлы. Существующие и временно сохранённые диагностические файлы сохранены.</string>
     <string name="shell_bug_report_clear_mobile_filamat_shader_cache">Очистить кэш мобильных шейдеров .filamat</string>
     <string name="shell_bug_report_clear_snapshot_cd">Удалить выбранный снимок</string>
+    <string name="shell_bug_report_clear_staging_failed">Не удалось безопасно очистить отчёты. Диагностические файлы, доступные для восстановления, сохранены.</string>
     <plurals name="shell_bug_report_cleared_filamat_cache">
         <item quantity="one">Очищен %1$d кэшированный мобильный файл .filamat. Он перекомпилируется при следующей загрузке 3D-вида.</item>
         <item quantity="few">Очищено %1$d кэшированных мобильных файла .filamat. Они перекомпилируются при следующей загрузке 3D-вида.</item>
@@ -1320,6 +1319,7 @@
     <string name="shell_bug_report_replace_snapshot">Заменить снимок</string>
     <string name="shell_bug_report_reporting">Отправка: %1$s</string>
     <string name="shell_bug_report_rescan_3d_assets">Пересканировать 3D-ресурсы</string>
+    <string name="shell_bug_report_restore_staging_failed">Не удалось восстановить все файлы. Существующие и временно сохранённые диагностические файлы сохранены.</string>
     <string name="shell_bug_report_save">Сохранить</string>
     <string name="shell_bug_report_save_all">Сохранить все</string>
     <string name="shell_bug_report_save_all_downloads_cd">Сохранить все собранные отчёты в папку «Загрузки»</string>
@@ -2056,6 +2056,11 @@
     <string name="shell_pipboy_telemetry_unavailable">Недоступно</string>
     <string name="shell_rail_scroll_down">Прокрутить панель навигации вниз</string>
     <string name="shell_rail_scroll_up">Прокрутить панель навигации вверх</string>
+    <string name="shell_reader_typography_large">Aa КРУПНЫЙ</string>
+    <string name="shell_reader_typography_normal">Aa ОБЫЧНЫЙ</string>
+    <string name="shell_reader_typography_state_large">Крупный текст</string>
+    <string name="shell_reader_typography_state_normal">Обычный текст</string>
+    <string name="shell_reader_typography_toggle_cd">Размер текста в окне чтения</string>
     <string name="shell_reconnecting_action_unavailable">Переподключение к симулятору. Подождите завершения подключения.</string>
     <string name="shell_reconnecting_simulator_notice">Переподключение к симулятору. Действия симулятора приостановлены до восстановления связи.</string>
     <string name="shell_redo_action">Повторить</string>
@@ -2358,6 +2363,7 @@
     <string name="tab_chat">Чат</string>
     <string name="tab_chat_compact">Чат</string>
     <string name="tab_friends">Друзья</string>
+    <string name="tab_groups">Группы</string>
     <string name="tab_inventory">Инвентарь</string>
     <string name="tab_inventory_rail">Инв.</string>
     <string name="tab_map">Карта</string>

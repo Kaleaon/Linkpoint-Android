@@ -1242,10 +1242,9 @@
     <string name="shell_bug_report_circuit">الدائرة: %1$s</string>
     <string name="shell_bug_report_clear">خالي</string>
     <string name="shell_bug_report_clear_all">خالي</string>
-    <string name="shell_bug_report_clear_staging_failed">تعذر مسح التقارير بأمان. تم الاحتفاظ بملفات التشخيص القابلة للاسترداد.</string>
-    <string name="shell_bug_report_restore_staging_failed">تعذر على التراجع استعادة جميع الملفات. تم الاحتفاظ بملفات التشخيص الحالية والمرحلية.</string>
     <string name="shell_bug_report_clear_mobile_filamat_shader_cache">مسح ذاكرة التخزين المؤقت لـ .filamat على الهاتف</string>
     <string name="shell_bug_report_clear_snapshot_cd">مسح صورة اللقطة المحددة</string>
+    <string name="shell_bug_report_clear_staging_failed">تعذر مسح التقارير بأمان. تم الاحتفاظ بملفات التشخيص القابلة للاسترداد.</string>
     <plurals name="shell_bug_report_cleared_filamat_cache">
         <item quantity="zero">تم مسح %1$d ملف .filamat محمول مخزّن مؤقتًا. ستتم إعادة ترجمته عند تحميل عرض ثلاثي الأبعاد التالي.</item>
         <item quantity="one">تم مسح ملف .filamat محمول واحد (%1$d) مخزّن مؤقتًا. ستتم إعادة ترجمته عند تحميل عرض ثلاثي الأبعاد التالي.</item>
@@ -1418,6 +1417,7 @@
     <string name="shell_bug_report_replace_snapshot">استبدال اللقطة</string>
     <string name="shell_bug_report_reporting">الإبلاغ: %1$s</string>
     <string name="shell_bug_report_rescan_3d_assets">إعادة فحص موارد 3D</string>
+    <string name="shell_bug_report_restore_staging_failed">تعذر على التراجع استعادة جميع الملفات. تم الاحتفاظ بملفات التشخيص الحالية والمرحلية.</string>
     <string name="shell_bug_report_save">حفظ</string>
     <string name="shell_bug_report_save_all">انقذوا جميعكم</string>
     <string name="shell_bug_report_save_all_downloads_cd">حفظ جميع تقارير الأخطاء الملتقطة في مجلد التنزيلات</string>
@@ -2192,6 +2192,11 @@
     <string name="shell_pipboy_telemetry_unavailable">غير متاح</string>
     <string name="shell_rail_scroll_down">تمرير شريط التنقل لأسفل</string>
     <string name="shell_rail_scroll_up">تمرير شريط التنقل لأعلى</string>
+    <string name="shell_reader_typography_large">Aa كبير</string>
+    <string name="shell_reader_typography_normal">Aa عادي</string>
+    <string name="shell_reader_typography_state_large">نص كبير</string>
+    <string name="shell_reader_typography_state_normal">نص عادي</string>
+    <string name="shell_reader_typography_toggle_cd">حجم نص القارئ</string>
     <string name="shell_reconnecting_action_unavailable">عودوا إلى المُحاكاة، رجاءً انتظروا حتى تصلوا.</string>
     <string name="shell_reconnecting_simulator_notice">إعادة التواصل مع المحاكاة، إجراءات التبسيط تتوقف إلى أن يتم ربطها</string>
     <string name="shell_redo_action">إعادة</string>
@@ -2508,6 +2513,7 @@
     <string name="tab_chat">الدردشة</string>
     <string name="tab_chat_compact">دردشة</string>
     <string name="tab_friends">الأصدقاء</string>
+    <string name="tab_groups">المجموعات</string>
     <string name="tab_inventory">المخزون</string>
     <string name="tab_inventory_rail">المخزون</string>
     <string name="tab_map">الخريطة</string>
