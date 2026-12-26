@@ -1308,14 +1308,6 @@ internal fun dispatchChatOrSlashCommandResult(
 }
 
 /**
- * A single auto-fading nearby local chat line queued for the collapsed `WorldChatBar` overlay.
- */
-internal data class NearbyChatToastItem(
-    val entry: ChatEntry,
-    val expiresAtMs: Long,
-)
-
-/**
  * Pure, JVM-testable queue for transient nearby local chat overlay pills above the collapsed
  * [WorldChatBar]. Suppresses pre-existing scrollback loaded before mount, filters outgoing
  * and muted lines, caps visible items to [maxVisible] (default 3), and auto-expires each line
