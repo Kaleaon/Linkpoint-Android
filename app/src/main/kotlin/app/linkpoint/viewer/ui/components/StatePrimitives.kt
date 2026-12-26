@@ -92,6 +92,13 @@ object StatePrimitivesDefaults {
     }
 
     fun clampProgress(progress: Float?): Float? = progress?.coerceIn(0f, 1f)
+
+    /**
+     * Own scrolling only under a finite, positive height bound. Infinite
+     * (unbounded host), NaN, zero, and negative heights leave scrolling to
+     * the parent; Compose throws on verticalScroll under infinite bounds.
+     */
+    fun shouldScroll(scrollable: Boolean, maxHeight: Dp): Boolean = scrollable && maxHeight.value.isFinite() && maxHeight.value > 0f
 }
 
 /**
@@ -112,6 +119,8 @@ fun LinkpointStateBlock(
     secondaryActionLabel: String? = null,
     onSecondaryAction: (() -> Unit)? = null,
     scrollable: Boolean = true,
+    primaryActionTestTag: String = "linkpoint_state_block_primary_cta",
+    messageTestTag: String? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -187,13 +196,16 @@ fun LinkpointStateBlock(
             // A state block hosted in an unbounded-height parent (e.g. a
             // LazyColumn item) must not verticalScroll: Compose throws on
             // infinite max-height constraints. Only scroll when bounded.
+            // Remembered unconditionally so a bounded/unbounded host flip
+            // keeps the same composition slot and scroll position.
+            val scrollState = rememberScrollState()
             BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .then(
-                            if (scrollable && maxHeight != Dp.Infinity) {
-                                Modifier.verticalScroll(rememberScrollState())
+                            if (StatePrimitivesDefaults.shouldScroll(scrollable, maxHeight)) {
+                                Modifier.verticalScroll(scrollState)
                             } else {
                                 Modifier
                             },
@@ -242,6 +254,13 @@ fun LinkpointStateBlock(
                         textAlign = TextAlign.Center,
                         modifier = Modifier
                             .fillMaxWidth()
+                            .then(
+                                if (messageTestTag != null) {
+                                    Modifier.testTag(messageTestTag)
+                                } else {
+                                    Modifier
+                                },
+                            )
                             .then(
                                 if (kind == StateBlockKind.ERROR) {
                                     Modifier.linkpointAssertiveAlert()
@@ -296,7 +315,7 @@ fun LinkpointStateBlock(
                                             minWidth = StatePrimitivesDefaults.MIN_CTA_TOUCH_TARGET,
                                             minHeight = StatePrimitivesDefaults.MIN_CTA_TOUCH_TARGET,
                                         )
-                                        .testTag("linkpoint_state_block_primary_cta"),
+                                        .testTag(primaryActionTestTag),
                                     variant = ThemedButtonVariant.PRIMARY,
                                 ) {
                                     Text(actionLabel)

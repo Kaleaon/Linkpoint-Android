@@ -173,6 +173,19 @@ class ChatTailScanDeltaBenchmarkTest {
         }
         assertTrue(warmSum > 0L)
 
+        repeat(3) {
+            val (legacyLocalWarmSum, _) = runLegacyLocal1000()
+            val (tailLocalWarmSum, _) = runTailLocal1000()
+            assertEquals(legacyLocalWarmSum, tailLocalWarmSum)
+            val legacyGroupWarmSum = runLegacyGroup4000(groupIds)
+            val tailGroupWarmSum = runTailGroup4000(groupIds)
+            assertEquals(legacyGroupWarmSum, tailGroupWarmSum)
+            blackhole.consume(legacyLocalWarmSum)
+            blackhole.consume(tailLocalWarmSum)
+            blackhole.consume(legacyGroupWarmSum)
+            blackhole.consume(tailGroupWarmSum)
+        }
+
         val legacyLocalSamples = LongArray(comparisonSamples)
         val tailLocalSamples = LongArray(comparisonSamples)
         repeat(comparisonSamples) { idx ->
@@ -203,7 +216,6 @@ class ChatTailScanDeltaBenchmarkTest {
             val tailStartNs = System.nanoTime()
             val tailSum = runTailGroup4000(groupIds)
             tailGroupSamples[idx] = System.nanoTime() - tailStartNs
-
             assertEquals(legacySum, tailSum)
             assertEquals(legacySum, isolatedTailGroupSum)
             blackhole.consume(legacySum)

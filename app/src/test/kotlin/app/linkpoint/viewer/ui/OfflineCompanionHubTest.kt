@@ -582,6 +582,8 @@ class OfflineCompanionHubTest {
         )
 
         // Changing search query filters results and resets displayLimit back to pageSize.
+        val _ = composeRule.onNodeWithTag("offline_hub_chat_list")
+            .performScrollToKey("offline_hub_chat_controls")
         composeRule.onNodeWithTag("offline_hub_chat_search_input").performTextInput("line 005")
         composeRule.mainClock.advanceTimeBy(250L)
         awaitComposeCondition {

@@ -15,12 +15,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.DrawStyle
+import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -906,6 +910,19 @@ internal fun spatialPinCategoryLabel(category: SpatialPinCategory): String = whe
     SpatialPinCategory.GENERAL -> stringResource(R.string.spatial_pin_category_note)
 }
 
+private fun DrawScope.drawGlyphRoundRect(
+    color: Color,
+    topLeft: Offset,
+    size: Size,
+    cornerRadius: CornerRadius,
+    style: DrawStyle = Fill,
+) {
+    val path = Path().apply {
+        addRoundRect(RoundRect(rect = Rect(topLeft, size), cornerRadius = cornerRadius))
+    }
+    drawPath(path = path, color = color, style = style)
+}
+
 private fun DrawScope.drawSpatialPinCategoryGlyph(
     category: SpatialPinCategory,
     topLeft: Offset,
@@ -917,7 +934,7 @@ private fun DrawScope.drawSpatialPinCategoryGlyph(
     val stroke = Stroke(width = (sizePx * 0.12f).coerceAtLeast(1.2f), cap = StrokeCap.Round)
     when (category) {
         SpatialPinCategory.PHOTO_SPOT -> {
-            drawRoundRect(
+            drawGlyphRoundRect(
                 color = color,
                 topLeft = Offset(topLeft.x + sizePx * 0.1f, topLeft.y + sizePx * 0.24f),
                 size = Size(sizePx * 0.8f, sizePx * 0.58f),
@@ -965,7 +982,7 @@ private fun DrawScope.drawSpatialPinCategoryGlyph(
         }
 
         SpatialPinCategory.GENERAL -> {
-            drawRoundRect(
+            drawGlyphRoundRect(
                 color = color,
                 topLeft = Offset(topLeft.x + sizePx * 0.18f, topLeft.y + sizePx * 0.14f),
                 size = Size(sizePx * 0.64f, sizePx * 0.72f),
@@ -1510,6 +1527,18 @@ private fun DrawScope.drawProjectedLabelFrame(
     alphaScale: Float = 1f,
 ) {
     when (frameStyle.cornerStyle) {
+        HudOverlayCornerStyle.SHARP -> {
+            val topLeft = Offset(left, top)
+            val frameSize = Size(width, height)
+            drawRect(color = fillColor, topLeft = topLeft, size = frameSize)
+            drawRect(
+                color = borderColor,
+                topLeft = topLeft,
+                size = frameSize,
+                style = Stroke(width = borderWidthPx),
+            )
+        }
+
         HudOverlayCornerStyle.CHAMFER -> {
             buildChamferedRectPath(
                 path = framePath,
@@ -1527,48 +1556,10 @@ private fun DrawScope.drawProjectedLabelFrame(
             )
         }
 
-        HudOverlayCornerStyle.SHARP -> {
-            val topLeft = Offset(left, top)
-            val frameSize = Size(width, height)
-            drawRect(color = fillColor, topLeft = topLeft, size = frameSize)
-            drawRect(
-                color = borderColor,
-                topLeft = topLeft,
-                size = frameSize,
-                style = Stroke(width = borderWidthPx),
-            )
-        }
-
         HudOverlayCornerStyle.ROUNDED -> {
             val topLeft = Offset(left, top)
             val frameSize = Size(width, height)
-            if (useAeroGloss) {
-                drawFrutigerAeroCanvasGloss(
-                    topLeft = topLeft,
-                    size = frameSize,
-                    cornerRadiusPx = cornerRadiusPx,
-                    base = aeroBaseColor,
-                    accent = frameStyle.aeroAccent,
-                    highlight = frameStyle.aeroHighlight,
-                    glassEnabled = glassEnabled,
-                    borderColor = aeroBorderColor,
-                    borderWidthPx = borderWidthPx,
-                    alphaScale = alphaScale,
-                )
-            } else if (useFrostedGlass) {
-                drawLiquidGlassCanvasFrame(
-                    topLeft = topLeft,
-                    size = frameSize,
-                    cornerRadiusPx = cornerRadiusPx,
-                    fillTint = aeroBaseColor,
-                    highlight = frameStyle.frostedHighlight,
-                    borderColor = aeroBorderColor,
-                    isLight = frameStyle.frostedIsLight,
-                    glassEnabled = glassEnabled,
-                    borderWidthPx = borderWidthPx,
-                    alphaScale = alphaScale,
-                )
-            } else {
+            if (!useAeroGloss && !useFrostedGlass) {
                 val corner = CornerRadius(cornerRadiusPx, cornerRadiusPx)
                 drawRoundRect(
                     color = fillColor,
@@ -1582,6 +1573,32 @@ private fun DrawScope.drawProjectedLabelFrame(
                     size = frameSize,
                     cornerRadius = corner,
                     style = Stroke(width = borderWidthPx),
+                )
+            } else if (useAeroGloss) {
+                drawFrutigerAeroCanvasGloss(
+                    topLeft = topLeft,
+                    size = frameSize,
+                    cornerRadiusPx = cornerRadiusPx,
+                    base = aeroBaseColor,
+                    accent = frameStyle.aeroAccent,
+                    highlight = frameStyle.aeroHighlight,
+                    glassEnabled = glassEnabled,
+                    borderColor = aeroBorderColor,
+                    borderWidthPx = borderWidthPx,
+                    alphaScale = alphaScale,
+                )
+            } else {
+                drawLiquidGlassCanvasFrame(
+                    topLeft = topLeft,
+                    size = frameSize,
+                    cornerRadiusPx = cornerRadiusPx,
+                    fillTint = aeroBaseColor,
+                    highlight = frameStyle.frostedHighlight,
+                    borderColor = aeroBorderColor,
+                    isLight = frameStyle.frostedIsLight,
+                    glassEnabled = glassEnabled,
+                    borderWidthPx = borderWidthPx,
+                    alphaScale = alphaScale,
                 )
             }
         }
@@ -1649,7 +1666,7 @@ private fun DrawScope.drawVoiceBubbleMicrophoneGlyph(
     val capsuleH = sizePx * 0.52f
     val capsuleLeft = centerX - capsuleW * 0.5f
     val capsuleTop = topLeft.y + sizePx * 0.06f
-    drawRoundRect(
+    drawGlyphRoundRect(
         color = color,
         topLeft = Offset(capsuleLeft, capsuleTop),
         size = Size(capsuleW, capsuleH),

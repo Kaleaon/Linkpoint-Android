@@ -28,6 +28,8 @@ class ChatHistoryHydrationAndDividerTest {
         val candidates = listOf(
             File(relativePath),
             File("app/$relativePath"),
+            File("../viewer-host/$relativePath"),
+            File("viewer-host/$relativePath"),
         )
         return candidates.firstOrNull { it.exists() }
             ?: error("Could not locate $relativePath from ${File(".").absolutePath}")
@@ -281,7 +283,8 @@ class ChatHistoryHydrationAndDividerTest {
         val bgNotif = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/BackgroundNotificationManager.kt").readText()
         assertTrue(
             "BackgroundNotificationManager must exclude isHistorical entries from notifications",
-            bgNotif.contains("filterNot { it.isHistorical }"),
+            "entry.isHistorical" in bgNotif &&
+                "forEachNewLiveChatEntry" in bgNotif,
         )
 
         val chatScreen = listOf(
