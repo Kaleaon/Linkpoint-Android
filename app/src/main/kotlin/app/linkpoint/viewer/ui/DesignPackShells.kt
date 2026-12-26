@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -36,11 +37,6 @@ import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -93,7 +89,7 @@ import app.linkpoint.viewer.ui.components.ThemedNavigationBarItem
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.audioToggleable
-import app.linkpoint.viewer.ui.components.linkpointFocusable
+import app.linkpoint.viewer.ui.components.linkpointFocusRing
 import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.themedBorder
@@ -401,6 +397,7 @@ internal fun PipBoyConsoleShell(
                                     state
                                 },
                                 titleText = "[ ${state.title} ]",
+                                titleSemanticText = state.title,
                                 subtitleText = state.subtitle.uppercase(),
                                 titleStyle = MaterialTheme.typography.titleMedium,
                                 titleColor = cs.primary,
@@ -457,29 +454,6 @@ internal fun PipBoyConsoleShell(
                         shadowElevation = chromeElevation,
                         modifier = Modifier
                             .semantics { isTraversalGroup = true }
-                            .linkpointFocusable()
-                            // ui-audio-quiet: D-pad dock stepping delegates to destination selection callback
-                            .onKeyEvent { event ->
-                                if (event.type != KeyEventType.KeyDown) {
-                                    false
-                                } else {
-                                    val step = when (event.key) {
-                                        Key.DirectionRight -> if (isRtl) -1 else 1
-                                        Key.DirectionLeft -> if (isRtl) 1 else -1
-                                        else -> 0
-                                    }
-                                    if (step != 0) {
-                                        val compact = currentNavLayout.compactSelectionFor(currentDestination)
-                                        val target = stepCompactDestination(compact, step, currentNavLayout.compactItems)
-                                        if (target != compact) {
-                                            currentOnSelect(target)
-                                        }
-                                        true
-                                    } else {
-                                        false
-                                    }
-                                }
-                            }
                             .testTag("shell_pipboy_bottom_dock")
                             .then(
                                 if (isCompactDockScrollable) {
@@ -673,14 +647,18 @@ private fun PipBoyWorldTelemetryToggleButton(
     val toggleDescription = stringResource(
         if (expanded) R.string.shell_pipboy_telemetry_hide else R.string.shell_pipboy_telemetry_show,
     )
+    val interactionSource = remember { MutableInteractionSource() }
     Box(
         modifier = modifier
             .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+            .linkpointFocusRing(interactionSource, shape = buttonShape)
             .semantics {
                 contentDescription = toggleDescription
             }
             .audioToggleable(
                 value = expanded,
+                interactionSource = interactionSource,
+                indication = ripple(),
                 role = Role.Button,
                 hapticEffect = { next -> if (next) HapticEffect.TOGGLE_ON else HapticEffect.TOGGLE_OFF },
                 onValueChange = { onToggle() },

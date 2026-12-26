@@ -16,25 +16,22 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
@@ -462,7 +459,6 @@ class ThemedShellsTalkBackAndFocusRegressionRobolectricTest {
         val _ = composeRule.onNodeWithTag("win95_start_button").assertIsSelected()
     }
 
-    @OptIn(ExperimentalTestApi::class)
     @Test
     fun pipBoyCompactDock_dpadAndSwipeStepThroughActiveReorderedCompactItems() {
         val reorderedCompact = listOf(
@@ -474,8 +470,10 @@ class ThemedShellsTalkBackAndFocusRegressionRobolectricTest {
             NavDestination.MORE,
         )
         var selected by mutableStateOf(NavDestination.WORLD)
+        var focusManager: FocusManager? = null
 
         composeRule.setContent {
+            focusManager = LocalFocusManager.current
             LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.byKey("pipboy")) {
                 Box(Modifier.size(width = 360.dp, height = 800.dp)) {
                     PipBoyConsoleShell(
@@ -495,30 +493,51 @@ class ThemedShellsTalkBackAndFocusRegressionRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        // Focus dock and step via D-pad Right / Left in reordered order: WORLD -> MAP -> INVENTORY -> MAP.
-        val _ = composeRule.onNodeWithTag("shell_pipboy_bottom_dock")
-            .performSemanticsAction(SemanticsActions.RequestFocus)
-        composeRule.waitForIdle()
+        // Dock container must remain a traversal group without being focusable itself.
+        val dockNode = composeRule.onNodeWithTag("shell_pipboy_bottom_dock").fetchSemanticsNode()
+        assertEquals(true, dockNode.config.getOrNull(SemanticsProperties.IsTraversalGroup))
+        assertNull(
+            "shell_pipboy_bottom_dock container must not be focusable above child tabs",
+            dockNode.config.getOrNull(SemanticsProperties.Focused),
+        )
+        assertNull(
+            "shell_pipboy_bottom_dock container must not expose RequestFocus",
+            dockNode.config.getOrNull(SemanticsActions.RequestFocus),
+        )
 
-        val _ = composeRule.onNodeWithTag("shell_pipboy_bottom_dock").performKeyInput {
-            pressKey(Key.DirectionRight)
+        // Focus traverses directly across child nav_tab_* items in reordered order: WORLD -> MAP -> INVENTORY -> MAP.
+        val worldTab = composeRule.onNodeWithTag("nav_tab_${NavDestination.WORLD.testTagKey}")
+        val mapTab = composeRule.onNodeWithTag("nav_tab_${NavDestination.MAP.testTagKey}")
+        val inventoryTab = composeRule.onNodeWithTag("nav_tab_${NavDestination.INVENTORY.testTagKey}")
+
+        val _ = worldTab.requestFocus().assertIsFocused()
+
+        val fm = requireNotNull(focusManager)
+        var movedToMap = false
+        composeRule.runOnUiThread { movedToMap = fm.moveFocus(FocusDirection.Right) }
+        composeRule.waitForIdle()
+        assertTrue("FocusDirection.Right from WORLD tab must move focus to MAP tab", movedToMap)
+        val _ = mapTab.assertIsFocused()
+
+        var movedToInventory = false
+        composeRule.runOnUiThread { movedToInventory = fm.moveFocus(FocusDirection.Right) }
+        composeRule.waitForIdle()
+        assertTrue("FocusDirection.Right from MAP tab must move focus to INVENTORY tab", movedToInventory)
+        val _ = inventoryTab.assertIsFocused()
+
+        var movedBackToMap = false
+        composeRule.runOnUiThread { movedBackToMap = fm.moveFocus(FocusDirection.Left) }
+        composeRule.waitForIdle()
+        assertTrue("FocusDirection.Left from INVENTORY tab must move focus back to MAP tab", movedBackToMap)
+        val _ = mapTab.assertIsFocused()
+
+        // Swipe left advances WORLD -> MAP -> INVENTORY; swipe right rewinds INVENTORY -> MAP.
+        val _ = composeRule.onNodeWithTag("shell_pipboy_bottom_dock").performTouchInput {
+            swipeLeft()
         }
         composeRule.waitForIdle()
         assertEquals(NavDestination.MAP, selected)
 
-        val _ = composeRule.onNodeWithTag("shell_pipboy_bottom_dock").performKeyInput {
-            pressKey(Key.DirectionRight)
-        }
-        composeRule.waitForIdle()
-        assertEquals(NavDestination.INVENTORY, selected)
-
-        val _ = composeRule.onNodeWithTag("shell_pipboy_bottom_dock").performKeyInput {
-            pressKey(Key.DirectionLeft)
-        }
-        composeRule.waitForIdle()
-        assertEquals(NavDestination.MAP, selected)
-
-        // Swipe left advances MAP -> INVENTORY; swipe right rewinds INVENTORY -> MAP.
         val _ = composeRule.onNodeWithTag("shell_pipboy_bottom_dock").performTouchInput {
             swipeLeft()
         }
@@ -530,5 +549,52 @@ class ThemedShellsTalkBackAndFocusRegressionRobolectricTest {
         }
         composeRule.waitForIdle()
         assertEquals(NavDestination.MAP, selected)
+    }
+
+    @Test
+    fun pipBoyConsoleShell_exposesCleanHeadingSemanticsAndFocusableTelemetryToggle() {
+        var selected by mutableStateOf(NavDestination.WORLD)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.byKey("pipboy")) {
+                Box(Modifier.size(width = 360.dp, height = 800.dp)) {
+                    PipBoyConsoleShell(
+                        state = makeState(
+                            isWide = false,
+                            selected = selected,
+                            onSelect = { selected = it },
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize()) {
+                            Text("PipBoy world body")
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Heading must announce clean title text without decorative ASCII brackets.
+        val headingNode = composeRule.onNode(isHeading()).fetchSemanticsNode()
+        val headingTexts = headingNode.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }
+        assertEquals(listOf("Welcome Island"), headingTexts)
+        assertTrue(
+            "Pip-Boy heading semantics must not leak square brackets: $headingTexts",
+            headingTexts.none { it.contains("[") || it.contains("]") },
+        )
+
+        // Compact WORLD telemetry toggle must be focusable with a single focus target and toggleable.
+        val telemetryToggle = composeRule.onNodeWithTag("shell_pipboy_telemetry_toggle")
+        val _ = telemetryToggle.assertIsNotFocused()
+        val _ = telemetryToggle.requestFocus().assertIsFocused()
+        val toggleNode = telemetryToggle.fetchSemanticsNode()
+        assertTrue(
+            "shell_pipboy_telemetry_toggle must expose RequestFocus",
+            toggleNode.config.getOrNull(SemanticsActions.RequestFocus) != null,
+        )
+        assertTrue(
+            "shell_pipboy_telemetry_toggle must not create nested duplicate focusable descendants",
+            toggleNode.children.none { child -> child.config.getOrNull(SemanticsProperties.Focused) != null },
+        )
     }
 }
