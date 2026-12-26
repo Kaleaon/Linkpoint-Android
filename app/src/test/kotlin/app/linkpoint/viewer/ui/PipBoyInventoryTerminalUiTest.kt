@@ -14,7 +14,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -2284,5 +2288,63 @@ class PipBoyInventoryTerminalUiTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("inventory_pipboy_inspector_pane").assertIsDisplayed()
         composeRule.onNodeWithTag("inventory_pipboy_inspector_dock").assertDoesNotExist()
+    }
+
+    @Test
+    fun compactPipBoyBreadcrumbAndInspectorToggleExposeCleanTalkBackSemanticsWithoutGlyphLeaks() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        setSessionInventory(host.session, sampleState())
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.PIP_BOY,
+            ) {
+                InventoryScreen(host = host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        val breadcrumbNode = composeRule.onNodeWithTag("inventory_pipboy_breadcrumb").fetchSemanticsNode()
+        assertEquals(LiveRegionMode.Polite, breadcrumbNode.config.getOrNull(SemanticsProperties.LiveRegion))
+        val breadcrumbCds = breadcrumbNode.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+        assertEquals(1, breadcrumbCds.size)
+        assertTrue(
+            "Breadcrumb contentDescription must not leak square brackets: $breadcrumbCds",
+            breadcrumbCds.none { it.contains("[") || it.contains("]") },
+        )
+        assertTrue(
+            "Breadcrumb must clear descendant Text semantics so count badge brackets do not duplicate",
+            breadcrumbNode.config.getOrNull(SemanticsProperties.Text).isNullOrEmpty(),
+        )
+
+        // Open Gear Locker and select Vault Jumpsuit to display the compact Inspector toggle.
+        val _ = composeRule.onNodeWithText("Gear Locker").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithText("Vault Jumpsuit").performClick()
+        composeRule.waitForIdle()
+
+        val toggleNode = composeRule.onNodeWithTag("inventory_pipboy_inspector_toggle").fetchSemanticsNode()
+        assertEquals(Role.Button, toggleNode.config.getOrNull(SemanticsProperties.Role))
+        assertTrue(
+            "Inspector toggle must preserve OnClick action before clearAndSetSemantics",
+            toggleNode.config.getOrNull(SemanticsActions.OnClick) != null,
+        )
+        val toggleCds = toggleNode.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+        assertEquals(1, toggleCds.size)
+        assertTrue(
+            "Inspector toggle contentDescription must include selected target name: $toggleCds",
+            toggleCds.single().contains("VAULT JUMPSUIT"),
+        )
+        assertTrue(
+            "Inspector toggle contentDescription must not leak '>' or bracket glyphs: $toggleCds",
+            toggleCds.none { it.contains(">") || it.contains("[") || it.contains("]") },
+        )
+        assertTrue(
+            "Inspector toggle must clear descendant Text semantics so '>' and '[-]'/'[+]' do not leak",
+            toggleNode.config.getOrNull(SemanticsProperties.Text).isNullOrEmpty(),
+        )
     }
 }

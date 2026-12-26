@@ -57,7 +57,6 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -1178,7 +1177,7 @@ private fun RadarNearbyFilterHeader(
                         )
                     },
                     {
-                        ThemedHudChip(
+                        ThemedChip(
                             label = stringResource(R.string.radar_alerts_chip_label),
                             icon = LinkpointIcons.Comms.Notifications,
                             checked = radarAlertsActive,
@@ -1189,7 +1188,7 @@ private fun RadarNearbyFilterHeader(
                         )
                     },
                     {
-                        ThemedHudChip(
+                        ThemedChip(
                             label = stringResource(
                                 if (conferenceSelectMode) R.string.social_conference_cancel else R.string.social_conference_select,
                             ),

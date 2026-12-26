@@ -84,6 +84,7 @@ import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.theme.resolveFrostedInsetBorder
 import app.linkpoint.viewer.theme.resolveFrostedInsetContainerColor
+import app.linkpoint.viewer.ui.currentLinkpointWindowClass
 import app.linkpoint.viewer.ui.rememberCompactNavBarAvailableWidthDp
 import app.linkpoint.viewer.ui.rememberShouldScrollCompactNavBar
 import app.linkpoint.viewer.ui.shouldScrollCompactNavBar
@@ -536,6 +537,7 @@ internal fun resolveSegmentedSelectorVisualTokens(
     glassEnabled: Boolean,
     useHudScrim: Boolean = false,
     inFrostedHost: Boolean = false,
+    compactMetroPivot: Boolean = false,
 ): SegmentedSelectorVisualTokens {
     val segStyle = look.look.seg
     val isPipBoy = look.navChrome == NavChrome.PIP_BOY
@@ -544,7 +546,7 @@ internal fun resolveSegmentedSelectorVisualTokens(
     val nestedInFrostedHost = isFrostedMode && inFrostedHost
     val useFrostedGlass = isFrostedMode && !inFrostedHost
     val isMacAquaFill = !isPipBoy && segStyle == SegStyle.FILL && look.navChrome == NavChrome.MAC_AQUA
-    val isCompactMetroPivot = !isPipBoy && segStyle == SegStyle.PIVOT && look.navChrome == NavChrome.TOP_PIVOT
+    val isCompactMetroPivot = compactMetroPivot && !isPipBoy && segStyle == SegStyle.PIVOT && look.navChrome == NavChrome.TOP_PIVOT
     val segShape = if (isPipBoy) RectangleShape else look.segShape
     val isRetroBevel = !isPipBoy && look.usesRetroBevelChrome()
     val isSkeuomorphBevel = !isPipBoy && look.usesSkeuomorphTactileBevel()
@@ -722,6 +724,7 @@ fun <T> ThemedSegmentedSelector(
     val inFrostedHost = LocalFrostedBackdropHost.current
 
     val segStyle = look.look.seg
+    val compactMetroPivot = compact || !currentLinkpointWindowClass().useWideRail
     val tokens = resolveSegmentedSelectorVisualTokens(
         look = look,
         colorScheme = cs,
@@ -730,6 +733,7 @@ fun <T> ThemedSegmentedSelector(
         glassEnabled = glassEnabled,
         useHudScrim = useHudScrim,
         inFrostedHost = inFrostedHost,
+        compactMetroPivot = compactMetroPivot,
     )
     val isPipBoy = tokens.isPipBoy
     val isFrostedFill = tokens.isFrostedFill
@@ -1523,6 +1527,7 @@ internal fun resolveHairlineChipTabTokens(
         colorScheme = colorScheme,
         highContrast = highContrast,
     ),
+    accent: Color? = null,
 ): HairlineChipTabTokens {
     val contentColor = when {
         !enabled -> stateTokens.buttonTextDisabledContentColor
@@ -1531,7 +1536,7 @@ internal fun resolveHairlineChipTabTokens(
         else -> look.chipInactiveContent
     }
     val underlineColor = when {
-        selected == true && enabled -> look.chipActiveContainer
+        selected == true && enabled -> accent ?: look.chipActiveContainer
         selected == true && !enabled -> stateTokens.buttonOutlinedDisabledBorderColor
         else -> null
     }
@@ -1561,30 +1566,57 @@ internal fun ThemedHairlineChipTab(
     sound: UiInteractionSound? = if (selected != null) UiInteractionSound.SELECTION_TICK else UiInteractionSound.BUTTON_TAP,
     suppressSoundWhenSelected: Boolean = false,
     semanticsModifier: Modifier = Modifier,
+    checked: Boolean? = null,
+    role: Role? = null,
 ) {
     val indication = LocalIndication.current
-    val interactionModifier = if (selected != null) {
-        Modifier.audioSelectable(
-            selected = selected,
-            interactionSource = interactionSource,
-            indication = indication,
-            enabled = enabled,
-            role = Role.Tab,
-            sound = if (playInteractionSound) sound else null,
-            suppressWhenSelected = suppressSoundWhenSelected,
-            hapticEffect = HapticEffect.SELECTION_TICK,
-            onClick = onClick,
-        )
-    } else {
-        Modifier.audioClickable(
-            interactionSource = interactionSource,
-            indication = indication,
-            enabled = enabled,
-            role = Role.Button,
-            sound = if (playInteractionSound) sound else null,
-            hapticEffect = HapticEffect.CHIP_TAP,
-            onClick = onClick,
-        )
+    val isActive = checked ?: (selected == true)
+    val interactionModifier = when {
+        checked != null -> {
+            val resolvedToggleRole = if (role == null || role == Role.Button) Role.Checkbox else role
+            Modifier.audioToggleable(
+                value = checked,
+                interactionSource = interactionSource,
+                indication = indication,
+                enabled = enabled,
+                role = resolvedToggleRole,
+                sound = if (playInteractionSound) {
+                    { nextValue ->
+                        if (nextValue) UiInteractionSound.TOGGLE_ON else UiInteractionSound.TOGGLE_OFF
+                    }
+                } else {
+                    { null }
+                },
+                hapticEffect = { HapticEffect.SELECTION_TICK },
+                onValueChange = { onClick() },
+            )
+        }
+
+        selected != null || role == Role.Tab || role == Role.RadioButton -> {
+            Modifier.audioSelectable(
+                selected = selected == true,
+                interactionSource = interactionSource,
+                indication = indication,
+                enabled = enabled,
+                role = role ?: Role.Tab,
+                sound = if (playInteractionSound) sound else null,
+                suppressWhenSelected = suppressSoundWhenSelected,
+                hapticEffect = HapticEffect.SELECTION_TICK,
+                onClick = onClick,
+            )
+        }
+
+        else -> {
+            Modifier.audioClickable(
+                interactionSource = interactionSource,
+                indication = indication,
+                enabled = enabled,
+                role = role ?: Role.Button,
+                sound = if (playInteractionSound) sound else null,
+                hapticEffect = HapticEffect.CHIP_TAP,
+                onClick = onClick,
+            )
+        }
     }
     val underlineModifier = tokens.underlineColor?.let { ruleColor ->
         Modifier.drawBehind {
@@ -1598,7 +1630,7 @@ internal fun ThemedHairlineChipTab(
     } ?: Modifier
     val baseStyle = MaterialTheme.typography.labelLarge
     val labelStyle = baseStyle.copy(
-        fontWeight = if (selected == true) FontWeight.Bold else FontWeight.Medium,
+        fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
     )
 
     CompositionLocalProvider(LocalFocusRingShape provides tokens.shape) {
