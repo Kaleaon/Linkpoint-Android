@@ -1349,8 +1349,10 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             ":viewer-host:compileDebugKotlin",
             ":app:compileDebugKotlin",
             ":app:compileDebugUnitTestKotlin",
+            ":app:mergeDexBenchmark",
         ):
             self.assertIn(task, compile_run)
+        self.assertIn("-Plinkpoint.skipNativeBuild=true", compile_run)
         self.assertIn("--init-script tools/ci/gradle-cache-retention.init.gradle.kts", compile_run)
         self.assertIn("--dependency-verification=strict", compile_run)
         self.assertIn("--build-cache", compile_run)

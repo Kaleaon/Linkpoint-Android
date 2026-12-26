@@ -3975,6 +3975,7 @@ unless ruleset_only
       if !pdl_jobs.is_a?(Hash) || pdl_jobs.empty?
         errors << "physical-device-lab.yml: missing jobs mapping"
       else
+        expected_preflight_job = "ftl-preflight"
         expected_build_jobs = {
           "build-instrumentation-apks" => "-Plinkpoint.debugAbis=arm64-v8a",
           "build-benchmark-apks" => "-Plinkpoint.benchmarkAbis=arm64-v8a"
@@ -3989,7 +3990,7 @@ unless ruleset_only
           "report-macrobenchmark" => "ftl-macrobenchmark"
         }
 
-        (expected_build_jobs.keys + expected_ftl_jobs.keys + expected_report_jobs.keys).each do |req_job|
+        ([expected_preflight_job] + expected_build_jobs.keys + expected_ftl_jobs.keys + expected_report_jobs.keys).each do |req_job|
           unless pdl_jobs[req_job].is_a?(Hash)
             errors << "physical-device-lab.yml: missing required job #{req_job}"
           end
@@ -4014,10 +4015,54 @@ unless ruleset_only
           job_id_s = job_id.to_s
           job_perms = job["permissions"]
           grants_id_token = job_perms.is_a?(Hash) && job_perms["id-token"].to_s.strip == "write"
-          is_ftl_job = grants_id_token || expected_ftl_jobs.key?(job_id_s)
+          is_preflight_job = job_id_s == expected_preflight_job
+          is_ftl_job = !is_preflight_job && (grants_id_token || expected_ftl_jobs.key?(job_id_s))
           job_steps = job["steps"].is_a?(Array) ? job["steps"] : []
 
-          if is_ftl_job
+          if is_preflight_job
+            unless job_perms.is_a?(Hash) && job_perms == { "contents" => "read" }
+              errors << "physical-device-lab.yml (job #{job_id_s}): preflight job permissions must be strictly {contents: read} without id-token: write (got #{job_perms.inspect})"
+            end
+
+            raw_env = job["environment"]
+            env_name = raw_env.is_a?(Hash) ? raw_env["name"].to_s.strip : raw_env.to_s.strip
+            unless env_name == "physical-device-lab"
+              errors << "physical-device-lab.yml (job #{job_id_s}): preflight job must target environment: physical-device-lab (got #{raw_env.inspect})"
+            end
+
+            job_if = job["if"].to_s.strip
+            unless job_if.include?("github.repository == 'Kaleaon/Linkpoint-Android'") &&
+                   job_if.include?("github.ref == 'refs/heads/main'")
+              errors << "physical-device-lab.yml (job #{job_id_s}): preflight job must guard with github.repository == 'Kaleaon/Linkpoint-Android' and github.ref == 'refs/heads/main' (got #{job["if"].inspect})"
+            end
+            if job_if.match?(/workflow_dispatch[^\n&]*\|\|[^\n&]*refs\/heads\/main|refs\/heads\/main[^\n&]*\|\|[^\n&]*workflow_dispatch/)
+              errors << "physical-device-lab.yml (job #{job_id_s}): preflight job must not allow workflow_dispatch to bypass refs/heads/main (got #{job["if"].inspect})"
+            end
+
+            job_outputs = job["outputs"]
+            unless job_outputs.is_a?(Hash) && job_outputs["ftl_configured"].to_s.strip != ""
+              errors << "physical-device-lab.yml (job #{job_id_s}): preflight job must declare ftl_configured output"
+            end
+
+            job_steps.each_with_index do |step, idx|
+              next unless step.is_a?(Hash)
+
+              step_label = step["name"] || "step ##{idx + 1}"
+              uses = step["uses"].to_s.strip
+              run_script = step["run"].to_s
+              uncommented_run = run_script.lines.reject { |line| line.lstrip.start_with?("#") }.join
+
+              if uses.start_with?("actions/checkout@")
+                errors << "physical-device-lab.yml (job #{job_id_s}, #{step_label.inspect}): preflight job must not run actions/checkout"
+              end
+              if uncommented_run.match?(/(?:^|\s)\.\/gradlew(?:\s|$)/)
+                errors << "physical-device-lab.yml (job #{job_id_s}, #{step_label.inspect}): preflight job must not invoke ./gradlew"
+              end
+              if uncommented_run.match?(/tools\/ci\/[A-Za-z0-9_.-]+\.py/)
+                errors << "physical-device-lab.yml (job #{job_id_s}, #{step_label.inspect}): preflight job must not execute repository Python scripts"
+              end
+            end
+          elsif is_ftl_job
             unless job_perms.is_a?(Hash) && job_perms == { "contents" => "read", "id-token" => "write" }
               errors << "physical-device-lab.yml (job #{job_id_s}): FTL dispatch permissions must be strictly {contents: read, id-token: write} (got #{job_perms.inspect})"
             end
@@ -4036,6 +4081,9 @@ unless ruleset_only
             if job_if.match?(/workflow_dispatch[^\n&]*\|\|[^\n&]*refs\/heads\/main|refs\/heads\/main[^\n&]*\|\|[^\n&]*workflow_dispatch/)
               errors << "physical-device-lab.yml (job #{job_id_s}): FTL dispatch job must not allow workflow_dispatch to bypass refs/heads/main (got #{job["if"].inspect})"
             end
+            unless job_if.include?("needs.ftl-preflight.outputs.ftl_configured == 'true'")
+              errors << "physical-device-lab.yml (job #{job_id_s}): FTL dispatch job must gate on needs.ftl-preflight.outputs.ftl_configured == 'true' (got #{job["if"].inspect})"
+            end
 
             if expected_ftl_jobs.key?(job_id_s)
               raw_needs = job["needs"]
@@ -4047,6 +4095,9 @@ unless ruleset_only
               req_build = expected_ftl_jobs[job_id_s]
               unless needs_list.include?(req_build)
                 errors << "physical-device-lab.yml (job #{job_id_s}): must declare needs including #{req_build} (got #{raw_needs.inspect})"
+              end
+              unless needs_list.include?(expected_preflight_job)
+                errors << "physical-device-lab.yml (job #{job_id_s}): must declare needs including #{expected_preflight_job} (got #{raw_needs.inspect})"
               end
             end
 
