@@ -420,9 +420,13 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
         val viewportBounds = composeRule.onNodeWithTag("orbital_wide_world_viewport_bounds").getUnclippedBoundsInRoot()
         val hudBounds = composeRule.onNodeWithTag("orbital_wide_world_hud_bounds").getUnclippedBoundsInRoot()
 
+        val expectedPanelGapDp = LpLayoutModel.geometryFor(orbitalLayout().key).panelGapDp.toFloat()
         assertTrue(
-            "Wide Orbital rail ($railBounds) must include start cutout ($cutoutLeftDp dp) + 68dp rail",
-            railBounds.right.value >= cutoutLeftDp + 67.5f,
+            "Wide Orbital floating rail ($railBounds) must include start cutout ($cutoutLeftDp dp) + panelGap ($expectedPanelGapDp dp) + 68dp rail",
+            railBounds.left.value >= cutoutLeftDp + expectedPanelGapDp - 1f &&
+                railBounds.top.value >= statusTopDp + expectedPanelGapDp - 1f &&
+                railBounds.bottom.value <= 768f - navBottomDp - expectedPanelGapDp + 1f &&
+                railBounds.right.value >= cutoutLeftDp + expectedPanelGapDp + 67.5f,
         )
         assertEquals(
             "LocalShellOverlayInsets start must match measured outer rail width",
@@ -582,11 +586,15 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
         val canopyBounds = composeRule.onNodeWithTag("shell_orbital_canopy").getUnclippedBoundsInRoot()
         val expectedPanelGapDp = LpLayoutModel.geometryFor(orbitalLayout().key).panelGapDp.toFloat()
 
-        // Rail already clears cutoutLeftDp (40dp). Canopy sits after rail + ~1dp divider + panelGap,
-        // NOT rail + divider + cutoutLeftDp + panelGap.
+        // Floating rail already clears cutoutLeftDp (40dp) + panelGap. Canopy sits after rail + panelGap
+        // (no redundant vertical divider or duplicate start-cutout padding).
+        assertTrue(
+            "Non-World wide Orbital floating rail ($railBounds) must clear start cutout ($cutoutLeftDp dp) + panelGap ($expectedPanelGapDp dp)",
+            railBounds.left.value >= cutoutLeftDp + expectedPanelGapDp - 1f,
+        )
         val gapAfterRail = canopyBounds.left.value - railBounds.right.value
         assertTrue(
-            "Non-World wide canopy gap after rail ($gapAfterRail dp) must equal divider + panelGap " +
+            "Non-World wide canopy gap after rail ($gapAfterRail dp) must equal panelGap " +
                 "($expectedPanelGapDp dp) without redundant ${cutoutLeftDp}dp start-cutout padding",
             abs(gapAfterRail - expectedPanelGapDp) <= 4f,
         )
