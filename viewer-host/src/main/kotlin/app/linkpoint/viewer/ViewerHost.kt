@@ -311,6 +311,10 @@ import app.linkpoint.viewer.data.ChatHistoryHydrator
 import app.linkpoint.viewer.data.ChatLogRecord
 import app.linkpoint.viewer.data.ChatLogStore
 import app.linkpoint.viewer.data.ChatLogWindow
+import app.linkpoint.viewer.data.DebugSettingEntry
+import app.linkpoint.viewer.data.DebugSettingResetResult
+import app.linkpoint.viewer.data.DebugSettingRollback
+import app.linkpoint.viewer.data.DebugSettingWriteResult
 import app.linkpoint.viewer.data.DoubleTapLandAction
 import app.linkpoint.viewer.data.GestureSoundboardStore
 import app.linkpoint.viewer.data.GridWebViewStorageManager
@@ -370,6 +374,7 @@ import app.linkpoint.viewer.data.StudioBuildSyncGatewayResult
 import app.linkpoint.viewer.data.TelemetryVerbosity
 import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.data.TrackJournalStore
+import app.linkpoint.viewer.data.TypedPrefValue
 import app.linkpoint.viewer.data.loadBuildGridSettings
 import app.linkpoint.viewer.data.loadDefaultCreationPermissions
 import app.linkpoint.viewer.data.navigationLayoutSettings
@@ -12234,12 +12239,11 @@ class ViewerHost(
         )
     }
 
-    internal fun liveBuildStudioSwatches(): BuildStudioMaterialSwatchSession =
-        liveBuildStudioSwatchRegistry.bind(
-            activeDirectReplySessionScope().takeIf {
-                session.state.value == ConnectionState.CONNECTED && session.selfId != null
-            },
-        )
+    internal fun liveBuildStudioSwatches(): BuildStudioMaterialSwatchSession = liveBuildStudioSwatchRegistry.bind(
+        activeDirectReplySessionScope().takeIf {
+            session.state.value == ConnectionState.CONNECTED && session.selfId != null
+        },
+    )
 
     /** Enqueues a 1:1 IM into [outboundChatQueue] while reconnecting. */
     fun enqueuePrivateIm(
@@ -17134,6 +17138,21 @@ class ViewerHost(
 
     /** Reverts a prior reset or import using [snapshot] and resyncs all live flows immediately. */
     fun restoreSettingsRollback(snapshot: SettingsRollbackSnapshot) = settingsBackupController.restoreSettingsRollback(snapshot)
+
+    /** Lists all allowlisted fixed and stored dynamic keys for the Debug Settings screen. */
+    fun inspectDebugSettings(): List<DebugSettingEntry> = settingsBackupController.inspectDebugSettings()
+
+    /** Inspects a single allowlisted preference [key], or returns `null` if excluded/unknown. */
+    fun inspectDebugSetting(key: String): DebugSettingEntry? = settingsBackupController.inspectDebugSetting(key)
+
+    /** Writes a single allowlisted preference [key], resyncs live flows, and records a breadcrumb. */
+    fun writeDebugSetting(key: String, value: TypedPrefValue): DebugSettingWriteResult = settingsBackupController.writeDebugSetting(key, value)
+
+    /** Resets a single allowlisted preference [key] to default, resyncs live flows, and records a breadcrumb. */
+    fun resetDebugSetting(key: String): DebugSettingResetResult = settingsBackupController.resetDebugSetting(key)
+
+    /** Reverts a single-key Debug Settings edit or reset using [rollback] and resyncs live flows. */
+    fun restoreDebugSettingRollback(rollback: DebugSettingRollback): Boolean = settingsBackupController.restoreDebugSettingRollback(rollback)
 
     fun saveContact(c: Contact) {
         val list = contacts.value.filterNot { it.id == c.id } + c

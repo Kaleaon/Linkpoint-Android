@@ -77,6 +77,7 @@ internal fun DeveloperSettingsScreen(
     onOpenMcpAgent: () -> Unit = {},
     onOpenOfflineGrid: () -> Unit = {},
     onOpenGridConsole: () -> Unit = {},
+    onOpenDebugSettings: () -> Unit = {},
 ) {
     val ctx = LocalContext.current
     val cs = MaterialTheme.colorScheme
@@ -211,6 +212,21 @@ internal fun DeveloperSettingsScreen(
                         Icon(Icons.Filled.SmartToy, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                         Text(text = stringResource(R.string.more_mcp_agent_label))
+                    }
+                    ThemedButton(
+                        onClick = onOpenDebugSettings,
+                        shape = buttonShape,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .semantics { contentDescription = ctx.getString(R.string.debug_settings_open_cd) }
+                            .testTag("dev_settings_open_debug_settings_button"),
+                        variant = ThemedButtonVariant.OUTLINED,
+                    ) {
+                        Icon(LinkpointIcons.Action.BuildTools, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
+                        Text(text = stringResource(R.string.debug_settings_open_btn))
                     }
                 }
             }

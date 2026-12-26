@@ -1,0 +1,147 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
+import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.data.DebugSettingEntry
+import app.linkpoint.viewer.data.PrefValueType
+import app.linkpoint.viewer.data.SettingsCategory
+import app.linkpoint.viewer.data.TypedPrefValue
+import app.linkpoint.viewer.theme.LinkpointTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+@RunWith(RobolectricTestRunner::class)
+class DebugSettingsScreenTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    @Test
+    fun filterDebugSettingsMatchesByKeyCategoryValueAndChangedOnly() {
+        val entries = listOf(
+            DebugSettingEntry(
+                key = "draw_distance_meters",
+                category = SettingsCategory.GRAPHICS_PHOTOTOOLS,
+                valueType = PrefValueType.FLOAT,
+                storedValue = TypedPrefValue.FloatVal(256f),
+            ),
+            DebugSettingEntry(
+                key = "max_drawn_objects",
+                category = SettingsCategory.GRAPHICS_PHOTOTOOLS,
+                valueType = PrefValueType.INT,
+                storedValue = null,
+            ),
+            DebugSettingEntry(
+                key = "palette",
+                category = SettingsCategory.APPEARANCE_UI,
+                valueType = PrefValueType.STRING,
+                storedValue = TypedPrefValue.StringVal("midnight_slate"),
+            ),
+        )
+        val labels = mapOf(
+            SettingsCategory.GRAPHICS_PHOTOTOOLS to "Graphics & Phototools",
+            SettingsCategory.APPEARANCE_UI to "Appearance & UI",
+        )
+
+        // Substring by key name
+        val byKey = filterDebugSettings(entries, "draw_distance", null, false) { labels[it] ?: it.wireKey }
+        assertEquals(listOf("draw_distance_meters"), byKey.map { it.key })
+
+        // Substring by category label
+        val byCategoryLabel = filterDebugSettings(entries, "phototools", null, false) { labels[it] ?: it.wireKey }
+        assertEquals(listOf("draw_distance_meters", "max_drawn_objects"), byCategoryLabel.map { it.key })
+
+        // Substring by current stringified value
+        val byValue = filterDebugSettings(entries, "midnight", null, false) { labels[it] ?: it.wireKey }
+        assertEquals(listOf("palette"), byValue.map { it.key })
+
+        // Category bucket + changedOnly
+        val changedGraphics = filterDebugSettings(
+            entries = entries,
+            query = "",
+            selectedCategory = SettingsCategory.GRAPHICS_PHOTOTOOLS,
+            changedOnly = true,
+        ) { labels[it] ?: it.wireKey }
+        assertEquals(listOf("draw_distance_meters"), changedGraphics.map { it.key })
+    }
+
+    @Test
+    fun debugSettingsScreenSearchEditResetAndUndoSyncLiveViewerHostState() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val initialDrawDistance = host.drawDistanceMeters.value
+
+        composeRule.setContent {
+            LinkpointTheme {
+                DebugSettingsScreen(host = host)
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("debug_settings_screen").assertIsDisplayed()
+
+        // Search for draw_distance_meters
+        val searchInput = composeRule.onNodeWithTag("debug_settings_search_input")
+        searchInput.performTextInput("draw_distance_meters")
+        composeRule.waitForIdle()
+
+        // Open editor bottom sheet for draw_distance_meters
+        val row = composeRule.onNodeWithTag("debug_setting_row_draw_distance_meters")
+        val _ = row.assertIsDisplayed()
+        val _ = row.performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("debug_settings_editor_sheet").assertIsDisplayed()
+
+        // Enter a new float value and Apply
+        val valueInput = composeRule.onNodeWithTag("debug_settings_editor_value_input")
+        valueInput.performTextClearance()
+        valueInput.performTextInput("320.0")
+        val _ = composeRule.onNodeWithTag("debug_settings_editor_apply_button").performClick()
+        composeRule.waitForIdle()
+
+        // Live ViewerHost StateFlow updated immediately
+        assertEquals(320f, host.drawDistanceMeters.value, 0.01f)
+        assertTrue(host.inspectDebugSetting("draw_distance_meters")?.isModified == true)
+
+        // Undo banner appears and reverts the edit
+        val _ = composeRule.onNodeWithTag("debug_settings_undo_banner").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("debug_settings_undo_button").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(initialDrawDistance, host.drawDistanceMeters.value, 0.01f)
+        assertFalse(host.inspectDebugSetting("draw_distance_meters")?.isModified == true)
+    }
+
+    @Test
+    fun developerSettingsScreenExposesDebugSettingsEntryButton() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var opened = false
+
+        composeRule.setContent {
+            LinkpointTheme {
+                DeveloperSettingsScreen(
+                    host = app.host,
+                    onOpenDebugSettings = { opened = true },
+                )
+            }
+        }
+
+        val button = composeRule.onNodeWithTag("dev_settings_open_debug_settings_button")
+        val _ = button.assertIsDisplayed()
+        val _ = button.performClick()
+        composeRule.waitForIdle()
+
+        assertTrue("Expected tapping Debug Settings button to invoke onOpenDebugSettings", opened)
+    }
+}

@@ -157,7 +157,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-internal enum class StartupOverlay { NONE, SOUND, SETTINGS, CONTROLS, DEVELOPER_SETTINGS, DIAGNOSTICS, MCP_AGENT, OFFLINE_HUB, OFFLINE_BUILD_STUDIO }
+internal enum class StartupOverlay { NONE, SOUND, SETTINGS, CONTROLS, DEVELOPER_SETTINGS, DEBUG_SETTINGS, DIAGNOSTICS, MCP_AGENT, OFFLINE_HUB, OFFLINE_BUILD_STUDIO }
 private enum class CompactLoginPane { SIGN_IN, SPLASH }
 private enum class LoginCredentialFocusField { NAME, PASSWORD }
 
@@ -3358,47 +3358,6 @@ private fun launchSavedAccountUnlock(
             }
         }
     }
-}
-
-private data class StartupOverlayBackTransition(
-    val nextOverlay: StartupOverlay,
-    val clearOpenedDiagnosticsDirectly: Boolean = false,
-    val clearOpenedFromDeveloperSettings: Boolean = false,
-)
-
-private fun resolveStartupOverlayBackTransition(
-    current: StartupOverlay,
-    openedDiagnosticsDirectly: Boolean,
-    openedFromDeveloperSettings: Boolean,
-): StartupOverlayBackTransition = when (current) {
-    StartupOverlay.DIAGNOSTICS -> when {
-        openedDiagnosticsDirectly -> StartupOverlayBackTransition(
-            nextOverlay = StartupOverlay.NONE,
-            clearOpenedDiagnosticsDirectly = true,
-        )
-
-        openedFromDeveloperSettings -> StartupOverlayBackTransition(
-            nextOverlay = StartupOverlay.DEVELOPER_SETTINGS,
-            clearOpenedFromDeveloperSettings = true,
-        )
-
-        else -> StartupOverlayBackTransition(StartupOverlay.SETTINGS)
-    }
-
-    StartupOverlay.MCP_AGENT -> if (openedFromDeveloperSettings) {
-        StartupOverlayBackTransition(
-            nextOverlay = StartupOverlay.DEVELOPER_SETTINGS,
-            clearOpenedFromDeveloperSettings = true,
-        )
-    } else {
-        StartupOverlayBackTransition(StartupOverlay.NONE)
-    }
-
-    StartupOverlay.CONTROLS, StartupOverlay.DEVELOPER_SETTINGS -> StartupOverlayBackTransition(StartupOverlay.SETTINGS)
-
-    StartupOverlay.SOUND, StartupOverlay.SETTINGS, StartupOverlay.OFFLINE_HUB, StartupOverlay.OFFLINE_BUILD_STUDIO -> StartupOverlayBackTransition(StartupOverlay.NONE)
-
-    StartupOverlay.NONE -> StartupOverlayBackTransition(StartupOverlay.NONE)
 }
 
 @Composable
