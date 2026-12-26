@@ -1013,6 +1013,7 @@ internal fun WorldRadialPieMenuContent(
             .accessibleOverlayPane(menuCd)
             .focusRequester(containerFocusRequester)
             .linkpointFocusable()
+            // ui-audio-quiet: radial pie keyboard navigation delegates action/dismiss audio to callbacks
             .onKeyEvent { event ->
                 if (shouldDismissOverlayOnKeyEvent(event.key, event.type, canDismiss = true)) {
                     handleDismiss()
@@ -1244,6 +1245,7 @@ internal fun WorldRadialPieMenuContent(
                 modifier = Modifier
                     .fillMaxSize()
                     .pointerInput(slices, innerRadiusPx, outerRadiusPx) {
+                        // ui-audio-quiet: radial pie canvas tap delegates action/dismiss audio to callbacks
                         detectTapGestures(
                             onPress = { offset ->
                                 val dx = offset.x - size.width * 0.5f

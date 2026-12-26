@@ -1258,9 +1258,29 @@ private fun InventoryPreviewAndEditorModalsHost(
 
         // Shared Attachment Point Picker (Add vs Replace)
         attachPickerItem?.let { pendingAttach ->
+            val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+            val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
+            val wornAttachmentIds by host.session.wornAttachmentIds.collectAsStateWithLifecycle()
+            val sceneStructuralRevision by host.session.scene.structuralRevision.collectAsStateWithLifecycle()
+            val pointBlockReason = remember(
+                pendingAttach,
+                rlvaEnabled,
+                rlvaRestrictions,
+                wornAttachmentIds,
+                sceneStructuralRevision,
+            ) {
+                { ptId: Int, add: Boolean ->
+                    host.session.queryRlvaAttachInventoryItemBlockReason(
+                        item = pendingAttach,
+                        attachmentPt = ptId,
+                        add = add,
+                    )?.formatLocalized(ctx)
+                }
+            }
             AttachmentPointPickerDialog(
                 itemName = pendingAttach.name,
                 onDismiss = { attachPickerItem = null },
+                pointBlockReason = pointBlockReason,
                 onSelect = { encodedPt, ptName, add ->
                     val isLibraryItem = inv.isLibraryItem(inv.resolveItem(pendingAttach))
                     val result = host.session.attachInventoryItemResult(pendingAttach, encodedPt)
