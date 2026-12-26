@@ -217,6 +217,7 @@ internal data class WorldHudLayoutMetrics(
         viewportWidthDp = maxWidth,
         viewportHeightDp = maxHeight,
     ),
+    val inlineSubViewLayout: WorldInlineSubViewLayout? = null,
 ) {
     val isOneHandedActive: Boolean
         get() = effectiveOneHandedMode.isActive
@@ -523,6 +524,8 @@ internal class WorldScreenState(
     var actionClusterHeightPx by mutableIntStateOf(0)
     var macroStripWidthPx by mutableIntStateOf(0)
     var macroStripHeightPx by mutableIntStateOf(0)
+    var inlineSubViewWidthPx by mutableIntStateOf(0)
+    var inlineSubViewHeightPx by mutableIntStateOf(0)
     var desktopCameraHudWidthPx by mutableIntStateOf(0)
     var desktopCameraHudHeightPx by mutableIntStateOf(0)
     var desktopCameraHudTaskbarWidthPx by mutableIntStateOf(0)
