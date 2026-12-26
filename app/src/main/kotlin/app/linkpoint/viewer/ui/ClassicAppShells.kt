@@ -1471,7 +1471,7 @@ internal fun FrutigerAeroShell(
                     modifier = Modifier
                         .padding(
                             horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding,
-                            vertical = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else 2.dp,
+                            vertical = if (compactPolicy.collapseHeaderToSingleLine || !state.isWide) 0.dp else 2.dp,
                         )
                         .testTag("shell_frutiger_aero_topbar"),
                 ) {
@@ -1480,6 +1480,7 @@ internal fun FrutigerAeroShell(
                         titleStyle = MaterialTheme.typography.titleMedium,
                         titleFontWeight = FontWeight.SemiBold,
                         titleColor = aeroColors.headerTitleColor,
+                        collapseToSingleLine = compactPolicy.collapseHeaderToSingleLine || !state.isWide,
                         leadingContent = {
                             Icon(
                                 imageVector = state.selectedDestination.icon,
@@ -1502,8 +1503,8 @@ internal fun FrutigerAeroShell(
                             .padding(
                                 start = LocalLinkpointDensity.current.screenPadding,
                                 end = LocalLinkpointDensity.current.compactSpacing,
-                                top = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else 1.dp,
-                                bottom = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else 1.dp,
+                                top = if (compactPolicy.collapseHeaderToSingleLine || !state.isWide) 0.dp else 1.dp,
+                                bottom = if (compactPolicy.collapseHeaderToSingleLine || !state.isWide) 0.dp else 1.dp,
                             ),
                     )
                 }

@@ -30,6 +30,7 @@ import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -43,16 +44,14 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.TerraformAction
 import app.linkpoint.viewer.R
-import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudDisabledOverlaySurface
+import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
-import app.linkpoint.viewer.theme.opaqueContainerColors
-import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -139,6 +138,7 @@ internal fun TerrainSculptTopStatusPill(
         ThemedSurface(
             role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
             shape = look.badgeShape,
+            containerColor = cs.hudOverlaySurface(look),
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("terrain_sculpt_top_pill"),
@@ -172,13 +172,21 @@ internal fun TerrainSculptTopStatusPill(
                 }
 
                 if (blockedText != null) {
-                    val blockedColors = cs.opaqueContainerColors(ContainerTone.ERROR)
+                    val blockedBg = cs.hudOverlaySurface(look, cs.errorContainer)
+                    val blockedBorder = cs.hudOverlayBorderColor(
+                        look = look,
+                        baseColor = cs.error,
+                        surfaceBackground = blockedBg,
+                    )
                     ThemedSurface(
                         role = ThemedSurfaceRole.BADGE,
                         shape = look.badgeShape,
-                        containerColor = blockedColors.container,
-                        contentColor = blockedColors.content,
-                        borderColor = cs.error,
+                        containerColor = blockedBg,
+                        contentColor = cs.onErrorContainer,
+                        border = look.borderStroke(
+                            color = blockedBorder,
+                            width = look.hudOverlayBorderWidth,
+                        ),
                         modifier = Modifier
                             .weight(1f)
                             .linkpointPoliteStatus(mergeDescendants = true)
@@ -195,18 +203,27 @@ internal fun TerrainSculptTopStatusPill(
                                 text = blockedText,
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
-                                color = blockedColors.content,
+                                color = cs.onErrorContainer,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
                 } else {
+                    val telemetryBg = cs.hudOverlaySurface(look, cs.surfaceContainerLowest)
+                    val telemetryBorder = cs.hudOverlayBorderColor(
+                        look = look,
+                        baseColor = cs.outlineVariant,
+                        surfaceBackground = telemetryBg,
+                    )
                     ThemedSurface(
                         role = ThemedSurfaceRole.BADGE,
                         shape = look.badgeShape,
-                        containerColor = cs.hudOverlaySurface(look),
-                        borderColor = cs.outlineVariant,
+                        containerColor = telemetryBg,
+                        border = look.borderStroke(
+                            color = telemetryBorder,
+                            width = look.hudOverlayBorderWidth,
+                        ),
                         modifier = Modifier.testTag("terrain_sculpt_telemetry_pill"),
                     ) {
                         Row(
@@ -245,16 +262,26 @@ internal fun TerrainSculptTopStatusPill(
                     horizontalArrangement = Arrangement.spacedBy(densitySpacing.microSpacing),
                 ) {
                     val undoEnabled = canTerraform && isConnected
+                    val undoBg = if (undoEnabled) {
+                        cs.hudOverlaySurface(look, cs.surfaceContainerHigh)
+                    } else {
+                        cs.hudDisabledOverlaySurface(look)
+                    }
+                    val undoBorder = cs.hudOverlayBorderColor(
+                        look = look,
+                        baseColor = cs.outlineVariant,
+                        surfaceBackground = undoBg,
+                    )
                     val undoInteractionSource = remember { MutableInteractionSource() }
                     ThemedSurface(
                         role = ThemedSurfaceRole.BADGE,
                         shape = look.buttonShape,
-                        containerColor = if (undoEnabled) {
-                            cs.hudOverlaySurface(look)
-                        } else {
-                            cs.hudDisabledOverlaySurface(look)
-                        },
-                        border = look.borderStroke(color = cs.outlineVariant, enforceContrast = undoEnabled),
+                        containerColor = undoBg,
+                        border = look.borderStroke(
+                            color = undoBorder,
+                            width = look.hudOverlayBorderWidth,
+                            enforceContrast = undoEnabled,
+                        ),
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .clip(look.buttonShape)
@@ -358,7 +385,7 @@ private fun StylusPressureBars(
     val densitySpacing = LocalLinkpointDensity.current
     val litBars = (fraction * 4f).roundToInt().coerceIn(1, 4)
     val heights = listOf(6.dp, 8.dp, 12.dp, 10.dp)
-    val activeColor = if (active) cs.primary else cs.primary.copy(alpha = 0.72f)
+    val activeColor = if (active) cs.primary else cs.onSurfaceVariant
     Row(
         verticalAlignment = Alignment.Bottom,
         horizontalArrangement = Arrangement.spacedBy(densitySpacing.microSpacing),
@@ -371,7 +398,7 @@ private fun StylusPressureBars(
                 modifier = Modifier
                     .width(2.5.dp)
                     .height(barHeight)
-                    .clip(look.badgeShape)
+                    .clip(look.statusDotShape)
                     .background(if (idx < litBars) activeColor else cs.outlineVariant),
             )
         }
@@ -554,6 +581,12 @@ internal fun TerrainSculptDockedPanel(
         }
 
         // Bottom Utility Row: Sculpt | Camera toggle, Sample Z eyedropper, and S / M / L brush size
+        val segmentTrackBg = cs.hudOverlaySurface(look, cs.surfaceContainerLowest)
+        val segmentTrackBorder = cs.hudOverlayBorderColor(
+            look = look,
+            baseColor = cs.outlineVariant,
+            surfaceBackground = segmentTrackBg,
+        )
         LinkpointHorizontalScrollStrip(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
@@ -563,8 +596,11 @@ internal fun TerrainSculptDockedPanel(
             ThemedSurface(
                 role = ThemedSurfaceRole.BADGE,
                 shape = look.segShape,
-                containerColor = cs.hudOverlaySurface(look),
-                borderColor = cs.outlineVariant,
+                containerColor = segmentTrackBg,
+                border = look.borderStroke(
+                    color = segmentTrackBorder,
+                    width = look.hudOverlayBorderWidth,
+                ),
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -606,21 +642,44 @@ internal fun TerrainSculptDockedPanel(
 
                 else -> stringResource(R.string.world_terrain_sculpt_sample_z)
             }
+            val sampleBg = when {
+                sampleMode -> cs.hudOverlaySurface(look, cs.primaryContainer)
+                lockedHeightMeters != null -> cs.hudOverlaySurface(look, cs.secondaryContainer)
+                else -> cs.hudOverlaySurface(look, cs.surfaceContainerHigh)
+            }
+            val sampleBorderColor = when {
+                sampleMode -> cs.hudOverlayBorderColor(
+                    look = look,
+                    baseColor = cs.primary,
+                    surfaceBackground = sampleBg,
+                )
+
+                lockedHeightMeters != null -> cs.hudOverlayBorderColor(
+                    look = look,
+                    baseColor = lp.warn,
+                    surfaceBackground = sampleBg,
+                )
+
+                else -> cs.hudOverlayBorderColor(
+                    look = look,
+                    baseColor = cs.outlineVariant,
+                    surfaceBackground = sampleBg,
+                )
+            }
+            val sampleContentColor = when {
+                sampleMode -> cs.onPrimaryContainer
+                lockedHeightMeters != null -> cs.onSecondaryContainer
+                else -> cs.onSurface
+            }
             val sampleInteractionSource = remember { MutableInteractionSource() }
             ThemedSurface(
                 role = ThemedSurfaceRole.BADGE,
                 shape = look.buttonShape,
-                containerColor = when {
-                    sampleMode -> cs.subtleContainerTint(ContainerTone.PRIMARY)
-                    lockedHeightMeters != null -> cs.subtleContainerTint(ContainerTone.TERTIARY)
-                    else -> cs.hudOverlaySurface(look)
-                },
+                containerColor = sampleBg,
+                contentColor = sampleContentColor,
                 border = look.borderStroke(
-                    color = when {
-                        sampleMode -> cs.primary
-                        lockedHeightMeters != null -> lp.warn
-                        else -> cs.outlineVariant
-                    },
+                    color = sampleBorderColor,
+                    width = look.controlBorderWidth,
                 ),
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -656,14 +715,18 @@ internal fun TerrainSculptDockedPanel(
                         Icon(
                             imageVector = LinkpointIcons.World.TargetCrosshair,
                             contentDescription = null,
-                            tint = if (lockedHeightMeters != null && !sampleMode) lp.warn else cs.primary,
+                            tint = when {
+                                sampleMode -> cs.onPrimaryContainer
+                                lockedHeightMeters != null -> lp.warn
+                                else -> cs.primary
+                            },
                             modifier = Modifier.size(16.dp),
                         )
                         Text(
                             text = sampleLabel,
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Medium,
-                            color = cs.onSurface,
+                            color = sampleContentColor,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -674,11 +737,19 @@ internal fun TerrainSculptDockedPanel(
             Spacer(Modifier.width(densitySpacing.itemSpacing))
 
             // Brush Size Selector: S / M / L
+            val selectedSegmentBorder = cs.hudOverlayBorderColor(
+                look = look,
+                baseColor = cs.primary,
+                surfaceBackground = segmentTrackBg,
+            )
             ThemedSurface(
                 role = ThemedSurfaceRole.BADGE,
                 shape = look.segShape,
-                containerColor = cs.hudOverlaySurface(look),
-                borderColor = cs.outlineVariant,
+                containerColor = segmentTrackBg,
+                border = look.borderStroke(
+                    color = segmentTrackBorder,
+                    width = look.hudOverlayBorderWidth,
+                ),
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -696,23 +767,30 @@ internal fun TerrainSculptDockedPanel(
                         val sizeInteractionSource = remember(sizeCode) { MutableInteractionSource() }
                         ThemedSurface(
                             role = ThemedSurfaceRole.BADGE,
-                            shape = look.buttonShape,
+                            shape = look.segShape,
                             containerColor = if (isSelected) {
-                                cs.subtleContainerTint(ContainerTone.PRIMARY)
+                                look.segActiveContainer
                             } else {
                                 Color.Transparent
                             },
-                            border = if (isSelected) look.borderStroke(color = cs.primary) else null,
+                            border = if (isSelected) {
+                                look.borderStroke(
+                                    color = selectedSegmentBorder,
+                                    width = look.controlBorderWidth,
+                                )
+                            } else {
+                                null
+                            },
                             useDefaultBorder = false,
                         ) {
                             Box(
                                 contentAlignment = Alignment.Center,
                                 modifier = Modifier
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .clip(look.buttonShape)
+                                    .clip(look.segShape)
                                     .linkpointFocusRingIndicator(
                                         interactionSource = sizeInteractionSource,
-                                        shape = look.buttonShape,
+                                        shape = look.segShape,
                                     )
                                     .linkpointBringIntoViewOnFocus()
                                     .audioClickable(
@@ -731,7 +809,7 @@ internal fun TerrainSculptDockedPanel(
                                     text = shortLabel,
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (isSelected) cs.primary else cs.onSurfaceVariant,
+                                    color = if (isSelected) look.segActiveContent else look.segInactiveContent,
                                 )
                             }
                         }
@@ -756,6 +834,13 @@ private fun TerrainCompactSliderCard(
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val densitySpacing = LocalLinkpointDensity.current
+    val cardShape = look.cardShape
+    val cardBg = cs.hudOverlaySurface(look, cs.surfaceContainerLow)
+    val cardBorder = cs.hudOverlayBorderColor(
+        look = look,
+        baseColor = cs.outlineVariant,
+        surfaceBackground = cardBg,
+    )
     val sliderInteractionSource = remember { MutableInteractionSource() }
     val clampedValue = value.coerceIn(valueRange.start, valueRange.endInclusive)
     val handleDpadKeyEvent: (KeyEvent) -> Boolean = { event ->
@@ -785,9 +870,12 @@ private fun TerrainCompactSliderCard(
     }
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
-        shape = look.cardShape,
-        containerColor = cs.hudOverlaySurface(look),
-        borderColor = cs.outlineVariant,
+        shape = cardShape,
+        containerColor = cardBg,
+        border = look.borderStroke(
+            color = cardBorder,
+            width = look.hudOverlayBorderWidth,
+        ),
         modifier = modifier,
     ) {
         Column(
@@ -821,23 +909,30 @@ private fun TerrainCompactSliderCard(
                 interactionSource = sliderInteractionSource,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .defaultMinSize(minHeight = 48.dp)
                     .linkpointFocusRingIndicator(
                         interactionSource = sliderInteractionSource,
-                        shape = look.cardShape,
+                        shape = cardShape,
                     )
                     .linkpointDpadCapture(
-                        shape = look.cardShape,
+                        shape = cardShape,
                         interactionSource = sliderInteractionSource,
                         baseStateDescription = valueText,
                         onNavigationKeyEvent = handleDpadKeyEvent,
                         onCapturedKeyEvent = handleDpadKeyEvent,
                     )
-                    .semantics {
+                    .semantics(mergeDescendants = true) {
                         contentDescription = label
                         stateDescription = valueText
                     }
-                    .testTag(sliderTestTag),
+                    .testTag(sliderTestTag)
+                    .layout { measurable, constraints ->
+                        val placeable = measurable.measure(constraints)
+                        val minHeightPx = 48.dp.roundToPx()
+                        val height = maxOf(placeable.height, minHeightPx)
+                        layout(placeable.width, height) {
+                            placeable.placeRelative(0, (height - placeable.height) / 2)
+                        }
+                    },
             )
         }
     }
@@ -853,36 +948,55 @@ private fun TerrainSegmentButton(
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val densitySpacing = LocalLinkpointDensity.current
+    val selectedBorder = cs.hudOverlayBorderColor(
+        look = look,
+        baseColor = cs.primary,
+        surfaceBackground = cs.hudOverlaySurface(look, cs.surfaceContainerLowest),
+    )
     val interactionSource = remember { MutableInteractionSource() }
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-            .clip(look.buttonShape)
-            .linkpointFocusRingIndicator(
-                interactionSource = interactionSource,
-                shape = look.buttonShape,
+    ThemedSurface(
+        role = ThemedSurfaceRole.BADGE,
+        shape = look.segShape,
+        containerColor = if (selected) look.segActiveContainer else Color.Transparent,
+        border = if (selected) {
+            look.borderStroke(
+                color = selectedBorder,
+                width = look.controlBorderWidth,
             )
-            .background(if (selected) cs.primaryContainer else Color.Transparent)
-            .linkpointBringIntoViewOnFocus()
-            .audioClickable(
-                interactionSource = interactionSource,
-                indication = LocalIndication.current,
-                role = Role.Tab,
-                onClick = onClick,
-            )
-            .padding(horizontal = densitySpacing.listSpacing)
-            .semantics { this.selected = selected }
-            .testTag(testTag),
+        } else {
+            null
+        },
+        useDefaultBorder = false,
     ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            color = if (selected) cs.onPrimaryContainer else cs.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .clip(look.segShape)
+                .linkpointFocusRingIndicator(
+                    interactionSource = interactionSource,
+                    shape = look.segShape,
+                )
+                .linkpointBringIntoViewOnFocus()
+                .audioClickable(
+                    interactionSource = interactionSource,
+                    indication = LocalIndication.current,
+                    role = Role.Tab,
+                    onClick = onClick,
+                )
+                .padding(horizontal = densitySpacing.listSpacing)
+                .semantics { this.selected = selected }
+                .testTag(testTag),
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                color = if (selected) look.segActiveContent else look.segInactiveContent,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
