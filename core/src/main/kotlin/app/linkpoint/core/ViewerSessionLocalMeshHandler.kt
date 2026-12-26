@@ -60,6 +60,7 @@ fun ViewerSession.reloadLocalMesh(
     localMeshId: UUID,
     sourceBytes: ByteArray? = null,
     customLodModels: Map<MeshLodTier, Pair<String, MeshUploadEncoder.ParsedModel>>? = null,
+    sourceUriString: String? = null,
     lastModifiedMs: Long? = null,
 ): Pair<LocalMeshEntry, List<UUID>>? {
     val existing = localMeshes.get(localMeshId) ?: return null
@@ -104,6 +105,7 @@ fun ViewerSession.reloadLocalMesh(
         jointCount = parsed.skin?.jointNames?.size ?: 0,
         unknownJointCount = parsed.skin?.unknownJoints?.size ?: 0,
         boundsSize = pkg.boundsSize,
+        sourceUri = sourceUriString,
         lastModifiedMs = lastModifiedMs,
     ) ?: return null
     for (binding in localMeshes.bindingsForMesh(localMeshId)) {

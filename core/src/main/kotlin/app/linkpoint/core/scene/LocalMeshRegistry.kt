@@ -200,6 +200,7 @@ class LocalMeshRegistry(
         jointCount: Int,
         unknownJointCount: Int,
         boundsSize: FloatArray,
+        sourceUri: String? = null,
         lastModifiedMs: Long? = null,
     ): Pair<LocalMeshEntry, List<UUID>>? {
         if (!isLocalMeshId(localMeshId)) return null
@@ -219,7 +220,7 @@ class LocalMeshRegistry(
                 jointCount = jointCount,
                 unknownJointCount = unknownJointCount,
                 boundsSize = boundsSize.copyOf(),
-                sourceUri = existing.sourceUri,
+                sourceUri = sourceUri?.takeIf(String::isNotBlank) ?: existing.sourceUri,
                 lastModifiedMs = lastModifiedMs ?: existing.lastModifiedMs,
                 createdAtMs = existing.createdAtMs,
                 contentVersion = existing.contentVersion + 1L,
