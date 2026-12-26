@@ -879,6 +879,7 @@ fun OutfitLookbookSheet(
                                     entityName = folder.name,
                                     enabled = isConnected && !isOutfitSwapBusy,
                                     layout = OutfitFolderActionBarLayout.INLINE_CHIPS,
+                                    isActiveOutfit = isActive,
                                     wearTestTag = "lookbook_outfit_wear_${folder.id}",
                                     addTestTag = "lookbook_outfit_add_${folder.id}",
                                     removeTestTag = "lookbook_outfit_remove_${folder.id}",

@@ -98,7 +98,7 @@ internal class WorldRendererDiagnosticsDelegate(
                 hasSceneLayer = arCoreSceneLayer != null,
                 deactivateActiveSession = ::teardownArCorePassthroughResources,
                 destroySceneLayer = {
-                    arCoreSceneLayer?.destroy()
+                    val _ = arCoreSceneLayer?.destroy()
                     arCoreSceneLayer = null
                 },
             )
@@ -406,8 +406,8 @@ internal class WorldRendererDiagnosticsDelegate(
             }
             if (splitTransmissionThicknessGpuCacheLazy.isInitialized()) {
                 splitTransmissionThicknessGpuCache.resize(
-                    newMaxEntries = budget.gpuSplitSpecularCacheEntries,
-                    newMaxBytes = budget.gpuSplitSpecularCacheBytes,
+                    newMaxEntries = budget.gpuSplitTransmissionThicknessCacheEntries,
+                    newMaxBytes = budget.gpuSplitTransmissionThicknessCacheBytes,
                 )
             }
             val tierPolicy = RenderTierPolicy.forTier(deviceTier)
