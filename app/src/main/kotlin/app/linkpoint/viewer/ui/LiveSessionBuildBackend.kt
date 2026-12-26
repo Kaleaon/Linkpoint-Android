@@ -689,6 +689,16 @@ class LiveSessionBuildBackend(
         session.copyInventoryToTask(localId, item)
     }
 
+    override fun updateTaskInventoryItemPermissions(
+        localId: Long,
+        objectId: UUID,
+        item: TaskInventoryItem,
+        desiredNextOwnerMask: Long,
+        onError: (String) -> Unit,
+    ): Boolean = runConnectedTaskAction(onError = onError) {
+        session.updateTaskInventoryItemPermissions(localId, objectId, item, desiredNextOwnerMask)
+    }
+
     companion object {
         const val DEFAULT_DISCONNECTED_MESSAGE: String = "Not connected to a simulator"
         const val DEFAULT_TASK_PERMISSION_ERROR_MESSAGE: String = "You do not have modify permission for this object."

@@ -1262,9 +1262,11 @@ class ViewerSession(
      */
     val localTypingPeers: StateFlow<Map<UUID, String>> = _localTypingPeers
     internal val localTypingPeerTracker = TypingPeerTracker()
+    internal val localTypingLock = Any()
 
     internal fun noteTypingPeer(from: UUID, typing: Boolean) = mediaVoiceHandler.noteTypingPeer(from, typing)
     internal fun noteLocalTypingPeer(from: UUID, fromName: String, typing: Boolean) = mediaVoiceHandler.noteLocalTypingPeer(from, fromName, typing)
+    internal fun clearLocalTypingPeers() = mediaVoiceHandler.clearLocalTypingPeers()
     internal fun clearTypingPeers() = mediaVoiceHandler.clearTypingPeers()
     internal val outgoingTypingLock = Any()
     internal var localTypingIndicatorSent = false
@@ -4693,6 +4695,12 @@ class ViewerSession(
         enabled: Boolean = true,
     ) = buildStudioHandler.createTaskScript(localId, name, enabled)
     fun copyInventoryToTask(localId: Long, item: InventoryItem) = buildStudioHandler.copyInventoryToTask(localId, item)
+    fun updateTaskInventoryItemPermissions(
+        localId: Long,
+        objectId: UUID,
+        item: TaskInventoryItem,
+        desiredNextOwnerMask: Long,
+    ) = buildStudioHandler.updateTaskInventoryItemPermissions(localId, objectId, item, desiredNextOwnerMask)
     fun removeTaskInventoryItem(localId: Long, objectId: UUID, itemId: UUID) = buildStudioHandler.removeTaskInventoryItem(localId, objectId, itemId)
     fun queryScriptRunning(objectId: UUID, itemId: UUID) = buildStudioHandler.queryScriptRunning(objectId, itemId)
     fun setScriptRunning(objectId: UUID, itemId: UUID, running: Boolean) = buildStudioHandler.setScriptRunning(objectId, itemId, running)
@@ -5460,6 +5468,10 @@ class ViewerSession(
     internal fun computeDistanceToAvatar(targetId: UUID): Float? = autopilotMovementHandler.computeDistanceToAvatar(targetId)
     internal fun setAgentPositionForTest(pos: Vec3) {
         _agentPosition.value = pos
+    }
+
+    internal fun setSeatedForTest(seated: Boolean) {
+        _isSeated.value = seated
     }
 
     internal fun stepAutoPilot(

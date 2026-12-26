@@ -1809,6 +1809,56 @@ internal object TextureBindingIndexLogic {
         }
     }
 
+    fun <TEX, MI, SLOT> copyInstanceBindings(
+        textureBindings: MutableMap<TEX, ArrayList<SLOT>>,
+        instanceTextures: MutableMap<MI, ArrayList<TEX>>,
+        sourceInstance: MI,
+        targetInstance: MI,
+        instanceOf: (SLOT) -> MI,
+        cloneSlot: (SLOT, MI) -> SLOT,
+    ): Int {
+        if (sourceInstance === targetInstance) return 0
+        val sourceTextures = instanceTextures[sourceInstance] ?: return 0
+        if (sourceTextures.isEmpty()) return 0
+        var copied = 0
+        for (i in 0 until sourceTextures.size) {
+            val tex = sourceTextures[i]
+            val slots = textureBindings[tex] ?: continue
+            val existingCount = slots.size
+            for (j in 0 until existingCount) {
+                val slot = slots[j]
+                if (instanceOf(slot) === sourceInstance) {
+                    addBinding(
+                        textureBindings = textureBindings,
+                        instanceTextures = instanceTextures,
+                        texture = tex,
+                        instance = targetInstance,
+                        slot = cloneSlot(slot, targetInstance),
+                    )
+                    copied++
+                }
+            }
+        }
+        return copied
+    }
+
+    fun <TEX, MI, SLOT> removeInstance(
+        textureBindings: MutableMap<TEX, ArrayList<SLOT>>,
+        instanceTextures: MutableMap<MI, ArrayList<TEX>>,
+        removedInstance: MI,
+        instanceOf: (SLOT) -> MI,
+    ) {
+        val boundTextures = instanceTextures.remove(removedInstance) ?: return
+        for (i in 0 until boundTextures.size) {
+            val tex = boundTextures[i]
+            val slots = textureBindings[tex] ?: continue
+            val _ = slots.removeAll { instanceOf(it) === removedInstance }
+            if (slots.isEmpty()) {
+                val _ = textureBindings.remove(tex)
+            }
+        }
+    }
+
     fun <TEX, MI, SLOT> removeInstances(
         textureBindings: MutableMap<TEX, ArrayList<SLOT>>,
         instanceTextures: MutableMap<MI, ArrayList<TEX>>,
@@ -1974,6 +2024,77 @@ internal object MaterialBroadcastScopeLogic {
         if (terrain != null && isAlive(terrain)) {
             action(terrain)
         }
+    }
+}
+
+/**
+ * Pure-Kotlin lifecycle coordinator for duplicated static-batch [MaterialInstance] clones.
+ *
+ * Ensures every static batch clone is duplicated, enabled for per-instance tinting, indexed in
+ * `textureBindings`/`instanceTextures`, enrolled in `localBoxProbeBuckets` (when lit and cloned
+ * from a bucketed template), and registered in the static batch sets in one atomic step — and
+ * cleanly removed from every registry before batch destruction.
+ */
+internal object StaticBatchMaterialLifecycleLogic {
+    fun <TEX : Any, MI : Any, SLOT> duplicateAndRegister(
+        template: MI,
+        isLit: Boolean,
+        textureBindings: MutableMap<TEX, ArrayList<SLOT>>,
+        instanceTextures: MutableMap<MI, ArrayList<TEX>>,
+        localBoxProbeBuckets: LocalBoxProbeBucketCoordinator<MI, TEX>,
+        staticBatchLitInstances: MutableSet<MI>,
+        staticBatchUnlitInstances: MutableSet<MI>,
+        duplicate: (MI) -> MI,
+        enableInstanceColors: (MI) -> Unit,
+        instanceOf: (SLOT) -> MI,
+        cloneSlot: (SLOT, MI) -> SLOT,
+        onRegisteredLit: (MI, Long) -> Unit,
+        onRegisteredUnlit: (MI) -> Unit,
+    ): MI {
+        val dup = duplicate(template)
+        enableInstanceColors(dup)
+        val _ = TextureBindingIndexLogic.copyInstanceBindings(
+            textureBindings = textureBindings,
+            instanceTextures = instanceTextures,
+            sourceInstance = template,
+            targetInstance = dup,
+            instanceOf = instanceOf,
+            cloneSlot = cloneSlot,
+        )
+        if (isLit) {
+            val templateProbeId = localBoxProbeBuckets.probeIdFor(template) ?: 0L
+            if (templateProbeId != 0L) {
+                localBoxProbeBuckets.register(templateProbeId, dup)
+            }
+            val _ = staticBatchLitInstances.add(dup)
+            onRegisteredLit(dup, templateProbeId)
+        } else {
+            val _ = staticBatchUnlitInstances.add(dup)
+            onRegisteredUnlit(dup)
+        }
+        return dup
+    }
+
+    fun <TEX : Any, MI : Any, SLOT> unregister(
+        instance: MI,
+        textureBindings: MutableMap<TEX, ArrayList<SLOT>>,
+        instanceTextures: MutableMap<MI, ArrayList<TEX>>,
+        localBoxProbeBuckets: LocalBoxProbeBucketCoordinator<MI, TEX>,
+        staticBatchLitInstances: MutableSet<MI>,
+        staticBatchUnlitInstances: MutableSet<MI>,
+        instanceOf: (SLOT) -> MI,
+        onUnregistered: (MI) -> Unit = {},
+    ) {
+        TextureBindingIndexLogic.removeInstance(
+            textureBindings = textureBindings,
+            instanceTextures = instanceTextures,
+            removedInstance = instance,
+            instanceOf = instanceOf,
+        )
+        val _ = localBoxProbeBuckets.onInstanceRetired(instance)
+        val _ = staticBatchLitInstances.remove(instance)
+        val _ = staticBatchUnlitInstances.remove(instance)
+        onUnregistered(instance)
     }
 }
 
@@ -3176,12 +3297,30 @@ class Materials(
         TextureSampler.WrapMode.CLAMP_TO_EDGE,
     )
 
-    private enum class CacheKind { UNLIT, LIT, LIT_MASKED, LIT_BLEND, LIT_REFRACT, AVATAR_SKIN_SSS, AVATAR_SKIN_SSS_MASK, MIRROR }
+    private enum class CacheKind {
+        UNLIT,
+        LIT,
+        LIT_MASKED,
+        LIT_BLEND,
+        LIT_REFRACT,
+        AVATAR_SKIN_SSS,
+        AVATAR_SKIN_SSS_MASK,
+        MIRROR,
+        STATIC_BATCH_LIT,
+        STATIC_BATCH_UNLIT,
+        ;
+
+        val isStaticBatch: Boolean
+            get() = this == STATIC_BATCH_LIT || this == STATIC_BATCH_UNLIT
+
+        val isLitMaterial: Boolean
+            get() = this != UNLIT && this != STATIC_BATCH_UNLIT
+    }
 
     private data class BoundTextureSlot(
         val instance: MaterialInstance,
         val cacheKind: CacheKind,
-        val cacheKey: MaterialCacheKey,
+        val cacheKey: MaterialCacheKey?,
         val textureParam: String,
         val useFlagParam: String?,
     )
@@ -3320,7 +3459,7 @@ class Materials(
         texture: Texture?,
         mi: MaterialInstance,
         cacheKind: CacheKind,
-        cacheKey: MaterialCacheKey,
+        cacheKey: MaterialCacheKey?,
         textureParam: String,
         useFlagParam: String?,
     ) {
@@ -3336,10 +3475,11 @@ class Materials(
 
     private fun retireFromCache(
         kind: CacheKind,
-        key: MaterialCacheKey,
+        key: MaterialCacheKey?,
         mi: MaterialInstance,
         alreadyRemoved: Boolean = false,
     ) {
+        if (kind.isStaticBatch || key == null) return
         if (kind == CacheKind.MIRROR) {
             val mirrorKey = key as? MirrorMaterialKey ?: return
             val removed = if (alreadyRemoved) {
@@ -3363,7 +3503,7 @@ class Materials(
                 CacheKind.LIT_REFRACT -> key is LitMaterialKey && litRefractInstances.removeIfSame(key, mi)
                 CacheKind.AVATAR_SKIN_SSS -> key is LitMaterialKey && avatarSkinSssInstances.removeIfSame(key, mi)
                 CacheKind.AVATAR_SKIN_SSS_MASK -> key is LitMaterialKey && avatarSkinSssMaskInstances.removeIfSame(key, mi)
-                CacheKind.MIRROR -> false
+                CacheKind.MIRROR, CacheKind.STATIC_BATCH_LIT, CacheKind.STATIC_BATCH_UNLIT -> false
             }
         }
         if (removed) {
@@ -3412,6 +3552,8 @@ class Materials(
                 }
 
                 CacheKind.MIRROR -> retiredMirrorInstances.add(mi)
+
+                CacheKind.STATIC_BATCH_LIT, CacheKind.STATIC_BATCH_UNLIT -> Unit
             }
         }
     }
@@ -3759,6 +3901,8 @@ class Materials(
                     staticBatchLitInstances.size +
                     staticBatchUnlitInstances.size +
                     retiredInstances.size +
+                    staticBatchLitInstances.size +
+                    staticBatchUnlitInstances.size +
                     2,
             )
             allKnownInstances.addAll(instances.values)
@@ -3772,6 +3916,8 @@ class Materials(
             allKnownInstances.addAll(staticBatchLitInstances)
             allKnownInstances.addAll(staticBatchUnlitInstances)
             allKnownInstances.addAll(retiredInstances)
+            allKnownInstances.addAll(staticBatchLitInstances)
+            allKnownInstances.addAll(staticBatchUnlitInstances)
             terrainInstance?.let { allKnownInstances.add(it) }
             unlitTerrainInstance?.let { allKnownInstances.add(it) }
             val _ = MaterialRetirementLogic.reclaimUnusedMaterials(
@@ -3867,7 +4013,7 @@ class Materials(
                 slot.instance.setParameter(slot.textureParam, target, sampler)
                 val updatedUseFlag = TextureRebindLogic.resolveRebindUseFlag(
                     hasReplacement = validReplacement != null,
-                    isLitMaterial = slot.cacheKind != CacheKind.UNLIT,
+                    isLitMaterial = slot.cacheKind.isLitMaterial,
                     useFlagParam = slot.useFlagParam,
                     replacementRequiresShaderSrgbDecode = replacementRequiresShaderSrgbDecode,
                     replacementIsRg8 = replacementIsRg8,
@@ -3880,8 +4026,10 @@ class Materials(
                 trackTextureBinding(validReplacement, slot.instance, slot.cacheKind, slot.cacheKey, slot.textureParam, slot.useFlagParam)
             },
             retireSlot = { slot ->
-                // Evict stale key embedding oldTexture.nativeObject to prevent ABA collisions on address reuse.
-                retireFromCache(slot.cacheKind, slot.cacheKey, slot.instance)
+                if (!slot.cacheKind.isStaticBatch) {
+                    // Evict stale key embedding oldTexture.nativeObject to prevent ABA collisions on address reuse.
+                    retireFromCache(slot.cacheKind, slot.cacheKey, slot.instance)
+                }
             },
         )
         if (projectorState.currentProjectorTexture === oldTexture) {
@@ -4048,12 +4196,56 @@ class Materials(
     }
 
     /**
+     * Duplicate [template] for static hardware instancing with per-instance tinting enabled,
+     * copying all active texture sampler bindings (and any per-probe local box probe bucket
+     * membership for lit clones) and registering the clone in [Materials]'s static batch lifecycle
+     * registries in one atomic step.
+     *
+     * Callers own the returned [MaterialInstance] and must call [unregisterStaticBatchInstance]
+     * before destroying it.
+     */
+    fun duplicateStaticBatchInstance(
+        template: MaterialInstance,
+        isLit: Boolean,
+    ): MaterialInstance {
+        val cloneCacheKind = if (isLit) CacheKind.STATIC_BATCH_LIT else CacheKind.STATIC_BATCH_UNLIT
+        return StaticBatchMaterialLifecycleLogic.duplicateAndRegister(
+            template = template,
+            isLit = isLit,
+            textureBindings = textureBindings,
+            instanceTextures = instanceTextures,
+            localBoxProbeBuckets = localBoxProbeBuckets,
+            staticBatchLitInstances = staticBatchLitInstances,
+            staticBatchUnlitInstances = staticBatchUnlitInstances,
+            duplicate = { MaterialInstance.duplicate(it) },
+            enableInstanceColors = { it.setParameter("uUseInstanceColors", 1f) },
+            instanceOf = { it.instance },
+            cloneSlot = { slot, target ->
+                BoundTextureSlot(
+                    instance = target,
+                    cacheKind = cloneCacheKind,
+                    cacheKey = null,
+                    textureParam = slot.textureParam,
+                    useFlagParam = slot.useFlagParam,
+                )
+            },
+            onRegisteredLit = { mi, localProbeId ->
+                applyCachedLitGlobals(mi, includeFog = true, localProbeId = localProbeId)
+            },
+            onRegisteredUnlit = { mi ->
+                applyLight(mi, lastLighting)
+                applyCachedWorldFog(mi)
+            },
+        )
+    }
+
+    /**
      * Register a batch-owned lit [MaterialInstance] duplicated for static hardware instancing so
      * global fog, aerial fog, amblit, local probe, diffuse SH, and projector updates stay in sync.
      */
-    fun registerStaticBatchLitInstance(mi: MaterialInstance) {
+    fun registerStaticBatchLitInstance(mi: MaterialInstance, localProbeId: Long = 0L) {
         val _ = staticBatchLitInstances.add(mi)
-        applyCachedLitGlobals(mi, includeFog = true)
+        applyCachedLitGlobals(mi, includeFog = true, localProbeId = localProbeId)
     }
 
     /**
@@ -4068,9 +4260,16 @@ class Materials(
 
     /** Unregister a batch-owned static instancing [MaterialInstance] prior to destroying it. */
     fun unregisterStaticBatchInstance(mi: MaterialInstance) {
-        val _ = staticBatchLitInstances.remove(mi)
-        val _ = staticBatchUnlitInstances.remove(mi)
-        projectorShadowScope.onInstanceRetired(mi)
+        StaticBatchMaterialLifecycleLogic.unregister(
+            instance = mi,
+            textureBindings = textureBindings,
+            instanceTextures = instanceTextures,
+            localBoxProbeBuckets = localBoxProbeBuckets,
+            staticBatchLitInstances = staticBatchLitInstances,
+            staticBatchUnlitInstances = staticBatchUnlitInstances,
+            instanceOf = { it.instance },
+            onUnregistered = { projectorShadowScope.onInstanceRetired(it) },
+        )
     }
 
     /** Register an active particle [MaterialInstance] so [refog] and [reaerialFog] keep it in sync. */
@@ -5282,7 +5481,7 @@ class Materials(
                 localProbeId = effectiveLocalProbeId,
             )
 
-            CacheKind.UNLIT, CacheKind.MIRROR -> error("resolveLitFaceInstance called with $cacheKind")
+            CacheKind.UNLIT, CacheKind.MIRROR, CacheKind.STATIC_BATCH_LIT, CacheKind.STATIC_BATCH_UNLIT -> error("resolveLitFaceInstance called with $cacheKind")
         }
         return cache.getOrPut(key) {
             activeMaterial.createInstance().also { mi ->
@@ -6410,6 +6609,7 @@ class Materials(
                 yieldAll(litRefractInstances.values)
                 yieldAll(avatarSkinSssInstances.values)
                 yieldAll(avatarSkinSssMaskInstances.values)
+                yieldAll(staticBatchLitInstances)
             }.asIterable(),
             retiredInstances = sequence {
                 yieldAll(retiredLitInstances)
@@ -6428,9 +6628,10 @@ class Materials(
     }
 
     /**
-     * Rebind all active buckets referencing [retiringTextures] and all 6 retired lit prim pools
-     * back to [whiteCubemap] before [LocalProbeCapturePass.destroyRetired] enqueues deferred
-     * texture destruction, preventing dangling cubemap handles in Filament `FMaterialInstance::commit()`.
+     * Rebind all active buckets referencing [retiringTextures], all 6 retired lit prim pools, and
+     * all registered [staticBatchLitInstances] back to [whiteCubemap] before
+     * [LocalProbeCapturePass.destroyRetired] enqueues deferred texture destruction, preventing
+     * dangling cubemap handles in Filament `FMaterialInstance::commit()`.
      */
     fun unbindLocalBoxProbeIfRetiring(retiringTextures: Collection<Texture>) {
         if (retiringTextures.isEmpty()) return
@@ -6441,7 +6642,12 @@ class Materials(
         val _ = LocalBoxProbeBindingLogic.unbindRetiringProbeInstances(
             retiringTextures = retiringTextures,
             bucketCoordinator = localBoxProbeBuckets,
-            forEachRetired = { action -> forEachRetiredLitPrimInstance(action) },
+            forEachRetired = { action ->
+                forEachRetiredLitPrimInstance(action)
+                for (mi in staticBatchLitInstances) {
+                    action(mi)
+                }
+            },
             fallbackCubemap = whiteCubemap,
             isInstanceAlive = { safeMaterialNativeObject(it) != 0L },
             capsFor = { localBoxProbeCapsFor(it.material) },
