@@ -623,9 +623,8 @@ internal class ViewerSessionOutfitAppearanceHandler(
             val appearance = scene.avatarAppearance(bakeAgent)
             val authoritativeGeneration = appearance?.authoritativeBakeGeneration ?: 0L
 
-            fun sameRegion(): Boolean =
-                circuit === c && agentIdBacking == bakeAgent && sessionIdBacking == bakeSession &&
-                    _state.value == ConnectionState.CONNECTED
+            fun sameRegion(): Boolean = circuit === c && agentIdBacking == bakeAgent && sessionIdBacking == bakeSession &&
+                _state.value == ConnectionState.CONNECTED
 
             fun requirePublication(publish: () -> Unit = {}) {
                 bakeContext.ensureActive()
@@ -4884,57 +4883,14 @@ internal class ViewerSessionOutfitAppearanceHandler(
                 }
             }
             val totalLinked = desiredLinksByTarget.size
-            val skippedBrokenNote = formatSkippedBrokenOutfitLinks(plan.skippedBrokenLinkCount)
-            val skippedLibraryNote = formatSkippedLibraryOutfitItems(plan.skippedLibraryItemCount)
-            val skippedNotes = listOfNotNull(skippedBrokenNote, skippedLibraryNote).joinToString(" ")
-            val detail = if (skippedNotes.isNotEmpty()) {
-                "Updated \"${targetFolder.name}\" ($totalLinked linked items; $skippedNotes)"
-            } else {
-                "Updated \"${targetFolder.name}\" ($totalLinked linked items)"
-            }
-            if (skippedBrokenNote != null) {
-                val _ = _notices.tryEmit(
-                    ViewerNotice.Info(
-                        text = skippedBrokenNote,
-                        typedReason = SessionNoticeReason.BrokenOutfitLinksSkipped(plan.skippedBrokenLinkCount),
-                    ),
-                )
-            }
-            if (skippedLibraryNote != null) {
-                val _ = _notices.tryEmit(
-                    ViewerNotice.Info(
-                        text = skippedLibraryNote,
-                        typedReason = SessionNoticeReason.LibraryOutfitItemsSkipped(plan.skippedLibraryItemCount),
-                    ),
-                )
-            }
+            val detail = emitOutfitUpdateSummary(
+                folderName = targetFolder.name,
+                totalLinked = totalLinked,
+                skippedBrokenLinkCount = plan.skippedBrokenLinkCount,
+                skippedLibraryItemCount = plan.skippedLibraryItemCount,
+            )
             system(detail)
             return OutfitActionResult.Success(itemCount = totalLinked, detail = detail)
         }
     }
-
-    private fun formatSkippedBrokenOutfitLinks(skippedCount: Int): String? = with(session) {
-        if (skippedCount <= 0) {
-            null
-        } else {
-            "Skipped $skippedCount broken link${if (skippedCount == 1) "" else "s"} in outfit."
-        }
-    }
-
-    private fun formatSkippedLibraryOutfitItems(skippedCount: Int): String? = with(session) {
-        if (skippedCount <= 0) {
-            null
-        } else {
-            "Skipped $skippedCount Library item${if (skippedCount == 1) "" else "s"} that cannot be linked in an outfit."
-        }
-    }
-}
-
-internal fun ViewerSession.classifyAttachmentSlot(
-    itemId: UUID,
-    targetId: UUID = itemId,
-): AttachmentSlotKind {
-    val resolvedPointId = resolveAttachmentPointId(targetId)
-        ?: if (itemId != targetId) resolveAttachmentPointId(itemId) else null
-    return WornAttachmentTracker.classifyPointId(resolvedPointId)
 }
