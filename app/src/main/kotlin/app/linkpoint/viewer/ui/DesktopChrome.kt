@@ -135,7 +135,6 @@ import app.linkpoint.viewer.ui.components.macAquaPinstripe
 import app.linkpoint.viewer.ui.components.macAquaPorcelainSurface
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveDesktopBarForegroundColors
-import app.linkpoint.viewer.ui.components.roundedTactileBevel
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import java.util.Locale
@@ -1240,7 +1239,6 @@ internal fun DesktopTaskbar(
     val compactGap = (density.listSpacing / 2).coerceAtLeast(2.dp)
     val glassEnabled = LocalGlassEffectsEnabled.current
     val isSharpBevel = LookResolver.isSharpBevel(state.layout)
-    val isRoundedBevel = state.look.surfaceTreatment == SurfaceTreatment.BEVEL && !isSharpBevel
     val taskbarChrome = LookResolver.resolveDesktopTaskbarChrome(
         desktopAdaptation = state.look.desktopAdaptation,
         isSharpBevel = isSharpBevel,
@@ -1472,21 +1470,14 @@ internal fun DesktopTaskbar(
                                 maxWidth = widthCaps.chatMaxWidth,
                                 height = DESKTOP_CHAT_INPUT_HEIGHT,
                                 shape = quickChatShape,
-                                submitFrameModifier = when {
-                                    isSharpBevel -> Modifier.bevel3DFrame(
+                                submitFrameModifier = if (isSharpBevel) {
+                                    Modifier.bevel3DFrame(
                                         sunken = false,
                                         doubleBevel = false,
                                         cornerRadius = 0.dp,
                                     )
-
-                                    isRoundedBevel -> Modifier.roundedTactileBevel(
-                                        cornerRadius = state.layout.cornerSmall,
-                                        raised = true,
-                                        drawRim = true,
-                                        rimColor = cs.primary,
-                                    )
-
-                                    else -> Modifier
+                                } else {
+                                    Modifier
                                 },
                             )
                         }

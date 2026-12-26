@@ -6,6 +6,7 @@ import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -32,6 +33,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -706,10 +708,13 @@ internal fun DesktopInlineChatInput(
         glassEnabled
     val inputInteractionSource = remember { MutableInteractionSource() }
     val sayInteractionSource = remember { MutableInteractionSource() }
+    val isSayPressed by sayInteractionSource.collectIsPressedAsState()
     val chatInputLabel = stringResource(R.string.shell_desktop_nearby_chat_label)
     val sayButtonDescription = stringResource(R.string.shell_desktop_send_nearby_chat_cd)
     val hasCustomFrameModifier = frameModifier != null
     val isSharpBevel = LookResolver.isSharpBevel(layout)
+    val isRoundedBevel = look.surfaceTreatment == SurfaceTreatment.BEVEL && !isSharpBevel
+    val quickChatRadius = look.desktopAdaptation.taskbar.quickChatBorderRadius
     val applyTreatment = !(hasCustomFrameModifier && look.surfaceTreatment == SurfaceTreatment.BEVEL) && !useFrostedGlass
     val sayAquaGelStyle = if (look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN) {
         resolveDesktopChatSayAquaGelStyle(
@@ -718,6 +723,24 @@ internal fun DesktopInlineChatInput(
         )
     } else {
         null
+    }
+    val resolvedSubmitFrameModifier = if (
+        submitFrameModifier == Modifier &&
+        isRoundedBevel &&
+        sayAquaGelStyle == null
+    ) {
+        Modifier.roundedTactileBevel(
+            cornerRadii = SurfaceCornerRadii(
+                topStart = 0.dp,
+                bottomStart = 0.dp,
+                topEnd = quickChatRadius,
+                bottomEnd = quickChatRadius,
+            ),
+            raised = !isSayPressed,
+            drawRim = false,
+        )
+    } else {
+        submitFrameModifier
     }
     val sayPillShape = if (sayAquaGelStyle != null) {
         RoundedCornerShape(sayAquaGelStyle.cornerRadius)
@@ -872,7 +895,7 @@ internal fun DesktopInlineChatInput(
                             Modifier.background(cs.primary)
                         },
                     )
-                    .then(submitFrameModifier)
+                    .then(resolvedSubmitFrameModifier)
                     .semantics {
                         contentDescription = sayButtonDescription
                     }
@@ -881,7 +904,7 @@ internal fun DesktopInlineChatInput(
                         enabled = true,
                         shape = sayPillShape,
                         pointerIcon = PointerIcon.Hand,
-                        drawBorder = sayAquaGelStyle == null && submitFrameModifier == Modifier,
+                        drawBorder = sayAquaGelStyle == null && submitFrameModifier == Modifier && !isRoundedBevel,
                     )
                     .linkpointFocusRingIndicator(interactionSource = sayInteractionSource, shape = sayPillShape)
                     .audioClickable(
