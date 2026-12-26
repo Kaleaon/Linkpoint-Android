@@ -4,7 +4,6 @@ import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,7 +16,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
@@ -52,6 +50,7 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -59,6 +58,7 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedSlider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.stepPrecisionSliderValue
@@ -412,12 +412,11 @@ internal fun TerrainSculptDockedPanel(
             TerraformAction.NOISE,
             TerraformAction.REVERT,
         )
-        Row(
+        LinkpointHorizontalScrollStrip(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
                 .selectableGroup()
                 .testTag("terrain_sculpt_action_strip"),
         ) {
@@ -524,12 +523,10 @@ internal fun TerrainSculptDockedPanel(
         }
 
         // Bottom Utility Row: Sculpt | Camera toggle, Sample Z eyedropper, and S / M / L brush size
-        Row(
+        LinkpointHorizontalScrollStrip(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
+            modifier = Modifier.fillMaxWidth(),
         ) {
             // Segmented Toggle: Sculpt | Camera
             Row(
@@ -600,6 +597,7 @@ internal fun TerrainSculptDockedPanel(
                         },
                         shape = CircleShape,
                     )
+                    .linkpointBringIntoViewOnFocus()
                     .clickable(
                         interactionSource = sampleInteractionSource,
                         indication = LocalIndication.current,
@@ -675,6 +673,7 @@ internal fun TerrainSculptDockedPanel(
                                     Modifier
                                 },
                             )
+                            .linkpointBringIntoViewOnFocus()
                             .clickable(
                                 interactionSource = sizeInteractionSource,
                                 indication = LocalIndication.current,
@@ -812,6 +811,7 @@ private fun TerrainSegmentButton(
                 shape = CircleShape,
             )
             .background(if (selected) cs.primaryContainer else cs.surfaceContainerLowest.copy(alpha = 0f))
+            .linkpointBringIntoViewOnFocus()
             .clickable(
                 interactionSource = interactionSource,
                 indication = LocalIndication.current,
