@@ -123,7 +123,14 @@ class BoundedRenderCachesTest {
     }
 
     private fun readAppSource(relPath: String): String {
-        val candidates = listOf(File(relPath), File("app", relPath), File("../app", relPath), File("world", relPath))
+        val candidates = listOf(
+            File(relPath),
+            File("app", relPath),
+            File("../app", relPath),
+            File("world", relPath),
+            File("viewer-host", relPath),
+            File("../viewer-host", relPath),
+        )
         val file = candidates.firstOrNull { it.exists() }
             ?: error("Could not locate $relPath from ${File(".").absolutePath}")
         val files = when (file.name) {
