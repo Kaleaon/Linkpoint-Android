@@ -1115,9 +1115,9 @@ class StargateTacticalFramingComposeRobolectricTest {
             isStargate = true,
             fallbackBorder = fallbackBorder,
         )
-        assertEquals(CutCornerShape(6.dp), stargateStyle.shape)
+        assertEquals(RectangleShape, stargateStyle.shape)
         assertNull("STARGATE TouchCockpitHeader must omit viewportOverlayBorder", stargateStyle.border)
-        assertEquals(6.dp, stargateStyle.chamferSize)
+        assertEquals(0.dp, stargateStyle.chamferSize)
 
         val defaultStyle = resolveTouchCockpitHeaderFrameStyle(
             isStargate = false,
@@ -1126,6 +1126,19 @@ class StargateTacticalFramingComposeRobolectricTest {
         assertEquals(RectangleShape, defaultStyle.shape)
         assertEquals(fallbackBorder, defaultStyle.border)
         assertEquals(0.dp, defaultStyle.chamferSize)
+    }
+
+    @Test
+    fun worldTouchCockpitRootUsesCutCorner6DpWithoutNotchesInStargateAndRectangleOtherwise() {
+        val stargateRootStyle = resolveWorldTouchCockpitRootFrameStyle(isStargate = true)
+        assertEquals(CutCornerShape(6.dp), stargateRootStyle.shape)
+        assertEquals(6.dp, stargateRootStyle.chamferSize)
+        assertEquals(false, stargateRootStyle.showChevronNotches)
+
+        val defaultRootStyle = resolveWorldTouchCockpitRootFrameStyle(isStargate = false)
+        assertEquals(RectangleShape, defaultRootStyle.shape)
+        assertEquals(0.dp, defaultRootStyle.chamferSize)
+        assertEquals(false, defaultRootStyle.showChevronNotches)
     }
 
     @Test
