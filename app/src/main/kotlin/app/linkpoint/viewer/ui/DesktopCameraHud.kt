@@ -185,7 +185,67 @@ internal fun resolveDesktopCameraHudMinWidth(
     val buttonMinSize = computeScaledTouchTargetDp(scale = clampedScale)
     return maxOf(
         scaledBaseWidth,
-        horizontalPadding * 2 + buttonMinSize * 3 + gridSpacing * 2,
+        // +2.dp for the panel surface border inset so weighted buttons keep the
+        // full scaled touch target instead of landing 1dp short at 0.75x.
+        horizontalPadding * 2 + buttonMinSize * 3 + gridSpacing * 2 + 2.dp,
+    )
+}
+
+/**
+ * Scaled fallback dimensions for [DesktopCameraHud] and [DesktopCameraHudTaskbarToggle]
+ * derived from clamped `desktopCameraHudScale` (`0.75f..1.40f`).
+ */
+internal data class DesktopCameraHudScaledFallbackDimensions(
+    val panelWidthDp: Dp,
+    val panelHeightDp: Dp,
+    val taskbarToggleWidthDp: Dp,
+    val taskbarToggleReservedWidthDp: Dp,
+    val taskbarToggleHeightDp: Dp,
+)
+
+/**
+ * Computes scaled fallback dimensions for [DesktopCameraHud] and [DesktopCameraHudTaskbarToggle]
+ * from [desktopCameraHudScale], clamping out-of-range scales via
+ * [HudOverlayLayoutSettings.clampClusterScale] and preserving exact 1.0x constants at default scale.
+ */
+internal fun resolveDesktopCameraHudScaledFallbackDimensions(
+    desktopCameraHudScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
+): DesktopCameraHudScaledFallbackDimensions {
+    val clampedScale = HudOverlayLayoutSettings.clampClusterScale(desktopCameraHudScale)
+    val fallbackPanelSpacing = computeScaledHudSpacingDp(
+        baseSpacing = 10.dp,
+        scale = clampedScale,
+        maxSpacing = 14.dp,
+    )
+    val panelWidthDp = resolveDesktopCameraHudMinWidth(
+        gridSpacing = fallbackPanelSpacing,
+        hudScale = clampedScale,
+    )
+    val panelHeightDp = (DESKTOP_CAMERA_HUD_DEFAULT_HEIGHT.value * clampedScale).dp
+        .coerceAtLeast(DESKTOP_CAMERA_HUD_DEFAULT_HEIGHT)
+    val taskbarToggleWidthDp = if (clampedScale > HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE) {
+        (DESKTOP_TASKBAR_TOGGLE_DEFAULT_WIDTH.value * clampedScale).dp
+    } else {
+        DESKTOP_TASKBAR_TOGGLE_DEFAULT_WIDTH
+    }
+    val taskbarToggleReservedWidthDp = if (clampedScale > HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE) {
+        maxOf(
+            (DESKTOP_TASKBAR_TOGGLE_RESERVED_WIDTH.value * clampedScale).dp,
+            taskbarToggleWidthDp,
+        )
+    } else {
+        DESKTOP_TASKBAR_TOGGLE_RESERVED_WIDTH
+    }
+    val taskbarToggleHeightDp = computeScaledTouchTargetDp(
+        scale = clampedScale,
+        baseDp = DESKTOP_TASKBAR_HEIGHT,
+    )
+    return DesktopCameraHudScaledFallbackDimensions(
+        panelWidthDp = panelWidthDp,
+        panelHeightDp = panelHeightDp,
+        taskbarToggleWidthDp = taskbarToggleWidthDp,
+        taskbarToggleReservedWidthDp = taskbarToggleReservedWidthDp,
+        taskbarToggleHeightDp = taskbarToggleHeightDp,
     )
 }
 
@@ -254,7 +314,7 @@ internal fun DesktopCameraHud(
         horizontalPadding = LocalLinkpointDensity.current.textButtonHorizontalPadding,
     )
     val hardMinWidth = LocalLinkpointDensity.current.textButtonHorizontalPadding * 2 +
-        HUD_MIN_TOUCH_TARGET * 3 + gridSpacing * 2
+        HUD_MIN_TOUCH_TARGET * 3 + gridSpacing * 2 + 2.dp
     val effectiveMaxWidth = if (maxWidthDp.isSpecified) {
         maxOf(maxWidthDp, hardMinWidth)
     } else {

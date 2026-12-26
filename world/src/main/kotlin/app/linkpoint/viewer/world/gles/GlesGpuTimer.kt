@@ -104,19 +104,20 @@ internal object NativeGlesGpuTimer : GlesGpuTimerBackend {
 internal class GlesGpuTimerRing(
     maxSlots: Int = DEFAULT_MAX_SLOTS,
     private val backend: GlesGpuTimerBackend = NativeGlesGpuTimer,
-    private val maxSampleAgeFrames: Int = DEFAULT_MAX_SAMPLE_AGE_FRAMES,
     private val maxSampleAgeNanos: Long = DEFAULT_MAX_SAMPLE_AGE_NANOS,
+    private val maxStalePolls: Int = DEFAULT_MAX_STALE_POLLS,
+    private val maxSampleAgeFrames: Int = DEFAULT_MAX_SAMPLE_AGE_FRAMES,
 ) {
     private val slotCount: Int = maxSlots.coerceIn(1, MAX_SLOTS)
     private val pendingQueryIds = IntArray(slotCount)
     private val freeQueryIds = IntArray(slotCount)
-    private val drainedSamples = LongArray(slotCount)
+    private val drainedSamplesNs = LongArray(slotCount)
     private var head: Int = 0
     private var pendingCount: Int = 0
     private var freeCount: Int = 0
     private var activeQueryId: Int = 0
-    private var framesSinceLastCompletion: Int = 0
-    private var lastCompletionTimestampNanos: Long = 0L
+    private var lastMeasuredAtNanos: Long = 0L
+    private var pollsSinceLastCompletion: Int = 0
 
     var enabled: Boolean = false
         private set
@@ -124,8 +125,11 @@ internal class GlesGpuTimerRing(
     var lastMeasuredGpuNanos: Long = SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
         private set
 
-    var lastFreshGpuNanos: Long = SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
+    var lastCompletedGpuNanos: Long = SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
         private set
+
+    val lastFreshGpuNanos: Long
+        get() = lastCompletedGpuNanos
 
     val activePendingCount: Int
         get() = pendingCount
@@ -155,28 +159,32 @@ internal class GlesGpuTimerRing(
      * without blocking or heap allocations, returning the number of positive samples written (up
      * to `outDurationsNanos.size`).
      *
-     * Checks `GL_GPU_DISJOINT_EXT` both before and after reading query results; if raised at
-     * either point, discards all pending samples without writing to [outDurationsNanos], clears
-     * cached and fresh durations, and returns `0`.
+     * Checks `GL_GPU_DISJOINT_EXT` both before and after polling pending queries; if disjoint is
+     * signaled at either point, discards all pending samples, clears cached/fresh state without
+     * writing to [outDurationsNanos], and returns `0`. Also updates [lastCompletedGpuNanos] and
+     * enforces [maxSampleAgeNanos] / [maxStalePolls] / [maxSampleAgeFrames] staleness eviction on
+     * [lastMeasuredGpuNanos].
      */
     fun drainCompleted(
         outDurationsNanos: LongArray,
         nowNanos: Long = 0L,
     ): Int {
-        lastFreshGpuNanos = SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
-        if (!enabled) return 0
-        if (pendingCount <= 0) {
-            ageCachedSample(nowNanos)
+        lastCompletedGpuNanos = SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
+        if (!enabled) {
+            clearMeasuredState()
             return 0
         }
 
         if (backend.checkAndClearDisjoint()) {
-            invalidateOnDisjoint()
+            discardPendingQueries(deleteFromGl = true)
+            clearMeasuredState()
             return 0
         }
 
-        var drainedCount = 0
+        val hadPending = pendingCount > 0
         var newestDurationNs = SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
+        var drainedCount = 0
+        var completedNonPositive = false
         while (pendingCount > 0) {
             val queryId = pendingQueryIds[head]
             val elapsedNs = backend.pollQueryResultNanos(queryId)
@@ -189,26 +197,37 @@ internal class GlesGpuTimerRing(
             recycleOrDeleteQuery(queryId)
             if (elapsedNs > 0L) {
                 newestDurationNs = elapsedNs
-                if (drainedCount < drainedSamples.size) {
-                    drainedSamples[drainedCount++] = elapsedNs
+                if (drainedCount < slotCount) {
+                    drainedSamplesNs[drainedCount++] = elapsedNs
                 }
+            } else {
+                completedNonPositive = true
             }
         }
-        if (backend.checkAndClearDisjoint()) {
-            invalidateOnDisjoint()
+
+        if (hadPending && backend.checkAndClearDisjoint()) {
+            discardPendingQueries(deleteFromGl = true)
+            clearMeasuredState()
             return 0
         }
+
         if (newestDurationNs > 0L) {
             val written = minOf(drainedCount, outDurationsNanos.size)
             for (i in 0 until written) {
-                outDurationsNanos[i] = drainedSamples[i]
+                outDurationsNanos[i] = drainedSamplesNs[i]
             }
+            lastCompletedGpuNanos = newestDurationNs
             lastMeasuredGpuNanos = newestDurationNs
-            lastFreshGpuNanos = newestDurationNs
-            framesSinceLastCompletion = 0
-            lastCompletionTimestampNanos = if (nowNanos > 0L) nowNanos else 0L
+            lastMeasuredAtNanos = nowNanos
+            pollsSinceLastCompletion = 0
             return written
         }
+
+        if (completedNonPositive) {
+            clearMeasuredState()
+            return 0
+        }
+
         ageCachedSample(nowNanos)
         return 0
     }
@@ -216,35 +235,36 @@ internal class GlesGpuTimerRing(
     /**
      * Polls completed in-flight timer queries without blocking.
      *
-     * Checks `GL_GPU_DISJOINT_EXT` both before and after reading query results; if raised at
-     * either point, discards all pending samples without invoking [onSample], clears cached/fresh
-     * durations, and returns [SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS].
-     * Otherwise drains every ready positive sample in FIFO order into [onSample] (when provided)
-     * and returns the most recent newly completed GPU execution duration in nanoseconds at most
-     * once (and records it into [lastFreshGpuNanos] for [consumeFreshTelemetryGpuDurationNanos]),
-     * or [SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS] when unsupported, before
-     * any query completes, or when no new query completed since the last poll. Also maintains the
-     * bounded-age cached duration in [lastMeasuredGpuNanos] (exposed via [latestGpuExecutionNanos])
-     * for ADPF and frame pacing. Performs zero heap allocations.
+     * Checks `GL_GPU_DISJOINT_EXT` both before and after reading query results; if disjoint is
+     * signaled at either point, discards all pending samples and cached state without invoking
+     * [onSample] and returns [SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS].
+     * Otherwise drains every ready positive sample in FIFO order into [onSample] (when provided),
+     * records the newest completed sample in [lastCompletedGpuNanos] / [consumeFreshGpuExecutionNanos]
+     * so telemetry never double-counts stale samples across frames, and returns the bounded-age
+     * cached GPU execution duration for ADPF/pacing (or
+     * [SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS] when a completed query reports
+     * a non-positive duration or cached state has expired). Performs zero heap allocations.
      */
     fun pollCompleted(
         nowNanos: Long = 0L,
         onSample: GpuTimerSampleConsumer? = null,
     ): Long {
-        lastFreshGpuNanos = SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
-        if (!enabled) return SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
-        if (pendingCount <= 0) {
-            ageCachedSample(nowNanos)
+        lastCompletedGpuNanos = SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
+        if (!enabled) {
+            clearMeasuredState()
             return SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
         }
 
         if (backend.checkAndClearDisjoint()) {
-            invalidateOnDisjoint()
+            discardPendingQueries(deleteFromGl = true)
+            clearMeasuredState()
             return SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
         }
 
+        val hadPending = pendingCount > 0
         var newestDurationNs = SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
         var drainedCount = 0
+        var completedNonPositive = false
         while (pendingCount > 0) {
             val queryId = pendingQueryIds[head]
             val elapsedNs = backend.pollQueryResultNanos(queryId)
@@ -257,29 +277,53 @@ internal class GlesGpuTimerRing(
             recycleOrDeleteQuery(queryId)
             if (elapsedNs > 0L) {
                 newestDurationNs = elapsedNs
-                if (drainedCount < drainedSamples.size) {
-                    drainedSamples[drainedCount++] = elapsedNs
+                if (drainedCount < slotCount) {
+                    drainedSamplesNs[drainedCount++] = elapsedNs
                 }
+            } else {
+                completedNonPositive = true
             }
         }
-        if (backend.checkAndClearDisjoint()) {
-            invalidateOnDisjoint()
+
+        if (hadPending && backend.checkAndClearDisjoint()) {
+            discardPendingQueries(deleteFromGl = true)
+            clearMeasuredState()
             return SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
         }
+
         if (newestDurationNs > 0L) {
             if (onSample != null) {
                 for (i in 0 until drainedCount) {
-                    onSample.onSample(drainedSamples[i])
+                    onSample.onSample(drainedSamplesNs[i])
                 }
             }
+            lastCompletedGpuNanos = newestDurationNs
             lastMeasuredGpuNanos = newestDurationNs
-            lastFreshGpuNanos = newestDurationNs
-            framesSinceLastCompletion = 0
-            lastCompletionTimestampNanos = if (nowNanos > 0L) nowNanos else 0L
+            lastMeasuredAtNanos = nowNanos
+            pollsSinceLastCompletion = 0
             return newestDurationNs
         }
+
+        if (completedNonPositive) {
+            clearMeasuredState()
+            return SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
+        }
+
         ageCachedSample(nowNanos)
-        return SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
+        return lastMeasuredGpuNanos
+    }
+
+    /**
+     * Consumes and returns the newly completed GPU duration from the most recent [pollCompleted]
+     * or [drainCompleted] call for telemetry, or
+     * [SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS] if no new query completed.
+     * Guarantees each completion is recorded in telemetry at most once. Performs zero heap
+     * allocations.
+     */
+    fun consumeFreshGpuExecutionNanos(): Long {
+        val fresh = lastCompletedGpuNanos
+        lastCompletedGpuNanos = SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
+        return if (fresh > 0L) fresh else SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
     }
 
     /**
@@ -294,15 +338,9 @@ internal class GlesGpuTimerRing(
     }
 
     /**
-     * Returns the newly completed hardware GPU duration from the most recent [pollCompleted] call
-     * and clears it so each query completion is recorded in telemetry at most once. Performs zero
-     * heap allocations.
+     * Alias for [consumeFreshGpuExecutionNanos]. Performs zero heap allocations.
      */
-    fun consumeFreshTelemetryGpuDurationNanos(): Long {
-        val fresh = lastFreshGpuNanos
-        lastFreshGpuNanos = SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
-        return if (fresh > 0L) fresh else SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
-    }
+    fun consumeFreshTelemetryGpuDurationNanos(): Long = consumeFreshGpuExecutionNanos()
 
     /**
      * Starts a `GL_TIME_ELAPSED_EXT` query for the current frame. If all [slotCount] slots are
@@ -319,7 +357,7 @@ internal class GlesGpuTimerRing(
             if (evictedId > 0) {
                 backend.deleteQuery(evictedId)
             }
-            lastMeasuredGpuNanos = SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
+            clearMeasuredState()
         }
         val queryId = acquireQueryId()
         if (queryId <= 0) return false
@@ -368,33 +406,28 @@ internal class GlesGpuTimerRing(
             }
         }
         freeCount = 0
-        lastMeasuredGpuNanos = SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
-        lastFreshGpuNanos = SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
-        framesSinceLastCompletion = 0
-        lastCompletionTimestampNanos = 0L
+        clearMeasuredState()
     }
 
-    private fun invalidateOnDisjoint() {
-        discardPendingQueries(deleteFromGl = true)
+    private fun clearMeasuredState() {
         lastMeasuredGpuNanos = SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
-        lastFreshGpuNanos = SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
-        framesSinceLastCompletion = 0
-        lastCompletionTimestampNanos = 0L
+        lastCompletedGpuNanos = SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
+        lastMeasuredAtNanos = 0L
+        pollsSinceLastCompletion = 0
     }
 
     private fun ageCachedSample(nowNanos: Long) {
         if (lastMeasuredGpuNanos <= 0L) return
-        framesSinceLastCompletion++
-        val expiredByFrames = maxSampleAgeFrames > 0 && framesSinceLastCompletion > maxSampleAgeFrames
-        val expiredByTime = maxSampleAgeNanos > 0L &&
+        pollsSinceLastCompletion++
+        val expiredByAge = maxSampleAgeNanos > 0L &&
             nowNanos > 0L &&
-            lastCompletionTimestampNanos > 0L &&
-            nowNanos > lastCompletionTimestampNanos &&
-            (nowNanos - lastCompletionTimestampNanos) > maxSampleAgeNanos
-        if (expiredByFrames || expiredByTime) {
-            lastMeasuredGpuNanos = SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
-            framesSinceLastCompletion = 0
-            lastCompletionTimestampNanos = 0L
+            lastMeasuredAtNanos > 0L &&
+            nowNanos > lastMeasuredAtNanos &&
+            (nowNanos - lastMeasuredAtNanos) > maxSampleAgeNanos
+        val expiredByPolls = (maxStalePolls > 0 && pollsSinceLastCompletion > maxStalePolls) ||
+            (maxSampleAgeFrames > 0 && pollsSinceLastCompletion > maxSampleAgeFrames)
+        if (expiredByAge || expiredByPolls) {
+            clearMeasuredState()
         }
     }
 
@@ -435,6 +468,7 @@ internal class GlesGpuTimerRing(
         const val DEFAULT_MAX_SLOTS: Int = 4
         const val DEFAULT_MAX_SAMPLE_AGE_FRAMES: Int = 30
         const val DEFAULT_MAX_SAMPLE_AGE_NANOS: Long = 500_000_000L
+        const val DEFAULT_MAX_STALE_POLLS: Int = 4
         private const val MAX_SLOTS: Int = 8
     }
 }

@@ -166,6 +166,7 @@ internal fun reportGlesFramePacingAndAdpf(
     textureBytes: Long,
     geometryBytes: Long,
     shadowBufferBytes: Long,
+    freshGpuExecutionNanos: Long = telemetryGpuExecutionNanos,
     isSoftwareGlRenderer: Boolean = false,
     drainedGpuDurationsNanos: LongArray? = null,
     drainedGpuDurationCount: Int = 0,
@@ -183,6 +184,7 @@ internal fun reportGlesFramePacingAndAdpf(
         gpuExecutionNanos = measuredGpuExecutionNanos,
         swapWaitNanos = swapWaitNanos,
         telemetryGpuExecutionNanos = telemetryGpuExecutionNanos,
+        freshGpuExecutionNanos = freshGpuExecutionNanos,
         isSoftwareGlRenderer = isSoftwareGlRenderer,
         gpuTimingMode = app.linkpoint.viewer.world.shared.GpuTimingMode.ACTIVE_GPU_EXECUTION,
     )

@@ -12,7 +12,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -60,17 +59,116 @@ internal fun WearImReplyScreen(
     listState: ScalingLazyListState,
     isSending: Boolean,
     feedbackBanner: @Composable () -> Unit,
+    onSelectThread: (String) -> Unit,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val threads = unreadIms.normalized().threads
+
+    ScalingLazyColumn(
+        modifier = modifier
+            .fillMaxSize()
+            .testTag(WearCompanionTestTags.IM_LIST),
+        state = listState,
+        autoCentering = AutoCenteringParams(itemIndex = 0),
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        item {
+            ListHeader {
+                Text(
+                    text = stringResource(R.string.wear_im_title),
+                    color = WearStatusPalette.TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+
+        item { feedbackBanner() }
+
+        if (threads.isEmpty()) {
+            item {
+                Text(
+                    text = stringResource(R.string.wear_im_empty),
+                    color = WearStatusPalette.TextSecondary,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag(WearCompanionTestTags.IM_EMPTY_TEXT),
+                )
+            }
+        } else {
+            items(threads, key = { it.peerId }) { thread ->
+                TitleCard(
+                    onClick = { onSelectThread(thread.peerId) },
+                    enabled = !isSending,
+                    colors = CardDefaults.cardColors(
+                        containerColor = WearStatusPalette.CardSurface,
+                        contentColor = WearStatusPalette.TextSecondary,
+                        titleColor = WearStatusPalette.TextPrimary,
+                        timeColor = WearStatusPalette.Online,
+                    ),
+                    title = {
+                        Text(
+                            text = thread.peerName,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    time = {
+                        Text(
+                            text = stringResource(R.string.wear_unread_im_count, thread.unreadCount),
+                            maxLines = 1,
+                        )
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("${WearCompanionTestTags.IM_THREAD_PREFIX}${thread.peerId}"),
+                ) {
+                    Text(
+                        text = thread.lastMessagePreview,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+
+        item {
+            CompactButton(
+                onClick = onBack,
+                colors = ButtonDefaults.filledTonalButtonColors(),
+                label = {
+                    Text(
+                        text = stringResource(R.string.wear_action_back),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag(WearCompanionTestTags.BACK_CHIP),
+            )
+        }
+    }
+}
+
+@Composable
+internal fun WearImThreadScreen(
+    peerId: String,
+    unreadIms: WearImUnreadSnapshot,
+    listState: ScalingLazyListState,
+    isSending: Boolean,
+    feedbackBanner: @Composable () -> Unit,
     onSendReply: (WearCommand.SendImReply) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var selectedPeerId by rememberSaveable { mutableStateOf<String?>(null) }
     var dictateUnavailable by remember { mutableStateOf(false) }
 
-    val threads = unreadIms.normalized().threads
-    val selectedThread: WearImPreview? = selectedPeerId?.let { id ->
-        threads.firstOrNull { it.peerId == id }
-    }
+    val selectedThread: WearImPreview? = unreadIms.normalized().threads
+        .firstOrNull { it.peerId == peerId }
 
     val remoteInputLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult(),
@@ -205,91 +303,34 @@ internal fun WearImReplyScreen(
                         .testTag("${WearCompanionTestTags.IM_CANNED_CHIP_PREFIX}$replyText"),
                 )
             }
-
-            item {
-                CompactButton(
-                    onClick = {
-                        selectedPeerId = null
-                        dictateUnavailable = false
-                    },
-                    colors = ButtonDefaults.filledTonalButtonColors(),
-                    label = {
-                        Text(
-                            text = stringResource(R.string.wear_action_back),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag(WearCompanionTestTags.BACK_CHIP),
-                )
-            }
         } else {
-            if (threads.isEmpty()) {
-                item {
-                    Text(
-                        text = stringResource(R.string.wear_im_empty),
-                        color = WearStatusPalette.TextSecondary,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag(WearCompanionTestTags.IM_EMPTY_TEXT),
-                    )
-                }
-            } else {
-                items(threads, key = { it.peerId }) { thread ->
-                    TitleCard(
-                        onClick = { selectedPeerId = thread.peerId },
-                        enabled = !isSending,
-                        colors = CardDefaults.cardColors(
-                            containerColor = WearStatusPalette.CardSurface,
-                            contentColor = WearStatusPalette.TextSecondary,
-                            titleColor = WearStatusPalette.TextPrimary,
-                            timeColor = WearStatusPalette.Online,
-                        ),
-                        title = {
-                            Text(
-                                text = thread.peerName,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        },
-                        time = {
-                            Text(
-                                text = stringResource(R.string.wear_unread_im_count, thread.unreadCount),
-                                maxLines = 1,
-                            )
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("${WearCompanionTestTags.IM_THREAD_PREFIX}${thread.peerId}"),
-                    ) {
-                        Text(
-                            text = thread.lastMessagePreview,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-            }
-
             item {
-                CompactButton(
-                    onClick = onBack,
-                    colors = ButtonDefaults.filledTonalButtonColors(),
-                    label = {
-                        Text(
-                            text = stringResource(R.string.wear_action_back),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
+                Text(
+                    text = stringResource(R.string.wear_im_empty),
+                    color = WearStatusPalette.TextSecondary,
+                    textAlign = TextAlign.Center,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .testTag(WearCompanionTestTags.BACK_CHIP),
+                        .testTag(WearCompanionTestTags.IM_EMPTY_TEXT),
                 )
             }
+        }
+
+        item {
+            CompactButton(
+                onClick = onBack,
+                colors = ButtonDefaults.filledTonalButtonColors(),
+                label = {
+                    Text(
+                        text = stringResource(R.string.wear_action_back),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag(WearCompanionTestTags.BACK_CHIP),
+            )
         }
     }
 }

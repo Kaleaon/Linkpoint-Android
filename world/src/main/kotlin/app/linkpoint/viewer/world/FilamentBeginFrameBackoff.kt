@@ -165,6 +165,23 @@ internal class FilamentGpuCompletionTracker(
     }
 
     /**
+     * Rolls back the most recently queued submission matching [submittedAtNanos] if
+     * `renderer.endFrame()` throws before the backend consumes it. Performs zero heap allocations.
+     */
+    fun rollbackLastSubmission(submittedAtNanos: Long): Boolean {
+        if (submittedAtNanos <= 0L) return false
+        synchronized(lock) {
+            if (pendingCount <= 0) return false
+            val lastIdx = (head + pendingCount - 1) % slotCount
+            if (pendingSubmittedNanos[lastIdx] != submittedAtNanos) return false
+            pendingSubmittedNanos[lastIdx] = 0L
+            pendingSubmissionTokens[lastIdx] = 0L
+            pendingCount--
+            return true
+        }
+    }
+
+    /**
      * Discards the most recently recorded pending submission when `renderer.endFrame()` throws
      * before submitting the frame to Filament's backend, preventing an orphaned FIFO slot from
      * shifting subsequent frame pairings. Performs zero heap allocations.
@@ -194,15 +211,12 @@ internal class FilamentGpuCompletionTracker(
             pendingSubmissionTokens[head] = 0L
             head = (head + 1) % slotCount
             pendingCount--
-            if (submittedNs <= 0L || completedAtNanos < submittedNs) {
+            if (submittedNs <= 0L || completedAtNanos <= submittedNs) {
                 return SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
             }
             val durationNs = completedAtNanos - submittedNs
             if (maxSampleAgeNanos > 0L && durationNs > maxSampleAgeNanos) {
                 return SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
-            }
-            if (durationNs <= 0L) {
-                return 0L
             }
             cachedCompletedGpuDurationNanos = durationNs
             lastCompletedAtNanos = completedAtNanos
@@ -287,6 +301,14 @@ internal class FilamentGpuCompletionTracker(
         }
         measured
     }
+
+    /**
+     * Consumes and returns a newly completed callback-measured GPU execution duration in
+     * nanoseconds at most once, or [SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS]
+     * when no unconsumed completion is available or the sample is older than [maxSampleAgeNanos].
+     * Alias for [consumeFreshTelemetryGpuDurationNanos]. Performs zero heap allocations.
+     */
+    fun consumeFreshGpuExecutionNanos(nowNanos: Long): Long = consumeFreshTelemetryGpuDurationNanos(nowNanos)
 
     /**
      * Consumes and returns a newly completed callback-measured GPU execution duration in

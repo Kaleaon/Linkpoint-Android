@@ -322,6 +322,7 @@ class SharedFramePacingCoordinator(
         gpuExecutionNanos: Long = UNMEASURED_GPU_EXECUTION_NANOS,
         swapWaitNanos: Long = gpuWaitNanos,
         telemetryGpuExecutionNanos: Long = gpuExecutionNanos,
+        freshGpuExecutionNanos: Long = telemetryGpuExecutionNanos,
         isSoftwareGlRenderer: Boolean = false,
         gpuTimingMode: GpuTimingMode = GpuTimingMode.ACTIVE_GPU_EXECUTION,
     ): FrameCompletionResult {
@@ -346,8 +347,8 @@ class SharedFramePacingCoordinator(
 
         val countedSwapWaitNanos = if (!isSoftwareGlRenderer && swapInterval <= 1) safeSwapWaitNanos else 0L
         val hasMeasuredGpuExecution = gpuExecutionNanos > 0L
-        val measuredGpuDurationNanos = if (telemetryGpuExecutionNanos > 0L) {
-            telemetryGpuExecutionNanos
+        val measuredGpuDurationNanos = if (freshGpuExecutionNanos > 0L) {
+            freshGpuExecutionNanos
         } else {
             UNMEASURED_GPU_EXECUTION_NANOS
         }

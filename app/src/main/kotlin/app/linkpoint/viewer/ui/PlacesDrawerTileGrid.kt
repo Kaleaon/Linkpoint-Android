@@ -44,6 +44,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
+import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
 import app.linkpoint.viewer.ui.components.RegionHealthBadge
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
@@ -65,10 +66,21 @@ internal fun resolvePlacesDrawerMaxWidth(
     isTileViewActive: Boolean,
 ): Dp = if (isTileViewActive && windowWidthDp >= 600.dp) 720.dp else 420.dp
 
+internal fun resolvePlacesPanelWidthPolicy(
+    windowWidthDp: Dp,
+    isFullWidth: Boolean,
+    isTileViewActive: Boolean,
+): PanelContentWidthPolicy = when {
+    isFullWidth -> PanelContentWidthPolicy.FULL_WORKSPACE
+    isTileViewActive && windowWidthDp >= 600.dp -> PanelContentWidthPolicy.WIDE_GRID
+    else -> PanelContentWidthPolicy.READING
+}
+
 internal data class PlacesTileViewState(
     val tileView: Boolean,
     val onToggleTileView: () -> Unit,
     val drawerMaxWidth: Dp,
+    val isWideTileViewActive: Boolean = false,
 )
 
 @Composable
@@ -109,6 +121,7 @@ internal fun rememberPlacesTileViewState(
         PlacesTab.LANDMARKS -> placesTileView
         PlacesTab.HISTORY, PlacesTab.DESTINATIONS, PlacesTab.ITINERARIES -> false
     }
+    val isWideTileViewActive = isEffectiveTileViewActive && windowWidthDp >= 600.dp
     val drawerMaxWidth = resolvePlacesDrawerMaxWidth(
         windowWidthDp = windowWidthDp,
         isTileViewActive = isEffectiveTileViewActive,
@@ -117,6 +130,7 @@ internal fun rememberPlacesTileViewState(
         tileView = placesTileView,
         onToggleTileView = onTogglePlacesTileView,
         drawerMaxWidth = drawerMaxWidth,
+        isWideTileViewActive = isWideTileViewActive,
     )
 }
 
