@@ -603,7 +603,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                         Icon(
                             imageVector = if (isRtl) LinkpointIcons.Nav.ChevronLeft else LinkpointIcons.Nav.ChevronRight,
                             contentDescription = null,
-                            tint = cs.onSurface.copy(alpha = 0.78f),
+                            tint = cs.onSurfaceVariant,
                             modifier = Modifier.size(16.dp),
                         )
                     }
