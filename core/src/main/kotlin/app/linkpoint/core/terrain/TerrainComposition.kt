@@ -1,5 +1,6 @@
 package app.linkpoint.core.terrain
 
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.max
@@ -73,23 +74,41 @@ object TerrainComposition {
         val twiddle: DoubleArray,
     )
 
-    @Volatile
-    private var noiseCache: NoiseCacheEntry? = null
+    // Always replace even an empty slot on trim. An active calculation can finish
+    // with its valid offsets, but cannot restore an old-region cache afterward.
+    private class NoiseCacheSlot(
+        val entry: NoiseCacheEntry?,
+    )
 
-    private fun bilinear(sw: Double, se: Double, nw: Double, ne: Double, fx: Double, fy: Double) = lerp(fy, lerp(fx, sw, se), lerp(fx, nw, ne))
+    private val noiseCache = AtomicReference(NoiseCacheSlot(null))
+
+    private fun bilinear(
+        sw: Double,
+        se: Double,
+        nw: Double,
+        ne: Double,
+        fx: Double,
+        fy: Double,
+    ) = lerp(fy, lerp(fx, sw, se), lerp(fx, nw, ne))
 
     /**
      * Returns the height-independent Perlin/turbulence noise offset array (`twiddle`) for the
      * given grid [size] and region origin ([originX], [originY]), reusing the cached table when
      * the key matches.
      */
-    internal fun noiseOffsetsFor(size: Int, originX: Double, originY: Double): DoubleArray {
-        val cached = noiseCache
+    internal fun noiseOffsetsFor(
+        size: Int,
+        originX: Double,
+        originY: Double,
+        computeOffsets: (Int, Double, Double) -> DoubleArray = ::computeNoiseOffsets,
+    ): DoubleArray {
+        val slot = noiseCache.get()
+        val cached = slot.entry
         if (cached != null && cached.size == size && cached.originX == originX && cached.originY == originY) {
             return cached.twiddle
         }
-        val twiddle = computeNoiseOffsets(size, originX, originY)
-        noiseCache = NoiseCacheEntry(size, originX, originY, twiddle)
+        val twiddle = computeOffsets(size, originX, originY)
+        val _ = noiseCache.compareAndSet(slot, NoiseCacheSlot(NoiseCacheEntry(size, originX, originY, twiddle)))
         return twiddle
     }
 
@@ -114,14 +133,14 @@ object TerrainComposition {
 
     /** Whether the height-independent Perlin/turbulence noise offset table is currently cached. */
     val hasCachedNoiseTable: Boolean
-        get() = noiseCache != null
+        get() = noiseCache.get().entry != null
 
     /**
      * Releases the cached Perlin/turbulence noise offset table (~512 KiB at 256x256).
      * Subsequent [compose] or [composeSubRect] calls transparently recompute identical offsets.
      */
     fun clearNoiseCache() {
-        noiseCache = null
+        noiseCache.set(NoiseCacheSlot(null))
     }
 
     /** Releases the cached terrain noise table on memory pressure. */

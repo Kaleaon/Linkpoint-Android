@@ -2177,7 +2177,7 @@ internal fun LinkManagerItemPickerSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f, fill = false),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.compactCardStackSpacing),
             ) {
                 if (scanResult.items.isEmpty()) {
                     item(key = "picker_empty") {

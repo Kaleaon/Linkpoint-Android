@@ -748,6 +748,7 @@ internal class AsyncCubemapScheduler(
         if (fingerprint == installedFingerprint || fingerprint == requestedFingerprint) return false
         val gen = generation.incrementAndGet()
         val targetSize = cubemapSize
+        val lookupGeneration = DynamicCubemap.captureLookupGeneration()
         requestedFingerprint = fingerprint
         pendingResult.getAndSet(null)?.releaseBuffers(stagingPool)
         val ambientCopy = ambient.copyOf()
@@ -775,9 +776,9 @@ internal class AsyncCubemapScheduler(
                             }
                             workerScratch = scratch
                             if (level0Only) {
-                                DynamicCubemap.generateLevel0(sample.sky, sample.state, scratch)
+                                DynamicCubemap.generateLevel0(sample.sky, sample.state, scratch, lookupGeneration)
                             } else {
-                                DynamicCubemap.generate(sample.sky, sample.state, scratch)
+                                DynamicCubemap.generate(sample.sky, sample.state, scratch, lookupGeneration)
                             }
                         }
                     } catch (_: Exception) {
