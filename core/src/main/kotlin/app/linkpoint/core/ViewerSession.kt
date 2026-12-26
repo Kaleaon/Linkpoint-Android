@@ -3386,12 +3386,14 @@ class ViewerSession(
     }
 
     /**
-     * Side-effect-free result of evaluating RLVa sit eligibility and reachability (`@sit=n`, `@sittp`).
+     * Side-effect-free result of evaluating RLVa sit eligibility and reachability (`@sit=n`, `@sittp`,
+     * and `@unsit=n` while seated).
      */
     data class RlvaSitReach(
         val allowed: Boolean,
         val blockedBySitRestriction: Boolean = false,
         val blockedByDistance: Boolean = false,
+        val blockedByUnsitRestriction: Boolean = false,
         val maxDistanceMeters: Float? = null,
         val avatarDistanceMeters: Float? = null,
     ) {
