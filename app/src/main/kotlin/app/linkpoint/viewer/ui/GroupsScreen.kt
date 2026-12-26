@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -55,6 +54,7 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInitialsBadge
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -506,19 +506,14 @@ internal fun GroupMemberCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
         ) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .background(cs.secondaryContainer, LocalLinkpointLook.current.badgeShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = initials,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = cs.onSecondaryContainer,
-                    fontWeight = FontWeight.Medium,
-                )
-            }
+            ThemedInitialsBadge(
+                text = initials,
+                baseSize = 40.dp,
+                containerColor = cs.secondaryContainer,
+                contentColor = cs.onSecondaryContainer,
+                shape = LocalLinkpointLook.current.badgeShape,
+                textStyle = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
+            )
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
                 Text(
                     text = displayName,

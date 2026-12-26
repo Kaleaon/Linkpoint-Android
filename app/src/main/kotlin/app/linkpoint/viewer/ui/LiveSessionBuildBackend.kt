@@ -5,8 +5,12 @@ import app.linkpoint.core.image.LocalTextureRegistry
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.ObjectPermissionsLogic
+import app.linkpoint.core.model.PathfindingLinkset
+import app.linkpoint.core.model.PathfindingLinksetUseType
+import app.linkpoint.core.model.PathfindingWalkability
 import app.linkpoint.core.model.PrimPreset
 import app.linkpoint.core.model.TaskInventoryItem
+import app.linkpoint.core.net.Caps
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.AlignAxis
 import app.linkpoint.core.scene.AlignEdge
@@ -489,6 +493,40 @@ class LiveSessionBuildBackend(
         onDisconnected = onError,
     ) {
         session.updateObjectAnimesh(localId, enabled)
+    }
+
+    override val supportsPathfinding: Boolean
+        get() {
+            val caps = session.capabilities.value
+            return !caps[Caps.CAP_RETRIEVE_NAV_MESH_SRC].isNullOrBlank() &&
+                !caps[Caps.CAP_OBJECT_NAV_MESH_PROPERTIES].isNullOrBlank()
+        }
+
+    override suspend fun requestObjectPathfinding(objectId: UUID): PathfindingLinkset? {
+        if (!session.isConnected()) return null
+        return session.fetchObjectPathfindingProperties(objectId)
+    }
+
+    override suspend fun requestPathfindingCanModifyNavMesh(): Boolean {
+        if (!session.isConnected()) return false
+        return session.fetchPathfindingAgentState()
+    }
+
+    override suspend fun updateObjectPathfinding(
+        objectId: UUID,
+        useType: PathfindingLinksetUseType,
+        walkability: PathfindingWalkability?,
+        onError: (String) -> Unit,
+    ): Boolean {
+        if (!session.isConnected()) {
+            onError(disconnectedMessage)
+            return false
+        }
+        val result = session.updatePathfindingLinkset(objectId, useType, walkability)
+        result.exceptionOrNull()?.let { err ->
+            onError(err.message ?: "Failed to update Pathfinding linkset")
+        }
+        return result.isSuccess
     }
 
     override fun updateObjectFlags(
