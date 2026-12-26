@@ -12808,6 +12808,7 @@ class ViewerHost(
         prefs.spokenReadoutRadarAlerts = n.spokenReadoutRadarAlerts
         prefs.spokenReadoutScriptDialogs = n.spokenReadoutScriptDialogs
         audioSettings.value = n
+        uiSounds.onSettingsChanged(n)
         spokenReadout.onSettingsChanged(n)
     }
 

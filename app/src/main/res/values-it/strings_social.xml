@@ -1909,7 +1909,7 @@
     <string name="social_voice_chat_bar_mode_ptt_ready">PTT pronto</string>
     <string name="social_voice_chat_bar_mode_speaking">In trasmissione</string>
     <string name="social_voice_hardware_ptt_headset_hook">Pulsante auricolare</string>
-    <string name="social_voice_hardware_ptt_hint">Attivo durante la voce spaziale quando Premi per parlare è abilitato. L\'altro pulsante del volume mantiene il normale volume di sistema.</string>
+    <string name="social_voice_hardware_ptt_hint">Attivo durante la voce spaziale quando Premi per parlare è abilitato. Il pulsante dell\'auricolare funziona in background; Volume giù e Volume su funzionano solo in primo piano, e l\'altro pulsante del volume mantiene il normale volume di sistema.</string>
     <string name="social_voice_hardware_ptt_off">Disattivato</string>
     <string name="social_voice_hardware_ptt_title">Pulsante PTT fisico</string>
     <string name="social_voice_hardware_ptt_volume_down">Volume giù</string>

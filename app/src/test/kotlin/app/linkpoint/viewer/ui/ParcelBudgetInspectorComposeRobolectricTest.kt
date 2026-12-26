@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -16,26 +17,37 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.scene.CameraPose
+import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.ParcelBudgetMetric
 import app.linkpoint.core.scene.ParcelBudgetObjectRow
 import app.linkpoint.core.scene.ParcelBudgetSeverity
 import app.linkpoint.core.scene.ParcelBudgetSnapshot
+import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabelKind
+import app.linkpoint.viewer.world.shared.WorldLabelProjector
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.util.Locale
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
@@ -326,5 +338,186 @@ class ParcelBudgetInspectorComposeRobolectricTest {
             "Expected X-Ray and Refresh buttons to share full width (widthDelta=$widthDelta)",
             widthDelta <= 2.dp,
         )
+    }
+
+    @Test
+    @Config(qualifiers = "+de")
+    fun germanLocaleRendersLocalizedSeverityLabelsUnitsDecimalCommaAndUnnamedObjectFallback() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val unnamedRow = ParcelBudgetObjectRow(
+            localId = 303L,
+            fullId = UUID.randomUUID(),
+            name = "",
+            ownerId = null,
+            ownerName = null,
+            worldPos = Vec3(12f, 0f, 1.5f),
+            distanceMeters = 12f,
+            primCount = 4,
+            landImpact = 48,
+            costData = null,
+            scriptMemoryBytes = 128L * 1024L,
+            scriptMemoryKb = 128L,
+            scriptUrls = 2,
+            estimatedTextureVramBytes = (1.5 * 1024.0 * 1024.0).toLong(),
+            uniqueTextureCount = 2,
+            residentTextureCount = 2,
+            combinedScore = 1.7,
+        )
+        val snapshot = ParcelBudgetSnapshot(
+            rows = listOf(unnamedRow),
+            totalLinksetCount = 1,
+            costScannedCount = 1,
+            totalPrimCount = 4,
+            totalLandImpact = 48,
+            totalScriptMemoryBytes = 128L * 1024L,
+            totalScriptMemoryKb = 128L,
+            totalScriptUrls = 2,
+            totalEstimatedTextureVramBytes = (1.5 * 1024.0 * 1024.0).toLong(),
+            uniqueParcelTextureCount = 2,
+            residentParcelTextureCount = 2,
+        )
+
+        val prevLocale = Locale.getDefault()
+        Locale.setDefault(Locale.GERMANY)
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.byKey("amber")) {
+                    Box(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                        ParcelBudgetInspectorContent(
+                            snapshot = snapshot,
+                            parcelName = "Sandkasten",
+                            parcelMaxPrims = 500,
+                            parcelTotalPrims = 48,
+                            activeMetric = ParcelBudgetMetric.COMBINED,
+                            onSelectMetric = {},
+                            xrayEnabled = false,
+                            onToggleXRay = {},
+                            isConnected = true,
+                            canManage = false,
+                            scanProgress = null,
+                            getObjectCostAvailable = true,
+                            landResourcesAvailable = true,
+                            activeBeacon = null,
+                            highlightedLocalId = null,
+                            onRefresh = {},
+                            onFocusObject = null,
+                            onToggleBeacon = {},
+                            onInspectObject = null,
+                            onRequestReturn = {},
+                        )
+                    }
+                }
+            }
+
+            // Blank row name resolves to German world_parcel_budget_unnamed_object
+            composeRule.onNodeWithText(context.getString(R.string.world_parcel_budget_unnamed_object))
+                .performScrollTo()
+                .assertIsDisplayed()
+            // Combined score uses German decimal comma and localized High severity label ("Hoch")
+            composeRule.onNodeWithText("1,7× · Hoch")
+                .performScrollTo()
+                .assertIsDisplayed()
+            // Summary and row VRAM use German decimal comma ("1,5 MB")
+            composeRule.onNodeWithText(context.getString(R.string.world_parcel_budget_summary_vram, "1,5 MB"))
+                .performScrollTo()
+                .assertIsDisplayed()
+            composeRule.onNodeWithText(context.getString(R.string.world_parcel_budget_row_vram, "1,5 MB"))
+                .performScrollTo()
+                .assertIsDisplayed()
+
+            // 3D badge builder + projector keep metricValueText separate from severity (no double severity)
+            val badges = buildObjectBudgetBadges(
+                snapshot = snapshot,
+                metric = ParcelBudgetMetric.COMBINED,
+                context = context,
+                locale = Locale.GERMANY,
+            )
+            val badge = badges.getValue(303L)
+            assertEquals("1,7×", badge.metricValueText)
+            assertEquals("", badge.objectName)
+
+            val scene = SceneStore()
+            scene.putForTest(
+                SimObject(
+                    localId = 303L,
+                    fullId = unnamedRow.fullId,
+                    pcode = PCode.PRIM,
+                    position = Vec3(12f, 0f, 1.5f),
+                ),
+            )
+            val projected = WorldLabelProjector.projectLabels(
+                scene = scene,
+                selfAvatarId = null,
+                knownNameProvider = { null },
+                pose = CameraPose(
+                    eye = Vec3(0f, 0f, 1.5f),
+                    center = Vec3(20f, 0f, 1.5f),
+                    up = Vec3(0f, 0f, 1f),
+                ),
+                fovDegrees = 60f,
+                nearPlane = 0.1f,
+                farPlane = 256f,
+                selfLocalId = null,
+                width = 1280,
+                height = 720,
+                showHoverText = false,
+                showAvatarNameplates = false,
+                allowAvatarNames = false,
+                showObjectBudgetXRay = true,
+                objectBudgetBadges = badges,
+            )
+            assertEquals(1, projected.size)
+            val projectedLabel = projected.single()
+            assertEquals("1,7×", projectedLabel.budgetMetricLabel)
+            assertFalse(
+                "Projected budgetMetricLabel must not embed severity shortLabel",
+                projectedLabel.budgetMetricLabel.orEmpty().contains("High"),
+            )
+        } finally {
+            Locale.setDefault(prevLocale)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "+de")
+    fun projectedWorldLabelOverlayLocalizesUnnamedObjectAndSeverityInContentDescription() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val label = ProjectedWorldLabel(
+            localId = 606L,
+            kind = ProjectedWorldLabelKind.OBJECT_BUDGET,
+            text = "",
+            secondaryText = "1,5 MB",
+            textColorArgb = ParcelBudgetSeverity.HIGH.badgeArgb,
+            screenX = 200f,
+            screenY = 200f,
+            distanceMeters = 10f,
+            objectFullId = UUID.randomUUID(),
+            budgetSeverity = ParcelBudgetSeverity.HIGH,
+            budgetMetric = ParcelBudgetMetric.TEXTURE_VRAM,
+            budgetMetricLabel = "1,5 MB",
+        )
+        val flow = MutableStateFlow(listOf(label))
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("amber")) {
+                ProjectedWorldLabelOverlay(
+                    labelsFlow = flow,
+                    visible = true,
+                    allowAvatarNames = true,
+                    objectBudgetXRayEnabled = true,
+                    onSelectBudgetObject = {},
+                )
+            }
+        }
+
+        val expectedCd = context.getString(
+            R.string.world_parcel_budget_badge_cd,
+            context.getString(R.string.world_parcel_budget_unnamed_object),
+            "1,5 MB",
+            context.getString(R.string.world_parcel_budget_severity_high),
+        )
+        composeRule.onNodeWithTag("world_budget_badge_606")
+            .assertIsDisplayed()
+            .assertContentDescriptionEquals(expectedCd)
     }
 }

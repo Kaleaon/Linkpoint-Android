@@ -50,6 +50,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -1859,12 +1860,9 @@ private fun ScriptDialogSheetContent(
                     modifier = Modifier.padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
+                    val stepCount = activeRecording.steps.size
                     Text(
-                        text = stringResource(
-                            R.string.script_dialog_recording_banner,
-                            activeRecording.steps.size,
-                            ScriptDialogMacroEngine.MAX_MACRO_STEPS,
-                        ),
+                        text = pluralStringResource(R.plurals.script_dialog_recording_banner, stepCount, stepCount, ScriptDialogMacroEngine.MAX_MACRO_STEPS),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = cs.tertiary,
