@@ -142,30 +142,6 @@ internal data class StargateSliderThumbColors(
     val border: Color,
 )
 
-internal data class OrbitalSwitchColors(
-    val trackFill: Color,
-    val border: Color,
-    val thumbFill: Color,
-    val thumbBorder: Color,
-)
-
-internal data class OrbitalCheckboxColors(
-    val boxFill: Color,
-    val border: Color,
-    val checkTint: Color,
-)
-
-internal data class OrbitalRadioColors(
-    val ringFill: Color,
-    val ringBorder: Color,
-    val dotFill: Color,
-)
-
-internal data class OrbitalSliderThumbColors(
-    val fill: Color,
-    val border: Color,
-)
-
 internal fun resolveOrbitalSwitchColors(
     resolved: ResolvedLook,
     specularHighlight: Color,
@@ -503,7 +479,7 @@ private fun SkinSwitchIndicatorContent(
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val glassEnabled = LocalGlassEffectsEnabled.current
-    val disabledAlpha = if (enabled) 1f else ThemedControlStateTokens.DISABLED_ALPHA
+    val disabledAlpha = if (enabled) 1f else stateTokens.disabledAlpha
 
     when (profile.switchStyle) {
         SwitchControlStyle.TERMINAL_BRACKET -> {
@@ -523,7 +499,7 @@ private fun SkinSwitchIndicatorContent(
                         if (checked) cs.primary else stateTokens.switchUncheckedAccentBorderColor,
                         resolved.controlTrackShape,
                     )
-                    .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp)
+                    .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing)
                     .testTag("skin_switch_terminal"),
                 contentAlignment = Alignment.Center,
             ) {
@@ -604,7 +580,7 @@ private fun SkinSwitchIndicatorContent(
                     .clip(pillShape)
                     .background(trackBg)
                     .border(resolved.controlBorderWidth, if (checked) cs.primary else cs.outlineVariant, pillShape)
-                    .padding(horizontal = 6.dp),
+                    .padding(horizontal = LocalLinkpointDensity.current.compactSpacing),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing, Alignment.CenterHorizontally),
             ) {
@@ -680,7 +656,7 @@ private fun SkinSwitchIndicatorContent(
                         doubleBevel = retroBevel.doubleBevel,
                     )
                     .background(if (checked) cs.surfaceContainerHighest else cs.surfaceContainer)
-                    .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp)
+                    .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing)
                     .testTag("skin_switch_winamp"),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
@@ -716,7 +692,7 @@ private fun SkinSwitchIndicatorContent(
                         doubleBevel = retroBevel.doubleBevel,
                     )
                     .background(if (checked) cs.primaryContainer else cs.surfaceContainer)
-                    .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp)
+                    .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.microSpacing)
                     .testTag("skin_switch_win95"),
                 contentAlignment = Alignment.Center,
             ) {
@@ -1013,7 +989,7 @@ private fun SkinSwitchIndicatorContent(
                     .clip(resolved.controlTrackShape)
                     .background(trackBg)
                     .border(resolved.controlBorderWidth, if (checked) resolved.controlTrackOn else resolved.controlBorder, resolved.controlTrackShape)
-                    .padding(horizontal = 4.dp, vertical = 3.dp)
+                    .padding(horizontal = 4.dp, vertical = 3.dp) // guardrail-allow-literal-padding: fixed optical thumb inset inside 48x24dp Art Deco switch track
                     .testTag("skin_switch_artdeco"),
             ) {
                 Box(
@@ -1089,7 +1065,7 @@ private fun SkinSwitchIndicatorContent(
                     .size(width = 42.dp, height = 22.dp)
                     .clip(resolved.controlTrackShape)
                     .background(trackBg)
-                    .border(1.dp, if (checked) resolved.controlTrackOn else resolved.controlBorder, resolved.controlTrackShape)
+                    .border(resolved.controlBorderWidth, if (checked) resolved.controlTrackOn else resolved.controlBorder, resolved.controlTrackShape)
                     .padding(2.dp)
                     .testTag("skin_switch_compact"),
             ) {
@@ -1114,7 +1090,7 @@ private fun SkinSwitchIndicatorContent(
                     .clip(resolved.controlTrackShape)
                     .background(trackBg)
                     .border(if (checked) 1.5.dp else resolved.controlBorderWidth, if (checked) resolved.controlTrackOn else resolved.controlBorder, resolved.controlTrackShape)
-                    .padding(horizontal = 4.dp, vertical = 3.dp)
+                    .padding(horizontal = 4.dp, vertical = 3.dp) // guardrail-allow-literal-padding: fixed optical thumb inset inside 52x28dp M3 Expressive switch track
                     .testTag("skin_switch_m3_expressive"),
             ) {
                 Box(
@@ -1240,8 +1216,8 @@ private fun resolveFrostedNativeSurface(
                 overlayBlendMode = overlayBlendMode,
             )
         }
-        val anchorInk = if (surfaceIsLight) Color.Black else Color.White
-        val anchorTarget = if (surfaceIsLight) Color.White else Color.Black
+        val anchorInk = if (surfaceIsLight) ColorContrast.BLACK else ColorContrast.WHITE
+        val anchorTarget = if (surfaceIsLight) ColorContrast.WHITE else ColorContrast.BLACK
         val initialAlpha = maxOf(requestedAlpha, FROSTED_NATIVE_NESTED_ACTIVE_ALPHA).coerceIn(0f, 1f)
 
         fun nestedEnvelopeFor(candidateFill: Color): List<Color> = hostEnvelope.map { ColorContrast.compositeOver(candidateFill, it) }
@@ -1310,8 +1286,8 @@ private fun resolveFrostedNativeSurface(
         overlayOpacity = overlayOpacity,
         overlayBlendMode = overlayBlendMode,
     )
-    val anchorInk = if (surfaceIsLight) Color.Black else Color.White
-    val anchorTarget = if (surfaceIsLight) Color.White else Color.Black
+    val anchorInk = if (surfaceIsLight) ColorContrast.BLACK else ColorContrast.WHITE
+    val anchorTarget = if (surfaceIsLight) ColorContrast.WHITE else ColorContrast.BLACK
 
     fun isRenderedFeasible(candidateTint: Color): Boolean {
         val overlaid = ColorContrast.applyLiquidGlassOverlayTint(
@@ -2001,7 +1977,7 @@ private fun SkinCheckboxIndicatorContent(
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val glassEnabled = LocalGlassEffectsEnabled.current
-    val disabledAlpha = if (enabled) 1f else ThemedControlStateTokens.DISABLED_ALPHA
+    val disabledAlpha = if (enabled) 1f else stateTokens.disabledAlpha
 
     when (profile.checkboxStyle) {
         CheckboxControlStyle.TERMINAL_BOX -> {
@@ -2442,7 +2418,7 @@ private fun SkinCheckboxIndicatorContent(
                     .size(18.dp)
                     .clip(boxShape)
                     .background(if (checked) resolved.controlTrackOn else Color.Transparent)
-                    .border(1.25.dp, if (checked) resolved.controlTrackOn else resolved.controlBorder, boxShape)
+                    .border(resolved.controlBorderWidth.coerceAtLeast(1.25.dp), if (checked) resolved.controlTrackOn else resolved.controlBorder, boxShape)
                     .testTag("skin_checkbox_compact"),
                 contentAlignment = Alignment.Center,
             ) {
@@ -2532,7 +2508,7 @@ private fun SkinRadioIndicatorContent(
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val glassEnabled = LocalGlassEffectsEnabled.current
-    val disabledAlpha = if (enabled) 1f else ThemedControlStateTokens.DISABLED_ALPHA
+    val disabledAlpha = if (enabled) 1f else stateTokens.disabledAlpha
 
     when (profile.radioStyle) {
         RadioControlStyle.TERMINAL_RING -> {
@@ -2984,11 +2960,7 @@ private fun SkinRadioIndicatorContent(
                     .alpha(disabledAlpha)
                     .size(18.dp)
                     .clip(ringShape)
-                    .border(
-                        width = if (selected) 1.75.dp else 1.25.dp,
-                        color = if (selected) resolved.controlTrackOn else resolved.controlBorder,
-                        shape = ringShape,
-                    )
+                    .border(resolved.controlBorderWidth.coerceAtLeast(if (selected) 1.75.dp else 1.25.dp), if (selected) resolved.controlTrackOn else resolved.controlBorder, ringShape)
                     .testTag("skin_radio_compact"),
                 contentAlignment = Alignment.Center,
             ) {
@@ -3061,7 +3033,16 @@ private fun SkinRadioIndicatorContent(
  * Skin-native styled Material 3 [Slider] keeping identical touch drag, steps, haptics, and
  * TalkBack range semantics while rendering theme-authentic tracks and fader handles across all 17 skins.
  */
-internal fun resolveSkinSliderAlpha(enabled: Boolean): Float = if (enabled) 1f else ThemedControlStateTokens.DISABLED_ALPHA
+internal fun resolveSkinSliderAlpha(
+    enabled: Boolean,
+    highContrast: Boolean = false,
+): Float = if (enabled) {
+    1f
+} else if (highContrast) {
+    ThemedControlStateTokens.HIGH_CONTRAST_DISABLED_ALPHA
+} else {
+    ThemedControlStateTokens.DISABLED_ALPHA
+}
 
 internal fun resolveChamferedSliderInactiveStrokeColor(
     controlBorder: Color,
@@ -3409,7 +3390,8 @@ fun SkinSlider(
                                     .linkpointFocusRing(interactionSource = interactionSource, shape = resolved.controlThumbShape)
                                     .clip(resolved.controlThumbShape)
                                     .background(resolved.controlTrackOn)
-                                    .border(1.25.dp, resolved.controlThumbOn, resolved.controlThumbShape),
+                                    .border(resolved.controlBorderWidth.coerceAtLeast(1.25.dp), resolved.controlThumbOn, resolved.controlThumbShape)
+                                    .testTag("skin_slider_thumb_compact"),
                             )
                         }
 

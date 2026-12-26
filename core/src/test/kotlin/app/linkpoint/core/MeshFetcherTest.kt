@@ -7,6 +7,7 @@ import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.MeshFetcher
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.first
 import org.junit.Assert.*
 import org.junit.Test
 import java.io.ByteArrayOutputStream
@@ -224,6 +225,97 @@ class MeshFetcherTest {
             assertNotNull(decoded)
             assertEquals("lowest_lod", decoded!!.lod)
         } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test fun trimDetachesTrackedMeshBeforeDeferredCompletionWithoutCancellingCaller() = runBlocking {
+        val (f, scope) = fetcher()
+        val tracked = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val observer = launch(Dispatchers.Unconfined, start = CoroutineStart.UNDISPATCHED) {
+            f.decodeCompletionRevision.first { it > 0L }
+            tracked.countDown()
+            check(release.await(10, TimeUnit.SECONDS))
+        }
+        try {
+            val pending = requireNotNull(f.request(id, "high_lod", highPriority = true))
+            assertTrue("Decode reached the metadata publication edge", tracked.await(10, TimeUnit.SECONDS))
+            assertFalse("Decoded job has not returned to its caller", pending.isCompleted)
+            assertEquals(1, f.decodedCacheEntryCount)
+
+            f.trimMemory()
+            assertEquals(0, f.decodedCacheEntryCount)
+            assertEquals(0L, f.decodedCacheBytes)
+            assertEquals("Trim must detach the tracked owner even before Deferred completion", 0, f.decodedMapEntryCount)
+
+            release.countDown()
+            assertTrue(withTimeout(10_000) { pending.await().isSuccess })
+            assertNull(f.peekCached(id, "high_lod"))
+            assertEquals(0, f.decodedMapEntryCount)
+        } finally {
+            release.countDown()
+            observer.cancelAndJoin()
+            scope.cancel()
+        }
+    }
+
+    @Test fun trimPreservesTrueInFlightDecodeAndItsAccountingOnCompletion() = runBlocking {
+        val (f, scope) = fetcher()
+        val decoding = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        f.meshDecoder = { bytes, lod, maxInflated ->
+            decoding.countDown()
+            check(release.await(10, TimeUnit.SECONDS))
+            app.linkpoint.core.scene.LlMesh.decode(bytes, lod, maxInflated)
+        }
+        try {
+            val pending = requireNotNull(f.request(id, "high_lod", highPriority = true))
+            assertTrue(decoding.await(10, TimeUnit.SECONDS))
+            assertEquals(0, f.decodedCacheEntryCount)
+            assertEquals(1, f.decodedMapEntryCount)
+
+            f.trimMemory()
+            assertSame("Trim must preserve coalescing for a genuinely in-flight decode", pending, f.request(id, "high_lod"))
+            release.countDown()
+            assertTrue(withTimeout(10_000) { pending.await().isSuccess })
+            assertEquals(1, f.decodedCacheEntryCount)
+            assertEquals(1, f.decodedMapEntryCount)
+            assertTrue(f.decodedCacheBytes > 0L)
+        } finally {
+            release.countDown()
+            scope.cancel()
+        }
+    }
+
+    @Test fun concurrentDecodeCapEvictsTrackedPendingOwnerButPreservesAwaiters() = runBlocking {
+        val (f, scope) = fetcher()
+        f.updateCacheLimits(maxRawCacheBytes = f.maxRawCacheBytes, maxDecodedEntries = 1)
+        val tracked = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val observer = launch(Dispatchers.Unconfined, start = CoroutineStart.UNDISPATCHED) {
+            f.decodeCompletionRevision.first { it > 0L }
+            tracked.countDown()
+            check(release.await(10, TimeUnit.SECONDS))
+        }
+        try {
+            val first = requireNotNull(f.request(id, "high_lod", highPriority = true))
+            assertTrue(tracked.await(10, TimeUnit.SECONDS))
+            assertFalse(first.isCompleted)
+            val secondId = UUID(0L, 43L)
+            val second = requireNotNull(f.request(secondId, "high_lod"))
+            assertTrue(withTimeout(10_000) { second.await().isSuccess })
+            assertEquals(1, f.decodedCacheEntryCount)
+            assertEquals("Eviction must not leave the earlier tracked job in the cache map", 1, f.decodedMapEntryCount)
+
+            release.countDown()
+            assertTrue(withTimeout(10_000) { first.await().isSuccess })
+            assertNull(f.peekCached(id, "high_lod"))
+            assertNotNull(f.peekCached(secondId, "high_lod"))
+            assertEquals(1, f.decodedMapEntryCount)
+        } finally {
+            release.countDown()
+            observer.cancelAndJoin()
             scope.cancel()
         }
     }

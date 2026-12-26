@@ -586,7 +586,11 @@ class ServerSideAppearanceTest {
                 headers: Map<String, String>,
                 timeoutMs: Int,
                 maxResponseBytes: Int,
-            ): HttpResponse = HttpResponse(404, ByteArray(0))
+            ): HttpResponse = if (url == "https://sim.test/seed") {
+                HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
+            } else {
+                HttpResponse(404, ByteArray(0))
+            }
         }
 
         FakeSim().use { sim ->

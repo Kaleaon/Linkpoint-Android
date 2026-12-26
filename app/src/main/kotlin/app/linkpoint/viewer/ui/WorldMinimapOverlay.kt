@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import android.graphics.Bitmap
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -10,6 +9,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,10 +21,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.Landscape
-import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -106,7 +104,6 @@ import app.linkpoint.core.tools.ContactSetState
 import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.MapTileLoader
-import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -118,8 +115,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.MINIMAP_OVERLAY_SCRIM_ALPHA
 import app.linkpoint.viewer.theme.MapCartographicPalette
 import app.linkpoint.viewer.theme.NavChrome
-import app.linkpoint.viewer.theme.ResolvedLook
-import app.linkpoint.viewer.theme.effectiveFontScale
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.mapCartographicPalette
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementHelper
@@ -600,26 +596,6 @@ private data class MinimapAccessibilitySnapshot(
  *
  * Backward-compatible overload accepting raw [selfPos] and [cameraYawRad] values.
  */
-private val MINIMAP_MIN_COORDS_WIDTH_DP: Dp = 80.dp
-private val MINIMAP_HEADER_BUTTON_WIDTH_DP: Dp = 48.dp
-
-/**
- * Returns `true` when keeping the coordinate label on the same row as the minimap header
- * icon buttons would leave less than `80.dp * fontScale` of horizontal width for the
- * coordinate readout.
- */
-internal fun shouldStackMinimapHeader(
-    containerWidthDp: Dp,
-    fontScale: Float,
-    buttonCount: Int = 2,
-    horizontalPaddingDp: Dp = 16.dp,
-    largeTypeEnabled: Boolean = false,
-): Boolean {
-    val remainingWidthDp = containerWidthDp - horizontalPaddingDp - (MINIMAP_HEADER_BUTTON_WIDTH_DP * buttonCount)
-    val requiredWidthDp = MINIMAP_MIN_COORDS_WIDTH_DP * effectiveFontScale(fontScale, largeTypeEnabled).coerceAtLeast(1f)
-    return remainingWidthDp < requiredWidthDp
-}
-
 @Composable
 fun WorldMinimapOverlay(
     state: MiniMapState,
@@ -888,12 +864,12 @@ fun WorldMinimapOverlay(
         }
     }
 
-    val rawFontScale = LocalDensity.current.fontScale
+    val effectiveFontScaleValue = currentEffectiveFontScale()
     val largeTypeEnabled = LocalLargeTypeEnabled.current
     val overlayWidthDp = widthOverride ?: if (compact) HUD_MINIMAP_COMPACT_WIDTH else HUD_MINIMAP_STANDARD_WIDTH
     val chromeMetrics = computeMinimapChromeMetrics(
         overlayWidthDp = overlayWidthDp,
-        fontScale = rawFontScale,
+        fontScale = effectiveFontScaleValue,
         largeTypeEnabled = largeTypeEnabled,
         densityTokens = look.densityTokens,
         isPanned = state.isPanned,
@@ -936,19 +912,22 @@ fun WorldMinimapOverlay(
                 .semantics { paneTitle = miniMapLabel }
                 .testTag("world_minimap_overlay"),
             accentColor = cs.primary,
-            showTopStrip = true,
+            // Collapsed pill budget has no room for the decorative top strip;
+            // rendering it squeezed the 48dp close button below touch target.
+            showTopStrip = false,
         ) {
             if (stackCollapsedHeader) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
+                        .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 2.dp),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 ) {
                     MinimapCoordinateHeader(
                         selfPosState = selfPosState,
                         rlvaCanShowLocation = rlvaCanShowLocation,
                         headerFocusRequester = headerFocusRequester,
+                        compactVerticalPadding = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Row(
@@ -1914,6 +1893,7 @@ private fun MinimapCoordinateHeader(
     rlvaCanShowLocation: Boolean,
     headerFocusRequester: FocusRequester,
     modifier: Modifier = Modifier,
+    compactVerticalPadding: Boolean = false,
 ) {
     LocalMinimapPerfProbe.current?.let { it.headerCompositions++ }
     val miniMapLabel = stringResource(R.string.world_tools_minimap)
@@ -1927,6 +1907,14 @@ private fun MinimapCoordinateHeader(
             }
         }
     }
+    val headerPadding = if (compactVerticalPadding) {
+        PaddingValues(
+            horizontal = AccessibleControlsDefaults.FOCUSABLE_HEADER_HORIZONTAL_PADDING,
+            vertical = 0.dp,
+        )
+    } else {
+        AccessibleControlsDefaults.FOCUSABLE_HEADER_CONTENT_PADDING
+    }
     Text(
         text = headerText,
         style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
@@ -1935,7 +1923,7 @@ private fun MinimapCoordinateHeader(
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         modifier = modifier
-            .linkpointFocusableHeader(headerFocusRequester)
+            .linkpointFocusableHeader(headerFocusRequester, contentPadding = headerPadding)
             .testTag("minimap_coords_label"),
     )
 }
@@ -2056,7 +2044,7 @@ private fun MinimapOverflowMenuButton(
                 ThemedDropdownMenuItem(
                     text = { Text(stringResource(R.string.world_minimap_stop_tracking)) },
                     leadingIcon = {
-                        Icon(Icons.Filled.Stop, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(LinkpointIcons.Media.Stop, contentDescription = null, modifier = Modifier.size(18.dp))
                     },
                     onClick = {
                         menuExpanded = false
@@ -2748,7 +2736,7 @@ internal fun MinimapResidentCalloutPill(
                 )
                 ThemedHudChip(
                     label = imLabel,
-                    icon = Icons.AutoMirrored.Filled.Chat,
+                    icon = LinkpointIcons.Comms.ChatThread,
                     onClick = onStartIm,
                     accent = cs.primary,
                     accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
@@ -2762,7 +2750,7 @@ internal fun MinimapResidentCalloutPill(
                 )
                 ThemedHudChip(
                     label = trackLabel,
-                    icon = if (isTracked) Icons.Filled.Stop else LinkpointIcons.World.TargetCrosshair,
+                    icon = if (isTracked) LinkpointIcons.Media.Stop else LinkpointIcons.World.TargetCrosshair,
                     active = isTracked,
                     checked = isTracked,
                     onClick = onToggleTracking,
@@ -2870,30 +2858,8 @@ fun WaypointAutopilotStrip(
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("autopilot_stop_button"),
             ) {
-                Icon(Icons.Filled.Stop, contentDescription = stringResource(R.string.world_minimap_stop_autopilot_cd), modifier = Modifier.size(18.dp))
+                Icon(LinkpointIcons.Media.Stop, contentDescription = stringResource(R.string.world_minimap_stop_autopilot_cd), modifier = Modifier.size(18.dp))
             }
         }
     }
 }
-
-/**
- * Resolves the `borderOverride` for `world_autopilot_strip` from [look] and [colorScheme].
- * Omits the override under borderless [CardStyle.TONAL] packs (`M3_EXPRESSIVE`, where
- * [ResolvedLook.cardBorder] is `null`) so [ThemedHudSurface] renders borderless, while
- * preserving the WCAG AA contrast-guarded [resolveAutopilotStripBorderColor] stroke for
- * non-tonal packs.
- */
-internal fun resolveAutopilotStripBorder(
-    look: ResolvedLook,
-    colorScheme: ColorScheme,
-): BorderStroke? = if (look.look.card == CardStyle.TONAL && look.cardBorder == null) {
-    null
-} else {
-    look.borderStroke(color = resolveAutopilotStripBorderColor(colorScheme))
-}
-
-internal fun resolveAutopilotStripBorderColor(colorScheme: ColorScheme): Color = ColorContrast.ensureMinContrast(
-    fg = colorScheme.tertiary,
-    bg = colorScheme.tertiaryContainer.copy(alpha = 1f),
-    minRatio = ColorContrast.WCAG_AA_CHROME,
-)

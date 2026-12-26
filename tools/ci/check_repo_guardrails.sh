@@ -1031,6 +1031,91 @@ print(
 )
 PY
 
+# Non-blocking status line making uncalibrated device baseline ratchets visible on every CI run.
+EMULATOR_MACROBENCHMARK_STRICT="$EMULATOR_MACROBENCHMARK_STRICT" \
+PHYSICAL_MACROBENCHMARK_STRICT="$PHYSICAL_MACROBENCHMARK_STRICT" \
+PSS_SOAK_STRICT="$PSS_SOAK_STRICT" \
+THERMAL_STABILITY_STRICT="$THERMAL_STABILITY_STRICT" \
+STRICT_BASELINE_PROFILE="$STRICT_BASELINE_PROFILE" \
+python3 - "$REPO_ROOT" <<'PY'
+import json
+import os
+from pathlib import Path
+import sys
+
+repo_root = Path(sys.argv[1])
+core_ratchets = (
+    "EMULATOR_MACROBENCHMARK_STRICT",
+    "PHYSICAL_MACROBENCHMARK_STRICT",
+    "PSS_SOAK_STRICT",
+    "THERMAL_STABILITY_STRICT",
+    "STRICT_BASELINE_PROFILE",
+)
+disabled_ratchets = [
+    name
+    for name in core_ratchets
+    if os.environ.get(name, "0").strip().lower() not in ("1", "true", "yes")
+]
+
+disabled_fail_on_new: list[str] = []
+ratchet_json_path = repo_root / "tools" / "ci" / "device_baseline_ratchet.json"
+if ratchet_json_path.is_file():
+    try:
+        ratchet_data = json.loads(ratchet_json_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        ratchet_data = {}
+    if isinstance(ratchet_data, dict):
+        for key in ("emulatorMacrobenchmarkFailOnNew", "physicalMacrobenchmarkFailOnNew"):
+            if ratchet_data.get(key) is False:
+                disabled_fail_on_new.append(key)
+
+if disabled_ratchets or disabled_fail_on_new:
+    fail_on_new_note = (
+        f"; fail-on-new disabled: {', '.join(disabled_fail_on_new)}"
+        if disabled_fail_on_new
+        else ""
+    )
+    ratchet_list = ", ".join(disabled_ratchets) if disabled_ratchets else "none"
+    status_line = (
+        f"[check_repo_guardrails] STATUS: uncalibrated device baseline ratchets remaining at 0 "
+        f"({len(disabled_ratchets)}/{len(core_ratchets)}): {ratchet_list}{fail_on_new_note}."
+    )
+    print(status_line)
+else:
+    status_line = (
+        f"[check_repo_guardrails] OK: all {len(core_ratchets)} device baseline ratchets are enabled (1) "
+        f"and macrobenchmark fail-on-new ratchets are active."
+    )
+    print(status_line)
+
+summary_env = os.environ.get("GITHUB_STEP_SUMMARY", "").strip()
+if summary_env:
+    try:
+        summary_path = Path(summary_env)
+        if summary_path.parent.is_dir():
+            with summary_path.open("a", encoding="utf-8") as fh:
+                fh.write("\n### Device Baseline Ratchet Status\n")
+                if disabled_ratchets:
+                    fh.write(
+                        f"- Uncalibrated strict ratchets remaining at `0` "
+                        f"({len(disabled_ratchets)}/{len(core_ratchets)}): "
+                        + ", ".join(f"`{name}`" for name in disabled_ratchets)
+                        + "\n"
+                    )
+                else:
+                    fh.write(
+                        f"- All {len(core_ratchets)} core device baseline strict ratchets are enabled (`1`).\n"
+                    )
+                if disabled_fail_on_new:
+                    fh.write(
+                        "- Macrobenchmark `--fail-on-new` ratchets disabled in `tools/ci/device_baseline_ratchet.json`: "
+                        + ", ".join(f"`{key}`" for key in disabled_fail_on_new)
+                        + "\n"
+                    )
+    except OSError:
+        pass
+PY
+
 # Verify .gitattributes declares the XML merge drivers for string catalogs and verification metadata.
 python3 -c 'import sys
 from pathlib import Path
@@ -2442,6 +2527,7 @@ required_ci_baseline_tasks = %w[
   :mockgrid:runOar
   :app:verifyDesignTokensParity
   :app:testNativeTexcomp
+  :app:testNativeOcclusion
   :app:testNativeJ2k
   :app:testNativeVorbis
   :viewer-contracts:testDebugUnitTest
@@ -3458,10 +3544,6 @@ allowed_shared_config_cache_job_groups = [
     ".github/workflows/reusable-verify.yml:benchmarks",
     ".github/workflows/benchmark-baseline-refresh.yml:refresh-baseline",
   ],
-  [
-    ".github/workflows/reusable-verify.yml:app-macrobenchmark",
-    ".github/workflows/macrobenchmark-baseline-refresh.yml:refresh-macrobenchmark-baseline",
-  ],
 ]
 config_cache_scopes_by_pair = Hash.new { |h, k| h[k] = [] }
 config_cache_saves_by_key = Hash.new { |h, k| h[k] = [] }
@@ -3543,16 +3625,78 @@ config_cache_saves_by_key.each do |cache_key, entries|
   errors << "gradle configuration-cache: duplicate static save key #{cache_key.inspect} shared across unallowlisted distinct jobs (#{locs})"
 end
 
+# 8b-gmd. Enforce --no-configuration-cache on all Gradle Managed Device (GMD) invocations
+#         and reject unused .gradle/configuration-cache restore/snapshot/save steps in GMD jobs.
+gmd_task_re = /:[A-Za-z0-9_-]+:pixel6Api34Atd[A-Za-z0-9_]*AndroidTest\b/
+workflow_paths.each do |file_path|
+  rel_path = file_path.delete_prefix("#{repo_root}/")
+  doc = YAML.safe_load(File.read(file_path, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)
+  next unless doc.is_a?(Hash) && doc["jobs"].is_a?(Hash)
+
+  doc["jobs"].each do |job_id, job|
+    next unless job.is_a?(Hash) && job["steps"].is_a?(Array)
+
+    job_has_gmd = false
+    job["steps"].each_with_index do |step, idx|
+      next unless step.is_a?(Hash)
+
+      run_script = step["run"].to_s
+      next unless run_script.include?("./gradlew") && run_script.match?(gmd_task_re)
+
+      job_has_gmd = true
+      step_label = step["name"] || "step ##{idx + 1}"
+      loc = "#{rel_path} (job #{job_id}, #{step_label.inspect})"
+      unfolded = run_script.gsub(/\\\r?\n\s*/, " ")
+      gradle_cmds = unfolded.lines.map(&:strip).select do |line|
+        !line.empty? && !line.start_with?("#") && line.include?("./gradlew") && !line.match?(/^\.\/gradlew\s+--stop(?:\s|$)/)
+      end
+      gmd_cmds = gradle_cmds.select { |cmd| cmd.match?(gmd_task_re) || cmd.include?("GRADLE_ARGS") }
+      gmd_cmds = gradle_cmds if gmd_cmds.empty?
+      gmd_cmds.each do |cmd|
+        unless cmd.match?(/(?:^|\s)--no-configuration-cache(?:\s|$)/)
+          errors << "#{loc}: Gradle Managed Device invocation must pass --no-configuration-cache"
+        end
+      end
+    end
+
+    next unless job_has_gmd
+
+    job["steps"].each_with_index do |step, idx|
+      next unless step.is_a?(Hash)
+
+      uses = step["uses"].to_s.strip
+      step_label = step["name"] || "step ##{idx + 1}"
+      loc = "#{rel_path} (job #{job_id}, #{step_label.inspect})"
+      with_cfg = step["with"].is_a?(Hash) ? step["with"] : {}
+      cache_paths = with_cfg["path"].to_s.lines.map(&:strip).reject(&:empty?)
+      targets_config_cache = cache_paths.any? do |p|
+        p == ".gradle/configuration-cache" || p.end_with?("/.gradle/configuration-cache")
+      end
+
+      if uses == "./.github/actions/setup-gradle-config-cache" ||
+         ((uses.start_with?("actions/cache/restore@") || uses.start_with?("actions/cache/save@") || uses.start_with?("actions/cache@")) && targets_config_cache)
+        errors << "#{loc}: Gradle Managed Device job must not restore or save .gradle/configuration-cache"
+      end
+
+      run_script = step["run"].to_s
+      if run_script.include?("snapshot_config_cache") || run_script.include?("save_config_cache=")
+        errors << "#{loc}: Gradle Managed Device job must not snapshot .gradle/configuration-cache"
+      end
+    end
+  end
+end
+
 # 8c. Enforce persist-credentials: false on every actions/checkout step across workflows and composite actions,
-#     except the strict 4-entry allowlist of git-pushing checkout steps.
+#     except the strict 3-entry allowlist of git-pushing checkout steps.
 allowed_persisted_checkout_steps = [
-  [".github/workflows/branch-hygiene.yml", "prune-branches", "Check out repository"],
   [".github/workflows/promote-device-baselines.yml", "open-promotion-pr", "Check out main"],
   [".github/workflows/refresh-verification-metadata.yml", "commit-and-comment", "Check out PR commit"],
   [".github/workflows/sync-branches.yml", "sync-branches", "Check out repository"],
 ]
 matched_persisted_checkout_steps = Hash.new(0)
-(workflow_paths + action_paths).each do |file_path|
+checkout_workflow_paths = Dir.glob(File.join(repo_root, ".github", "workflows", "*.{yml,yaml}")).sort
+checkout_action_paths = Dir.glob(File.join(repo_root, ".github", "actions", "**", "action.{yml,yaml}")).sort
+(checkout_workflow_paths + checkout_action_paths).each do |file_path|
   rel_path = file_path.delete_prefix("#{repo_root}/")
   doc = YAML.safe_load(File.read(file_path, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)
   next unless doc.is_a?(Hash)
@@ -3573,7 +3717,7 @@ matched_persisted_checkout_steps = Hash.new(0)
     steps.each_with_index do |step, idx|
       next unless step.is_a?(Hash)
 
-      uses = step["uses"].to_s.strip
+      uses = step["uses"].to_s.strip.downcase
       next unless uses == "actions/checkout" || uses.start_with?("actions/checkout@")
 
       step_name = step["name"].to_s.strip
@@ -3599,6 +3743,8 @@ end
 allowed_persisted_checkout_steps.each do |entry|
   if matched_persisted_checkout_steps[entry] == 0
     errors << "actions/checkout persist-credentials allowlist: stale allowlist entry #{entry.inspect} does not match any actions/checkout step"
+  elsif matched_persisted_checkout_steps[entry] != 1
+    errors << "actions/checkout persist-credentials allowlist: duplicate checkout matches #{entry.inspect}"
   end
 end
 
@@ -3915,6 +4061,7 @@ unless ruleset_only
       if !pdl_jobs.is_a?(Hash) || pdl_jobs.empty?
         errors << "physical-device-lab.yml: missing jobs mapping"
       else
+        expected_preflight_job = "ftl-preflight"
         expected_build_jobs = {
           "build-instrumentation-apks" => "-Plinkpoint.debugAbis=arm64-v8a",
           "build-benchmark-apks" => "-Plinkpoint.benchmarkAbis=arm64-v8a"
@@ -3929,7 +4076,7 @@ unless ruleset_only
           "report-macrobenchmark" => "ftl-macrobenchmark"
         }
 
-        (expected_build_jobs.keys + expected_ftl_jobs.keys + expected_report_jobs.keys).each do |req_job|
+        ([expected_preflight_job] + expected_build_jobs.keys + expected_ftl_jobs.keys + expected_report_jobs.keys).each do |req_job|
           unless pdl_jobs[req_job].is_a?(Hash)
             errors << "physical-device-lab.yml: missing required job #{req_job}"
           end
@@ -3954,10 +4101,54 @@ unless ruleset_only
           job_id_s = job_id.to_s
           job_perms = job["permissions"]
           grants_id_token = job_perms.is_a?(Hash) && job_perms["id-token"].to_s.strip == "write"
-          is_ftl_job = grants_id_token || expected_ftl_jobs.key?(job_id_s)
+          is_preflight_job = job_id_s == expected_preflight_job
+          is_ftl_job = !is_preflight_job && (grants_id_token || expected_ftl_jobs.key?(job_id_s))
           job_steps = job["steps"].is_a?(Array) ? job["steps"] : []
 
-          if is_ftl_job
+          if is_preflight_job
+            unless job_perms.is_a?(Hash) && job_perms == { "contents" => "read" }
+              errors << "physical-device-lab.yml (job #{job_id_s}): preflight job permissions must be strictly {contents: read} without id-token: write (got #{job_perms.inspect})"
+            end
+
+            raw_env = job["environment"]
+            env_name = raw_env.is_a?(Hash) ? raw_env["name"].to_s.strip : raw_env.to_s.strip
+            unless env_name == "physical-device-lab"
+              errors << "physical-device-lab.yml (job #{job_id_s}): preflight job must target environment: physical-device-lab (got #{raw_env.inspect})"
+            end
+
+            job_if = job["if"].to_s.strip
+            unless job_if.include?("github.repository == 'Kaleaon/Linkpoint-Android'") &&
+                   job_if.include?("github.ref == 'refs/heads/main'")
+              errors << "physical-device-lab.yml (job #{job_id_s}): preflight job must guard with github.repository == 'Kaleaon/Linkpoint-Android' and github.ref == 'refs/heads/main' (got #{job["if"].inspect})"
+            end
+            if job_if.match?(/workflow_dispatch[^\n&]*\|\|[^\n&]*refs\/heads\/main|refs\/heads\/main[^\n&]*\|\|[^\n&]*workflow_dispatch/)
+              errors << "physical-device-lab.yml (job #{job_id_s}): preflight job must not allow workflow_dispatch to bypass refs/heads/main (got #{job["if"].inspect})"
+            end
+
+            job_outputs = job["outputs"]
+            unless job_outputs.is_a?(Hash) && job_outputs["ftl_configured"].to_s.strip != ""
+              errors << "physical-device-lab.yml (job #{job_id_s}): preflight job must declare ftl_configured output"
+            end
+
+            job_steps.each_with_index do |step, idx|
+              next unless step.is_a?(Hash)
+
+              step_label = step["name"] || "step ##{idx + 1}"
+              uses = step["uses"].to_s.strip
+              run_script = step["run"].to_s
+              uncommented_run = run_script.lines.reject { |line| line.lstrip.start_with?("#") }.join
+
+              if uses.start_with?("actions/checkout@")
+                errors << "physical-device-lab.yml (job #{job_id_s}, #{step_label.inspect}): preflight job must not run actions/checkout"
+              end
+              if uncommented_run.match?(/(?:^|\s)\.\/gradlew(?:\s|$)/)
+                errors << "physical-device-lab.yml (job #{job_id_s}, #{step_label.inspect}): preflight job must not invoke ./gradlew"
+              end
+              if uncommented_run.match?(/tools\/ci\/[A-Za-z0-9_.-]+\.py/)
+                errors << "physical-device-lab.yml (job #{job_id_s}, #{step_label.inspect}): preflight job must not execute repository Python scripts"
+              end
+            end
+          elsif is_ftl_job
             unless job_perms.is_a?(Hash) && job_perms == { "contents" => "read", "id-token" => "write" }
               errors << "physical-device-lab.yml (job #{job_id_s}): FTL dispatch permissions must be strictly {contents: read, id-token: write} (got #{job_perms.inspect})"
             end
@@ -3976,6 +4167,9 @@ unless ruleset_only
             if job_if.match?(/workflow_dispatch[^\n&]*\|\|[^\n&]*refs\/heads\/main|refs\/heads\/main[^\n&]*\|\|[^\n&]*workflow_dispatch/)
               errors << "physical-device-lab.yml (job #{job_id_s}): FTL dispatch job must not allow workflow_dispatch to bypass refs/heads/main (got #{job["if"].inspect})"
             end
+            unless job_if.include?("needs.ftl-preflight.outputs.ftl_configured == 'true'")
+              errors << "physical-device-lab.yml (job #{job_id_s}): FTL dispatch job must gate on needs.ftl-preflight.outputs.ftl_configured == 'true' (got #{job["if"].inspect})"
+            end
 
             if expected_ftl_jobs.key?(job_id_s)
               raw_needs = job["needs"]
@@ -3987,6 +4181,9 @@ unless ruleset_only
               req_build = expected_ftl_jobs[job_id_s]
               unless needs_list.include?(req_build)
                 errors << "physical-device-lab.yml (job #{job_id_s}): must declare needs including #{req_build} (got #{raw_needs.inspect})"
+              end
+              unless needs_list.include?(expected_preflight_job)
+                errors << "physical-device-lab.yml (job #{job_id_s}): must declare needs including #{expected_preflight_job} (got #{raw_needs.inspect})"
               end
             end
 
@@ -4148,9 +4345,9 @@ ci_wf = YAML.safe_load(File.read(ci_path, encoding: "UTF-8"), permitted_classes:
 ci_conc = ci_wf.is_a?(Hash) ? ci_wf["concurrency"] : nil
 ci_group = ci_conc.is_a?(Hash) ? ci_conc["group"].to_s : ""
 ci_cancel = ci_conc.is_a?(Hash) ? ci_conc["cancel-in-progress"] : nil
-expected_ci_cancel = "${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}"
+expected_ci_cancel = "${{ github.event_name == 'pull_request' }}"
 unless ci_cancel.is_a?(String) && ci_cancel.strip == expected_ci_cancel
-  errors << "ci.yml: concurrency.cancel-in-progress must be #{expected_ci_cancel.inspect} so pull_request and main push runs cancel superseded runs while merge_group and workflow_dispatch stay non-cancelling (got #{ci_cancel.inspect})"
+  errors << "ci.yml: concurrency.cancel-in-progress must be #{expected_ci_cancel.inspect} so only superseded pull requests cancel active verification (got #{ci_cancel.inspect})"
 end
 ci_perms = ci_wf.is_a?(Hash) ? ci_wf["permissions"] : nil
 unless ci_perms == { "contents" => "read" }

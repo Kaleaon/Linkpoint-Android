@@ -20,11 +20,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.BookmarkAdd
-import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.Place
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -65,7 +62,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -141,13 +138,22 @@ internal object RecentPeopleFilterSortLogic {
             if (!matchesSource) return@filter false
             if (needle.isEmpty()) return@filter true
             val baseName = resolveRawName(person, knownNames)
-            val resolvedAlias = ContactSets.resolve(
+            val resolved = ContactSets.resolve(
                 state = contactSetState,
                 residentId = person.id,
                 isBlocked = person.id in mutedIds,
-            ).displayName(baseName)
+            )
+            val resolvedAlias = resolved.displayName(baseName)
             resolvedAlias.lowercase(locale).contains(needle) ||
-                (baseName?.lowercase(locale)?.contains(needle) == true)
+                (baseName?.lowercase(locale)?.contains(needle) == true) ||
+                (person.lastRegionName?.lowercase(locale)?.contains(needle) == true) ||
+                (person.lastParcelName?.lowercase(locale)?.contains(needle) == true) ||
+                (resolved.privateNote?.lowercase(locale)?.contains(needle) == true) ||
+                (resolved.altGroup?.label?.lowercase(locale)?.contains(needle) == true) ||
+                resolved.linkedAlts.any { altId ->
+                    val altLabel = resolveIdentityResidentLabel(altId, contactSetState, knownNames)
+                    altLabel.lowercase(locale).contains(needle)
+                }
         }
         return when (sort) {
             RecentPeopleSort.MOST_RECENT -> filtered.sortedWith(
@@ -365,17 +371,23 @@ internal fun RecentPeopleScreen(host: ViewerHost) {
                             val rawName = RecentPeopleFilterSortLogic.resolveRawName(person, knownNames)
                             val isFriend = person.id in friendIds
                             val isBlocked = person.id in mutedIds
-                            val displayName = ContactSets.resolve(
+                            val resolvedSet = ContactSets.resolve(
                                 state = contactSetState,
                                 residentId = person.id,
                                 isBlocked = isBlocked,
-                            ).displayName(rawName)
+                            )
+                            val displayName = resolvedSet.displayName(rawName)
                             val sourceText = stringResource(RecentPeopleFilterSortLogic.sourceLabelRes(person.source))
                             val relativeText = formatRecentRelativeTime(person.lastSeenAtMs, nowMs)
+                            val encounterSubtitle = formatEncounterContextSubtitle(person)
                             RecentPersonRow(
                                 person = person,
                                 displayName = displayName,
                                 subtitle = "$sourceText · $relativeText",
+                                encounterSubtitle = encounterSubtitle,
+                                resolvedSet = resolvedSet,
+                                contactSetState = contactSetState,
+                                knownNames = knownNames,
                                 isFriend = isFriend,
                                 isBlocked = isBlocked,
                                 isSelected = selectedPersonId == person.id,
@@ -500,7 +512,7 @@ private fun RecentPeopleControlsHeader(
                             .testTag("recent_people_search_clear_button"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Clear,
+                            imageVector = LinkpointIcons.Action.ClearInput,
                             contentDescription = stringResource(R.string.social_people_friends_search_clear),
                         )
                     }
@@ -601,6 +613,10 @@ private fun RecentPersonRow(
     person: RecentPerson,
     displayName: String,
     subtitle: String,
+    encounterSubtitle: String?,
+    resolvedSet: app.linkpoint.core.tools.ResolvedContactSetInfo,
+    contactSetState: ContactSetState,
+    knownNames: Map<UUID, String>,
     isFriend: Boolean,
     isBlocked: Boolean,
     isSelected: Boolean,
@@ -613,8 +629,8 @@ private fun RecentPersonRow(
     val badgeShape = look.chipShape
     val rowBg = if (isSelected) cs.surfaceContainerLow else cs.surface
     val avatarBg = when {
-        isBlocked -> cs.subtleContainerTint(ContainerTone.ERROR)
-        isSelected || isFriend -> cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.20f)
+        isBlocked -> cs.themedSubtleContainerTint(ContainerTone.ERROR)
+        isSelected || isFriend -> cs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.20f)
         else -> cs.surfaceContainerHigh
     }
     val avatarBorder = when {
@@ -634,8 +650,8 @@ private fun RecentPersonRow(
         else -> stringResource(R.string.social_recent_status_non_friend)
     }
     val statusBg = when {
-        isBlocked -> cs.subtleContainerTint(ContainerTone.ERROR)
-        isFriend -> cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f)
+        isBlocked -> cs.themedSubtleContainerTint(ContainerTone.ERROR)
+        isFriend -> cs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f)
         else -> cs.surfaceContainerHigh
     }
     val statusBorder = when {
@@ -721,6 +737,30 @@ private fun RecentPersonRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                if (encounterSubtitle != null) {
+                    Text(
+                        text = encounterSubtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTagForPersonId("recent_person_encounter", person.id),
+                    )
+                }
+                if (resolvedSet.hasLinkedAlts) {
+                    LinkedAltBadge(
+                        residentId = person.id,
+                        resolved = resolvedSet,
+                        contactSetState = contactSetState,
+                        knownNames = knownNames,
+                    )
+                }
+                if (resolvedSet.hasPrivateNote) {
+                    PrivateNotePreview(
+                        residentId = person.id,
+                        note = resolvedSet.privateNote,
+                    )
+                }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 ThemedIconButton(
@@ -730,7 +770,7 @@ private fun RecentPersonRow(
                         .testTagForPersonId("recent_person_im", person.id),
                 ) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Filled.Chat,
+                        imageVector = LinkpointIcons.Comms.ChatThread,
                         contentDescription = stringResource(R.string.social_contacts_send_im_cd, displayName),
                     )
                 }
@@ -823,7 +863,7 @@ private fun RecentPersonDetailPanel(
                 val messageLabel = stringResource(R.string.social_people_message)
                 ThemedHudChip(
                     label = messageLabel,
-                    icon = Icons.AutoMirrored.Filled.Chat,
+                    icon = LinkpointIcons.Comms.ChatThread,
                     active = true,
                     enabled = person.id != host.session.selfId,
                     accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
@@ -871,7 +911,7 @@ private fun RecentPersonDetailPanel(
                 val offerTpLabel = stringResource(R.string.social_people_offer_teleport)
                 ThemedHudChip(
                     label = offerTpLabel,
-                    icon = Icons.Filled.Place,
+                    icon = LinkpointIcons.World.LocationPlace,
                     enabled = isConnected && person.id != host.session.selfId,
                     accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                         offerTpLabel,
@@ -953,6 +993,33 @@ private fun RecentPersonDetailPanel(
                         )
                     },
                     modifier = Modifier.testTagForPersonId("recent_detail_report_abuse", person.id),
+                )
+            }
+            val encounterSummary = formatEncounterContextSubtitle(person)
+            if (encounterSummary != null) {
+                ThemedSurface(
+                    containerColor = cs.surfaceContainerLow,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTagForPersonId("recent_detail_encounter", person.id),
+                ) {
+                    Text(
+                        text = encounterSummary,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    )
+                }
+            }
+            if (person.id != host.session.selfId) {
+                ResidentIdentityLinksAndNotesSection(
+                    host = host,
+                    residentId = person.id,
+                    residentDisplayName = displayName,
+                    onOpenAltProfile = { altId, altName ->
+                        onClose()
+                        onOpenProfile(altId, altName)
+                    },
                 )
             }
         }
@@ -1096,7 +1163,7 @@ internal fun PeopleSearchResultRow(
                         entityName = person.fullName,
                         onClick = onOpenIm,
                         style = EntityActionButtonStyle.TONAL,
-                        icon = Icons.AutoMirrored.Filled.Chat,
+                        icon = LinkpointIcons.Comms.ChatThread,
                         modifier = Modifier.testTagForPersonId("grid_search_people_im", person.agentId),
                     )
                 }

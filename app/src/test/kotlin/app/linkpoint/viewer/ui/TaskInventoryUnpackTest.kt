@@ -143,15 +143,15 @@ class TaskInventoryUnpackTest {
         assertFalse("BoxUnpackCoordinator must never call deleteObject directly", coordinatorSrc.contains("deleteObject"))
         val forbiddenRezzedTokens = listOf("discardTemporaryCopy", "deleteObject").filter { unpackRezzedBody.contains(it) }
         assertTrue("runRezzedObjectUnpack must never delete objects: $forbiddenRezzedTokens", forbiddenRezzedTokens.isEmpty())
-        val requiredCopyableGuardMarkers = listOf(
+        assertFalse("Automated box unpack must not expose or call destructive discard", coordinatorSrc.contains("discardTemporaryCopy"))
+        val requiredIdentityGuardMarkers = listOf(
             "selectRezzedBoxCandidate",
-            "canDiscardTemporaryCopy()",
-            "if (isNoCopySourceBox) return false",
-            "if (resolvedItem.assetType == AT_LINK) return false",
-            "if (!resolvedItem.canOwnerCopy) return false",
-            "resolvedItem.id in gateway.folderItemIds(resolvedItem.parentId)",
+            "gateway.sceneContext() != rezContext",
+            "current.fullId != fullId",
+            "owner != rezContext.agentId",
+            "gateway.takeObjectIfCurrent(target.localId, fullId, rezContext)",
         ).filterNot { unpackBoxBody.contains(it) }
-        assertTrue("runInventoryBoxUnpack missing copyable-only guard markers: $requiredCopyableGuardMarkers", requiredCopyableGuardMarkers.isEmpty())
+        assertTrue("runInventoryBoxUnpack missing identity guard markers: $requiredIdentityGuardMarkers", requiredIdentityGuardMarkers.isEmpty())
 
         val buildSrc = readAppSource("app/linkpoint/viewer/ui/BuildStudioSheet.kt") + "\n" + readAppSource("app/linkpoint/viewer/ui/BuildStudioSections.kt") +
             readAppSource("app/linkpoint/viewer/ui/BuildStudioContentsTab.kt")

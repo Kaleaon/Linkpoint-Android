@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Colorize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -369,6 +368,7 @@ internal fun BuildStudioFeaturesTab(
     val animeshEnabledMsg = stringResource(R.string.world_build_studio_features_animesh_enabled)
     val animeshDisabledMsg = stringResource(R.string.world_build_studio_features_animesh_disabled)
     val pathfindingUpdatedMsg = stringResource(R.string.world_build_studio_features_pathfinding_updated)
+    val pathfindingContext = LocalContext.current
     val pathfindingScope = rememberCoroutineScope()
 
     var localFeedback by remember(selectedObject.localId) {
@@ -596,13 +596,7 @@ internal fun BuildStudioFeaturesTab(
 
     fun commitPathfindingUseType(nextType: PathfindingLinksetUseType) {
         val fullId = selectedObject.fullId ?: return
-        val currentlyEditable = isConnected &&
-            canModify &&
-            isRootObject &&
-            hasPathfindingCaps &&
-            pathfindingCanModifyNavMesh &&
-            !pathfindingSaving
-        if (!currentlyEditable) return
+        if (!canEditPathfinding || pathfindingSaving) return
         pathfindingSaving = true
         val _ = pathfindingScope.launch {
             try {
@@ -610,7 +604,11 @@ internal fun BuildStudioFeaturesTab(
                     objectId = fullId,
                     useType = nextType,
                     walkability = fetchedPathfinding?.walkability,
-                    onError = { reportFeedback(it, isError = true) },
+                    onError = { msg ->
+                        val reason = host?.session?.pathfindingState?.value?.lastErrorReason
+                        val resolved = resolveBuildStudioPathfindingErrorMessage(msg, reason, pathfindingContext)
+                        reportFeedback(resolved, isError = true)
+                    },
                 )
                 if (ok) {
                     fetchedPathfinding = (fetchedPathfinding ?: PathfindingLinkset(objectId = fullId))
@@ -1619,7 +1617,7 @@ private fun BuildStudioReflectionProbeCard(
                 val nearClipLabel = stringResource(R.string.world_build_studio_features_probe_near_clip)
                 val applyLabel = stringResource(R.string.world_build_studio_features_probe_apply)
                 BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                    if (maxWidth >= 320.dp) {
+                    if (rememberShouldUseExpandedInlineRow(containerWidth = maxWidth, minInlineWidth = 320.dp)) {
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             verticalAlignment = Alignment.CenterVertically,
@@ -1794,7 +1792,7 @@ private fun FeaturesNumericFieldsRow(
     host: ViewerHost?,
 ) {
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-        if (maxWidth >= wideBreakpoint) {
+        if (rememberShouldUseExpandedInlineRow(containerWidth = maxWidth, minInlineWidth = wideBreakpoint)) {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(wideSpacing),
                 modifier = Modifier.fillMaxWidth(),
@@ -2084,7 +2082,7 @@ private fun PbrColorEyedropperActionRow(
                     .testTag("${testTagPrefix}_camera_eyedropper"),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.CameraAlt,
+                    imageVector = LinkpointIcons.Media.CameraSnapshot,
                     contentDescription = null,
                     modifier = Modifier.size(16.dp),
                 )

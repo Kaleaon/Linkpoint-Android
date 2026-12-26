@@ -17,10 +17,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Apps
-import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Cast
 import androidx.compose.material.icons.filled.CenterFocusStrong
-import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.KeyOff
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.ScreenRotation
@@ -472,7 +470,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                                 R.string.phototools_gyro_shutter
                             },
                         ),
-                        icon = Icons.Filled.CameraAlt,
+                        icon = LinkpointIcons.Media.CameraSnapshot,
                         active = true,
                         accent = cs.primary,
                         onClick = { if (!capturingPhoto) trigger2dSnapshot() },
@@ -502,7 +500,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
             if (activeBeacon != null) {
                 ThemedHudChip(
                     label = stringResource(R.string.world_world_action_beacon),
-                    icon = Icons.Filled.Clear,
+                    icon = LinkpointIcons.Action.ClearInput,
                     active = true,
                     accent = cs.tertiary,
                     onClick = { host.setActiveBeacon(null) },
@@ -515,7 +513,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                 val clearOverlaysCd = stringResource(R.string.world_clear_overlays_cd)
                 ThemedHudChip(
                     label = stringResource(R.string.world_clear_overlays_chip),
-                    icon = Icons.Filled.Clear,
+                    icon = LinkpointIcons.Action.ClearInput,
                     active = true,
                     accent = cs.error,
                     onClick = {
@@ -545,6 +543,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                 }
             }
             val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+            val fadeMaskColor = MaterialTheme.colorScheme.scrim.copy(alpha = 1f)
             Box(
                 modifier = Modifier.testTag("world_top_essentials_bar"),
                 contentAlignment = Alignment.CenterStart,
@@ -561,7 +560,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                                     if (layoutDirection == LayoutDirection.Rtl) {
                                         drawRect(
                                             brush = Brush.horizontalGradient(
-                                                colors = listOf(Color.Transparent, Color.Black),
+                                                colors = listOf(Color.Transparent, fadeMaskColor),
                                                 startX = 0f,
                                                 endX = fadeWidthPx,
                                             ),
@@ -572,7 +571,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                                     } else {
                                         drawRect(
                                             brush = Brush.horizontalGradient(
-                                                colors = listOf(Color.Black, Color.Transparent),
+                                                colors = listOf(fadeMaskColor, Color.Transparent),
                                                 startX = size.width - fadeWidthPx,
                                                 endX = size.width,
                                             ),
@@ -602,7 +601,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                         Icon(
                             imageVector = if (isRtl) LinkpointIcons.Nav.ChevronLeft else LinkpointIcons.Nav.ChevronRight,
                             contentDescription = null,
-                            tint = cs.onSurface.copy(alpha = 0.78f),
+                            tint = cs.onSurfaceVariant,
                             modifier = Modifier.size(16.dp),
                         )
                     }
@@ -1188,6 +1187,52 @@ internal fun WorldScreenState.WorldHudTopOverlay(
             } else {
                 12.dp
             }
+            // Floating 3D Mini-Map HUD (automatically hidden while any bottom sheet or chat mini-feed is expanded).
+            // Composed before WorldTopCenterBannerSlot so priority top banners (including Hud2dLayoutEditBanner's
+            // Done button) stay above the minimap cluster/placeholder in Z-order and never have taps intercepted.
+            if (!zenMode) {
+                val minimapContentVisible = miniMapState.visible && !anyBottomSheetExpanded && !dockedTrailingDrawerActive
+                if (minimapContentVisible || hud2dEditLayoutMode) {
+                    WorldHud2dClusterSlot(
+                        boxScope = boxScope,
+                        metrics = metrics,
+                        clusterId = Hud2dClusterId.MINIMAP,
+                        defaultAlignment = Alignment.TopEnd,
+                        defaultModeModifier = Modifier.padding(top = minimapTopClearance, end = LocalLinkpointDensity.current.listSpacing + extraHudPadH),
+                    ) {
+                        if (minimapContentVisible) {
+                            Box {
+                                WorldMinimapHud(
+                                    host = host,
+                                    miniMapState = miniMapState,
+                                    cameraYawFlow = renderer.cameraRig.yawFlow,
+                                    rlvaEnabled = rlvaEnabled,
+                                    showMinimap = !anyBottomSheetExpanded && !dockedTrailingDrawerActive,
+                                    topClearance = minimapTopClearance,
+                                    endPadding = 10.dp + extraHudPadH,
+                                    useExternalPlacement = true,
+                                    compact = isCompactMinimap,
+                                    widthOverride = minimapBudget.widthDp,
+                                    canvasSizeOverride = minimapBudget.canvasSizeDp,
+                                    collapsedToPill = minimapBudget.collapsedToPill,
+                                    maxHeightDp = minimapBudget.totalHeightDp,
+                                    showHintLine = minimapBudget.showHintLine,
+                                    minimapRestoreFocusRequester = toolsMenuTriggerFocusRequester,
+                                    onOpenAboutLand = { onOpenMoreDestination("PARCEL") },
+                                    onOpenWorldMap = onOpenWorldMap,
+                                    onSelectPin = { pin -> openInspectSpatialPin(pin.id) },
+                                    onLongPressDropPin = { x, y ->
+                                        val liveZ = host.session.agentPosition.value?.z ?: 25f
+                                        openDropSpatialPinAt(x = x, y = y, z = liveZ)
+                                    },
+                                )
+                            }
+                        } else {
+                            Hud2dClusterPlaceholder(clusterId = Hud2dClusterId.MINIMAP)
+                        }
+                    }
+                }
+            }
             if (activeTopBanner != null) {
                 val topBannerBoundsDp = if (
                     activeTopBanner == TopCenterBannerKind.HUD_2D_LAYOUT_EDIT &&
@@ -1269,51 +1314,6 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                 )
             }
             LandWatchdogLeasePromptHost(host = host, signal = pendingLeasePrompt)
-
-            // Floating 3D Mini-Map HUD (automatically hidden while any bottom sheet or chat mini-feed is expanded)
-            if (!zenMode) {
-                val minimapContentVisible = miniMapState.visible && !anyBottomSheetExpanded && !dockedTrailingDrawerActive
-                if (minimapContentVisible || hud2dEditLayoutMode) {
-                    WorldHud2dClusterSlot(
-                        boxScope = boxScope,
-                        metrics = metrics,
-                        clusterId = Hud2dClusterId.MINIMAP,
-                        defaultAlignment = Alignment.TopEnd,
-                        defaultModeModifier = Modifier.padding(top = minimapTopClearance, end = LocalLinkpointDensity.current.listSpacing + extraHudPadH),
-                    ) {
-                        if (minimapContentVisible) {
-                            Box {
-                                WorldMinimapHud(
-                                    host = host,
-                                    miniMapState = miniMapState,
-                                    cameraYawFlow = renderer.cameraRig.yawFlow,
-                                    rlvaEnabled = rlvaEnabled,
-                                    showMinimap = !anyBottomSheetExpanded && !dockedTrailingDrawerActive,
-                                    topClearance = minimapTopClearance,
-                                    endPadding = 10.dp + extraHudPadH,
-                                    useExternalPlacement = true,
-                                    compact = isCompactMinimap,
-                                    widthOverride = minimapBudget.widthDp,
-                                    canvasSizeOverride = minimapBudget.canvasSizeDp,
-                                    collapsedToPill = minimapBudget.collapsedToPill,
-                                    maxHeightDp = minimapBudget.totalHeightDp,
-                                    showHintLine = minimapBudget.showHintLine,
-                                    minimapRestoreFocusRequester = toolsMenuTriggerFocusRequester,
-                                    onOpenAboutLand = { onOpenMoreDestination("PARCEL") },
-                                    onOpenWorldMap = onOpenWorldMap,
-                                    onSelectPin = { pin -> openInspectSpatialPin(pin.id) },
-                                    onLongPressDropPin = { x, y ->
-                                        val liveZ = host.session.agentPosition.value?.z ?: 25f
-                                        openDropSpatialPinAt(x = x, y = y, z = liveZ)
-                                    },
-                                )
-                            }
-                        } else {
-                            Hud2dClusterPlaceholder(clusterId = Hud2dClusterId.MINIMAP)
-                        }
-                    }
-                }
-            }
         }
     }
 }

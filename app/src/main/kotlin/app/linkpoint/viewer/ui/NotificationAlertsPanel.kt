@@ -51,6 +51,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.NotificationToneUriValidator
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.SafReadGrantOwnership
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -69,6 +70,7 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -246,22 +248,38 @@ internal fun rememberNotificationTonePickerCoordinator(
             if (!requiresReadabilityCheck) {
                 applyTone(mappedTone)
             } else {
+                SafReadGrantOwnership.process.retainForOtherConsumer(pickedUri.toString())
+                val grantTaken = AtomicBoolean(false)
                 validationJob = scope.launch {
-                    val readable = withContext(currentIoDispatcher) {
-                        val canRead = NotificationToneUriValidator.isReadable(appContext, pickedUri)
-                        if (canRead) {
-                            val _ = NotificationToneUriValidator.takePersistableReadPermission(
-                                context = appContext,
-                                uri = pickedUri,
-                            )
+                    try {
+                        val readable = withContext(currentIoDispatcher) {
+                            val canRead = NotificationToneUriValidator.isReadable(appContext, pickedUri)
+                            if (canRead) {
+                                grantTaken.set(
+                                    NotificationToneUriValidator.takePersistableReadPermission(
+                                        context = appContext,
+                                        uri = pickedUri,
+                                    ),
+                                )
+                            }
+                            canRead
                         }
-                        canRead
-                    }
-                    if (validationGeneration.get() != generation) return@launch
-                    if (readable) {
-                        applyTone(mappedTone)
-                    } else {
-                        unreadableToneErrorVisible = true
+                        if (validationGeneration.get() != generation) {
+                            if (grantTaken.get()) {
+                                val _ = currentHost.releaseUnreferencedSafReadGrant(pickedUri.toString())
+                            }
+                            return@launch
+                        }
+                        if (readable) {
+                            applyTone(mappedTone)
+                        } else {
+                            unreadableToneErrorVisible = true
+                        }
+                    } catch (ce: CancellationException) {
+                        if (grantTaken.get()) {
+                            val _ = currentHost.releaseUnreferencedSafReadGrant(pickedUri.toString())
+                        }
+                        throw ce
                     }
                 }
             }

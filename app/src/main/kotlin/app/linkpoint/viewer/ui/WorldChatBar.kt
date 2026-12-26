@@ -27,10 +27,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Chat
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
@@ -1308,14 +1304,6 @@ internal fun dispatchChatOrSlashCommandResult(
 }
 
 /**
- * A single auto-fading nearby local chat line queued for the collapsed `WorldChatBar` overlay.
- */
-internal data class NearbyChatToastItem(
-    val entry: ChatEntry,
-    val expiresAtMs: Long,
-)
-
-/**
  * Pure, JVM-testable queue for transient nearby local chat overlay pills above the collapsed
  * [WorldChatBar]. Suppresses pre-existing scrollback loaded before mount, filters outgoing
  * and muted lines, caps visible items to [maxVisible] (default 3), and auto-expires each line
@@ -2036,6 +2024,8 @@ fun WorldChatBar(
             }
         }
 
+        WorldQuickSoundboardStripHost(host = host)
+
         WorldChatBarBanners(
             commandError = commandError,
             autoReplace = autoReplace,
@@ -2315,7 +2305,7 @@ fun WorldChatBar(
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
-                                imageVector = Icons.AutoMirrored.Filled.Chat,
+                                imageVector = LinkpointIcons.Comms.ChatThread,
                                 contentDescription = historyToggleDescription,
                                 tint = if (showFeed) chatBarContentColors.activeIcon else chatBarContentColors.inactiveIcon,
                                 modifier = Modifier.size(20.dp),
@@ -2355,7 +2345,7 @@ fun WorldChatBar(
                 var lastChatBarLayoutMode by remember { mutableIntStateOf(-1) }
                 var restoreFocusAfterLayoutChange by remember { mutableStateOf(false) }
 
-                val chatInputRow: @Composable (Modifier, Boolean) -> Unit = { rowModifier, isCompact ->
+                val chatInputRow: @Composable (Modifier, Boolean, Boolean) -> Unit = { rowModifier, isCompact, showChannelBadge ->
                     Row(
                         modifier = rowModifier
                             .defaultMinSize(minHeight = resolvedTargetSize)
@@ -2366,7 +2356,7 @@ fun WorldChatBar(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                     ) {
-                        if (!isCompact) {
+                        if (!isCompact && showChannelBadge) {
                             ThemedSurface(
                                 role = ThemedSurfaceRole.BADGE,
                                 shape = MaterialTheme.shapes.extraSmall,
@@ -2477,6 +2467,7 @@ fun WorldChatBar(
                 }
 
                 BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                    val barMaxWidth = maxWidth
                     val density = LocalDensity.current
                     val textMeasurer = rememberTextMeasurer()
                     val baseTextStyle = LocalTextStyle.current
@@ -2712,7 +2703,7 @@ fun WorldChatBar(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(rowSpacing),
                                 ) {
-                                    chatInputRow(Modifier.weight(1f), true)
+                                    chatInputRow(Modifier.weight(1f), true, true)
                                     WorldChatSendButton(
                                         targetSize = resolvedTargetSize,
                                         canSend = canSend,
@@ -2773,7 +2764,7 @@ fun WorldChatBar(
                                         }
                                     }
                                 }
-                                chatInputRow(Modifier.weight(1f), true)
+                                chatInputRow(Modifier.weight(1f), true, true)
                                 WorldChatTrailingActions(
                                     compactLayout = true,
                                     targetSize = resolvedTargetSize,
@@ -2860,7 +2851,9 @@ fun WorldChatBar(
                                 }
                             }
 
-                            chatInputRow(Modifier.weight(1f), false)
+                            // Below 680dp the channel badge yields so the input keeps >=160dp;
+                            // channel stays in placeholder/content description/range semantics.
+                            chatInputRow(Modifier.weight(1f), false, barMaxWidth >= 680.dp)
 
                             WorldChatTrailingActions(
                                 compactLayout = false,
@@ -3056,7 +3049,7 @@ private fun WorldChatCompactOverflowAction(
                     text = { Text(dictateActionLabel) },
                     leadingIcon = {
                         Icon(
-                            imageVector = if (isListening) Icons.Filled.Stop else LinkpointIcons.Media.VoiceMic,
+                            imageVector = if (isListening) LinkpointIcons.Media.Stop else LinkpointIcons.Media.VoiceMic,
                             contentDescription = null,
                             tint = if (isListening) cs.error else cs.onSurfaceVariant,
                             modifier = Modifier.size(20.dp),
@@ -3220,7 +3213,7 @@ private fun WorldChatTrailingActions(
         if (speechRecognitionAvailable) {
             val dictateIcon: @Composable () -> Unit = {
                 Icon(
-                    imageVector = if (isListening) Icons.Filled.Stop else LinkpointIcons.Media.VoiceMic,
+                    imageVector = if (isListening) LinkpointIcons.Media.Stop else LinkpointIcons.Media.VoiceMic,
                     contentDescription = dictateActionLabel,
                     tint = if (isListening) contentColors.listeningIcon else contentColors.inactiveIcon,
                     modifier = Modifier.size(20.dp),
@@ -3322,7 +3315,7 @@ internal fun formatNearbyChatToastPreview(
 }
 
 @Composable
-private fun NearbyChatOverlayStrip(
+internal fun NearbyChatOverlayStrip(
     toasts: List<NearbyChatToastItem>,
     translationStates: Map<Long, MessageTranslationState>,
     privacyShieldActive: Boolean,
@@ -3690,7 +3683,7 @@ private fun WorldChatMiniFeed(
                     Text(stringResource(R.string.world_world_chat_bar_full_chat), style = MaterialTheme.typography.labelMedium)
                     Spacer(Modifier.width(4.dp))
                     Icon(
-                        imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                        imageVector = LinkpointIcons.Action.OpenExternal,
                         contentDescription = null,
                         modifier = Modifier.size(14.dp),
                     )
@@ -3800,23 +3793,4 @@ private fun WorldChatMiniFeed(
             }
         }
     }
-}
-
-@Composable
-internal fun NearbyChatOverlayStripForTest(
-    toasts: List<NearbyChatToastItem>,
-    translationStates: Map<Long, MessageTranslationState>,
-    privacyShieldActive: Boolean,
-    shape: Shape,
-    onTapToast: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    NearbyChatOverlayStrip(
-        toasts = toasts,
-        translationStates = translationStates,
-        privacyShieldActive = privacyShieldActive,
-        shape = shape,
-        onTapToast = onTapToast,
-        modifier = modifier,
-    )
 }

@@ -887,8 +887,8 @@ class FilamentRenderPolicyTest {
                 gpuOverloaded = false,
             ),
         )
-        // Underwater -> underwater.mat does not sample uRefractionMap.
-        assertFalse(
+        // Underwater on Standard/High looking level/upward -> run refraction for Snell's window.
+        assertTrue(
             FilamentRenderPolicy.shouldRunRefractionPass(
                 showWater = true,
                 isolatedObject = false,
@@ -900,6 +900,70 @@ class FilamentRenderPolicyTest {
                 shadowDetail = 2,
                 batterySaver = false,
                 gpuOverloaded = false,
+                deviceTier = DeviceTier.STANDARD,
+            ),
+        )
+        assertTrue(
+            FilamentRenderPolicy.shouldRunRefractionPass(
+                showWater = true,
+                isolatedObject = false,
+                isUnderwater = true,
+                hasWaterPrims = false,
+                cameraZ = 15f,
+                regionWaterHeight = 20f,
+                cameraForwardZ = 0.6f,
+                shadowDetail = 2,
+                batterySaver = false,
+                gpuOverloaded = false,
+                deviceTier = DeviceTier.HIGH_END,
+            ),
+        )
+        // Underwater on Constrained tier -> skip refraction and fall back to normal-perturbed zenith color.
+        assertFalse(
+            FilamentRenderPolicy.shouldRunRefractionPass(
+                showWater = true,
+                isolatedObject = false,
+                isUnderwater = true,
+                hasWaterPrims = false,
+                cameraZ = 15f,
+                regionWaterHeight = 20f,
+                cameraForwardZ = 0.4f,
+                shadowDetail = 2,
+                batterySaver = false,
+                gpuOverloaded = false,
+                deviceTier = DeviceTier.CONSTRAINED,
+            ),
+        )
+        // Underwater looking steeply downward at the seabed -> skip refraction pass.
+        assertFalse(
+            FilamentRenderPolicy.shouldRunRefractionPass(
+                showWater = true,
+                isolatedObject = false,
+                isUnderwater = true,
+                hasWaterPrims = false,
+                cameraZ = 15f,
+                regionWaterHeight = 20f,
+                cameraForwardZ = -0.7f,
+                shadowDetail = 2,
+                batterySaver = false,
+                gpuOverloaded = false,
+                deviceTier = DeviceTier.HIGH_END,
+            ),
+        )
+        // Deep underwater beyond REFRACTION_MAX_ALTITUDE_METERS -> skip refraction pass.
+        assertFalse(
+            FilamentRenderPolicy.shouldRunRefractionPass(
+                showWater = true,
+                isolatedObject = false,
+                isUnderwater = true,
+                hasWaterPrims = false,
+                cameraZ = -200f,
+                regionWaterHeight = 20f,
+                cameraForwardZ = 0.5f,
+                shadowDetail = 2,
+                batterySaver = false,
+                gpuOverloaded = false,
+                deviceTier = DeviceTier.HIGH_END,
             ),
         )
         // Low preset (shadowDetail == 0) always uses analytic water, even with custom water prims.
@@ -1572,6 +1636,39 @@ class FilamentRenderPolicyTest {
                 waterVisibilityChanged = true,
             ),
         )
+    }
+
+    @Test
+    fun particleDepthCompatibilityRejectsProjectionRollAndSnapBeforeCadence() {
+        val base = CameraPose(
+            eye = Vec3(0f, 0f, 0f),
+            center = Vec3(1f, 0f, 0f),
+            up = Vec3(0f, 0f, 1f),
+            fovYDegrees = 60f,
+        )
+        val incompatible = listOf(
+            base.copy(fovYDegrees = 45f),
+            base.copy(up = Vec3(0f, 1f, 0f)),
+            base.copy(eye = Vec3(3f, 0f, 0f), center = Vec3(4f, 0f, 0f)),
+            base.copy(center = Vec3(0f, 1f, 0f)),
+        )
+        assertTrue(FilamentRenderPolicy.isParticleDepthPoseCompatible(base, base))
+        assertFalse(FilamentRenderPolicy.isParticleDepthPoseCompatible(null, base))
+        for (pose in incompatible) {
+            assertFalse(FilamentRenderPolicy.isParticleDepthPoseCompatible(base, pose))
+            assertTrue(
+                FilamentRenderPolicy.shouldRedrawSceneDepthPass(
+                    hasValidTarget = true,
+                    wasActivePreviousFrame = true,
+                    framesSinceLastRedraw = 0,
+                    previousPose = base,
+                    currentPose = pose,
+                    moderateLoad = true,
+                ),
+            )
+        }
+        val smallMotion = base.copy(eye = Vec3(0.1f, 0f, 0f), center = Vec3(1.1f, 0f, 0f))
+        assertTrue(FilamentRenderPolicy.isParticleDepthPoseCompatible(base, smallMotion))
     }
 
     @Test

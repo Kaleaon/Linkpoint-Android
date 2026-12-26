@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.draganddrop.dragAndDropSource
 import androidx.compose.foundation.layout.Arrangement
@@ -21,9 +20,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Animation
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Place
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -54,7 +50,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.PipBoyTerminalPromptPrefix
 import app.linkpoint.viewer.ui.components.SkinCheckboxIndicator
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -70,7 +66,7 @@ import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
 internal const val INVENTORY_QUICK_RECENTS_LIMIT = 12
 
 internal fun inventoryItemLeadingIcon(effectiveType: Int): ImageVector? = when (effectiveType) {
-    InventoryActionLogic.ASSET_LANDMARK -> Icons.Filled.Place
+    InventoryActionLogic.ASSET_LANDMARK -> LinkpointIcons.World.LocationPlace
 
     InventoryActionLogic.ASSET_NOTECARD -> LinkpointIcons.Inventory.Notecard
 
@@ -156,7 +152,7 @@ internal fun InventoryQuickRecentsStrip(
                 overflow = TextOverflow.Ellipsis,
             )
             Icon(
-                imageVector = if (collapsed) Icons.Filled.ExpandMore else Icons.Filled.ExpandLess,
+                imageVector = if (collapsed) LinkpointIcons.Nav.ExpandMore else LinkpointIcons.Nav.ExpandLess,
                 contentDescription = toggleCd,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(20.dp),
@@ -284,12 +280,12 @@ internal fun FolderGridCard(
         )
     }
     val cardContainerColor = when {
-        isMultiSelectMode && isSelected -> cs.subtleContainerTint(ContainerTone.PRIMARY)
-        isHighlighted -> cs.subtleContainerTint(ContainerTone.PRIMARY)
+        isMultiSelectMode && isSelected -> cs.themedSubtleContainerTint(ContainerTone.PRIMARY)
+        isHighlighted -> cs.themedSubtleContainerTint(ContainerTone.PRIMARY)
         else -> null
     }
     val cardBorder = if (isPipBoyFocused) {
-        BorderStroke(width = 2.dp, color = cs.primary)
+        LocalLinkpointLook.current.borderStroke(color = cs.primary, width = 2.dp)
     } else {
         null
     }
@@ -336,21 +332,24 @@ internal fun FolderGridCard(
                     role = ThemedSurfaceRole.BADGE,
                     shape = LocalLinkpointLook.current.badgeShape,
                     containerColor = if (isPipBoy) {
-                        cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f)
+                        cs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f)
                     } else {
                         cs.primaryContainer
                     },
                     contentColor = if (isPipBoy) cs.primary else cs.onPrimaryContainer,
                     borderColor = contrastTokens?.badgeBorder,
-                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                    contentPadding = PaddingValues(
+                        horizontal = LocalLinkpointDensity.current.compactSpacing,
+                        vertical = 2.dp,
+                    ),
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(4.dp)
+                        .padding(LocalLinkpointDensity.current.microSpacing)
                         .testTag("inventory_suitcase_badge_${folder.id}"),
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
                     ) {
                         Icon(
                             imageVector = LinkpointIcons.Inventory.Package,
@@ -372,7 +371,7 @@ internal fun FolderGridCard(
             Modifier
                 .fillMaxWidth()
                 .background(cs.primary)
-                .padding(horizontal = 4.dp, vertical = 2.dp)
+                .padding(horizontal = LocalLinkpointDensity.current.microSpacing, vertical = 2.dp)
                 .testTag("inventory_pipboy_focused_grid_card")
         } else {
             Modifier.fillMaxWidth()
@@ -501,12 +500,12 @@ internal fun ItemGridCard(
     }
     val highlightTagModifier = if (isHighlighted) Modifier.testTag("inventory_highlighted_row") else Modifier
     val cardContainerColor = when {
-        isMultiSelectMode && isSelected -> cs.subtleContainerTint(ContainerTone.PRIMARY)
-        isHighlighted -> cs.subtleContainerTint(ContainerTone.PRIMARY)
+        isMultiSelectMode && isSelected -> cs.themedSubtleContainerTint(ContainerTone.PRIMARY)
+        isHighlighted -> cs.themedSubtleContainerTint(ContainerTone.PRIMARY)
         else -> null
     }
     val cardBorder = if (isPipBoyFocused) {
-        BorderStroke(width = 2.dp, color = cs.primary)
+        LocalLinkpointLook.current.borderStroke(color = cs.primary, width = 2.dp)
     } else {
         null
     }
@@ -561,11 +560,11 @@ internal fun ItemGridCard(
                 ThemedSurface(
                     role = ThemedSurfaceRole.BADGE,
                     shape = LocalLinkpointLook.current.badgeShape,
-                    containerColor = cs.subtleContainerTint(ContainerTone.PRIMARY),
+                    containerColor = cs.themedSubtleContainerTint(ContainerTone.PRIMARY),
                     contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(4.dp)
+                        .padding(LocalLinkpointDensity.current.microSpacing)
                         .testTag(badgeTag),
                 ) {
                     Text(

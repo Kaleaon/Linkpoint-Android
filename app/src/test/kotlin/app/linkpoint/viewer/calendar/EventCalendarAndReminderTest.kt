@@ -63,6 +63,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.LooperMode
 import org.robolectric.shadows.ShadowAlarmManager
+import org.robolectric.shadows.ShadowNotificationManager
 import java.time.Instant
 import java.time.ZoneOffset
 import java.util.UUID
@@ -79,7 +80,7 @@ class EventCalendarAndReminderTest {
 
     @After
     fun tearDown() {
-        app.host.eventReadyKitCoordinator.cancelAll()
+        app.hostOrNull?.eventReadyKitCoordinator?.cancelAll()
         EventReminderStore.clearAllForTesting(app)
     }
 
@@ -1624,11 +1625,7 @@ class EventCalendarAndReminderTest {
         val prefs = Prefs(app)
         val nm = app.getSystemService(NotificationManager::class.java)
         val baseId = BackgroundNotificationChannel.EVENT_REMINDERS.channelId
-        for (channel in nm.notificationChannels.orEmpty()) {
-            if (channel.id.startsWith("event_reminders")) {
-                nm.deleteNotificationChannel(channel.id)
-            }
-        }
+        ShadowNotificationManager.reset()
         val defaultUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
             ?: "content://settings/system/notification_sound".toUri()
         val attrs = AudioAttributes.Builder()
@@ -1685,11 +1682,7 @@ class EventCalendarAndReminderTest {
         val prefs = Prefs(app)
         val nm = app.getSystemService(NotificationManager::class.java)
         val baseId = BackgroundNotificationChannel.EVENT_REMINDERS.channelId
-        for (channel in nm.notificationChannels.orEmpty()) {
-            if (channel.id.startsWith("event_reminders")) {
-                nm.deleteNotificationChannel(channel.id)
-            }
-        }
+        ShadowNotificationManager.reset()
         val defaultUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
             ?: "content://settings/system/notification_sound".toUri()
         val attrs = AudioAttributes.Builder()

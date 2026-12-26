@@ -79,6 +79,9 @@ class ScriptTargetAndSluaProtocolTest {
         buf.put(1.toByte()) // running = true
         buf.put(0.toByte()) // mono = false
 
+        val udp = Messages.parse(Msg.ScriptRunningReply, buf.array().copyOf(33)) as Incoming.ScriptRunningReply
+        assertEquals(Incoming.ScriptRunningReply(objectId, itemId, running = true, mono = false), udp)
+
         val decoded = Messages.parse(Msg.ScriptRunningReply, buf.array())
         assertTrue(decoded is Incoming.ScriptRunningReply)
         val reply = decoded as Incoming.ScriptRunningReply

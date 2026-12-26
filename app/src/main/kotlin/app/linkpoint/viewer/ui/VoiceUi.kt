@@ -7,7 +7,6 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -85,7 +84,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
@@ -584,7 +583,7 @@ fun IncomingVoiceCallBanner(
                     modifier = Modifier
                         .size(36.dp)
                         .clip(LocalLinkpointLook.current.badgeShape)
-                        .background(cs.subtleContainerTint(ContainerTone.PRIMARY)),
+                        .background(cs.themedSubtleContainerTint(ContainerTone.PRIMARY)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -1772,16 +1771,16 @@ private fun ParticipantMixerRow(
                     text = initials,
                     baseSize = 36.dp,
                     containerColor = if (participant.speaking) {
-                        cs.subtleContainerTint(ContainerTone.PRIMARY)
+                        cs.themedSubtleContainerTint(ContainerTone.PRIMARY)
                     } else {
                         cs.surfaceContainerHigh
                     },
                     contentColor = if (participant.speaking) cs.primary else cs.onSurfaceVariant,
                     shape = initialsBadgeShape,
                     textStyle = MaterialTheme.typography.labelMedium,
-                    border = BorderStroke(
-                        width = if (participant.speaking) 2.dp else 1.dp,
+                    border = LocalLinkpointLook.current.borderStroke(
                         color = if (participant.speaking) cs.primary else cs.outlineVariant,
+                        width = if (participant.speaking) 2.dp else 1.dp,
                     ),
                 )
                 Column(
@@ -2219,8 +2218,8 @@ fun ChatVoiceBar(
         else -> cs.onSurfaceVariant
     }
     val modeContainerColor = when {
-        moderatorMuted -> cs.subtleContainerTint(ContainerTone.ERROR)
-        mode == ChatVoiceMode.SPEAKING -> cs.subtleContainerTint(ContainerTone.PRIMARY)
+        moderatorMuted -> cs.themedSubtleContainerTint(ContainerTone.ERROR)
+        mode == ChatVoiceMode.SPEAKING -> cs.themedSubtleContainerTint(ContainerTone.PRIMARY)
         else -> cs.surfaceContainerHigh
     }
     val modeBorderColor = when {

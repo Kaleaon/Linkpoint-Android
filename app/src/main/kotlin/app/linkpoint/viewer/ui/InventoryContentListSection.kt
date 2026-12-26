@@ -12,7 +12,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.RestoreFromTrash
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -58,7 +57,6 @@ internal data class InventoryScrollHeaderItem(
     val content: @Composable () -> Unit,
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ColumnScope.InventoryContentListSection(
     host: ViewerHost,
@@ -865,7 +863,7 @@ internal fun InventoryBulkActionBar(
                                 .testTag("inventory_bulk_detach"),
                         ) {
                             Icon(
-                                Icons.Filled.RemoveCircleOutline,
+                                LinkpointIcons.Action.RemoveCircle,
                                 contentDescription = null,
                                 modifier = Modifier.size(16.dp),
                             )
@@ -902,7 +900,7 @@ internal fun InventoryBulkActionBar(
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                         )
-                        Spacer(Modifier.width(4.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                         Text(stringResource(R.string.inventory_bulk_permissions))
                     }
                 }

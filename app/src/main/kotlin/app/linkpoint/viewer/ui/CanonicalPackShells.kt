@@ -161,6 +161,7 @@ internal fun SwissGridShell(
                     .testTag("shell_swiss_rail"),
                 contentPadding = PaddingValues(vertical = swissSpacing.railContentVerticalPadding),
                 baseGap = swissSpacing.railItemSpacing,
+                itemCount = state.navLayout.wideItems.size,
                 baseItemHeight = 68.dp,
                 baseHeaderHeight = railBudget.baseHeaderHeight,
                 minHeaderHeight = railBudget.minHeaderHeight,
@@ -187,7 +188,7 @@ internal fun SwissGridShell(
                     foregroundColor = cs.onSurface,
                     surfaceColor = cs.surfaceContainerLow,
                 )
-                NavDestination.ALL_ITEMS.forEach { dest ->
+                state.navLayout.wideItems.forEach { dest ->
                     val active = state.isDestinationActive(dest)
                     val badgeCount = state.badgeCount(dest)
                     val tabColors = resolveSwissGridTabColors(cs, active)
@@ -230,7 +231,7 @@ internal fun SwissGridShell(
                                 .weight(1f)
                                 .padding(
                                     vertical = if (isCompressed) 2.dp else LocalLinkpointDensity.current.menuItemVerticalPadding,
-                                    horizontal = if (isCompressed) 2.dp else 4.dp,
+                                    horizontal = if (isCompressed) 2.dp else LocalLinkpointDensity.current.microSpacing,
                                 ),
                             iconSize = if (isCompressed) 18.dp else 20.dp,
                             activeTabContainerColor = tabColors.container,
@@ -276,13 +277,15 @@ internal fun SwissGridShell(
                 ) {
                     ThemedHorizontalDivider(thickness = chromeRuleWidth)
                     AdaptiveCompactNavBar(
-                        items = NavDestination.COMPACT_ITEMS,
-                        selectedItem = state.selectedDestination.compactSelection(),
-                        contentPadding = PaddingValues(horizontal = (spacingUnit * 0.125f).coerceIn(0.dp, 4.dp)),
+                        items = state.navLayout.compactItems,
+                        selectedItem = state.navLayout.compactSelectionFor(state.selectedDestination),
+                        contentPadding = PaddingValues(
+                            horizontal = (spacingUnit * 0.125f).coerceIn(0.dp, LocalLinkpointDensity.current.microSpacing),
+                        ),
                         horizontalArrangement = Arrangement.Start,
                         scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.25f).coerceIn(0.dp, 4.dp)),
                     ) { dest, itemModifier, isScrollable ->
-                        val active = state.selectedDestination.compactSelection() == dest
+                        val active = state.navLayout.compactSelectionFor(state.selectedDestination) == dest
                         val tabColors = resolveSwissGridTabColors(cs, active)
                         Column(
                             modifier = itemModifier
@@ -306,7 +309,7 @@ internal fun SwissGridShell(
                             )
                             Column(
                                 modifier = Modifier.padding(
-                                    vertical = 5.dp,
+                                    vertical = LocalLinkpointDensity.current.microSpacing,
                                     horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else 2.dp,
                                 ),
                                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -380,8 +383,11 @@ internal fun BrutalistShell(
                     .background(cs.surface)
                     .shadow(chromeElevation, RectangleShape)
                     .testTag("shell_brutalist_rail"),
-                contentPadding = PaddingValues(vertical = (spacingUnit * 0.25f).coerceIn(0.dp, 4.dp)),
+                contentPadding = PaddingValues(
+                    vertical = (spacingUnit * 0.25f).coerceIn(0.dp, LocalLinkpointDensity.current.microSpacing),
+                ),
                 baseGap = railBaseGap,
+                itemCount = state.navLayout.wideItems.size,
                 baseItemHeight = 66.dp,
                 baseHeaderHeight = railBudget.baseHeaderHeight,
                 minHeaderHeight = railBudget.minHeaderHeight,
@@ -393,7 +399,7 @@ internal fun BrutalistShell(
                     ShellCompactRailHeaderSection(state = state)
                     ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.outline)
                 }
-                NavDestination.ALL_ITEMS.forEach { dest ->
+                state.navLayout.wideItems.forEach { dest ->
                     val active = state.isDestinationActive(dest)
                     ShellTabSurface(
                         selected = active,
@@ -418,8 +424,8 @@ internal fun BrutalistShell(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(
-                                    horizontal = if (isCompressed) 2.dp else 6.dp,
-                                    vertical = if (isCompressed) 2.dp else 6.dp,
+                                    horizontal = if (isCompressed) 2.dp else LocalLinkpointDensity.current.compactSpacing,
+                                    vertical = if (isCompressed) 2.dp else LocalLinkpointDensity.current.compactSpacing,
                                 ),
                             iconSize = 18.dp,
                             labelStyle = MaterialTheme.typography.labelSmall.copy(
@@ -472,13 +478,15 @@ internal fun BrutalistShell(
                 ) {
                     ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.outline)
                     AdaptiveCompactNavBar(
-                        contentPadding = PaddingValues(horizontal = (spacingUnit * 0.25f).coerceIn(0.dp, 4.dp)),
+                        contentPadding = PaddingValues(
+                            horizontal = (spacingUnit * 0.25f).coerceIn(0.dp, LocalLinkpointDensity.current.microSpacing),
+                        ),
                         horizontalArrangement = Arrangement.Start,
                         scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.25f).coerceIn(0.dp, 4.dp)),
                     ) {
                         val scrollableBar = isScrollable
-                        NavDestination.COMPACT_ITEMS.forEach { dest ->
-                            val active = state.selectedDestination.compactSelection() == dest
+                        state.navLayout.compactItems.forEach { dest ->
+                            val active = state.navLayout.compactSelectionFor(state.selectedDestination) == dest
                             val itemModifier = Modifier.adaptiveItemModifier(selected = active)
                             ShellTabSurface(
                                 selected = active,
@@ -494,7 +502,7 @@ internal fun BrutalistShell(
                             ) {
                                 Column(
                                     modifier = Modifier.padding(
-                                        vertical = 6.dp,
+                                        vertical = LocalLinkpointDensity.current.compactSpacing,
                                         horizontal = if (scrollableBar) LocalLinkpointDensity.current.listSpacing else 2.dp,
                                     ),
                                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -579,6 +587,7 @@ internal fun SkeuomorphShell(
                 // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                 contentPadding = PaddingValues((spacingUnit * 0.6f).coerceIn(6.dp, 10.dp)),
                 baseGap = railBaseGap,
+                itemCount = state.navLayout.wideItems.size,
                 baseItemHeight = 66.dp,
                 baseHeaderHeight = railBudget.baseHeaderHeight,
                 minHeaderHeight = railBudget.minHeaderHeight,
@@ -589,7 +598,7 @@ internal fun SkeuomorphShell(
                     ShellCompactRailHeaderSection(state = state)
                     ThemedHorizontalDivider(thickness = chromeRuleWidth)
                 }
-                NavDestination.ALL_ITEMS.forEach { dest ->
+                state.navLayout.wideItems.forEach { dest ->
                     val active = state.isDestinationActive(dest)
                     ShellTabSurface(
                         selected = active,
@@ -621,8 +630,8 @@ internal fun SkeuomorphShell(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(
-                                    horizontal = if (isCompressed) 2.dp else 6.dp,
-                                    vertical = if (isCompressed) 2.dp else 6.dp,
+                                    horizontal = if (isCompressed) 2.dp else LocalLinkpointDensity.current.compactSpacing,
+                                    vertical = if (isCompressed) 2.dp else LocalLinkpointDensity.current.compactSpacing,
                                 ),
                             iconSize = 18.dp,
                             labelFontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
@@ -680,8 +689,8 @@ internal fun SkeuomorphShell(
                         scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.6f).coerceIn(4.dp, 8.dp)),
                     ) {
                         val scrollableBar = isScrollable
-                        NavDestination.COMPACT_ITEMS.forEach { dest ->
-                            val active = state.selectedDestination.compactSelection() == dest
+                        state.navLayout.compactItems.forEach { dest ->
+                            val active = state.navLayout.compactSelectionFor(state.selectedDestination) == dest
                             val itemModifier = Modifier.adaptiveItemModifier(selected = active)
                             ShellTabSurface(
                                 selected = active,
@@ -706,7 +715,7 @@ internal fun SkeuomorphShell(
                             ) {
                                 Column(
                                     modifier = Modifier.padding(
-                                        vertical = 6.dp,
+                                        vertical = LocalLinkpointDensity.current.compactSpacing,
                                         horizontal = if (scrollableBar) LocalLinkpointDensity.current.listSpacing else 2.dp,
                                     ),
                                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -948,6 +957,7 @@ internal fun CyberpunkShell(
                     vertical = (spacingUnit * 0.75f).coerceIn(6.dp, 10.dp),
                 ),
                 baseGap = railBaseGap,
+                itemCount = state.navLayout.wideItems.size,
                 baseItemHeight = CYBERPUNK_RAIL_BASE_ITEM_HEIGHT * effectiveFontScale,
                 baseHeaderHeight = railBudget.baseHeaderHeight,
                 minHeaderHeight = railBudget.minHeaderHeight,
@@ -972,7 +982,7 @@ internal fun CyberpunkShell(
                         color = cyberpunkChrome.railDivider,
                     )
                 }
-                NavDestination.ALL_ITEMS.forEach { dest ->
+                state.navLayout.wideItems.forEach { dest ->
                     val active = state.isDestinationActive(dest)
                     ShellTabSurface(
                         selected = active,
@@ -992,7 +1002,10 @@ internal fun CyberpunkShell(
                     ) {
                         if (isCompressed) {
                             Column(
-                                modifier = Modifier.padding(vertical = 4.dp, horizontal = 2.dp),
+                                modifier = Modifier.padding(
+                                    vertical = LocalLinkpointDensity.current.microSpacing,
+                                    horizontal = 2.dp,
+                                ),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center,
                             ) {
@@ -1016,7 +1029,10 @@ internal fun CyberpunkShell(
                             }
                         } else {
                             Column(
-                                modifier = Modifier.padding(vertical = 6.dp, horizontal = 2.dp),
+                                modifier = Modifier.padding(
+                                    vertical = LocalLinkpointDensity.current.compactSpacing,
+                                    horizontal = 2.dp,
+                                ),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center,
                             ) {
@@ -1086,7 +1102,7 @@ internal fun CyberpunkShell(
                     val cyberpunkTabHorizontalPadding = 2.dp
                     val cyberpunkTabLabelStyle = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold)
                     val cyberpunkNeedsOverflowScroll = rememberCompactNavBarNeedsOverflowScroll(
-                        items = NavDestination.COMPACT_ITEMS,
+                        items = state.navLayout.compactItems,
                         labelStyle = cyberpunkTabLabelStyle,
                         casing = ShellTabLabelCasing.UPPERCASE,
                         barHorizontalPadding = cyberpunkBarHorizontalPadding,
@@ -1095,18 +1111,21 @@ internal fun CyberpunkShell(
                         availableWidthDp = state.viewportWidthDp?.takeIf { it > 0.dp } ?: rememberWindowWidthDp(),
                     )
                     AdaptiveCompactNavBar(
-                        items = NavDestination.COMPACT_ITEMS,
-                        selectedItem = state.selectedDestination.compactSelection(),
+                        items = state.navLayout.compactItems,
+                        selectedItem = state.navLayout.compactSelectionFor(state.selectedDestination),
                         contentPadding = PaddingValues(
                             horizontal = cyberpunkBarHorizontalPadding,
-                            vertical = (spacingUnit * 0.4f).coerceIn(4.dp, 6.dp),
+                            vertical = (spacingUnit * 0.4f).coerceIn(
+                                LocalLinkpointDensity.current.microSpacing,
+                                LocalLinkpointDensity.current.compactSpacing,
+                            ),
                         ),
                         horizontalArrangement = Arrangement.spacedBy(cyberpunkInterTabSpacing),
                         scrollHorizontalArrangement = Arrangement.spacedBy(cyberpunkInterTabSpacing),
                         forceScroll = cyberpunkNeedsOverflowScroll,
                         overflowFadeColor = cs.surfaceContainerLowest,
                     ) { dest, itemModifier, isScrollable ->
-                        val active = state.selectedDestination.compactSelection() == dest
+                        val active = state.navLayout.compactSelectionFor(state.selectedDestination) == dest
                         ShellTabSurface(
                             selected = active,
                             shape = navShape,
@@ -1124,7 +1143,7 @@ internal fun CyberpunkShell(
                         ) {
                             Column(
                                 modifier = Modifier.padding(
-                                    vertical = 6.dp,
+                                    vertical = LocalLinkpointDensity.current.compactSpacing,
                                     horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else cyberpunkTabHorizontalPadding,
                                 ),
                                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -1200,7 +1219,10 @@ private fun CyberpunkRailTelemetryStrip(
         shape = state.look.cardShape,
         containerColor = containerColor,
         borderColor = borderColor,
-        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
+        contentPadding = PaddingValues(
+            horizontal = LocalLinkpointDensity.current.microSpacing,
+            vertical = LocalLinkpointDensity.current.compactSpacing,
+        ),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),

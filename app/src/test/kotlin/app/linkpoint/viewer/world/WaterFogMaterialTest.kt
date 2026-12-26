@@ -19,9 +19,8 @@ import kotlin.math.pow
  * Filament disables view fog underwater and has no fullscreen underwater
  * fog pass, the trunk applies per-material world-space water fog across
  * `prim_blend.mat`, `prim_lit.mat`, `prim_lit_mask.mat`, `prim_lit_blend.mat`,
- * `terrain.mat`, and opaque/masked unlit prims. Both lit and unlit materials use spectral
- * absorption along their respective color paths, and HUD fog is
- * neutralized by the runtime binding policy rather than removing shader uniforms.
+ * `terrain.mat`, and opaque/masked unlit prims. Both lit and unlit use spectral
+ * absorption on their respective output paths; HUD fog stays neutral through runtime binding.
  *
  * The materials dir is passed as `-Dlinkpoint.materials.dir=<repo>/materials`
  * by the sandbox verify script; Gradle runs resolve it relative to the module
@@ -58,6 +57,7 @@ class WaterFogMaterialTest {
     private val terrain get() = mat("terrain.mat")
     private val opaqueLit get() = mat("prim_lit.mat")
     private val opaqueUnlit get() = mat("prim.mat")
+
     private val maskedUnlit get() = mat("prim_mask.mat")
 
     private val unlitFoggedMaterials get() = listOf(
@@ -111,6 +111,7 @@ class WaterFogMaterialTest {
         for ((name, src) in spectralFoggedMaterials) {
             assertTrue("$name: Beer-Lambert transmittance", src.contains("vec3 beerTrans = exp(-l * kd * vec3(0.045, 0.0202, 0.014));"))
             assertTrue("$name: spectral transmittance maximum", src.contains("float D = max(beerTrans.r, max(beerTrans.g, beerTrans.b));"))
+            assertTrue("$name: spectral normalization", src.contains("vec3 spectralTint = beerTrans / max(D, 1e-4);"))
             assertTrue("$name: spectral tint", src.contains("material.baseColor.rgb *= spectralTint;"))
         }
     }
@@ -202,6 +203,7 @@ class WaterFogMaterialTest {
         // uOutputLinear <= 0.5 (post-off HUD view), then premultiplying by c.a.
         assertTrue(blend.contains("depthWrite : false"))
         assertFalse(blend.contains("vec3(1.0 / 2.2)"))
+        assertTrue(blend.contains("vec3 fragPos = getWorldPosition();"))
         assertFalse(blend.contains("vec3 waterFog("))
         val fogIndex = blend.indexOf("finalColor = finalColor * beerTrans + srgbToLinear(materialParams.uWaterFogColor) * L;")
         val outputIndex = blend.indexOf("vec3 outColor = materialParams.uOutputLinear > 0.5 ? finalColor : linearToSrgb(finalColor);")
@@ -306,9 +308,10 @@ class WaterFogMaterialTest {
         // World opaque and masked unlit prims receive shared fog; HUDs using those shaders
         // receive neutral uniforms at runtime (covered by ParticleAndUnlitPrimFogTest).
         for ((name, src) in listOf("prim.mat" to opaqueUnlit, "prim_mask.mat" to maskedUnlit)) {
+            assertTrue("$name: fog colour param", src.contains("{ type : float3, name : uWaterFogColor }"))
             assertTrue("$name: spectral fog transmittance", src.contains("vec3 beerTrans = exp(-l * kd * vec3(0.045, 0.0202, 0.014));"))
             assertTrue("$name: underwater fog applied before output", src.contains("finalColor = finalColor * beerTrans + srgbToLinear(materialParams.uWaterFogColor) * L;"))
-            assertFalse("$name: no duplicated inline waterFog", src.contains("vec3 waterFog("))
+            assertFalse("$name: no duplicated inline waterFog", src.contains("waterFog("))
             assertFalse("$name: no lit-only amblit field", src.contains("materialParams.uAmblitLightDir"))
             assertFalse("$name: no lit-only emissive field", src.contains("material.emissive"))
             assertFalse("$name: no lit-only post-add term", src.contains("postAdd"))

@@ -6,8 +6,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.LabelOff
 import androidx.compose.material.icons.filled.Badge
-import androidx.compose.material.icons.filled.Map
-import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -413,7 +411,7 @@ internal fun GroupDetailView(
             contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: GroupDetailView header, LazyColumn, and footer own inner padding
             contentModifier = Modifier.testTag("group_detail_content"),
         ) {
-            Column(modifier = Modifier.fillMaxSize()) {
+            Column(modifier = Modifier.fillMaxSize().testTag("group_detail_view")) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -469,7 +467,7 @@ internal fun GroupDetailView(
                             .testTag("group_share_pass_btn"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.QrCode2,
+                            imageVector = LinkpointIcons.Action.QrCode,
                             contentDescription = sharePassLabel,
                         )
                     }

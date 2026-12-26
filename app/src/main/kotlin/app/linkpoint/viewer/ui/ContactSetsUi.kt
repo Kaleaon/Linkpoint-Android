@@ -23,10 +23,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.People
-import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -359,7 +356,7 @@ internal fun ContactSetBatchActionBar(
                     )
                     ThemedHudChip(
                         label = stringResource(R.string.social_contact_sets_teleport_set),
-                        icon = Icons.Filled.Place,
+                        icon = LinkpointIcons.World.LocationPlace,
                         enabled = isConnected && onlineRecipients.isNotEmpty(),
                         onClick = onRequestBatchTeleport,
                         modifier = Modifier.testTag("contact_set_batch_teleport_btn"),
@@ -1153,7 +1150,7 @@ internal fun ContactSetsManagerContent(
                             SafeListItem(
                                 leadingContent = {
                                     Icon(
-                                        imageVector = if (isMember) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
+                                        imageVector = if (isMember) LinkpointIcons.Status.CheckCircle else Icons.Filled.RadioButtonUnchecked,
                                         contentDescription = null,
                                         tint = if (isMember) Color(targetSet.colorArgb) else cs.onSurfaceVariant,
                                     )
@@ -1554,7 +1551,7 @@ internal fun TeleportRallyStatusCard(
                 horizontalArrangement = Arrangement.spacedBy(spacing),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Place,
+                    imageVector = LinkpointIcons.World.LocationPlace,
                     contentDescription = null,
                     tint = cs.primary,
                 )
@@ -1640,7 +1637,7 @@ internal fun TeleportRallyStatusCard(
             ) {
                 ThemedHudChip(
                     label = stringResource(R.string.social_rally_action_details),
-                    icon = Icons.Filled.ExpandMore,
+                    icon = LinkpointIcons.Nav.ExpandMore,
                     onClick = onExpandDetails,
                     modifier = Modifier.testTag("teleport_rally_details_btn"),
                 )
@@ -1959,7 +1956,7 @@ internal fun ConferenceSelectionActionBar(
                     },
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Place,
+                        imageVector = LinkpointIcons.World.LocationPlace,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )

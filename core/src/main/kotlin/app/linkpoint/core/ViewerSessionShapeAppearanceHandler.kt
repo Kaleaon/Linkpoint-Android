@@ -4,8 +4,6 @@ import app.linkpoint.core.ViewerSession.AppearanceSlotInvalidation
 import app.linkpoint.core.ViewerSession.Companion.AT_GESTURE
 import app.linkpoint.core.ViewerSession.Companion.AT_LINK
 import app.linkpoint.core.ViewerSession.Companion.AT_LINK_FOLDER
-import app.linkpoint.core.ViewerSession.Companion.MAX_HOVER_HEIGHT
-import app.linkpoint.core.ViewerSession.Companion.MIN_HOVER_HEIGHT
 import app.linkpoint.core.ViewerSession.Companion.REGION_DEPARTURE_EXPIRY_SUMMARY
 import app.linkpoint.core.ViewerSession.Companion.chunkObjectDetachIds
 import app.linkpoint.core.appearance.BakedTextureLayer
@@ -546,6 +544,24 @@ internal class ViewerSessionShapeAppearanceHandler(
                         val baseRec = snapshot.attachmentsByItemId[itemId]
                         val isMovedBaseline = baseRec != null && TryOnOutfitSandbox.isMovedAttachmentPoint(baseRec, curRec)
                         if (baseRec != null && !isMovedBaseline) continue
+                        // Detach gate first: when detaching from the current point is
+                        // RLVa-blocked, the blocked slot is the current point, not the
+                        // baseline point the attach gate would attribute it to.
+                        val sanitizedCurPt = TryOnOutfitSandbox.sanitizeAttachmentPointId(curRec.pointId)
+                        val pointName = WornAttachmentTracker.canonicalNameForPointId(sanitizedCurPt).orEmpty()
+                        val gate = attachmentRlvaGate.canDetachInventoryItem(
+                            itemId = itemId,
+                            targetId = itemId,
+                            rawPointName = pointName,
+                        )
+                        if (gate is AttachmentRlvaGate.Decision.Blocked) {
+                            blockedSlots += TryOnBlockedSlot(
+                                slotLabel = curRec.pointLabel,
+                                reason = gate.reason,
+                                pointId = sanitizedCurPt,
+                            )
+                            continue
+                        }
                         val movedRestoreCandidate = if (isMovedBaseline) {
                             val invItem = inv.findItem(itemId)
                                 ?.let { inv.resolveItem(it) }
@@ -575,21 +591,6 @@ internal class ViewerSessionShapeAppearanceHandler(
                             invItem to sanitizedBasePt
                         } else {
                             null
-                        }
-                        val sanitizedCurPt = TryOnOutfitSandbox.sanitizeAttachmentPointId(curRec.pointId)
-                        val pointName = WornAttachmentTracker.canonicalNameForPointId(sanitizedCurPt).orEmpty()
-                        val gate = attachmentRlvaGate.canDetachInventoryItem(
-                            itemId = itemId,
-                            targetId = itemId,
-                            rawPointName = pointName,
-                        )
-                        if (gate is AttachmentRlvaGate.Decision.Blocked) {
-                            blockedSlots += TryOnBlockedSlot(
-                                slotLabel = curRec.pointLabel,
-                                reason = gate.reason,
-                                pointId = sanitizedCurPt,
-                            )
-                            continue
                         }
                         val detachResult = detachInventoryItemInternal(
                             itemId = itemId,
@@ -1310,30 +1311,12 @@ internal class ViewerSessionShapeAppearanceHandler(
 
     fun activeAvatarHoverZ(
         appearance: app.linkpoint.core.scene.AvatarAppearanceState? = session.scene.avatarAppearance(session.selfId),
-    ): Float {
-        with(session) {
-            val raw = localHoverHeightOverride ?: appearance?.hoverHeight?.z ?: 0f
-            return if (raw.isFinite()) raw.coerceIn(MIN_HOVER_HEIGHT, MAX_HOVER_HEIGHT) else 0f
-        }
+    ): Float = with(session) {
+        clampAvatarHoverZ(localHoverHeightOverride ?: appearance?.hoverHeight?.z ?: 0f)
     }
 
-    fun selfAvatarBoundingSize(visualParams: ByteArray? = null): app.linkpoint.core.scene.Vec3 {
-        with(session) {
-            if (visualParams != null && visualParams.isNotEmpty()) {
-                return VisualParams.computeAvatarSize(visualParams)
-            }
-            val scale = selfId?.let { scene.findByFullId(it) }?.scale
-            return if (
-                scale != null &&
-                scale.x.isFinite() && scale.x > 0.01f &&
-                scale.y.isFinite() && scale.y > 0.01f &&
-                scale.z.isFinite() && scale.z > 0.01f
-            ) {
-                scale
-            } else {
-                VisualParams.DEFAULT_AVATAR_SIZE
-            }
-        }
+    fun selfAvatarBoundingSize(visualParams: ByteArray? = null): app.linkpoint.core.scene.Vec3 = with(session) {
+        resolveAvatarBoundingSize(visualParams) { selfId?.let { scene.findByFullId(it) }?.scale }
     }
 
     private fun updateAppearanceDirtyStateLocked(next: AppearanceDirtyState) {
@@ -2171,7 +2154,7 @@ internal class ViewerSessionShapeAppearanceHandler(
                 } finally {
                     if (!terminalStateEmitted) {
                         val activeSave = appearanceSaveJob.get()
-                        val activeBake = appearanceBakeJob.get()
+                        val activeBake = legacyBakeTracker.currentJob()
                         val replacedByNewer = (activeSave != null && activeSave != ssaJob) ||
                             (activeBake != null && activeBake != ssaJob)
                         if (!replacedByNewer && _appearanceSyncState.value.isActive) {
@@ -2198,7 +2181,7 @@ internal class ViewerSessionShapeAppearanceHandler(
                 )
                 try {
                     bakeJob.join()
-                    if (bakeJob.isCancelled && appearanceBakeJob.get() == null && _appearanceSyncState.value.isActive) {
+                    if (bakeJob.isCancelled && legacyBakeTracker.currentJob() == null && _appearanceSyncState.value.isActive) {
                         _appearanceSyncState.value = AppearanceSyncState.Idle
                     }
                 } catch (e: kotlinx.coroutines.CancellationException) {
@@ -2875,42 +2858,7 @@ internal class ViewerSessionShapeAppearanceHandler(
      * - When `AgentPreferences` is absent (e.g. legacy OpenSimulator regions), falls back to
      *   sending `AgentSetAppearance` with the trailing `AppearanceHover` block.
      */
-    fun setLocalHoverHeight(zMeters: Float, syncToGrid: Boolean = true) {
-        with(session) {
-            val clamped = if (zMeters.isFinite()) zMeters.coerceIn(MIN_HOVER_HEIGHT, MAX_HOVER_HEIGHT) else 0f
-            synchronized(hoverOverrideLock) {
-                localHoverHeightOverride = clamped
-                localHoverHeightOverrideSetAtMs = hoverClockMs()
-            }
-            val myId = selfId ?: return
-            scene.setAvatarHoverHeight(myId, clamped)
-            if (!syncToGrid || _state.value != ConnectionState.CONNECTED) return
-            val capUrl = _capabilities.value["AgentPreferences"]?.takeIf { it.isNotBlank() }
-            if (capUrl == null) {
-                hoverPreferencesJob?.cancel()
-                hoverPreferencesJob = null
-                sendAgentSetAppearance()
-                return
-            }
-            val payload = Llsd.toXml(mapOf("hover_height" to clamped.toDouble())).toByteArray()
-            hoverPreferencesJob?.cancel()
-            hoverPreferencesJob = scope.launch(Dispatchers.IO) {
-                try {
-                    http.post(
-                        url = capUrl,
-                        body = payload,
-                        contentType = "application/llsd+xml",
-                        headers = mapOf("Accept" to "application/llsd+xml"),
-                        timeoutMs = 15_000,
-                    )
-                } catch (e: kotlinx.coroutines.CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    // Best-effort AgentPreferences sync; local scene hover offset remains active.
-                }
-            }
-        }
-    }
+    fun setLocalHoverHeight(zMeters: Float, syncToGrid: Boolean = true) = session.hoverHeightSync.setLocalHoverHeight(zMeters, syncToGrid)
 
     /**
      * Best-effort sync of the active viewer language and script-visibility flag to the simulator
@@ -2925,6 +2873,7 @@ internal class ViewerSessionShapeAppearanceHandler(
             if (_state.value != ConnectionState.CONNECTED) return
             val normalizedLanguage = language.trim()
             if (normalizedLanguage.isEmpty()) return
+            val generation = capsGeneration.get()
             val capUrl = _capabilities.value["UpdateAgentLanguage"]?.takeIf { it.isNotBlank() } ?: return
             val payload = Llsd.toXml(
                 mapOf(
@@ -2932,21 +2881,51 @@ internal class ViewerSessionShapeAppearanceHandler(
                     "language_is_public" to isPublic,
                 ),
             ).toByteArray()
-            agentLanguageJob?.cancel()
-            agentLanguageJob = scope.launch(Dispatchers.IO) {
-                try {
-                    val _ = http.post(
-                        url = capUrl,
-                        body = payload,
-                        contentType = "application/llsd+xml",
-                        headers = mapOf("Accept" to "application/llsd+xml"),
-                        timeoutMs = 15_000,
-                    )
-                } catch (e: kotlinx.coroutines.CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    // Best-effort UpdateAgentLanguage sync; never block login, teleport, or local locale switching.
+            synchronized(agentLanguageLock) {
+                if (_state.value != ConnectionState.CONNECTED || capsGeneration.get() != generation) return
+                agentLanguagePending = ViewerSession.AgentLanguageRequest(generation, capUrl, payload)
+                if (agentLanguageJob != null) return
+                // One in-flight POST and one latest pending choice. Cancelling a transmitted
+                // public=true cannot retract it; wait for the response before sending false.
+                val worker = scope.launch(Dispatchers.IO, start = CoroutineStart.LAZY) {
+                    val self = currentCoroutineContext()[Job]
+                    try {
+                        while (true) {
+                            val next = synchronized(agentLanguageLock) {
+                                if (agentLanguageJob !== self) return@launch
+                                val request = agentLanguagePending
+                                agentLanguagePending = null
+                                if (request == null) agentLanguageJob = null
+                                request
+                            } ?: break
+                            if (_state.value != ConnectionState.CONNECTED ||
+                                capsGeneration.get() != next.generation ||
+                                _capabilities.value["UpdateAgentLanguage"] != next.capUrl
+                            ) {
+                                continue
+                            }
+                            try {
+                                val _ = http.post(
+                                    url = next.capUrl,
+                                    body = next.payload,
+                                    contentType = "application/llsd+xml",
+                                    headers = mapOf("Accept" to "application/llsd+xml"),
+                                    timeoutMs = 15_000,
+                                )
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: Exception) {
+                                // Best effort; a newer pending choice still gets its chance to sync.
+                            }
+                        }
+                    } finally {
+                        synchronized(agentLanguageLock) {
+                            if (agentLanguageJob === self) agentLanguageJob = null
+                        }
+                    }
                 }
+                agentLanguageJob = worker
+                val _ = worker.start()
             }
         }
     }
@@ -3347,9 +3326,9 @@ internal class ViewerSessionShapeAppearanceHandler(
                 ),
             )
             if (addLocalEcho) {
-                addChat(
+                val _ = appendLiveChat { id ->
                     ChatEntry(
-                        nextId(),
+                        id,
                         ChatKind.IM,
                         from,
                         selfName ?: presenceNoticeFormatter.fallbackSelfSenderName(),
@@ -3359,8 +3338,8 @@ internal class ViewerSessionShapeAppearanceHandler(
                         true,
                         clock(),
                         peerName = m.fromName.takeIf { it.isNotBlank() },
-                    ),
-                )
+                    )
+                }
             }
         }
     }
@@ -4825,62 +4804,10 @@ internal class ViewerSessionShapeAppearanceHandler(
         originalPointId: Int,
         originalPointName: String,
         copiedItem: InventoryItem,
-    ): HypergridSuitcaseRemediationItemResult = with(session) {
-        val oldItemId = finding.resolvedItem.id
-        val attachResult = attachInventoryItemResultInternal(
-            item = copiedItem,
-            attachmentPt = originalPointId,
-            add = true,
-        )
-        if (!attachResult.isSuccess) {
-            return@with HypergridSuitcaseRemediationItemResult(
-                sourceItemId = oldItemId,
-                displayName = finding.displayName,
-                copiedItemId = copiedItem.id,
-                succeeded = false,
-                skippedByRlva = attachResult is OutfitActionResult.BlockedByRlva,
-                errorMessage = (attachResult as? OutfitActionResult.Failed)?.reason
-                    ?: (attachResult as? OutfitActionResult.BlockedByRlva)?.reason
-                    ?: "Could not attach \"${copiedItem.name}\".",
-            )
-        }
-        val detachResult = detachInventoryItemInternal(
-            itemId = oldItemId,
-            attachmentPointName = originalPointName,
-            syncCof = false,
-        )
-        if (!detachResult.isSuccess) {
-            return@with HypergridSuitcaseRemediationItemResult(
-                sourceItemId = oldItemId,
-                displayName = finding.displayName,
-                copiedItemId = copiedItem.id,
-                succeeded = false,
-                skippedByRlva = detachResult is OutfitActionResult.BlockedByRlva,
-                errorMessage = (detachResult as? OutfitActionResult.Failed)?.reason
-                    ?: (detachResult as? OutfitActionResult.BlockedByRlva)?.reason
-                    ?: "Could not detach \"${finding.displayName}\".",
-            )
-        }
-        val cofSynced = appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = true) {
-            cofCoordinator.syncAddItems(
-                itemsToLink = listOf(copiedItem),
-                replacedItemIds = setOf(oldItemId, finding.cofEntry.id),
-            )
-        }
-        if (!cofSynced) {
-            return@with HypergridSuitcaseRemediationItemResult(
-                sourceItemId = oldItemId,
-                displayName = finding.displayName,
-                copiedItemId = copiedItem.id,
-                succeeded = false,
-                errorMessage = "Failed to update Current Outfit Folder links for \"${copiedItem.name}\".",
-            )
-        }
-        HypergridSuitcaseRemediationItemResult(
-            sourceItemId = oldItemId,
-            displayName = finding.displayName,
-            copiedItemId = copiedItem.id,
-            succeeded = true,
-        )
-    }
+    ): HypergridSuitcaseRemediationItemResult = session.remediateCopiedAttachmentInPlace(
+        finding = finding,
+        originalPointId = originalPointId,
+        originalPointName = originalPointName,
+        copiedItem = copiedItem,
+    )
 }

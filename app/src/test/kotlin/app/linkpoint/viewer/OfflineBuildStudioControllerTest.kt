@@ -137,6 +137,65 @@ class OfflineBuildStudioControllerTest {
     }
 
     @Test
+    fun editAfterSnapshotRemainsJournaledUntilNextAutosave() = runTest {
+        val io = StandardTestDispatcher(testScheduler)
+        var afterMainCapture: (() -> Unit)? = null
+
+        val main = object : CoroutineDispatcher() {
+            override fun dispatch(context: CoroutineContext, block: Runnable) {
+                io.dispatch(
+                    context,
+                    Runnable {
+                        block.run()
+                        val edit = afterMainCapture
+                        afterMainCapture = null
+                        edit?.invoke()
+                    },
+                )
+            }
+        }
+
+        val controller = OfflineBuildStudioController(
+            filesDir = tempFilesDir,
+            studioLocalAssetStore = newAssetStore(),
+            tierDefaultsProvider = { DeviceTierDefaults.STANDARD },
+            scope = backgroundScope,
+            ioDispatcher = io,
+            mainDispatcher = main,
+            autosaveDebounceMs = 60_000L,
+        )
+        controller.ensureLoaded()
+        val first = controller.state.createPrim()
+        var secondId: Long? = null
+        afterMainCapture = {
+            secondId = controller.state.createPrim(position = Vec3(130f, 130f, 26f)).localId
+        }
+        assertNotNull(controller.flushPendingAutosaveNow())
+        val store = controller.projectStore()
+        assertNotNull(secondId)
+        assertEquals(listOf(first.localId), store.openWithRecovery().project!!.prims.map { it.localId })
+        assertEquals(listOf(secondId), store.readJournal().entries.map { it.localId })
+        assertTrue(controller.persistenceState.value.hasUnsavedChanges)
+
+        // A fresh controller must recover the late edit even before the next debounce.
+        val recovered = newController(debounceMs = 60_000L)
+        recovered.ensureLoaded()
+        assertEquals(setOf(first.localId, secondId), recovered.state.primsSnapshot().map { it.localId }.toSet())
+
+        // The original session still has active unsaved edits, so explicit recovery fails closed
+        // without discarding the late edit or clearing its journal entry.
+        assertTrue(runCatching { controller.recoverFromStore() }.isFailure)
+        assertEquals(setOf(first.localId, secondId), controller.state.primsSnapshot().map { it.localId }.toSet())
+        assertEquals(listOf(secondId), store.readJournal().entries.map { it.localId })
+
+        // Flushing again commits the late edit and clears the journal.
+        assertNotNull(controller.flushPendingAutosaveNow())
+        assertEquals(setOf(first.localId, secondId), store.openWithRecovery().project!!.prims.map { it.localId }.toSet())
+        assertTrue(store.readJournal().entries.isEmpty())
+        assertFalse(controller.persistenceState.value.hasUnsavedChanges)
+    }
+
+    @Test
     fun startupRecoversFromBackupAndSurfacesRecoveryBannerWhenPrimaryIsMissing() = runTest {
         val controller1 = newController(debounceMs = 60_000L)
         controller1.ensureLoaded()
@@ -828,11 +887,38 @@ class OfflineBuildStudioControllerTest {
         val _ = controller.state.createPrim(position = Vec3(130f, 128f, 25f))
         assertTrue(controller.persistenceState.value.hasUnsavedChanges)
 
-        val _ = controller.recoverFromStore()
-        assertFalse(
-            "Recovering from store should clear hasUnsavedChanges",
-            controller.persistenceState.value.hasUnsavedChanges,
-        )
+        val currentPrims = controller.state.primsSnapshot()
+        val recovery = runCatching { controller.recoverFromStore() }
+        assertTrue("Recovery must not discard unsaved edits", recovery.isFailure)
+        assertEquals(currentPrims, controller.state.primsSnapshot())
+        assertTrue(controller.persistenceState.value.hasUnsavedChanges)
+        advanceTimeBy(10L)
+        assertEquals(1, controller.projectStore().readJournal().entries.size)
+    }
+
+    @Test
+    fun recoveryWithEarlySessionEditPreservesHistoricalJournalExactly() = runTest {
+        val first = newController(debounceMs = 60_000L)
+        first.ensureLoaded()
+        val original = first.state.createPrim(position = Vec3(128f, 128f, 25f))
+        val _ = first.state.updateFaceAppearance(original.localId) { it.copy(glow = 0.4f) }
+        advanceTimeBy(10L)
+        val store = first.projectStore()
+        val historical = store.readJournal().entries
+        assertEquals(listOf(1L, 2L), historical.map { it.sequence })
+
+        // A new controller edits before ensureLoaded initializes the historical sequence.
+        val second = newController(debounceMs = 60_000L)
+        val _ = second.state.createPrim(position = Vec3(144f, 128f, 25f))
+        advanceTimeBy(10L)
+        val before = store.readJournal().entries
+        assertEquals(listOf(1L, 2L, 1L), before.map { it.sequence })
+        val currentPrims = second.state.primsSnapshot()
+
+        assertTrue(runCatching { second.recoverFromStore() }.isFailure)
+        assertEquals(before, store.readJournal().entries)
+        assertEquals(currentPrims, second.state.primsSnapshot())
+        assertTrue(second.persistenceState.value.hasUnsavedChanges)
     }
 
     @Test

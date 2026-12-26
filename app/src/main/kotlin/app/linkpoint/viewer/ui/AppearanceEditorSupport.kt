@@ -19,7 +19,6 @@ import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudDone
-import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
@@ -57,7 +56,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlaySurface
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -94,7 +93,7 @@ internal fun recordAppearanceWearableSaved(
         itemId = itemId,
         newItemId = newItemId,
     )
-    host.appearanceBomPreview.clearForWearableType(slot)
+    host.appearanceBomPreview.clearForWearableType(slot, recompositeRemainingDirty = true)
     applyShapePreviewToScene(
         host = host,
         selfId = selfId,
@@ -360,7 +359,7 @@ internal fun AppearanceEditorSyncStatusBanner(
             ThemedSurface(
                 role = ThemedSurfaceRole.TILE,
                 shape = MaterialTheme.shapes.small,
-                containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
+                containerColor = cs.themedSubtleContainerTint(ContainerTone.ERROR),
                 borderColor = cs.error,
                 modifier = Modifier.fillMaxWidth().testTag("shape_sync_error_banner"),
             ) {
@@ -370,7 +369,7 @@ internal fun AppearanceEditorSyncStatusBanner(
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Icon(
-                        Icons.Filled.ErrorOutline,
+                        LinkpointIcons.Status.ErrorOutline,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                         tint = cs.error,
