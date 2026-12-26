@@ -116,6 +116,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.MINIMAP_OVERLAY_SCRIM_ALPHA
 import app.linkpoint.viewer.theme.MapCartographicPalette
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.effectiveFontScale
 import app.linkpoint.viewer.theme.mapCartographicPalette
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
@@ -885,7 +886,7 @@ fun WorldMinimapOverlay(
         }
     }
 
-    val rawFontScale = LocalDensity.current.fontScale
+    val rawFontScale = currentEffectiveFontScale(largeTypeEnabled = false)
     val largeTypeEnabled = LocalLargeTypeEnabled.current
     val overlayWidthDp = widthOverride ?: if (compact) HUD_MINIMAP_COMPACT_WIDTH else HUD_MINIMAP_STANDARD_WIDTH
     val chromeMetrics = computeMinimapChromeMetrics(
