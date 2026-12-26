@@ -15,8 +15,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.ConnectionState
@@ -35,6 +41,7 @@ import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.roborazziSystemPropertyOutputDirectory
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -249,6 +256,7 @@ class DesktopFloaterChromeMatrixVisualSnapshotTest {
                 advanceDeterministicFrames()
                 val configName = DesktopFloaterChromeMatrixVisualSnapshotSpec.invariantConfigName(pack.key)
                 runCatching {
+                    assertExpectedFloaterChromeAndTouchTargets()
                     VisualSnapshotTestSupport.captureAndAssertSurfaceInvariants(
                         composeRule = composeRule,
                         surfaceId = configName,
@@ -271,6 +279,43 @@ class DesktopFloaterChromeMatrixVisualSnapshotTest {
             )
         } finally {
             desktopHost.close()
+        }
+    }
+
+    // Golden masks record historical violations. Critical floater presence and caption targets
+    // must be independently checked so an obsolete allowance cannot hide a regression.
+    private fun assertExpectedFloaterChromeAndTouchTargets() {
+        for (panelId in listOf("chat", "friends", "inventory", "radar")) {
+            composeRule.onNodeWithTag("desktop_floater_$panelId").assertIsDisplayed()
+            composeRule.onNodeWithTag("floater_titlebar_$panelId").assertIsDisplayed()
+            if (panelId == "radar") {
+                composeRule.onNodeWithTag("floater_body_$panelId", useUnmergedTree = true).assertDoesNotExist()
+            } else {
+                composeRule.onNodeWithTag("floater_body_$panelId", useUnmergedTree = true).assertIsDisplayed()
+            }
+            val visibleActions = listOf("close", "geometry", "minimise", "shade", "overflow").filter { action ->
+                composeRule.onAllNodesWithTag("floater_${action}_$panelId").fetchSemanticsNodes().isNotEmpty()
+            }
+            val panelDef = requireNotNull(LpLayoutModel.def(panelId))
+            val inlineActions = buildList {
+                add("geometry")
+                add("shade")
+                if (panelDef.canMinimise) add("minimise")
+                if (panelDef.canClose) add("close")
+            }
+            assertTrue(
+                "Missing caption actions and overflow for $panelId",
+                "overflow" in visibleActions || inlineActions.all { it in visibleActions },
+            )
+            for (action in visibleActions) {
+                val bounds = composeRule.onNodeWithTag("floater_${action}_$panelId")
+                    .assertIsDisplayed()
+                    .getUnclippedBoundsInRoot()
+                assertTrue(
+                    "$panelId/$action hit target must be at least 48dp in both dimensions: $bounds",
+                    bounds.width >= 47.5.dp && bounds.height >= 47.5.dp,
+                )
+            }
         }
     }
 }
