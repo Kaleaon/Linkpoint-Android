@@ -167,6 +167,7 @@ fun VisualLensCropOverlay(
             .fillMaxSize()
             .background(cs.scrim)
             .accessibleOverlayPane(title = cropTitle)
+            // ui-audio-quiet: Escape key delegates crop overlay cancellation to onCancel callback
             .onKeyEvent { event ->
                 if (shouldDismissOverlayOnKeyEvent(event.key, event.type, canDismiss = true)) {
                     onCancel()
