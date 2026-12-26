@@ -3002,315 +3002,6 @@ class UiSemanticTokenGuardrailTest {
         return violations
     }
 
-    private val canonicalThemeRegistryFiles = setOf(
-        "GeneratedCanonicalLayoutPacks.kt",
-        "GeneratedCanonicalPalettes.kt",
-        "LayoutPacks.kt",
-        "Palettes.kt",
-    )
-
-    private fun listLcarsGuardrailSourceFiles(): List<Pair<String, File>> {
-        val uiDir = resolveUiDir()
-        val themeDir = File(uiDir.parentFile, "theme")
-        val uiFiles = listUiKotlinFiles(uiDir)
-            .filter { (relPath, _) -> relPath != "components/LcarsPrimitives.kt" }
-        val themeFiles = listUiKotlinFiles(themeDir)
-            .filter { (relPath, _) -> relPath !in canonicalThemeRegistryFiles }
-            .map { (relPath, file) -> "theme/$relPath" to file }
-        return uiFiles + themeFiles
-    }
-
-    private val rawColorBlackRegex = Regex("""\bColor\.Black\b""")
-    private val lcarsContextHeaderRegex = Regex(
-        """\b(?:LcarsSplitFrameShell|LcarsElbowHeader|LCARS_SPLIT_FRAME|LCARS_PILL|LCARS_ELBOW|LCARS_DUAL_CAPSULE|LCARS_CAP|CardStyle\.CAP|HeadStyle\.SWEEP|isSweepDesk)\b|\bchrome\.(?:elbowBadge|showElbowBar)\b""",
-    )
-    private val lcarsShapeContextHeaderRegex = Regex(
-        """\b(?:LcarsSplitFrameShell|LcarsElbowHeader|LCARS_SPLIT_FRAME|LCARS_PILL|LCARS_ELBOW|LCARS_DUAL_CAPSULE|LCARS_CAP|CardStyle\.CAP|isSweepDesk)\b|\bchrome\.(?:elbowBadge|showElbowBar)\b""",
-    )
-    private val lcarsFloaterElbowContextHeaderRegex = Regex("""\bchrome\.(?:elbowBadge|showElbowBar)\b""")
-    private val literalPill999Regex = Regex("""\bRoundedCornerShape\s*\(\s*999(?:\.0)?\.dp\s*\)""")
-    private val inlineLcarsShapeRegex = Regex("""\bRoundedCornerShape\s*\(""")
-    private val inlineLiteralLcarsShapeRegex = Regex(
-        """\bRoundedCornerShape\s*\([^)\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b""",
-    )
-    private val inlineLcarsElbowCanvasRegex = Regex("""\b(?:elbowPath|Path\s*\(\s*\))\b|\barcTo\s*\(""")
-    private val hardcodedLcarsGeometryDpRegex = Regex(
-        """\b(?:spineWidth|barHeight|outerRadius|innerRadius|elbowOverhang|accentBlockWidth|endCapWidth)\s*=\s*[^,\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b""" +
-            """|\bcoerceAtLeast\s*\(\s*(?:if\s*\([^)]*\)\s*)?(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b""" +
-            """|\b(?:LCARS_ELBOW|LCARS_CAP|LCARS_DUAL_CAPSULE|LCARS_SPLIT_FRAME|CardStyle\.CAP|HeadStyle\.SWEEP|isSweepDesk)\s*->\s*[^\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b""" +
-            """|\bPaddingValues\s*\([^)\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b""" +
-            """|\bBorderStroke\s*\([^)\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b""" +
-            """|\bborderStroke\s*\([^)\n]*?\bwidth\s*=\s*[^,\n)]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b""" +
-            """|\.border\s*\([^)\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b""" +
-            """|\b(?:dialogPad|padding)\b[^)\n]*?[+\-]\s*(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b""",
-    )
-    private val hardcodedLcarsElbowPaddingRegex = Regex(
-        """\bpadding\s*\([^)\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b""",
-    )
-    private val hardcodedLcarsLetterSpacingSpRegex = Regex(
-        """\b(?:titleLetterSpacing|letterSpacing|labelLetterSpacing)\s*=\s*[^\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.sp\b""",
-    )
-
-    private fun hasArrowOutsideParens(code: String, initialParenDepth: Int): Boolean {
-        var parenDepth = initialParenDepth
-        var inDoubleQuote = false
-        var inSingleQuote = false
-        var escaped = false
-        var i = 0
-        while (i < code.length) {
-            val ch = code[i]
-            if (escaped) {
-                escaped = false
-                i++
-                continue
-            }
-            if (inDoubleQuote) {
-                if (ch == '\\') {
-                    escaped = true
-                } else if (ch == '"') {
-                    inDoubleQuote = false
-                }
-                i++
-                continue
-            }
-            if (inSingleQuote) {
-                if (ch == '\\') {
-                    escaped = true
-                } else if (ch == '\'') {
-                    inSingleQuote = false
-                }
-                i++
-                continue
-            }
-            when (ch) {
-                '"' -> inDoubleQuote = true
-                '\'' -> inSingleQuote = true
-                '(' -> parenDepth++
-                ')' -> if (parenDepth > 0) parenDepth--
-                '-' -> if (parenDepth <= 0 && i + 1 < code.length && code[i + 1] == '>') return true
-            }
-            i++
-        }
-        return false
-    }
-
-    private fun collectLcarsBranchLines(
-        lines: List<String>,
-        contextHeaderRegex: Regex = lcarsContextHeaderRegex,
-    ): List<Pair<Int, String>> {
-        val collected = mutableListOf<Pair<Int, String>>()
-        var inLcarsBranch = false
-        var branchBraceDepth = 0
-        var branchParenDepth = 0
-        var branchSawBrace = false
-        var nonBracedLinesRemaining = 0
-
-        lines.forEachIndexed { idx, line ->
-            val trimmed = line.trim()
-            if (trimmed.startsWith("//") || trimmed.startsWith("*") || trimmed.startsWith("/*")) {
-                return@forEachIndexed
-            }
-            val code = inlineCommentStripRegex.replace(line, "")
-            val isHeaderLine = contextHeaderRegex.find(code) != null
-
-            if (inLcarsBranch && !branchSawBrace && !isHeaderLine && branchParenDepth <= 0) {
-                if (trimmed.isEmpty() || trimmed.startsWith("}") || hasArrowOutsideParens(code, branchParenDepth)) {
-                    inLcarsBranch = false
-                }
-            }
-
-            if (!inLcarsBranch && isHeaderLine) {
-                inLcarsBranch = true
-                branchBraceDepth = 0
-                branchParenDepth = 0
-                branchSawBrace = false
-                nonBracedLinesRemaining = 12
-            }
-
-            if (inLcarsBranch) {
-                collected += (idx + 1) to line
-                var inDoubleQuote = false
-                var inSingleQuote = false
-                var escaped = false
-                for (ch in code) {
-                    if (escaped) {
-                        escaped = false
-                        continue
-                    }
-                    if (inDoubleQuote) {
-                        if (ch == '\\') {
-                            escaped = true
-                        } else if (ch == '"') {
-                            inDoubleQuote = false
-                        }
-                        continue
-                    }
-                    if (inSingleQuote) {
-                        if (ch == '\\') {
-                            escaped = true
-                        } else if (ch == '\'') {
-                            inSingleQuote = false
-                        }
-                        continue
-                    }
-                    when (ch) {
-                        '"' -> inDoubleQuote = true
-
-                        '\'' -> inSingleQuote = true
-
-                        '{' -> {
-                            branchBraceDepth++
-                            branchSawBrace = true
-                        }
-
-                        '}' -> branchBraceDepth--
-
-                        '(' -> branchParenDepth++
-
-                        ')' -> if (branchParenDepth > 0) branchParenDepth--
-                    }
-                }
-                if (branchSawBrace && branchBraceDepth <= 0 && branchParenDepth <= 0) {
-                    inLcarsBranch = false
-                } else if (!branchSawBrace && branchParenDepth <= 0) {
-                    nonBracedLinesRemaining--
-                    if (nonBracedLinesRemaining <= 0) {
-                        inLcarsBranch = false
-                    }
-                }
-            }
-        }
-        return collected
-    }
-
-    private fun findLcarsBranchViolations(
-        relPath: String,
-        lines: List<String>,
-        forbiddenRegex: Regex,
-        contextHeaderRegex: Regex = lcarsContextHeaderRegex,
-    ): List<String> = collectLcarsBranchLines(lines, contextHeaderRegex).mapNotNull { (lineNo, line) ->
-        val code = inlineCommentStripRegex.replace(line, "")
-        if (forbiddenRegex.find(code) != null) {
-            "$relPath:$lineNo: ${line.trim()}"
-        } else {
-            null
-        }
-    }
-
-    private val namedExcessiveFontWeightRegex = Regex("""\bFontWeight\.(?:Black|ExtraBold|W800|W900)\b""")
-    private val numericFontWeightRegex = Regex("""\bFontWeight\s*\(\s*(?:weight\s*=\s*)?(\d+)\s*,?\s*\)""")
-
-    private fun findExcessiveFontWeightViolations(
-        relPath: String,
-        numberedLines: List<Pair<Int, String>>,
-        maxWeight: Int = 700,
-    ): List<String> {
-        if (numberedLines.isEmpty()) return emptyList()
-        val rawLines = numberedLines.map { it.second }
-        val joined = rawLines.joinToString("\n")
-        val code = stripCommentsPreservingOffsets(joined)
-        val lineStartOffsets = IntArray(rawLines.size)
-        var offset = 0
-        for (i in rawLines.indices) {
-            lineStartOffsets[i] = offset
-            offset += rawLines[i].length + 1
-        }
-        val violations = mutableListOf<Pair<Int, String>>()
-        val reportedLines = mutableSetOf<Int>()
-
-        fun recordViolation(matchStart: Int) {
-            val idx = lineIndexForOffset(lineStartOffsets, matchStart)
-            val (lineNo, rawLine) = numberedLines[idx]
-            val trimmed = rawLine.trim()
-            if (trimmed.startsWith("//") || trimmed.startsWith("*")) return
-            if (reportedLines.add(lineNo)) {
-                violations += lineNo to "$relPath:$lineNo: $trimmed"
-            }
-        }
-
-        generateSequence(namedExcessiveFontWeightRegex.find(code)) { it.next() }.forEach { match ->
-            recordViolation(match.range.first)
-        }
-        generateSequence(numericFontWeightRegex.find(code)) { it.next() }.forEach { match ->
-            val numericWeight = match.groupValues[1].toIntOrNull() ?: return@forEach
-            if (numericWeight > maxWeight) {
-                recordViolation(match.range.first)
-            }
-        }
-        return violations.sortedBy { it.first }.map { it.second }
-    }
-
-    private val importStatementRegex = Regex("""^\s*import\s+([A-Za-z0-9_.*]+)""")
-    private val forbiddenLcarsArchitectureImportRegex = Regex(
-        """^(?:app\.linkpoint\.core\.protocol|app\.linkpoint\.viewer\.net|com\.google\.android\.filament|app\.linkpoint\.viewer\.world)(?:\.|$)""",
-    )
-    private val corePackageImportRegex = Regex("""^app\.linkpoint\.core(?:\.|$)""")
-    private val lcarsReferenceWordRegex = Regex("""lcars""", RegexOption.IGNORE_CASE)
-    private val shellChromeAllowedCoreImports = setOf(
-        "app.linkpoint.core.ViewerSession",
-        "app.linkpoint.core.model.ChatUnreadState",
-        "app.linkpoint.core.model.ConnectionState",
-        "app.linkpoint.core.model.SimTelemetry",
-        "app.linkpoint.core.tools.MapTiles",
-        "app.linkpoint.core.tools.RegionRatingKind",
-    )
-    private val motionTokensAllowedWorldImports = setOf(
-        "app.linkpoint.viewer.world.DevicePowerState",
-    )
-
-    private fun findLcarsIsolationImportViolations(
-        relPath: String,
-        lines: List<String>,
-        allowedCoreImports: Set<String> = emptySet(),
-        allowedWorldImports: Set<String> = emptySet(),
-    ): List<String> {
-        val violations = mutableListOf<String>()
-        lines.forEachIndexed { idx, line ->
-            val trimmed = line.trim()
-            if (trimmed.startsWith("//") || trimmed.startsWith("*") || trimmed.startsWith("/*")) {
-                return@forEachIndexed
-            }
-            val code = inlineCommentStripRegex.replace(line, "")
-            val match = importStatementRegex.find(code) ?: return@forEachIndexed
-            val importedSymbol = match.groupValues[1]
-            val isForbiddenArchitectureImport =
-                forbiddenLcarsArchitectureImportRegex.find(importedSymbol) != null &&
-                    importedSymbol !in allowedWorldImports
-            val isForbiddenCoreImport =
-                corePackageImportRegex.find(importedSymbol) != null &&
-                    importedSymbol !in allowedCoreImports
-            if (isForbiddenArchitectureImport || isForbiddenCoreImport) {
-                violations += "$relPath:${idx + 1}: $trimmed"
-            }
-        }
-        return violations
-    }
-
-    private fun findModuleLcarsReferenceViolations(
-        relPath: String,
-        lines: List<String>,
-    ): List<String> {
-        if (lines.isEmpty()) return emptyList()
-        val joined = lines.joinToString("\n")
-        val code = stripCommentsPreservingOffsets(joined)
-        val lineStartOffsets = IntArray(lines.size)
-        var offset = 0
-        for (i in lines.indices) {
-            lineStartOffsets[i] = offset
-            offset += lines[i].length + 1
-        }
-        val violations = mutableListOf<String>()
-        val reportedLines = mutableSetOf<Int>()
-        generateSequence(lcarsReferenceWordRegex.find(code)) { it.next() }.forEach { match ->
-            val idx = lineIndexForOffset(lineStartOffsets, match.range.first)
-            val lineNo = idx + 1
-            if (reportedLines.add(lineNo)) {
-                violations += "$relPath:$lineNo: ${lines[idx].trim()}"
-            }
-        }
-        return violations
-    }
-
     private fun findFixedHeightModifierViolations(
         relPath: String,
         lines: List<String>,
@@ -3890,6 +3581,95 @@ class UiSemanticTokenGuardrailTest {
         assertTrue(violations[4].startsWith("SampleScreen.kt:9: raw disabled"))
     }
 
+    private val directDisabledAlphaExemptFiles = setOf(
+        "components/ThemedControlStateTokens.kt",
+    )
+    private val directDisabledAlphaRefRegex = Regex("""\bThemedControlStateTokens\.DISABLED_ALPHA\b""")
+    private val highContrastDisabledAlphaRefRegex = Regex("""\bHIGH_CONTRAST_DISABLED_ALPHA\b""")
+    private val inlineDisabledAlphaExemptionRegex = Regex("""//\s*guardrail-allow-disabled-alpha:\s*\S+""")
+
+    private fun findDirectDisabledAlphaViolations(
+        relPath: String,
+        lines: List<String>,
+    ): List<String> {
+        val violations = mutableListOf<String>()
+        lines.forEachIndexed { idx, rawLine ->
+            val trimmed = rawLine.trim()
+            if (trimmed.startsWith("//") || trimmed.startsWith("*")) {
+                return@forEachIndexed
+            }
+            val codeLine = inlineCommentStripRegex.replace(rawLine, "")
+            if (directDisabledAlphaRefRegex.find(codeLine) == null) {
+                return@forEachIndexed
+            }
+            if (inlineDisabledAlphaExemptionRegex.find(rawLine) != null) {
+                return@forEachIndexed
+            }
+            val windowStart = maxOf(0, idx - 5)
+            val windowEnd = minOf(lines.lastIndex, idx + 5)
+            val hasHighContrastPairing = (windowStart..windowEnd).any { neighborIdx ->
+                val neighborRaw = lines[neighborIdx]
+                val neighborTrimmed = neighborRaw.trim()
+                if (neighborTrimmed.startsWith("//") || neighborTrimmed.startsWith("*")) {
+                    false
+                } else {
+                    val neighborCode = inlineCommentStripRegex.replace(neighborRaw, "")
+                    highContrastDisabledAlphaRefRegex.find(neighborCode) != null
+                }
+            }
+            if (!hasHighContrastPairing) {
+                violations += "$relPath:${idx + 1}: direct ThemedControlStateTokens.DISABLED_ALPHA without HIGH_CONTRAST_DISABLED_ALPHA -> $trimmed"
+            }
+        }
+        return violations
+    }
+
+    @Test
+    fun noDirectDisabledAlphaWithoutHighContrastHandling() {
+        val uiDir = resolveUiDir()
+        val violations = mutableListOf<String>()
+        for ((relPath, file) in listUiKotlinFiles(uiDir)) {
+            if (relPath in directDisabledAlphaExemptFiles) continue
+            violations += findDirectDisabledAlphaViolations(relPath, readSourceLines(file))
+        }
+        assertTrue(
+            "Direct ThemedControlStateTokens.DISABLED_ALPHA reads found outside ThemedControlStateTokens.kt " +
+                "without paired HIGH_CONTRAST_DISABLED_ALPHA handling. Use stateTokens.disabledAlpha, " +
+                "Modifier.themedEnabledState(enabled), or pair with HIGH_CONTRAST_DISABLED_ALPHA " +
+                "(or annotate intentional exceptions with `// guardrail-allow-disabled-alpha: <reason>`):\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun directDisabledAlphaGuardrailFlagsUnpairedReadsAndAllowsHighContrastOrExemptions() {
+        val sampleLines = listOf(
+            "fun sample(enabled: Boolean, highContrast: Boolean) {",
+            "    val bad = if (enabled) 1f else ThemedControlStateTokens.DISABLED_ALPHA",
+            "    val allowed = if (enabled) 1f else ThemedControlStateTokens.DISABLED_ALPHA // guardrail-allow-disabled-alpha: intentional fallback",
+            "    // ThemedControlStateTokens.DISABLED_ALPHA in comment",
+            "    val spacer1 = 1",
+            "    val spacer2 = 2",
+            "    val spacer3 = 3",
+            "    val spacer4 = 4",
+            "    val spacer5 = 5",
+            "    val good = if (highContrast) {",
+            "        ThemedControlStateTokens.HIGH_CONTRAST_DISABLED_ALPHA",
+            "    } else {",
+            "        ThemedControlStateTokens.DISABLED_ALPHA",
+            "    }",
+            "}",
+        )
+        val violations = findDirectDisabledAlphaViolations("SampleControl.kt", sampleLines)
+        assertEquals(
+            "Expected only line 2 to be flagged, got: $violations",
+            1,
+            violations.size,
+        )
+        assertTrue(violations[0].startsWith("SampleControl.kt:2: direct ThemedControlStateTokens.DISABLED_ALPHA"))
+    }
+
     private val onContainerCopyCallStartRegex = Regex(
         """\bon(?:Primary|Secondary|Tertiary|Error)Container\.copy\s*\(""",
     )
@@ -4318,7 +4098,7 @@ class UiSemanticTokenGuardrailTest {
         "ClassicAppShells.kt" to 1,
         "ControllerMappingDiagram.kt" to 1,
         "DestinationScreens.kt" to 1,
-        "LoginScreen.kt" to 2,
+        "LoginAuthAndLayoutHelpers.kt" to 2,
         "MapScreen.kt" to 2,
         "MeshUploadDialog.kt" to 1,
         "MeshUploadStudioCard.kt" to 3,

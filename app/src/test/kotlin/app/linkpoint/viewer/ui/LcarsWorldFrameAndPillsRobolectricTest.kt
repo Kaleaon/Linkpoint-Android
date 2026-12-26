@@ -655,15 +655,16 @@ class LcarsWorldFrameAndPillsRobolectricTest {
             NavDestination.CHAT to "01-CHT",
             NavDestination.FRIENDS to "02-FRN",
             NavDestination.RADAR to "03-RDR",
-            NavDestination.MAP to "04-MAP",
-            NavDestination.WORLD to "05-WRL",
-            NavDestination.INVENTORY to "06-INV",
-            NavDestination.OUTFITS to "07-OTF",
-            NavDestination.OBJECTS to "08-OBJ",
-            NavDestination.PARCEL to "09-PRC",
-            NavDestination.TRANSACTIONS to "10-L$",
-            NavDestination.MUTE_LIST to "11-MUT",
-            NavDestination.MORE to "12-SYS",
+            NavDestination.GROUPS to "04-GRP",
+            NavDestination.MAP to "05-MAP",
+            NavDestination.WORLD to "06-WRL",
+            NavDestination.INVENTORY to "07-INV",
+            NavDestination.OUTFITS to "08-OTF",
+            NavDestination.OBJECTS to "09-OBJ",
+            NavDestination.PARCEL to "10-PRC",
+            NavDestination.TRANSACTIONS to "11-L$",
+            NavDestination.MUTE_LIST to "12-MUT",
+            NavDestination.MORE to "13-SYS",
         )
         for ((dest, code) in expectedCodes) {
             assertEquals("Expected LCARS destination code mapping for ${dest.name}", code, lcarsCodeFor(dest))
@@ -1777,6 +1778,81 @@ class LcarsWorldFrameAndPillsRobolectricTest {
     }
 
     @Test
+    fun resolveLcarsWorldMaxRailWidth_andFontScaledBarHeights_enforceBudgetAcrossScales() {
+        // World rail budget ceiling keeps spineWidth + railGap(4dp) + frameHorizontalPadding*2(4dp) <= 15% width.
+        assertEquals(76.dp, resolveLcarsWorldMaxRailWidth(lcarsViewportWidth = 560.dp))
+        assertEquals(88.dp, resolveLcarsWorldMaxRailWidth(lcarsViewportWidth = 640.dp))
+        assertEquals(100.dp, resolveLcarsWorldMaxRailWidth(lcarsViewportWidth = 720.dp))
+        assertEquals(112.dp, resolveLcarsWorldMaxRailWidth(lcarsViewportWidth = 800.dp))
+        assertEquals(136.dp, resolveLcarsWorldMaxRailWidth(lcarsViewportWidth = 960.dp))
+        assertEquals(145.dp, resolveLcarsWorldMaxRailWidth(lcarsViewportWidth = 1024.dp))
+        assertEquals(SHELL_ADAPTIVE_RAIL_MAX_WIDTH, resolveLcarsWorldMaxRailWidth(lcarsViewportWidth = 1280.dp))
+        // Never shrinks below 48.dp even on narrow viewports.
+        assertEquals(48.dp, resolveLcarsWorldMaxRailWidth(lcarsViewportWidth = 320.dp))
+
+        // On 640dp landscape, World rail stays 76dp at 1.0x and caps at 88dp across 1.3x..2.0x,
+        // while non-World keeps the default 148dp adaptive ceiling.
+        val maxWorld640 = resolveLcarsWorldMaxRailWidth(lcarsViewportWidth = 640.dp)
+        assertEquals(76.dp, computeAdaptiveRailWidth(baseWidth = 76.dp, fontScale = 1.0f, windowWidthDp = 640.dp, maxWidth = maxWorld640))
+        assertEquals(88.dp, computeAdaptiveRailWidth(baseWidth = 76.dp, fontScale = 1.3f, windowWidthDp = 640.dp, maxWidth = maxWorld640))
+        assertEquals(88.dp, computeAdaptiveRailWidth(baseWidth = 76.dp, fontScale = 1.5f, windowWidthDp = 640.dp, maxWidth = maxWorld640))
+        assertEquals(88.dp, computeAdaptiveRailWidth(baseWidth = 76.dp, fontScale = 2.0f, windowWidthDp = 640.dp, maxWidth = maxWorld640))
+        assertEquals(148.dp, computeAdaptiveRailWidth(baseWidth = 76.dp, fontScale = 2.0f, windowWidthDp = 640.dp))
+
+        // Bar height estimates preserve 1.0x base geometry tokens and scale accurately at 2.0x.
+        assertEquals(50.dp, resolveLcarsWorldTopBarHeight(toolbarHeight = 48.dp, panelGap = 4.dp, isCompactHeight = false, effectiveFontScale = 1.0f))
+        assertEquals(48.dp, resolveLcarsWorldTopBarHeight(toolbarHeight = 48.dp, panelGap = 4.dp, isCompactHeight = true, effectiveFontScale = 1.0f))
+        assertEquals(52.dp, resolveLcarsWorldBottomBarHeight(dockBarHeight = 48.dp, effectiveFontScale = 1.0f))
+        val topBar2x = resolveLcarsWorldTopBarHeight(toolbarHeight = 48.dp, panelGap = 4.dp, isCompactHeight = false, effectiveFontScale = 2.0f)
+        val bottomBar2x = resolveLcarsWorldBottomBarHeight(dockBarHeight = 48.dp, effectiveFontScale = 2.0f)
+        assertEquals(58.dp, topBar2x)
+        assertEquals(58.dp, bottomBar2x)
+
+        // Portrait phones 360x780 and 412x732 collapse top bar into bottom bar at 2.0x in World mode,
+        // keep top bar when IME hides bottom bar, and restore top bar on non-World tabs.
+        for ((width, height) in listOf(360.dp to 780.dp, 412.dp to 732.dp)) {
+            val phonePolicy = resolveShellCompactHeightPolicy(isWide = false, isCompactHeight = false, windowWidthDp = width)
+            val world1x = resolveLcarsWorldChromePolicy(
+                isWorldMode = true,
+                compactPolicy = phonePolicy,
+                lcarsViewportWidth = width,
+                lcarsViewportHeight = height,
+                topBarHeight = resolveLcarsWorldTopBarHeight(48.dp, 4.dp, false, effectiveFontScale = 1.0f),
+                bottomBarHeight = resolveLcarsWorldBottomBarHeight(48.dp, effectiveFontScale = 1.0f),
+            )
+            assertFalse("$width x $height at 1.0x keeps top bar", world1x.omitTopBar)
+            val world2x = resolveLcarsWorldChromePolicy(
+                isWorldMode = true,
+                compactPolicy = phonePolicy,
+                lcarsViewportWidth = width,
+                lcarsViewportHeight = height,
+                topBarHeight = topBar2x,
+                bottomBarHeight = bottomBar2x,
+            )
+            assertTrue("$width x $height at 2.0x collapses top bar into bottom bar", world2x.collapseTopBarIntoBottomBar)
+            val ime2x = resolveLcarsWorldChromePolicy(
+                isWorldMode = true,
+                compactPolicy = phonePolicy,
+                lcarsViewportWidth = width,
+                lcarsViewportHeight = height,
+                topBarHeight = topBar2x,
+                bottomBarHeight = bottomBar2x,
+                bottomBarAvailable = false,
+            )
+            assertFalse("$width x $height at 2.0x with IME keeps top bar", ime2x.omitTopBar)
+            val nonWorld2x = resolveLcarsWorldChromePolicy(
+                isWorldMode = false,
+                compactPolicy = phonePolicy,
+                lcarsViewportWidth = width,
+                lcarsViewportHeight = height,
+                topBarHeight = topBar2x,
+                bottomBarHeight = bottomBar2x,
+            )
+            assertFalse("$width x $height at 2.0x non-World restores top bar", nonWorld2x.omitTopBar)
+        }
+    }
+
+    @Test
     fun resolveLcarsWorldBadgeReservedWidth_scalesWithFontAndIntegratesWithBalanceFolding() {
         val base1x = resolveLcarsWorldBadgeReservedWidth(
             badgeHorizontalPadding = 8.dp,
@@ -2614,6 +2690,188 @@ class LcarsWorldViewportMatrixRobolectricTest(
                     fontScale = 1.5f,
                 ),
             ),
+            arrayOf(
+                ViewportCase(
+                    name = "640x360dp-1.3x",
+                    widthDp = 640.dp,
+                    heightDp = 360.dp,
+                    qualifiers = "w640dp-h360dp-land",
+                    isWide = false,
+                    isCompactHeight = true,
+                    isUltraCompactWidth = false,
+                    expectMergeHeaderIntoRail = true,
+                    expectCollapseIntoBottomBar = false,
+                    expectTopHeaderRestoredOnChat = false,
+                    fontScale = 1.3f,
+                ),
+            ),
+            arrayOf(
+                ViewportCase(
+                    name = "640x360dp-1.5x",
+                    widthDp = 640.dp,
+                    heightDp = 360.dp,
+                    qualifiers = "w640dp-h360dp-land",
+                    isWide = false,
+                    isCompactHeight = true,
+                    isUltraCompactWidth = false,
+                    expectMergeHeaderIntoRail = true,
+                    expectCollapseIntoBottomBar = false,
+                    expectTopHeaderRestoredOnChat = false,
+                    fontScale = 1.5f,
+                ),
+            ),
+            arrayOf(
+                ViewportCase(
+                    name = "640x360dp-2.0x",
+                    widthDp = 640.dp,
+                    heightDp = 360.dp,
+                    qualifiers = "w640dp-h360dp-land",
+                    isWide = false,
+                    isCompactHeight = true,
+                    isUltraCompactWidth = false,
+                    expectMergeHeaderIntoRail = true,
+                    expectCollapseIntoBottomBar = false,
+                    expectTopHeaderRestoredOnChat = false,
+                    fontScale = 2.0f,
+                ),
+            ),
+            arrayOf(
+                ViewportCase(
+                    name = "720x1024dp-1.5x",
+                    widthDp = 720.dp,
+                    heightDp = 1024.dp,
+                    qualifiers = "w720dp-h1024dp-port",
+                    isWide = true,
+                    isCompactHeight = false,
+                    isUltraCompactWidth = false,
+                    expectMergeHeaderIntoRail = true,
+                    expectCollapseIntoBottomBar = false,
+                    expectTopHeaderRestoredOnChat = true,
+                    fontScale = 1.5f,
+                ),
+            ),
+            arrayOf(
+                ViewportCase(
+                    name = "720x1024dp-2.0x",
+                    widthDp = 720.dp,
+                    heightDp = 1024.dp,
+                    qualifiers = "w720dp-h1024dp-port",
+                    isWide = true,
+                    isCompactHeight = false,
+                    isUltraCompactWidth = false,
+                    expectMergeHeaderIntoRail = true,
+                    expectCollapseIntoBottomBar = false,
+                    expectTopHeaderRestoredOnChat = true,
+                    fontScale = 2.0f,
+                ),
+            ),
+            arrayOf(
+                ViewportCase(
+                    name = "800x1280dp-1.5x",
+                    widthDp = 800.dp,
+                    heightDp = 1280.dp,
+                    qualifiers = "w800dp-h1280dp-port",
+                    isWide = true,
+                    isCompactHeight = false,
+                    isUltraCompactWidth = false,
+                    expectMergeHeaderIntoRail = true,
+                    expectCollapseIntoBottomBar = false,
+                    expectTopHeaderRestoredOnChat = true,
+                    fontScale = 1.5f,
+                ),
+            ),
+            arrayOf(
+                ViewportCase(
+                    name = "800x1280dp-2.0x",
+                    widthDp = 800.dp,
+                    heightDp = 1280.dp,
+                    qualifiers = "w800dp-h1280dp-port",
+                    isWide = true,
+                    isCompactHeight = false,
+                    isUltraCompactWidth = false,
+                    expectMergeHeaderIntoRail = true,
+                    expectCollapseIntoBottomBar = false,
+                    expectTopHeaderRestoredOnChat = true,
+                    fontScale = 2.0f,
+                ),
+            ),
+            arrayOf(
+                ViewportCase(
+                    name = "960x600dp-1.5x",
+                    widthDp = 960.dp,
+                    heightDp = 600.dp,
+                    qualifiers = "w960dp-h600dp-land",
+                    isWide = true,
+                    isCompactHeight = false,
+                    isUltraCompactWidth = false,
+                    expectMergeHeaderIntoRail = true,
+                    expectCollapseIntoBottomBar = false,
+                    expectTopHeaderRestoredOnChat = true,
+                    fontScale = 1.5f,
+                ),
+            ),
+            arrayOf(
+                ViewportCase(
+                    name = "960x600dp-2.0x",
+                    widthDp = 960.dp,
+                    heightDp = 600.dp,
+                    qualifiers = "w960dp-h600dp-land",
+                    isWide = true,
+                    isCompactHeight = false,
+                    isUltraCompactWidth = false,
+                    expectMergeHeaderIntoRail = true,
+                    expectCollapseIntoBottomBar = false,
+                    expectTopHeaderRestoredOnChat = true,
+                    fontScale = 2.0f,
+                ),
+            ),
+            arrayOf(
+                ViewportCase(
+                    name = "1024x768dp-2.0x",
+                    widthDp = 1024.dp,
+                    heightDp = 768.dp,
+                    qualifiers = "w1024dp-h768dp-land",
+                    isWide = true,
+                    isCompactHeight = false,
+                    isUltraCompactWidth = false,
+                    expectMergeHeaderIntoRail = true,
+                    expectCollapseIntoBottomBar = false,
+                    expectTopHeaderRestoredOnChat = true,
+                    fontScale = 2.0f,
+                ),
+            ),
+            arrayOf(
+                ViewportCase(
+                    name = "360x780dp-2.0x",
+                    widthDp = 360.dp,
+                    heightDp = 780.dp,
+                    qualifiers = "w360dp-h780dp-port",
+                    isWide = false,
+                    isCompactHeight = false,
+                    isUltraCompactWidth = false,
+                    expectMergeHeaderIntoRail = false,
+                    expectCollapseIntoBottomBar = true,
+                    expectTopHeaderRestoredOnChat = true,
+                    fontScale = 2.0f,
+                    expectScrollableBottomBar = true,
+                ),
+            ),
+            arrayOf(
+                ViewportCase(
+                    name = "412x732dp-2.0x",
+                    widthDp = 412.dp,
+                    heightDp = 732.dp,
+                    qualifiers = "w412dp-h732dp-port",
+                    isWide = false,
+                    isCompactHeight = false,
+                    isUltraCompactWidth = false,
+                    expectMergeHeaderIntoRail = false,
+                    expectCollapseIntoBottomBar = true,
+                    expectTopHeaderRestoredOnChat = true,
+                    fontScale = 2.0f,
+                    expectScrollableBottomBar = true,
+                ),
+            ),
         )
     }
 
@@ -2708,14 +2966,24 @@ class LcarsWorldViewportMatrixRobolectricTest(
                     worldBounds.top <= 0.5.dp,
                 )
                 val railBounds = composeRule.onNodeWithTag("shell_lcars_rail").getUnclippedBoundsInRoot()
+                val worldMaxRailWidth = resolveLcarsWorldMaxRailWidth(
+                    lcarsViewportWidth = spec.widthDp,
+                    railGap = 4.dp,
+                    frameHorizontalPadding = 2.dp,
+                )
                 val expectedRailWidth = computeAdaptiveRailWidth(
                     baseWidth = 76.dp,
                     fontScale = spec.fontScale,
                     windowWidthDp = spec.widthDp,
+                    maxWidth = worldMaxRailWidth,
                 )
                 assertTrue(
                     "[${spec.name}] Slim World rail width (${railBounds.width}) must stay near $expectedRailWidth",
                     railBounds.width in (expectedRailWidth - 2.dp)..(expectedRailWidth + 2.dp),
+                )
+                assertTrue(
+                    "[${spec.name}] World rail width (${railBounds.width}) must stay within 15% budget ceiling ($worldMaxRailWidth)",
+                    railBounds.width <= worldMaxRailWidth + 0.5.dp,
                 )
                 val badgeBounds = composeRule.onNodeWithTag("shell_lcars_rail_badge").getUnclippedBoundsInRoot()
                 assertTrue(

@@ -135,7 +135,13 @@ class RlvaUiGatesTest {
         assertTrue("PhototoolsDrawer must check canSetEnvironment()", phototools.contains("canSetEnvironment()"))
         assertTrue("PhototoolsDrawer must expose phototools_rlva_env_locked tag", phototools.contains("phototools_rlva_env_locked"))
 
-        val peopleScreens = readAppSource("app/linkpoint/viewer/ui/PeopleScreens.kt")
+        val peopleScreens = listOf(
+            "PeopleScreens.kt",
+            "PeopleFriendsTab.kt",
+            "PeopleRadarTab.kt",
+            "PeopleRadarPlotCanvas.kt",
+            "PeopleRadarListSections.kt",
+        ).joinToString("\n") { readAppSource("app/linkpoint/viewer/ui/$it") }
         assertTrue("PeopleScreens must check canShowNames()", peopleScreens.contains("canShowNames()"))
         assertTrue("PeopleScreens must check canShowLocation()", peopleScreens.contains("canShowLocation()"))
 
