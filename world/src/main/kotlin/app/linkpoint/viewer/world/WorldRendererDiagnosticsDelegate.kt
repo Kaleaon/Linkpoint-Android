@@ -90,6 +90,10 @@ internal class WorldRendererDiagnosticsDelegate(
             val tier = pendingTrim.consumeTier() ?: return
             val aggressive = tier.isAggressive
             destroyCategoryBeaconResources()
+            physicsOverlayRenderer.clearGpuResources(engine, scene)
+            if (!renderDebugFilter.showWireframe) {
+                evictWireframeIndexBuffers()
+            }
             destroyParticleBatches()
             weatherRenderer.destroy()
             val _ = trimArCorePassthroughResources(
