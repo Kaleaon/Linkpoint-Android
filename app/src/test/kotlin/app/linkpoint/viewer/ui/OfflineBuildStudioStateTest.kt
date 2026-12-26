@@ -19,6 +19,7 @@ import app.linkpoint.core.scene.ObjectPhysicsData
 import app.linkpoint.core.scene.ParcelBudgetPreset
 import app.linkpoint.core.scene.PrimAlignSolver
 import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TransformAxis
 import app.linkpoint.core.scene.Vec3
@@ -546,14 +547,26 @@ class OfflineBuildStudioStateTest {
         val _ = state.updateFaceAppearance(prim.localId) { it.copy(fullbright = true) }
         assertEquals(4, state.sceneGeometryVersion)
 
+        val sculpt = SculptInfo(assetId = UUID.randomUUID(), type = 1 or 0x40)
+        assertTrue(
+            state.commitMutation(
+                kind = OfflineSceneEditKind.PRIM_PARAMS,
+                affectedLocalIds = listOf(prim.localId),
+            ) {
+                state.scene.updateObjectLocal(prim.localId) { it.copy(sculpt = sculpt) }
+            },
+        )
+        assertEquals(5, state.sceneGeometryVersion)
+        assertEquals(4, state.sceneTransformVersion)
+
         // Undo & Redo bump geometry version so any reverted shape/texture/membership change rebuilds cleanly.
         val _ = state.undo()
-        assertEquals(5, state.sceneGeometryVersion)
-        val _ = state.redo()
         assertEquals(6, state.sceneGeometryVersion)
+        val _ = state.redo()
+        assertEquals(7, state.sceneGeometryVersion)
 
         val _ = state.deleteSelectedPrims()
-        assertEquals(7, state.sceneGeometryVersion)
+        assertEquals(8, state.sceneGeometryVersion)
     }
 
     @Test
@@ -1281,5 +1294,146 @@ class OfflineBuildStudioStateTest {
         assertTrue(state.editLinkedEnabled)
         assertFalse(state.multiSelectEnabled)
         assertEquals(listOf(root.localId), state.selectedLocalIds)
+    }
+
+    @Test
+    fun lockedRootAndChildBlockDirectMutatorsAndCommitMutationUntilUnlocked() {
+        val state = OfflineBuildStudioState()
+        val backend = OfflineSceneBuildBackend(state)
+        val child = state.createPrim(position = Vec3(102f, 100f, 30f), scale = Vec3(1f, 1f, 1f))
+        val root = state.createPrim(position = Vec3(100f, 100f, 30f), scale = Vec3(1f, 1f, 1f))
+        assertTrue(backend.linkObjects(listOf(child.localId, root.localId)) {})
+
+        val lockedOwnerMask = ObjectPermissionsLogic.computeLockOwnerMask(
+            ownerMask = InventoryPermissions.PERM_ALL,
+            baseMask = InventoryPermissions.PERM_ALL,
+            locked = true,
+        )
+        assertTrue(
+            backend.setObjectPermissionMask(
+                localId = root.localId,
+                field = ObjectPermissionsLogic.FIELD_OWNER,
+                newMask = lockedOwnerMask,
+                previousMask = InventoryPermissions.PERM_ALL,
+            ),
+        )
+        assertTrue(state.isPrimLocked(root.localId))
+        assertTrue(state.isPrimLocked(child.localId))
+
+        val rootBefore = state.scene.get(root.localId)!!
+        val childBefore = state.scene.get(child.localId)!!
+        val historyBefore = state.nextUndoEntry?.id
+
+        // Direct state mutators reject both locked root and child inheriting root lock.
+        for (targetId in listOf(root.localId, child.localId)) {
+            assertNull(state.updatePosition(targetId, Vec3(110f, 110f, 35f)))
+            assertNull(state.nudgePosition(targetId, TransformAxis.X, +1))
+            assertNull(state.updateRotationEuler(targetId, Vec3(0f, 0f, 45f)))
+            assertNull(state.updateScale(targetId, Vec3(2f, 2f, 2f)))
+            assertNull(state.updateShapePreset(targetId, OfflinePrimShapePreset.SPHERE))
+            assertNull(state.updatePrimParams(targetId) { it.copy(profileHollow = 0.5f) })
+            assertNull(
+                state.updateFaceAppearance(targetId, OfflineBuildStudioState.ALL_FACES_INDEX) {
+                    it.copy(glow = 0.5f, fullbright = true)
+                },
+            )
+            // commitMutation blocks non-PERMISSIONS/non-CREATE edits.
+            assertFalse(
+                state.commitMutation(
+                    kind = OfflineSceneEditKind.POSITION,
+                    affectedLocalIds = listOf(targetId),
+                ) {
+                    state.scene.updateObjectLocal(targetId) { it.copy(position = Vec3(120f, 120f, 40f)) }
+                },
+            )
+        }
+        assertEquals(rootBefore, state.scene.get(root.localId))
+        assertEquals(childBefore, state.scene.get(child.localId))
+        assertEquals(historyBefore, state.nextUndoEntry?.id)
+
+        // Undo and redo still replay prior history without lock interference.
+        val undoneLock = state.undo()
+        assertNotNull(undoneLock)
+        assertEquals(OfflineSceneEditKind.PERMISSIONS, undoneLock!!.kind)
+        assertFalse(state.isPrimLocked(root.localId))
+        assertFalse(state.isPrimLocked(child.localId))
+
+        val redoneLock = state.redo()
+        assertNotNull(redoneLock)
+        assertTrue(state.isPrimLocked(root.localId))
+        assertTrue(state.isPrimLocked(child.localId))
+
+        // Unlocking via PERMISSIONS succeeds and restores mutability for both root and child.
+        assertTrue(
+            backend.setObjectPermissionMask(
+                localId = root.localId,
+                field = ObjectPermissionsLogic.FIELD_OWNER,
+                newMask = InventoryPermissions.PERM_ALL,
+                previousMask = lockedOwnerMask,
+            ),
+        )
+        assertFalse(state.isPrimLocked(root.localId))
+        assertFalse(state.isPrimLocked(child.localId))
+        assertNotNull(state.updatePosition(root.localId, Vec3(105f, 100f, 30f)))
+        assertNotNull(state.updateFaceAppearance(child.localId, 0) { it.copy(glow = 0.4f) })
+        assertEquals(105f, state.scene.get(root.localId)!!.position.x, 1e-4f)
+        assertEquals(0.4f, state.scene.get(child.localId)!!.textures!!.face(0).glow, 1e-4f)
+    }
+
+    @Test
+    fun deleteSelectedPrimsAndExecuteAlignProtectLockedPrimsInAllLockedAndMixedSelections() {
+        val state = OfflineBuildStudioState()
+        val backend = OfflineSceneBuildBackend(state)
+        val lockedRoot = state.createPrim(position = Vec3(10f, 20f, 25f), scale = Vec3(2f, 2f, 2f))
+        val unlockedA = state.createPrim(position = Vec3(18f, 20f, 25f), scale = Vec3(2f, 2f, 2f))
+        val unlockedB = state.createPrim(position = Vec3(30f, 20f, 25f), scale = Vec3(2f, 2f, 2f))
+
+        val lockedOwnerMask = ObjectPermissionsLogic.computeLockOwnerMask(
+            ownerMask = InventoryPermissions.PERM_ALL,
+            baseMask = InventoryPermissions.PERM_ALL,
+            locked = true,
+        )
+        assertTrue(
+            backend.setObjectPermissionMask(
+                localId = lockedRoot.localId,
+                field = ObjectPermissionsLogic.FIELD_OWNER,
+                newMask = lockedOwnerMask,
+                previousMask = InventoryPermissions.PERM_ALL,
+            ),
+        )
+
+        // All-locked delete removes zero prims and leaves selection and history unchanged.
+        state.selectPrim(lockedRoot.localId)
+        val historyBeforeLockedDelete = state.nextUndoEntry?.id
+        val allLockedDelete = state.deleteSelectedPrimsWithResult()
+        assertEquals(0, allLockedDelete.deletedCount)
+        assertEquals(1, allLockedDelete.skippedLockedCount)
+        assertNotNull(state.scene.get(lockedRoot.localId))
+        assertEquals(listOf(lockedRoot.localId), state.selectedLocalIds)
+        assertEquals(historyBeforeLockedDelete, state.nextUndoEntry?.id)
+
+        // Mixed-selection align skips the locked root and aligns only unlocked prims.
+        state.selectAll()
+        val alignResult = state.executeAlign(
+            mode = AlignMode.FLUSH,
+            axis = AlignAxis.X,
+            edge = AlignEdge.MAX,
+            anchorToRoot = false,
+            label = "+X Max",
+        )
+        assertEquals(1, alignResult.skippedLockedCount)
+        assertEquals(1, alignResult.moves.size)
+        assertEquals(10f, state.scene.get(lockedRoot.localId)!!.position.x, 1e-4f)
+        assertEquals(30f, state.scene.get(unlockedA.localId)!!.position.x, 1e-4f)
+        assertEquals(30f, state.scene.get(unlockedB.localId)!!.position.x, 1e-4f)
+
+        // Mixed-selection delete removes only unlocked prims and protects the locked prim.
+        val mixedDelete = state.deleteSelectedPrimsWithResult()
+        assertEquals(2, mixedDelete.deletedCount)
+        assertEquals(1, mixedDelete.skippedLockedCount)
+        assertNotNull(state.scene.get(lockedRoot.localId))
+        assertNull(state.scene.get(unlockedA.localId))
+        assertNull(state.scene.get(unlockedB.localId))
+        assertEquals(listOf(lockedRoot.localId), state.selectedLocalIds)
     }
 }

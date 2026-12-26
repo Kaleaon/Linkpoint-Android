@@ -20,8 +20,8 @@ import kotlin.math.sqrt
 /**
  * Contract and behavioral tests for unified aerial and water fog across all four Filament particle
  * shaders (`particle.mat`, `particle_add.mat`, `particle_multiply.mat`, `particle_screen.mat`),
- * all four unlit prim shaders (`prim.mat`, `prim_mask.mat`, `prim_blend.mat`,
- * `prim_blend_2pass.mat`), and [UnlitAndParticleFogBindingLogic].
+ * all eight unlit prim shaders (four standard and four instanced variants),
+ * and [UnlitAndParticleFogBindingLogic].
  */
 class ParticleAndUnlitPrimFogTest {
 
@@ -37,6 +37,10 @@ class ParticleAndUnlitPrimFogTest {
         "prim_mask.mat",
         "prim_blend.mat",
         "prim_blend_2pass.mat",
+        "prim_instanced.mat",
+        "prim_mask_instanced.mat",
+        "prim_blend_instanced.mat",
+        "prim_blend_2pass_instanced.mat",
     )
 
     private val expectedFogUniformTypes = mapOf(

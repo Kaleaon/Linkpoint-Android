@@ -330,9 +330,7 @@ fun OutfitLookbookSheet(
     val cofId = host.session.currentOutfitFolderId()
     val myOutfitsId = host.session.myOutfitsFolderId()
     val activeBaseOutfitId = remember(inv, cofId) { host.session.activeBaseOutfitFolderId() }
-    val isCrawlComplete = !crawlProgress.isCrawling &&
-        inv.unloadedFolderCount == 0 &&
-        InventoryActionLogic.unloadedLibraryFolderCount(inv) == 0
+    val isCrawlComplete = InventoryActionLogic.isFullCrawlComplete(inv, crawlProgress)
 
     LaunchedEffect(inv, isCrawlComplete, outfitWearHistoryByFolder, activeBaseOutfitId, hygieneRefreshRevision) {
         hygieneReport = withContext(Dispatchers.Default) {
@@ -881,6 +879,7 @@ fun OutfitLookbookSheet(
                                     entityName = folder.name,
                                     enabled = isConnected && !isOutfitSwapBusy,
                                     layout = OutfitFolderActionBarLayout.INLINE_CHIPS,
+                                    isActiveOutfit = isActive,
                                     wearTestTag = "lookbook_outfit_wear_${folder.id}",
                                     addTestTag = "lookbook_outfit_add_${folder.id}",
                                     removeTestTag = "lookbook_outfit_remove_${folder.id}",
@@ -942,6 +941,12 @@ fun OutfitLookbookSheet(
                 isConnected = isConnected,
                 isCleaning = isHygieneCleaning,
                 onClose = { hygieneOpen = false },
+                isCrawling = crawlProgress.isCrawling,
+                onScanRemainingFolders = {
+                    if (isConnected) {
+                        host.session.startInventoryCrawl(essentialOnly = false, includeLibrary = true)
+                    }
+                },
                 onConfirmCleanBrokenLinks = { entries ->
                     if (!isConnected || isHygieneCleaning || entries.isEmpty()) return@WardrobeHygieneDrawer
                     isHygieneCleaning = true

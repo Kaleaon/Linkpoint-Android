@@ -374,7 +374,9 @@ class CompileMaterialsScriptTest(unittest.TestCase):
             # The unlit particle/prim consumers must not expand lit-only caustics
             # or material fields; actual matc rejects these undeclared symbols.
             for name in ("particle", "particle_add", "particle_multiply", "particle_screen",
-                         "prim", "prim_mask", "prim_blend", "prim_blend_2pass"):
+                         "prim", "prim_mask", "prim_blend", "prim_blend_2pass",
+                         "prim_instanced", "prim_mask_instanced", "prim_blend_instanced",
+                         "prim_blend_2pass_instanced"):
                 expanded = (out_dir / f"{name}.filamat").read_text(encoding="utf-8")
                 self.assertIn("float D = pow(0.98, l * kd);", expanded, name)
                 for forbidden in ("materialParams.uAmblitLightDir", "material.emissive", "postAdd"):

@@ -125,6 +125,108 @@ class PersonIdTestTagTest {
     }
 
     @Test
+    fun groupSurfaceTagsOmitNilUuid() {
+        assertNull(groupIdTestTag("group_thread_chip", UUID(0L, 0L)))
+        assertNull(groupIdTestTag("group_thread_chip_unread", UUID(0L, 0L)))
+        assertNull(groupIdTestTag("group_thread_overflow", UUID(0L, 0L)))
+        assertNull(groupIdTestTag("roles_group_chip", UUID(0L, 0L)))
+        assertNull(groupIdTestTag("build_group_option", UUID(0L, 0L)))
+        assertNull(groupIdTestTag("profile_group_invite_group", UUID(0L, 0L)))
+    }
+
+    @Test
+    fun groupSurfaceTagsKeepExactPreviousTagForRealId() {
+        val id = UUID.fromString("123e4567-e89b-12d3-a456-426614174000")
+        assertEquals(
+            "group_thread_chip_123e4567-e89b-12d3-a456-426614174000",
+            groupIdTestTag("group_thread_chip", id),
+        )
+        assertEquals(
+            "group_thread_overflow_123e4567-e89b-12d3-a456-426614174000",
+            groupIdTestTag("group_thread_overflow", id),
+        )
+        assertEquals(
+            "profile_group_invite_group_123e4567-e89b-12d3-a456-426614174000",
+            groupIdTestTag("profile_group_invite_group", id),
+        )
+    }
+
+    @Test
+    fun roleTagsKeepNilUuidForEveryoneRole() {
+        val nil = UUID(0L, 0L)
+        assertEquals(
+            "group_assign_role_switch_00000000-0000-0000-0000-000000000000",
+            roleIdTestTag("group_assign_role_switch", nil),
+        )
+        assertEquals(
+            "group_role_row_00000000-0000-0000-0000-000000000000",
+            roleIdTestTag("group_role_row", nil),
+        )
+        assertEquals(
+            "profile_group_invite_role_00000000-0000-0000-0000-000000000000",
+            roleIdTestTag("profile_group_invite_role", nil),
+        )
+    }
+
+    @Test
+    fun roleTagsKeepExactPreviousTagForRealId() {
+        val id = UUID.fromString("123e4567-e89b-12d3-a456-426614174000")
+        assertEquals(
+            "group_role_card_123e4567-e89b-12d3-a456-426614174000",
+            roleIdTestTag("group_role_card", id),
+        )
+        assertEquals(
+            "group_roles_title_123e4567-e89b-12d3-a456-426614174000",
+            roleIdTestTag("group_roles_title", id),
+        )
+    }
+
+    @Test
+    fun nilStringContactIdGetsNoTag() {
+        assertNull(contactIdTestTag("contact_im", "00000000-0000-0000-0000-000000000000"))
+        assertNull(contactIdTestTag("contact_edit", "00000000-0000-0000-0000-000000000000"))
+        assertNull(contactIdTestTag("contact_delete", ""))
+        assertNull(contactIdTestTag("contact_open_profile", "  "))
+    }
+
+    @Test
+    fun nilStringContactCompositeTagOmitsWholeTag() {
+        assertNull(contactIdTestTag("contact_set_badge", "00000000-0000-0000-0000-000000000000", "set-1"))
+    }
+
+    @Test
+    fun realContactIdStringKeepsExactPreviousTag() {
+        assertEquals(
+            "contact_im_123e4567-e89b-12d3-a456-426614174000",
+            contactIdTestTag("contact_im", "123e4567-e89b-12d3-a456-426614174000"),
+        )
+        assertEquals(
+            "contact_set_badge_123e4567-e89b-12d3-a456-426614174000_set-1",
+            contactIdTestTag("contact_set_badge", "123e4567-e89b-12d3-a456-426614174000", "set-1"),
+        )
+        // A legacy non-UUID key is still the contact's unique local identity.
+        assertEquals("contact_edit_legacy-key", contactIdTestTag("contact_edit", "legacy-key"))
+    }
+
+    @Test
+    fun nilStringContactHasNoAgentIdentity() {
+        assertNull(contactIdentityUuid("00000000-0000-0000-0000-000000000000"))
+        assertNull(contactIdentityUuid(""))
+        assertNull(contactIdentityUuid("  "))
+        // A legacy non-UUID key is a local identity only, never an agent.
+        assertNull(contactIdentityUuid("legacy-key"))
+    }
+
+    @Test
+    fun realContactIdStringKeepsAgentIdentity() {
+        assertEquals(
+            UUID.fromString("123e4567-e89b-12d3-a456-426614174000"),
+            contactIdentityUuid("123e4567-e89b-12d3-a456-426614174000"),
+        )
+        assertEquals(UUID(0L, 1L), contactIdentityUuid("00000000-0000-0000-0000-000000000001"))
+    }
+
+    @Test
     fun partiallyZeroUuidIsNotNil() {
         assertEquals(
             "group_roster_block_00000000-0000-0000-0000-000000000001",

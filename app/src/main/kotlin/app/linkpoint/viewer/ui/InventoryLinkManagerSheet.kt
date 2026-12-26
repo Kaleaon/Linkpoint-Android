@@ -388,7 +388,9 @@ internal fun InventoryLinkManagerSheet(
             inv = inv,
             crawlProgress = crawlProgress,
             request = request,
-            onScanRemainingFolders = { session.startInventoryCrawl(essentialOnly = false) },
+            onScanRemainingFolders = {
+                session.startInventoryCrawl(essentialOnly = false, includeLibrary = true)
+            },
             onJumpToLink = { link ->
                 onDismiss()
                 onJumpToLink(link)
@@ -463,9 +465,7 @@ internal fun InventoryLinkManagerSheetContent(
     var pickerMode by rememberSaveable { mutableStateOf<LinkManagerPickerMode?>(null) }
 
     val isRunning = activeJob?.isActive == true
-    val isCrawlComplete = !crawlProgress.isCrawling &&
-        inv.unloadedFolderCount == 0 &&
-        InventoryActionLogic.unloadedLibraryFolderCount(inv) == 0
+    val isCrawlComplete = InventoryActionLogic.isFullCrawlComplete(inv, crawlProgress)
 
     // On-demand reverse-link scan on a background dispatcher (no persistent index).
     LaunchedEffect(inv, source?.targetId) {
@@ -660,10 +660,11 @@ internal fun InventoryLinkManagerSheetContent(
                 .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.cardPadding),
         )
 
-        // 3. Inline Warning Banner when InventoryState.unloadedFolderCount > 0
-        if (inv.unloadedFolderCount > 0) {
+        // 3. Inline Warning Banner when any personal or Library folder remains unloaded
+        val totalUnloadedCount = inv.unloadedFolderCount + inv.unloadedLibraryFolderCount
+        if (totalUnloadedCount > 0) {
             UnloadedFoldersBanner(
-                unloadedCount = inv.unloadedFolderCount,
+                unloadedCount = totalUnloadedCount,
                 crawlProgress = crawlProgress,
                 onScanRemaining = onScanRemainingFolders,
                 modifier = Modifier

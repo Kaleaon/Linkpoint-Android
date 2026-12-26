@@ -145,7 +145,7 @@ class WaterInteractiveMaterialsTest {
     }
 
     @Test
-    fun allSixteenNonTerrainLitMaterialsInheritCausticsWithinSamplerAndVariantFilterBudgets() {
+    fun allNonTerrainLitMaterialsIncludingInstancedInheritCausticsWithinSamplerAndVariantFilterBudgets() {
         val dir = materialsDir()
         val waterFogMaterials = dir.listFiles { f -> f.isFile && f.extension == "mat" }
             .orEmpty()
@@ -153,9 +153,22 @@ class WaterInteractiveMaterialsTest {
             .sortedBy { it.name }
 
         assertEquals(
-            "Expected all 16 non-terrain lit materials to include pbr_water_fog.glsl",
-            16,
+            "Expected 16 standard and 6 instanced lit materials to include pbr_water_fog.glsl",
+            22,
             waterFogMaterials.size,
+        )
+
+        assertEquals(
+            "Every instanced lit shader must retain spectral fog",
+            setOf(
+                "prim_lit_instanced.mat",
+                "prim_lit_blend_instanced.mat",
+                "prim_lit_blend_2pass_instanced.mat",
+                "prim_lit_low_instanced.mat",
+                "prim_lit_mask_instanced.mat",
+                "prim_lit_mask_low_instanced.mat",
+            ),
+            waterFogMaterials.map { it.name }.filter { it.endsWith("_instanced.mat") }.toSet(),
         )
 
         val variantFilterRegex = Regex("""variantFilter\s*:\s*\[([^\]]*)\]""")

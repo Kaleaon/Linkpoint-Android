@@ -2760,4 +2760,107 @@ class ReflectionProbeRenderingTest {
         }
         assertEquals(0, guardedSteadyStateWrites)
     }
+
+    @Test
+    fun boxProbeUniformsPropagatesIsSphereFlagAndTracksParamDelta() {
+        val allCaps = LocalBoxProbeBindingLogic.BoxProbeParamCaps.resolve { true }
+        val defaultBox = LocalBoxProbeBindingLogic.BoxProbeUniforms.fromTransform(
+            center = Vec3(10f, 20f, 30f),
+            rotation = Quat.IDENTITY,
+            halfExtents = Vec3(5f, 4f, 3f),
+            maxMipLevel = 6f,
+            iblIntensity = 1f,
+            weight = 1f,
+        )
+        assertFalse("BoxProbeUniforms must default isSphere to false", defaultBox.isSphere)
+
+        val sphere = LocalBoxProbeBindingLogic.BoxProbeUniforms.fromTransform(
+            center = Vec3(10f, 20f, 30f),
+            rotation = Quat.IDENTITY,
+            halfExtents = Vec3(5f, 4f, 3f),
+            maxMipLevel = 6f,
+            iblIntensity = 1f,
+            weight = 1f,
+            isSphere = true,
+        )
+        assertTrue("BoxProbeUniforms must propagate isSphere = true", sphere.isSphere)
+
+        val writtenFloat4 = mutableMapOf<String, FloatArray>()
+        LocalBoxProbeBindingLogic.applyBoxProbeParams(
+            probeTexture = "probeCube",
+            fallbackCubemap = "whiteCubemap",
+            uniforms = defaultBox,
+            caps = allCaps,
+            setFloat = { _, _ -> },
+            setFloat3 = { _, _, _, _ -> },
+            setFloat4 = { k, x, y, z, w -> writtenFloat4[k] = floatArrayOf(x, y, z, w) },
+            setCubemap = { _, _ -> },
+        )
+        assertEquals(0f, writtenFloat4[LocalBoxProbeBindingLogic.PARAM_PARAMS]!![2], 0f)
+
+        writtenFloat4.clear()
+        LocalBoxProbeBindingLogic.applyBoxProbeParams(
+            probeTexture = "probeCube",
+            fallbackCubemap = "whiteCubemap",
+            uniforms = sphere,
+            caps = allCaps,
+            setFloat = { _, _ -> },
+            setFloat3 = { _, _, _, _ -> },
+            setFloat4 = { k, x, y, z, w -> writtenFloat4[k] = floatArrayOf(x, y, z, w) },
+            setCubemap = { _, _ -> },
+        )
+        assertEquals(1f, writtenFloat4[LocalBoxProbeBindingLogic.PARAM_PARAMS]!![2], 0f)
+
+        // LocalBoxProbeBindingState tracks isSphere transitions under writeParams only.
+        val state = LocalBoxProbeBindingState<String>()
+        assertEquals(LocalBoxProbeBindingLogic.BoxProbeUpdateDelta.FULL, state.update("probeCube", defaultBox))
+        assertFalse(state.currentUniforms!!.isSphere)
+
+        val shapeChangeDelta = state.update("probeCube", sphere)
+        assertTrue(shapeChangeDelta.writeParams)
+        assertFalse(shapeChangeDelta.writeMap)
+        assertFalse(shapeChangeDelta.writeGeometry)
+        assertFalse(shapeChangeDelta.writeWeight)
+        assertTrue(state.currentUniforms!!.isSphere)
+
+        // Scalar updateFromTransform deduplicates steady-state sphere probe and detects box switch.
+        val steadyDelta = state.updateFromTransform(
+            texture = "probeCube",
+            centerX = 10f,
+            centerY = 20f,
+            centerZ = 30f,
+            rotX = 0f,
+            rotY = 0f,
+            rotZ = 0f,
+            rotW = 1f,
+            halfExtentX = 5f,
+            halfExtentY = 4f,
+            halfExtentZ = 3f,
+            maxMipLevel = 6f,
+            iblIntensity = 1f,
+            weight = 1f,
+            isSphere = true,
+        )
+        assertEquals(LocalBoxProbeBindingLogic.BoxProbeUpdateDelta.NONE, steadyDelta)
+
+        val revertToBoxDelta = state.updateFromTransform(
+            texture = "probeCube",
+            centerX = 10f,
+            centerY = 20f,
+            centerZ = 30f,
+            rotX = 0f,
+            rotY = 0f,
+            rotZ = 0f,
+            rotW = 1f,
+            halfExtentX = 5f,
+            halfExtentY = 4f,
+            halfExtentZ = 3f,
+            maxMipLevel = 6f,
+            iblIntensity = 1f,
+            weight = 1f,
+            isSphere = false,
+        )
+        assertTrue(revertToBoxDelta.writeParams)
+        assertFalse(state.currentUniforms!!.isSphere)
+    }
 }

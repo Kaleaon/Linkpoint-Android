@@ -633,7 +633,7 @@ class CatalogVisualSnapshotCompletenessTest {
         }
 
         val expandedFiles = PhoneCatalogVisualSnapshotSpec.EXPANDED_REPRESENTATIVE_BUCKETS.flatMap { bucket ->
-            representativeIds.map { screenId ->
+            PhoneCatalogVisualSnapshotSpec.expectedScreenIdsForBucket(bucket).map { screenId ->
                 "screen=$screenId bucket=$bucket" to
                     PhoneCatalogVisualSnapshotSpec.snapshotFileName(bucket = bucket, screenId = screenId)
             }

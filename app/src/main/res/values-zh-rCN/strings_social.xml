@@ -457,6 +457,10 @@
     <string name="notif_channel_vip_friend_im_name">VIP 好友私聊</string>
     <string name="notif_channel_world_alerts_desc">Linkpoint 在后台运行时的传送邀请、好友请求、群组邀请、脚本对话框和模拟器提醒</string>
     <string name="notif_channel_world_alerts_name">世界提醒</string>
+    <string name="notif_companion_disconnected_kicked">会话已被模拟器断开。</string>
+    <string name="notif_companion_reconnect_auth_refused">登录已暂停：需要检查账户凭据或网格条款。</string>
+    <string name="notif_companion_reconnect_exhausted">重试重新连接后会话已断开。点按以重新连接。</string>
+    <string name="notif_companion_reconnect_mfa_required">登录已暂停：需要多重身份验证。</string>
     <plurals name="notif_conversations_count">
         <item quantity="other">%1$d 个对话</item>
     </plurals>
@@ -1617,9 +1621,13 @@
     <string name="social_voice_call_decline">递减</string>
     <string name="social_voice_call_silence">静音</string>
     <string name="social_voice_captions_clear_action">清除</string>
+    <string name="social_voice_captions_clear_confirm_message">确定要清除当前的语音字幕文字记录吗？如有需要，你可以立即撤销。</string>
+    <string name="social_voice_captions_clear_confirm_title">清除文字记录？</string>
+    <string name="social_voice_captions_cleared">已清除文字记录</string>
     <string name="social_voice_captions_copied">已复制文字记录</string>
     <string name="social_voice_captions_copy_action">复制文字记录</string>
     <string name="social_voice_captions_copy_cd">复制语音文字记录</string>
+    <string name="social_voice_captions_copy_failed">无法复制文字记录</string>
     <string name="social_voice_captions_display_bilingual">双语</string>
     <string name="social_voice_captions_display_translated_only">仅译文</string>
     <string name="social_voice_captions_error_audio_interrupted">语音字幕音频流已中断。</string>
