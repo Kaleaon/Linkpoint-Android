@@ -1398,7 +1398,12 @@ class ViewerHost(
                 purgePriority = 12,
                 perGridBytesProvider = { trackJournalStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
                 reclaimer = { bytesToFree ->
-                    trackJournalStoreRef?.reclaimBytes(bytesToFree) ?: PurgeResult()
+                    trackJournalStoreRef?.reclaimBytes(
+                        bytesToFree = bytesToFree,
+                        onAccountReclaimed = { reclaimedScope ->
+                            parcelAudioRef?.clearInMemoryTrackJournalIfAccountMatches(reclaimedScope)
+                        },
+                    ) ?: PurgeResult()
                 },
                 clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_GRID_CLEAR,
             ),
