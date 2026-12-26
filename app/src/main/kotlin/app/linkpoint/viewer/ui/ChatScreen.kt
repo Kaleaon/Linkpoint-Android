@@ -955,6 +955,7 @@ private fun LocalChat(
         resolveContactSet = { id, isBlocked -> ContactSets.resolve(contactSetState, id, isBlocked) },
         searchState = searchState,
         listState = listState,
+        leadingLayoutItems = if (compactHeaderContent != null) 1 else 0,
     )
     val activeSearchMatch = searchMatches.getOrNull(searchState.activeMatchIndex)
     Column(
@@ -1055,13 +1056,7 @@ private fun LocalChat(
             keywordScope = KeywordAlertScope.LOCAL_CHAT,
             keywordHighlightColor = keywordAlertStyle.spanForeground,
             keywordAlertStyle = keywordAlertStyle,
-            headerContent = compactHeaderContent?.let { header ->
-                {
-                    item(key = "chat_compact_top_chrome") {
-                        header()
-                    }
-                }
-            },
+            headerContent = compactHeaderContent,
         )
         val localTypingText = rememberLocalTypingText(
             typingPeers = localTypingPeers,
@@ -2219,13 +2214,9 @@ private fun Messages(
                         }
                     },
                     title = {
-                        Text(
-                            text = openName,
-                            style = MaterialTheme.typography.titleMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.linkpointHeading(),
-                        )
+                        val imContactSetState by host.contactSetState.collectAsStateWithLifecycle()
+                        val imKnownNames by host.session.knownNames.collectAsStateWithLifecycle()
+                        ImHeaderTitleWithContactContext(id, openName, imContactSetState, imKnownNames, blocked)
                     },
                     primaryAction = AdaptiveActionItem(
                         label = stringResource(R.string.chat_inline_search_open_cd),

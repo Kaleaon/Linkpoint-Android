@@ -16,7 +16,6 @@ import android.os.StatFs
 import android.os.SystemClock
 import androidx.annotation.StringRes
 import androidx.core.content.ContextCompat
-import androidx.core.net.toUri
 import app.linkpoint.core.BackgroundPowerProfile
 import app.linkpoint.core.ChatSessionScope
 import app.linkpoint.core.DeviceHardwareProfile
@@ -314,6 +313,7 @@ import app.linkpoint.viewer.data.ChatLogRecord
 import app.linkpoint.viewer.data.ChatLogStore
 import app.linkpoint.viewer.data.ChatLogWindow
 import app.linkpoint.viewer.data.DoubleTapLandAction
+import app.linkpoint.viewer.data.GestureSoundboardStore
 import app.linkpoint.viewer.data.GridWebViewStorageManager
 import app.linkpoint.viewer.data.GroupChatSilenceState
 import app.linkpoint.viewer.data.GroupNoticeDigestCacheStore
@@ -371,10 +371,8 @@ import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.data.TrackJournalStore
 import app.linkpoint.viewer.data.loadBuildGridSettings
 import app.linkpoint.viewer.data.loadDefaultCreationPermissions
-import app.linkpoint.viewer.data.loadLslPreprocessorConfig
 import app.linkpoint.viewer.data.saveBuildGridSettings
 import app.linkpoint.viewer.data.saveDefaultCreationPermissions
-import app.linkpoint.viewer.data.saveLslPreprocessorConfig
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.handoff.AndroidNsdHandoffAdvertiser
 import app.linkpoint.viewer.handoff.AndroidNsdHandoffDiscoverer
@@ -425,6 +423,8 @@ import app.linkpoint.viewer.theme.UiEffectsState
 import app.linkpoint.viewer.tiles.requestQuickSettingsTilesRefresh
 import app.linkpoint.viewer.ui.AppearanceBomPreviewCoordinator
 import app.linkpoint.viewer.ui.AppearanceDraftController
+import app.linkpoint.viewer.ui.BuildStudioMaterialSwatchSession
+import app.linkpoint.viewer.ui.BuildStudioSwatchSessionRegistry
 import app.linkpoint.viewer.ui.BuildStudioTab
 import app.linkpoint.viewer.ui.BulkUploadSpooler
 import app.linkpoint.viewer.ui.InventoryActionLogic
@@ -1511,6 +1511,7 @@ class ViewerHost(
 
     /** Active per-grid cache namespace key (`<cacheRoot>/grids/<key>`). */
     val activeGridCacheKey = MutableStateFlow(caches.activeGridKey())
+    private val liveBuildStudioSwatchRegistry = BuildStudioSwatchSessionRegistry()
 
     private val _streamingCacheGeneration = MutableStateFlow(0L)
 
@@ -1817,7 +1818,7 @@ class ViewerHost(
         },
     ).apply {
         lslPreprocessorConfigProvider = { lslPreprocessorConfig.value }
-        lslLocalIncludeReader = { includeName -> readSafLslInclude(includeName) }
+        lslLocalIncludeReader = { folderUri, includeName -> lslFolders.readSafLslInclude(includeName, folderUri) }
     }
 
     private val _mapTileCacheTrimSignal = MutableStateFlow(0L)
@@ -2920,6 +2921,7 @@ class ViewerHost(
     val groupNoticeDigestCacheStore = GroupNoticeDigestCacheStore(
         rootDir = File(app.filesDir, GroupNoticeDigestCacheStore.DIRECTORY_NAME),
     ).also { groupNoticeDigestCacheStoreRef = it }
+    private val groupNoticeDigestMemoryLock = Any()
     private val _cachedGroupNoticeDigest = MutableStateFlow<GroupNoticeDigestSnapshot?>(null)
     val cachedGroupNoticeDigest: StateFlow<GroupNoticeDigestSnapshot?> = _cachedGroupNoticeDigest.asStateFlow()
     private val _digestReadNoticeIds = MutableStateFlow<Set<UUID>>(emptySet())
@@ -3074,6 +3076,9 @@ class ViewerHost(
     ).also { spatialPinStoreRef = it }
     val scriptDialogShortcutsStore = ScriptDialogShortcutsStore(
         rootDir = File(app.filesDir, "script_dialog_shortcuts"),
+    )
+    val gestureSoundboardStore = GestureSoundboardStore(
+        rootDir = File(app.filesDir, "gesture_soundboard"),
     )
     val pendingSpatialPinImport = MutableStateFlow<PendingSpatialPinImport?>(null)
     var offlineOutboxStore = OfflineOutboxStore(
@@ -5933,146 +5938,28 @@ class ViewerHost(
         defaultCreationPermissions.value = next
     }
 
-    val lslPreprocessorConfig = MutableStateFlow(prefs.loadLslPreprocessorConfig())
+    private val lslFolders = LslLocalIncludeFolderController(app, prefs)
+    val lslPreprocessorConfig = lslFolders.lslPreprocessorConfig
+
+    fun captureLslFolderSelectionVersion(): Long = lslFolders.captureLslFolderSelectionVersion()
 
     fun updateLslPreprocessorConfig(
         transform: (app.linkpoint.core.lsl.LslPreprocessorConfig) -> app.linkpoint.core.lsl.LslPreprocessorConfig,
-    ) {
-        val next = transform(lslPreprocessorConfig.value).sanitized()
-        if (next == lslPreprocessorConfig.value) return
-        prefs.saveLslPreprocessorConfig(next)
-        lslPreprocessorConfig.value = next
-    }
+    ) = lslFolders.updateLslPreprocessorConfig(transform)
 
-    @androidx.annotation.VisibleForTesting
-    var takePersistableSafUriPermission: (android.net.Uri, Int) -> Unit = { uri, flags ->
-        app.contentResolver.takePersistableUriPermission(uri, flags)
-    }
+    internal fun reloadLslPreprocessorConfigFromPrefs() = lslFolders.reloadLslPreprocessorConfigFromPrefs()
 
-    fun setLslLocalIncludeFolder(treeUri: android.net.Uri): Result<Unit> {
-        try {
-            takePersistableSafUriPermission(treeUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        } catch (se: SecurityException) {
-            return Result.failure(se)
-        }
-        val previousUriStr = lslPreprocessorConfig.value.localIncludeFolderUri?.takeIf(String::isNotBlank)
-        val nextUriStr = treeUri.toString()
-        updateLslPreprocessorConfig { it.copy(localIncludeFolderUri = nextUriStr) }
-        if (previousUriStr != null && previousUriStr != nextUriStr) {
-            val previousUri = runCatching { previousUriStr.toUri() }.getOrNull()
-            if (previousUri != null && previousUri != treeUri) {
-                val _ = runCatching {
-                    app.contentResolver.releasePersistableUriPermission(
-                        previousUri,
-                        Intent.FLAG_GRANT_READ_URI_PERMISSION,
-                    )
-                }
-            }
-        }
-        return Result.success(Unit)
-    }
+    fun setLslLocalIncludeFolder(
+        treeUri: android.net.Uri,
+        expectedSelectionVersion: Long = captureLslFolderSelectionVersion(),
+        expectedFolderUri: String? = lslPreprocessorConfig.value.localIncludeFolderUri,
+    ): Result<Unit> = lslFolders.setLslLocalIncludeFolder(treeUri, expectedSelectionVersion, expectedFolderUri)
 
-    fun clearLslLocalIncludeFolder() {
-        val previousUriStr = lslPreprocessorConfig.value.localIncludeFolderUri?.takeIf(String::isNotBlank)
-        if (previousUriStr != null) {
-            val previousUri = runCatching { previousUriStr.toUri() }.getOrNull()
-            if (previousUri != null) {
-                val _ = runCatching {
-                    app.contentResolver.releasePersistableUriPermission(
-                        previousUri,
-                        Intent.FLAG_GRANT_READ_URI_PERMISSION,
-                    )
-                }
-            }
-        }
-        updateLslPreprocessorConfig { it.copy(localIncludeFolderUri = null) }
-    }
+    fun clearLslLocalIncludeFolder(): Result<Unit> = lslFolders.clearLslLocalIncludeFolder()
 
     fun hasPersistedLslIncludeFolderPermission(
         uriString: String? = lslPreprocessorConfig.value.localIncludeFolderUri,
-    ): Boolean {
-        val cleanUri = uriString?.takeIf(String::isNotBlank) ?: return false
-        val treeUri = runCatching { cleanUri.toUri() }.getOrNull() ?: return false
-        return app.contentResolver.persistedUriPermissions.any { permission ->
-            permission.uri == treeUri && permission.isReadPermission
-        }
-    }
-
-    @androidx.annotation.VisibleForTesting
-    fun readSafLslInclude(includeName: String): String? {
-        val treeUriStr = lslPreprocessorConfig.value.localIncludeFolderUri?.takeIf(String::isNotBlank) ?: return null
-        val treeUri = runCatching { treeUriStr.toUri() }.getOrNull() ?: return null
-        val segments = includeName.trim().replace('\\', '/').trimStart('/').split('/').filter(String::isNotEmpty)
-        if (segments.isEmpty()) return null
-        val cr = app.contentResolver
-        if (!hasPersistedLslIncludeFolderPermission(treeUriStr)) {
-            throw SecurityException("Persisted read permission missing or revoked for local #include folder: $treeUriStr")
-        }
-        var currentDocId = runCatching {
-            android.provider.DocumentsContract.getTreeDocumentId(treeUri)
-        }.getOrNull() ?: return null
-
-        val leafName = segments.last()
-        val leafCandidates = buildSet {
-            val _ = add(leafName)
-            if (leafName.endsWith(".lsl", ignoreCase = true)) {
-                val _ = add(leafName.dropLast(4))
-            } else {
-                val _ = add("$leafName.lsl")
-            }
-        }
-
-        for ((index, segment) in segments.withIndex()) {
-            val isLast = index == segments.lastIndex
-            val childrenUri = android.provider.DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, currentDocId)
-            val projection = arrayOf(
-                android.provider.DocumentsContract.Document.COLUMN_DOCUMENT_ID,
-                android.provider.DocumentsContract.Document.COLUMN_DISPLAY_NAME,
-                android.provider.DocumentsContract.Document.COLUMN_MIME_TYPE,
-            )
-            var matchedDocId: String? = null
-            try {
-                cr.query(childrenUri, projection, null, null, null)?.use { cursor ->
-                    while (cursor.moveToNext()) {
-                        val docId = cursor.getString(0) ?: continue
-                        val displayName = cursor.getString(1) ?: continue
-                        val mimeType = cursor.getString(2) ?: ""
-                        val isDir = mimeType == android.provider.DocumentsContract.Document.MIME_TYPE_DIR
-                        if (!isLast) {
-                            if (isDir && displayName.equals(segment, ignoreCase = true)) {
-                                matchedDocId = docId
-                                break
-                            }
-                        } else if (!isDir) {
-                            if (displayName == leafName) {
-                                matchedDocId = docId
-                                break
-                            }
-                            if (matchedDocId == null && leafCandidates.any { it.equals(displayName, ignoreCase = true) }) {
-                                matchedDocId = docId
-                            }
-                        }
-                    }
-                }
-            } catch (se: SecurityException) {
-                throw se
-            } catch (_: Exception) {
-                // Non-security query errors fall through to return null.
-            }
-            currentDocId = matchedDocId ?: return null
-        }
-
-        val docUri = android.provider.DocumentsContract.buildDocumentUriUsingTree(treeUri, currentDocId)
-        return try {
-            cr.openInputStream(docUri)?.use { stream ->
-                stream.bufferedReader(Charsets.UTF_8).readText()
-            }
-        } catch (se: SecurityException) {
-            throw se
-        } catch (_: Exception) {
-            null
-        }
-    }
+    ): Boolean = lslFolders.hasPersistedLslIncludeFolderPermission(uriString)
 
     /** Session-scoped inventory clipboard (Copy/Paste/Paste as Link); never persisted. */
     val inventoryClipboard = MutableStateFlow<List<InventoryClipboardItem>>(emptyList())
@@ -6299,6 +6186,9 @@ class ViewerHost(
         }
         val _ = scope.launch {
             session.state.collect { state ->
+                if (state != ConnectionState.CONNECTED) {
+                    val _ = liveBuildStudioSwatchRegistry.bind(null)
+                }
                 if (state == ConnectionState.CONNECTED) {
                     syncFavoriteLandmarkOrderFromPrefs()
                     syncUserProtectedFoldersFromPrefs()
@@ -9999,23 +9889,29 @@ class ViewerHost(
     }
 
     private fun clearInMemoryGroupNoticeDigest() {
-        loadedDigestAccountScope = null
-        _cachedGroupNoticeDigest.value = null
-        _digestReadNoticeIds.value = emptySet()
-        _digestAttachmentStates.value = emptyMap()
+        synchronized(groupNoticeDigestMemoryLock) {
+            loadedDigestAccountScope = null
+            _cachedGroupNoticeDigest.value = null
+            _digestReadNoticeIds.value = emptySet()
+            _digestAttachmentStates.value = emptyMap()
+        }
     }
 
     private fun clearInMemoryGroupNoticeDigestIfGridMatches(gridCacheKey: String) {
-        val loadedScope = loadedDigestAccountScope ?: return
-        if (GroupNoticeDigestCacheStore.matchesGrid(loadedScope, gridCacheKey)) {
-            clearInMemoryGroupNoticeDigest()
+        synchronized(groupNoticeDigestMemoryLock) {
+            val loadedScope = loadedDigestAccountScope ?: return
+            if (GroupNoticeDigestCacheStore.matchesGrid(loadedScope, gridCacheKey)) {
+                clearInMemoryGroupNoticeDigest()
+            }
         }
     }
 
     private fun clearInMemoryGroupNoticeDigestIfAccountMatches(accountScope: String) {
         val normalizedScope = accountScope.trim()
-        if (normalizedScope.isNotEmpty() && loadedDigestAccountScope == normalizedScope) {
-            clearInMemoryGroupNoticeDigest()
+        synchronized(groupNoticeDigestMemoryLock) {
+            if (normalizedScope.isNotEmpty() && loadedDigestAccountScope == normalizedScope) {
+                clearInMemoryGroupNoticeDigest()
+            }
         }
     }
 
@@ -10025,10 +9921,12 @@ class ViewerHost(
         readNoticeIds: Set<UUID> = snapshot?.readNoticeUuidSet().orEmpty(),
         attachmentStates: Map<UUID, NoticeAttachmentState> = snapshot?.attachmentStateMap().orEmpty(),
     ) {
-        loadedDigestAccountScope = accountScope.trim().takeIf { it.isNotEmpty() }
-        _cachedGroupNoticeDigest.value = snapshot
-        _digestReadNoticeIds.value = readNoticeIds
-        _digestAttachmentStates.value = attachmentStates
+        synchronized(groupNoticeDigestMemoryLock) {
+            loadedDigestAccountScope = accountScope.trim().takeIf { it.isNotEmpty() }
+            _cachedGroupNoticeDigest.value = snapshot
+            _digestReadNoticeIds.value = readNoticeIds
+            _digestAttachmentStates.value = attachmentStates
+        }
     }
 
     suspend fun loadGroupNoticeDigestForAccount(accountScope: String) {
@@ -10037,31 +9935,33 @@ class ViewerHost(
             clearInMemoryGroupNoticeDigest()
             return
         }
-        if (loadedDigestAccountScope != normalizedScope) {
-            clearInMemoryGroupNoticeDigest()
+        synchronized(groupNoticeDigestMemoryLock) {
+            if (session.state.value != ConnectionState.CONNECTED ||
+                resolveActiveAccountScopeOrNull()?.trim() != normalizedScope
+            ) return
+            if (loadedDigestAccountScope != normalizedScope) {
+                clearInMemoryGroupNoticeDigest()
+            }
         }
         val loadEpoch = groupNoticeDigestCacheStore.currentWriteEpoch(normalizedScope)
         val snapshot = withContext(Dispatchers.IO) {
             groupNoticeDigestCacheStore.loadDigest(normalizedScope)
         }
-        if (
-            session.state.value != ConnectionState.CONNECTED ||
-            resolveActiveAccountScopeOrNull()?.trim() != normalizedScope ||
-            groupNoticeDigestCacheStore.currentWriteEpoch(normalizedScope) != loadEpoch
-        ) {
-            if (loadedDigestAccountScope == normalizedScope) {
-                clearInMemoryGroupNoticeDigest()
-            }
-            return
-        }
-        loadedDigestAccountScope = normalizedScope
-        _cachedGroupNoticeDigest.value = snapshot
-        if (snapshot != null) {
-            _digestReadNoticeIds.update { cur -> cur + snapshot.readNoticeUuidSet() }
-            _digestAttachmentStates.update { cur ->
-                val merged = LinkedHashMap(snapshot.attachmentStateMap())
-                merged.putAll(cur)
-                merged
+        val _ = groupNoticeDigestCacheStore.publishIfEpochCurrent(normalizedScope, loadEpoch) {
+            synchronized(groupNoticeDigestMemoryLock) {
+                if (session.state.value != ConnectionState.CONNECTED ||
+                    resolveActiveAccountScopeOrNull()?.trim() != normalizedScope
+                ) return@synchronized
+                loadedDigestAccountScope = normalizedScope
+                _cachedGroupNoticeDigest.value = snapshot
+                if (snapshot != null) {
+                    _digestReadNoticeIds.update { cur -> cur + snapshot.readNoticeUuidSet() }
+                    _digestAttachmentStates.update { cur ->
+                        val merged = LinkedHashMap(snapshot.attachmentStateMap())
+                        merged.putAll(cur)
+                        merged
+                    }
+                }
             }
         }
     }
@@ -10122,13 +10022,20 @@ class ViewerHost(
                 lastRefreshedAtMs = lastRefreshedAtMs,
                 expectedEpoch = epoch,
             )
-            if (
-                saved &&
-                currentCoroutineContext().isActive &&
-                loadedDigestAccountScope == normalizedScope &&
-                groupNoticeDigestCacheStore.currentWriteEpoch(normalizedScope) == epoch
-            ) {
-                _cachedGroupNoticeDigest.value = groupNoticeDigestCacheStore.loadDigest(normalizedScope)
+            if (saved && currentCoroutineContext().isActive) {
+                val snapshot = groupNoticeDigestCacheStore.loadDigest(normalizedScope)
+                val context = currentCoroutineContext()
+                val _ = groupNoticeDigestCacheStore.publishIfEpochCurrent(normalizedScope, epoch) {
+                    synchronized(groupNoticeDigestMemoryLock) {
+                        if (context.isActive &&
+                            session.state.value == ConnectionState.CONNECTED &&
+                            resolveActiveAccountScopeOrNull()?.trim() == normalizedScope &&
+                            loadedDigestAccountScope == normalizedScope
+                        ) {
+                            _cachedGroupNoticeDigest.value = snapshot
+                        }
+                    }
+                }
             }
         }
     }
@@ -12305,6 +12212,13 @@ class ViewerHost(
             accountId = activeChatSessionAccountId(),
         )
     }
+
+    internal fun liveBuildStudioSwatches(): BuildStudioMaterialSwatchSession =
+        liveBuildStudioSwatchRegistry.bind(
+            activeDirectReplySessionScope().takeIf {
+                session.state.value == ConnectionState.CONNECTED && session.selfId != null
+            },
+        )
 
     /** Enqueues a 1:1 IM into [outboundChatQueue] while reconnecting. */
     fun enqueuePrivateIm(
@@ -16731,6 +16645,7 @@ class ViewerHost(
         val _ = snapshotJournalStore.clearGrid(gridCacheKey)
         val _ = spatialPinStore.clearGrid(gridCacheKey)
         val _ = scriptDialogShortcutsStore.clearGrid(gridCacheKey)
+        val _ = gestureSoundboardStore.clearGrid(gridCacheKey)
         val _ = trackJournalStore.clearGrid(gridCacheKey)
         parcelAudio.clearInMemoryTrackJournalIfGridMatches(gridCacheKey)
         for (accountScope in exclusiveScopesToPurge) {
@@ -18565,7 +18480,7 @@ class ViewerHost(
         isBlocked = isBlocked,
     )
 
-    private fun updateContactSetsState(transform: (ContactSetState) -> ContactSetState) {
+    internal fun updateContactSetsState(transform: (ContactSetState) -> ContactSetState) {
         val current = contactSetState.value
         val updated = transform(current)
         if (updated == current) return
@@ -19725,6 +19640,7 @@ class ViewerHost(
         val _ = snapshotJournalStore.clearAccount(removedScope)
         val _ = spatialPinStore.clearAccount(removedScope)
         val _ = scriptDialogShortcutsStore.clearAccount(removedScope)
+        val _ = gestureSoundboardStore.clearAccount(removedScope)
         val _ = trackJournalStore.clearAccount(removedScope)
         parcelAudio.clearInMemoryTrackJournalIfAccountMatches(removedScope)
         val _ = offlineOutboxStore.clearAccount(removedScope)

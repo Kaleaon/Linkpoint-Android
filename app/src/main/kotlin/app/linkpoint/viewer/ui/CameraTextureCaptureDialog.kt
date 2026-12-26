@@ -400,6 +400,10 @@ internal fun CameraTextureCaptureDialog(
     var pbrConfirming by remember { mutableStateOf(false) }
     var pbrPreviewTrimmed by remember { mutableStateOf(false) }
     var pbrPreviewReloadNonce by remember { mutableIntStateOf(0) }
+    var pbrSynthesisReloadNonce by remember { mutableIntStateOf(0) }
+    var pbrChannelReloadNonce by remember { mutableIntStateOf(0) }
+    val pbrPreviewWorkEpoch = remember { PbrPreviewWorkEpoch() }
+    val previewEpochAtComposition = pbrPreviewWorkEpoch.current
     var pbrPreviewJob by remember { mutableStateOf<Job?>(null) }
     var pbrConfirmJob by remember { mutableStateOf<Job?>(null) }
 
@@ -415,6 +419,7 @@ internal fun CameraTextureCaptureDialog(
     }
 
     fun clearAllPbrPreviewBuffers() {
+        pbrPreviewWorkEpoch.invalidate()
         pbrPreviewJob?.cancel()
         pbrPreviewJob = null
         pbrSynthesizing = false
@@ -431,11 +436,15 @@ internal fun CameraTextureCaptureDialog(
                 MemoryTrimTier.MODERATE -> Unit
 
                 MemoryTrimTier.NORMAL -> {
+                    pbrPreviewWorkEpoch.invalidate()
                     pbrPreviewJob?.cancel()
                     pbrPreviewJob = null
                     pbrSynthesizing = false
                     if (!pbrConfirming && !captureBusy) {
                         pbrChannelBitmap = null
+                        if (capturedBitmap != null && synthesizedPbrMaps == null) {
+                            pbrPreviewTrimmed = true
+                        }
                     }
                     reportPbrBufferState()
                 }
@@ -457,16 +466,20 @@ internal fun CameraTextureCaptureDialog(
             clearAllPbrPreviewBuffers()
             return@LaunchedEffect
         }
+        if (!pbrPreviewWorkEpoch.accepts(previewEpochAtComposition) || pbrConfirming) return@LaunchedEffect
         pbrPreviewTrimmed = false
         pbrSynthesizing = true
         synthesizedPbrMaps = null
-        pbrPreviewSourceRgba = withContext(Dispatchers.Default) {
-            LocalTextureBitmapHelper.bitmapToSquarePotRgbaBottomUp(bmp, maxDimension = previewCap)
-        }
+        pbrPreviewWorkEpoch.produceIfCurrent(
+            token = previewEpochAtComposition,
+            dispatcher = Dispatchers.Default,
+            produce = { LocalTextureBitmapHelper.bitmapToSquarePotRgbaBottomUp(bmp, maxDimension = previewCap) },
+            publish = { pbrPreviewSourceRgba = it },
+        )
         reportPbrBufferState()
     }
 
-    LaunchedEffect(mode, pbrPreviewSourceRgba, pbrParams, pbrPreviewDebounceMs) {
+    LaunchedEffect(mode, pbrPreviewSourceRgba, pbrParams, pbrPreviewDebounceMs, pbrSynthesisReloadNonce) {
         val source = pbrPreviewSourceRgba
         if (mode != CameraCaptureMode.PBR_MATERIAL || source == null) {
             pbrPreviewJob?.cancel()
@@ -476,6 +489,7 @@ internal fun CameraTextureCaptureDialog(
             reportPbrBufferState()
             return@LaunchedEffect
         }
+        if (!pbrPreviewWorkEpoch.accepts(previewEpochAtComposition) || pbrConfirming) return@LaunchedEffect
         val shouldDebounce = synthesizedPbrMaps != null && pbrPreviewDebounceMs > 0L
         pbrSynthesizing = true
         val job = launch {
@@ -492,8 +506,10 @@ internal fun CameraTextureCaptureDialog(
                             reuseInputBuffer = false,
                         )
                 }
-                synthesizedPbrMaps = maps
-                pbrPreviewTrimmed = false
+                if (pbrPreviewWorkEpoch.accepts(previewEpochAtComposition) && !pbrConfirming) {
+                    synthesizedPbrMaps = maps
+                    pbrPreviewTrimmed = false
+                }
             } finally {
                 if (pbrPreviewJob === coroutineContext[Job]) {
                     pbrPreviewJob = null
@@ -506,16 +522,22 @@ internal fun CameraTextureCaptureDialog(
         job.join()
     }
 
-    LaunchedEffect(mode, synthesizedPbrMaps, pbrChannel) {
+    LaunchedEffect(mode, synthesizedPbrMaps, pbrChannel, pbrChannelReloadNonce) {
         val maps = synthesizedPbrMaps
         if (mode != CameraCaptureMode.PBR_MATERIAL || maps == null) {
             pbrChannelBitmap = null
             reportPbrBufferState()
             return@LaunchedEffect
         }
-        pbrChannelBitmap = withContext(Dispatchers.Default) {
-            LocalTextureBitmapHelper.pbrChannelToPreviewBitmap(maps, pbrChannel)
-        }
+        if (!pbrPreviewWorkEpoch.accepts(previewEpochAtComposition) || pbrConfirming) return@LaunchedEffect
+        val channel = pbrChannel
+        pbrPreviewWorkEpoch.produceIfCurrent(
+            token = previewEpochAtComposition,
+            dispatcher = Dispatchers.Default,
+            produce = { LocalTextureBitmapHelper.pbrChannelToPreviewBitmap(maps, channel) },
+            discard = { if (!it.isRecycled) it.recycle() },
+            publish = { pbrChannelBitmap = it },
+        )
         reportPbrBufferState()
     }
 
@@ -531,6 +553,7 @@ internal fun CameraTextureCaptureDialog(
     DisposableEffect(Unit) {
         onDispose {
             dialogDisposed.set(true)
+            pbrPreviewWorkEpoch.invalidate()
             pbrPreviewJob?.cancel()
             pbrConfirmJob?.cancel()
             captureExecutor.shutdown()
@@ -904,8 +927,14 @@ internal fun CameraTextureCaptureDialog(
                                 selected = pbrChannel == channel,
                                 onClick = {
                                     pbrChannel = channel
-                                    if (pbrPreviewSourceRgba == null && !pbrConfirming) {
-                                        pbrPreviewReloadNonce += 1
+                                    if (!pbrConfirming) {
+                                        if (pbrPreviewSourceRgba == null) {
+                                            pbrPreviewReloadNonce += 1
+                                        } else if (synthesizedPbrMaps == null) {
+                                            pbrSynthesisReloadNonce += 1
+                                        } else if (pbrChannelBitmap == null) {
+                                            pbrChannelReloadNonce += 1
+                                        }
                                     }
                                 },
                                 label = { Text(stringResource(channel.labelRes)) },

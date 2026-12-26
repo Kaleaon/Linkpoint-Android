@@ -1527,14 +1527,13 @@ object FilamentRenderPolicy {
     ): Boolean {
         val tierPolicy = RenderTierPolicy.forTier(deviceTier)
         if (!tierPolicy.allowWaterRefraction) return false
-        if (!showWater || isolatedObject || isUnderwater) return false
-        if (batterySaver || gpuOverloaded || !powerPolicy.allowWaterRefraction) return false
-        // Low preset (shadowDetail <= 0) always uses fast analytic water, even with custom water prims.
-        if (shadowDetail <= 0) return false
+        if (!showWater || isolatedObject) return false
+        if (batterySaver || gpuOverloaded || !powerPolicy.allowWaterRefraction || shadowDetail <= 0) return false
         if (!hasWaterPrims) {
-            val altitudeAboveWater = cameraZ - regionWaterHeight
-            if (altitudeAboveWater > REFRACTION_MAX_ALTITUDE_METERS) return false
-            if (altitudeAboveWater > REFRACTION_LOOK_UP_ALTITUDE_METERS && cameraForwardZ > 0.15f) return false
+            val deltaZ = if (isUnderwater) regionWaterHeight - cameraZ else cameraZ - regionWaterHeight
+            if (deltaZ > REFRACTION_MAX_ALTITUDE_METERS) return false
+            if (isUnderwater && cameraForwardZ < -0.55f) return false
+            if (!isUnderwater && deltaZ > REFRACTION_LOOK_UP_ALTITUDE_METERS && cameraForwardZ > 0.15f) return false
         }
         return true
     }
@@ -1686,6 +1685,12 @@ object FilamentRenderPolicy {
         if (!hasValidTarget || !wasActivePreviousFrame || previousPose == null) {
             return true
         }
+        // A projection or roll change changes screen-space depth even when eye/forward are stationary.
+        if (previousPose.fovYDegrees != currentPose.fovYDegrees ||
+            sceneDepthUpDirectionDelta(previousPose, currentPose) >= SCENE_DEPTH_CAMERA_DIR_EPSILON
+        ) {
+            return true
+        }
         val dx = currentPose.eye.x - previousPose.eye.x
         val dy = currentPose.eye.y - previousPose.eye.y
         val dz = currentPose.eye.z - previousPose.eye.z
@@ -1728,6 +1733,30 @@ object FilamentRenderPolicy {
             SCENE_DEPTH_STEADY_CADENCE_FRAMES
         }
         return framesSinceLastRedraw >= cadence
+    }
+
+    /**
+     * A cached depth sample cannot be used after a camera snap, changed FOV, or meaningful
+     * roll even if the optional pass is deferred by the offscreen budget. Ordinary small
+     * camera motion still uses the existing cadence rather than requiring every-frame redraw.
+     */
+    fun isParticleDepthPoseCompatible(previousPose: CameraPose?, currentPose: CameraPose): Boolean = !shouldRedrawSceneDepthPass(
+        hasValidTarget = true,
+        wasActivePreviousFrame = true,
+        framesSinceLastRedraw = 0,
+        previousPose = previousPose,
+        currentPose = currentPose,
+        moderateLoad = false,
+    )
+
+    private fun sceneDepthUpDirectionDelta(previousPose: CameraPose, currentPose: CameraPose): Float {
+        val a = previousPose.up
+        val b = currentPose.up
+        val aLenSq = a.x * a.x + a.y * a.y + a.z * a.z
+        val bLenSq = b.x * b.x + b.y * b.y + b.z * b.z
+        if (aLenSq <= 0f || bLenSq <= 0f) return 1f
+        val dot = (a.x * b.x + a.y * b.y + a.z * b.z) / sqrt(aLenSq * bLenSq)
+        return 1f - dot.coerceIn(-1f, 1f)
     }
 
     /** Minimum projector origin translation (meters) before triggering a projector shadow redraw. */
