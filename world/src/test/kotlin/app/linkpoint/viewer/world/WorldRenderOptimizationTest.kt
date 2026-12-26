@@ -2688,8 +2688,9 @@ class WorldRenderOptimizationTest {
             rendererSrc.contains("view.isPostProcessingEnabled = postProcessingSupported"),
         )
         assertTrue(
-            "WorldRenderer must gate view.isScreenSpaceRefractionEnabled on postProcessingSupported with the post stage",
-            rendererSrc.contains("view.isScreenSpaceRefractionEnabled = postProcessingSupported"),
+            "WorldRenderer must initialize view.isScreenSpaceRefractionEnabled via FilamentRenderPolicy.resolveScreenSpaceRefractionEnabled and sync it dynamically from profile.screenSpaceRefractionEnabled",
+            rendererSrc.contains("view.isScreenSpaceRefractionEnabled = FilamentRenderPolicy.resolveScreenSpaceRefractionEnabled(") &&
+                rendererSrc.contains("view.isScreenSpaceRefractionEnabled = profile.screenSpaceRefractionEnabled"),
         )
         assertTrue(
             "WorldRenderer sync must thread postProcessingSupported into resolveMainViewPostProcessingEnabled and apply its result to the main View",
@@ -5884,6 +5885,101 @@ class WorldRenderOptimizationTest {
         )
         assertEquals(baseKey, tweakedKey)
         assertTrue(baseKey.hasSameGradingInputs(tweakedKey))
+    }
+
+    @Test
+    fun `resolveQualityPostOptions and isLitRefractionAllowed agree across tier, power, thermal, conserve, and software GL states`() {
+        for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+            val unthrottled = WorldRenderOptimization.resolveQualityPostOptions(
+                antiAliasingMode = AntiAliasingMode.FXAA,
+                ssaoQuality = SsaoQuality.MEDIUM,
+                ssrEnabled = false,
+                dynamicSkyIbl = true,
+                deviceTier = tier,
+                postProcessingSupported = true,
+            )
+            assertTrue("Expected screenSpaceRefractionEnabled=true for unthrottled $tier", unthrottled.screenSpaceRefractionEnabled)
+            assertTrue(
+                WorldRenderOptimization.isLitRefractionAllowed(
+                    postProcessingSupported = true,
+                    batterySaverActive = false,
+                    budgetTier = app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor.BudgetTier.FULL,
+                    tierPolicy = app.linkpoint.core.scene.RenderTierPolicy.forTier(tier),
+                    primLitRefractReady = true,
+                    thermalThrottling = false,
+                ),
+            )
+        }
+
+        val disabledProfiles = listOf(
+            WorldRenderOptimization.resolveQualityPostOptions(
+                antiAliasingMode = AntiAliasingMode.FXAA,
+                ssaoQuality = SsaoQuality.MEDIUM,
+                ssrEnabled = false,
+                dynamicSkyIbl = true,
+                deviceTier = DeviceTier.CONSTRAINED,
+                postProcessingSupported = true,
+            ),
+            WorldRenderOptimization.resolveQualityPostOptions(
+                antiAliasingMode = AntiAliasingMode.FXAA,
+                ssaoQuality = SsaoQuality.MEDIUM,
+                ssrEnabled = false,
+                dynamicSkyIbl = true,
+                deviceTier = DeviceTier.HIGH_END,
+                batterySaverEnabled = true,
+                postProcessingSupported = true,
+            ),
+            WorldRenderOptimization.resolveQualityPostOptions(
+                antiAliasingMode = AntiAliasingMode.FXAA,
+                ssaoQuality = SsaoQuality.MEDIUM,
+                ssrEnabled = false,
+                dynamicSkyIbl = true,
+                deviceTier = DeviceTier.HIGH_END,
+                thermalThrottling = true,
+                postProcessingSupported = true,
+            ),
+            WorldRenderOptimization.resolveQualityPostOptions(
+                antiAliasingMode = AntiAliasingMode.FXAA,
+                ssaoQuality = SsaoQuality.MEDIUM,
+                ssrEnabled = false,
+                dynamicSkyIbl = true,
+                deviceTier = DeviceTier.HIGH_END,
+                conserveMode = true,
+                postProcessingSupported = true,
+            ),
+            WorldRenderOptimization.resolveQualityPostOptions(
+                antiAliasingMode = AntiAliasingMode.FXAA,
+                ssaoQuality = SsaoQuality.MEDIUM,
+                ssrEnabled = false,
+                dynamicSkyIbl = true,
+                deviceTier = DeviceTier.HIGH_END,
+                postProcessingSupported = false,
+            ),
+            WorldRenderOptimization.resolveQualityPostOptions(
+                antiAliasingMode = AntiAliasingMode.FXAA,
+                ssaoQuality = SsaoQuality.MEDIUM,
+                ssrEnabled = false,
+                dynamicSkyIbl = true,
+                deviceTier = DeviceTier.HIGH_END,
+                postProcessingSupported = true,
+                hasRefractiveMaterials = false,
+            ),
+        )
+        for (profile in disabledProfiles) {
+            assertFalse("Expected screenSpaceRefractionEnabled=false for $profile", profile.screenSpaceRefractionEnabled)
+        }
+
+        assertFalse(
+            "Thermal throttling must disable isLitRefractionAllowed so view and material gating agree",
+            WorldRenderOptimization.isLitRefractionAllowed(
+                postProcessingSupported = true,
+                batterySaverActive = false,
+                budgetTier = app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor.BudgetTier.FULL,
+                tierPolicy = app.linkpoint.core.scene.RenderTierPolicy.HIGH_END,
+                primLitRefractReady = true,
+                thermalThrottling = true,
+            ),
+        )
     }
 
     @Test

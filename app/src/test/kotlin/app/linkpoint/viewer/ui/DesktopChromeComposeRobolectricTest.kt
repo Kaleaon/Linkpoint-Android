@@ -49,6 +49,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
@@ -3414,7 +3415,13 @@ class DesktopChromeComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("desktop_taskbar").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_menu_bar_stargate_divider").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_taskbar_stargate_divider").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("stargate_chevron_strip").assertIsDisplayed()
+        val stripBounds = composeRule.onNodeWithTag("stargate_chevron_strip")
+            .assertIsDisplayed()
+            .getBoundsInRoot()
+        assertTrue(
+            "Expected stargate_chevron_strip rendered height >= 8.dp, got ${stripBounds.height}",
+            stripBounds.height >= 8.dp,
+        )
         val _ = composeRule.onNodeWithTag("stargate_chevron_readout").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_floater_pill_stargate_lock_inventory", useUnmergedTree = true).assertExists()
         composeRule.onNodeWithTag("desktop_floater_pill_stargate_lock_radar", useUnmergedTree = true).assertDoesNotExist()
@@ -3494,7 +3501,11 @@ class DesktopChromeComposeRobolectricTest {
             )
 
             val stripNode = composeRule.onNodeWithTag("stargate_chevron_strip")
-            val _ = stripNode.assertIsDisplayed()
+            val stripBounds = stripNode.assertIsDisplayed().getBoundsInRoot()
+            assertTrue(
+                "Expected stargate_chevron_strip rendered height >= 8.dp for $destination, got ${stripBounds.height}",
+                stripBounds.height >= 8.dp,
+            )
             assertEquals(
                 expectedStateDescription,
                 stripNode.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription),
@@ -3571,13 +3582,25 @@ class DesktopChromeComposeRobolectricTest {
             }
         }
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("stargate_chevron_strip").assertIsDisplayed()
+        val wideStripBounds = composeRule.onNodeWithTag("stargate_chevron_strip")
+            .assertIsDisplayed()
+            .getBoundsInRoot()
+        assertTrue(
+            "Expected stargate_chevron_strip rendered height >= 8.dp at 1024dp 1.0x, got ${wideStripBounds.height}",
+            wideStripBounds.height >= 8.dp,
+        )
         val _ = composeRule.onNodeWithTag("stargate_chevron_readout").assertIsDisplayed()
 
         // Narrower wide viewport hides readout first while keeping strip and telemetry controls
         composeRule.runOnUiThread { viewportWidth = 840.dp }
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("stargate_chevron_strip").assertIsDisplayed()
+        val narrowStripBounds = composeRule.onNodeWithTag("stargate_chevron_strip")
+            .assertIsDisplayed()
+            .getBoundsInRoot()
+        assertTrue(
+            "Expected stargate_chevron_strip rendered height >= 8.dp at 840dp 1.0x, got ${narrowStripBounds.height}",
+            narrowStripBounds.height >= 8.dp,
+        )
         composeRule.onNodeWithTag("stargate_chevron_readout").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("desktop_status_balance").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_status_fps").assertIsDisplayed()
@@ -3590,7 +3613,13 @@ class DesktopChromeComposeRobolectricTest {
             fontScale = 1.5f
         }
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("stargate_chevron_strip").assertIsDisplayed()
+        val scaledStripBounds = composeRule.onNodeWithTag("stargate_chevron_strip")
+            .assertIsDisplayed()
+            .getBoundsInRoot()
+        assertTrue(
+            "Expected stargate_chevron_strip rendered height >= 8.dp at 1024dp 1.5x, got ${scaledStripBounds.height}",
+            scaledStripBounds.height >= 8.dp,
+        )
         composeRule.onNodeWithTag("stargate_chevron_readout").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("desktop_status_balance").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_status_fps").assertIsDisplayed()
@@ -5961,6 +5990,200 @@ class DesktopChromeComposeRobolectricTest {
         composeRule.onNodeWithTag("desktop_menu_item_view_floater_inventory#2").assertDoesNotExist()
         composeRule.onNodeWithTag("desktop_menu_item_view_floater_inventory#3").assertDoesNotExist()
         composeRule.onNodeWithTag("desktop_menu_item_view_floater_inventory#4").assertDoesNotExist()
+    }
+
+    @Test
+    fun polishedAndPspXmbDesktopShellsAvoidFloatingFrostedCapsuleChromeAndPreserveAdaptationShapes() {
+        val cases = listOf(
+            Triple(LayoutPacks.POLISHED, Palettes.byKey("material_design_dark"), 12.dp),
+            Triple(LayoutPacks.PSP_XMB, Palettes.byKey("xmb_wave"), 8.dp),
+        )
+        var caseIndex by mutableStateOf(0)
+        var glassEnabled by mutableStateOf(true)
+        var capturedOverlayInsetsTop = (-1).dp
+        var capturedOverlayInsetsBottom = (-1).dp
+        var camHudClicks = 0
+
+        val floaters = defaultDesktopFloaters().map { floater ->
+            if (floater.id == "inventory") {
+                floater.copy(isOpen = true, isMinimized = false, isFocused = true)
+            } else {
+                floater.copy(isOpen = false, isMinimized = false, isFocused = false)
+            }
+        }
+
+        composeRule.setContent {
+            val (layout, palette, _) = cases[caseIndex]
+            CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                LinkpointTheme(
+                    palette = palette,
+                    layout = layout,
+                ) {
+                    Box(Modifier.size(width = 1440.dp, height = 900.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = layout.navChrome,
+                            state = makeDesktopState(
+                                desktopChrome = DesktopChromeState(
+                                    enabled = true,
+                                    clockText = "14:25",
+                                    floaters = floaters,
+                                    camHudActive = false,
+                                    onToggleCamHud = { camHudClicks++ },
+                                ),
+                            ),
+                        ) {
+                            val insets = LocalShellOverlayInsets.current
+                            capturedOverlayInsetsTop = insets.calculateTopPadding()
+                            capturedOverlayInsetsBottom = insets.calculateBottomPadding()
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .testTag("desktop_non_capsule_frosted_content"),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        for (index in cases.indices) {
+            val (layout, palette, expectedRadius) = cases[index]
+            assertEquals(SurfaceTreatment.FROSTED, LookResolver.surfaceTreatmentFor(layout))
+            assertFalse(LookResolver.usesFrostedCapsuleFloaterCorners(layout))
+
+            val taskbarChrome = LookResolver.resolveDesktopTaskbarChrome(
+                desktopAdaptation = layout.desktopAdaptation,
+                isSharpBevel = LookResolver.isSharpBevel(layout),
+                isChamfer = layout.look.card == CardStyle.CHAMFER,
+            )
+            assertEquals(
+                "${layout.key} buttonShape must match DesktopAdaptation",
+                RoundedCornerShape(expectedRadius),
+                taskbarChrome.buttonShape,
+            )
+            assertEquals(
+                "${layout.key} quickChatShape must match DesktopAdaptation",
+                RoundedCornerShape(expectedRadius),
+                taskbarChrome.quickChatShape,
+            )
+
+            for (glass in listOf(true, false)) {
+                composeRule.runOnIdle {
+                    caseIndex = index
+                    glassEnabled = glass
+                }
+                composeRule.waitForIdle()
+
+                val label = "${layout.key}/${palette.key} glass=$glass"
+                composeRule.onNodeWithTag("desktop_workspace_frosted_shell").assertDoesNotExist()
+                val menuBounds = composeRule.onNodeWithTag("desktop_menu_bar").getUnclippedBoundsInRoot()
+                val taskbarBounds = composeRule.onNodeWithTag("desktop_taskbar").getUnclippedBoundsInRoot()
+                val contentBounds = composeRule.onNodeWithTag("desktop_non_capsule_frosted_content").getUnclippedBoundsInRoot()
+
+                assertTrue(
+                    "$label menu bar must be edge-to-edge, not a horizontally inset capsule (left=${menuBounds.left})",
+                    menuBounds.left <= 1.dp,
+                )
+                assertTrue(
+                    "$label taskbar must be edge-to-edge, not a horizontally inset capsule (left=${taskbarBounds.left})",
+                    taskbarBounds.left <= 1.dp,
+                )
+                assertTrue(
+                    "$label content must sit below scaffold menu bar (contentTop=${contentBounds.top}, menuBottom=${menuBounds.bottom})",
+                    contentBounds.top >= menuBounds.bottom - 1.dp,
+                )
+                assertEquals("$label top overlay inset must be 0dp", 0.dp, capturedOverlayInsetsTop)
+                assertEquals("$label bottom overlay inset must be 0dp", 0.dp, capturedOverlayInsetsBottom)
+                val _ = composeRule.onNodeWithTag("desktop_taskbar_chat_form").assertIsDisplayed()
+                val _ = composeRule.onNodeWithTag("desktop_floater_pill_inventory_active").assertIsDisplayed()
+                val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").assertIsDisplayed()
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, camHudClicks)
+    }
+
+    @Test
+    fun orbitalHudDesktopShellRetainsFloatingFrostedCapsuleOverlayAndInsets() {
+        var capturedOverlayInsetsTop = 0.dp
+        var capturedOverlayInsetsBottom = 0.dp
+
+        val floaters = defaultDesktopFloaters().map { floater ->
+            if (floater.id == "inventory") {
+                floater.copy(isOpen = true, isMinimized = false, isFocused = true)
+            } else {
+                floater.copy(isOpen = false, isMinimized = false, isFocused = false)
+            }
+        }
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalGlassEffectsEnabled provides true) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("orbital_dark"),
+                    layout = LayoutPacks.ORBITAL,
+                ) {
+                    Box(Modifier.size(width = 1440.dp, height = 900.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.ORBITAL_HUD,
+                            state = makeDesktopState(
+                                desktopChrome = DesktopChromeState(
+                                    enabled = true,
+                                    clockText = "14:25",
+                                    floaters = floaters,
+                                    camHudActive = true,
+                                ),
+                            ),
+                        ) {
+                            val insets = LocalShellOverlayInsets.current
+                            capturedOverlayInsetsTop = insets.calculateTopPadding()
+                            capturedOverlayInsetsBottom = insets.calculateBottomPadding()
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .testTag("desktop_orbital_full_bleed_content"),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("desktop_workspace_frosted_shell").assertIsDisplayed()
+        val contentBounds = composeRule.onNodeWithTag("desktop_orbital_full_bleed_content").getUnclippedBoundsInRoot()
+        val menuBounds = composeRule.onNodeWithTag("desktop_menu_bar").getUnclippedBoundsInRoot()
+        val taskbarBounds = composeRule.onNodeWithTag("desktop_taskbar").getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "ORBITAL_HUD full-bleed content must start behind floating menu bar (top=${contentBounds.top})",
+            contentBounds.top <= 1.dp,
+        )
+        assertTrue(
+            "ORBITAL_HUD floating menu bar capsule must be inset horizontally (left=${menuBounds.left})",
+            menuBounds.left > 0.dp,
+        )
+        assertTrue(
+            "ORBITAL_HUD floating taskbar capsule must be inset horizontally (left=${taskbarBounds.left})",
+            taskbarBounds.left > 0.dp,
+        )
+        assertTrue(
+            "ORBITAL_HUD overlay top inset must be reported ($capturedOverlayInsetsTop)",
+            capturedOverlayInsetsTop >= LayoutPacks.ORBITAL.desktopAdaptation.menuBar.height,
+        )
+        assertTrue(
+            "ORBITAL_HUD overlay bottom inset must be reported ($capturedOverlayInsetsBottom)",
+            capturedOverlayInsetsBottom >= LayoutPacks.ORBITAL.desktopAdaptation.taskbar.height,
+        )
+
+        val orbitalCs = buildLinkpointColorScheme(Palettes.byKey("orbital_dark"), LayoutPacks.ORBITAL)
+        val orbitalExtra = buildLinkpointExtraColors(Palettes.byKey("orbital_dark"), LayoutPacks.ORBITAL, orbitalCs)
+        val orbitalLook = LookResolver.resolve(LayoutPacks.ORBITAL, orbitalCs, orbitalExtra)
+        assertEquals(
+            RoundedCornerShape(999.dp),
+            resolveDesktopTaskbarControlShape(orbitalLook, RectangleShape),
+        )
     }
 
     private fun extractModifierShadowElevations(modifiers: List<Modifier>): List<Float> = modifiers.mapNotNull { modifier ->
