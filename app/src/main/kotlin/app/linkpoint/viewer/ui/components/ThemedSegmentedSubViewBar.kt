@@ -579,6 +579,7 @@ internal fun resolveSegmentedSelectorVisualTokens(
             colorScheme = colorScheme,
             isLight = isLight,
             trackOutline = trackOutline,
+            highContrast = look.highContrast,
         )
     } else {
         null

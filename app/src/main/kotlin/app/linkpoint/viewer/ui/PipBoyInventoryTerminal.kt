@@ -1089,6 +1089,7 @@ private fun PipBoyCommandButton(
         colorScheme = cs,
         isLight = lp.isLight,
         trackOutline = lp.trackOutline,
+        highContrast = look.highContrast,
     )
     val bg = if (active) cs.primary else Color.Transparent
     val fg = if (active) cs.onPrimary else cs.primary
@@ -1167,6 +1168,7 @@ internal fun PipBoyInventoryInspectorPane(
         colorScheme = cs,
         isLight = lp.isLight,
         trackOutline = lp.trackOutline,
+        highContrast = look.highContrast,
     )
     val canMutateOutfit = InventoryActionLogic.canMutateOutfit(isConnected, isOutfitSwapBusy) && !mutationBusy
 
@@ -1813,6 +1815,7 @@ internal fun PipBoyInventoryThumbTabs(
         colorScheme = cs,
         isLight = lp.isLight,
         trackOutline = lp.trackOutline,
+        highContrast = look.highContrast,
     )
     val ruleWidth = look.panelBorder?.width ?: 1.dp
     val scrollState = rememberScrollState()
@@ -3014,6 +3017,7 @@ internal fun PipBoyFolderRow(
         colorScheme = cs,
         isLight = lp.isLight,
         trackOutline = lp.trackOutline,
+        highContrast = LocalLinkpointLook.current.highContrast,
     )
     val fgColor = if (isPipBoyInverted) cs.onPrimary else cs.onSurface
     val secondaryColor = if (isPipBoyInverted) cs.onPrimary else cs.onSurfaceVariant
@@ -3181,6 +3185,7 @@ internal fun PipBoyItemRow(
         colorScheme = cs,
         isLight = lp.isLight,
         trackOutline = lp.trackOutline,
+        highContrast = LocalLinkpointLook.current.highContrast,
     )
     val fgColor = if (isPipBoyInverted) cs.onPrimary else cs.onSurface
     val secondaryColor = when {

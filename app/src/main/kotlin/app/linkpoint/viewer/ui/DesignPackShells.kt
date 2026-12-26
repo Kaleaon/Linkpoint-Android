@@ -194,11 +194,13 @@ internal fun PipBoyConsoleShell(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
-    val pipBoyContrastTokens = remember(cs, lp.isLight, lp.trackOutline) {
+    val highContrast = LocalHighContrastEnabled.current
+    val pipBoyContrastTokens = remember(cs, lp.isLight, lp.trackOutline, highContrast) {
         resolvePipBoyRuntimeContrastTokens(
             colorScheme = cs,
             isLight = lp.isLight,
             trackOutline = lp.trackOutline,
+            highContrast = highContrast,
         )
     }
     val crtEnabled = LocalCrtEffectsEnabled.current
@@ -286,7 +288,7 @@ internal fun PipBoyConsoleShell(
                     val isCompressed = fitMetrics.compressionPass > 0
                     if (compactPolicy.mergeHeaderIntoRail) {
                         ShellCompactRailHeaderSection(state = state)
-                        ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.7f))
+                        ThemedHorizontalDivider(thickness = chromeRuleWidth, color = pipBoyContrastTokens.sectionDivider)
                     }
                     Text(
                         text = stringResource(R.string.shell_design_pack_pip_os),
@@ -295,7 +297,7 @@ internal fun PipBoyConsoleShell(
                         color = cs.primary,
                         modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = LocalLinkpointDensity.current.microSpacing),
                     )
-                    ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.7f))
+                    ThemedHorizontalDivider(thickness = chromeRuleWidth, color = pipBoyContrastTokens.sectionDivider)
                     val activeTabColors = cs.opaqueContainerColors(ContainerTone.PRIMARY)
                     state.navLayout.wideItems.forEach { dest ->
                         val active = state.isDestinationActive(dest)
@@ -347,7 +349,7 @@ internal fun PipBoyConsoleShell(
                     if (dockTelemetryInRail) {
                         ThemedHorizontalDivider(
                             thickness = chromeRuleWidth,
-                            color = cs.primary.copy(alpha = 0.7f),
+                            color = pipBoyContrastTokens.sectionDivider,
                         )
                         PipBoyRailTelemetryBlock(
                             session = state.host.session,
@@ -391,7 +393,7 @@ internal fun PipBoyConsoleShell(
                                         modifier = Modifier.testTag("shell_pipboy_telemetry_bar"),
                                     )
                                 }
-                                ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.7f))
+                                ThemedHorizontalDivider(thickness = chromeRuleWidth, color = pipBoyContrastTokens.sectionDivider)
                             },
                         ) {
                             ShellHeaderRow(
@@ -530,7 +532,7 @@ internal fun PipBoyConsoleShell(
                             modifier = Modifier.drawBehind {
                                 val stroke = chromeRuleWidth.toPx()
                                 drawLine(
-                                    color = borderColor.copy(alpha = 0.75f),
+                                    color = pipBoyContrastTokens.sectionDivider,
                                     start = Offset(0f, stroke / 2f),
                                     end = Offset(size.width, stroke / 2f),
                                     strokeWidth = stroke,
@@ -635,7 +637,7 @@ internal fun PipBoyConsoleShell(
                                     )
                                     ThemedHorizontalDivider(
                                         thickness = chromeRuleWidth,
-                                        color = cs.primary.copy(alpha = 0.7f),
+                                        color = pipBoyContrastTokens.sectionDivider,
                                     )
                                 }
                             }
