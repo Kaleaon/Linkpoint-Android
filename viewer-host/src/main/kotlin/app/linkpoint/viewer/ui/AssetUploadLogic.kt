@@ -1488,6 +1488,7 @@ object AssetUploadLogic {
                 boundsSize = mesh.lodPackage.boundsSize,
                 embeddedTextures = if (effectiveOptions.includeTextures) mesh.embeddedTextures else emptyList(),
                 options = effectiveOptions,
+                resolvedFaces = mesh.lodPackage.resolvedFaces,
             )
             session.requestMeshUploadQuote(
                 name = cleanName,
