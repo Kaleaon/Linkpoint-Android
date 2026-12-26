@@ -1723,8 +1723,9 @@ def find_look_resolver_raw_color_black_violations(source: str, display_path: str
     for idx, mline in enumerate(masked_lines):
         if _RAW_COLOR_BLACK_RE.search(mline) is not None:
             raw_line = raw_lines[idx].strip() if idx < len(raw_lines) else ""
+            file_name = display_path.rsplit("/", 1)[-1]
             violations.append(
-                f"{display_path}:{idx + 1}: raw Color.Black literal in LookResolver.kt "
+                f"{display_path}:{idx + 1}: raw Color.Black literal in {file_name} "
                 f"(derive LCARS and panel surfaces from colorScheme tokens): {raw_line}"
             )
     return violations
@@ -2767,7 +2768,7 @@ def check_ui_semantic_token_invariants(
             raw_lines = source.splitlines()
             masked_lines = mask_kotlin_strings_and_comments_fast(source).splitlines()
 
-            if rel_theme == "LookResolver.kt":
+            if rel_theme.startswith("Look") and rel_theme.endswith("Resolver.kt"):
                 violations.extend(find_look_resolver_raw_color_black_violations(source, display))
 
             if rel_theme not in manifest.canonical_theme_registry_files:

@@ -2373,7 +2373,9 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
 
     def test_lcars_and_font_weight_and_module_isolation_rules(self) -> None:
         from ui_semantic_token_invariants import (
+            check_ui_semantic_token_invariants,
             collect_lcars_branch_lines,
+            default_ui_token_exemption_manifest,
             find_excessive_font_weight_violations,
             find_lcars_isolation_import_violations,
             find_look_resolver_raw_color_black_violations,
@@ -2393,6 +2395,37 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
         self.assertEqual(len(find_excessive_font_weight_violations(branch_lines, "Pack.kt")), 1)
 
         self.assertEqual(len(find_look_resolver_raw_color_black_violations("val bg = Color.Black\n", "LookResolver.kt")), 1)
+        self.assertEqual(
+            len(find_look_resolver_raw_color_black_violations("val bg = Color.Black\n", "LookFloaterChromeResolver.kt")),
+            1,
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_root = Path(tmp)
+            theme_dir = tmp_root / "app/src/main/kotlin/app/linkpoint/viewer/theme"
+            theme_dir.mkdir(parents=True)
+            (theme_dir / "LookResolver.kt").write_text("package app.linkpoint.viewer.theme\n", encoding="utf-8")
+            (theme_dir / "LookFloaterChromeResolver.kt").write_text(
+                "package app.linkpoint.viewer.theme\nval bad = Color.Black\n",
+                encoding="utf-8",
+            )
+            (theme_dir / "LookSurfaceAndBorderResolver.kt").write_text(
+                "package app.linkpoint.viewer.theme\nval bad2 = Color.Black\n",
+                encoding="utf-8",
+            )
+            (theme_dir / "LookControlAndSegmentResolver.kt").write_text(
+                "package app.linkpoint.viewer.theme\nval bad3 = Color.Black\n",
+                encoding="utf-8",
+            )
+            theme_violations = check_ui_semantic_token_invariants(
+                tmp_root,
+                {},
+                default_ui_token_exemption_manifest(),
+                strict_manifest_checks=False,
+            )
+            self.assertEqual(len(theme_violations), 3)
+            self.assertTrue(any("LookFloaterChromeResolver.kt" in v for v in theme_violations))
+            self.assertTrue(any("LookSurfaceAndBorderResolver.kt" in v for v in theme_violations))
+            self.assertTrue(any("LookControlAndSegmentResolver.kt" in v for v in theme_violations))
         self.assertEqual(
             len(find_lcars_isolation_import_violations("import app.linkpoint.core.Foo\n", "LcarsPrimitives.kt")), 1
         )
