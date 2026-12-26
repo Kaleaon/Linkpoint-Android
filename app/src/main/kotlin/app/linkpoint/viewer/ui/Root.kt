@@ -1304,10 +1304,7 @@ internal fun Main(
                                 splitCockpitAvailable = canSplit && !pocketModeEnabled
                                 desktopFloatersModeActive = !pocketModeEnabled && splitMode == SplitCockpitMode.DESKTOP_FLOATERS
                             }
-                            val useDesktopFloaters = currentDestination == NavDestination.WORLD &&
-                                !pocketModeEnabled &&
-                                !isZen &&
-                                splitMode == SplitCockpitMode.DESKTOP_FLOATERS
+                            val useDesktopFloaters = shouldUseDesktopFloaters(currentDestination, pocketModeEnabled, splitMode)
                             val useSplitCockpit = currentDestination == NavDestination.WORLD &&
                                 !pocketModeEnabled &&
                                 !isZen &&
@@ -1323,7 +1320,8 @@ internal fun Main(
                                 pocketModeEnabled = pocketModeEnabled,
                             )
                             if (useDesktopFloaters) {
-                                val desktopMoreModalTitle = if (desktopMoreModalOpen) {
+                                val showDesktopMoreModal = shouldShowDesktopMoreModal(desktopMoreModalOpen, isZen)
+                                val desktopMoreModalTitle = if (showDesktopMoreModal) {
                                     val activeScreen = shellActiveMoreState.value?.let { name ->
                                         MoreScreen.entries.firstOrNull { it.name.equals(name, ignoreCase = true) }
                                     }
@@ -1338,8 +1336,8 @@ internal fun Main(
                                     worldViewport = worldViewport,
                                     showMinimisedTray = false,
                                     activeModalTitle = desktopMoreModalTitle,
-                                    onDismissModal = if (desktopMoreModalOpen) dismissDesktopMoreModal else null,
-                                    modalContent = if (desktopMoreModalOpen) {
+                                    onDismissModal = if (showDesktopMoreModal) dismissDesktopMoreModal else null,
+                                    modalContent = if (showDesktopMoreModal) {
                                         {
                                             MoreScreen(
                                                 host = host,
@@ -3616,7 +3614,7 @@ internal fun HeaderActionIcons(
                     ThemedSurface(
                         shape = MaterialTheme.shapes.medium,
                         containerColor = cs.hudOverlaySurface(LocalLinkpointLook.current),
-                        border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant, width = LocalLinkpointLayout.current.borderWidth),
+                        border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(modifier = Modifier.fillMaxWidth()) {

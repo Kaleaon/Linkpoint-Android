@@ -521,7 +521,6 @@
     </plurals>
     <string name="offline_build_edit_kind_create">Prim erstellen</string>
     <string name="offline_build_edit_kind_delete">Prim löschen</string>
-    <string name="offline_build_edit_kind_nudge">Verschieben</string>
     <string name="offline_build_edit_kind_position">Position</string>
     <string name="offline_build_edit_kind_prim_params">Formparameter</string>
     <string name="offline_build_edit_kind_rotation">Rotation</string>

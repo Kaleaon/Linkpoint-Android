@@ -593,7 +593,6 @@
     </plurals>
     <string name="offline_build_edit_kind_create">إنشاء بريم</string>
     <string name="offline_build_edit_kind_delete">حذف بريم</string>
-    <string name="offline_build_edit_kind_nudge">إزاحة</string>
     <string name="offline_build_edit_kind_position">الموضع</string>
     <string name="offline_build_edit_kind_prim_params">معلمات الشكل</string>
     <string name="offline_build_edit_kind_rotation">الدوران</string>
@@ -1263,7 +1262,7 @@
     </plurals>
     <string name="shell_bug_report_compiled_ok_state">تم التجميع بنجاح</string>
     <string name="shell_bug_report_confirm_clear_shader_cache_action">خالي من الخوخ</string>
-    <string name="shell_bug_report_confirm_clear_shader_cache_message">تحذف جميع الملفات المجمّعة من مخبأ (.filamat) المتحركة، وسيعاد تجميعها على شكل حمولة مناظر 3D التالية.</string>
+    <string name="shell_bug_report_confirm_clear_shader_cache_message">يحذف جميع ملفات ذاكرة التخزين المؤقت للمظللات المجمّعة (.filamat). ستُعاد ترجمتها عند تحميل العرض ثلاثي الأبعاد التالي.</string>
     <string name="shell_bug_report_confirm_clear_shader_cache_title">(شادر كاشا)؟</string>
     <string name="shell_bug_report_copied_fingerprint">تم نسخ التقرير %1$s إلى الحافظة.</string>
     <string name="shell_bug_report_copy_markdown">نسخة</string>
@@ -1273,7 +1272,7 @@
     <string name="shell_bug_report_could_not_load_image">تعذر تحميل الصورة المحددة.</string>
     <string name="shell_bug_report_crash_announcement">تم اكتشاف عطل من الجلسة السابقة: %1$s</string>
     <string name="shell_bug_report_crash_banner_title">تم اكتشاف تعطل — أرسل تقرير خطأ</string>
-    <string name="shell_bug_report_custom_mat_shaders_compile_natively">تجمع المظلات الذكية المحلية في مواقع متحركة OpenGL ES .filamat، وتستمر في المخبأ.</string>
+    <string name="shell_bug_report_custom_mat_shaders_compile_natively">تُترجم مظللات .mat المخصصة محلياً على الجهاز إلى ملفات OpenGL ES الثنائية (.filamat) وتُحفظ في ذاكرة التخزين المؤقت.</string>
     <string name="shell_bug_report_delete_report_cd">حذف التقرير</string>
     <string name="shell_bug_report_detail_3d_scene_report">تقرير المشهد ثلاثي الأبعاد</string>
     <string name="shell_bug_report_detail_stack_trace">تتبع المكدس</string>
@@ -1397,7 +1396,7 @@
     <string name="shell_bug_report_mobile_shaders_subtitle">filamat-android %1$s · المؤقتة %2$d ك.ب</string>
     <string name="shell_bug_report_mobile_shaders_title">مظللات Filament للهاتف (.filamat)</string>
     <string name="shell_bug_report_no_3d_assets_matched_the">لم تطابق أي أصول ثلاثية الأبعاد الفلتر النشط (%1$s).</string>
-    <string name="shell_bug_report_no_bug_reports_captured_yet">لا توجد تقارير حشرية تم القبض عليها بعد أي تحطم أو خطأ مظل أو فشل في الشبكة سيظهر هنا تلقائياً</string>
+    <string name="shell_bug_report_no_bug_reports_captured_yet">لم يتم تسجيل أي تقارير أخطاء بعد. سيظهر هنا تلقائياً أي تعطل أو توقف استجابة (ANR) أو خطأ في المظللات أو فشل في الشبكة.</string>
     <string name="shell_bug_report_no_region">لا توجد منطقة</string>
     <string name="shell_bug_report_none_loaded">لم يُحمّل شيء</string>
     <string name="shell_bug_report_not_now">ليس الآن</string>
@@ -1456,7 +1455,7 @@
     <string name="shell_bug_report_saved_title_fallback">محفوظ</string>
     <string name="shell_bug_report_saved_to">تم الحفظ في %1$s</string>
     <string name="shell_bug_report_scan_loaded_meshes">فحص شبكات 3D المحمّلة</string>
-    <string name="shell_bug_report_scans_loaded_3d_meshes_sculpt">وحمّلت الفحوصات ثلاثية الأبعاد، وخرائط النحت، والرشات الإجرائية، ومصفوفات الشظايا المتينة للطبيعيات/التواؤن المعكوسة، ونسقيات الأشعة فوق البنفسجية المعكوسة، والتصعيد السلبي.</string>
+    <string name="shell_bug_report_scans_loaded_3d_meshes_sculpt">يفحص المجسمات ثلاثية الأبعاد المحمّلة وخرائط النحت والمجسمات الأولية الإجرائية ومصفوفات ربط الهيكل بحثاً عن المتجهات العمودية أو اتجاه الالتفاف المعكوس وإحداثيات UV المقلوبة والتحجيم السالب.</string>
     <plurals name="shell_bug_report_scene_snapshot_title">
         <item quantity="zero">لقطة المشهد (%1$d من العناصر)</item>
         <item quantity="one">لقطة المشهد (عنصر واحد: %1$d)</item>
@@ -1928,7 +1927,7 @@
     <string name="shell_login_destination">الوجهة: %1$s</string>
     <string name="shell_login_edit_grid_cd">تعديل %1$s</string>
     <string name="shell_login_enter_a_valid_region_name">أدخل اسماً صالحاً في المنطقة، أو المنطقة/الساحل/الز، أو SLurl</string>
-    <string name="shell_login_enter_an_opensim_login_uri">أدخلوا جهازاً من طراز OpenSim لقطعة من طراز URI. Linkpoint يدقق /get_grid_info تلقائياً ويعودون إلى مفاعلات التصوير بالأشعة فوق البنفسجية إذا لم تكن متاحة.</string>
+    <string name="shell_login_enter_an_opensim_login_uri">أدخل عنوان URI لتسجيل الدخول إلى OpenSim. يتحقق Linkpoint من /get_grid_info تلقائياً ويعود إلى عنوان URI لتسجيل الدخول إذا لم يكن متاحاً.</string>
     <string name="shell_login_expressive_viewer">سادساً - النظر في المسألة</string>
     <string name="shell_login_grid">الشبكة</string>
     <string name="shell_login_grid_authentication_terminal">// محطة مصادقة الشبكة</string>

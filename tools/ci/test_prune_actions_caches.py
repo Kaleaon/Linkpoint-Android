@@ -284,6 +284,70 @@ class PruneActionsCachesTest(unittest.TestCase):
         self.assertEqual({c.cache_id for c in candidates}, {101, 102})
         self.assertTrue(all(c.reason == "pr-duplicate-opensim-dist" for c in candidates))
 
+    def test_prunes_superseded_main_and_non_main_opensim_big_oar_caches(self) -> None:
+        caches = [
+            # Older main copies -> prune (110, 111), keep newest main copy (112).
+            _cache(
+                110,
+                "opensim-big-oar-furniture-vault-497ff7cb-v2-with-ids-100-1",
+                ref=MAIN_REF,
+                created_at="2026-12-20T00:00:00Z",
+            ),
+            _cache(
+                111,
+                "opensim-big-oar-furniture-vault-497ff7cb-v2-with-ids-101-1",
+                ref=MAIN_REF,
+                created_at="2026-12-22T00:00:00Z",
+            ),
+            _cache(
+                112,
+                "opensim-big-oar-furniture-vault-497ff7cb-v2-with-ids-102-1",
+                ref=MAIN_REF,
+                created_at="2026-12-22T00:00:00Z",
+            ),
+            # Feature-branch and PR-merge copies -> delete unconditionally (113, 114).
+            _cache(
+                113,
+                "opensim-big-oar-furniture-vault-497ff7cb-v2-with-ids-103-1",
+                ref="refs/heads/feature/opensim-test",
+                created_at="2026-12-23T00:00:00Z",
+            ),
+            _cache(
+                114,
+                "opensim-big-oar-furniture-vault-497ff7cb-v2-with-ids-104-1",
+                ref="refs/pull/42/merge",
+                created_at="2026-12-23T01:00:00Z",
+            ),
+        ]
+
+        candidates = select_caches_to_delete(caches)
+        deleted_ids = {c.cache_id for c in candidates}
+        self.assertEqual(deleted_ids, {110, 111, 113, 114})
+        reasons = {c.cache_id: c.reason for c in candidates}
+        self.assertEqual(reasons[110], "superseded-main-opensim-big-oar")
+        self.assertEqual(reasons[111], "superseded-main-opensim-big-oar")
+        self.assertEqual(reasons[113], "non-main-opensim-big-oar")
+        self.assertEqual(reasons[114], "non-main-opensim-big-oar")
+
+    def test_prunes_non_main_opensim_big_oar_without_main_baseline(self) -> None:
+        caches = [
+            _cache(
+                120,
+                "opensim-big-oar-furniture-vault-497ff7cb-v2-with-ids-200-1",
+                ref="refs/heads/feature/no-main-baseline",
+                created_at="2026-12-23T00:00:00Z",
+            ),
+            _cache(
+                121,
+                "opensim-big-oar-furniture-vault-497ff7cb-v2-with-ids-201-1",
+                ref="refs/pull/99/merge",
+                created_at="2026-12-23T01:00:00Z",
+            ),
+        ]
+        candidates = select_caches_to_delete(caches)
+        self.assertEqual({c.cache_id for c in candidates}, {120, 121})
+        self.assertTrue(all(c.reason == "non-main-opensim-big-oar" for c in candidates))
+
     def test_prunes_superseded_app_build_config_caches_and_preserves_sdk_ccache_big_oar(self) -> None:
         caches = [
             _cache(1, "gradle-config-cache-v2-Linux-app-build-legacyhash", created_at="2026-12-20T00:00:00Z"),
