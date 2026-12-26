@@ -4204,7 +4204,10 @@ class ShapeSaveAndBakeStatusTest {
                 maxResponseBytes: Int,
             ): HttpResponse {
                 if (url == "https://sim.test/seed") {
-                    return HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
+                    return HttpResponse(
+                        200,
+                        Llsd.toXml(mapOf("UpdateAvatarAppearance" to "https://sim.test/ssa-bake")).toByteArray(),
+                    )
                 }
                 return HttpResponse(404, ByteArray(0))
             }
@@ -4215,6 +4218,12 @@ class ShapeSaveAndBakeStatusTest {
             val session = createTestViewerSession(http = fakeHttp, scope = scope)
             try {
                 session.connect(buildLogin(sim, rootId, cofId, bodyPartsId).copy(secureSessionId = secureId.toString()))
+                // This test exercises incoming appearance packets, not the legacy bake pipeline.
+                // Resolve SSA first so the initial random Shape marker cannot start a background
+                // legacy bake that recomputes unrelated preview bytes during the two injections.
+                val _ = session.appearanceBakeCoordinator.regionConfig.awaitState(what = "SSA enabled") {
+                    it.isSsaEnabled
+                }
                 syncInitialWearables(sim, session)
 
                 val localParams = VisualParams.defaultParams().also {
@@ -4240,9 +4249,7 @@ class ShapeSaveAndBakeStatusTest {
                     it[uncuratedSkinIdx] = 66.toByte()
                 }
                 injectAvatarAppearance(sim, sim.agent, serverParamsWhileDirty, appearanceVersion = 2, cofVersion = 3)
-                // Await the full merged state, not the version alone: a concurrent
-                // local/default preview apply can land between the version flip
-                // and the assertions below, racing the byte checks.
+                // Await the actual merged bytes and version together.
                 val mergedAppearanceWhileDirty = session.scene.awaitSceneValue(what = "AvatarAppearance v2 while dirty") { sc ->
                     sc.avatarAppearance(sim.agent)?.takeIf {
                         it.appearanceVersion == 2 &&
@@ -4755,7 +4762,11 @@ class ShapeSaveAndBakeStatusTest {
                 val _ = session.wornWearables.awaitState(what = "worn shape and shirt") {
                     it[WearableType.SHIRT]?.firstOrNull()?.itemId == shirtItemId
                 }
+                val _ = session.state.awaitState(what = "CONNECTED") { it == ConnectionState.CONNECTED }
+                val _ = session.wearablesSynced.awaitState(what = "wearables synced") { it }
+                val _ = session.isOutfitMutationBusy.awaitState(what = "outfit mutation idle") { !it }
 
+                val defaultShirtByte = VisualParams.defaultParams()[shirtIdx].toInt() and 0xFF
                 val localParams = VisualParams.defaultParams().also {
                     it[shapeIdx] = 215.toByte()
                     it[shirtIdx] = 205.toByte()
@@ -4774,16 +4785,34 @@ class ShapeSaveAndBakeStatusTest {
                 assertTrue("Expected Success, got $takeOffRes", takeOffRes is OutfitActionResult.Success)
                 assertEquals(setOf(WearableType.SHAPE), session.dirtyAppearanceSlots.value)
 
+                // Taking off SHIRT enqueues a COF sync whose async legacy bake resets the
+                // now-unworn SHIRT slot to defaults and commits it against v1/cof2.
+                // Await that settle before injecting AvatarAppearance v2: if the bake instead
+                // starts after v2 lands, it snapshots v2/cof3 and overwrites the clean server
+                // SHIRT byte with the default byte (observed 199 vs expected 73 in CI).
+                val _ = session.scene.awaitSceneValue(what = "legacy bake default reset after SHIRT take-off") { sc ->
+                    sc.avatarAppearance(sim.agent)?.takeIf {
+                        it.appearanceVersion == 1 &&
+                            (it.visualParams[shirtIdx].toInt() and 0xFF) == defaultShirtByte
+                    }
+                }
+
                 val serverParams = VisualParams.defaultParams().also {
                     it[shapeIdx] = 48.toByte()
                     it[shirtIdx] = 73.toByte()
                 }
                 injectAvatarAppearance(sim, sim.agent, serverParams, appearanceVersion = 2, cofVersion = 3)
-                val _ = session.scene.awaitSceneValue(what = "AvatarAppearance v2 after take-off") { sc ->
-                    sc.avatarAppearance(sim.agent)?.takeIf { it.appearanceVersion == 2 }
+                // Await the full merged state, not the version alone (same pattern
+                // as the SOCKS/HAIR dirty-slot test above).
+                val mergedAppearance = session.scene.awaitSceneValue(what = "AvatarAppearance v2 after take-off") { sc ->
+                    sc.avatarAppearance(sim.agent)?.takeIf {
+                        it.appearanceVersion == 2 &&
+                            (it.visualParams[shapeIdx].toInt() and 0xFF) == 215 &&
+                            (it.visualParams[shirtIdx].toInt() and 0xFF) == 73
+                    }
                 }
 
-                val merged = session.scene.avatarAppearance(sim.agent)!!.visualParams
+                val merged = mergedAppearance.visualParams
                 assertEquals(
                     "Dirty SHAPE slot must keep local preview byte after taking off SHIRT",
                     215,

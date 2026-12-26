@@ -953,6 +953,86 @@ class InboundShareAndShortcutsTest {
     }
 
     @Test
+    fun nilUuidIsNoIdentityForLauncherShortcuts() {
+        val nil = "00000000-0000-0000-0000-000000000000"
+        // Nil landmark asset falls back to the region location, never teleports by nil id.
+        assertEquals(
+            LauncherShortcutAction.TeleportLocation(
+                regionName = "Ahern",
+                x = 128,
+                y = 128,
+                z = 25,
+                landmarkName = "Home",
+            ),
+            LauncherShortcutPlanner.parseShortcutAction(
+                action = LauncherShortcutActions.ACTION_TELEPORT_LANDMARK,
+                landmarkAssetId = nil,
+                landmarkName = "Home",
+                landmarkRegionName = "Ahern",
+            ),
+        )
+        assertNull(
+            LauncherShortcutPlanner.parseShortcutAction(
+                action = LauncherShortcutActions.ACTION_TELEPORT_LANDMARK,
+                landmarkAssetId = nil,
+                landmarkName = "Home",
+            ),
+        )
+        assertNull(
+            LauncherShortcutPlanner.parseShortcutAction(
+                action = LauncherShortcutActions.ACTION_EQUIP_OUTFIT,
+                outfitFolderId = nil,
+                outfitName = "Outfit",
+            ),
+        )
+        assertNull(
+            LauncherShortcutPlanner.parseShortcutAction(
+                action = LauncherShortcutActions.ACTION_OPEN_FRIEND_IM,
+                friendAgentId = nil,
+                friendName = "Resident",
+            ),
+        )
+        assertNull(
+            LauncherShortcutPlanner.parseShortcutAction(
+                action = LauncherShortcutActions.ACTION_OPEN_FRIEND_PROFILE,
+                friendAgentId = nil,
+                friendName = "Resident",
+            ),
+        )
+        // Partial-zero is a real identity and is kept.
+        val partialZero = UUID.fromString("00000000-0000-0000-0000-000000000001")
+        assertEquals(
+            LauncherShortcutAction.OpenFriendIm(partialZero, "Resident"),
+            LauncherShortcutPlanner.parseShortcutAction(
+                action = LauncherShortcutActions.ACTION_OPEN_FRIEND_IM,
+                friendAgentId = partialZero.toString(),
+                friendName = "Resident",
+            ),
+        )
+        // Planner skips a nil-asset favorite and publishes the next real landmark.
+        fun landmark(name: String, asset: UUID) = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = UUID.randomUUID(),
+            name = name,
+            assetId = asset,
+            assetType = 3,
+            invType = 3,
+            description = "",
+        )
+        val realAsset = UUID.randomUUID()
+        val specs = LauncherShortcutPlanner.planDynamicShortcuts(
+            savedAccounts = emptyList(),
+            favoriteLandmarks = listOf(
+                landmark("Nil Plaza", UUID.fromString(nil)),
+                landmark("Real Plaza", realAsset),
+            ),
+        )
+        assertEquals(1, specs.size)
+        assertEquals("Real Plaza", specs[0].shortLabel)
+        assertEquals(realAsset.toString(), specs[0].extras[LauncherShortcutActions.EXTRA_LANDMARK_ASSET_ID])
+    }
+
+    @Test
     fun plansAndParsesPinnedRoutineShortcutAndRejectsInvalidRoutineIds() {
         val routine = app.linkpoint.core.mcp.BuiltInRoutines.PHOTO_STUDIO
         val spec = LauncherShortcutPlanner.planPinnedRoutineShortcut(routine)

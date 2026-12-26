@@ -1340,6 +1340,29 @@ object FilamentRenderPolicy {
     }
 
     /**
+     * Resolve whether Filament `View.isScreenSpaceRefractionEnabled` should be enabled for an
+     * interactive view under the active post-processing, device-tier, power, thermal, frame-budget,
+     * and material-capability envelope.
+     *
+     * Returns `true` only when post-processing is supported, the view's scene can bind refractive
+     * materials, [RenderTierPolicy.allowScreenSpaceRefraction] is enabled for [deviceTier], and
+     * neither Battery Saver, thermal throttling, nor `BudgetTier.CONSERVE` is active.
+     */
+    fun resolveScreenSpaceRefractionEnabled(
+        postProcessingSupported: Boolean,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+        batterySaverEnabled: Boolean = false,
+        thermalThrottling: Boolean = false,
+        conserveMode: Boolean = false,
+        hasRefractiveMaterials: Boolean = true,
+    ): Boolean = postProcessingSupported &&
+        hasRefractiveMaterials &&
+        RenderTierPolicy.forTier(deviceTier).allowScreenSpaceRefraction &&
+        !batterySaverEnabled &&
+        !thermalThrottling &&
+        !conserveMode
+
+    /**
      * Resolve Filament `View.FogOptions`.
      *
      * Always disabled so Filament's built-in Y-up `View.FogOptions` never double-fogs world
@@ -1504,14 +1527,13 @@ object FilamentRenderPolicy {
     ): Boolean {
         val tierPolicy = RenderTierPolicy.forTier(deviceTier)
         if (!tierPolicy.allowWaterRefraction) return false
-        if (!showWater || isolatedObject || isUnderwater) return false
-        if (batterySaver || gpuOverloaded || !powerPolicy.allowWaterRefraction) return false
-        // Low preset (shadowDetail <= 0) always uses fast analytic water, even with custom water prims.
-        if (shadowDetail <= 0) return false
+        if (!showWater || isolatedObject) return false
+        if (batterySaver || gpuOverloaded || !powerPolicy.allowWaterRefraction || shadowDetail <= 0) return false
         if (!hasWaterPrims) {
-            val altitudeAboveWater = cameraZ - regionWaterHeight
-            if (altitudeAboveWater > REFRACTION_MAX_ALTITUDE_METERS) return false
-            if (altitudeAboveWater > REFRACTION_LOOK_UP_ALTITUDE_METERS && cameraForwardZ > 0.15f) return false
+            val deltaZ = if (isUnderwater) regionWaterHeight - cameraZ else cameraZ - regionWaterHeight
+            if (deltaZ > REFRACTION_MAX_ALTITUDE_METERS) return false
+            if (isUnderwater && cameraForwardZ < -0.55f) return false
+            if (!isUnderwater && deltaZ > REFRACTION_LOOK_UP_ALTITUDE_METERS && cameraForwardZ > 0.15f) return false
         }
         return true
     }

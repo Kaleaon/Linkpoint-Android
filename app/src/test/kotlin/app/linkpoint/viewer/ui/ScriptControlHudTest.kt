@@ -265,7 +265,7 @@ class ScriptControlHudTest {
             "ContextualFireButton must delegate to ThemedHoldActionButton",
             fireButtonBody.contains("ThemedHoldActionButton("),
         )
-        val accessibleControls = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/components/AccessibleControls.kt")
+        val accessibleControls = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedHoldActionButton.kt")
         val holdButtonBody = accessibleControls.substringAfter("fun ThemedHoldActionButton(")
         assertTrue(
             "ThemedHoldActionButton must consume pointer down and tracked pointer events for down.id",

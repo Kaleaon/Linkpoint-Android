@@ -429,7 +429,7 @@ sealed class Incoming {
         val extraParams: List<Pair<String, String>> = emptyList(),
     ) : Incoming()
 
-    /** ParcelOverlay (High 24): one 1024-byte quadrant (SequenceID 0..3) of the region's 64x64 parcel overlay. */
+    /** ParcelOverlay (Low 196): one 1024-byte quadrant (SequenceID 0..3) of the region's 64x64 parcel overlay. */
     data class ParcelOverlay(
         val sequenceId: Int,
         val data: ByteArray,

@@ -15,6 +15,8 @@ Verifies across all files in ``.github/workflows/`` that:
    configuration cache enabled passes ``-Plinkpoint.enableSpotless=false``
    (excluding intentional exemptions: ``spotlessCheck``, ``spotlessApply``,
    ``--no-configuration-cache``, ``--stop``, and ``import-build``).
+5. Every ``actions/cache/save`` step targeting ``opensim-big-oar-*`` requires
+   ``github.ref == 'refs/heads/main'`` in its ``if:`` guard.
 """
 
 from __future__ import annotations
@@ -36,6 +38,9 @@ _STEP_CACHE_KEY_REF_RE = re.compile(
 _MATRIX_PIN_CLAUSE_RE = re.compile(
     r"^matrix\.([A-Za-z0-9_-]+)\s*==\s*(?:'[^']+'|\"[^\"]+\")$"
 )
+_MAIN_REF_CLAUSE_RE = re.compile(
+    r"^github\.ref\s*==\s*(?:'refs/heads/main'|\"refs/heads/main\")$"
+)
 _GRADLEW_CMD_RE = re.compile(r"(?:^|[\s'\"(&|;])\./gradlew(?=$|[\s'\"])")
 _ARRAY_EXPANSION_RE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\[@\]\}")
 _SPOTLESS_TASK_RE = re.compile(r"(?:^|[\s'\"(=])spotless(?:Check|Apply)(?=$|[\s'\")])")
@@ -50,10 +55,10 @@ def _strip_gh_expr(expr: str) -> str:
     return stripped
 
 
-def _pinned_matrix_dimensions(step_if: str) -> set[str]:
+def _split_top_level_and_clauses(step_if: str) -> list[str]:
     expr = _strip_gh_expr(step_if)
     if not expr:
-        return set()
+        return []
     clauses: list[str] = []
     depth = 0
     in_quote: str | None = None
@@ -77,15 +82,29 @@ def _pinned_matrix_dimensions(step_if: str) -> set[str]:
             continue
         idx += 1
     clauses.append(expr[start:].strip())
-
-    pinned: set[str] = set()
+    normalized: list[str] = []
     for clause in clauses:
         while clause.startswith("(") and clause.endswith(")"):
             clause = clause[1:-1].strip()
+        if clause:
+            normalized.append(clause)
+    return normalized
+
+
+def _pinned_matrix_dimensions(step_if: str) -> set[str]:
+    pinned: set[str] = set()
+    for clause in _split_top_level_and_clauses(step_if):
         match = _MATRIX_PIN_CLAUSE_RE.match(clause)
         if match:
             pinned.add(match.group(1))
     return pinned
+
+
+def _requires_main_ref_guard(step_if: str) -> bool:
+    return any(
+        _MAIN_REF_CLAUSE_RE.match(clause)
+        for clause in _split_top_level_and_clauses(step_if)
+    )
 
 
 def _load_workflows(paths: list[Path]) -> dict[str, dict]:
@@ -403,12 +422,39 @@ def find_missing_spotless_opt_outs(workflow_name: str, workflow: dict) -> list[s
     return errors
 
 
+def find_unguarded_opensim_big_oar_saves(workflow_name: str, workflow: dict) -> list[str]:
+    jobs = workflow.get("jobs")
+    if not isinstance(jobs, dict):
+        return []
+
+    errors: list[str] = []
+    for job_id, job in jobs.items():
+        if not isinstance(job, dict):
+            continue
+        for step in job.get("steps") or []:
+            if not _is_cache_save_step(step):
+                continue
+            effective_key = _resolve_effective_cache_key(job, step)
+            if not effective_key.startswith("opensim-big-oar-"):
+                continue
+            step_if = str(step.get("if") or "")
+            if not _requires_main_ref_guard(step_if):
+                step_name = str(step.get("name") or "<unnamed>")
+                errors.append(
+                    f"{workflow_name} (job '{job_id}', step '{step_name}'): "
+                    f"opensim-big-oar-* cache save key '{effective_key}' must "
+                    f"require github.ref == 'refs/heads/main' in its if: guard"
+                )
+    return errors
+
+
 def audit_workflow(workflow_name: str, workflow: dict) -> list[str]:
     return (
         find_parallel_cache_save_collisions(workflow_name, workflow)
         + find_matrix_cache_save_races(workflow_name, workflow)
         + find_unguarded_always_ccache_saves(workflow_name, workflow)
         + find_missing_spotless_opt_outs(workflow_name, workflow)
+        + find_unguarded_opensim_big_oar_saves(workflow_name, workflow)
     )
 
 
@@ -935,6 +981,46 @@ class WorkflowCacheContractsTest(unittest.TestCase):
                 encoding="utf-8",
             )
             self.assertEqual(audit_workflow_dir(Path(tmpdir)), [])
+
+    def test_synthetic_unguarded_opensim_big_oar_save_fails_and_guarded_passes(self) -> None:
+        unguarded_wf = {
+            "jobs": {
+                "opensim-live-gate": {
+                    "steps": [
+                        {
+                            "name": "Save big OAR",
+                            "if": "steps.prepare-big-oar.outputs.save_cache == 'true'",
+                            "uses": "actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+                            "with": {
+                                "path": "~/.cache/linkpoint-opensim/OAR.tgz",
+                                "key": "opensim-big-oar-furniture-vault-v2-${{ github.run_id }}",
+                            },
+                        }
+                    ]
+                }
+            }
+        }
+        errors = audit_workflow("synthetic-oar-unguarded.yml", unguarded_wf)
+        self.assertEqual(len(errors), 1)
+        self.assertIn("opensim-big-oar-*", errors[0])
+        self.assertIn("github.ref == 'refs/heads/main'", errors[0])
+
+        # Weakened OR condition must still fail.
+        or_wf = json.loads(json.dumps(unguarded_wf))
+        or_wf["jobs"]["opensim-live-gate"]["steps"][0]["if"] = (
+            "github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'"
+        )
+        self.assertEqual(len(audit_workflow("synthetic-oar-or.yml", or_wf)), 1)
+
+        # Proper top-level && main-ref guard passes.
+        guarded_wf = json.loads(json.dumps(unguarded_wf))
+        guarded_wf["jobs"]["opensim-live-gate"]["steps"][0]["if"] = (
+            "steps.decision.outputs.big_oar == 'true' && "
+            "github.event_name != 'pull_request' && "
+            "github.ref == 'refs/heads/main' && "
+            "steps.prepare-big-oar.outputs.save_cache == 'true'"
+        )
+        self.assertEqual(audit_workflow("synthetic-oar-guarded.yml", guarded_wf), [])
 
 
 if __name__ == "__main__":
