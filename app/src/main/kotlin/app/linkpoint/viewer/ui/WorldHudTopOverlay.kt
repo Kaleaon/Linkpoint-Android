@@ -1178,6 +1178,8 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                                     widthOverride = minimapBudget.widthDp,
                                     canvasSizeOverride = minimapBudget.canvasSizeDp,
                                     collapsedToPill = minimapBudget.collapsedToPill,
+                                    maxHeightDp = minimapBudget.totalHeightDp,
+                                    showHintLine = minimapBudget.showHintLine,
                                     minimapRestoreFocusRequester = toolsMenuTriggerFocusRequester,
                                     onOpenAboutLand = { onOpenMoreDestination("PARCEL") },
                                     onOpenWorldMap = onOpenWorldMap,

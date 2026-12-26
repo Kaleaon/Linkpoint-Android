@@ -22,6 +22,7 @@ import app.linkpoint.viewer.theme.clampMetadataFontSize
 import app.linkpoint.viewer.theme.clampMetadataLineHeight
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.ceil
 
 internal val HUD_MIN_TOUCH_TARGET: Dp = 48.dp
 internal val HUD_SLOT_VERTICAL_GUTTER: Dp = 8.dp
@@ -47,9 +48,11 @@ internal val HUD_MINIMAP_STANDARD_WIDTH: Dp = 196.dp
 internal val HUD_MINIMAP_COMPACT_CANVAS: Dp = 140.dp
 internal val HUD_MINIMAP_STANDARD_CANVAS: Dp = 160.dp
 internal val HUD_MINIMAP_MIN_CANVAS: Dp = 88.dp
-internal val HUD_MINIMAP_CHROME_HEIGHT: Dp = 124.dp
-internal val HUD_MINIMAP_PANNED_RECENTER_HEIGHT: Dp = 54.dp
-internal val HUD_MINIMAP_COLLAPSED_PILL_HEIGHT: Dp = 48.dp
+internal const val HUD_MINIMAP_LABEL_SMALL_LINE_HEIGHT_DP: Float = 16f
+internal const val HUD_MINIMAP_LARGE_TYPE_LABEL_SMALL_LINE_HEIGHT_DP: Float = 22f
+internal val HUD_MINIMAP_COLLAPSED_PILL_VERTICAL_PADDING: Dp = 4.dp
+internal val HUD_MINIMAP_COLLAPSED_PILL_HORIZONTAL_PADDING: Dp = 12.dp
+internal val HUD_MINIMAP_COLLAPSED_PILL_HEIGHT: Dp = HUD_MIN_TOUCH_TARGET
 internal val HUD_STAND_BUTTON_WIDTH: Dp = 128.dp
 internal val HUD_MACRO_STRIP_MAX_WIDTH: Dp = 380.dp
 internal val HUD_MACRO_STRIP_FALLBACK_HEIGHT: Dp = 56.dp
@@ -185,6 +188,22 @@ internal data class WorldMinimapBudget(
     val canvasSizeDp: Dp,
     val totalHeightDp: Dp,
     val collapsedToPill: Boolean,
+    val showHintLine: Boolean = !collapsedToPill,
+)
+
+/**
+ * Shared pure-Kotlin chrome height model for [WorldMinimapOverlay] and [computeMinimapBudget]
+ * so header stacking, density spacing, font scaling, recenter chip, hint line, and collapsed
+ * pill heights stay in exact lockstep.
+ */
+internal data class WorldMinimapChromeMetrics(
+    val stackExpandedHeader: Boolean,
+    val stackCollapsedHeader: Boolean,
+    val expandedHeaderHeightDp: Dp,
+    val expandedChromeWithoutHintDp: Dp,
+    val hintLineHeightWithGapDp: Dp,
+    val expandedChromeWithHintDp: Dp,
+    val collapsedPillHeightDp: Dp,
 )
 
 /**
@@ -658,15 +677,93 @@ internal fun computeTopBannerSlotLayout(
 }
 
 /**
+ * Computes responsive chrome dimensions and header stacking flags for [WorldMinimapOverlay]
+ * from [overlayWidthDp], [fontScale], [largeTypeEnabled], [densityTokens], and [isPanned].
+ */
+internal fun computeMinimapChromeMetrics(
+    overlayWidthDp: Dp,
+    fontScale: Float = 1f,
+    largeTypeEnabled: Boolean = false,
+    densityTokens: ResolvedDensityTokens = LookResolver.densityTokensFor(DensityProfile.STANDARD),
+    isPanned: Boolean = false,
+): WorldMinimapChromeMetrics {
+    val sanitizedFontScale = fontScale.takeIf { it.isFinite() }?.coerceAtLeast(1f) ?: 1f
+    val baseLabelSmallLineHeightDp = if (largeTypeEnabled) {
+        HUD_MINIMAP_LARGE_TYPE_LABEL_SMALL_LINE_HEIGHT_DP
+    } else {
+        HUD_MINIMAP_LABEL_SMALL_LINE_HEIGHT_DP
+    }
+    val labelSmallLineHeightDp = ceil(baseLabelSmallLineHeightDp * sanitizedFontScale).dp
+    val outerVerticalPaddingDp = densityTokens.menuItemVerticalPadding * 2
+    val gapDp = densityTokens.compactSpacing
+    val headerStackGapDp = densityTokens.microSpacing
+
+    val stackExpandedHeader = shouldStackMinimapHeader(
+        containerWidthDp = overlayWidthDp,
+        fontScale = sanitizedFontScale,
+        buttonCount = 2,
+        horizontalPaddingDp = outerVerticalPaddingDp,
+        largeTypeEnabled = largeTypeEnabled,
+    )
+    val expandedHeaderHeightDp = if (stackExpandedHeader) {
+        labelSmallLineHeightDp + headerStackGapDp + HUD_MIN_TOUCH_TARGET
+    } else {
+        maxOf(HUD_MIN_TOUCH_TARGET, labelSmallLineHeightDp)
+    }
+
+    val bottomChipHeightDp = maxOf(HUD_MIN_TOUCH_TARGET, labelSmallLineHeightDp + outerVerticalPaddingDp)
+    val pannedRecenterHeightDp = if (isPanned) {
+        bottomChipHeightDp + gapDp
+    } else {
+        0.dp
+    }
+    val expandedChromeWithoutHintDp = outerVerticalPaddingDp +
+        expandedHeaderHeightDp +
+        gapDp * 2 +
+        pannedRecenterHeightDp +
+        bottomChipHeightDp
+    val hintLineHeightWithGapDp = gapDp + labelSmallLineHeightDp
+    val expandedChromeWithHintDp = expandedChromeWithoutHintDp + hintLineHeightWithGapDp
+
+    val stackCollapsedHeader = shouldStackMinimapHeader(
+        containerWidthDp = overlayWidthDp,
+        fontScale = sanitizedFontScale,
+        buttonCount = 1,
+        horizontalPaddingDp = HUD_MINIMAP_COLLAPSED_PILL_HORIZONTAL_PADDING,
+        largeTypeEnabled = largeTypeEnabled,
+    )
+    val collapsedPillHeightDp = if (stackCollapsedHeader) {
+        HUD_MINIMAP_COLLAPSED_PILL_VERTICAL_PADDING * 2 +
+            labelSmallLineHeightDp +
+            headerStackGapDp +
+            HUD_MIN_TOUCH_TARGET
+    } else {
+        maxOf(HUD_MINIMAP_COLLAPSED_PILL_HEIGHT, labelSmallLineHeightDp)
+    }
+
+    return WorldMinimapChromeMetrics(
+        stackExpandedHeader = stackExpandedHeader,
+        stackCollapsedHeader = stackCollapsedHeader,
+        expandedHeaderHeightDp = expandedHeaderHeightDp,
+        expandedChromeWithoutHintDp = expandedChromeWithoutHintDp,
+        hintLineHeightWithGapDp = hintLineHeightWithGapDp,
+        expandedChromeWithHintDp = expandedChromeWithHintDp,
+        collapsedPillHeightDp = collapsedPillHeightDp,
+    )
+}
+
+/**
  * Computes the 2D minimap size budget from viewport width, open vertical gap between
- * the minimap top clearance and the bottom HUD cluster, and the user's [scale] multiplier.
+ * the minimap top clearance and the bottom HUD cluster, the user's [scale] multiplier,
+ * typography scale ([fontScale], [largeTypeEnabled]), and [densityTokens].
  *
- * Accounts for [HUD_MINIMAP_CHROME_HEIGHT] (124dp: 8dp top/bottom padding, 48dp header,
- * 48dp bottom row, and two 6dp vertical gaps) plus [HUD_MINIMAP_PANNED_RECENTER_HEIGHT]
- * (54dp: 48dp recenter chip + 6dp gap) when [isPanned] is true.
+ * Uses [computeMinimapChromeMetrics] so stacked expanded headers, density padding/gaps,
+ * panned recenter chip height, optional bottom hint line, and stacked collapsed pills
+ * match the rendered [WorldMinimapOverlay].
  *
- * When [availableHeightDp] falls below [HUD_MINIMAP_MIN_CANVAS] + effective chrome height,
- * the minimap collapses to a compact 48dp pill so it never collides with bottom controls.
+ * When vertical space is constrained, drops the non-essential bottom hint line first
+ * (`showHintLine = false`) before shrinking the canvas toward [HUD_MINIMAP_MIN_CANVAS]
+ * or collapsing to a pill.
  */
 internal fun computeMinimapBudget(
     viewportWidthDp: Dp,
@@ -674,6 +771,9 @@ internal fun computeMinimapBudget(
     scale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
     extraHorizontalInsetDp: Dp = 0.dp,
     isPanned: Boolean = false,
+    fontScale: Float = 1f,
+    largeTypeEnabled: Boolean = false,
+    densityTokens: ResolvedDensityTokens = LookResolver.densityTokensFor(DensityProfile.STANDARD),
 ): WorldMinimapBudget {
     val clampedScale = HudOverlayLayoutSettings.clampClusterScale(scale)
     val isCompactMinimap = viewportWidthDp < HUD_COMPACT_MINIMAP_MAX_WIDTH
@@ -686,24 +786,44 @@ internal fun computeMinimapBudget(
     val width = (baseWidth.value * clampedScale).dp.coerceIn(HUD_MINIMAP_MIN_WIDTH, maxSafeWidth)
     val targetCanvas = (baseCanvas.value * clampedScale).dp.coerceIn(
         HUD_MINIMAP_MIN_CANVAS,
-        (width - 16.dp).coerceAtLeast(HUD_MINIMAP_MIN_CANVAS),
+        (width - densityTokens.menuItemVerticalPadding * 2).coerceAtLeast(HUD_MINIMAP_MIN_CANVAS),
     )
-    val chromeHeight = HUD_MINIMAP_CHROME_HEIGHT + if (isPanned) HUD_MINIMAP_PANNED_RECENTER_HEIGHT else 0.dp
-    val minExpandedHeight = HUD_MINIMAP_MIN_CANVAS + chromeHeight
+    val chrome = computeMinimapChromeMetrics(
+        overlayWidthDp = width,
+        fontScale = fontScale,
+        largeTypeEnabled = largeTypeEnabled,
+        densityTokens = densityTokens,
+        isPanned = isPanned,
+    )
+    if (availableHeightDp >= targetCanvas + chrome.expandedChromeWithHintDp) {
+        return WorldMinimapBudget(
+            widthDp = width,
+            canvasSizeDp = targetCanvas,
+            totalHeightDp = targetCanvas + chrome.expandedChromeWithHintDp,
+            collapsedToPill = false,
+            showHintLine = true,
+        )
+    }
+    val minExpandedHeight = HUD_MINIMAP_MIN_CANVAS + chrome.expandedChromeWithoutHintDp
     if (availableHeightDp < minExpandedHeight) {
         return WorldMinimapBudget(
             widthDp = width,
             canvasSizeDp = 0.dp,
-            totalHeightDp = HUD_MINIMAP_COLLAPSED_PILL_HEIGHT,
+            totalHeightDp = chrome.collapsedPillHeightDp,
             collapsedToPill = true,
+            showHintLine = false,
         )
     }
-    val canvas = (availableHeightDp - chromeHeight).coerceIn(HUD_MINIMAP_MIN_CANVAS, targetCanvas)
+    val canvas = (availableHeightDp - chrome.expandedChromeWithoutHintDp).coerceIn(
+        HUD_MINIMAP_MIN_CANVAS,
+        targetCanvas,
+    )
     return WorldMinimapBudget(
         widthDp = width,
         canvasSizeDp = canvas,
-        totalHeightDp = canvas + chromeHeight,
+        totalHeightDp = canvas + chrome.expandedChromeWithoutHintDp,
         collapsedToPill = false,
+        showHintLine = false,
     )
 }
 
@@ -1400,6 +1520,9 @@ internal fun computeMinimapAndBannerClearance(
         imeVisible = imeVisible,
     ),
     topSafePaneWidthDp: Dp = Dp.Unspecified,
+    fontScale: Float = 1f,
+    largeTypeEnabled: Boolean = false,
+    densityTokens: ResolvedDensityTokens = LookResolver.densityTokensFor(DensityProfile.STANDARD),
 ): WorldMinimapAndBannerClearance {
     val minimapTopClearance = computeMinimapTopClearance(
         hudTopClearance = hudTopClearance,
@@ -1483,6 +1606,9 @@ internal fun computeMinimapAndBannerClearance(
         scale = minimapScale,
         extraHorizontalInsetDp = extraHorizontalInsetDp,
         isPanned = minimapPanned,
+        fontScale = fontScale,
+        largeTypeEnabled = largeTypeEnabled,
+        densityTokens = densityTokens,
     )
     val topBannerLayout = computeTopBannerSlotLayout(
         viewportWidthDp = viewportWidthDp,
@@ -2287,13 +2413,15 @@ object WorldHudSlotLayout {
         isPanned: Boolean = false,
         densityProfile: DensityProfile = DensityProfile.STANDARD,
         fontScale: Float = 1f,
+        largeTypeEnabled: Boolean = false,
     ): WorldHudTopLayoutGeometry {
         val normalizedLayout = layoutSettings.normalized()
         val extraH = normalizedLayout.overlayExtraHorizontalInsetDp.toFloat()
         val extraTop = normalizedLayout.overlayExtraTopInsetDp.toFloat()
         val isCompactPhone = viewportWidthDp < HUD_COMPACT_PHONE_MAX_WIDTH.value
+        val densityTokens = LookResolver.densityTokensFor(densityProfile)
         val topEssentialsInsets = resolveTopEssentialsContainerInsets(
-            densityTokens = LookResolver.densityTokensFor(densityProfile),
+            densityTokens = densityTokens,
             extraHudPadH = extraH.dp,
             extraHudPadTop = extraTop.dp,
         )
@@ -2356,6 +2484,9 @@ object WorldHudSlotLayout {
             availableHeightDp = viewportHeightDp.dp,
             scale = normalizedLayout.minimapScale,
             extraHorizontalInsetDp = extraH.dp,
+            fontScale = fontScale,
+            largeTypeEnabled = largeTypeEnabled,
+            densityTokens = densityTokens,
         )
 
         val bannerBounds = if (bannerActive) {
@@ -2407,6 +2538,9 @@ object WorldHudSlotLayout {
                 scale = normalizedLayout.minimapScale,
                 extraHorizontalInsetDp = extraH.dp,
                 isPanned = isPanned,
+                fontScale = fontScale,
+                largeTypeEnabled = largeTypeEnabled,
+                densityTokens = densityTokens,
             )
             minimapCollapsedToPill = budget.collapsedToPill
             val right = (viewportWidthDp - (10f + extraH)).coerceAtLeast(budget.widthDp.value)

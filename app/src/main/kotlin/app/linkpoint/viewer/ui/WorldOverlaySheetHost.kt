@@ -318,7 +318,7 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                 macroStripBottomPadding = bottomCenterBandBottomPadding,
             ).coerceAtMost(maxSafeInlineBottomPadding)
             val effectiveInlineTopClearance = hudTopClearance +
-                if (miniMapState.visible) HUD_MINIMAP_COLLAPSED_PILL_HEIGHT + HUD_SLOT_VERTICAL_GUTTER else 0.dp
+                if (miniMapState.visible) minimapClearance.minimapBudget.totalHeightDp + HUD_SLOT_VERTICAL_GUTTER else 0.dp
             val availableInlineVerticalClearance = computeWorldInlineAvailableVerticalClearance(
                 viewportHeightDp = maxHeight,
                 topClearanceDp = effectiveInlineTopClearance,

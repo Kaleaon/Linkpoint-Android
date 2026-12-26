@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -78,6 +79,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
 import androidx.core.graphics.createBitmap
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.AutoPilotState
@@ -105,6 +107,7 @@ import app.linkpoint.viewer.data.MapTileLoader
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -112,7 +115,6 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.MINIMAP_OVERLAY_SCRIM_ALPHA
 import app.linkpoint.viewer.theme.MapCartographicPalette
 import app.linkpoint.viewer.theme.NavChrome
-import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.effectiveFontScale
 import app.linkpoint.viewer.theme.mapCartographicPalette
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
@@ -630,6 +632,8 @@ fun WorldMinimapOverlay(
     widthOverride: Dp? = null,
     canvasSizeOverride: Dp? = null,
     collapsedToPill: Boolean = false,
+    maxHeightDp: Dp = Dp.Unspecified,
+    showHintLine: Boolean = true,
     restoreFocusRequester: FocusRequester? = null,
     rlvaCanShowNames: Boolean = true,
     region: RegionInfo? = null,
@@ -690,6 +694,8 @@ fun WorldMinimapOverlay(
         widthOverride = widthOverride,
         canvasSizeOverride = canvasSizeOverride,
         collapsedToPill = collapsedToPill,
+        maxHeightDp = maxHeightDp,
+        showHintLine = showHintLine,
         restoreFocusRequester = restoreFocusRequester,
         rlvaCanShowNames = rlvaCanShowNames,
         region = region,
@@ -756,6 +762,8 @@ fun WorldMinimapOverlay(
     widthOverride: Dp? = null,
     canvasSizeOverride: Dp? = null,
     collapsedToPill: Boolean = false,
+    maxHeightDp: Dp = Dp.Unspecified,
+    showHintLine: Boolean = true,
     restoreFocusRequester: FocusRequester? = null,
     rlvaCanShowNames: Boolean = true,
     region: RegionInfo? = null,
@@ -872,9 +880,18 @@ fun WorldMinimapOverlay(
         }
     }
 
-    val fontScale = currentEffectiveFontScale()
+    val rawFontScale = LocalDensity.current.fontScale
+    val largeTypeEnabled = LocalLargeTypeEnabled.current
     val overlayWidthDp = widthOverride ?: if (compact) HUD_MINIMAP_COMPACT_WIDTH else HUD_MINIMAP_STANDARD_WIDTH
+    val chromeMetrics = computeMinimapChromeMetrics(
+        overlayWidthDp = overlayWidthDp,
+        fontScale = rawFontScale,
+        largeTypeEnabled = largeTypeEnabled,
+        densityTokens = look.densityTokens,
+        isPanned = state.isPanned,
+    )
     val widthModifier = Modifier.width(overlayWidthDp)
+    val heightConstraintModifier = if (maxHeightDp.isSpecified) Modifier.heightIn(max = maxHeightDp) else Modifier
     val radarCanvasSize = canvasSizeOverride ?: if (compact) HUD_MINIMAP_COMPACT_CANVAS else HUD_MINIMAP_STANDARD_CANVAS
 
     val miniMapLabel = stringResource(R.string.world_tools_minimap)
@@ -902,16 +919,12 @@ fun WorldMinimapOverlay(
     val onPanWest: () -> Unit = { stepPan(-1f, 0f) }
 
     if (collapsedToPill) {
-        val stackCollapsedHeader = shouldStackMinimapHeader(
-            containerWidthDp = overlayWidthDp,
-            fontScale = fontScale,
-            buttonCount = 1,
-            horizontalPaddingDp = 12.dp,
-        )
+        val stackCollapsedHeader = chromeMetrics.stackCollapsedHeader
         ThemedHudSurface(
             modifier = modifier
                 .then(widthModifier)
-                .defaultMinSize(minHeight = 48.dp)
+                .then(heightConstraintModifier)
+                .defaultMinSize(minHeight = HUD_MINIMAP_COLLAPSED_PILL_HEIGHT)
                 .semantics { paneTitle = miniMapLabel }
                 .testTag("world_minimap_overlay"),
             accentColor = cs.primary,
@@ -979,12 +992,7 @@ fun WorldMinimapOverlay(
         null
     }
 
-    val stackExpandedHeader = shouldStackMinimapHeader(
-        containerWidthDp = overlayWidthDp,
-        fontScale = fontScale,
-        buttonCount = 2,
-        horizontalPaddingDp = 16.dp,
-    )
+    val stackExpandedHeader = chromeMetrics.stackExpandedHeader
 
     val context = LocalContext.current
     val minimapLabels = MinimapAccessibility.localizedCanvasSemanticsLabels()
@@ -1028,6 +1036,7 @@ fun WorldMinimapOverlay(
     ThemedHudSurface(
         modifier = modifier
             .then(widthModifier)
+            .then(heightConstraintModifier)
             .semantics { paneTitle = miniMapLabel }
             .testTag("world_minimap_overlay"),
         accentColor = cs.primary,
@@ -1736,14 +1745,16 @@ fun WorldMinimapOverlay(
                     onToggleRotate = onToggleRotate,
                 )
 
-                Text(
-                    text = stringResource(R.string.world_world_minimap_tap_walk_hold_tp),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.align(Alignment.CenterHorizontally),
-                )
+                if (showHintLine) {
+                    Text(
+                        text = stringResource(R.string.world_world_minimap_tap_walk_hold_tp),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.align(Alignment.CenterHorizontally),
+                    )
+                }
             }
 
             val activeSelectedPipId = selectedPipId
