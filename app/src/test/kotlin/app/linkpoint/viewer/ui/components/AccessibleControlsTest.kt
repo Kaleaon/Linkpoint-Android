@@ -3165,7 +3165,7 @@ class AccessibleControlsTest {
         val minimap = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/WorldMinimapOverlay.kt").readText()
         assertTrue(
             "WorldMinimapOverlay header must use linkpointFocusableHeader",
-            minimap.contains(".linkpointFocusableHeader(headerFocusRequester)"),
+            Regex("""\.linkpointFocusableHeader\([^)]*headerFocusRequester""").containsMatchIn(minimap),
         )
         assertTrue(
             "minimap_canvas must use linkpointFocusable or linkpointDpadCapture",
