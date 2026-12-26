@@ -1,0 +1,193 @@
+package app.linkpoint.core.tools
+
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+
+/**
+ * Thread-safe storage separating RLVa restrictions (`=n` / `=y`, plus bare `=add` / `=rem`)
+ * from per-option exceptions (`@behaviour:option=add` / `=rem`) so targeted `=n` rules never
+ * collide with exception lookups.
+ */
+internal class RlvaRestrictionStore {
+    private val restrictionsByObject = ConcurrentHashMap<UUID, MutableSet<String>>()
+    private val exceptionsByObject = ConcurrentHashMap<UUID, MutableSet<String>>()
+
+    fun apply(objectId: UUID, behaviour: String, normOption: String, param: String) {
+        val b = behaviour.lowercase()
+        val key = if (normOption.isEmpty()) b else "$b:$normOption"
+        val isExceptionParam = normOption.isNotEmpty() && (param.equals("add", ignoreCase = true) || param.equals("rem", ignoreCase = true))
+        val targetMap = if (isExceptionParam) exceptionsByObject else restrictionsByObject
+        when (param.lowercase()) {
+            "n", "add" -> {
+                val set = targetMap.computeIfAbsent(objectId) { ConcurrentHashMap.newKeySet() }
+                val _ = set.add(key)
+            }
+
+            "y", "rem" -> {
+                val set = targetMap[objectId]
+                if (set != null) {
+                    val _ = set.remove(key)
+                    if (set.isEmpty()) {
+                        val _ = targetMap.remove(objectId)
+                    }
+                }
+            }
+        }
+    }
+
+    fun clearObject(objectId: UUID) {
+        val _ = restrictionsByObject.remove(objectId)
+        val _ = exceptionsByObject.remove(objectId)
+    }
+
+    fun clearMatching(objectId: UUID, predicate: (String) -> Boolean) {
+        removeMatchingFrom(restrictionsByObject, objectId, predicate)
+        removeMatchingFrom(exceptionsByObject, objectId, predicate)
+    }
+
+    fun clearRestrictionsMatching(objectId: UUID, predicate: (String) -> Boolean) {
+        removeMatchingFrom(restrictionsByObject, objectId, predicate)
+    }
+
+    fun retainObjects(keepIds: Set<UUID>): Boolean {
+        val removedRestrictions = restrictionsByObject.keys.removeIf { it !in keepIds }
+        val removedExceptions = exceptionsByObject.keys.removeIf { it !in keepIds }
+        return removedRestrictions || removedExceptions
+    }
+
+    fun clearAll() {
+        restrictionsByObject.clear()
+        exceptionsByObject.clear()
+    }
+
+    fun isRestrictionsEmpty(): Boolean = restrictionsByObject.isEmpty()
+
+    fun hasRestriction(behaviour: String, normOption: String): Boolean {
+        val b = behaviour.lowercase()
+        val exact = if (normOption.isEmpty()) b else "$b:$normOption"
+        return restrictionsByObject.values.any { set -> b in set || exact in set }
+    }
+
+    fun hasRestrictionExact(behaviour: String, normOption: String): Boolean {
+        if (normOption.isEmpty()) return false
+        val exact = "${behaviour.lowercase()}:$normOption"
+        return restrictionsByObject.values.any { set -> exact in set }
+    }
+
+    fun hasRestrictionKey(key: String): Boolean = restrictionsByObject.values.any { set -> key in set }
+
+    fun hasRestrictionKeyForObject(objectId: UUID, key: String): Boolean = restrictionsByObject[objectId]?.contains(key) == true
+
+    fun objectIdsHoldingRestrictionKey(key: String): Set<UUID> {
+        val out = LinkedHashSet<UUID>()
+        for ((id, set) in restrictionsByObject) {
+            if (key in set) {
+                val _ = out.add(id)
+            }
+        }
+        return out
+    }
+
+    fun hasException(behaviour: String, normOption: String): Boolean {
+        if (normOption.isEmpty()) return false
+        val exact = "${behaviour.lowercase()}:$normOption"
+        return exceptionsByObject.values.any { set -> exact in set }
+    }
+
+    fun hasUuidException(behaviour: String): Boolean {
+        val prefix = "${behaviour.lowercase()}:"
+        for (set in exceptionsByObject.values) {
+            for (key in set) {
+                if (!key.startsWith(prefix)) continue
+                val option = key.substringAfter(':')
+                if (option.isNotEmpty() && runCatching { UUID.fromString(option) }.isSuccess) {
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
+    inline fun forEachRestrictionKey(action: (String) -> Unit) {
+        for (set in restrictionsByObject.values) {
+            for (key in set) {
+                action(key)
+            }
+        }
+    }
+
+    fun statusKeysForObject(objectId: UUID, filterLower: String): List<String> {
+        val combined = LinkedHashSet<String>()
+        restrictionsByObject[objectId]?.let { val _ = combined.addAll(it) }
+        exceptionsByObject[objectId]?.let { val _ = combined.addAll(it) }
+        return combined
+            .filter { filterLower.isEmpty() || it.contains(filterLower) }
+            .sorted()
+    }
+
+    fun allStatusKeys(filterLower: String): List<String> {
+        val combined = LinkedHashSet<String>()
+        for (set in restrictionsByObject.values) {
+            val _ = combined.addAll(set)
+        }
+        for (set in exceptionsByObject.values) {
+            val _ = combined.addAll(set)
+        }
+        return combined
+            .filter { filterLower.isEmpty() || it.contains(filterLower) }
+            .sorted()
+    }
+
+    fun activeEntries(
+        objectNames: Map<UUID, String>,
+        objectOwners: Map<UUID, UUID>,
+        nullUuid: UUID,
+    ): List<RlvaRestriction> {
+        val out = ArrayList<RlvaRestriction>()
+        appendEntriesFrom(restrictionsByObject, isException = false, objectNames, objectOwners, nullUuid, out)
+        appendEntriesFrom(exceptionsByObject, isException = true, objectNames, objectOwners, nullUuid, out)
+        return out
+    }
+
+    val totalEntryCount: Int
+        get() = restrictionsByObject.values.sumOf { it.size } + exceptionsByObject.values.sumOf { it.size }
+
+    private fun removeMatchingFrom(
+        map: ConcurrentHashMap<UUID, MutableSet<String>>,
+        objectId: UUID,
+        predicate: (String) -> Boolean,
+    ) {
+        val set = map[objectId] ?: return
+        val _ = set.removeIf(predicate)
+        if (set.isEmpty()) {
+            val _ = map.remove(objectId)
+        }
+    }
+
+    private fun appendEntriesFrom(
+        map: ConcurrentHashMap<UUID, MutableSet<String>>,
+        isException: Boolean,
+        objectNames: Map<UUID, String>,
+        objectOwners: Map<UUID, UUID>,
+        nullUuid: UUID,
+        out: MutableList<RlvaRestriction>,
+    ) {
+        for ((objId, set) in map) {
+            val name = objectNames[objId] ?: objId.toString().take(8)
+            val ownerId = objectOwners[objId] ?: nullUuid
+            for (k in set.sorted()) {
+                val parts = k.split(':', limit = 2)
+                val _ = out.add(
+                    RlvaRestriction(
+                        objectId = objId,
+                        objectName = name,
+                        behaviour = parts[0],
+                        option = parts.getOrElse(1) { "" },
+                        ownerId = ownerId,
+                        isException = isException,
+                    ),
+                )
+            }
+        }
+    }
+}
