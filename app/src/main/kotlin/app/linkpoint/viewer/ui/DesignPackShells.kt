@@ -1847,6 +1847,12 @@ internal fun LiquidGlassShell(
     val dockPillShape = RoundedCornerShape(dockPillRadius)
     val showBottomDock = !compactPolicy.hideBottomBar && !imeVisible
     val isWorldDestination = state.selectedDestination == NavDestination.WORLD
+    val bookLeadingPaneWidthDp = rememberBookLeadingPaneWidthDp(state.viewportWidthDp)
+    val bookDockWidthDp = if (!compactPolicy.useStartRail) bookLeadingPaneWidthDp else null
+    val forceScrollBookDock = bookDockWidthDp != null && shouldScrollCompactNavBar(
+        windowWidthDp = bookDockWidthDp,
+        fontScale = currentEffectiveFontScale(),
+    )
 
     val mergedHeaderErrorBannerActive = if (compactPolicy.mergeHeaderIntoRail) {
         rememberErrorRecoveryBannerActive(state.host)
@@ -1941,7 +1947,10 @@ internal fun LiquidGlassShell(
                     },
                 ),
         ) {
-            CompositionLocalProvider(LocalShellOverlayInsets provides overlayInsets) {
+            CompositionLocalProvider(
+                LocalShellOverlayInsets provides overlayInsets,
+                LocalShellLeadingPaneBottomDock provides (showBottomDock && bookDockWidthDp != null),
+            ) {
                 content()
             }
         }
@@ -2094,7 +2103,14 @@ internal fun LiquidGlassShell(
                 host = state.host,
                 applyStatusBarsPadding = !compactPolicy.useStartRail,
                 modifier = Modifier
-                    .align(Alignment.TopCenter)
+                    .align(if (bookDockWidthDp != null) Alignment.TopStart else Alignment.TopCenter)
+                    .then(
+                        if (bookDockWidthDp != null) {
+                            Modifier.widthIn(max = bookDockWidthDp)
+                        } else {
+                            Modifier
+                        },
+                    )
                     .then(if (compactPolicy.useStartRail) Modifier.padding(start = startOverlayInsetDp) else Modifier)
                     .onSizeChanged { topBarHeightPx = it.height }
                     .then(
@@ -2112,7 +2128,7 @@ internal fun LiquidGlassShell(
                             horizontal = panelGap,
                             vertical = if (collapseHeader) 0.dp else 4.dp,
                         ),
-                    contentAlignment = Alignment.TopCenter,
+                    contentAlignment = if (bookDockWidthDp != null) Alignment.TopStart else Alignment.TopCenter,
                 ) {
                     Box(
                         modifier = Modifier
@@ -2155,7 +2171,7 @@ internal fun LiquidGlassShell(
                                 trailingActions = {
                                     HeaderActionIcons(
                                         state = state,
-                                        forceCollapseSecondary = state.isWide,
+                                        forceCollapseSecondary = state.isWide || bookDockWidthDp != null,
                                     )
                                 },
                                 modifier = Modifier.padding(
@@ -2198,10 +2214,23 @@ internal fun LiquidGlassShell(
             }
             Box(
                 modifier = Modifier
-                    .align(Alignment.BottomCenter)
+                    .align(if (bookDockWidthDp != null) Alignment.BottomStart else Alignment.BottomCenter)
+                    .then(
+                        if (bookDockWidthDp != null) {
+                            Modifier.widthIn(max = bookDockWidthDp)
+                        } else {
+                            Modifier
+                        },
+                    )
                     .fillMaxWidth()
                     .onSizeChanged { bottomDockHeightPx = it.height }
-                    .safeBottomBarPadding()
+                    .then(
+                        if (bookDockWidthDp != null) {
+                            Modifier.safeAreaChromePadding(WindowInsetsSides.Bottom + WindowInsetsSides.Start)
+                        } else {
+                            Modifier.safeBottomBarPadding()
+                        },
+                    )
                     .padding(horizontal = panelGap, vertical = dockOuterVerticalPadding),
             ) {
                 Box(
@@ -2228,6 +2257,7 @@ internal fun LiquidGlassShell(
                         AdaptiveCompactNavBar(
                             items = NavDestination.COMPACT_ITEMS,
                             selectedItem = state.selectedDestination.compactSelection(),
+                            forceScroll = forceScrollBookDock,
                             // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                             contentPadding = PaddingValues(
                                 horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),

@@ -2267,6 +2267,7 @@ internal fun RootSplitCockpitContent(
         primaryContent = { paneModifier ->
             Box(
                 paneModifier
+                    .testTag("world_split_primary_pane")
                     .consumeWindowInsets(WindowInsets.safeDrawing.only(primaryConsumedEdge))
                     .then(
                         if (primaryCoveredSafeAreaInsets != null) {
@@ -2288,6 +2289,7 @@ internal fun RootSplitCockpitContent(
         secondaryContent = { paneModifier ->
             Box(
                 modifier = paneModifier
+                    .testTag("world_split_secondary_pane")
                     .padding(secondaryOverlayPadding)
                     .safeAreaChromePadding(secondarySafeAreaEdges)
                     .consumeWindowInsets(WindowInsets.safeDrawing.only(secondaryConsumedSeamEdge)),

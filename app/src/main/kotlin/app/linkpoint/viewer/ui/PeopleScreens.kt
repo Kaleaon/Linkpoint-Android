@@ -1403,7 +1403,7 @@ private fun FriendListCard(
                                 for (set in resolvedSet.sets.take(3)) {
                                     ContactSetBadge(
                                         set = set,
-                                        modifier = Modifier.testTagForPersonId("friend_set_badge", friend.id, set.id.toString()),
+                                        modifier = Modifier.testTagForPersonId("friend_set_badge", friend.id, set.id),
                                     )
                                 }
                             }
@@ -5014,7 +5014,7 @@ private fun RadarAvatarCard(
                                         for (set in resolvedSet.sets.take(2)) {
                                             ContactSetBadge(
                                                 set = set,
-                                                modifier = Modifier.testTagForPersonId("radar_set_badge", a.id, set.id.toString()),
+                                                modifier = Modifier.testTagForPersonId("radar_set_badge", a.id, set.id),
                                             )
                                         }
                                     }
