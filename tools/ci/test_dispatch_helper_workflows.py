@@ -11,8 +11,8 @@ Verifies across all files in ``.github/workflows/`` that:
    keep failure-only report uploads on ``if-no-files-found: ignore`` (and never
    upload ``app/src/test/snapshots/**`` on failure), and use accurate job IDs.
 3. ``benchmark-record.yml`` exposes optional ``gradle_task`` and ``test_filter``
-   string inputs, passes them safely via step ``env`` variables without shell
-   injection, and omits ``--tests`` when ``test_filter`` is empty.
+   inputs, validates the task allowlist and rejects option-like filters, passes them via
+   step ``env``, and uploads only fresh run-specific regular JSON reports.
 """
 
 from __future__ import annotations
@@ -260,7 +260,11 @@ class DispatchHelperWorkflowContractsTest(unittest.TestCase):
         self.assertIsInstance(gradle_task, dict)
         self.assertIs(gradle_task.get("required"), False)
         self.assertEqual(gradle_task.get("default"), ":app:benchmarkTest")
-        self.assertEqual(gradle_task.get("type"), "string")
+        self.assertEqual(gradle_task.get("type"), "choice")
+        self.assertEqual(
+            set(gradle_task.get("options", [])),
+            {":app:benchmarkTest", ":core:benchmarkTest", ":world:benchmarkTest", ":viewer-data:benchmarkTest", ":media-audio:benchmarkTest"},
+        )
 
         test_filter = inputs.get("test_filter")
         self.assertIsInstance(test_filter, dict)
@@ -273,6 +277,10 @@ class DispatchHelperWorkflowContractsTest(unittest.TestCase):
         ]
         self.assertEqual(len(run_steps), 1)
         run_step = run_steps[0]
+        self.assertEqual(run_step.get("id"), "benchmark")
+        primary_upload = next(step for step in jobs["record-benchmark"]["steps"] if step.get("name") == "Upload benchmark reports")
+        self.assertEqual(primary_upload["with"]["path"], "${{ steps.benchmark.outputs.report_dir }}/**/*.json")
+        self.assertEqual(wf.get("permissions"), {"contents": "read"})
         step_env = run_step.get("env") or {}
         self.assertEqual(step_env.get("BENCHMARK_GRADLE_TASK"), "${{ inputs.gradle_task }}")
         self.assertEqual(step_env.get("BENCHMARK_TEST_FILTER"), "${{ inputs.test_filter }}")
@@ -299,16 +307,29 @@ class DispatchHelperWorkflowContractsTest(unittest.TestCase):
                 "#!/usr/bin/env python3\n"
                 "import json, os, sys\n"
                 "from pathlib import Path\n"
-                "Path(os.environ['ARGS_LOG']).write_text(json.dumps(sys.argv[1:]), encoding='utf-8')\n",
+                "Path(os.environ['ARGS_LOG']).write_text(json.dumps(sys.argv[1:]), encoding='utf-8')\n"
+                "dest = Path(next(arg.split('=', 1)[1] for arg in sys.argv[1:] if arg.startswith('-Plinkpoint.benchmark.reportDir=')))\n"
+                "mode = os.environ.get('REPORT_MODE', 'fresh')\n"
+                "if mode == 'fresh': (dest / 'fresh.json').write_text('{}')\n"
+                "if mode == 'symlink': (dest / 'bad.json').symlink_to(Path(os.environ['ARGS_LOG']))\n",
                 encoding="utf-8",
             )
             fake_gradlew.chmod(fake_gradlew.stat().st_mode | stat.S_IXUSR)
 
-            def run_with_env(gradle_task: str, test_filter: str) -> list[str]:
+            runner_temp = tmp / "runner"
+            runner_temp.mkdir()
+            output_file = tmp / "github-output"
+
+            def run_with_env(gradle_task: str, test_filter: str, *, expected: int = 0, report_mode: str = "fresh") -> list[str]:
+                args_log.unlink(missing_ok=True)
+                output_file.unlink(missing_ok=True)
                 env = dict(os.environ)
                 env["ARGS_LOG"] = str(args_log)
                 env["BENCHMARK_GRADLE_TASK"] = gradle_task
                 env["BENCHMARK_TEST_FILTER"] = test_filter
+                env["RUNNER_TEMP"] = str(runner_temp)
+                env["GITHUB_OUTPUT"] = str(output_file)
+                env["REPORT_MODE"] = report_mode
                 proc = subprocess.run(
                     ["bash", "-c", script],
                     cwd=str(tmp),
@@ -319,10 +340,21 @@ class DispatchHelperWorkflowContractsTest(unittest.TestCase):
                 )
                 self.assertEqual(
                     proc.returncode,
-                    0,
-                    f"Script failed: stdout={proc.stdout!r} stderr={proc.stderr!r}",
+                    expected,
+                    f"Script result: stdout={proc.stdout!r} stderr={proc.stderr!r}",
                 )
-                return json.loads(args_log.read_text(encoding="utf-8"))
+                if expected != 0:
+                    self.assertFalse(output_file.exists(), "Failed runs must not expose a deliverable")
+                    if expected == 2:
+                        self.assertFalse(args_log.exists(), "Invalid input must not invoke Gradle")
+                    return []
+                actual_args = json.loads(args_log.read_text(encoding="utf-8"))
+                report_arg = next(a for a in actual_args if a.startswith("-Plinkpoint.benchmark.reportDir="))
+                report_dir = Path(report_arg.split("=", 1)[1])
+                self.assertEqual(report_dir.parent, runner_temp)
+                self.assertTrue((report_dir / "fresh.json").is_file())
+                self.assertEqual(output_file.read_text(encoding="utf-8"), f"report_dir={report_dir}\n")
+                return actual_args
 
             # 1. Default inputs preserve existing command and do not glob-expand test_filter.
             default_args = run_with_env(":app:benchmarkTest", "*ChatTailScanDeltaBenchmarkTest")
@@ -356,6 +388,23 @@ class DispatchHelperWorkflowContractsTest(unittest.TestCase):
             )
             self.assertFalse(marker.exists(), "Shell metacharacters in test_filter must not execute")
             self.assertIn(f"$(touch {marker}); echo pwned", injected_args)
+
+
+            # 5. Quoted strings still act as Gradle options/tasks without a runtime allowlist.
+            for invalid in ("--version", "--dependency-verification=off", "help", ":app:assembleRelease", ":core:benchmarkTest --offline"):
+                with self.subTest(invalid=invalid):
+                    run_with_env(invalid, "", expected=2)
+            for invalid_filter in ("--scan", "-x"):
+                with self.subTest(invalid_filter=invalid_filter):
+                    run_with_env(":app:benchmarkTest", invalid_filter, expected=2)
+
+            # 6. Old checkout reports cannot satisfy a fresh benchmark deliverable.
+            stale = tmp / "app/build/reports/benchmarks/stale.json"
+            stale.parent.mkdir(parents=True)
+            stale.write_text("{}", encoding="utf-8")
+            run_with_env(":app:benchmarkTest", "", expected=1, report_mode="none")
+            run_with_env(":app:benchmarkTest", "", expected=1, report_mode="symlink")
+            self.assertTrue(stale.is_file(), "Do not need to delete unrelated checkout files")
 
 
 if __name__ == "__main__":
