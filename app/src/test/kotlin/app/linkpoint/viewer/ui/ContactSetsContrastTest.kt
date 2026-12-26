@@ -6,8 +6,11 @@ import app.linkpoint.core.tools.ContactSets
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.UUID
 
 /**
  * Pure-JVM unit tests verifying that [contrastSafeContactColor] enforces WCAG AA contrast
@@ -123,6 +126,19 @@ class ContactSetsContrastTest {
                 surfaceRatio >= ColorContrast.WCAG_AA_TEXT,
             )
         }
+    }
+
+    @Test
+    fun storedIdentityUuidRejectsNilBlankAndGarbageButKeepsRealIds() {
+        assertNull(storedIdentityUuid("00000000-0000-0000-0000-000000000000"))
+        assertNull(storedIdentityUuid(""))
+        assertNull(storedIdentityUuid("   "))
+        assertNull(storedIdentityUuid("not-a-uuid"))
+        val real = UUID.fromString("123e4567-e89b-12d3-a456-426614174000")
+        assertEquals(real, storedIdentityUuid(real.toString()))
+        assertEquals(real, storedIdentityUuid("  $real  "))
+        val partialZero = UUID.fromString("00000000-0000-0000-0000-000000000001")
+        assertEquals(partialZero, storedIdentityUuid(partialZero.toString()))
     }
 
     @Test

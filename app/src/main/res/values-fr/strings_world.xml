@@ -1098,6 +1098,7 @@
     <string name="world_action_attach_blocked_rlva">Attachement bloqué par RLVa</string>
     <string name="world_action_attached_object">%1$s attaché</string>
     <string name="world_action_backup_object_chip">Sauvegarder l\'objet</string>
+    <string name="world_action_block_particle_owner">Bloquer le propriétaire des particules</string>
     <string name="world_action_build_chip">Construire</string>
     <string name="world_action_buy_linden">Acheter L$%1$d</string>
     <string name="world_action_buy_linden_price">Acheter L$%1$d</string>
@@ -1111,6 +1112,8 @@
     <string name="world_action_object_blocked">Objet bloqué</string>
     <string name="world_action_object_unblocked">Objet débloqué</string>
     <string name="world_action_owner_fallback">Propriétaire</string>
+    <string name="world_action_particle_owner_blocked">Les particules de %1$s seront masquées</string>
+    <string name="world_action_particle_owner_unblocked">Particules de %1$s autorisées</string>
     <string name="world_action_render_override_always_render">Toujours afficher</string>
     <string name="world_action_render_override_auto">Auto</string>
     <string name="world_action_render_override_jellydoll">JellyDoll</string>
@@ -1164,6 +1167,7 @@
     <string name="world_action_texture_refresh">Actualiser les textures</string>
     <string name="world_action_touch_fallback">Toucher</string>
     <string name="world_action_touched_object">Objet touché</string>
+    <string name="world_action_unblock_particle_owner">Débloquer le propriétaire des particules</string>
     <string name="world_action_unpack_chip">Déballer</string>
     <string name="world_always_run_locked_cd">Course permanente verrouillée par RLVa</string>
     <string name="world_always_run_off_cd">Toujours courir désactivé. Appuyez sur pour courir</string>
@@ -1623,6 +1627,7 @@
     <string name="world_build_edit_kind_legacy_material">Matériau</string>
     <string name="world_build_edit_kind_object_flags">Options d’objet</string>
     <string name="world_build_edit_kind_object_sale">Paramètres de vente</string>
+    <string name="world_build_edit_kind_pbr_material">Matériau PBR</string>
     <string name="world_build_edit_kind_shape">Forme</string>
     <string name="world_build_edit_kind_texture">Texture</string>
     <string name="world_build_edit_kind_transform">Transformation</string>
