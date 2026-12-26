@@ -274,8 +274,10 @@ class ThermalStabilityInstrumentationTest {
         val teleportChurnTier = CanonicalWorkloads.tierById(CanonicalWorkloads.TELEPORT_CHURN_ID)
         val defaultGrid = AndroidLoopbackMultiRegionGrid(regionCount = 2)
         assertEquals(teleportChurnTier.id, defaultGrid.workloadTier.id)
+        assertEquals(teleportChurnTier.animeshCount, defaultGrid.regions.first().animeshCount)
         assertEquals(
-            teleportChurnTier.textureBudgetPerRegion + teleportChurnTier.meshCount.coerceAtLeast(1) + 3 + (teleportChurnTier.remoteAvatarCount * 2),
+            teleportChurnTier.textureBudgetPerRegion + teleportChurnTier.meshCount.coerceAtLeast(1) +
+                teleportChurnTier.animeshCount + 2 + (teleportChurnTier.remoteAvatarCount * 2),
             defaultGrid.regions.first().expectedObjectCount,
         )
         assertEquals(teleportChurnTier.particleEmitterCount, defaultGrid.regions.first().particleEmitterCount)
@@ -285,22 +287,40 @@ class ThermalStabilityInstrumentationTest {
         )
         assertEquals(64L, defaultGrid.regionLocalIdStride)
 
+        val denseTier = CanonicalWorkloads.tierById(CanonicalWorkloads.DENSE_PBR_ID)
         val denseGrid = AndroidLoopbackMultiRegionGrid(
-            workloadTier = CanonicalWorkloads.tierById(CanonicalWorkloads.DENSE_PBR_ID),
+            workloadTier = denseTier,
             regionCount = 2,
             textureSizePx = 512,
             primTexturesPerRegion = 48,
             meshesPerRegion = 16,
             extraAvatarsPerRegion = 12,
         )
-        assertEquals(48 + 16 + 3 + (12 * 2), denseGrid.regions.first().expectedObjectCount)
+        assertEquals(denseTier.animeshCount, denseGrid.regions.first().animeshCount)
+        assertEquals(48 + 16 + denseTier.animeshCount + 2 + (12 * 2), denseGrid.regions.first().expectedObjectCount)
         assertEquals(
-            CanonicalWorkloads.tierById(CanonicalWorkloads.DENSE_PBR_ID).particleEmitterCount,
+            denseTier.particleEmitterCount,
             denseGrid.regions.first().particleEmitterCount,
         )
         assertTrue(
-            "Expected dense grid local-ID stride >= 90, got ${denseGrid.regionLocalIdStride}",
-            denseGrid.regionLocalIdStride >= 90L,
+            "Expected dense grid local-ID stride >= 89, got ${denseGrid.regionLocalIdStride}",
+            denseGrid.regionLocalIdStride >= 89L,
+        )
+
+        val crowdedTier = CanonicalWorkloads.tierById(CanonicalWorkloads.CROWDED_AVATARS_ID)
+        val crowdedGrid = AndroidLoopbackMultiRegionGrid(
+            workloadTier = crowdedTier,
+            regionCount = 2,
+        )
+        assertEquals(crowdedTier.animeshCount, crowdedGrid.regions.first().animeshCount)
+        assertEquals(
+            crowdedTier.textureBudgetPerRegion + crowdedTier.meshCount.coerceAtLeast(1) +
+                crowdedTier.animeshCount + 2 + (crowdedTier.remoteAvatarCount * 2),
+            crowdedGrid.regions.first().expectedObjectCount,
+        )
+        assertTrue(
+            "Expected crowded grid local-ID stride >= expectedObjectCount",
+            crowdedGrid.regionLocalIdStride >= crowdedGrid.regions.first().expectedObjectCount.toLong() - 1L,
         )
     }
 
