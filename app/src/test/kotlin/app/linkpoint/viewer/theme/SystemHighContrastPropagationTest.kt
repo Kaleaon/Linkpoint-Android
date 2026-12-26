@@ -492,7 +492,7 @@ class SystemHighContrastPropagationTest {
                         chrome.elbowBadge.background,
                         HIGH_CONTRAST_TEXT_FLOOR,
                     )
-                    val actionBg = if (chrome.isTitlebarChrome) chrome.windowSurface else opaqueTitleBarBg
+                    val actionBg = ColorContrast.compositeOver(chrome.actionButtonBackground, opaqueTitleBarBg)
                     assertContrast(
                         "$ctx actionButtonForeground/actionBg",
                         chrome.actionButtonForeground,

@@ -1637,7 +1637,6 @@ internal fun resolveThemedSurfacePolicy(
         containerColor = containerColor,
         allowNeutralCardFillNormalization = allowNeutralCardFillNormalization,
     )
-    val hasExplicitContainerColor = containerColor != null && resolvedContainerColor == containerColor
     val suppressCallerBorder = shouldSuppressSurfaceRoleBorder(
         look = look,
         role = role,
@@ -1647,17 +1646,7 @@ internal fun resolveThemedSurfacePolicy(
         containerColor = resolvedContainerColor,
         allowSurfaceTreatment = allowSurfaceTreatment,
     )
-    val effectiveBorder = if (suppressCallerBorder) {
-        null
-    } else {
-        resolveContainerAwareCallerBorder(
-            look = look,
-            border = border,
-            borderColor = borderColor,
-            resolvedContainerColor = resolvedContainerColor,
-            hasExplicitContainerColor = hasExplicitContainerColor,
-        )
-    }
+    val hasCallerBorder = !suppressCallerBorder && (border != null || borderColor != null)
     val style = resolveThemedSurfaceStyle(
         look = look,
         colorScheme = colorScheme,
@@ -1665,7 +1654,8 @@ internal fun resolveThemedSurfacePolicy(
         shape = shape,
         containerColor = containerColor,
         contentColor = contentColor,
-        border = effectiveBorder,
+        border = border,
+        borderColor = borderColor,
         useDefaultBorder = useDefaultBorder,
         tonalElevation = tonalElevation,
         shadowElevation = shadowElevation,
@@ -1696,7 +1686,7 @@ internal fun resolveThemedSurfacePolicy(
         glassEnabled = glassEnabled && allowSurfaceTreatment,
         resolvedContainerColor = style.containerColor,
         defaultBorder = defaultBorder,
-        callerBorder = if (effectiveBorder != null) style.border else null,
+        callerBorder = if (hasCallerBorder) style.border else null,
         useDefaultBorder = useDefaultBorder,
         tonalElevation = resolvedTonalElevation,
         shadowElevation = resolvedShadowElevation,

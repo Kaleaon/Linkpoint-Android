@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -6627,10 +6628,15 @@ class LookTokenAndControlContractTest {
                     border = solidBorder,
                     useDefaultBorder = true,
                 )
+                val expectedContrastBg = when {
+                    colorStyle.containerColor == Color.Transparent -> cs.surface
+                    colorStyle.containerColor.alpha < 1f -> colorStyle.containerColor.compositeOver(cs.surface)
+                    else -> colorStyle.containerColor
+                }
                 val expectedTintedStroke = look.borderStroke(
                     color = tintedBorderColor,
-                    containerColor = colorStyle.containerColor,
-                    clampOpaque = false,
+                    containerColor = expectedContrastBg,
+                    clampOpaque = true,
                 )
                 assertEquals("$tag Metro $preservedRole preserves borderColor style", expectedTintedStroke, colorStyle.border)
                 assertEquals("$tag Metro $preservedRole preserves borderColor surfaceBorder", expectedTintedStroke, colorPolicy.surfaceBorder)
