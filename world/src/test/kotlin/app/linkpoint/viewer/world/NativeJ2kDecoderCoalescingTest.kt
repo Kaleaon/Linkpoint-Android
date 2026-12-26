@@ -10,12 +10,14 @@ import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
+import app.linkpoint.viewer.world.shared.TextureStreamState
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -52,13 +54,19 @@ class NativeJ2kDecoderCoalescingTest {
             height = 64,
             components = 4,
         )
+        val fetchEntered = CompletableDeferred<Unit>()
+        val allowFetch = CompletableDeferred<Unit>()
         val http = object : Http {
             override suspend fun get(
                 url: String,
                 headers: Map<String, String>,
                 timeoutMs: Int,
                 maxResponseBytes: Int,
-            ): HttpResponse = HttpResponse(200, j2kBytes)
+            ): HttpResponse {
+                val _ = fetchEntered.complete(Unit)
+                allowFetch.await()
+                return HttpResponse(200, j2kBytes)
+            }
 
             override suspend fun post(
                 url: String,
@@ -102,7 +110,13 @@ class NativeJ2kDecoderCoalescingTest {
                 initialCompressionProfile = profile,
             )
             val texId = UUID.randomUUID()
-            val _ = pool.textureStreamer.requestStreamAsync(
+            val done = CompletableDeferred<app.linkpoint.core.image.TextureData>()
+            pool.textureStreamer.onTexturePooled = { id, entry ->
+                if (id == texId) {
+                    val _ = done.complete(entry.data)
+                }
+            }
+            fun requestAvatarTexture() = pool.textureStreamer.requestStreamAsync(
                 fetcher = fetcher,
                 id = texId,
                 priorityTier = PriorityTextureLoadQueue.TIER_SELF_AVATAR,
@@ -110,31 +124,34 @@ class NativeJ2kDecoderCoalescingTest {
                 targetMaxDimension = 512,
                 highPriority = true,
             )
-            val dispatched = pool.textureStreamer.pumpAsyncStreams(fetcher, maxDispatches = 4)
-            assertEquals(1, dispatched)
 
-            val done = CompletableDeferred<app.linkpoint.core.image.TextureData>()
-            assertTrue(
-                fetcher.observeFullAsync(
-                    id = texId,
-                    targetMaxDimension = 512,
-                    highPriority = true,
-                    onReady = { val _ = done.complete(it) },
-                    onFailed = { val _ = done.completeExceptionally(it) },
-                ),
-            )
-            val decoded = done.await()
+            assertNull(requestAvatarTexture())
+            assertEquals(1, pool.textureStreamer.pumpAsyncStreams(fetcher, maxDispatches = 4))
+            withTimeout(5_000L) { fetchEntered.await() }
+
+            // A repeated render demand joins the in-flight full stream; no preview dispatch.
+            assertNull(requestAvatarTexture())
+            assertEquals(0, pool.textureStreamer.pumpAsyncStreams(fetcher, maxDispatches = 4))
+            val _ = allowFetch.complete(Unit)
+
+            // Observe the pool's real completion, not a new fetcher request after the
+            // streamer has transferred ownership and released its decoded fetcher cache.
+            val decoded = withTimeout(5_000L) { done.await() }
             assertEquals(64, decoded.width)
             assertEquals(64, decoded.height)
+            assertFalse(decoded.isPreviewMip)
             assertEquals(TexturePixelFormat.ASTC_4X4, decoded.pixelFormat)
+            assertEquals(TextureStreamState.POOLED_FULL, pool.textureStreamer.streamState(texId))
+            assertEquals(decoded, requestAvatarTexture()?.data)
+            assertEquals(0, pool.textureStreamer.pumpAsyncStreams(fetcher, maxDispatches = 4))
             assertEquals(
                 "High-priority SharedTextureStreamer dispatch must not duplicate preview + full compression",
                 1,
                 compressCalls.get(),
             )
         } finally {
-            pool.clear()
             scope.cancel()
+            pool.shutdown()
         }
     }
 

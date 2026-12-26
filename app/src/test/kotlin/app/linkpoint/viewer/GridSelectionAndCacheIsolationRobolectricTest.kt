@@ -740,6 +740,13 @@ class GridSelectionAndCacheIsolationRobolectricTest {
             host.parcelAudio.bindAccountScope(agniBobScope)
             assertEquals(1, host.parcelAudio.trackJournal.value.size)
             host.clearAllGridCaches()
+            // The guarded clear-all job is not tracked by awaitGridCacheIdle. Wait for
+            // its terminal operation state before inspecting disk and in-memory data.
+            awaitCacheOperationIdleBlocking(host)
+            assertTrue(
+                "Clear-all cache operation did not succeed: ${host.cacheOperationState.value}",
+                host.cacheOperationState.value is CacheOperationState.Succeeded,
+            )
             awaitGridCacheIdleBlocking(host)
             runBlocking { host.withGridCacheLock {} }
             assertTrue(host.trackJournalStore.load(agniBobScope).isEmpty())
