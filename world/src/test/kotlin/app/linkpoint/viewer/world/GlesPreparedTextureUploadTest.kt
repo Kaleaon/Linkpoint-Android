@@ -1525,7 +1525,7 @@ class GlesPreparedTextureUploadTest {
     }
 
     @Test
-    fun batchedGlGetErrorInReleaseModeDefersCheckAndEscalatesToStrictModeOnError() = runTest {
+    fun firstImmutableUploadErrorNeverPublishesFailedTexture() = runTest {
         val scope = CoroutineScope(coroutineContext + SupervisorJob())
         val pool = SharedRenderResourcePool()
         try {
@@ -1537,46 +1537,16 @@ class GlesPreparedTextureUploadTest {
                 sharedPool = pool,
                 blockCompressor = null,
                 glOps = glOps,
-                strictPerTextureGlErrorCheck = false,
             )
 
             cache.beginFrame()
-            val ids = List(3) { UUID.randomUUID() }
-            for (id in ids) {
-                val _ = pool.putTexture(id, makeBottomUpRgbaData(width = 8, height = 8, usage = TextureUsage.LINEAR_DATA))
-                cache.enqueuePriority(id, PriorityTextureLoadQueue.TIER_WORLD_NEAR, distanceSq = 1f)
-            }
-
-            // 1. Batched release drain uploads 3 textures with a single glGetError check at the end.
-            val uploaded = cache.drainPriorityQueueAndCollectUploaded(maxItems = 6)
-            assertEquals(3, uploaded.size)
-            assertEquals("Release drain must issue exactly one batched glGetError", 1, glOps.glGetErrorCalls)
-
-            // 2. Empty drain issues zero glGetError calls.
-            val emptyDrain = cache.drainPriorityQueueAndCollectUploaded(maxItems = 6)
-            assertTrue(emptyDrain.isEmpty())
-            assertEquals(1, glOps.glGetErrorCalls)
-
-            // 3. Batched drain observing a GL error temporarily enables strict per-texture checks.
-            glOps.resetCalls()
-            cache.beginFrame()
-            val errTriggerId = UUID.randomUUID()
-            val _ = pool.putTexture(errTriggerId, makeBottomUpRgbaData(width = 8, height = 8, usage = TextureUsage.LINEAR_DATA))
-            cache.enqueuePriority(errTriggerId, PriorityTextureLoadQueue.TIER_WORLD_NEAR, distanceSq = 1f)
+            val failedId = UUID.randomUUID()
+            val _ = pool.putTexture(failedId, makeBottomUpRgbaData(width = 8, height = 8, usage = TextureUsage.LINEAR_DATA))
             glOps.nextUploadError = GLES20.GL_OUT_OF_MEMORY
-            val _ = cache.drainPriorityQueueAndCollectUploaded(maxItems = 6)
-            assertTrue("Batched drain must query glGetError and drain queue on error", glOps.glGetErrorCalls >= 2)
-
-            // 4. Subsequent failing upload is now caught per-texture and never published.
-            glOps.resetCalls()
-            cache.beginFrame()
-            val isolatedFailId = UUID.randomUUID()
-            val _ = pool.putTexture(isolatedFailId, makeBottomUpRgbaData(width = 8, height = 8, usage = TextureUsage.LINEAR_DATA))
-            glOps.nextUploadError = GLES20.GL_OUT_OF_MEMORY
-            val rejected = cache.get(isolatedFailId, colorSpace = TextureColorSpace.LINEAR, allowCompactRgb565 = false)
-            assertNull("Strict fallback must reject failing texture instead of publishing it", rejected)
+            val rejected = cache.get(failedId, colorSpace = TextureColorSpace.LINEAR, allowCompactRgb565 = false)
+            assertNull("Even the first failing upload must never be published", rejected)
             assertTrue("Failed texture handle must be deleted", glOps.deletedTextures.isNotEmpty())
-            assertNotNull("CPU payload must stay in pool for retry", pool.peekTexture(isolatedFailId))
+            assertNotNull("CPU payload must stay in pool for retry", pool.peekTexture(failedId))
         } finally {
             pool.shutdown()
             scope.cancel()
