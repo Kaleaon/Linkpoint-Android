@@ -98,8 +98,7 @@ object StatePrimitivesDefaults {
      * (unbounded host), NaN, zero, and negative heights leave scrolling to
      * the parent; Compose throws on verticalScroll under infinite bounds.
      */
-    fun shouldScroll(scrollable: Boolean, maxHeight: Dp): Boolean =
-        scrollable && maxHeight.value.isFinite() && maxHeight.value > 0f
+    fun shouldScroll(scrollable: Boolean, maxHeight: Dp): Boolean = scrollable && maxHeight.value.isFinite() && maxHeight.value > 0f
 }
 
 /**

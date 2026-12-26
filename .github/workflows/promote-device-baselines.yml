@@ -63,7 +63,7 @@ on:
         default: ''
         type: string
       opensim_workload_run_id:
-        description: 'Optional GitHub Actions run ID for Benchmark Baseline Refresh (OpenSim workload; defaults to latest successful main run)'
+        description: 'Optional GitHub Actions run ID for OpenSim Workload Baseline Refresh (defaults to latest successful main run)'
         required: false
         default: ''
         type: string
@@ -208,7 +208,7 @@ jobs:
               echo "::notice::Skipping scheduled 'opensim-live-latency' promotion: no verified main candidate artifact found."
             fi
 
-            if has_verified_candidate "benchmark-baseline-refresh.yml" "opensim-workload-baseline-candidate-"; then
+            if has_verified_candidate "opensim-workload-baseline-refresh.yml" "opensim-workload-baseline-candidate-"; then
               SCOPES+=("opensim-workload")
             else
               echo "::notice::Skipping scheduled 'opensim-workload' promotion: no verified main candidate artifact found."
@@ -446,7 +446,7 @@ jobs:
           fi
 
           if [ "${SCOPE}" = "opensim-workload" ] || [ "${SCOPE}" = "opensim" ] || [ "${SCOPE}" = "all" ]; then
-            download_latest_artifact "benchmark-baseline-refresh.yml" "${OPENSIM_WORKLOAD_RUN_ID}" "opensim-workload-baseline-candidate-" "opensim-workload"
+            download_latest_artifact "opensim-workload-baseline-refresh.yml" "${OPENSIM_WORKLOAD_RUN_ID}" "opensim-workload-baseline-candidate-" "opensim-workload"
           fi
 
       - name: Strictly validate candidate artifacts (dry-run)

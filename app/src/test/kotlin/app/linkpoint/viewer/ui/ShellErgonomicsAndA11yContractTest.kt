@@ -1260,4 +1260,45 @@ class ShellErgonomicsAndA11yContractTest {
             ColorContrast.contrastRatio(guarded, syntheticBg) >= ColorContrast.WCAG_AA_TEXT,
         )
     }
+
+    @Test
+    fun everyShellRenderingCompactRailHeader_wiresMergedHeaderChromeBudget() {
+        val shellFiles = listOf(
+            "Root.kt",
+            "ClassicAppShells.kt",
+            "CanonicalPackShells.kt",
+            "DesignPackShells.kt",
+        )
+        val shellDeclRegex = Regex("""(?:private|internal)\s+fun\s+(\w+Shell)\s*\(""")
+        val auditedShells = mutableListOf<String>()
+        val missingBudgets = mutableListOf<String>()
+
+        for (fileName in shellFiles) {
+            val src = uiFile(fileName)
+            var match = shellDeclRegex.find(src)
+            while (match != null) {
+                val shellName = match.groupValues[1]
+                val body = sliceFunction(src, match.value)
+                if ("ShellCompactRailHeaderSection(" in body) {
+                    auditedShells += "$fileName:$shellName"
+                    val hasBaseHeader = "baseHeaderHeight =" in body
+                    val hasMinHeader = "minHeaderHeight =" in body
+                    if (!hasBaseHeader || !hasMinHeader) {
+                        missingBudgets += "$fileName:$shellName (baseHeaderHeight=$hasBaseHeader, minHeaderHeight=$hasMinHeader)"
+                    }
+                }
+                match = match.next()
+            }
+        }
+
+        assertTrue(
+            "Expected at least 20 shells rendering ShellCompactRailHeaderSection, found ${auditedShells.size}: $auditedShells",
+            auditedShells.size >= 20,
+        )
+        assertTrue(
+            "Every shell rendering ShellCompactRailHeaderSection must wire baseHeaderHeight and minHeaderHeight:\n" +
+                missingBudgets.joinToString("\n"),
+            missingBudgets.isEmpty(),
+        )
+    }
 }

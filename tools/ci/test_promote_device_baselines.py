@@ -347,7 +347,7 @@ def _build_valid_opensim_live_latency_candidate(
 
 def _build_valid_opensim_workload_candidate(
     *,
-    workflow: str = "Benchmark Baseline Refresh",
+    workflow: str = "OpenSim Workload Baseline Refresh",
     run_id: str = "51530001234",
 ) -> dict:
     benchmarks: dict[str, dict] = {
@@ -414,7 +414,7 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
             ".github/workflows/thermal-stability-baseline-refresh.yml",
             ".github/workflows/physical-device-lab.yml",
             ".github/workflows/opensim-live-latency-baseline-refresh.yml",
-            ".github/workflows/benchmark-baseline-refresh.yml",
+            ".github/workflows/opensim-workload-baseline-refresh.yml",
             ".github/workflows/reusable-verify.yml",
             "tools/ci/check_repo_guardrails.sh",
             "tools/ci/device_baseline_ratchet.json",
@@ -1507,7 +1507,7 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
             'SCOPES+=("physical-instrumentation")',
             'has_verified_candidate "opensim-live-latency-baseline-refresh.yml" "opensim-live-latency-baseline-candidate-"',
             'SCOPES+=("opensim-live-latency")',
-            'has_verified_candidate "benchmark-baseline-refresh.yml" "opensim-workload-baseline-candidate-"',
+            'has_verified_candidate "opensim-workload-baseline-refresh.yml" "opensim-workload-baseline-candidate-"',
             'SCOPES+=("opensim-workload")',
             'jvm|emulator-macrobenchmark|pss-soak|thermal-stability|emulator|profile|emulator-and-profile|physical-macrobenchmark|physical-instrumentation|physical|opensim-live-latency|opensim-workload|opensim|all)',
             'if [ "${SCOPE}" = "emulator-macrobenchmark" ]',
@@ -1541,6 +1541,7 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
             'opensim_latency_run_id',
             'opensim_workload_run_id',
             'opensim-live-latency-baseline-candidate-',
+            'opensim-workload-baseline-refresh.yml',
             'opensim-workload-baseline-candidate-',
             'tools/ci/opensim_live_latency_baseline.json',
             'tools/ci/opensim_workload_baseline.json',
