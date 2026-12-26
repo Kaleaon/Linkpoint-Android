@@ -282,7 +282,7 @@ class ProtectedPathExclusionTest(unittest.TestCase):
             "mockgrid/build.gradle.kts",
             "gradle.properties",
             "gradle/libs.versions.toml",
-            "gradle/signing.gradle.kts",
+            "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidSigningPlugin.kt",
             ".github/actions/setup-android-sdk/action.yml",
             ".github/actions/setup-android-gmd/action.yml",
             ".github/actions/setup-filament-matc/action.yml",
@@ -359,7 +359,7 @@ class ProtectedPathExclusionTest(unittest.TestCase):
                 if entry.strip() and entry.strip().endswith((".gradle", ".gradle.kts"))
             }
         )
-        self.assertIn("gradle/signing.gradle.kts", tracked_gradle_scripts)
+        self.assertIn("build-logic/build.gradle.kts", tracked_gradle_scripts)
 
         policy = sp.load_sensitive_path_policy(policy_path=SENSITIVE_PATHS_FILE)
         for rel_path in tracked_gradle_scripts:
@@ -852,7 +852,7 @@ class ClassificationTest(unittest.TestCase):
             "tools/ci/filament_matc.sha256",
             "gradle/verification-metadata.xml",
             "gradle/verification-keyring.keys",
-            "gradle/signing.gradle.kts",
+            "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidSigningPlugin.kt",
         ):
             with self.subTest(rel_path=rel_path):
                 pr = make_pr(changed_files=(rel_path,), check_contexts=failing_gate_checks)
@@ -6983,13 +6983,184 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
         self.assertIn("unlabeled", ci_on["pull_request"]["types"])
         verify_if = str(ci_wf["jobs"]["verify"].get("if") or "")
         self.assertIn("duplicate-pr", verify_if)
+        self.assertIn(
+            "((github.event.action != 'labeled' && github.event.action != 'unlabeled') || github.event.label.name == 'duplicate-pr')",
+            verify_if,
+        )
+        ci_group_expr = str((ci_wf.get("concurrency") or {}).get("group") or "")
+        eval_group = WorkflowConfigTest._eval_gha_concurrency_group
+        self.assertEqual(
+            eval_group(
+                ci_group_expr,
+                {
+                    "github": {
+                        "workflow": "CI",
+                        "event_name": "pull_request",
+                        "run_id": 5001,
+                        "ref": "refs/pull/42/merge",
+                        "event": {
+                            "action": "labeled",
+                            "label": {"name": "merge-conflict"},
+                            "pull_request": {"number": 42},
+                        },
+                    }
+                },
+            ),
+            "ci-noop-5001",
+        )
+        self.assertEqual(
+            eval_group(
+                ci_group_expr,
+                {
+                    "github": {
+                        "workflow": "CI",
+                        "event_name": "pull_request",
+                        "run_id": 5002,
+                        "ref": "refs/pull/42/merge",
+                        "event": {
+                            "action": "unlabeled",
+                            "label": {"name": "stale-branch"},
+                            "pull_request": {"number": 42},
+                        },
+                    }
+                },
+            ),
+            "ci-noop-5002",
+        )
+        self.assertEqual(
+            eval_group(
+                ci_group_expr,
+                {
+                    "github": {
+                        "workflow": "CI",
+                        "event_name": "pull_request",
+                        "run_id": 5003,
+                        "ref": "refs/pull/42/merge",
+                        "event": {
+                            "action": "labeled",
+                            "label": {"name": "duplicate-pr"},
+                            "pull_request": {"number": 42},
+                        },
+                    }
+                },
+            ),
+            "ci-CI-42",
+        )
+        self.assertEqual(
+            eval_group(
+                ci_group_expr,
+                {
+                    "github": {
+                        "workflow": "CI",
+                        "event_name": "pull_request",
+                        "run_id": 5004,
+                        "ref": "refs/pull/42/merge",
+                        "event": {
+                            "action": "unlabeled",
+                            "label": {"name": "duplicate-pr"},
+                            "pull_request": {"number": 42},
+                        },
+                    }
+                },
+            ),
+            "ci-CI-42",
+        )
+        self.assertEqual(
+            eval_group(
+                ci_group_expr,
+                {
+                    "github": {
+                        "workflow": "CI",
+                        "event_name": "push",
+                        "run_id": 5005,
+                        "ref": "refs/heads/main",
+                        "event": {},
+                    }
+                },
+            ),
+            "ci-CI-refs/heads/main",
+        )
 
         opensim_wf = load_wf(".github/workflows/opensim-live.yml")
         opensim_on = opensim_wf.get("on", opensim_wf.get("true"))
         self.assertIn("labeled", opensim_on["pull_request"]["types"])
         self.assertIn("unlabeled", opensim_on["pull_request"]["types"])
+        opensim_group_expr = str((opensim_wf.get("concurrency") or {}).get("group") or "")
+        self.assertEqual(
+            eval_group(
+                opensim_group_expr,
+                {
+                    "github": {
+                        "workflow": "OpenSim Live Tests",
+                        "event_name": "pull_request",
+                        "run_id": 6001,
+                        "ref": "refs/pull/42/merge",
+                        "event": {
+                            "action": "labeled",
+                            "label": {"name": "auto-merge-excluded"},
+                            "pull_request": {"number": 42},
+                        },
+                    }
+                },
+            ),
+            "opensim-live-noop-6001",
+        )
+        self.assertEqual(
+            eval_group(
+                opensim_group_expr,
+                {
+                    "github": {
+                        "workflow": "OpenSim Live Tests",
+                        "event_name": "pull_request",
+                        "run_id": 6002,
+                        "ref": "refs/pull/42/merge",
+                        "event": {
+                            "action": "labeled",
+                            "label": {"name": "duplicate-pr"},
+                            "pull_request": {"number": 42},
+                        },
+                    }
+                },
+            ),
+            "opensim-live-OpenSim Live Tests-pull_request-42",
+        )
+        self.assertEqual(
+            eval_group(
+                opensim_group_expr,
+                {
+                    "github": {
+                        "workflow": "OpenSim Live Tests",
+                        "event_name": "pull_request",
+                        "run_id": 6003,
+                        "ref": "refs/pull/42/merge",
+                        "event": {
+                            "action": "labeled",
+                            "label": {"name": "run-opensim-benchmarks"},
+                            "pull_request": {"number": 42},
+                        },
+                    }
+                },
+            ),
+            "opensim-live-OpenSim Live Tests-pull_request-42",
+        )
+        self.assertEqual(
+            eval_group(
+                opensim_group_expr,
+                {
+                    "github": {
+                        "workflow": "OpenSim Live Tests",
+                        "event_name": "merge_group",
+                        "run_id": 6004,
+                        "ref": "refs/heads/gh-readonly-queue/main/pr-42-abc",
+                        "event": {},
+                    }
+                },
+            ),
+            "opensim-live-OpenSim Live Tests-merge_group-refs/heads/gh-readonly-queue/main/pr-42-abc",
+        )
         opensim_job = opensim_wf["jobs"]["opensim-live-gate"]
         self.assertNotIn("duplicate-pr", str(opensim_job.get("if") or ""))
+        self.assertNotIn("labeled", str(opensim_job.get("if") or ""))
         first_opensim_step = opensim_job["steps"][0]
         self.assertIn("duplicate-pr", str(first_opensim_step.get("if") or ""))
         self.assertIn("exit 1", str(first_opensim_step.get("run") or ""))
@@ -6999,8 +7170,63 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
         sensitive_on = sensitive_wf.get("on", sensitive_wf.get("true"))
         self.assertIn("labeled", sensitive_on["pull_request"]["types"])
         self.assertIn("unlabeled", sensitive_on["pull_request"]["types"])
+        sensitive_group_expr = str((sensitive_wf.get("concurrency") or {}).get("group") or "")
+        self.assertEqual(
+            eval_group(
+                sensitive_group_expr,
+                {
+                    "github": {
+                        "event_name": "pull_request",
+                        "run_id": 7001,
+                        "ref": "refs/pull/42/merge",
+                        "event": {
+                            "action": "labeled",
+                            "label": {"name": "merge-conflict"},
+                            "pull_request": {"number": 42},
+                        },
+                    }
+                },
+            ),
+            "sensitive-path-gate-noop-7001",
+        )
+        self.assertEqual(
+            eval_group(
+                sensitive_group_expr,
+                {
+                    "github": {
+                        "event_name": "pull_request",
+                        "run_id": 7002,
+                        "ref": "refs/pull/42/merge",
+                        "event": {
+                            "action": "labeled",
+                            "label": {"name": "duplicate-pr"},
+                            "pull_request": {"number": 42},
+                        },
+                    }
+                },
+            ),
+            "sensitive-path-gate-42",
+        )
+        self.assertEqual(
+            eval_group(
+                sensitive_group_expr,
+                {
+                    "github": {
+                        "event_name": "pull_request_review",
+                        "run_id": 7003,
+                        "ref": "refs/pull/42/merge",
+                        "event": {
+                            "action": "submitted",
+                            "pull_request": {"number": 42},
+                        },
+                    }
+                },
+            ),
+            "sensitive-path-gate-42",
+        )
         sensitive_job = sensitive_wf["jobs"]["sensitive-path-gate"]
         self.assertNotIn("duplicate-pr", str(sensitive_job.get("if") or ""))
+        self.assertNotIn("labeled", str(sensitive_job.get("if") or ""))
         first_sensitive_step = sensitive_job["steps"][0]
         self.assertIn("duplicate-pr", str(first_sensitive_step.get("if") or ""))
         self.assertIn("exit 1", str(first_sensitive_step.get("run") or ""))

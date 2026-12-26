@@ -453,6 +453,7 @@ class WorldRenderer(
         var appliedScale: Vec3 = Vec3(1f, 1f, 1f)
         var worldHalfExtents: Vec3 = localHalfExtents
         var cullingWorldHalfExtents: Vec3 = cullingLocalHalfExtents
+        var posedCullRadius: Float = 0f
         var appliedPoseRevision: Long = -1L
         var appliedVertexMorphRevision: Long = 0L
         var appliedVertexMorphs: ClassicVertexMorphWeights = ClassicVertexMorphWeights.NEUTRAL
@@ -546,6 +547,16 @@ class WorldRenderer(
         /** True while hidden by CameraInsideAlphaPolicy (issue #51). */
         var hiddenByCameraInsideAlpha = false
 
+        /** True while hidden by CPU software Hi-Z occlusion culling (preserving GPU buffers). */
+        var hiddenByOcclusion = false
+
+        /** Number of consecutive syncs this entity's GPU buffers have been retained while occluded. */
+        var occludedFramesRetained = 0
+
+        /** True when removed from the active Filament Scene for any visibility reason. */
+        val isHiddenInScene: Boolean
+            get() = hiddenByCameraInsideAlpha || hiddenByOcclusion
+
         /** Companion blended entity for mixed-face world objects (`0` when unsplit). */
         var blendEntity: Int = 0
 
@@ -598,6 +609,20 @@ class WorldRenderer(
     internal val ownerTransformCache = SharedAvatarPoseCoordinator.OwnerTransformCache()
     internal val attachmentTransformScratch = SharedAvatarPoseCoordinator.AttachmentWorldTransformScratch()
     internal val animatedDrawnIds = HashSet<Long>()
+    internal val animeshCullRadii = HashMap<Long, Float>()
+    private val animeshCullRadiusLookup: (Long) -> Float? = { animeshCullRadii[it] }
+
+    internal fun refreshAnimeshCullRadii(): ((Long) -> Float?)? {
+        SharedAvatarPoseCoordinator.populateAnimeshCullRadii(
+            animatedIds = animatedDrawnIds,
+            outRadii = animeshCullRadii,
+            lookupDrawn = { drawn[it] },
+            isRiggedAnimesh = { it.isAnimesh && it.riggedSkin != null },
+            animeshRootIdOf = { d, localId -> d.animeshRootLocalId ?: localId },
+            posedCullRadiusOf = { it.posedCullRadius },
+        )
+        return if (animeshCullRadii.isEmpty()) null else animeshCullRadiusLookup
+    }
     internal val flexDrawnIds = HashSet<Long>()
     internal val flexiScratch = FlexiScratchBuffers()
     internal var flexiFrameCounter = 0L
@@ -1120,6 +1145,16 @@ class WorldRenderer(
         }
     }
 
+    internal fun drainSecondaryMaterialWarmupsOnIdleFrame(gpuFallenBehind: Boolean): Int {
+        if (destroyed || !shaderVariantWarmupSupported || gpuFallenBehind) return 0
+        if (!materials.hasPendingSecondaryWarmups) return 0
+        val dispatched = materials.drainSecondaryWarmups()
+        if (dispatched > 0) {
+            syncShaderWarmupStats()
+        }
+        return dispatched
+    }
+
     internal fun onShaderVariantWarmed(completed: Int, scheduled: Int) {
         if (destroyed) return
         stats = stats.copy(
@@ -1358,6 +1393,8 @@ class WorldRenderer(
     /** Callback invoked on the main thread when a 3D viewport double-tap resolves to a world position. */
     @Volatile override var onWorldDoubleTap: ((Vec3) -> Unit)? = null
 
+    @Volatile override var onWorldTerrainTap: ((Vec3) -> Unit)? = null
+
     internal var activeTouchController: ViewportTouchController? = null
 
     @Volatile
@@ -1543,6 +1580,38 @@ class WorldRenderer(
 
     /** Callback invoked on the main thread with front-to-back diagnostic ray hits when [diagnosticPickMode] is true. */
     @Volatile override var onDiagnosticPick: ((List<DiagnosticPickHit>) -> Unit)? = null
+
+    internal val physicsOverlayRenderer = FilamentPhysicsOverlayRenderer(session, meshes)
+    internal var lastAppliedWireframeMode: Boolean = false
+
+    /** Binds either lazy LINES wireframe geometry or standard TRIANGLES geometry to a Filament RenderableManager.Builder. */
+    internal fun bindFaceGeometry(
+        builder: RenderableManager.Builder,
+        primIdx: Int,
+        face: GpuFace,
+        wireframe: Boolean,
+    ) {
+        if (wireframe) {
+            val wib = face.ensureWireframeIndexBuffer(engine)
+            if (wib != null && face.wireframeIndexCount > 0) {
+                builder.geometry(primIdx, RenderableManager.PrimitiveType.LINES, face.vb, wib, 0, face.wireframeIndexCount)
+                return
+            }
+        }
+        builder.geometry(primIdx, RenderableManager.PrimitiveType.TRIANGLES, face.vb, face.ib, face.indexOffset, face.indexCount)
+    }
+
+    /** Releases lazily-allocated wireframe IndexBuffers across all active drawn objects and caches. */
+    internal fun evictWireframeIndexBuffers() {
+        val activeFaces: MutableSet<GpuFace> = java.util.Collections.newSetFromMap(java.util.IdentityHashMap())
+        for (d in drawn.values) {
+            activeFaces.addAll(d.faces)
+        }
+        staticInstancePool.collectActiveFaces(activeFaces)
+        for (face in activeFaces) {
+            face.destroyWireframeIndexBuffer(engine)
+        }
+    }
 
     override fun updateRenderDebugFilter(transform: (RenderDebugFilter) -> RenderDebugFilter) {
         renderDebugFilter = transform(renderDebugFilter)
@@ -2158,6 +2227,7 @@ class WorldRenderer(
         onWorldSecondaryPickProvider = { onWorldSecondaryPick },
         onDiagnosticPickProvider = { onDiagnosticPick },
         onWorldDoubleTapProvider = { onWorldDoubleTap },
+        onWorldTerrainTapProvider = { onWorldTerrainTap },
         mouselookSelfVisibilityProvider = { renderDebugFilter.mouselookSelfVisibility },
         mouselookSelfVisibilitySnapshotProvider = { mouselookSelfVisibilitySnapshot },
         isHeadRiggedMesh = meshes::peekIsHeadRigged,
@@ -2953,11 +3023,18 @@ class WorldRenderer(
             ?: obj.sculpt?.takeIf { it.kind == SculptKind.MESH }?.let { meshes.peekFaceCount(it.assetId) }
     }
 
+    internal val attachmentIsRiggedLookup: (SimObject) -> Boolean = { obj ->
+        drawn[obj.localId]?.isRiggedAttachment == true ||
+            (obj.sculpt?.takeIf { it.kind == SculptKind.MESH }?.let { meshes.peekIsRigged(it.assetId) } == true)
+    }
+
     internal val attachmentNameLookup: (SimObject) -> String? = { obj ->
         session.objectPropertiesFor(obj.localId, obj.fullId)?.name
     }
 
     internal fun resolveBaseColorNoFetch(o: SimObject, faceIndex: Int): UUID? = sceneSyncDelegate.resolveBaseColorNoFetch(o, faceIndex)
+
+    internal fun isPbrFaceVisibleNoFetch(o: SimObject, faceIndex: Int): Boolean = sceneSyncDelegate.isPbrFaceVisibleNoFetch(o, faceIndex)
     internal class CachedPreparedStaticCandidate(
         val faces: List<GpuFace>,
         val materialInstances: List<MaterialInstance>,
@@ -3378,13 +3455,10 @@ class WorldRenderer(
                     safeMaterialNativeObject(templateMi) != 0L &&
                     templateMi.material.hasParameter("uInstanceColors")
                 ) {
-                    MaterialInstance.duplicate(templateMi).also { dup ->
-                        dup.setParameter("uUseInstanceColors", 1f)
-                        if (shaderPath.startsWith("prim_lit")) {
-                            materials.registerStaticBatchLitInstance(dup)
-                        } else {
-                            materials.registerStaticBatchUnlitInstance(dup)
-                        }
+                    materials.duplicateStaticBatchInstance(
+                        template = templateMi,
+                        isLit = shaderPath.startsWith("prim_lit"),
+                    ).also { dup ->
                         val _ = ownedMaterialInstances.add(dup)
                     }
                 } else {
@@ -3397,10 +3471,11 @@ class WorldRenderer(
                 .build(engine)
             val entity = EntityManager.get().create()
             tm.create(entity)
+            val wireframe = renderDebugFilter.showWireframe
             val b = RenderableManager.Builder(splitPlan.primaryFaceIndices.size)
             for ((primIdx, faceIdx) in splitPlan.primaryFaceIndices.withIndex()) {
                 val f = faces[faceIdx]
-                b.geometry(primIdx, RenderableManager.PrimitiveType.TRIANGLES, f.vb, f.ib, f.indexOffset, f.indexCount)
+                bindFaceGeometry(b, primIdx, f, wireframe)
                 b.material(primIdx, boundMaterialInstances[faceIdx])
             }
             b.instances(count, instanceBuffer)
@@ -3426,7 +3501,7 @@ class WorldRenderer(
                 val bb = RenderableManager.Builder(splitPlan.blendFaceIndices.size)
                 for ((primIdx, faceIdx) in splitPlan.blendFaceIndices.withIndex()) {
                     val f = faces[faceIdx]
-                    bb.geometry(primIdx, RenderableManager.PrimitiveType.TRIANGLES, f.vb, f.ib, f.indexOffset, f.indexCount)
+                    bindFaceGeometry(bb, primIdx, f, wireframe)
                     bb.material(primIdx, boundMaterialInstances[faceIdx])
                 }
                 bb.instances(count, bBuf)
@@ -3866,6 +3941,7 @@ class WorldRenderer(
                     beaconEntity = 0
                 }
                 destroyCategoryBeaconResources()
+                physicsOverlayRenderer.destroy(engine, scene)
                 beaconFace?.destroy(engine)
                 beaconFace = null
                 if (beaconUsesCustomFilamat) {
@@ -3933,7 +4009,7 @@ class WorldRenderer(
                 localProbeCapturePass.destroy()
                 reflections.destroy(engine, scene) // destroys the skybox (flat or cubemap), then its texture
                 cubemapGgxPrefilterPass.destroy()
-                arCoreSceneLayer?.destroy()
+                val arLayerFlushed = arCoreSceneLayer?.destroy() ?: true
                 arCoreSceneLayer = null
                 arCoreEglBridge?.release()
                 arCoreEglBridge = null
@@ -3941,6 +4017,9 @@ class WorldRenderer(
                 arCoreConsecutiveTransferErrors = 0
                 arCoreCustomProjection = null
                 arCoreLightingOverrideActive = false
+                if (!arLayerFlushed) {
+                    return@destroyFilamentRendererBounded false
+                }
                 studioLightEntity?.let { entity ->
                     scene.remove(entity)
                     lm.destroy(entity)
@@ -4065,6 +4144,13 @@ class WorldRenderer(
             req.finish(null)
         }
         inFlightHdrResources.abandonAll()
+        arCoreSceneLayer = null
+        arCoreEglBridge?.release()
+        arCoreEglBridge = null
+        arCoreSessionActive = false
+        arCoreConsecutiveTransferErrors = 0
+        arCoreCustomProjection = null
+        arCoreLightingOverrideActive = false
     }
 
     internal companion object {
@@ -4114,6 +4200,9 @@ class WorldRenderer(
 
         /** Camera near/far planes (design §6, E-7: the near plane is also the sun-split near input). */
         const val CAMERA_NEAR = 0.1f
+
+        /** Number of sync ticks to preserve GPU buffers of occluded entities via setDrawnSceneHidden before evicting. */
+        internal const val OCCLUSION_BUFFER_RETENTION_FRAMES = 120
         const val CAMERA_FAR = 1100f
         val WHITE_APPEARANCE = FaceAppearance(FaceAppearance.NULL_ID, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f)
         val INVISIBLE_APPEARANCE = FaceAppearance(FaceAppearance.NULL_ID, floatArrayOf(1f, 1f, 1f, 0f), 1f, 1f, 0f)
