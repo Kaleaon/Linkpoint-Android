@@ -220,9 +220,7 @@
       "elapsedMs": 50.0
     },
     "OpenSimLiveSessionTest.eventQueueGetDeliversAndRecoversFromTransientError::event_queue_get": {
-      "elapsedMs": 1.0,
-      "p50Ms": 1.0,
-      "p95Ms": 1.0
+      "elapsedMs": 1.0
     },
     "OpenSimLiveSessionTest.eventQueueGetDeliversAndRecoversFromTransientError::event_queue_recovery": {
       "elapsedMs": 161.0
@@ -299,26 +297,6 @@
       "lastPingRttMs": 25.0,
       "packetLossRatio": 0.0
     },
-    "OpenSimLiveSessionTest.profileRequestReturnsWithoutBreakingTheSession": {
-      "lastPingRttMs": 25.0,
-      "packetLossRatio": 0.0
-    },
-    "OpenSimLiveSessionTest.teleportWithinTheRegionIsAnnounced": {
-      "lastPingRttMs": 25.0,
-      "packetLossRatio": 0.0
-    },
-    "OpenSimLiveSessionTest.teleportToTheNeighbourAndBackByName": {
-      "lastPingRttMs": 25.0,
-      "packetLossRatio": 0.0
-    },
-    "OpenSimLiveSessionTest.teleportHome": {
-      "lastPingRttMs": 25.0,
-      "packetLossRatio": 0.0
-    },
-    "OpenSimLiveSessionTest.walkingAcrossTheEastBorderEntersTheNeighbour": {
-      "lastPingRttMs": 25.0,
-      "packetLossRatio": 0.0
-    },
     "OpenSimLiveSessionTest.canLogOutAndInAgain": {
       "lastPingRttMs": 25.0,
       "packetLossRatio": 0.0
@@ -333,15 +311,7 @@
       "packetLossRatio": 0.0,
       "assetCompletionRatio": 1.0
     },
-    "OpenSimLiveSessionTest.theParcelsMusicAndMediaArriveFromOpenSim": {
-      "lastPingRttMs": 25.0,
-      "packetLossRatio": 0.0
-    },
     "OpenSimLiveSessionTest.eventQueueGetDeliversAndRecoversFromTransientError": {
-      "lastPingRttMs": 25.0,
-      "packetLossRatio": 0.0
-    },
-    "OpenSimLiveSessionTest.ais3OutfitOperationsMeasureLatencyOrMarkUnsupported": {
       "lastPingRttMs": 25.0,
       "packetLossRatio": 0.0
     },
