@@ -1240,8 +1240,8 @@ private fun resolveFrostedNativeSurface(
                 overlayBlendMode = overlayBlendMode,
             )
         }
-        val anchorInk = if (surfaceIsLight) Color.Black else Color.White
-        val anchorTarget = if (surfaceIsLight) Color.White else Color.Black
+        val anchorInk = if (surfaceIsLight) ColorContrast.BLACK else ColorContrast.WHITE
+        val anchorTarget = if (surfaceIsLight) ColorContrast.WHITE else ColorContrast.BLACK
         val initialAlpha = maxOf(requestedAlpha, FROSTED_NATIVE_NESTED_ACTIVE_ALPHA).coerceIn(0f, 1f)
 
         fun nestedEnvelopeFor(candidateFill: Color): List<Color> = hostEnvelope.map { ColorContrast.compositeOver(candidateFill, it) }
@@ -1310,8 +1310,8 @@ private fun resolveFrostedNativeSurface(
         overlayOpacity = overlayOpacity,
         overlayBlendMode = overlayBlendMode,
     )
-    val anchorInk = if (surfaceIsLight) Color.Black else Color.White
-    val anchorTarget = if (surfaceIsLight) Color.White else Color.Black
+    val anchorInk = if (surfaceIsLight) ColorContrast.BLACK else ColorContrast.WHITE
+    val anchorTarget = if (surfaceIsLight) ColorContrast.WHITE else ColorContrast.BLACK
 
     fun isRenderedFeasible(candidateTint: Color): Boolean {
         val overlaid = ColorContrast.applyLiquidGlassOverlayTint(

@@ -468,7 +468,7 @@ class ViewportVideoSwapChainTeardownTest {
     @Test
     fun destroyReturnsFalseOnPreOrPostDestroyFlushTimeoutAndTrueWhenHealthyOrIdle() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        for (preFlushOk in listOf(false, true)) {
+        for ((preFlushOk, stopBeforeDestroy) in listOf(false to false, true to false, false to true, true to true)) {
             val tempFile = File.createTempFile("linkpoint_world_destroy_timeout_", ".mp4")
             val eosSignaled = AtomicBoolean(false)
             val step = AtomicInteger(0)
@@ -524,6 +524,10 @@ class ViewportVideoSwapChainTeardownTest {
             )
             try {
                 assertTrue(recorder.start(VideoResolution.HD_720P))
+                if (stopBeforeDestroy) {
+                    recorder.stop()
+                    assertEquals(1, swapChain.destroyCalls.get())
+                }
                 assertFalse(
                     "destroy() must return false when ${if (preFlushOk) "post-destroy" else "pre-destroy"} flush times out",
                     recorder.destroy(),

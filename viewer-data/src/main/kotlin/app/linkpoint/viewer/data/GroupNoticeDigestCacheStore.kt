@@ -349,6 +349,18 @@ class GroupNoticeDigestCacheStore(
         return result
     }
 
+    /** Publish an already loaded snapshot only while its clear/eviction epoch remains current.
+     * The callback must not suspend or perform disk IO.
+     */
+    internal fun publishIfEpochCurrent(accountScope: String, expectedEpoch: WriteEpoch, publish: () -> Unit): Boolean {
+        val key = resolveAccountKey(accountScope) ?: return false
+        return synchronized(lock) {
+            if (!isWriteEpochCurrentLocked(key, expectedEpoch)) return@synchronized false
+            publish()
+            true
+        }
+    }
+
     private fun isWriteEpochCurrentLocked(key: AccountKey, expectedEpoch: WriteEpoch?): Boolean {
         if (expectedEpoch == null) return true
         if (expectedEpoch.globalEpoch != globalClearEpoch) return false
@@ -500,6 +512,10 @@ class GroupNoticeDigestCacheStore(
         var deletedFiles = 0
         for (victim in victims) {
             if (freedBytes >= bytesToFree) break
+            // A save already dispatched for this account must not immediately undo reclamation.
+            // Use the same relative key as resolveAccountKey (grid/hash or fallback hash).
+            val accountKey = victim.dir.relativeTo(rootDir).invariantSeparatorsPath
+            accountClearEpochs[accountKey] = (accountClearEpochs[accountKey] ?: 0L) + 1L
             if (runCatching { victim.dir.deleteRecursively() }.getOrDefault(false)) {
                 freedBytes += victim.bytes
                 deletedFiles += victim.fileCount

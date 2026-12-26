@@ -10,6 +10,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.scene.PickHit
@@ -269,7 +270,7 @@ class WorldViewportTouchCancelComposeRobolectricTest {
         assertTrue("Entering 2D HUD edit mode must suppress renderer viewport touches", fakeRenderer.touchSuppressed)
 
         // 2. Exiting via Done resets touch suppression to false.
-        val _ = composeRule.onNodeWithTag("world_hud_2d_edit_done").performClick()
+        val _ = composeRule.onNodeWithTag("world_hud_2d_edit_done").performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
         assertFalse("Exiting 2D HUD edit mode via Done must restore viewport touches", fakeRenderer.touchSuppressed)
 
