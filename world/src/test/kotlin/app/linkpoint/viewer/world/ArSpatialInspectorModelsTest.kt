@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.scene.FilamentDithering
 import app.linkpoint.core.scene.MeshUploadEncoder
 import app.linkpoint.core.scene.Quat
@@ -563,5 +564,217 @@ class ArSpatialInspectorModelsTest {
 
         hintController.close()
         assertTrue(sessionClosed)
+    }
+
+    @Test
+    fun executeArSpatialInspectorTrimReclaimsRetiredMaterialsAfterTrimWhileProtectingGridAndBoundsHandles() {
+        data class FakeMaterial(val name: String, val nativeHandle: Long)
+
+        val subjectMaterial = FakeMaterial("subject", nativeHandle = 0x1001L)
+        val gridMaterial = FakeMaterial("grid", nativeHandle = 0x2001L)
+        val boundsMaterial = FakeMaterial("bounds", nativeHandle = 0x3001L)
+
+        val subjectEntities = mutableListOf(101)
+        val gridEntities = mutableListOf(201)
+        var boundsBoxEntity3d = 301
+        val handleByEntity = mapOf(
+            101 to longArrayOf(subjectMaterial.nativeHandle),
+            201 to longArrayOf(gridMaterial.nativeHandle),
+            301 to longArrayOf(boundsMaterial.nativeHandle),
+        )
+
+        val retired = mutableListOf<FakeMaterial>()
+        val destroyed = mutableListOf<FakeMaterial>()
+        val callOrder = mutableListOf<String>()
+
+        fun reclaimUnusedRetiredMaterialsLikeRenderer() {
+            val activeNativeObjects = HashSet<Long>()
+            collectActiveRenderableMaterialHandles(
+                entities = subjectEntities,
+                out = activeNativeObjects,
+                instanceOf = { it },
+                primitiveCountOf = { ri -> handleByEntity[ri]?.size ?: 0 },
+                materialHandleAt = { ri, idx -> handleByEntity[ri]?.get(idx) ?: 0L },
+            )
+            collectActiveRenderableMaterialHandles(
+                entities = gridEntities,
+                out = activeNativeObjects,
+                instanceOf = { it },
+                primitiveCountOf = { ri -> handleByEntity[ri]?.size ?: 0 },
+                materialHandleAt = { ri, idx -> handleByEntity[ri]?.get(idx) ?: 0L },
+            )
+            if (boundsBoxEntity3d != 0) {
+                collectActiveRenderableMaterialHandles(
+                    entities = listOf(boundsBoxEntity3d),
+                    out = activeNativeObjects,
+                    instanceOf = { it },
+                    primitiveCountOf = { ri -> handleByEntity[ri]?.size ?: 0 },
+                    materialHandleAt = { ri, idx -> handleByEntity[ri]?.get(idx) ?: 0L },
+                )
+            }
+            val _ = MaterialRetirementLogic.reclaimUnused(
+                retired = retired,
+                activeNativeObjects = activeNativeObjects,
+                nativeObjectOf = { it.nativeHandle },
+                onDestroy = {
+                    val _ = destroyed.add(it)
+                    true
+                },
+            )
+        }
+
+        val pendingTrim = PendingTrimSignal()
+        val uploadedTextures = DressingRoomTextureCache<String>(supportsSrgbTextureUpload = false)
+        val textureBudgetController = BuildStudioTextureBudgetController(uploadedTextures)
+        val textureLoadQueue = BuildStudioTextureLoadQueue()
+        val trimCoordinator = BuildStudioTrimCoordinator(textureBudgetController)
+        val trimDispatcher = RenderThreadTrimDispatcher(
+            pendingTrim = pendingTrim,
+            postToMain = {},
+            removeFromMain = {},
+            isStarted = { true },
+            isDestroyed = { false },
+            onDrainStopped = {},
+        )
+
+        val result = executeArSpatialInspectorTrim(
+            tier = MemoryTrimTier.AGGRESSIVE,
+            fromStoppedHandler = false,
+            hasVisibleActiveSurface = true,
+            trimCoordinator = trimCoordinator,
+            textureBudgetController = textureBudgetController,
+            textureLoadQueue = textureLoadQueue,
+            trimDispatcher = trimDispatcher,
+            cancelTextureLoad = {},
+            clearSubjectGeometry = {
+                val _ = callOrder.add("clearSubjectGeometry")
+                subjectEntities.clear()
+            },
+            flushAndWait = { true },
+            onBeforeDestroyTexture = {},
+            destroyTexture = {},
+            trimMaterials = { aggressive ->
+                val _ = callOrder.add("trimMaterials:$aggressive")
+                val _ = retired.addAll(listOf(subjectMaterial, gridMaterial, boundsMaterial))
+            },
+            reclaimRetiredMaterials = {
+                val _ = callOrder.add("reclaimRetiredMaterials")
+                reclaimUnusedRetiredMaterialsLikeRenderer()
+            },
+            clearStagingPool = {},
+            releaseScratchBuffers = {},
+            onAggressiveTrimCompleted = {},
+            markSceneGeometryDirty = {},
+            requestActiveFrame = {},
+        )
+
+        assertTrue(result.completed)
+        assertEquals(
+            listOf("clearSubjectGeometry", "trimMaterials:true", "reclaimRetiredMaterials"),
+            callOrder,
+        )
+        assertEquals(listOf(subjectMaterial), destroyed)
+        assertTrue("Live grid material must survive AR inspector trim", gridMaterial in retired)
+        assertTrue("Live bounds box material must survive AR inspector trim", boundsMaterial in retired)
+
+        // Once floor grid and bounds box entities are destroyed, reclamation frees their materials too.
+        gridEntities.clear()
+        boundsBoxEntity3d = 0
+        reclaimUnusedRetiredMaterialsLikeRenderer()
+        assertEquals(listOf(subjectMaterial, gridMaterial, boundsMaterial), destroyed)
+        assertTrue(retired.isEmpty())
+    }
+
+    @Test
+    fun gpuCacheFlushReclaimsDetachedSubjectMaterialsWhileProtectingGridAndBoundsHandles() {
+        data class FakeMaterial(val name: String, val nativeHandle: Long)
+
+        val subjectMaterial = FakeMaterial("subject", nativeHandle = 0x4001L)
+        val gridMaterial = FakeMaterial("grid", nativeHandle = 0x5001L)
+        val boundsMaterial = FakeMaterial("bounds", nativeHandle = 0x6001L)
+
+        val subjectEntities = mutableListOf(111)
+        val gridEntities = mutableListOf(211)
+        val boundsBoxEntity3d = 311
+        val handleByEntity = mapOf(
+            111 to longArrayOf(subjectMaterial.nativeHandle),
+            211 to longArrayOf(gridMaterial.nativeHandle),
+            311 to longArrayOf(boundsMaterial.nativeHandle),
+        )
+
+        val retired = mutableListOf<FakeMaterial>()
+        val destroyed = mutableListOf<FakeMaterial>()
+        val callOrder = mutableListOf<String>()
+
+        val uploadedTextures = DressingRoomTextureCache<String>(supportsSrgbTextureUpload = false)
+        val textureBudgetController = BuildStudioTextureBudgetController(uploadedTextures)
+        val trimCoordinator = BuildStudioTrimCoordinator(textureBudgetController)
+
+        val result = trimCoordinator.executeGpuCacheFlush(
+            flushTextures = true,
+            flushGeometry = true,
+            cancelTextureLoad = {},
+            clearPrimScene = {
+                val _ = callOrder.add("clearSubjectGeometry")
+                subjectEntities.clear()
+            },
+            flushAndWait = { true },
+            onBeforeDestroyTexture = {},
+            destroyTexture = {},
+            trimMaterials = {
+                val _ = callOrder.add("trimMaterials")
+                val _ = retired.addAll(listOf(subjectMaterial, gridMaterial, boundsMaterial))
+            },
+            reclaimRetiredMaterials = {
+                val _ = callOrder.add("reclaimRetiredMaterials")
+                val activeNativeObjects = HashSet<Long>()
+                collectActiveRenderableMaterialHandles(
+                    entities = subjectEntities,
+                    out = activeNativeObjects,
+                    instanceOf = { it },
+                    primitiveCountOf = { ri -> handleByEntity[ri]?.size ?: 0 },
+                    materialHandleAt = { ri, idx -> handleByEntity[ri]?.get(idx) ?: 0L },
+                )
+                collectActiveRenderableMaterialHandles(
+                    entities = gridEntities,
+                    out = activeNativeObjects,
+                    instanceOf = { it },
+                    primitiveCountOf = { ri -> handleByEntity[ri]?.size ?: 0 },
+                    materialHandleAt = { ri, idx -> handleByEntity[ri]?.get(idx) ?: 0L },
+                )
+                if (boundsBoxEntity3d != 0) {
+                    collectActiveRenderableMaterialHandles(
+                        entities = listOf(boundsBoxEntity3d),
+                        out = activeNativeObjects,
+                        instanceOf = { it },
+                        primitiveCountOf = { ri -> handleByEntity[ri]?.size ?: 0 },
+                        materialHandleAt = { ri, idx -> handleByEntity[ri]?.get(idx) ?: 0L },
+                    )
+                }
+                val _ = MaterialRetirementLogic.reclaimUnused(
+                    retired = retired,
+                    activeNativeObjects = activeNativeObjects,
+                    nativeObjectOf = { it.nativeHandle },
+                    onDestroy = {
+                        val _ = destroyed.add(it)
+                        true
+                    },
+                )
+            },
+            clearStagingPool = {},
+            clearSessionCaches = {},
+            releaseScratchBuffers = {},
+            markSceneGeometryDirty = {},
+            requestActiveFrameIfVisible = {},
+        )
+
+        assertTrue(result.completed)
+        assertEquals(
+            listOf("clearSubjectGeometry", "trimMaterials", "reclaimRetiredMaterials"),
+            callOrder,
+        )
+        assertEquals(listOf(subjectMaterial), destroyed)
+        assertTrue("Live grid material must survive GPU cache flush", gridMaterial in retired)
+        assertTrue("Live bounds box material must survive GPU cache flush", boundsMaterial in retired)
     }
 }

@@ -23,6 +23,8 @@
     <string name="ar_inspector_action_reanchor_cd">Reimposta l\'ancoraggio della superficie e riposiziona il soggetto</string>
     <string name="ar_inspector_action_reset_view">Reimposta vista</string>
     <string name="ar_inspector_action_reset_view_cd">Reimposta la vista della telecamera orbitale 3D</string>
+    <string name="ar_inspector_action_retry_camera">Attiva fotocamera</string>
+    <string name="ar_inspector_action_retry_camera_cd">Richiedi l\'autorizzazione della fotocamera per attivare la modalità AR</string>
     <string name="ar_inspector_close_cd">Chiudi ispettore spaziale</string>
     <string name="ar_inspector_dimensions_format">%1$s × %2$s × %3$s m</string>
     <string name="ar_inspector_dimensions_with_li_format">%1$s × %2$s × %3$s m · Impatto sul terreno %4$d</string>
@@ -2298,8 +2300,13 @@
     <string name="presence_widget_unread_im_cd_one">%1$s IM non letto</string>
     <string name="presence_widget_unread_im_cd_other">%1$s IM non letti</string>
     <string name="profile_classifieds_load_failed">Impossibile caricare gli annunci dalla grid.</string>
+    <string name="profile_im_disconnected_feedback">Connettiti a una griglia prima di inviare un messaggio istantaneo.</string>
+    <string name="profile_im_offline_queued_feedback">%1$s è offline. Il tuo messaggio verrà messo in coda per la consegna.</string>
     <string name="profile_load_failed">La grid non ha risposto.</string>
     <string name="profile_notes_load_failed">Impossibile caricare le note dalla grid.</string>
+    <string name="profile_offer_tp_disconnected_feedback">Connettiti a una griglia prima di inviare un\'offerta di teletrasporto.</string>
+    <string name="profile_offer_tp_offline_feedback">%1$s è offline. Impossibile inviare l\'offerta di teletrasporto.</string>
+    <string name="profile_offer_tp_unavailable_state">Non disponibile offline</string>
     <string name="profile_open_editor">Apri editor profilo completo</string>
     <string name="profile_picks_empty">Nessuna scelta caricata per questo residente.</string>
     <string name="profile_picks_load_failed">Impossibile caricare le scelte dalla grid.</string>
