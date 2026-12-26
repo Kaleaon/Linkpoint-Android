@@ -40,6 +40,7 @@ fun SoftKeyHost.dispatchComposeKeyEvent(
     event: ComposeKeyEvent,
     focusedView: View? = null,
     ignoreTextInputLock: Boolean = false,
+    isImeVisible: Boolean = false,
 ): Boolean {
     val native = event.nativeKeyEvent
     return dispatchKeyEvent(
@@ -48,6 +49,7 @@ fun SoftKeyHost.dispatchComposeKeyEvent(
         repeatCount = native.repeatCount,
         isTextEditorFocused = focusedView?.findFocus()?.onCheckIsTextEditor() == true,
         ignoreTextInputLock = ignoreTextInputLock,
+        isImeVisible = isImeVisible,
     )
 }
 
@@ -76,6 +78,7 @@ fun RegisterSoftKeys(
         enabled = action.enabled,
         legendOnly = action.legendOnly,
         sound = action.sound,
+        allowDuringTextInput = action.allowDuringTextInput,
         onInvoke = {
             val latest = latestProvider() ?: return@SoftKeyAction
             val cue = latest.sound
@@ -146,11 +149,13 @@ internal fun softKeySlotColor(
     action: SoftKeyAction?,
     foregroundColor: Color,
     disabledColor: Color,
+    textInputFocused: Boolean = false,
 ): Color = when {
     action == null -> foregroundColor
     action.legendOnly -> foregroundColor
-    action.enabled -> foregroundColor
-    else -> disabledColor
+    !action.enabled -> disabledColor
+    textInputFocused && !action.allowDuringTextInput -> disabledColor
+    else -> foregroundColor
 }
 
 internal data class SoftKeySlotPlacements(
@@ -260,6 +265,8 @@ internal fun SoftKeyBar(
 ) {
     val entryState = registry?.activeEntry?.collectAsStateWithLifecycle()
     val activeEntry = entryState?.value
+    val textInputFocusedState = registry?.isTextInputFocused?.collectAsStateWithLifecycle()
+    val textInputFocused = textInputFocusedState?.value == true
     val cs = MaterialTheme.colorScheme
     val containerColor = cs.surfaceContainerHigh
     val foregroundColor = remember(containerColor, cs.onSurface, cs.onBackground) {
@@ -303,7 +310,7 @@ internal fun SoftKeyBar(
                         text = leftLabel,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Medium,
-                        color = softKeySlotColor(activeEntry?.left, foregroundColor, disabledColor),
+                        color = softKeySlotColor(activeEntry?.left, foregroundColor, disabledColor, textInputFocused),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         textAlign = TextAlign.Start,
@@ -313,7 +320,7 @@ internal fun SoftKeyBar(
                         text = centerLabel,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
-                        color = softKeySlotColor(activeEntry?.center, foregroundColor, disabledColor),
+                        color = softKeySlotColor(activeEntry?.center, foregroundColor, disabledColor, textInputFocused),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         textAlign = TextAlign.Center,
@@ -323,7 +330,7 @@ internal fun SoftKeyBar(
                         text = rightLabel,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Medium,
-                        color = softKeySlotColor(activeEntry?.right, foregroundColor, disabledColor),
+                        color = softKeySlotColor(activeEntry?.right, foregroundColor, disabledColor, textInputFocused),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         textAlign = TextAlign.End,
