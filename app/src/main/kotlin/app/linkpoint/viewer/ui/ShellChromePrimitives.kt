@@ -112,8 +112,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.SemanticsPropertyKey
-import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -2431,283 +2429,6 @@ internal fun ShellBottomBarContainer(
     }
 }
 
-internal val SHELL_FIT_RAIL_DEFAULT_ITEM_HEIGHT = 52.dp
-internal val SHELL_FIT_RAIL_DEFAULT_SUB_ITEM_HEIGHT = 48.dp
-internal val SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT = 48.dp
-internal val SHELL_FIT_RAIL_DENSE_MIN_HEIGHT = 30.dp
-internal val SHELL_FIT_RAIL_MIN_GAP = 2.dp
-internal val SHELL_FIT_RAIL_MIN_HEADER_HEIGHT = 28.dp
-internal val SHELL_RAIL_OVERFLOW_CONTROL_HEIGHT = 24.dp
-
-/**
- * Fixed vertical chrome budget passed from wide-screen shells to [ScrollableShellRail] or
- * [DecoratedScrollableShellRail] so [computeFitRailMetrics] accounts for conditional merged
- * [ShellCompactRailHeaderSection] headers, dividers, uncounted `Column` spacing gaps, and optional
- * persistent header or wordmark chrome.
- */
-@Immutable
-internal data class ShellRailChromeBudget(
-    val baseHeaderHeight: Dp,
-    val minHeaderHeight: Dp,
-    val extraFixedHeight: Dp,
-)
-
-private fun sanitizeShellRailBudgetDp(value: Dp): Dp = if (value.isSpecified && value.isFinite) value.coerceAtLeast(0.dp) else 0.dp
-
-/**
- * Shared rail chrome budget resolver for wide-screen shells rendering a conditional
- * [ShellCompactRailHeaderSection] + [ThemedHorizontalDivider] and/or a persistent custom header
- * (such as [ShellStackedRailWordmark]).
- *
- * Negative, unspecified, or non-finite [Dp] inputs are clamped to `0.dp`, and non-finite or `< 1f`
- * [fontScale] values are clamped to `1f`.
- *
- * Because [computeFitRailMetrics] allocates at most 1 header slot (and therefore 1 header-to-item
- * gap), each additional fixed child rendered inside the rail `Column` when [mergeHeaderIntoRail]
- * is `true` adds 1 uncounted `Column` spacing gap to [ShellRailChromeBudget.extraFixedHeight]:
- * - With no persistent custom header and a merged divider (`hasMergedDivider = true`),
- *   `extraFixedHeight` includes `dividerThickness + baseGap`.
- * - With a persistent custom header and a merged divider, `extraFixedHeight` includes
- *   `dividerThickness + baseGap * 2`.
- */
-internal fun resolveShellRailChromeBudget(
-    baseGap: Dp,
-    mergeHeaderIntoRail: Boolean,
-    dividerThickness: Dp = 0.dp,
-    hasMergedDivider: Boolean = true,
-    customBaseHeaderHeight: Dp = 0.dp,
-    customMinHeaderHeight: Dp = 0.dp,
-    customMinHeaderFontScaledHeight: Dp = 0.dp,
-    baseExtraFixedHeight: Dp = 0.dp,
-    fontScale: Float = 1f,
-): ShellRailChromeBudget {
-    val safeGap = sanitizeShellRailBudgetDp(baseGap)
-    val safeDivider = sanitizeShellRailBudgetDp(dividerThickness)
-    val safeFontScale = if (fontScale.isFinite()) fontScale.coerceAtLeast(1f) else 1f
-    val safeBaseExtraFixed = sanitizeShellRailBudgetDp(baseExtraFixedHeight)
-
-    val safeCustomMinHeader = sanitizeShellRailBudgetDp(customMinHeaderHeight) +
-        sanitizeShellRailBudgetDp(customMinHeaderFontScaledHeight) * safeFontScale
-    val safeCustomBaseHeader = maxOf(
-        sanitizeShellRailBudgetDp(customBaseHeaderHeight),
-        safeCustomMinHeader,
-    )
-    val hasCustomHeader = safeCustomBaseHeader > 0.dp
-
-    if (!mergeHeaderIntoRail) {
-        return ShellRailChromeBudget(
-            baseHeaderHeight = safeCustomBaseHeader,
-            minHeaderHeight = if (hasCustomHeader) safeCustomMinHeader else SHELL_FIT_RAIL_MIN_HEADER_HEIGHT,
-            extraFixedHeight = safeBaseExtraFixed,
-        )
-    }
-
-    val uncountedGaps = (if (hasMergedDivider) 1 else 0) + (if (hasCustomHeader) 1 else 0)
-    val mergedDividerHeight = if (hasMergedDivider) safeDivider else 0.dp
-    return ShellRailChromeBudget(
-        baseHeaderHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT + safeCustomBaseHeader,
-        minHeaderHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT + safeCustomMinHeader,
-        extraFixedHeight = safeBaseExtraFixed + mergedDividerHeight + safeGap * uncountedGaps,
-    )
-}
-
-/**
- * Solved vertical layout budget for a wide-screen navigation rail produced by [computeFitRailMetrics].
- */
-internal data class FitRailMetrics(
-    val itemHeight: Dp,
-    val subItemHeight: Dp,
-    val headerHeight: Dp,
-    val itemSpacing: Dp,
-    val totalHeight: Dp,
-    val requiresScroll: Boolean,
-    val compressionPass: Int,
-)
-
-internal val ShellRailFitMetricsKey: SemanticsPropertyKey<FitRailMetrics> =
-    SemanticsPropertyKey("ShellRailFitMetrics")
-
-internal var SemanticsPropertyReceiver.shellRailFitMetrics: FitRailMetrics by ShellRailFitMetricsKey
-
-/**
- * Pure four-pass vertical rail height solver modeled on `fitRailHeights` in `linkpoint-design`
- * (`docs/react/src/components/ConsoleFrame.jsx`).
- *
- * When total content height exceeds [availableHeight]:
- * - Pass 1 scales item and sub-item heights proportionally down to [primaryItemMinHeight] /
- *   [primarySubItemMinHeight].
- * - Pass 2 reduces inter-item gap down to [minGap] (`2.dp`).
- * - Pass 3 reduces header or arm height down to [minHeaderHeight] (`28.dp`) when present.
- * - Pass 4 scales item and sub-item heights down to [secondaryItemMinHeight] /
- *   [secondarySubItemMinHeight] and sets [FitRailMetrics.requiresScroll] if content still overflows.
- */
-internal fun computeFitRailMetrics(
-    availableHeight: Dp,
-    itemCount: Int,
-    subItemCount: Int = 0,
-    baseItemHeight: Dp = SHELL_FIT_RAIL_DEFAULT_ITEM_HEIGHT,
-    baseSubItemHeight: Dp = SHELL_FIT_RAIL_DEFAULT_SUB_ITEM_HEIGHT,
-    baseHeaderHeight: Dp = 0.dp,
-    baseGap: Dp = 4.dp,
-    primaryItemMinHeight: Dp = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
-    primarySubItemMinHeight: Dp = 44.dp,
-    minGap: Dp = SHELL_FIT_RAIL_MIN_GAP,
-    minHeaderHeight: Dp = SHELL_FIT_RAIL_MIN_HEADER_HEIGHT,
-    secondaryItemMinHeight: Dp = primaryItemMinHeight,
-    secondarySubItemMinHeight: Dp = primarySubItemMinHeight,
-    extraFixedHeight: Dp = 0.dp,
-    pinnedPrimaryItemCount: Int = 0,
-): FitRailMetrics {
-    val safeItemCount = itemCount.coerceAtLeast(0)
-    val safeSubCount = subItemCount.coerceAtLeast(0)
-    val safePinnedCount = pinnedPrimaryItemCount.coerceIn(0, safeItemCount)
-    val compressibleItemCount = safeItemCount - safePinnedCount
-    val safeBaseItem = baseItemHeight.coerceAtLeast(0.dp)
-    val safeBaseSub = if (safeSubCount > 0) baseSubItemHeight.coerceAtLeast(0.dp) else 0.dp
-    val safeBaseHeader = baseHeaderHeight.coerceAtLeast(0.dp)
-    val safeBaseGap = baseGap.coerceAtLeast(0.dp)
-    val safeExtraFixed = extraFixedHeight.coerceAtLeast(0.dp)
-
-    val totalSlots = safeItemCount + safeSubCount + (if (safeBaseHeader > 0.dp) 1 else 0)
-    val gapCount = (totalSlots - 1).coerceAtLeast(0)
-
-    fun calcTotal(
-        itemH: Dp,
-        subH: Dp,
-        headerH: Dp,
-        gap: Dp,
-        pinnedItemH: Dp = itemH,
-    ): Dp = pinnedItemH * safePinnedCount +
-        itemH * compressibleItemCount +
-        subH * safeSubCount +
-        headerH +
-        gap * gapCount +
-        safeExtraFixed
-
-    var itemH = safeBaseItem
-    var subH = safeBaseSub
-    var headerH = safeBaseHeader
-    var gap = safeBaseGap
-    var total = calcTotal(itemH, subH, headerH, gap)
-
-    if (!availableHeight.isSpecified || !availableHeight.isFinite || total <= availableHeight) {
-        return FitRailMetrics(
-            itemHeight = itemH,
-            subItemHeight = subH,
-            headerHeight = headerH,
-            itemSpacing = gap,
-            totalHeight = total,
-            requiresScroll = false,
-            compressionPass = 0,
-        )
-    }
-
-    val targetHeight = availableHeight.coerceAtLeast(0.dp)
-
-    // Pass 1: proportionally compress item & sub-item heights down to primary floors.
-    val primaryItemFloor = minOf(safeBaseItem, primaryItemMinHeight.coerceAtLeast(0.dp))
-    val primarySubFloor = if (safeSubCount > 0) minOf(safeBaseSub, primarySubItemMinHeight.coerceAtLeast(0.dp)) else 0.dp
-    val pass1Fixed = headerH + gap * gapCount + safeExtraFixed
-    val pass1Budget = (targetHeight - pass1Fixed).coerceAtLeast(0.dp)
-    val baseItemsTotal = safeBaseItem * safeItemCount + safeBaseSub * safeSubCount
-    if (baseItemsTotal > 0.dp) {
-        val scale = (pass1Budget.value / baseItemsTotal.value).coerceIn(0f, 1f)
-        itemH = kotlin.math.floor((safeBaseItem * scale).value.toDouble()).toFloat().dp.coerceIn(primaryItemFloor, safeBaseItem)
-        if (safeSubCount > 0) {
-            subH = kotlin.math.floor((safeBaseSub * scale).value.toDouble()).toFloat().dp.coerceIn(primarySubFloor, safeBaseSub)
-        }
-    }
-    total = calcTotal(itemH, subH, headerH, gap)
-    if (total <= targetHeight) {
-        return FitRailMetrics(
-            itemHeight = itemH,
-            subItemHeight = subH,
-            headerHeight = headerH,
-            itemSpacing = gap,
-            totalHeight = total,
-            requiresScroll = false,
-            compressionPass = 1,
-        )
-    }
-
-    // Pass 2: compress inter-item gap down to minGap (default 2.dp).
-    val gapFloor = minOf(gap, minGap.coerceAtLeast(0.dp))
-    if (gapCount > 0 && gap > gapFloor) {
-        val excess = total - targetHeight
-        val reductionPerGap = excess / gapCount
-        gap = kotlin.math.floor((gap - reductionPerGap).value.toDouble()).toFloat().dp.coerceIn(gapFloor, gap)
-        total = calcTotal(itemH, subH, headerH, gap)
-    }
-    if (total <= targetHeight) {
-        return FitRailMetrics(
-            itemHeight = itemH,
-            subItemHeight = subH,
-            headerHeight = headerH,
-            itemSpacing = gap,
-            totalHeight = total,
-            requiresScroll = false,
-            compressionPass = 2,
-        )
-    }
-
-    // Pass 3: compress header / arm height down to minHeaderHeight (default 28.dp) when present.
-    val headerFloor = minOf(headerH, minHeaderHeight.coerceAtLeast(0.dp))
-    if (headerH > headerFloor) {
-        val excess = total - targetHeight
-        headerH = kotlin.math.floor((headerH - excess).value.toDouble()).toFloat().dp.coerceIn(headerFloor, headerH)
-        total = calcTotal(itemH, subH, headerH, gap)
-    }
-    if (total <= targetHeight) {
-        return FitRailMetrics(
-            itemHeight = itemH,
-            subItemHeight = subH,
-            headerHeight = headerH,
-            itemSpacing = gap,
-            totalHeight = total,
-            requiresScroll = false,
-            compressionPass = 3,
-        )
-    }
-
-    // Pass 4: proportionally compress non-pinned item & sub-item heights down to secondary minimum floors,
-    // keeping pinned active primary items budgeted at their Pass 1-3 floor height.
-    val pinnedItemH = itemH
-    val secondaryItemFloor = minOf(itemH, secondaryItemMinHeight.coerceAtLeast(0.dp))
-    val secondarySubFloor = if (safeSubCount > 0) minOf(subH, secondarySubItemMinHeight.coerceAtLeast(0.dp)) else 0.dp
-    val pass4Fixed = headerH + gap * gapCount + safeExtraFixed + pinnedItemH * safePinnedCount
-    val pass4Budget = (targetHeight - pass4Fixed).coerceAtLeast(0.dp)
-    val currentItemsTotal = itemH * compressibleItemCount + subH * safeSubCount
-    if (currentItemsTotal > 0.dp) {
-        val scale = (pass4Budget.value / currentItemsTotal.value).coerceIn(0f, 1f)
-        if (compressibleItemCount > 0) {
-            itemH = kotlin.math.floor((itemH * scale).value.toDouble()).toFloat().dp.coerceIn(secondaryItemFloor, itemH)
-        }
-        if (safeSubCount > 0) {
-            subH = kotlin.math.floor((subH * scale).value.toDouble()).toFloat().dp.coerceIn(secondarySubFloor, subH)
-        }
-    }
-    total = calcTotal(itemH, subH, headerH, gap, pinnedItemH = pinnedItemH)
-    if (total > targetHeight && compressibleItemCount > 0 && itemH > secondaryItemFloor) {
-        val excess = total - targetHeight
-        itemH = kotlin.math.floor((itemH - excess / compressibleItemCount).value.toDouble()).toFloat().dp.coerceIn(secondaryItemFloor, itemH)
-        total = calcTotal(itemH, subH, headerH, gap, pinnedItemH = pinnedItemH)
-    }
-    if (total > targetHeight && safeSubCount > 0 && subH > secondarySubFloor) {
-        val excess = total - targetHeight
-        subH = kotlin.math.floor((subH - excess / safeSubCount).value.toDouble()).toFloat().dp.coerceIn(secondarySubFloor, subH)
-        total = calcTotal(itemH, subH, headerH, gap, pinnedItemH = pinnedItemH)
-    }
-    return FitRailMetrics(
-        itemHeight = itemH,
-        subItemHeight = subH,
-        headerHeight = headerH,
-        itemSpacing = gap,
-        totalHeight = total,
-        requiresScroll = total > targetHeight,
-        compressionPass = 4,
-    )
-}
-
 /**
  * Scope provided to callers of [ScrollableShellRail], [DecoratedScrollableShellRail], and
  * [AdaptiveM3NavigationRail] exposing solved `fitRail` dimensions and automatic
@@ -2958,21 +2679,9 @@ internal fun ScrollableShellRail(
     }
     val scrollState = rememberScrollState()
     val coroutineScope = rememberCoroutineScope()
-    val overflowThresholdPx = with(LocalDensity.current) { 12.dp.roundToPx() }
-    val showTopOverflow by remember(scrollState, overflowThresholdPx) {
-        derivedStateOf {
-            scrollState.maxValue < Int.MAX_VALUE &&
-                scrollState.canScrollBackward &&
-                scrollState.value > overflowThresholdPx
-        }
-    }
-    val showBottomOverflow by remember(scrollState, overflowThresholdPx) {
-        derivedStateOf {
-            scrollState.maxValue < Int.MAX_VALUE &&
-                scrollState.canScrollForward &&
-                (scrollState.maxValue - scrollState.value) > overflowThresholdPx
-        }
-    }
+    val fontScale = currentEffectiveFontScale()
+    val defaultOverflowThresholdPx = with(LocalDensity.current) { 12.dp.roundToPx() }
+    val tightOverflowThresholdPx = with(LocalDensity.current) { 2.dp.roundToPx() }
 
     BoxWithConstraints(
         modifier = modifier
@@ -3006,7 +2715,27 @@ internal fun ScrollableShellRail(
             secondarySubItemMinHeight = secondarySubItemMinHeight,
             extraFixedHeight = extraFixedHeight,
             pinnedPrimaryItemCount = pinnedPrimaryItemCount,
+            fontScale = fontScale,
         )
+        val overflowThresholdPx = if (fitMetrics.requiresScroll) {
+            tightOverflowThresholdPx
+        } else {
+            defaultOverflowThresholdPx
+        }
+        val showTopOverflow by remember(scrollState, overflowThresholdPx) {
+            derivedStateOf {
+                scrollState.maxValue < Int.MAX_VALUE &&
+                    scrollState.canScrollBackward &&
+                    scrollState.value > overflowThresholdPx
+            }
+        }
+        val showBottomOverflow by remember(scrollState, overflowThresholdPx) {
+            derivedStateOf {
+                scrollState.maxValue < Int.MAX_VALUE &&
+                    scrollState.canScrollForward &&
+                    (scrollState.maxValue - scrollState.value) > overflowThresholdPx
+            }
+        }
         val resolvedArrangement = verticalArrangement ?: Arrangement.spacedBy(fitMetrics.itemSpacing)
         val isOverflowing = fitMetrics.requiresScroll || showTopOverflow || showBottomOverflow
         val maskOpaqueColor = overflowFadeColor.copy(alpha = 1f)
@@ -3186,21 +2915,9 @@ internal fun AdaptiveM3NavigationRail(
     }
     val scrollState = rememberScrollState()
     val coroutineScope = rememberCoroutineScope()
-    val overflowThresholdPx = with(LocalDensity.current) { 12.dp.roundToPx() }
-    val showTopOverflow by remember(scrollState, overflowThresholdPx) {
-        derivedStateOf {
-            scrollState.maxValue < Int.MAX_VALUE &&
-                scrollState.canScrollBackward &&
-                scrollState.value > overflowThresholdPx
-        }
-    }
-    val showBottomOverflow by remember(scrollState, overflowThresholdPx) {
-        derivedStateOf {
-            scrollState.maxValue < Int.MAX_VALUE &&
-                scrollState.canScrollForward &&
-                (scrollState.maxValue - scrollState.value) > overflowThresholdPx
-        }
-    }
+    val fontScale = currentEffectiveFontScale()
+    val defaultOverflowThresholdPx = with(LocalDensity.current) { 12.dp.roundToPx() }
+    val tightOverflowThresholdPx = with(LocalDensity.current) { 2.dp.roundToPx() }
 
     NavigationRail(
         containerColor = containerColor,
@@ -3216,13 +2933,14 @@ internal fun AdaptiveM3NavigationRail(
                 .consumeWindowInsets(windowInsets)
                 .then(adaptiveWidthModifier),
         ) {
-            val availableHeight = if (maxHeight.isFinite) {
-                (maxHeight - topSpacerHeight).coerceAtLeast(0.dp)
+            val fullAvailableHeight = if (maxHeight.isFinite) {
+                maxHeight.coerceAtLeast(0.dp)
             } else {
                 Dp.Unspecified
             }
-            val fitMetrics = computeFitRailMetrics(
-                availableHeight = availableHeight,
+            val solvedM3Rail = resolveAdaptiveM3RailMetrics(
+                availableHeight = fullAvailableHeight,
+                topSpacerHeight = topSpacerHeight,
                 itemCount = itemCount,
                 baseItemHeight = baseItemHeight,
                 baseHeaderHeight = baseHeaderHeight,
@@ -3230,15 +2948,42 @@ internal fun AdaptiveM3NavigationRail(
                 primaryItemMinHeight = primaryItemMinHeight,
                 minHeaderHeight = minHeaderHeight,
                 extraFixedHeight = extraFixedHeight,
+                fontScale = fontScale,
             )
+            val fitMetrics = solvedM3Rail.fitMetrics
+            val appliedTopSpacerHeight = solvedM3Rail.appliedTopSpacerHeight
+            val overflowThresholdPx = if (fitMetrics.requiresScroll) {
+                tightOverflowThresholdPx
+            } else {
+                defaultOverflowThresholdPx
+            }
+            val showTopOverflow by remember(scrollState, overflowThresholdPx) {
+                derivedStateOf {
+                    scrollState.maxValue < Int.MAX_VALUE &&
+                        scrollState.canScrollBackward &&
+                        scrollState.value > overflowThresholdPx
+                }
+            }
+            val showBottomOverflow by remember(scrollState, overflowThresholdPx) {
+                derivedStateOf {
+                    scrollState.maxValue < Int.MAX_VALUE &&
+                        scrollState.canScrollForward &&
+                        (scrollState.maxValue - scrollState.value) > overflowThresholdPx
+                }
+            }
             val isOverflowing = fitMetrics.requiresScroll || showTopOverflow || showBottomOverflow
             val overflowClearance = if (showTopOverflow || showBottomOverflow) {
                 SHELL_RAIL_OVERFLOW_CONTROL_HEIGHT
             } else {
                 0.dp
             }
-            val remainingHeight = if (availableHeight.isSpecified && availableHeight.isFinite) {
-                (availableHeight - fitMetrics.totalHeight).coerceAtLeast(0.dp)
+            val effectiveAvailableHeight = if (fullAvailableHeight.isSpecified && fullAvailableHeight.isFinite) {
+                (fullAvailableHeight - appliedTopSpacerHeight).coerceAtLeast(0.dp)
+            } else {
+                Dp.Unspecified
+            }
+            val remainingHeight = if (effectiveAvailableHeight.isSpecified && effectiveAvailableHeight.isFinite) {
+                (effectiveAvailableHeight - fitMetrics.totalHeight).coerceAtLeast(0.dp)
             } else {
                 0.dp
             }
@@ -3266,14 +3011,11 @@ internal fun AdaptiveM3NavigationRail(
                             .fillMaxWidth()
                             .fillMaxHeight()
                             .verticalScroll(scrollState)
-                            .padding(bottom = overflowClearance)
+                            .padding(top = appliedTopSpacerHeight, bottom = overflowClearance)
                             .selectableGroup(),
                         verticalArrangement = Arrangement.spacedBy(fitMetrics.itemSpacing),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        if (topSpacerHeight > 0.dp && fitMetrics.compressionPass == 0) {
-                            androidx.compose.foundation.layout.Spacer(Modifier.height(topSpacerHeight))
-                        }
                         val columnScope: ColumnScope = this
                         val railScope = object : AdaptiveShellRailScope, ColumnScope by columnScope {
                             override val fitMetrics: FitRailMetrics = fitMetrics
@@ -3431,7 +3173,7 @@ internal fun ShellVerticalRailItemContent(
                 color = labelColor,
                 textAlign = TextAlign.Center,
                 softWrap = labelSoftWrap,
-                maxLines = labelMaxLines,
+                maxLines = if (isCompressed) 1 else labelMaxLines,
                 overflow = labelOverflow,
                 modifier = labelModifier,
             )
@@ -3494,7 +3236,7 @@ internal fun AdaptiveShellRailScope.AdaptiveM3NavigationRailItem(
                 )
                 .heightIn(min = itemHeight)
                 .widthIn(min = 56.dp)
-                .padding(horizontal = LocalLinkpointDensity.current.microSpacing),
+                .padding(horizontal = LocalLinkpointDensity.current.microSpacing.coerceAtMost(4.dp)),
         ) {
             ShellVerticalRailItemColumn(
                 isCompressed = true,
