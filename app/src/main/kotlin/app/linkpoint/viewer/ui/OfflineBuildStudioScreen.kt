@@ -126,7 +126,6 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedLinearProgressIndicator
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -2276,7 +2275,7 @@ internal fun OfflineBuildStudioScreen(
                         BuildStudioTab.FEATURES -> stringResource(R.string.world_build_studio_tab_features)
                         BuildStudioTab.ALIGN -> stringResource(R.string.world_build_studio_tab_align)
                     }
-                    ThemedHudChip(
+                    ThemedChip(
                         label = tabLabel,
                         selected = activeTab == tab,
                         role = Role.Tab,
@@ -2866,7 +2865,7 @@ internal fun OfflineBuildViewportControlBar(
         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ThemedHudChip(
+        ThemedChip(
             label = stringResource(R.string.offline_build_studio_viewport_reset),
             icon = LinkpointIcons.Action.Refresh,
             selected = false,
@@ -2876,7 +2875,7 @@ internal fun OfflineBuildViewportControlBar(
                 .semantics { contentDescription = resetCd }
                 .testTag("offline_build_viewport_reset_camera"),
         )
-        ThemedHudChip(
+        ThemedChip(
             label = stringResource(R.string.offline_build_studio_viewport_focus),
             icon = LinkpointIcons.World.TargetCrosshair,
             selected = false,
@@ -2888,7 +2887,7 @@ internal fun OfflineBuildViewportControlBar(
                 .testTag("offline_build_viewport_focus_selection"),
         )
         Box {
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(buildStudioLightingPresetLabelRes(lightingPreset)),
                 icon = LinkpointIcons.World.EnvironmentSun,
                 selected = lightingMenuExpanded,
@@ -2914,7 +2913,7 @@ internal fun OfflineBuildViewportControlBar(
                 }
             }
         }
-        ThemedHudChip(
+        ThemedChip(
             label = stringResource(
                 if (is2DMode) {
                     R.string.offline_build_studio_viewport_mode_2d
@@ -2931,7 +2930,7 @@ internal fun OfflineBuildViewportControlBar(
                 .testTag("offline_build_viewport_toggle_mode"),
         )
         if (onToggleEditLinked != null) {
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.world_build_studio_edit_linked),
                 icon = LinkpointIcons.Action.LinkSlurl,
                 checked = editLinkedEnabled,
@@ -2942,7 +2941,7 @@ internal fun OfflineBuildViewportControlBar(
             )
         }
         if (onToggleMultiSelect != null) {
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.world_build_studio_multi_select),
                 icon = LinkpointIcons.Action.SelectChecked,
                 checked = multiSelectEnabled,
@@ -2953,7 +2952,7 @@ internal fun OfflineBuildViewportControlBar(
             )
         }
         if (onInspectInAr != null) {
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.ar_inspector_launch_build_studio),
                 icon = LinkpointIcons.Media.Camera,
                 selected = false,

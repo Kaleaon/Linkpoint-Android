@@ -66,8 +66,8 @@ import app.linkpoint.viewer.ui.components.SliderNumericInputMode
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -459,7 +459,7 @@ internal fun BodyShapeStudioContent(
                         subtitle = stringResource(R.string.settings_outfits_appearance_live_shape_subtitle),
                         headerActions = if (onOpenLivePreview != null) {
                             {
-                                ThemedHudChip(
+                                ThemedChip(
                                     label = stringResource(R.string.settings_outfits_appearance_live_3d_preview),
                                     icon = Icons.Filled.ViewInAr,
                                     active = true,

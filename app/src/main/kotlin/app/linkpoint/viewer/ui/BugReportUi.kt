@@ -84,12 +84,12 @@ import app.linkpoint.viewer.ui.components.StateBlockKind
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -1385,7 +1385,7 @@ fun DiagnosticsAndBugReportsContent(
                     modifier = Modifier.selectableGroup(),
                     horizontalSpacing = 6.dp,
                 ) {
-                    ThemedHudChip(
+                    ThemedChip(
                         label = stringResource(R.string.shell_bug_report_all_count, reports.size),
                         selected = severityFilter == null,
                         role = Role.RadioButton,
@@ -1398,7 +1398,7 @@ fun DiagnosticsAndBugReportsContent(
                     for (sev in BugReportSeverity.entries) {
                         val count = reports.count { it.severity == sev }
                         if (count > 0) {
-                            ThemedHudChip(
+                            ThemedChip(
                                 label = "${stringResource(sev.labelRes())} ($count)",
                                 selected = severityFilter == sev,
                                 role = Role.RadioButton,

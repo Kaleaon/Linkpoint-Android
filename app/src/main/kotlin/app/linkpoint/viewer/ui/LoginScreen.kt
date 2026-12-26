@@ -117,13 +117,13 @@ import app.linkpoint.viewer.ui.components.ThemedArtDecoRuleHeader
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCheckboxRow
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedExposedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedExposedDropdownMenuBox
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -1944,7 +1944,7 @@ private fun ColumnScope.LoginGridSelectorField(
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             for (g in presetGrids) {
-                ThemedHudChip(
+                ThemedChip(
                     label = g.label,
                     selected = g.key.equals(grid.key, ignoreCase = true),
                     role = Role.Tab,
@@ -1959,7 +1959,7 @@ private fun ColumnScope.LoginGridSelectorField(
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    ThemedHudChip(
+                    ThemedChip(
                         label = g.label,
                         selected = g.key.equals(grid.key, ignoreCase = true),
                         role = Role.Tab,
@@ -1995,7 +1995,7 @@ private fun ColumnScope.LoginGridSelectorField(
                     }
                 }
             }
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.shell_login_add_custom_tile),
                 contentDescription = stringResource(R.string.shell_login_add_custom_grid),
                 icon = LinkpointIcons.Action.Add,
@@ -3618,7 +3618,7 @@ private fun LoginResponsiveLayout(
                                     verticalSpacing = 8.dp,
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
-                                    ThemedHudChip(
+                                    ThemedChip(
                                         label = stringResource(R.string.shell_login_tab_sign_in),
                                         icon = signInIcon,
                                         selected = compactPane == CompactLoginPane.SIGN_IN,
@@ -3626,7 +3626,7 @@ private fun LoginResponsiveLayout(
                                         onClick = { onCompactPaneChange(CompactLoginPane.SIGN_IN) },
                                         modifier = Modifier.testTag("login_pane_signin"),
                                     )
-                                    ThemedHudChip(
+                                    ThemedChip(
                                         label = stringResource(R.string.shell_login_tab_splash_destinations),
                                         icon = splashIcon,
                                         selected = compactPane == CompactLoginPane.SPLASH,
@@ -3641,7 +3641,7 @@ private fun LoginResponsiveLayout(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
                                 ) {
-                                    ThemedHudChip(
+                                    ThemedChip(
                                         label = stringResource(R.string.shell_login_tab_sign_in),
                                         icon = signInIcon,
                                         selected = compactPane == CompactLoginPane.SIGN_IN,
@@ -3649,7 +3649,7 @@ private fun LoginResponsiveLayout(
                                         onClick = { onCompactPaneChange(CompactLoginPane.SIGN_IN) },
                                         modifier = Modifier.weight(0.68f).testTag("login_pane_signin"),
                                     )
-                                    ThemedHudChip(
+                                    ThemedChip(
                                         label = stringResource(R.string.shell_login_tab_splash_destinations),
                                         icon = splashIcon,
                                         selected = compactPane == CompactLoginPane.SPLASH,

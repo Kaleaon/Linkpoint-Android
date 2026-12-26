@@ -72,10 +72,10 @@ import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -561,17 +561,16 @@ internal fun bulkUploadConcurrencyForTier(tier: DeviceTier): Int = if (tier == D
  */
 internal object BulkUploadRunner {
 
-    private fun isAuthorizedBulkRequote(approved: AssetUploadQuote, fresh: AssetUploadQuote): Boolean =
-        fresh.uploadPrice in 0..approved.uploadPrice &&
-            fresh.uploadScopeId == approved.uploadScopeId &&
-            fresh.assetType == approved.assetType &&
-            fresh.inventoryType == approved.inventoryType &&
-            fresh.assetTypeCode == approved.assetTypeCode &&
-            fresh.invTypeCode == approved.invTypeCode &&
-            fresh.folderId == approved.folderId &&
-            fresh.name == approved.name &&
-            fresh.description == approved.description &&
-            fresh.nextOwnerMask == approved.nextOwnerMask
+    private fun isAuthorizedBulkRequote(approved: AssetUploadQuote, fresh: AssetUploadQuote): Boolean = fresh.uploadPrice in 0..approved.uploadPrice &&
+        fresh.uploadScopeId == approved.uploadScopeId &&
+        fresh.assetType == approved.assetType &&
+        fresh.inventoryType == approved.inventoryType &&
+        fresh.assetTypeCode == approved.assetTypeCode &&
+        fresh.invTypeCode == approved.invTypeCode &&
+        fresh.folderId == approved.folderId &&
+        fresh.name == approved.name &&
+        fresh.description == approved.description &&
+        fresh.nextOwnerMask == approved.nextOwnerMask
 
     suspend fun runSequentialBulkUpload(
         items: List<BulkUploadItem>,
@@ -1294,7 +1293,7 @@ internal fun BulkUploadSharedSettingsCard(
                     if (initialFolderId != null) {
                         val folderLabel = currentFolderName?.takeIf { it.isNotBlank() }
                             ?: stringResource(R.string.upload_folder_current)
-                        ThemedHudChip(
+                        ThemedChip(
                             label = stringResource(R.string.upload_bulk_dest_current, folderLabel),
                             selected = useCurrentFolder,
                             role = Role.RadioButton,
@@ -1302,7 +1301,7 @@ internal fun BulkUploadSharedSettingsCard(
                             modifier = Modifier.testTag("bulk_dest_current"),
                         )
                     }
-                    ThemedHudChip(
+                    ThemedChip(
                         label = stringResource(R.string.upload_bulk_dest_default),
                         selected = !useCurrentFolder || initialFolderId == null,
                         role = Role.RadioButton,
@@ -1321,19 +1320,19 @@ internal fun BulkUploadSharedSettingsCard(
                     color = cs.onSurfaceVariant,
                 )
                 ThemedFlowActionRow(horizontalSpacing = 8.dp) {
-                    ThemedHudChip(
+                    ThemedChip(
                         label = stringResource(R.string.upload_perm_modify),
                         checked = permModify,
                         onClick = onToggleModify,
                         modifier = Modifier.testTag("bulk_perm_modify"),
                     )
-                    ThemedHudChip(
+                    ThemedChip(
                         label = stringResource(R.string.upload_perm_copy),
                         checked = permCopy,
                         onClick = onToggleCopy,
                         modifier = Modifier.testTag("bulk_perm_copy"),
                     )
-                    ThemedHudChip(
+                    ThemedChip(
                         label = stringResource(R.string.upload_perm_transfer),
                         checked = permTransfer,
                         onClick = onToggleTransfer,

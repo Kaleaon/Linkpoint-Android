@@ -52,6 +52,7 @@ import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
@@ -153,7 +154,7 @@ fun PerformanceDeckScreen(host: ViewerHost) {
                         MaterialTheme.colorScheme.secondary
                     },
                     headerActions = {
-                        ThemedHudChip(
+                        ThemedChip(
                             label = setToggleLabel,
                             icon = if (deckState.isSetActive) {
                                 LinkpointIcons.Status.PresenceOnline
@@ -206,7 +207,7 @@ fun PerformanceDeckScreen(host: ViewerHost) {
                     accentColor = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.testTag("performance_deck_announcer_panel"),
                     headerActions = {
-                        ThemedHudChip(
+                        ThemedChip(
                             label = stringResource(R.string.performance_deck_announcer_settings),
                             icon = LinkpointIcons.System.Sliders,
                             active = showAnnouncerSettings,
@@ -450,7 +451,7 @@ fun PerformanceDeckScreen(host: ViewerHost) {
                     accentColor = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.testTag("performance_deck_cue_pad_panel"),
                     headerActions = {
-                        ThemedHudChip(
+                        ThemedChip(
                             label = if (editingCueId != null) {
                                 stringResource(R.string.performance_deck_done)
                             } else {
@@ -727,7 +728,7 @@ private fun VenueStreamSwitcherPanel(
             ) {
                 bookmarks.forEach { bookmark ->
                     val isSelected = selectedBookmark?.id == bookmark.id
-                    ThemedHudChip(
+                    ThemedChip(
                         label = bookmark.label,
                         icon = LinkpointIcons.Media.AudioStream,
                         selected = isSelected,

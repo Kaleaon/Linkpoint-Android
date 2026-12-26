@@ -195,7 +195,6 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -2566,7 +2565,7 @@ internal fun RootDestinationBody(
                                 }
                             }
                             .testTag("split_cockpit_expand")
-                        ThemedHudChip(
+                        ThemedChip(
                             label = stringResource(R.string.shell_root_split_cockpit_label),
                             icon =
                             if (isVerticalSplit) {
@@ -3514,7 +3513,7 @@ internal fun HeaderActionIcons(
                         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                     ) {
                         PresenceStatus.entries.forEach { st ->
-                            ThemedHudChip(
+                            ThemedChip(
                                 label = st.localizedShortLabel(),
                                 icon = st.icon(),
                                 selected = presenceStatus == st,

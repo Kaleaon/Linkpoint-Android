@@ -31,7 +31,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocaleFormatters
-import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import kotlinx.coroutines.CancellationException
 import java.util.UUID
@@ -861,7 +861,7 @@ internal fun InventoryClipboardBar(
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 if (projection.canPaste) {
-                    ThemedHudChip(
+                    ThemedChip(
                         label = pasteLabel,
                         icon = Icons.Filled.ContentPaste,
                         active = true,
@@ -878,7 +878,7 @@ internal fun InventoryClipboardBar(
                     )
                 }
                 if (projection.canPasteAsLink) {
-                    ThemedHudChip(
+                    ThemedChip(
                         label = pasteLinkLabel,
                         icon = LinkpointIcons.Action.LinkSlurl,
                         active = !projection.canPaste,
@@ -895,7 +895,7 @@ internal fun InventoryClipboardBar(
                             .testTag("inventory_clipboard_paste_link"),
                     )
                 }
-                ThemedHudChip(
+                ThemedChip(
                     label = clearLabel,
                     icon = LinkpointIcons.Action.ClearInput,
                     enabled = clearEnabled,
