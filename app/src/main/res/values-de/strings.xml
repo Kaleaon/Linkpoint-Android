@@ -2961,6 +2961,10 @@
     <string name="world_hud_loupe_toggle">4x-Lupe</string>
     <string name="world_hud_loupe_zoom_badge">4x</string>
     <string name="world_hud_macro_delete_cd">HUD-Makro löschen</string>
+    <string name="world_hud_macro_delete_confirm_action">Löschen</string>
+    <string name="world_hud_macro_delete_confirm_body">HUD-Makro \"%1$s\" löschen? Sie müssen es erneut aufzeichnen, um es wiederherzustellen.</string>
+    <string name="world_hud_macro_delete_confirm_title">HUD-Makro löschen?</string>
+    <string name="world_hud_macro_deleted_status">HUD-Makro gelöscht: %1$s</string>
     <string name="world_hud_macro_dialog_target_hud">Ziel-HUD: %1$s</string>
     <string name="world_hud_macro_move_down_cd">Makro nach unten verschieben</string>
     <string name="world_hud_macro_move_up_cd">Makro nach oben verschieben</string>

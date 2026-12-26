@@ -3063,6 +3063,10 @@
     <string name="world_hud_loupe_toggle">Lente 4x</string>
     <string name="world_hud_loupe_zoom_badge">4x</string>
     <string name="world_hud_macro_delete_cd">Elimina macro HUD</string>
+    <string name="world_hud_macro_delete_confirm_action">Elimina</string>
+    <string name="world_hud_macro_delete_confirm_body">Eliminare la macro HUD \"%1$s\"? Dovrai registrarla di nuovo se vuoi ripristinarla.</string>
+    <string name="world_hud_macro_delete_confirm_title">Eliminare la macro HUD?</string>
+    <string name="world_hud_macro_deleted_status">Macro HUD eliminata: %1$s</string>
     <string name="world_hud_macro_dialog_target_hud">HUD di destinazione: %1$s</string>
     <string name="world_hud_macro_move_down_cd">Sposta macro in basso</string>
     <string name="world_hud_macro_move_up_cd">Sposta macro in alto</string>

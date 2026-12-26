@@ -106,6 +106,7 @@
     <string name="dest_grid_console_empty_all_severities_off">Alle Schweregradfilter sind deaktiviert. Aktivieren Sie eine Stufe oder setzen Sie die Filter zurück, um gepufferte Protokolle anzuzeigen.</string>
     <string name="dest_grid_console_empty_filter_no_match">Keine gepufferten Protokolle entsprechen den aktiven Schweregrad- und Suchfiltern.</string>
     <string name="dest_grid_console_empty_query_no_match">Keine gepufferten Protokolle entsprechen \"%1$s\".</string>
+    <string name="dest_grid_console_empty_title">Keine Telemetrie-Protokolle</string>
     <string name="dest_grid_console_errors_count">ERTRÄGE: %1$d</string>
     <string name="dest_grid_console_errors_empty">Keine Fehler-Telemetrieeinträge aufgezeichnet.</string>
     <string name="dest_grid_console_export_create_failed">MediaStore hat das Erstellen von %1$s in Downloads abgelehnt.</string>
@@ -113,6 +114,7 @@
     <string name="dest_grid_console_export_unknown_error">Unbekannter Fehler</string>
     <string name="dest_grid_console_filter_label">Filter-Telemetrieprotokolle</string>
     <string name="dest_grid_console_info_count">INFO: %1$d</string>
+    <string name="dest_grid_console_no_match_title">Keine passenden Protokolle</string>
     <string name="dest_grid_console_pause">PAUSE</string>
     <string name="dest_grid_console_resume">FORTSETZEN</string>
     <plurals name="dest_grid_console_resume_buffered">
