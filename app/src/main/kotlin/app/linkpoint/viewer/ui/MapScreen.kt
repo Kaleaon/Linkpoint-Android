@@ -155,6 +155,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
@@ -419,69 +420,6 @@ internal fun resolveWorldMapTileStatus(
 }
 
 @Composable
-internal fun WorldMapTileStatusPill(
-    status: WorldMapTileStatus,
-    zoomLevel: Int,
-    modifier: Modifier = Modifier,
-) {
-    if (status == WorldMapTileStatus.HIDDEN) return
-    val cs = MaterialTheme.colorScheme
-    val look = LocalLinkpointLook.current
-    val isUnavailable = status == WorldMapTileStatus.CDN_UNREACHABLE
-    val borderColor = if (isUnavailable) cs.secondary else cs.outlineVariant
-    val textColor = if (isUnavailable) cs.secondary else cs.onSurface
-    val statusText = if (isUnavailable) {
-        stringResource(R.string.world_map_tile_status_cdn_unreachable)
-    } else {
-        stringResource(R.string.world_map_tile_status_live, zoomLevel)
-    }
-    ThemedSurface(
-        role = ThemedSurfaceRole.BADGE,
-        containerColor = cs.hudOverlaySurface(look),
-        borderColor = borderColor,
-        modifier = modifier
-            .semantics(mergeDescendants = true) {}
-            .linkpointPoliteStatus()
-            .testTag("map_tile_status_pill"),
-    ) {
-        Row(
-            modifier = Modifier.padding(
-                horizontal = LocalLinkpointDensity.current.listSpacing,
-                vertical = LocalLinkpointLook.current.densityTokens.microSpacing,
-            ),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-        ) {
-            if (isUnavailable) {
-                Icon(
-                    imageVector = LinkpointIcons.Status.Warning,
-                    contentDescription = null,
-                    tint = cs.secondary,
-                    modifier = Modifier.size(14.dp),
-                )
-            } else {
-                Box(
-                    modifier = Modifier
-                        .size(6.dp)
-                        .clip(look.hudStatusIndicatorShape)
-                        .background(cs.primary),
-                )
-            }
-            Text(
-                text = statusText,
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontFamily = look.monoFontFamily,
-                    fontWeight = FontWeight.Medium,
-                ),
-                color = textColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-}
-
-@Composable
 fun MapScreen(host: ViewerHost) {
     MapScreen(host = host, onOpenMaturitySettings = {})
 }
@@ -724,6 +662,8 @@ internal fun MapScreen(
                 delay(350L)
                 triggerRegionSearch(regionToken, false)
             } else if (raw.isEmpty() && userTypedSearchQuery != null) {
+                activeSearchJob?.cancel()
+                isSearching = false
                 searchResults = emptyList()
                 lastSearchQuery = null
                 searchError = null
@@ -969,6 +909,13 @@ internal fun MapScreen(
                     onUserSearchInputChange = { updated ->
                         destination = updated
                         userTypedSearchQuery = updated
+                        if (updated.isBlank()) {
+                            activeSearchJob?.cancel()
+                            isSearching = false
+                            searchResults = emptyList()
+                            lastSearchQuery = null
+                            searchError = null
+                        }
                     },
                     onTriggerRegionSearch = { query, autoSelect, preserve ->
                         triggerRegionSearch(query, autoSelect, preserve)
@@ -1331,6 +1278,7 @@ private fun launchMapRegionSearch(
     }
     uiState.activeSearchJob?.cancel()
     uiState.activeSearchJob = scope.launch {
+        val currentJob = coroutineContext[Job]
         uiState.isSearching = true
         uiState.searchError = null
         uiState.lastSearchQuery = query
@@ -1343,6 +1291,7 @@ private fun launchMapRegionSearch(
             ) {
                 found = host.session.searchRegionsByName(query, timeoutMs = 8_000L)
             }
+            if (!isActive) return@launch
             if (dispatched) {
                 uiState.searchResults = found
                 if (autoSelectFirst && found.isNotEmpty()) {
@@ -1357,10 +1306,13 @@ private fun launchMapRegionSearch(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            if (!isActive) return@launch
             uiState.searchError = e.toUserFacingError(context, fallbackResId = R.string.world_map_region_search_failed)
             uiState.searchResults = emptyList()
         } finally {
-            uiState.isSearching = false
+            if (uiState.activeSearchJob == currentJob) {
+                uiState.isSearching = false
+            }
         }
     }
 }
@@ -2694,6 +2646,11 @@ internal fun WorldMapFloatingSearchBar(
                         overflow = TextOverflow.Ellipsis,
                     )
                 },
+                trailingIcon = if (destination.isNotEmpty()) {
+                    { WorldMapSearchClearButton(onClear = { onDestinationChange("") }) }
+                } else {
+                    null
+                },
                 isError = destinationError != null,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(
@@ -3420,7 +3377,10 @@ internal fun WorldMapTile(
         gridY = gy,
         isCurrent = isCurrent,
         isOnline = isOnline,
+        resolvedAccess = resolvedAccess,
+        residentCount = block?.agents,
     )
+    val isNamedOfflineRegion = !isOnline && resolvedAccess == 254 && !tileRegionName.isNullOrBlank()
     val targetGx = block?.x ?: if (isCurrent) regionGridX else gx
     val targetGy = block?.y ?: if (isCurrent) regionGridY else gy
     val fallbackTileRegionName = stringResource(R.string.world_map_region_coords_fallback, targetGx, targetGy)
@@ -3475,7 +3435,7 @@ internal fun WorldMapTile(
                 }
             }
             .linkpointFocusable(shape = RectangleShape, enabled = isOnline)
-            .semantics {
+            .semantics(mergeDescendants = true) {
                 contentDescription = tileDescription
                 role = Role.Button
                 if (isOnline) {
@@ -3542,24 +3502,12 @@ internal fun WorldMapTile(
                     )
                 }
             }
-            if (tileSizePx >= 64f && isOnline && !tileRegionName.isNullOrBlank()) {
-                val look = LocalLinkpointLook.current
-                Text(
-                    text = tileRegionName,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = mapPalette.overlayInk,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(LocalLinkpointDensity.current.microSpacing)
-                        .background(
-                            resolveMapBadgeScrimColor(mapPalette.overlayScrim, look),
-                            look.chipShape,
-                        )
-                        .padding(horizontal = LocalLinkpointDensity.current.microSpacing, vertical = 1.dp),
-                )
-            }
+        } else if (isNamedOfflineRegion) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(cs.surfaceContainerLow),
+            )
         } else if (tileSizePx >= 96f && (gx + gy) % 2 == 0) {
             Text(
                 text = stringResource(R.string.world_map_offline_water),
@@ -3571,6 +3519,16 @@ internal fun WorldMapTile(
                     .padding(horizontal = LocalLinkpointDensity.current.microSpacing, vertical = 1.dp),
             )
         }
+        WorldMapTileBadges(
+            gx = gx,
+            gy = gy,
+            tileRegionName = tileRegionName,
+            isOnline = isOnline,
+            resolvedAccess = resolvedAccess,
+            block = block,
+            tileSizePx = tileSizePx,
+            mapPalette = mapPalette,
+        )
     }
 }
 
