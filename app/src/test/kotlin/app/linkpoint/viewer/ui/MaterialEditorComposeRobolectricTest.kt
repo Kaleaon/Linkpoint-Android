@@ -3,18 +3,29 @@ package app.linkpoint.viewer.ui
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.pressKey
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
@@ -281,5 +292,66 @@ class MaterialEditorComposeRobolectricTest {
         composeRule.waitForIdle()
 
         assertEquals("Custom Brass", saveAsRequestedName)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun doubleSidedSwitchUsesThemedSwitchRowAndTogglesViaKeypadCenterKey() {
+        var draft by mutableStateOf(MaterialEditorDraft(doubleSided = false))
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                MaterialEditorContent(
+                    mode = MaterialEditMode.Edit(materialItem),
+                    materialName = materialItem.name,
+                    onMaterialNameChange = {},
+                    draft = draft,
+                    baselineDraft = MaterialEditorDraft(),
+                    onDraftChange = { draft = it },
+                    readOnlyReason = null,
+                    canSaveAs = true,
+                    loading = false,
+                    loadError = null,
+                    onRetryLoad = {},
+                    saving = false,
+                    saveError = null,
+                    textureNames = emptyMap(),
+                    onBrowseTexture = {},
+                    onSave = {},
+                    onSaveAs = {},
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val switchRow = composeRule.onNodeWithTag("material_editor_double_sided_switch")
+        switchRow.performScrollTo()
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch))
+            .assertIsOff()
+
+        // ThemedSwitchRow merges title text into the Role.Switch focus stop.
+        val mergedTexts = switchRow.fetchSemanticsNode().config
+            .getOrElse(SemanticsProperties.Text) { emptyList() }
+            .joinToString(" ") { it.text }
+        assertTrue(
+            "Expected ThemedSwitchRow to merge Double-Sided label into switch node, got: '$mergedTexts'",
+            mergedTexts.isNotBlank(),
+        )
+
+        switchRow.performSemanticsAction(SemanticsActions.RequestFocus)
+        composeRule.waitForIdle()
+        switchRow.assertIsFocused()
+
+        val _ = switchRow.performKeyInput { pressKey(Key.DirectionCenter) }
+        composeRule.waitForIdle()
+        assertTrue("Expected keypad DirectionCenter to toggle doubleSided on", draft.doubleSided)
+        switchRow.assertIsOn()
+
+        val _ = switchRow.performKeyInput { pressKey(Key.DirectionCenter) }
+        composeRule.waitForIdle()
+        assertFalse("Expected second DirectionCenter to toggle doubleSided off", draft.doubleSided)
+        switchRow.assertIsOff()
     }
 }

@@ -1,9 +1,11 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,34 +22,46 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.TerraformAction
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedSlider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.stepPrecisionSliderValue
 import kotlin.math.roundToInt
 
 /** Maps normalized brush strength (`0.05..1.0`) to simulator `ModifyLand` `seconds` (`0.05..2.0`). */
@@ -209,11 +223,16 @@ internal fun TerrainSculptTopStatusPill(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     val undoEnabled = canTerraform && isConnected
+                    val undoInteractionSource = remember { MutableInteractionSource() }
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .clip(CircleShape)
+                            .linkpointFocusRingIndicator(
+                                interactionSource = undoInteractionSource,
+                                shape = CircleShape,
+                            )
                             .background(
                                 if (undoEnabled) {
                                     cs.surfaceContainerHigh.copy(alpha = 0.85f)
@@ -223,6 +242,8 @@ internal fun TerrainSculptTopStatusPill(
                             )
                             .border(1.dp, cs.outlineVariant.copy(alpha = 0.7f), CircleShape)
                             .clickable(
+                                interactionSource = undoInteractionSource,
+                                indication = LocalIndication.current,
                                 enabled = undoEnabled,
                                 role = Role.Button,
                                 onClick = onUndo,
@@ -250,12 +271,19 @@ internal fun TerrainSculptTopStatusPill(
                         }
                     }
 
+                    val closeInteractionSource = remember { MutableInteractionSource() }
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .clip(CircleShape)
+                            .linkpointFocusRingIndicator(
+                                interactionSource = closeInteractionSource,
+                                shape = CircleShape,
+                            )
                             .clickable(
+                                interactionSource = closeInteractionSource,
+                                indication = LocalIndication.current,
                                 role = Role.Button,
                                 onClick = onClose,
                             )
@@ -344,10 +372,13 @@ internal fun TerrainSculptDockedPanel(
     onClearLockedHeight: () -> Unit,
     onHaptic: (HapticEffect) -> Unit,
     modifier: Modifier = Modifier,
+    onApplyCenterDab: () -> Unit = {},
+    onSampleCenterHeight: () -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val densitySpacing = LocalLinkpointDensity.current
+    val isKeypadActive = LocalKeypadMode.current.isKeypadActive
 
     Column(
         verticalArrangement = Arrangement.spacedBy(densitySpacing.listSpacing),
@@ -426,6 +457,7 @@ internal fun TerrainSculptDockedPanel(
                 ),
                 value = radiusMeters,
                 valueRange = 2f..12f,
+                stepSize = 0.5f,
                 onValueChange = onRadiusChange,
                 sliderTestTag = "terrain_sculpt_radius_slider",
                 modifier = Modifier.weight(1f),
@@ -438,10 +470,57 @@ internal fun TerrainSculptDockedPanel(
                 ),
                 value = strengthFraction,
                 valueRange = 0.05f..1.0f,
+                stepSize = 0.05f,
                 onValueChange = onStrengthChange,
                 sliderTestTag = "terrain_sculpt_strength_slider",
                 modifier = Modifier.weight(1f),
             )
+        }
+
+        if (isKeypadActive) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("terrain_sculpt_keypad_actions_row"),
+            ) {
+                ThemedButton(
+                    onClick = {
+                        onApplyCenterDab()
+                        onHaptic(HapticEffect.CHIP_TAP)
+                    },
+                    enabled = canTerraform,
+                    variant = ThemedButtonVariant.PRIMARY,
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("terrain_sculpt_keypad_apply_dab"),
+                ) {
+                    Text(
+                        text = stringResource(R.string.world_terrain_sculpt_keypad_apply_dab),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                ThemedButton(
+                    onClick = {
+                        onSampleCenterHeight()
+                        onHaptic(HapticEffect.CHIP_TAP)
+                    },
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("terrain_sculpt_keypad_sample_center_z"),
+                ) {
+                    Text(
+                        text = stringResource(R.string.world_terrain_sculpt_keypad_sample_center_z),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
         }
 
         // Bottom Utility Row: Sculpt | Camera toggle, Sample Z eyedropper, and S / M / L brush size
@@ -495,11 +574,16 @@ internal fun TerrainSculptDockedPanel(
 
                 else -> stringResource(R.string.world_terrain_sculpt_sample_z)
             }
+            val sampleInteractionSource = remember { MutableInteractionSource() }
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .clip(CircleShape)
+                    .linkpointFocusRingIndicator(
+                        interactionSource = sampleInteractionSource,
+                        shape = CircleShape,
+                    )
                     .background(
                         when {
                             sampleMode -> cs.primaryContainer.copy(alpha = 0.35f)
@@ -517,6 +601,8 @@ internal fun TerrainSculptDockedPanel(
                         shape = CircleShape,
                     )
                     .clickable(
+                        interactionSource = sampleInteractionSource,
+                        indication = LocalIndication.current,
                         role = Role.Button,
                         onClick = {
                             if (lockedHeightMeters != null && !sampleMode) {
@@ -569,11 +655,16 @@ internal fun TerrainSculptDockedPanel(
                 )
                 for ((sizeCode, shortLabel) in sizes) {
                     val isSelected = brushSize == sizeCode
+                    val sizeInteractionSource = remember(sizeCode) { MutableInteractionSource() }
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .clip(CircleShape)
+                            .linkpointFocusRingIndicator(
+                                interactionSource = sizeInteractionSource,
+                                shape = CircleShape,
+                            )
                             .background(
                                 if (isSelected) cs.primaryContainer.copy(alpha = 0.28f) else cs.surfaceContainerLowest.copy(alpha = 0f),
                             )
@@ -585,6 +676,8 @@ internal fun TerrainSculptDockedPanel(
                                 },
                             )
                             .clickable(
+                                interactionSource = sizeInteractionSource,
+                                indication = LocalIndication.current,
                                 role = Role.Tab,
                                 onClick = {
                                     onSelectBrushSize(sizeCode)
@@ -613,12 +706,40 @@ private fun TerrainCompactSliderCard(
     valueText: String,
     value: Float,
     valueRange: ClosedFloatingPointRange<Float>,
+    stepSize: Float,
     onValueChange: (Float) -> Unit,
     sliderTestTag: String,
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
     val cardShape = MaterialTheme.shapes.small
+    val sliderInteractionSource = remember { MutableInteractionSource() }
+    val clampedValue = value.coerceIn(valueRange.start, valueRange.endInclusive)
+    val handleDpadKeyEvent: (KeyEvent) -> Boolean = { event ->
+        if (event.type != KeyEventType.KeyDown) {
+            false
+        } else {
+            when (event.key) {
+                Key.DirectionLeft -> {
+                    val next = stepPrecisionSliderValue(clampedValue, -stepSize, valueRange)
+                    if (next != clampedValue) {
+                        onValueChange(next)
+                    }
+                    true
+                }
+
+                Key.DirectionRight -> {
+                    val next = stepPrecisionSliderValue(clampedValue, stepSize, valueRange)
+                    if (next != clampedValue) {
+                        onValueChange(next)
+                    }
+                    true
+                }
+
+                else -> false
+            }
+        }
+    }
     Column(
         verticalArrangement = Arrangement.spacedBy(2.dp),
         modifier = modifier
@@ -644,18 +765,29 @@ private fun TerrainCompactSliderCard(
                 color = cs.primary,
             )
         }
-        Slider(
-            value = value.coerceIn(valueRange.start, valueRange.endInclusive),
+        ThemedSlider(
+            value = clampedValue,
             onValueChange = onValueChange,
             valueRange = valueRange,
-            colors = SliderDefaults.colors(
-                thumbColor = cs.primary,
-                activeTrackColor = cs.primary,
-                inactiveTrackColor = cs.outlineVariant.copy(alpha = 0.5f),
-            ),
+            interactionSource = sliderInteractionSource,
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 48.dp)
+                .linkpointFocusRingIndicator(
+                    interactionSource = sliderInteractionSource,
+                    shape = cardShape,
+                )
+                .linkpointDpadCapture(
+                    shape = cardShape,
+                    interactionSource = sliderInteractionSource,
+                    baseStateDescription = valueText,
+                    onNavigationKeyEvent = handleDpadKeyEvent,
+                    onCapturedKeyEvent = handleDpadKeyEvent,
+                )
+                .semantics {
+                    contentDescription = label
+                    stateDescription = valueText
+                }
                 .testTag(sliderTestTag),
         )
     }
@@ -669,13 +801,23 @@ private fun TerrainSegmentButton(
     testTag: String,
 ) {
     val cs = MaterialTheme.colorScheme
+    val interactionSource = remember { MutableInteractionSource() }
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .clip(CircleShape)
+            .linkpointFocusRingIndicator(
+                interactionSource = interactionSource,
+                shape = CircleShape,
+            )
             .background(if (selected) cs.primaryContainer else cs.surfaceContainerLowest.copy(alpha = 0f))
-            .clickable(role = Role.Tab, onClick = onClick)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                role = Role.Tab,
+                onClick = onClick,
+            )
             .padding(horizontal = 12.dp)
             .semantics { this.selected = selected }
             .testTag(testTag),
@@ -688,4 +830,55 @@ private fun TerrainSegmentButton(
             maxLines = 1,
         )
     }
+}
+
+@Composable
+internal fun WorldScreenState.WorldTerrainSculptDockedPanelHost(
+    modifier: Modifier = Modifier,
+) {
+    val terrainParcel = host.session.parcel.collectAsStateWithLifecycle().value
+    val terrainRegion = host.session.region.collectAsStateWithLifecycle().value
+    val terrainCanTerraform = host.session.canTerraformCurrentParcel(
+        parcel = terrainParcel,
+        region = terrainRegion,
+    )
+    TerrainSculptDockedPanel(
+        action = terrainSculptAction,
+        brushSize = terrainSculptBrushSize,
+        radiusMeters = terrainSculptRadiusMeters,
+        strengthFraction = terrainSculptStrength,
+        cameraMode = terrainSculptCameraMode,
+        sampleMode = terrainSculptSampleMode,
+        lockedHeightMeters = terrainSculptLockedHeight,
+        canTerraform = terrainCanTerraform,
+        regionBlocksTerraform = terrainRegion?.blockTerraform == true,
+        onSelectAction = { nextAction ->
+            terrainSculptAction = nextAction
+            if (nextAction != TerraformAction.FLATTEN) {
+                terrainSculptSampleMode = false
+            }
+        },
+        onSelectBrushSize = { nextSize ->
+            terrainSculptBrushSize = nextSize.coerceIn(0, 2)
+            terrainSculptRadiusMeters = terrainBrushSizeDefaultRadius(nextSize)
+        },
+        onRadiusChange = { terrainSculptRadiusMeters = it.coerceIn(2f, 12f) },
+        onStrengthChange = { terrainSculptStrength = it.coerceIn(0.05f, 1.0f) },
+        onCameraModeChange = { terrainSculptCameraMode = it },
+        onToggleSampleMode = {
+            terrainSculptSampleMode = !terrainSculptSampleMode
+            if (terrainSculptSampleMode) {
+                terrainSculptCameraMode = false
+            }
+        },
+        onClearLockedHeight = { terrainSculptLockedHeight = null },
+        onHaptic = performHaptic,
+        onApplyCenterDab = {
+            val _ = renderer.triggerTerrainReticleAction(sampleOverride = false)
+        },
+        onSampleCenterHeight = {
+            val _ = renderer.triggerTerrainReticleAction(sampleOverride = true)
+        },
+        modifier = modifier,
+    )
 }
