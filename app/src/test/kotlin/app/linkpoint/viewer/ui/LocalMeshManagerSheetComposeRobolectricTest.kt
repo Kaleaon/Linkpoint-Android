@@ -93,8 +93,8 @@ class LocalMeshManagerSheetComposeRobolectricTest {
                     selectedPrim = prim,
                     wornAttachments = listOf(attachment),
                     onAddMesh = { _, _, _, _, _ -> riggedEntry },
-                    onReloadMesh = { _, _, _, _ -> riggedEntry },
-                    onAssignLod = { _, _, _, _ -> riggedEntry },
+                    onReloadMesh = { _, _, _, _, _ -> riggedEntry },
+                    onAssignLod = { _, _, _, _, _ -> riggedEntry },
                     onApplyMesh = { localId, meshId ->
                         appliedTarget = localId to meshId
                         true

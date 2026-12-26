@@ -716,11 +716,17 @@ internal class ViewerSessionBuildStudioHandler(
         sourceBytes: ByteArray? = null,
         customLodModels: Map<MeshLodTier, Pair<String, MeshUploadEncoder.ParsedModel>>? = null,
         lastModifiedMs: Long? = null,
+        sourceFileName: String? = null,
+        sourceUri: String? = null,
+        expectedContentVersion: Long? = null,
     ): Pair<LocalMeshEntry, List<UUID>>? {
         with(session) {
             val existing = localMeshes.get(localMeshId) ?: return null
+            if (expectedContentVersion != null && existing.contentVersion != expectedContentVersion) return null
+            require(sourceFileName == null || sourceBytes != null) { "A new source identity requires source bytes" }
             val effectiveBytes = sourceBytes ?: existing.sourceBytes
-            val parsed = MeshUploadEncoder.parseModel(effectiveBytes, existing.sourceFileName)
+            val effectiveFileName = sourceFileName ?: existing.sourceFileName
+            val parsed = MeshUploadEncoder.parseModel(effectiveBytes, effectiveFileName)
             MeshUploadEncoder.validateModelGeometry(parsed, label = existing.displayName)
             var options = existing.uploadOptions.copy(
                 includeSkinWeights = parsed.isRigged,
@@ -740,6 +746,17 @@ internal class ViewerSessionBuildStudioHandler(
                     )
                     customNames[tier] = lodFileName
                 }
+            }
+            if (MeshLodTier.HIGH in customNames && sourceBytes != null) {
+                options = options.withLodOption(
+                    MeshLodTier.HIGH,
+                    MeshLodLevelOption(
+                        mode = MeshLodSourceMode.LOAD_FROM_FILE,
+                        customModel = parsed,
+                        customFileName = effectiveFileName,
+                    ),
+                )
+                customNames[MeshLodTier.HIGH] = effectiveFileName
             }
             val pkg = MeshUploadEncoder.encodeMultiLodPackage(parsed, options)
             val decodedLods = MeshUploadEncoder.decodeAllLods(pkg.llMeshBytes)
@@ -761,6 +778,9 @@ internal class ViewerSessionBuildStudioHandler(
                 unknownJointCount = parsed.skin?.unknownJoints?.size ?: 0,
                 boundsSize = pkg.boundsSize,
                 lastModifiedMs = lastModifiedMs,
+                sourceFileName = sourceFileName,
+                sourceUri = sourceUri,
+                expectedContentVersion = existing.contentVersion,
             ) ?: return null
             for (binding in localMeshes.bindingsForMesh(localMeshId)) {
                 scene.updateObjectLocal(binding.localId) {

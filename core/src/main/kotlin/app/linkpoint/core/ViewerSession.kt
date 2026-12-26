@@ -4690,7 +4690,18 @@ class ViewerSession(
         sourceBytes: ByteArray? = null,
         customLodModels: Map<MeshLodTier, Pair<String, MeshUploadEncoder.ParsedModel>>? = null,
         lastModifiedMs: Long? = null,
-    ): Pair<LocalMeshEntry, List<UUID>>? = buildStudioHandler.reloadLocalMesh(localMeshId, sourceBytes, customLodModels, lastModifiedMs)
+        sourceFileName: String? = null,
+        sourceUri: String? = null,
+        expectedContentVersion: Long? = null,
+    ): Pair<LocalMeshEntry, List<UUID>>? = buildStudioHandler.reloadLocalMesh(
+        localMeshId,
+        sourceBytes,
+        customLodModels,
+        lastModifiedMs,
+        sourceFileName,
+        sourceUri,
+        expectedContentVersion,
+    )
     fun rezLocalMeshPlaceholder(localMeshId: UUID): Long? = buildStudioHandler.rezLocalMeshPlaceholder(localMeshId)
     fun removeLocalMesh(localMeshId: UUID): List<LocalMeshObjectRestore> = buildStudioHandler.removeLocalMesh(localMeshId)
     internal fun restoreLocalMeshObjects(restores: List<LocalMeshObjectRestore>) = buildStudioHandler.restoreLocalMeshObjects(restores)

@@ -70,6 +70,9 @@ class ViewerHostLocalMeshController(
         sourceBytes: ByteArray? = null,
         customLodSources: Map<MeshLodTier, Pair<String, ByteArray>>? = null,
         lastModifiedMs: Long? = null,
+        sourceFileName: String? = null,
+        sourceUri: String? = null,
+        expectedContentVersion: Long? = null,
     ): LocalMeshEntry? {
         val parsedCustomLods = customLodSources?.mapValues { (_, pair) ->
             pair.first to MeshUploadEncoder.parseModel(pair.second, pair.first)
@@ -79,6 +82,9 @@ class ViewerHostLocalMeshController(
             sourceBytes = sourceBytes,
             customLodModels = parsedCustomLods,
             lastModifiedMs = lastModifiedMs,
+            sourceFileName = sourceFileName,
+            sourceUri = sourceUri,
+            expectedContentVersion = expectedContentVersion,
         ) ?: return null
         val (updated, evictedIds) = result
         val toEvict = if (evictedIds.isEmpty()) {
@@ -102,11 +108,14 @@ class ViewerHostLocalMeshController(
         tier: MeshLodTier,
         lodFileName: String,
         lodBytes: ByteArray,
+        lodUri: String? = null,
     ): LocalMeshEntry? {
         val nextSourceBytes = if (tier == MeshLodTier.HIGH) lodBytes else null
         return reloadLocalMesh(
             localMeshId = localMeshId,
             sourceBytes = nextSourceBytes,
+            sourceFileName = lodFileName.takeIf { tier == MeshLodTier.HIGH },
+            sourceUri = lodUri.takeIf { tier == MeshLodTier.HIGH },
             customLodSources = mapOf(tier to (lodFileName to lodBytes)),
         )
     }
