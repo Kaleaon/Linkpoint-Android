@@ -42,6 +42,7 @@ from __future__ import annotations
 import argparse
 import base64
 import json
+import math
 import os
 import re
 import shutil
@@ -70,13 +71,9 @@ DEFAULT_CLEAN_POST_MERGE_MAX_AGE_DAYS = 14
 DEFAULT_CLOSED_SHA_MISMATCH_MAX_AGE_DAYS = 14
 DEFAULT_DRAFT_EXPIRY_PREFIXES: tuple[str, ...] = ("dot/", "stitch/")
 DEFAULT_DRAFT_EXPIRY_TTL_DAYS = 7
-DEFAULT_DRAFT_EXPIRY_GRACE_HOURS = 48.0
-DEFAULT_DRAFT_EXPIRY_MAX_CLOSURES = 20
+DEFAULT_DRAFT_PREVIEW_MAX_CANDIDATES = 20
 KEEP_DRAFT_LABEL = "keep-draft"
-DRAFT_EXPIRY_WARNING_MARKER_PREFIX = "draft-pr-expiry-warning"
-DRAFT_EXPIRY_CLOSED_MARKER_PREFIX = "draft-pr-expiry-closed"
 MAX_OPEN_PR_PAGES = 100
-MAX_ISSUE_COMMENT_PAGES = 50
 GITHUB_API_URL = "https://api.github.com"
 ZERO_SHA = "0" * 40
 POST_MERGE_GUARD_MARKER_PREFIX = "post-merge-push-guard"
@@ -177,18 +174,8 @@ class RecoveryCommentInfo:
 
 
 @dataclass(frozen=True)
-class DraftExpiryWarningInfo:
-    """Result of inspecting existing draft PR comments for an idempotent expiry warning marker."""
-
-    exists: bool
-    created_at: str | None = None
-    age_hours: float | None = None
-    body: str = ""
-
-
-@dataclass(frozen=True)
 class DraftExpiryDecision:
-    """Classification decision for an open draft PR during the opt-in draft expiry pass."""
+    """Classification decision for an open draft PR during the manual staleness preview."""
 
     action: str
     reason: str
@@ -198,7 +185,6 @@ class DraftExpiryDecision:
     tree_eval: TreeMergeEvaluation | None = None
     commits_behind: int | None = None
     inactivity_days: float | None = None
-    warning_info: DraftExpiryWarningInfo | None = None
 
 
 class PruneError(RuntimeError):
@@ -1234,19 +1220,19 @@ def load_open_prs_from_file(path: Path) -> list[PullRequestInfo]:
 
 
 def validate_automated_draft_prefixes(prefixes: Sequence[str]) -> tuple[str, ...]:
-    """Validate and normalize automated branch prefixes for draft expiry (fail closed on empty/wildcard)."""
+    """Validate and normalize automated branch prefixes for draft preview (fail closed on empty/wildcard)."""
     cleaned: list[str] = []
     for raw in prefixes:
         value = raw.strip()
         if not value:
             raise PruneError(
-                "automated draft expiry requires explicit non-empty branch prefixes (e.g. --draft-prefix dot/ --draft-prefix stitch/); empty prefix is disallowed."
+                "automated draft preview requires explicit non-empty branch prefixes (e.g. --draft-prefix dot/ --draft-prefix stitch/); empty prefix is disallowed."
             )
         if value not in cleaned:
             cleaned.append(value)
     if not cleaned:
         raise PruneError(
-            "automated draft expiry requires at least one configured automated branch prefix."
+            "automated draft preview requires at least one configured automated branch prefix."
         )
     return tuple(cleaned)
 
@@ -1268,11 +1254,17 @@ def classify_draft_expiry(
     min_commits_behind: int = DEFAULT_MIN_COMMITS_BEHIND,
     inactivity_days: float | None = None,
     ttl_days: float = DEFAULT_DRAFT_EXPIRY_TTL_DAYS,
-    warning_info: DraftExpiryWarningInfo | None = None,
-    grace_hours: float = DEFAULT_DRAFT_EXPIRY_GRACE_HOURS,
 ) -> DraftExpiryDecision:
-    """Classify an open draft PR for bounded automated TTL expiry with two-step grace enforcement."""
+    """Classify an open draft PR for human review only; no expiry is authorized."""
     branch = pr.head_ref.strip()
+    if pr.state.lower() != "open":
+        return DraftExpiryDecision(
+            action="skip_not_open",
+            reason=f"PR #{pr.number} is not open",
+            pr=pr,
+            branch=branch,
+            sha=current_sha,
+        )
     if not pr.is_draft:
         return DraftExpiryDecision(
             action="skip_not_draft",
@@ -1297,7 +1289,7 @@ def classify_draft_expiry(
             branch=branch,
             sha=current_sha,
         )
-    if pr.base_ref and pr.base_ref != base_branch:
+    if pr.base_ref != base_branch:
         return DraftExpiryDecision(
             action="skip_other_base",
             reason=f"draft PR #{pr.number} targets '{pr.base_ref}' instead of '{base_branch}'",
@@ -1382,298 +1374,15 @@ def classify_draft_expiry(
     trigger_bits.append(f"inactive {inactivity_days:.1f}d (>= {ttl_days}d TTL)")
     trigger_summary = ", ".join(trigger_bits)
 
-    if warning_info is None or not warning_info.exists:
-        return DraftExpiryDecision(
-            action="warn_draft_expiry",
-            reason=f"eligible for grace warning ({trigger_summary})",
-            pr=pr,
-            branch=branch,
-            sha=current_sha,
-            tree_eval=tree_eval,
-            commits_behind=commits_behind,
-            inactivity_days=inactivity_days,
-            warning_info=warning_info,
-        )
-    if warning_info.age_hours is None or warning_info.age_hours < grace_hours:
-        warn_age = f"{warning_info.age_hours:.1f}h" if warning_info.age_hours is not None else "unknown"
-        return DraftExpiryDecision(
-            action="skip_within_grace",
-            reason=(
-                f"draft PR #{pr.number} warning comment age ({warn_age}) is within "
-                f"{grace_hours:g}h grace window"
-            ),
-            pr=pr,
-            branch=branch,
-            sha=current_sha,
-            tree_eval=tree_eval,
-            commits_behind=commits_behind,
-            inactivity_days=inactivity_days,
-            warning_info=warning_info,
-        )
     return DraftExpiryDecision(
-        action="close_expired_draft",
-        reason=(
-            f"grace window elapsed ({warning_info.age_hours:.1f}h >= {grace_hours:g}h) "
-            f"with unchanged head SHA ({trigger_summary})"
-        ),
+        action="review_stale_draft",
+        reason=f"manual review only ({trigger_summary}); no PR or branch mutation",
         pr=pr,
         branch=branch,
         sha=current_sha,
         tree_eval=tree_eval,
         commits_behind=commits_behind,
         inactivity_days=inactivity_days,
-        warning_info=warning_info,
-    )
-
-
-def build_draft_expiry_warning_comment(
-    *,
-    branch: str,
-    head_sha: str,
-    pr_number: int,
-    base_branch: str = DEFAULT_BASE_BRANCH,
-    remote: str = DEFAULT_REMOTE,
-    commits_behind: int | None = None,
-    inactivity_days: float | None = None,
-    ttl_days: float = DEFAULT_DRAFT_EXPIRY_TTL_DAYS,
-    grace_hours: float = DEFAULT_DRAFT_EXPIRY_GRACE_HOURS,
-    tree_eval: TreeMergeEvaluation | None = None,
-    archive_ref_prefix: str = "",
-) -> str:
-    """Build an idempotent grace-window warning comment for a stale automated draft PR."""
-    marker = f"<!-- {DRAFT_EXPIRY_WARNING_MARKER_PREFIX}:{branch}:{head_sha} -->"
-    reasons: list[str] = []
-    if tree_eval is not None and tree_eval.is_conflict:
-        reasons.append(f"conflicts with `origin/{base_branch}` (`git merge-tree`)")
-    if commits_behind is not None:
-        reasons.append(f"`{commits_behind}` commits behind `{base_branch}`")
-    if inactivity_days is not None:
-        reasons.append(f"inactive for `{inactivity_days:.1f}` days (TTL: `{ttl_days:g}` days)")
-    reason_line = f"- **Expiry conditions met:** {', '.join(reasons)}\n" if reasons else ""
-    archive_line = (
-        f"- **Archive ref on closure:** `{normalize_archive_ref(branch, archive_ref_prefix)}`\n"
-        if archive_ref_prefix
-        else ""
-    )
-    return (
-        f"{marker}\n"
-        f"### Automated Draft PR Expiry Warning ({grace_hours:g}h Grace Window)\n\n"
-        f"This automated draft pull request (`{branch}`) has exceeded the stale-draft inactivity threshold "
-        f"and will be closed with its remote branch pruned after **{grace_hours:g} hours** unless a new commit "
-        f"is pushed or the `{KEEP_DRAFT_LABEL}` label is added.\n\n"
-        f"- **PR:** #{pr_number}\n"
-        f"- **Branch:** `{branch}`\n"
-        f"- **Head Commit SHA:** `{head_sha}`\n"
-        f"{reason_line}"
-        f"{archive_line}"
-        f"- **Opt out:** Add the `{KEEP_DRAFT_LABEL}` label or push a new commit to `{branch}`.\n\n"
-        "If this draft is closed later, you can restore the branch directly from its 40-character commit SHA:\n\n"
-        "```sh\n"
-        f"git push {remote} {head_sha}:refs/heads/{branch}\n"
-        "```\n"
-    )
-
-
-def build_draft_expiry_closure_comment(
-    *,
-    branch: str,
-    head_sha: str,
-    pr_number: int,
-    base_branch: str = DEFAULT_BASE_BRANCH,
-    remote: str = DEFAULT_REMOTE,
-    commits_behind: int | None = None,
-    inactivity_days: float | None = None,
-    grace_hours: float = DEFAULT_DRAFT_EXPIRY_GRACE_HOURS,
-    tree_eval: TreeMergeEvaluation | None = None,
-    archive_ref: str | None = None,
-) -> str:
-    """Build an idempotent closure & recovery comment recorded before closing an expired automated draft PR."""
-    marker = f"<!-- {DRAFT_EXPIRY_CLOSED_MARKER_PREFIX}:{branch}:{head_sha} -->"
-    reasons: list[str] = []
-    if tree_eval is not None and tree_eval.is_conflict:
-        reasons.append(f"conflicts with `origin/{base_branch}`")
-    if commits_behind is not None:
-        reasons.append(f"`{commits_behind}` commits behind `{base_branch}`")
-    if inactivity_days is not None:
-        reasons.append(f"inactive `{inactivity_days:.1f}` days")
-    reason_line = f"- **Reason:** {', '.join(reasons)}\n" if reasons else ""
-    archive_line = f"- **Archive ref:** `{archive_ref}`\n" if archive_ref else ""
-    return (
-        f"{marker}\n"
-        f"### Closing Expired Automated Draft PR (`{branch}`)\n\n"
-        f"The **{grace_hours:g}-hour** expiry grace window elapsed with no new commits and no `{KEEP_DRAFT_LABEL}` label. "
-        f"Closing draft PR #{pr_number} and pruning remote branch `{branch}`.\n\n"
-        f"- **Branch:** `{branch}`\n"
-        f"- **Head Commit SHA:** `{head_sha}`\n"
-        f"{reason_line}"
-        f"{archive_line}"
-        "Restore this branch at any time from its full 40-character commit SHA:\n\n"
-        "```sh\n"
-        f"git push {remote} {head_sha}:refs/heads/{branch}\n"
-        "```\n"
-    )
-
-
-def find_draft_expiry_warning_comment(
-    repo: str,
-    pr_number: int,
-    branch: str,
-    head_sha: str,
-    *,
-    now: float | None = None,
-    token: str | None = None,
-    api_url: str = GITHUB_API_URL,
-) -> DraftExpiryWarningInfo:
-    """Inspect all comments on ``pr_number`` for the idempotent draft expiry warning marker for ``head_sha``."""
-    marker = f"<!-- {DRAFT_EXPIRY_WARNING_MARKER_PREFIX}:{branch}:{head_sha} -->"
-    url_template = f"{api_url.rstrip('/')}/repos/{repo}/issues/{pr_number}/comments?per_page={{per_page}}&page={{page}}"
-    comments = _github_api_get_paginated(
-        url_template,
-        token=token,
-        max_pages=MAX_ISSUE_COMMENT_PAGES,
-        per_page=100,
-        context=f"checking draft expiry warning comments on '{repo}' PR #{pr_number}",
-    )
-    current_ts = time.time() if now is None else now
-    for comment in comments:
-        if not isinstance(comment, dict):
-            continue
-        body = comment.get("body")
-        if not isinstance(body, str) or marker not in body:
-            continue
-        created_at = comment.get("created_at") if isinstance(comment.get("created_at"), str) else None
-        if created_at is None and isinstance(comment.get("updated_at"), str):
-            created_at = comment.get("updated_at")
-        created_ts = _parse_iso8601_timestamp(created_at)
-        age_hours = max(0.0, (current_ts - created_ts) / 3600.0) if created_ts is not None else None
-        return DraftExpiryWarningInfo(
-            exists=True,
-            created_at=created_at,
-            age_hours=age_hours,
-            body=body,
-        )
-    return DraftExpiryWarningInfo(exists=False)
-
-
-def post_draft_expiry_warning_comment(
-    repo: str,
-    pr_number: int,
-    branch: str,
-    head_sha: str,
-    *,
-    base_branch: str = DEFAULT_BASE_BRANCH,
-    remote: str = DEFAULT_REMOTE,
-    commits_behind: int | None = None,
-    inactivity_days: float | None = None,
-    ttl_days: float = DEFAULT_DRAFT_EXPIRY_TTL_DAYS,
-    grace_hours: float = DEFAULT_DRAFT_EXPIRY_GRACE_HOURS,
-    tree_eval: TreeMergeEvaluation | None = None,
-    archive_ref_prefix: str = "",
-    token: str | None = None,
-    api_url: str = GITHUB_API_URL,
-) -> bool:
-    """Post an idempotent draft expiry warning comment on ``pr_number``. Returns True if newly posted."""
-    existing = find_draft_expiry_warning_comment(
-        repo,
-        pr_number,
-        branch,
-        head_sha,
-        token=token,
-        api_url=api_url,
-    )
-    if existing.exists:
-        return False
-    body = build_draft_expiry_warning_comment(
-        branch=branch,
-        head_sha=head_sha,
-        pr_number=pr_number,
-        base_branch=base_branch,
-        remote=remote,
-        commits_behind=commits_behind,
-        inactivity_days=inactivity_days,
-        ttl_days=ttl_days,
-        grace_hours=grace_hours,
-        tree_eval=tree_eval,
-        archive_ref_prefix=archive_ref_prefix,
-    )
-    post_url = f"{api_url.rstrip('/')}/repos/{repo}/issues/{pr_number}/comments"
-    _github_api_request(
-        "POST",
-        post_url,
-        token=token,
-        payload={"body": body},
-        context=f"posting draft expiry warning comment on '{repo}' PR #{pr_number}",
-    )
-    return True
-
-
-def post_draft_expiry_closure_comment(
-    repo: str,
-    pr_number: int,
-    branch: str,
-    head_sha: str,
-    *,
-    base_branch: str = DEFAULT_BASE_BRANCH,
-    remote: str = DEFAULT_REMOTE,
-    commits_behind: int | None = None,
-    inactivity_days: float | None = None,
-    grace_hours: float = DEFAULT_DRAFT_EXPIRY_GRACE_HOURS,
-    tree_eval: TreeMergeEvaluation | None = None,
-    archive_ref: str | None = None,
-    token: str | None = None,
-    api_url: str = GITHUB_API_URL,
-) -> bool:
-    """Post an idempotent closure/recovery comment on ``pr_number`` before closing and pruning."""
-    marker = f"<!-- {DRAFT_EXPIRY_CLOSED_MARKER_PREFIX}:{branch}:{head_sha} -->"
-    url_template = f"{api_url.rstrip('/')}/repos/{repo}/issues/{pr_number}/comments?per_page={{per_page}}&page={{page}}"
-    existing_comments = _github_api_get_paginated(
-        url_template,
-        token=token,
-        max_pages=MAX_ISSUE_COMMENT_PAGES,
-        per_page=100,
-        context=f"checking draft expiry closure comments on '{repo}' PR #{pr_number}",
-    )
-    for comment in existing_comments:
-        if isinstance(comment, dict) and isinstance(comment.get("body"), str) and marker in comment["body"]:
-            return False
-    body = build_draft_expiry_closure_comment(
-        branch=branch,
-        head_sha=head_sha,
-        pr_number=pr_number,
-        base_branch=base_branch,
-        remote=remote,
-        commits_behind=commits_behind,
-        inactivity_days=inactivity_days,
-        grace_hours=grace_hours,
-        tree_eval=tree_eval,
-        archive_ref=archive_ref,
-    )
-    post_url = f"{api_url.rstrip('/')}/repos/{repo}/issues/{pr_number}/comments"
-    _github_api_request(
-        "POST",
-        post_url,
-        token=token,
-        payload={"body": body},
-        context=f"posting draft expiry closure comment on '{repo}' PR #{pr_number}",
-    )
-    return True
-
-
-def close_pull_request_via_rest(
-    repo: str,
-    pr_number: int,
-    *,
-    token: str | None = None,
-    api_url: str = GITHUB_API_URL,
-) -> None:
-    """Close an open pull request via GitHub REST API (fail closed on error)."""
-    url = f"{api_url.rstrip('/')}/repos/{repo}/pulls/{pr_number}"
-    _github_api_request(
-        "PATCH",
-        url,
-        token=token,
-        payload={"state": "closed"},
-        context=f"closing expired draft PR #{pr_number} in '{repo}'",
     )
 
 
@@ -1686,12 +1395,10 @@ def collect_draft_expiry_decisions(
     extra_protected: frozenset[str] = frozenset(),
     min_commits_behind: int = DEFAULT_MIN_COMMITS_BEHIND,
     ttl_days: float = DEFAULT_DRAFT_EXPIRY_TTL_DAYS,
-    grace_hours: float = DEFAULT_DRAFT_EXPIRY_GRACE_HOURS,
-    warning_fetcher: Callable[[int, str, str], DraftExpiryWarningInfo] | None = None,
     now: float | None = None,
     cwd: Path | None = None,
 ) -> list[DraftExpiryDecision]:
-    """Evaluate open PRs for automated draft expiry, failing closed on any git merge-tree or API error."""
+    """Evaluate open PRs for report-only staleness, failing closed on git merge-tree or API error."""
     normalized_prefixes = validate_automated_draft_prefixes(automated_prefixes)
     base_ref = f"{remote}/{base_branch}"
     current_ts = time.time() if now is None else now
@@ -1701,10 +1408,11 @@ def collect_draft_expiry_decisions(
         branch = pr.head_ref.strip()
         # Fast pre-checks that do not require local git or per-PR API calls.
         if (
-            not pr.is_draft
+            pr.state.lower() != "open"
+            or not pr.is_draft
             or is_protected_branch(branch, base_branch, extra_protected)
             or not _is_same_repository(pr.head_repo_full_name, pr.base_repo_full_name)
-            or (pr.base_ref and pr.base_ref != base_branch)
+            or pr.base_ref != base_branch
             or not any(branch.startswith(prefix) for prefix in normalized_prefixes)
             or has_keep_draft_label(pr.labels)
         ):
@@ -1717,7 +1425,6 @@ def collect_draft_expiry_decisions(
                     extra_protected=extra_protected,
                     min_commits_behind=min_commits_behind,
                     ttl_days=ttl_days,
-                    grace_hours=grace_hours,
                 )
             )
             continue
@@ -1746,7 +1453,6 @@ def collect_draft_expiry_decisions(
                     extra_protected=extra_protected,
                     min_commits_behind=min_commits_behind,
                     ttl_days=ttl_days,
-                    grace_hours=grace_hours,
                 )
             )
             continue
@@ -1766,32 +1472,10 @@ def collect_draft_expiry_decisions(
         if updated_age_days is not None:
             inactivity_days: float | None = min(commit_age_days, updated_age_days)
         else:
-            inactivity_days = commit_age_days
+            inactivity_days = None
 
-        # Only query issue comments once conflict/drift + TTL conditions are satisfied.
-        pre_decision = classify_draft_expiry(
-            pr=pr,
-            current_sha=current_sha,
-            automated_prefixes=normalized_prefixes,
-            base_branch=base_branch,
-            extra_protected=extra_protected,
-            tree_eval=tree_eval,
-            commits_behind=commits_behind,
-            min_commits_behind=min_commits_behind,
-            inactivity_days=inactivity_days,
-            ttl_days=ttl_days,
-            warning_info=None,
-            grace_hours=grace_hours,
-        )
-        if pre_decision.action != "warn_draft_expiry":
-            decisions.append(pre_decision)
-            continue
-
-        warning_info = (
-            warning_fetcher(pr.number, branch, current_sha)
-            if warning_fetcher is not None
-            else DraftExpiryWarningInfo(exists=False)
-        )
+        # A stale or forged comment is neither evidence of integration nor permission
+        # to close a draft. Do not read issue comments at all.
         decisions.append(
             classify_draft_expiry(
                 pr=pr,
@@ -1804,8 +1488,6 @@ def collect_draft_expiry_decisions(
                 min_commits_behind=min_commits_behind,
                 inactivity_days=inactivity_days,
                 ttl_days=ttl_days,
-                warning_info=warning_info,
-                grace_hours=grace_hours,
             )
         )
 
@@ -1821,9 +1503,7 @@ def run_draft_expiry(
     extra_protected: frozenset[str] = frozenset(),
     min_commits_behind: int = DEFAULT_MIN_COMMITS_BEHIND,
     ttl_days: float = DEFAULT_DRAFT_EXPIRY_TTL_DAYS,
-    grace_hours: float = DEFAULT_DRAFT_EXPIRY_GRACE_HOURS,
-    max_closures: int = DEFAULT_DRAFT_EXPIRY_MAX_CLOSURES,
-    archive_ref_prefix: str = "",
+    max_candidates: int = DEFAULT_DRAFT_PREVIEW_MAX_CANDIDATES,
     open_prs_file: Path | None = None,
     report_json: Path | None = None,
     token: str | None = None,
@@ -1832,11 +1512,12 @@ def run_draft_expiry(
     api_url: str = GITHUB_API_URL,
     cwd: Path | None = None,
 ) -> int:
-    """Execute the opt-in automated draft PR TTL expiry pass (fail closed on API/pagination/merge-tree errors)."""
+    """Always report only, even when a legacy caller supplies dry_run=False."""
     normalized_prefixes = validate_automated_draft_prefixes(automated_prefixes)
-    cleaned_archive_prefix = (archive_ref_prefix or "").strip()
-    if cleaned_archive_prefix:
-        normalize_archive_ref("probe", cleaned_archive_prefix)
+    if max_candidates < 0 or min_commits_behind < 0 or not math.isfinite(ttl_days) or ttl_days < 0:
+        raise PruneError("draft preview candidate cap, drift and finite TTL must be non-negative")
+    if not dry_run:
+        print("[prune_merged_branches] Draft preview is always report-only; live mode is unavailable.")
 
     resolved_repo = repo or infer_github_repo(remote, cwd=cwd)
     if open_prs_file is not None:
@@ -1845,21 +1526,9 @@ def run_draft_expiry(
         if not resolved_repo:
             raise PruneError(
                 f"cannot determine GitHub owner/repo from remote '{remote}'; "
-                "pass --repo owner/repo or --open-prs-file PATH for draft expiry."
+                "pass --repo owner/repo or --open-prs-file PATH for draft preview."
             )
         open_prs = fetch_open_prs_via_rest(resolved_repo, token=token, api_url=api_url)
-
-    warning_fetcher: Callable[[int, str, str], DraftExpiryWarningInfo] | None = None
-    if resolved_repo and open_prs_file is None:
-        warning_fetcher = lambda pr_num, br, sha: find_draft_expiry_warning_comment(
-            resolved_repo,
-            pr_num,
-            br,
-            sha,
-            now=now,
-            token=token,
-            api_url=api_url,
-        )
 
     decisions = collect_draft_expiry_decisions(
         open_prs=open_prs,
@@ -1869,51 +1538,46 @@ def run_draft_expiry(
         extra_protected=extra_protected,
         min_commits_behind=min_commits_behind,
         ttl_days=ttl_days,
-        grace_hours=grace_hours,
-        warning_fetcher=warning_fetcher,
         now=now,
         cwd=cwd,
     )
-
-    warn_candidates = sorted(
-        [d for d in decisions if d.action == "warn_draft_expiry"],
+    eligible = sorted(
+        (d for d in decisions if d.action == "review_stale_draft"),
         key=lambda d: (-(d.inactivity_days or 0.0), d.pr.number),
     )
-    close_candidates = sorted(
-        [d for d in decisions if d.action == "close_expired_draft"],
-        key=lambda d: (-(d.inactivity_days or 0.0), d.pr.number),
-    )
-    capped_close_candidates = close_candidates[:max_closures]
-    deferred_close_count = max(0, len(close_candidates) - len(capped_close_candidates))
-
+    candidates = eligible[:max_candidates]
     skipped_counts: dict[str, int] = {}
-    for dec in decisions:
-        if dec.action not in ("warn_draft_expiry", "close_expired_draft"):
-            skipped_counts[dec.action] = skipped_counts.get(dec.action, 0) + 1
-
+    for decision in decisions:
+        if decision.action != "review_stale_draft":
+            skipped_counts[decision.action] = skipped_counts.get(decision.action, 0) + 1
+    deferred = len(eligible) - len(candidates)
     print(
-        f"[prune_merged_branches] Automated draft expiry audit against '{remote}/{base_branch}' "
-        f"(prefixes={list(normalized_prefixes)}, ttl_days={ttl_days:g}, grace_hours={grace_hours:g}, "
-        f"min_commits_behind={min_commits_behind}, max_closures={max_closures}, "
-        f"warn_candidates={len(warn_candidates)}, close_candidates={len(close_candidates)}, "
-        f"deferred_by_cap={deferred_close_count})."
+        f"[prune_merged_branches] Draft staleness preview: {len(eligible)} eligible for human review; "
+        f"{len(candidates)} listed, {deferred} deferred by --draft-max-candidates={max_candidates}. "
+        "All PRs and refs retained."
     )
+    for candidate in candidates:
+        print(
+            f"  PR #{candidate.pr.number} {remote}/{candidate.branch} "
+            f"(sha={candidate.sha}, behind={candidate.commits_behind}, "
+            f"inactivity_days={candidate.inactivity_days}, "
+            f"merge_status={candidate.tree_eval.status if candidate.tree_eval else 'unknown'})"
+        )
 
-    def _write_draft_report(warned: int, closed: int, deleted_branches: int, failed_count: int) -> None:
-        if report_json is None:
-            return
+    if report_json is not None:
         report_json.parent.mkdir(parents=True, exist_ok=True)
         payload = {
-            "mode": "draft_expiry",
+            "mode": "draft_staleness_preview",
+            "report_only": True,
+            "dry_run": True,
             "remote": remote,
             "base_branch": base_branch,
-            "dry_run": dry_run,
             "prefixes": list(normalized_prefixes),
             "ttl_days": ttl_days,
-            "grace_hours": grace_hours,
             "min_commits_behind": min_commits_behind,
-            "max_closures": max_closures,
-            "warn_candidates": [
+            "max_candidates": max_candidates,
+            "eligible_count": len(eligible),
+            "review_candidates": [
                 {
                     "pr_number": d.pr.number,
                     "branch": d.branch,
@@ -1923,214 +1587,17 @@ def run_draft_expiry(
                     "merge_status": d.tree_eval.status if d.tree_eval is not None else None,
                     "reason": d.reason,
                 }
-                for d in warn_candidates
+                for d in candidates
             ],
-            "close_candidates": [
-                {
-                    "pr_number": d.pr.number,
-                    "branch": d.branch,
-                    "sha": d.sha,
-                    "commits_behind": d.commits_behind,
-                    "inactivity_days": round(d.inactivity_days, 2) if d.inactivity_days is not None else None,
-                    "merge_status": d.tree_eval.status if d.tree_eval is not None else None,
-                    "reason": d.reason,
-                }
-                for d in capped_close_candidates
-            ],
-            "deferred_by_cap": deferred_close_count,
+            "deferred_by_cap": deferred,
             "skipped_counts": skipped_counts,
-            "warned": warned,
-            "closed": closed,
-            "deleted_branches": deleted_branches,
-            "failed": failed_count,
+            "warned": 0,
+            "closed": 0,
+            "deleted_branches": 0,
         }
         report_json.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
 
-    if not warn_candidates and not capped_close_candidates:
-        _write_draft_report(0, 0, 0, 0)
-        print("[prune_merged_branches] No automated draft PRs eligible for expiry warning or closure.")
-        return 0
-
-    if dry_run:
-        _write_draft_report(0, 0, 0, 0)
-        if warn_candidates:
-            print(
-                f"[prune_merged_branches] Dry-run: {len(warn_candidates)} automated draft PR(s) eligible for expiry warning:"
-            )
-            for dec in warn_candidates:
-                print(
-                    f"  PR #{dec.pr.number} {remote}/{dec.branch} "
-                    f"(sha={dec.sha}, behind={dec.commits_behind}, inactivity_days={dec.inactivity_days:.1f}, "
-                    f"merge_status={dec.tree_eval.status if dec.tree_eval else 'unknown'})"
-                )
-        if capped_close_candidates:
-            cap_note = f" ({deferred_close_count} deferred by --draft-max-closures={max_closures})" if deferred_close_count else ""
-            print(
-                f"[prune_merged_branches] Dry-run: {len(capped_close_candidates)} automated draft PR(s) "
-                f"eligible for closure and branch deletion{cap_note}:"
-            )
-            for dec in capped_close_candidates:
-                archive_bit = (
-                    f", archive_ref={normalize_archive_ref(dec.branch, cleaned_archive_prefix)}"
-                    if cleaned_archive_prefix
-                    else ""
-                )
-                print(
-                    f"  PR #{dec.pr.number} {remote}/{dec.branch} "
-                    f"(sha={dec.sha}, behind={dec.commits_behind}, inactivity_days={dec.inactivity_days:.1f}{archive_bit}; "
-                    f"recover with: git push {remote} {dec.sha}:refs/heads/{dec.branch})"
-                )
-        return 0
-
-    if not resolved_repo:
-        raise PruneError("live draft expiry requires --repo owner/repo (or an inferable GitHub remote).")
-
-    warned = 0
-    closed = 0
-    deleted_branches = 0
-    failed = 0
-
-    for dec in warn_candidates:
-        try:
-            posted = post_draft_expiry_warning_comment(
-                resolved_repo,
-                dec.pr.number,
-                dec.branch,
-                dec.sha,
-                base_branch=base_branch,
-                remote=remote,
-                commits_behind=dec.commits_behind,
-                inactivity_days=dec.inactivity_days,
-                ttl_days=ttl_days,
-                grace_hours=grace_hours,
-                tree_eval=dec.tree_eval,
-                archive_ref_prefix=cleaned_archive_prefix,
-                token=token,
-                api_url=api_url,
-            )
-            if posted:
-                warned += 1
-                print(
-                    f"[prune_merged_branches] Posted {grace_hours:g}h expiry warning on draft PR #{dec.pr.number} "
-                    f"({remote}/{dec.branch}, sha={dec.sha})."
-                )
-            else:
-                print(
-                    f"[prune_merged_branches] Confirmed existing expiry warning on draft PR #{dec.pr.number} "
-                    f"({remote}/{dec.branch}, sha={dec.sha})."
-                )
-        except PruneError as exc:
-            failed += 1
-            print(
-                f"prune_merged_branches error: failed to post expiry warning on draft PR #{dec.pr.number} "
-                f"({remote}/{dec.branch}, sha={dec.sha}): {exc}",
-                file=sys.stderr,
-            )
-
-    for dec in capped_close_candidates:
-        archive_ref: str | None = None
-        if cleaned_archive_prefix:
-            try:
-                archive_ref = create_archive_ref(
-                    remote,
-                    dec.branch,
-                    dec.sha,
-                    cleaned_archive_prefix,
-                    token=token,
-                    cwd=cwd,
-                )
-                print(
-                    f"[prune_merged_branches] Created archive ref '{archive_ref}' for draft PR #{dec.pr.number} "
-                    f"({remote}/{dec.branch}, sha={dec.sha})."
-                )
-            except PruneError as exc:
-                failed += 1
-                print(
-                    f"prune_merged_branches error: failed to create archive ref for draft PR #{dec.pr.number} "
-                    f"({remote}/{dec.branch}, sha={dec.sha}); skipping closure: {exc}",
-                    file=sys.stderr,
-                )
-                continue
-
-        try:
-            post_draft_expiry_closure_comment(
-                resolved_repo,
-                dec.pr.number,
-                dec.branch,
-                dec.sha,
-                base_branch=base_branch,
-                remote=remote,
-                commits_behind=dec.commits_behind,
-                inactivity_days=dec.inactivity_days,
-                grace_hours=grace_hours,
-                tree_eval=dec.tree_eval,
-                archive_ref=archive_ref,
-                token=token,
-                api_url=api_url,
-            )
-        except PruneError as exc:
-            failed += 1
-            print(
-                f"prune_merged_branches error: failed to post closure recovery comment on draft PR #{dec.pr.number} "
-                f"({remote}/{dec.branch}, sha={dec.sha}); skipping closure: {exc}",
-                file=sys.stderr,
-            )
-            continue
-
-        try:
-            close_pull_request_via_rest(
-                resolved_repo,
-                dec.pr.number,
-                token=token,
-                api_url=api_url,
-            )
-            closed += 1
-        except PruneError as exc:
-            failed += 1
-            print(
-                f"prune_merged_branches error: failed to close expired draft PR #{dec.pr.number} "
-                f"({remote}/{dec.branch}, sha={dec.sha}); skipping branch deletion: {exc}",
-                file=sys.stderr,
-            )
-            continue
-
-        auth_args = _git_auth_config_args(remote, token, cwd=cwd)
-        push_proc = run_git([*auth_args, "push", remote, "--delete", dec.branch], cwd=cwd)
-        archive_note = f"; archive_ref={archive_ref}" if archive_ref else ""
-        if push_proc.returncode == 0:
-            deleted_branches += 1
-            print(
-                f"[prune_merged_branches] Closed draft PR #{dec.pr.number} and deleted {remote}/{dec.branch} "
-                f"(sha={dec.sha}{archive_note}; recover with: git push {remote} {dec.sha}:refs/heads/{dec.branch})"
-            )
-        else:
-            combined_output = f"{push_proc.stderr}\n{push_proc.stdout}"
-            if "remote ref does not exist" in combined_output.lower():
-                print(
-                    f"[prune_merged_branches] Closed draft PR #{dec.pr.number}; remote ref {remote}/{dec.branch} "
-                    f"already deleted (sha={dec.sha}{archive_note}; recover with: git push {remote} {dec.sha}:refs/heads/{dec.branch})."
-                )
-            else:
-                failed += 1
-                detail = push_proc.stderr.strip() or push_proc.stdout.strip()
-                print(
-                    f"prune_merged_branches error: closed draft PR #{dec.pr.number} but failed to delete "
-                    f"{remote}/{dec.branch} (sha={dec.sha}): {detail}",
-                    file=sys.stderr,
-                )
-
-    _write_draft_report(warned, closed, deleted_branches, failed)
-    cap_suffix = (
-        f" ({deferred_close_count} deferred by --draft-max-closures={max_closures})"
-        if deferred_close_count
-        else ""
-    )
-    print(
-        f"[prune_merged_branches] Draft expiry complete: warned={warned}, "
-        f"closed={closed}/{len(capped_close_candidates)}, deleted_branches={deleted_branches}, "
-        f"failed={failed}{cap_suffix}."
-    )
-    return 1 if failed > 0 else 0
+    return 0
 
 
 def _github_headers(token: str | None = None) -> dict[str, str]:
@@ -4156,21 +3623,20 @@ def build_parser() -> argparse.ArgumentParser:
         default=DEFAULT_MAX_POST_MERGE_RECOVERIES,
         help=f"Maximum clean post-merge branches to recover per --recover-from-report run (default: {DEFAULT_MAX_POST_MERGE_RECOVERIES}).",
     )
-    # Opt-in automated draft PR expiry mode
+    # Manual automated-draft staleness preview; old expiry flag remains a safe alias.
     parser.add_argument(
+        "--preview-stale-drafts",
         "--expire-stale-drafts",
+        dest="expire_stale_drafts",
         action="store_true",
-        help=(
-            "Opt-in mode: warn and close stale conflicting/drifted automated draft PRs under "
-            "--draft-prefix after a two-step grace window, archiving commit SHAs before branch deletion."
-        ),
+        help="Report stale conflicting/drifted automated drafts for manual review; never mutate PRs or refs.",
     )
     parser.add_argument(
         "--draft-prefix",
         action="append",
         default=None,
         help=(
-            "Automated branch prefix allowlist for --expire-stale-drafts (may be repeated; "
+            "Automated branch prefix allowlist for --preview-stale-drafts (may be repeated; "
             f"default: {', '.join(DEFAULT_DRAFT_EXPIRY_PREFIXES)}). Empty prefix is disallowed."
         ),
     )
@@ -4178,25 +3644,21 @@ def build_parser() -> argparse.ArgumentParser:
         "--draft-ttl-days",
         type=float,
         default=DEFAULT_DRAFT_EXPIRY_TTL_DAYS,
-        help=f"Minimum inactivity age in days before an automated draft PR is eligible for expiry (default: {DEFAULT_DRAFT_EXPIRY_TTL_DAYS}).",
+        help=f"Minimum inactivity age in days before an automated draft PR is eligible for human review (default: {DEFAULT_DRAFT_EXPIRY_TTL_DAYS}).",
     )
     parser.add_argument(
-        "--draft-grace-hours",
-        type=float,
-        default=DEFAULT_DRAFT_EXPIRY_GRACE_HOURS,
-        help=f"Minimum hours an idempotent expiry warning comment must exist before closing a draft PR (default: {DEFAULT_DRAFT_EXPIRY_GRACE_HOURS:g}).",
-    )
-    parser.add_argument(
+        "--draft-max-candidates",
         "--draft-max-closures",
+        dest="draft_max_candidates",
         type=int,
-        default=DEFAULT_DRAFT_EXPIRY_MAX_CLOSURES,
-        help=f"Maximum automated draft PRs to close per run (default: {DEFAULT_DRAFT_EXPIRY_MAX_CLOSURES}).",
+        default=DEFAULT_DRAFT_PREVIEW_MAX_CANDIDATES,
+        help=f"Maximum draft review candidates listed (default: {DEFAULT_DRAFT_PREVIEW_MAX_CANDIDATES}).",
     )
     parser.add_argument(
         "--open-prs-file",
         type=Path,
         default=None,
-        help="Optional path to a JSON array of open PR metadata (for offline --expire-stale-drafts dry-runs/tests).",
+        help="Optional path to a JSON array of open PR metadata (for offline --preview-stale-drafts runs/tests).",
     )
     return parser
 
@@ -4231,21 +3693,15 @@ def main(argv: Sequence[str] | None = None) -> int:
                 file=sys.stderr,
             )
             return 2
-        if args.draft_ttl_days < 0:
+        if not math.isfinite(args.draft_ttl_days) or args.draft_ttl_days < 0:
             print(
-                "prune_merged_branches error: --draft-ttl-days must be non-negative.",
+                "prune_merged_branches error: --draft-ttl-days must be finite and non-negative.",
                 file=sys.stderr,
             )
             return 2
-        if args.draft_grace_hours < 0:
+        if args.draft_max_candidates < 0:
             print(
-                "prune_merged_branches error: --draft-grace-hours must be non-negative.",
-                file=sys.stderr,
-            )
-            return 2
-        if args.draft_max_closures < 0:
-            print(
-                "prune_merged_branches error: --draft-max-closures must be a non-negative integer.",
+                "prune_merged_branches error: --draft-max-candidates must be a non-negative integer.",
                 file=sys.stderr,
             )
             return 2
@@ -4256,9 +3712,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
         try:
             validate_automated_draft_prefixes(draft_prefixes)
-            archive_prefix_checked = (args.archive_ref_prefix or "").strip()
-            if archive_prefix_checked:
-                normalize_archive_ref("probe", archive_prefix_checked)
         except PruneError as exc:
             print(f"prune_merged_branches error: {exc}", file=sys.stderr)
             return 2
@@ -4284,9 +3737,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 extra_protected=extra_protected,
                 min_commits_behind=args.min_commits_behind,
                 ttl_days=args.draft_ttl_days,
-                grace_hours=args.draft_grace_hours,
-                max_closures=args.draft_max_closures,
-                archive_ref_prefix=args.archive_ref_prefix or "",
+                max_candidates=args.draft_max_candidates,
                 open_prs_file=args.open_prs_file,
                 report_json=args.report_json,
                 token=token,
