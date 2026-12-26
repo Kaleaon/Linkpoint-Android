@@ -1423,6 +1423,72 @@ class RezStudioPlanWizardComposeRobolectricTest {
         assertEquals(4, measureStudioQuotePeakConcurrency(DeviceTierDefaults.STANDARD))
     }
 
+    @Test
+    fun legacyMaterialsUnsupportedShowsWarningAndExcludesLegacyOnlyTexturesFromCount() {
+        val sandboxParcel = ParcelInfo(
+            localId = 1,
+            name = "Legacy Sandbox",
+            description = "",
+            areaSqm = 4096,
+            ownerId = SELF_ID,
+            maxPrims = 500,
+            totalPrims = 10,
+            musicUrl = "",
+            mediaUrl = "",
+            parcelFlags = ParcelFlags.CREATE_OBJECTS,
+        )
+        val session = FakeUiRezSession(sandboxParcel)
+        session.capabilities.value = session.capabilities.value - StudioPlanRezSession.CAP_RENDER_MATERIALS
+        val legacyOnlyNormId = UUID.fromString("aaaaaaaa-1111-4000-8000-000000000001")
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-ui-legacy-warn", projectName = "Legacy Wall"),
+            regionName = "Sandbox",
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 1L,
+                    name = "Wall",
+                    x = 128f,
+                    y = 128f,
+                    z = 25f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                    faceLegacyMaterials = mapOf(
+                        0 to app.linkpoint.core.scene.LegacyMaterial(normMap = legacyOnlyNormId),
+                    ),
+                ),
+            ),
+            assets = mapOf(
+                legacyOnlyNormId to app.linkpoint.core.sim.PfsBundledAsset(
+                    id = legacyOnlyNormId,
+                    extension = "png",
+                    bytes = byteArrayOf(1, 2, 3),
+                    kind = app.linkpoint.core.sim.PfsAssetKind.TEXTURE,
+                ),
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                RezStudioPlanWizardDialog(
+                    rezSession = session,
+                    rlvaAllowsRez = true,
+                    onDismiss = {},
+                    initialProject = project,
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("rez_studio_plan_compat_warning_0")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("legacy", substring = true, ignoreCase = true)
+        val _ = composeRule.onNodeWithTag("rez_studio_plan_rez_button")
+            .assertIsDisplayed()
+            .assertIsEnabled()
+        composeRule.onNodeWithTag("rez_studio_plan_quote_button").assertDoesNotExist()
+    }
+
     companion object {
         private val SELF_ID: UUID = UUID.fromString("11111111-1111-4111-8111-111111111111")
         private val OTHER_ID: UUID = UUID.fromString("22222222-2222-4222-8222-222222222222")

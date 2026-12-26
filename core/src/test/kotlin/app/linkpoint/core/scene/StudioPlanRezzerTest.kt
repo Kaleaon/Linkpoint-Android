@@ -4029,6 +4029,394 @@ class StudioPlanRezzerTest {
         )
     }
 
+    private fun registerTestLocalTexture(
+        registry: LocalTextureRegistry,
+        name: String,
+        pngBytes: ByteArray = byteArrayOf(1, 2, 3),
+    ): UUID = registry.register(
+        displayName = name,
+        width = 4,
+        height = 4,
+        rgbaBottomUp = ByteArray(4 * 4 * 4),
+        hasAlpha = false,
+        pngBytes = pngBytes,
+    ).first.id
+
+    @Test
+    fun referencedUploadableTextureIdsCollectsLegacyMapsAndExcludesLegacyOnlyWhenDisabled() {
+        val diffuseTexId = UUID.fromString("aaaaaaaa-0001-4000-8000-000000000001")
+        val bundledNormId = UUID.fromString("aaaaaaaa-0002-4000-8000-000000000002")
+        val localSpecId = registerTestLocalTexture(LocalTextureRegistry(), "LegacySpec", byteArrayOf(1, 2, 3))
+        val sharedTexId = UUID.fromString("aaaaaaaa-0003-4000-8000-000000000003")
+        val gridOnlyNormId = UUID.fromString("aaaaaaaa-0004-4000-8000-000000000004")
+
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-legacy-tex-ids", projectName = "Legacy Tex"),
+            regionName = "Sandbox",
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 1L,
+                    name = "MatPrim",
+                    x = 128f,
+                    y = 128f,
+                    z = 25f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                    textures = TextureEntry(
+                        default = FaceAppearance(
+                            textureId = diffuseTexId,
+                            color = floatArrayOf(1f, 1f, 1f, 1f),
+                            repeatU = 1f,
+                            repeatV = 1f,
+                            glow = 0f,
+                        ),
+                        faces = mapOf(
+                            1 to FaceAppearance(
+                                textureId = sharedTexId,
+                                color = floatArrayOf(1f, 1f, 1f, 1f),
+                                repeatU = 1f,
+                                repeatV = 1f,
+                                glow = 0f,
+                            ),
+                        ),
+                    ),
+                    faceLegacyMaterials = linkedMapOf(
+                        0 to LegacyMaterial(normMap = bundledNormId, specMap = localSpecId),
+                        1 to LegacyMaterial(normMap = sharedTexId, specMap = gridOnlyNormId),
+                    ),
+                ),
+            ),
+            assets = linkedMapOf(
+                diffuseTexId to PfsBundledAsset(diffuseTexId, "png", byteArrayOf(1, 2), PfsAssetKind.TEXTURE),
+                bundledNormId to PfsBundledAsset(bundledNormId, "png", byteArrayOf(3, 4), PfsAssetKind.TEXTURE),
+                sharedTexId to PfsBundledAsset(sharedTexId, "png", byteArrayOf(5, 6), PfsAssetKind.TEXTURE),
+            ),
+        )
+
+        assertEquals(
+            listOf(diffuseTexId, sharedTexId, bundledNormId, localSpecId),
+            project.referencedUploadableTextureIds(includeLegacyMaterials = true),
+        )
+        assertEquals(
+            listOf(diffuseTexId, sharedTexId),
+            project.referencedUploadableTextureIds(includeLegacyMaterials = false),
+        )
+    }
+
+    @Test
+    fun quoteAndRezPromotesLegacyTexturesAndCommitsRemappedGroupedMaterials() = runTest {
+        val session = FakeStudioPlanRezSession()
+        val localSpecId = registerTestLocalTexture(session.localTextures, "SpecMap", byteArrayOf(9, 8, 7))
+        val bundledNormId = UUID.fromString("bbbbbbbb-0001-4000-8000-000000000001")
+        val diffuseId = UUID.fromString("bbbbbbbb-0002-4000-8000-000000000002")
+
+        val sharedLegacyMat = LegacyMaterial(
+            diffuseAlphaMode = LegacyAlphaMode.MASK,
+            alphaMaskCutoff = 128,
+            normMap = bundledNormId,
+            specMap = localSpecId,
+            specColorR = 0.8f,
+            specColorG = 0.6f,
+            specColorB = 0.4f,
+            specExp = 90,
+            envIntensity = 40,
+        )
+        val distinctLegacyMat = LegacyMaterial(
+            diffuseAlphaMode = LegacyAlphaMode.NONE,
+            normMap = bundledNormId,
+            specMap = null,
+            specExp = 32,
+        )
+
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-legacy-rez", projectName = "Legacy Build"),
+            regionName = "Sandbox Region",
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 10L,
+                    name = "Pillar",
+                    x = 128f,
+                    y = 128f,
+                    z = 25f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                    textures = TextureEntry(
+                        default = FaceAppearance(
+                            textureId = diffuseId,
+                            color = floatArrayOf(1f, 1f, 1f, 1f),
+                            repeatU = 1f,
+                            repeatV = 1f,
+                            glow = 0f,
+                        ),
+                        faces = emptyMap(),
+                    ),
+                    faceLegacyMaterials = linkedMapOf(
+                        0 to sharedLegacyMat,
+                        2 to sharedLegacyMat,
+                        3 to distinctLegacyMat,
+                    ),
+                ),
+            ),
+            assets = linkedMapOf(
+                diffuseId to PfsBundledAsset(diffuseId, "png", byteArrayOf(1, 2, 3), PfsAssetKind.TEXTURE),
+                bundledNormId to PfsBundledAsset(bundledNormId, "png", byteArrayOf(4, 5, 6), PfsAssetKind.TEXTURE),
+            ),
+        )
+
+        val manifestStore = InMemoryStudioBuildSyncManifestStore()
+        val coordinator = StudioPlanRezCoordinator(
+            session = session,
+            manifestStore = manifestStore,
+            accountScope = "agni_legacy_rez",
+        )
+
+        val quote = coordinator.quoteAssetUploads(project)
+        assertEquals(setOf(diffuseId, bundledNormId, localSpecId), quote.quotesByLocalId.keys)
+        assertEquals(30, quote.totalUploadPrice)
+
+        val outcome = coordinator.rezOrReconcileProject(project = project)
+        assertTrue("Expected Completed, got $outcome", outcome is StudioPlanRezOutcome.Completed)
+
+        val manifest = coordinator.loadManifest(project)!!
+        val promotedNorm = manifest.promotedTextureUuids()[bundledNormId]
+        val promotedSpec = manifest.promotedTextureUuids()[localSpecId]
+        assertNotNull(promotedNorm)
+        assertNotNull(promotedSpec)
+        assertFalse(LocalTextureRegistry.isLocalTextureId(promotedSpec!!))
+
+        assertEquals(2, session.committedLegacyMaterials.size)
+        val firstCommit = session.committedLegacyMaterials[0]
+        assertEquals(listOf(0, 2), firstCommit.second)
+        assertEquals(
+            sharedLegacyMat.copy(normMap = promotedNorm, specMap = promotedSpec),
+            firstCommit.third,
+        )
+        val secondCommit = session.committedLegacyMaterials[1]
+        assertEquals(listOf(3), secondCommit.second)
+        assertEquals(
+            distinctLegacyMat.copy(normMap = promotedNorm, specMap = null),
+            secondCommit.third,
+        )
+
+        // Legacy material commits happen after updateObjectTextureEntry.
+        val texIdx = session.callLog.indexOfFirst { it.startsWith("textures:") }
+        val legacyIdx = session.callLog.indexOfFirst { it.startsWith("legacyMat:") }
+        assertTrue("Expected updateObjectTextureEntry before legacyMat commit", texIdx in 0 until legacyIdx)
+
+        // Manifest records non-empty synced property hash on success.
+        assertTrue(manifest.prims[10L]!!.lastSyncedPropertyHash.isNotEmpty())
+    }
+
+    @Test
+    fun inPlaceUpdateClearsRemovedLegacyMaterialsAndHashDetectsLegacyMaterialEdits() = runTest {
+        val session = FakeStudioPlanRezSession()
+        val normA = UUID.fromString("cccccccc-0001-4000-8000-000000000001")
+        val normB = UUID.fromString("cccccccc-0002-4000-8000-000000000002")
+
+        val initialPrim = LocalScenePrim(
+            localId = 1L,
+            name = "Wall",
+            x = 128f,
+            y = 128f,
+            z = 25f,
+            sx = 1f,
+            sy = 1f,
+            sz = 1f,
+            faceLegacyMaterials = linkedMapOf(
+                0 to LegacyMaterial(normMap = normA, specExp = 51),
+                1 to LegacyMaterial(normMap = normA, specExp = 75),
+            ),
+        )
+        val editedPrim = initialPrim.copy(
+            faceLegacyMaterials = linkedMapOf(
+                0 to LegacyMaterial(normMap = normB, specExp = 90),
+            ),
+        )
+
+        val hash1 = computeProjectPrimHash(initialPrim, Vec3(128f, 128f, 25f))
+        val hash2 = computeProjectPrimHash(editedPrim, Vec3(128f, 128f, 25f))
+        assertTrue("Editing only faceLegacyMaterials must change computeProjectPrimHash", hash1 != hash2)
+
+        val manifestStore = InMemoryStudioBuildSyncManifestStore()
+        val coordinator = StudioPlanRezCoordinator(
+            session = session,
+            manifestStore = manifestStore,
+            accountScope = "agni_legacy_update",
+        )
+        val initialProject = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-legacy-update", projectName = "Wall"),
+            regionName = "Sandbox Region",
+            prims = listOf(initialPrim),
+        )
+        val firstOutcome = coordinator.rezOrReconcileProject(project = initialProject)
+        assertTrue(firstOutcome is StudioPlanRezOutcome.Completed)
+
+        val liveLocalId = coordinator.loadManifest(initialProject)!!.prims[1L]!!.lastGridLocalId!!
+        // Simulate simulator having populated legacy materialIds on faces 0 and 1 in live TextureEntry.
+        val fakeMatId0 = UUID.fromString("dddddddd-0001-4000-8000-000000000001")
+        val fakeMatId1 = UUID.fromString("dddddddd-0002-4000-8000-000000000002")
+        val liveTe = TextureEntry(
+            default = FaceAppearance(
+                textureId = FaceAppearance.BLANK_ID,
+                color = floatArrayOf(1f, 1f, 1f, 1f),
+                repeatU = 1f,
+                repeatV = 1f,
+                glow = 0f,
+                materialId = FaceAppearance.NULL_ID,
+            ),
+            faces = mapOf(
+                0 to FaceAppearance(
+                    textureId = FaceAppearance.BLANK_ID,
+                    color = floatArrayOf(1f, 1f, 1f, 1f),
+                    repeatU = 1f,
+                    repeatV = 1f,
+                    glow = 0f,
+                    materialId = fakeMatId0,
+                ),
+                1 to FaceAppearance(
+                    textureId = FaceAppearance.BLANK_ID,
+                    color = floatArrayOf(1f, 1f, 1f, 1f),
+                    repeatU = 1f,
+                    repeatV = 1f,
+                    glow = 0f,
+                    materialId = fakeMatId1,
+                ),
+            ),
+        )
+        session.scene.updateObjectLocal(liveLocalId) { it.copy(textures = liveTe) }
+        // Update manifest live hash so reconciliation sees local edit (UPDATE_IN_PLACE) rather than remote drift.
+        val updatedManifest = coordinator.loadManifest(initialProject)!!
+        val liveObjAfterTe = session.scene.get(liveLocalId)!!
+        manifestStore.save(
+            updatedManifest.copy(
+                prims = updatedManifest.prims + (
+                    1L to updatedManifest.prims[1L]!!.copy(
+                        lastLivePropertyHash = computeLiveObjectHash(liveObjAfterTe, session.scene),
+                    )
+                    ),
+            ),
+        )
+
+        val editedProject = initialProject.copy(prims = listOf(editedPrim))
+        val plan = coordinator.planReconciliation(editedProject)!!
+        assertEquals(listOf(StudioBuildReconcileActionKind.UPDATE_IN_PLACE), plan.items.map { it.kind })
+
+        session.committedLegacyMaterials.clear()
+        val updateOutcome = coordinator.rezOrReconcileProject(project = editedProject)
+        assertTrue(updateOutcome is StudioPlanRezOutcome.Completed)
+
+        assertEquals(2, session.committedLegacyMaterials.size)
+        assertEquals(
+            Triple(liveLocalId, listOf(1), null),
+            session.committedLegacyMaterials[0],
+        )
+        assertEquals(
+            Triple(liveLocalId, listOf(0), LegacyMaterial(normMap = normB, specExp = 90)),
+            session.committedLegacyMaterials[1],
+        )
+    }
+
+    @Test
+    fun failedLegacyMaterialCommitLeavesLastSyncedPropertyHashEmptyForRetry() = runTest {
+        val session = FakeStudioPlanRezSession()
+        session.commitLegacyMaterialResult = false
+        val normId = UUID.fromString("eeeeeeee-0001-4000-8000-000000000001")
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-legacy-fail", projectName = "RetryBuild"),
+            regionName = "Sandbox Region",
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 1L,
+                    name = "RetryPrim",
+                    x = 128f,
+                    y = 128f,
+                    z = 25f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                    faceLegacyMaterials = mapOf(0 to LegacyMaterial(normMap = normId)),
+                ),
+            ),
+        )
+        val manifestStore = InMemoryStudioBuildSyncManifestStore()
+        val coordinator = StudioPlanRezCoordinator(
+            session = session,
+            manifestStore = manifestStore,
+            accountScope = "agni_legacy_fail",
+        )
+
+        val outcome = coordinator.rezOrReconcileProject(project = project)
+        assertTrue(outcome is StudioPlanRezOutcome.Completed)
+        val manifest = coordinator.loadManifest(project)!!
+        assertEquals("", manifest.prims[1L]!!.lastSyncedPropertyHash)
+
+        // Subsequent reconciliation schedules UPDATE_IN_PLACE to retry the failed legacy commit.
+        val retryPlan = coordinator.planReconciliation(project)!!
+        assertEquals(listOf(StudioBuildReconcileActionKind.UPDATE_IN_PLACE), retryPlan.items.map { it.kind })
+    }
+
+    @Test
+    fun unsupportedLegacyMaterialsWarnsInPreflightSkipsLegacyOnlyQuotesAndMakesZeroCommits() = runTest {
+        val session = FakeStudioPlanRezSession()
+        session.capabilities.value = session.capabilities.value - StudioPlanRezSession.CAP_RENDER_MATERIALS
+        val diffuseId = UUID.fromString("ffffffff-0001-4000-8000-000000000001")
+        val legacyOnlyNormId = UUID.fromString("ffffffff-0002-4000-8000-000000000002")
+        val legacyOnlySpecId = registerTestLocalTexture(session.localTextures, "SpecOnly", byteArrayOf(7, 8))
+
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-legacy-unsupported", projectName = "OldRegion"),
+            regionName = "Sandbox Region",
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 1L,
+                    name = "LegacyBox",
+                    x = 128f,
+                    y = 128f,
+                    z = 25f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                    textures = TextureEntry(
+                        default = FaceAppearance(
+                            textureId = diffuseId,
+                            color = floatArrayOf(1f, 1f, 1f, 1f),
+                            repeatU = 1f,
+                            repeatV = 1f,
+                            glow = 0f,
+                        ),
+                        faces = emptyMap(),
+                    ),
+                    faceLegacyMaterials = mapOf(
+                        0 to LegacyMaterial(normMap = legacyOnlyNormId, specMap = legacyOnlySpecId),
+                    ),
+                ),
+            ),
+            assets = linkedMapOf(
+                diffuseId to PfsBundledAsset(diffuseId, "png", byteArrayOf(1, 2), PfsAssetKind.TEXTURE),
+                legacyOnlyNormId to PfsBundledAsset(legacyOnlyNormId, "png", byteArrayOf(3, 4), PfsAssetKind.TEXTURE),
+            ),
+        )
+
+        val coordinator = StudioPlanRezCoordinator(session = session)
+        val preflight = coordinator.evaluatePreflight(project)
+        assertTrue(preflight.canRez)
+        assertEquals(
+            listOf(StudioPlanCompatibilityWarningKind.MISSING_RENDER_MATERIALS_CAPABILITY),
+            preflight.compatibility.warnings.map { it.kind },
+        )
+        assertEquals(listOf("LegacyBox"), preflight.compatibility.warnings.single().affectedPrimNames)
+
+        val quote = coordinator.quoteAssetUploads(project)
+        assertEquals(setOf(diffuseId), quote.quotesByLocalId.keys)
+        assertEquals(10, quote.totalUploadPrice)
+
+        val outcome = coordinator.rezOrReconcileProject(project = project)
+        assertTrue(outcome is StudioPlanRezOutcome.Completed)
+        assertTrue("Expected zero commitLegacyFaceMaterials calls", session.committedLegacyMaterials.isEmpty())
+    }
+
     @Test
     fun quoteAssetUploadsIncludesTexturesReferencedOnlyInPbrOverridesAndLegacyMaterials() = runTest {
         val session = FakeStudioPlanRezSession()

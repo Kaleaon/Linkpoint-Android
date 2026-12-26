@@ -251,11 +251,15 @@ internal fun RezStudioPlanWizardDialog(
         }
     }
 
+    val hasRenderMaterialsCapability = remember(capabilities) {
+        rezSession.hasRenderMaterialsCapability
+    }
     val preflight = remember(
         selectedProject,
         reconcilePreview,
         connectionState,
         parcel,
+        region,
         activeGroupId,
         groups,
         capabilities,
@@ -740,8 +744,10 @@ internal fun RezStudioPlanWizardDialog(
                     )
                 }
 
-                val referencedLocalIds = remember(selectedProject) {
-                    selectedProject?.referencedUploadableTextureIds().orEmpty()
+                val referencedLocalIds = remember(selectedProject, hasRenderMaterialsCapability) {
+                    selectedProject?.referencedUploadableTextureIds(
+                        includeLegacyMaterials = hasRenderMaterialsCapability,
+                    ).orEmpty()
                 }
                 val referencedMaterialIds = remember(selectedProject) {
                     selectedProject?.referencedUploadableMaterialIds().orEmpty()
