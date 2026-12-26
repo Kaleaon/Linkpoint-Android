@@ -688,4 +688,144 @@ class ArSpatialInspectorModelsTest {
         assertTrue("Live grid material must survive GPU cache flush", gridMaterial in retired)
         assertTrue("Live bounds box material must survive GPU cache flush", boundsMaterial in retired)
     }
+
+    @Test
+    fun pauseTransfersPendingGpuFlushFromCancelledFrameToSingleStoppedDrain() {
+        val pending = PendingGpuCacheFlushSignal()
+        var activeFrame = true
+        var destroyed = false
+        val dispatch = ArInspectorStoppedGpuCacheFlushDispatch(pending, { activeFrame }, { destroyed })
+        val retries = ArInspectorStoppedGpuCacheFlushRetries()
+        val posted = mutableListOf<Long>()
+        val post: (Long) -> Boolean = { delay ->
+            posted += delay
+            true
+        }
+
+        pending.request(flushTextures = true, flushGeometry = false)
+        dispatch.schedule(0L, post)
+        assertTrue(pending.isPending)
+        assertTrue(posted.isEmpty())
+
+        // Pausing removes the only scheduled frame; transfer its work to the stopped Handler.
+        activeFrame = false
+        dispatch.onPause(wasPaused = false, post = post)
+        assertEquals("Pause alone must schedule the abandoned frame's work", listOf(0L), posted)
+        dispatch.onPause(wasPaused = true, post = post)
+        dispatch.schedule(0L, post)
+        assertEquals(listOf(0L), posted)
+        assertTrue(dispatch.beginDrain())
+        val request = requireNotNull(pending.consume())
+        assertTrue(request.flushTextures)
+
+        // Timeout rearms the original request; the ordinary bounded retry still applies.
+        pending.request(request.flushTextures, request.flushGeometry, request.flushMedia)
+        retries.scheduleAfterTimeout(true, false, destroyed) { dispatch.schedule(it, post) }
+        assertEquals(listOf(0L, 250L), posted)
+
+        // Resume before retry fires: callback yields to the active frame without consuming bits.
+        activeFrame = true
+        assertFalse(dispatch.beginDrain())
+        assertTrue(pending.isPending)
+        // Pause again before that frame runs: handoff must work even after the callback yielded.
+        activeFrame = false
+        dispatch.onPause(wasPaused = false, post = post)
+        dispatch.onPause(wasPaused = true, post = post)
+        assertEquals(listOf(0L, 250L, 0L), posted)
+        assertTrue(dispatch.beginDrain())
+        assertTrue(requireNotNull(pending.consume()).flushTextures)
+        assertFalse(pending.isPending)
+
+        destroyed = true
+        pending.request(flushTextures = false, flushGeometry = true)
+        dispatch.onPause(wasPaused = false, post = post)
+        dispatch.cancel()
+        assertFalse(dispatch.beginDrain())
+        assertEquals(3, posted.size)
+    }
+
+    @Test
+    fun stoppedGpuFlushDispatchAllowsRetryAfterHandlerRejectsPost() {
+        val pending = PendingGpuCacheFlushSignal()
+        val dispatch = ArInspectorStoppedGpuCacheFlushDispatch(pending, { false }, { false })
+        pending.request(flushTextures = true, flushGeometry = false)
+        var posted = 0
+        var rejected = 0
+        dispatch.onPause(wasPaused = false) {
+            rejected++
+            false
+        }
+        assertEquals(1, rejected)
+        dispatch.schedule(0L) {
+            posted++
+            true
+        }
+        assertEquals(1, posted)
+        assertTrue(dispatch.beginDrain())
+        assertTrue(requireNotNull(pending.consume()).flushTextures)
+    }
+
+    @Test
+    fun repeatedPausedUpdateDoesNotReviveExhaustedStoppedGpuFlush() {
+        val pending = PendingGpuCacheFlushSignal()
+        val dispatch = ArInspectorStoppedGpuCacheFlushDispatch(pending, { false }, { false })
+        val retries = ArInspectorStoppedGpuCacheFlushRetries()
+        val posted = mutableListOf<Long>()
+        val post: (Long) -> Boolean = { delay ->
+            posted += delay
+            true
+        }
+        pending.request(flushTextures = true, flushGeometry = false)
+        repeat(4) {
+            retries.scheduleAfterTimeout(true, false, false) { dispatch.schedule(it, post) }
+            assertTrue(dispatch.beginDrain())
+            val request = requireNotNull(pending.consume())
+            pending.request(request.flushTextures, request.flushGeometry, request.flushMedia)
+        }
+        retries.scheduleAfterTimeout(true, false, false) { dispatch.schedule(it, post) }
+        dispatch.onPause(wasPaused = true, post = post)
+        assertEquals(listOf(250L, 500L, 1_000L, 2_000L), posted)
+        assertTrue(pending.isPending)
+    }
+
+    @Test
+    fun stoppedGpuFlushTimeoutRearmsCoalescedWorkWithBoundedDelayedRetries() {
+        val signal = PendingGpuCacheFlushSignal()
+        val retries = ArInspectorStoppedGpuCacheFlushRetries()
+        val delays = mutableListOf<Long>()
+        signal.request(flushTextures = true, flushGeometry = false)
+        val initial = requireNotNull(signal.consume())
+        assertFalse(signal.isPending)
+
+        // A timed-out stopped flush keeps all request bits pending and schedules a retry.
+        repeat(6) {
+            signal.request(
+                flushTextures = initial.flushTextures,
+                flushGeometry = initial.flushGeometry,
+                flushMedia = initial.flushMedia,
+            )
+            retries.scheduleAfterTimeout(
+                fromStoppedHandler = true,
+                hasActiveFrame = false,
+                destroyed = false,
+                schedule = { delays += it },
+            )
+        }
+        assertEquals(listOf(250L, 500L, 1_000L, 2_000L), delays)
+        assertTrue(signal.isPending)
+
+        // A request from a new cache invalidation resets the retry budget; do not
+        // duplicate an active frame's drain or schedule after renderer destruction.
+        retries.reset()
+        signal.request(flushTextures = false, flushGeometry = true)
+        retries.scheduleAfterTimeout(false, false, false) { delays += it }
+        retries.scheduleAfterTimeout(true, true, false) { delays += it }
+        retries.scheduleAfterTimeout(true, false, true) { delays += it }
+        assertEquals(4, delays.size)
+        retries.scheduleAfterTimeout(true, false, false) { delays += it }
+        assertEquals(250L, delays.last())
+        val merged = requireNotNull(signal.consume())
+        assertTrue(merged.flushTextures)
+        assertTrue(merged.flushGeometry)
+    }
 }

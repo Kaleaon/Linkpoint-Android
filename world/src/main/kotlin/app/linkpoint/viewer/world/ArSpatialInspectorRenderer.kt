@@ -381,10 +381,14 @@ class ArSpatialInspectorRenderer(
 
     private val pendingTrim = PendingTrimSignal()
     private val pendingGpuCacheFlush = PendingGpuCacheFlushSignal()
-    private val pendingGpuCacheFlushDrainScheduled = AtomicBoolean(false)
+    private val stoppedGpuCacheFlushDispatch = ArInspectorStoppedGpuCacheFlushDispatch(
+        pending = pendingGpuCacheFlush,
+        hasActiveFrame = { started && !paused && frameScheduled },
+        isDestroyed = { destroyed },
+    )
+    private val stoppedGpuCacheFlushRetries = ArInspectorStoppedGpuCacheFlushRetries()
     private val pendingGpuCacheFlushDrainRunnable: Runnable = Runnable {
-        pendingGpuCacheFlushDrainScheduled.set(false)
-        if (!destroyed) {
+        if (stoppedGpuCacheFlushDispatch.beginDrain()) {
             drainPendingGpuCacheFlush(fromStoppedHandler = true)
         }
     }
@@ -567,12 +571,14 @@ class ArSpatialInspectorRenderer(
     }
 
     override fun setPaused(paused: Boolean) {
+        val wasPaused = this.paused
         this.paused = paused
         if (paused) {
             displayPowerMonitor.stop()
             cancelScheduledFrame()
             deactivateArCoreSession()
             trimDispatcher.onStopped()
+            stoppedGpuCacheFlushDispatch.onPause(wasPaused = wasPaused, post = ::postStoppedGpuCacheFlushDrain)
         } else if (started && !destroyed) {
             displayPowerMonitor.start(attachedSurface?.display)
             vsyncDirty = true
@@ -659,20 +665,21 @@ class ArSpatialInspectorRenderer(
         flushMedia: Boolean,
     ) {
         if (destroyed) return
+        if (flushTextures || flushGeometry || flushMedia) {
+            stoppedGpuCacheFlushRetries.reset()
+        }
         pendingGpuCacheFlush.request(
             flushTextures = flushTextures,
             flushGeometry = flushGeometry,
             flushMedia = flushMedia,
         )
-        if (pendingGpuCacheFlush.isPending && !(started && !paused && frameScheduled)) {
-            scheduleStoppedGpuCacheFlushDrain()
-        }
+        scheduleStoppedGpuCacheFlushDrain()
     }
 
-    private fun scheduleStoppedGpuCacheFlushDrain() {
-        if (!destroyed && pendingGpuCacheFlushDrainScheduled.compareAndSet(false, true)) {
-            val _ = mainHandler.post(pendingGpuCacheFlushDrainRunnable)
-        }
+    private fun postStoppedGpuCacheFlushDrain(delayMs: Long): Boolean = mainHandler.postDelayed(pendingGpuCacheFlushDrainRunnable, delayMs)
+
+    private fun scheduleStoppedGpuCacheFlushDrain(delayMs: Long = 0L) {
+        stoppedGpuCacheFlushDispatch.schedule(delayMs = delayMs, post = ::postStoppedGpuCacheFlushDrain)
     }
 
     override fun applyDeviceTier(tier: DeviceTier) {
@@ -715,9 +722,7 @@ class ArSpatialInspectorRenderer(
         displayPowerMonitor.stop()
         swapChainCoordinator.onSurfaceDestroyed()
         trimDispatcher.onStopped()
-        if (pendingGpuCacheFlush.isPending && !(started && !paused && frameScheduled)) {
-            scheduleStoppedGpuCacheFlushDrain()
-        }
+        scheduleStoppedGpuCacheFlushDrain()
     }
 
     override fun doFrame(frameTimeNanos: Long) {
@@ -816,7 +821,7 @@ class ArSpatialInspectorRenderer(
         cancelScheduledFrame()
         trimDispatcher.cancel()
         mainHandler.removeCallbacks(pendingGpuCacheFlushDrainRunnable)
-        pendingGpuCacheFlushDrainScheduled.set(false)
+        stoppedGpuCacheFlushDispatch.cancel()
         pendingGpuCacheFlush.clear()
         textureLoadQueue.clear()
         textureLoadJob?.cancel()
@@ -2183,6 +2188,14 @@ class ArSpatialInspectorRenderer(
                 flushGeometry = request.flushGeometry,
                 flushMedia = request.flushMedia,
             )
+            stoppedGpuCacheFlushRetries.scheduleAfterTimeout(
+                fromStoppedHandler = fromStoppedHandler,
+                hasActiveFrame = started && !paused && frameScheduled,
+                destroyed = destroyed,
+                schedule = ::scheduleStoppedGpuCacheFlushDrain,
+            )
+        } else {
+            stoppedGpuCacheFlushRetries.reset()
         }
     }
 
@@ -2232,6 +2245,69 @@ class ArSpatialInspectorRenderer(
             val radius = max(0.35f, subject.boundingRadiusMeters)
             return BuildStudioCameraState.reset().focusOn(center, radius)
         }
+    }
+}
+
+/**
+ * Owns the stopped-handler handoff for a coalesced GPU flush. An active frame normally
+ * consumes the signal; entering pause cancels that frame and transfers its pending work.
+ * Repeated paused updates must not revive exhausted retry budgets or enqueue duplicates.
+ */
+internal class ArInspectorStoppedGpuCacheFlushDispatch(
+    private val pending: PendingGpuCacheFlushSignal,
+    private val hasActiveFrame: () -> Boolean,
+    private val isDestroyed: () -> Boolean,
+) {
+    private val scheduled = AtomicBoolean(false)
+
+    fun onPause(wasPaused: Boolean, post: (Long) -> Boolean) {
+        if (!wasPaused) schedule(delayMs = 0L, post = post)
+    }
+
+    fun schedule(delayMs: Long, post: (Long) -> Boolean) {
+        if (!pending.isPending || hasActiveFrame() || isDestroyed()) return
+        if (scheduled.compareAndSet(false, true) && !post(delayMs)) {
+            scheduled.set(false)
+        }
+    }
+
+    fun beginDrain(): Boolean {
+        scheduled.set(false)
+        return pending.isPending && !hasActiveFrame() && !isDestroyed()
+    }
+
+    fun cancel() {
+        scheduled.set(false)
+    }
+}
+
+/**
+ * Bounded delayed retry budget for a stopped AR inspector's GPU flush. A timeout
+ * leaves the coalesced flush pending; do not spin or schedule after destruction.
+ */
+internal class ArInspectorStoppedGpuCacheFlushRetries {
+    private val lock = Any()
+    private var attempts = 0
+
+    fun reset() {
+        synchronized(lock) { attempts = 0 }
+    }
+
+    fun scheduleAfterTimeout(
+        fromStoppedHandler: Boolean,
+        hasActiveFrame: Boolean,
+        destroyed: Boolean,
+        schedule: (Long) -> Unit,
+    ) {
+        if (!fromStoppedHandler || hasActiveFrame || destroyed) return
+        val delayMs = synchronized(lock) {
+            if (attempts >= RenderThreadTrimDispatcher.DEFAULT_MAX_RETRY_ATTEMPTS) return
+            val delay = (RenderThreadTrimDispatcher.DEFAULT_INITIAL_RETRY_DELAY_MS shl attempts)
+                .coerceAtMost(RenderThreadTrimDispatcher.MAX_RETRY_DELAY_MS)
+            attempts++
+            delay
+        }
+        schedule(delayMs)
     }
 }
 
