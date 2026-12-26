@@ -5328,6 +5328,8 @@ data class ScriptDialog(
     val receivedAt: Long = 0,
     /** True when the dialog originated from an object worn on one of the local avatar's HUD slots. */
     val isFromWornHud: Boolean = false,
+    /** True when this prompt was reopened from the session dialog history buffer. */
+    val isReopenedFromHistory: Boolean = false,
 ) {
     /** Index of the text-box marker button, or -1 for an ordinary button dialog. */
     val textBoxIndex: Int get() = buttons.indexOf(TEXT_BOX_MARKER)
@@ -5356,7 +5358,132 @@ data class ScriptDialog(
          * field, and the wire writer adds a NUL terminator inside the same 255-byte budget.
          */
         const val MAX_REPLY_BYTES = 254
+
+        /** Typical LSL script listen timeout after which reopened dialogs may no longer respond. */
+        const val LISTENER_EXPIRY_HINT_MS = 60_000L
     }
+}
+
+/** How a [ScriptDialog] left the active queue before being archived in session history. */
+enum class ScriptDialogHistoryOutcome {
+    SELECTED,
+    REPLIED,
+    DISMISSED,
+    SUPERSEDED,
+}
+
+/**
+ * Immutable snapshot of a [ScriptDialog] captured on answer, text reply, dismissal, or
+ * in-place replacement by `objectId`.
+ */
+data class ScriptDialogHistoryEntry(
+    val referenceId: String,
+    val objectId: UUID,
+    val objectName: String,
+    val ownerId: UUID?,
+    val ownerName: String,
+    val channel: Int,
+    val imageId: UUID,
+    val message: String,
+    val buttons: List<String>,
+    val isTextBox: Boolean,
+    val isFromWornHud: Boolean,
+    val receivedAt: Long,
+    val archivedAt: Long,
+    val outcome: ScriptDialogHistoryOutcome,
+    val selectedResponse: String? = null,
+) {
+    fun toScriptDialog(reopenedFromHistory: Boolean = true): ScriptDialog = ScriptDialog(
+        objectId = objectId,
+        objectName = objectName,
+        ownerName = ownerName,
+        message = message,
+        channel = channel,
+        imageId = imageId,
+        buttons = buttons,
+        ownerId = ownerId,
+        receivedAt = receivedAt,
+        isFromWornHud = isFromWornHud,
+        isReopenedFromHistory = reopenedFromHistory,
+    )
+
+    fun isPotentiallyStale(
+        nowMs: Long,
+        expiryMs: Long = ScriptDialog.LISTENER_EXPIRY_HINT_MS,
+    ): Boolean = (nowMs - receivedAt) >= expiryMs
+}
+
+/** Step type inside a recorded `llDialog` / `llTextBox` macro sequence. */
+enum class ScriptDialogMacroStepKind(val wireKey: String) {
+    BUTTON("btn"),
+    TEXT("txt"),
+    ;
+
+    companion object {
+        fun fromWireKey(raw: String): ScriptDialogMacroStepKind = when (raw.trim().lowercase()) {
+            "txt", "text" -> TEXT
+            else -> BUTTON
+        }
+    }
+}
+
+/** A single ordered step in a scripted object dialog macro. */
+data class ScriptDialogMacroStep(
+    val kind: ScriptDialogMacroStepKind,
+    val value: String,
+)
+
+/** Live state of the script dialog macro recorder for a single scripted object. */
+sealed class ScriptDialogRecordingState {
+    data object Idle : ScriptDialogRecordingState()
+
+    data class Recording(
+        val objectId: UUID,
+        val objectName: String,
+        val ownerId: UUID?,
+        val steps: List<ScriptDialogMacroStep> = emptyList(),
+    ) : ScriptDialogRecordingState()
+}
+
+/** Why sequential script dialog macro replay stopped before completion. */
+enum class ScriptDialogMacroHaltReason {
+    MISSING_BUTTON,
+    TEXT_BOX_MISMATCH,
+    TIMEOUT,
+    DISCONNECTED,
+    DIFFERENT_OBJECT,
+    MUTED,
+    REPLY_FAILED,
+    CANCELLED,
+}
+
+/** Live state of the sequential script dialog macro replay controller. */
+sealed class ScriptDialogMacroReplayState {
+    data object Idle : ScriptDialogMacroReplayState()
+
+    data class Running(
+        val macroName: String,
+        val objectId: UUID,
+        val steps: List<ScriptDialogMacroStep>,
+        val currentStepIndex: Int,
+        val waitingForNextDialog: Boolean,
+        val stepStartedAtMs: Long,
+    ) : ScriptDialogMacroReplayState() {
+        val totalSteps: Int get() = steps.size
+        val displayStepNumber: Int get() = (currentStepIndex + 1).coerceAtMost(steps.size.coerceAtLeast(1))
+    }
+
+    data class Completed(
+        val macroName: String,
+        val stepsExecuted: Int,
+    ) : ScriptDialogMacroReplayState()
+
+    data class Halted(
+        val macroName: String,
+        val reason: ScriptDialogMacroHaltReason,
+        val stepIndex: Int,
+        val expectedValue: String? = null,
+    ) : ScriptDialogMacroReplayState()
 }
 
 /** A decoded `ScriptTeleportRequest` (`Low 195` / `llMapDestination`) event emitted for the World Map. */

@@ -344,6 +344,7 @@ import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.RentLeaseStore
 import app.linkpoint.viewer.data.RoleplayPersona
 import app.linkpoint.viewer.data.SavedAccountProfile
+import app.linkpoint.viewer.data.ScriptDialogShortcutsStore
 import app.linkpoint.viewer.data.SettingsBackupDocument
 import app.linkpoint.viewer.data.SettingsCategory
 import app.linkpoint.viewer.data.SettingsImportResult
@@ -3034,6 +3035,9 @@ class ViewerHost(
     val spatialPinStore = SpatialPinStore(
         rootDir = File(app.filesDir, "spatial_pins"),
     ).also { spatialPinStoreRef = it }
+    val scriptDialogShortcutsStore = ScriptDialogShortcutsStore(
+        rootDir = File(app.filesDir, "script_dialog_shortcuts"),
+    )
     val pendingSpatialPinImport = MutableStateFlow<PendingSpatialPinImport?>(null)
     var offlineOutboxStore = OfflineOutboxStore(
         rootDir = File(app.filesDir, "offline_outbox"),
@@ -15171,6 +15175,8 @@ class ViewerHost(
         return if (current.isNotEmpty()) current else prefs.canonicalGridCacheKey(prefs.gridKey, prefs.loadCustomGrids())
     }
 
+    fun activeScriptDialogAccountScope(): String = activeSpatialPinAccountScope()
+
     fun activeSpatialPinAccountScope(): String {
         resolveActiveAccountScopeOrNull()?.let { return it }
         val gridKey = prefs.gridKey.trim().ifEmpty { Grid.AGNI.key }
@@ -16487,6 +16493,7 @@ class ViewerHost(
         }
         val _ = snapshotJournalStore.clearGrid(gridCacheKey)
         val _ = spatialPinStore.clearGrid(gridCacheKey)
+        val _ = scriptDialogShortcutsStore.clearGrid(gridCacheKey)
         val _ = trackJournalStore.clearGrid(gridCacheKey)
         parcelAudio.clearInMemoryTrackJournalIfGridMatches(gridCacheKey)
         for (accountScope in exclusiveScopesToPurge) {
@@ -19424,6 +19431,7 @@ class ViewerHost(
         val _ = outfitLookbookStore.clearAccount(removedScope)
         val _ = snapshotJournalStore.clearAccount(removedScope)
         val _ = spatialPinStore.clearAccount(removedScope)
+        val _ = scriptDialogShortcutsStore.clearAccount(removedScope)
         val _ = trackJournalStore.clearAccount(removedScope)
         parcelAudio.clearInMemoryTrackJournalIfAccountMatches(removedScope)
         val _ = offlineOutboxStore.clearAccount(removedScope)
