@@ -2082,13 +2082,13 @@ internal class ViewerSessionShapeAppearanceHandler(
                 ?: throw java.io.IOException(
                     "Simulator did not confirm inventory update for \"${item.name}\". Try again or use Save As Copy.",
                 )
-            val confirmedAssetId = finalConfirmed.assetId?.takeUnless { it == Messages.NULL_UUID } ?: uploaded.assetId
-            if (confirmedAssetId != uploaded.assetId) {
+            val confirmedAssetId = finalConfirmed.assetId
+            if (finalConfirmed.id != updatedItem.id || confirmedAssetId != uploaded.assetId) {
                 throw java.io.IOException(
                     "Simulator rejected inventory update for \"${item.name}\". Use Save as New or Save As Copy.",
                 )
             }
-            return confirmedAssetId to true
+            return uploaded.assetId to true
         }
     }
 

@@ -336,9 +336,16 @@ internal class ViewerSessionTeleportHandler(
                     matchedCreation.deferred?.let { matchedCompletions += it to item }
                 }
                 val matchedUpdate = pendingInventoryUpdates.firstOrNull { pending ->
-                    (cbId != 0L && pending.callbackId == cbId) ||
-                        (transactionId != Messages.NULL_UUID && pending.transactionId == transactionId) ||
-                        (item.id == pending.itemId && item.assetId == pending.expectedAssetId)
+                    // A callback/transaction alone is not proof that this particular item's
+                    // asset binding persisted. Ignore other rows and metadata-only deliveries;
+                    // the pending update can still complete from an exact later row or refresh.
+                    item.id == pending.itemId &&
+                        item.assetId != null && item.assetId != Messages.NULL_UUID &&
+                        (
+                            (cbId != 0L && pending.callbackId == cbId) ||
+                                (transactionId != Messages.NULL_UUID && pending.transactionId == transactionId) ||
+                                item.assetId == pending.expectedAssetId
+                            )
                 }
                 if (matchedUpdate != null) {
                     pendingInventoryUpdates.remove(matchedUpdate)
