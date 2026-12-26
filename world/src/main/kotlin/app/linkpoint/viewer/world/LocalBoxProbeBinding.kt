@@ -349,6 +349,8 @@ internal class LocalBoxProbeBucketCoordinator<MI : Any, T : Any> {
 
     fun bucketSize(probeLocalId: Long): Int = buckets[probeLocalId]?.size ?: 0
 
+    fun probeIdFor(instance: MI): Long? = instanceToProbe[instance]
+
     fun register(probeLocalId: Long, instance: MI) {
         if (probeLocalId == 0L) return
         val previousProbeId = instanceToProbe.put(instance, probeLocalId)

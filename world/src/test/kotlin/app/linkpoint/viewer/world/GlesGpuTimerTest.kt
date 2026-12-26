@@ -26,6 +26,7 @@ class GlesGpuTimerTest {
         var activeQueryId: Int = 0
         var endCalls: Int = 0
         var checkDisjointCalls: Int = 0
+        var setDisjointOnPollQueryId: Int = 0
         val completedResults = HashMap<Int, Long>()
         val deletedIds = ArrayList<Int>()
         var onPollQuery: ((Int) -> Unit)? = null
@@ -49,6 +50,10 @@ class GlesGpuTimerTest {
         }
 
         override fun pollQueryResultNanos(queryId: Int): Long {
+            if (setDisjointOnPollQueryId == queryId) {
+                disjointFlag = true
+                setDisjointOnPollQueryId = 0
+            }
             onPollQuery?.invoke(queryId)
             return completedResults[queryId] ?: -1L
         }
@@ -220,6 +225,10 @@ class GlesGpuTimerTest {
         )
         assertEquals(
             SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS,
+            ring.consumeFreshTelemetryGpuDurationNanos(),
+        )
+        assertEquals(
+            SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS,
             ring.lastMeasuredGpuNanos,
         )
         assertEquals(0, ring.activePendingCount)
@@ -314,6 +323,63 @@ class GlesGpuTimerTest {
         assertEquals(
             SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS,
             ring.consumeFreshGpuExecutionNanos(),
+        )
+    }
+
+    @Test
+    fun `GlesGpuTimerRing does not duplicate stale samples in telemetry and expires cached pacing duration`() {
+        val backend = FakeGlesGpuTimerBackend()
+        val ring = GlesGpuTimerRing(
+            maxSlots = 4,
+            backend = backend,
+            maxSampleAgeFrames = 2,
+            maxSampleAgeNanos = 100_000_000L,
+        )
+        assertTrue(ring.configure(extensionSupported = true))
+
+        // Frame 1 completes with 6.5ms.
+        assertTrue(ring.beginFrameQuery()) // ID 1
+        ring.endFrameQuery()
+        backend.completedResults[1] = 6_500_000L
+        assertEquals(6_500_000L, ring.pollCompleted(nowNanos = 10_000_000L))
+        assertEquals(6_500_000L, ring.latestGpuExecutionNanos())
+        assertEquals(6_500_000L, ring.consumeFreshTelemetryGpuDurationNanos())
+        // Second consume on same frame must return UNMEASURED.
+        assertEquals(
+            SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS,
+            ring.consumeFreshTelemetryGpuDurationNanos(),
+        )
+
+        // Frame 2 & Frame 3: query ID 1 is queued again but not ready yet.
+        // Cached pacing value stays available within staleness bound, while telemetry gets UNMEASURED.
+        backend.completedResults.clear()
+        assertTrue(ring.beginFrameQuery()) // ID 1
+        ring.endFrameQuery()
+        assertEquals(6_500_000L, ring.pollCompleted(nowNanos = 26_000_000L))
+        assertEquals(6_500_000L, ring.latestGpuExecutionNanos())
+        assertEquals(
+            SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS,
+            ring.consumeFreshTelemetryGpuDurationNanos(),
+        )
+        assertEquals(6_500_000L, ring.pollCompleted(nowNanos = 42_000_000L))
+        assertEquals(6_500_000L, ring.latestGpuExecutionNanos())
+        assertEquals(
+            SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS,
+            ring.consumeFreshTelemetryGpuDurationNanos(),
+        )
+
+        // Frame 4: exceeds maxSampleAgeFrames (2) -> cached pacing value expires to UNMEASURED.
+        assertEquals(
+            SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS,
+            ring.pollCompleted(nowNanos = 58_000_000L),
+        )
+        assertEquals(
+            SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS,
+            ring.latestGpuExecutionNanos(),
+        )
+        assertEquals(
+            SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS,
+            ring.consumeFreshTelemetryGpuDurationNanos(),
         )
     }
 

@@ -249,6 +249,61 @@ internal fun resolveArInspectorFrameRateCap(
 }
 
 /**
+ * Pure-Kotlin view blend, swapchain clear, and camera background pass policy for
+ * [ArSpatialInspectorRenderer].
+ */
+internal data class ArSpatialInspectorFramePassPolicy(
+    val translucentMainView: Boolean,
+    val clearSwapChain: Boolean,
+    val clearAlpha: Double,
+    val discardBeforeClear: Boolean,
+    val renderCameraBackground: Boolean,
+)
+
+/**
+ * Resolves the dual-view ARCore passthrough vs. 3D orbit studio pass policy for
+ * [ArSpatialInspectorRenderer].
+ *
+ * - Active ARCore passthrough with at least one submitted camera frame renders Pass 1
+ *   (`renderCameraBackground = true`) and composites Pass 2 with `View.BlendMode.TRANSLUCENT`
+ *   and `clear = false` (`clearAlpha = 0.0`).
+ * - ARCore startup before the session is active or before the first camera `HardwareBuffer`
+ *   has been submitted keeps `View.BlendMode.OPAQUE` with `clear = true` (`clearAlpha = 1.0`)
+ *   so the swapchain clears to opaque black instead of exposing uninitialized pixels.
+ * - 3D orbit studio mode uses `View.BlendMode.OPAQUE` with `clear = false` (`clearAlpha = 1.0`)
+ *   because the studio skybox covers the full viewport.
+ */
+internal fun resolveArInspectorFramePassPolicy(
+    arModeRequested: Boolean,
+    arCoreSessionActive: Boolean,
+    hasSubmittedCameraFrame: Boolean,
+): ArSpatialInspectorFramePassPolicy = when {
+    arModeRequested && arCoreSessionActive && hasSubmittedCameraFrame -> ArSpatialInspectorFramePassPolicy(
+        translucentMainView = true,
+        clearSwapChain = false,
+        clearAlpha = 0.0,
+        discardBeforeClear = true,
+        renderCameraBackground = true,
+    )
+
+    arModeRequested -> ArSpatialInspectorFramePassPolicy(
+        translucentMainView = false,
+        clearSwapChain = true,
+        clearAlpha = 1.0,
+        discardBeforeClear = true,
+        renderCameraBackground = false,
+    )
+
+    else -> ArSpatialInspectorFramePassPolicy(
+        translucentMainView = false,
+        clearSwapChain = false,
+        clearAlpha = 1.0,
+        discardBeforeClear = true,
+        renderCameraBackground = false,
+    )
+}
+
+/**
  * Isolated, lifecycle-managed Filament renderer powering the shared AR Spatial Inspector.
  *
  * - Runs inside [FilamentEngineWorkload.BUILD_STUDIO] arena ceilings and [MemoryBudgetProfile]
@@ -395,6 +450,8 @@ class ArSpatialInspectorRenderer(
     private var arCoreEglBridge: ArCoreEglFrameBridge? = null
     private var arCoreSceneLayer: ArCoreFilamentSceneLayer? = null
     private var arCoreSessionActive: Boolean = false
+    private var arCoreCameraFrameSubmitted: Boolean = false
+    private var appliedFramePassPolicy: ArSpatialInspectorFramePassPolicy? = null
     private var lastReportedTracking: ArCoreTrackingStatus = ArCoreTrackingStatus.INACTIVE
     private var lastFrameNanos: Long = 0L
 
@@ -720,7 +777,16 @@ class ArSpatialInspectorRenderer(
             } else {
                 step3dOrbitStudioFrame()
             }
+            val framePassPolicy = resolveArInspectorFramePassPolicy(
+                arModeRequested = arModeRequested,
+                arCoreSessionActive = arCoreSessionActive,
+                hasSubmittedCameraFrame = arCoreCameraFrameSubmitted,
+            )
+            applyFramePassPolicy(framePassPolicy)
             if (activeRenderer.beginFrame(swapChain, frameTimeNanos)) {
+                if (framePassPolicy.renderCameraBackground) {
+                    arCoreSceneLayer?.renderCameraBackground(activeRenderer, width, height)
+                }
                 activeRenderer.render(activeView)
                 activeRenderer.endFrame()
                 val workNanos = (System.nanoTime() - workStartNs).coerceAtLeast(1L)
@@ -900,6 +966,23 @@ class ArSpatialInspectorRenderer(
         }
     }
 
+    private fun applyFramePassPolicy(policy: ArSpatialInspectorFramePassPolicy) {
+        val activeView = view ?: return
+        val activeRenderer = renderer ?: return
+        if (appliedFramePassPolicy == policy) return
+        activeView.blendMode = if (policy.translucentMainView) {
+            View.BlendMode.TRANSLUCENT
+        } else {
+            View.BlendMode.OPAQUE
+        }
+        activeRenderer.clearOptions = Renderer.ClearOptions().apply {
+            clear = policy.clearSwapChain
+            clearColor = doubleArrayOf(0.0, 0.0, 0.0, policy.clearAlpha)
+            discard = policy.discardBeforeClear
+        }
+        appliedFramePassPolicy = policy
+    }
+
     private fun step3dOrbitStudioFrame() {
         val sc = scene ?: return
         setFloorGridVisible(true)
@@ -910,11 +993,13 @@ class ArSpatialInspectorRenderer(
             applyStudioLighting()
         }
         sc.skybox = lightingRig.skybox
-        renderer?.clearOptions = Renderer.ClearOptions().apply {
-            clear = false
-            clearColor = doubleArrayOf(0.0, 0.0, 0.0, 1.0)
-            discard = true
-        }
+        applyFramePassPolicy(
+            resolveArInspectorFramePassPolicy(
+                arModeRequested = false,
+                arCoreSessionActive = false,
+                hasSubmittedCameraFrame = false,
+            ),
+        )
         update3dFallbackBoundsWireframe()
         updateViewportAndProjection()
         applyStudioCameraLookAt(
@@ -930,11 +1015,13 @@ class ArSpatialInspectorRenderer(
         setFloorGridVisible(false)
         set3dBoundsWireframeVisible(false)
         sc.skybox = null
-        renderer?.clearOptions = Renderer.ClearOptions().apply {
-            clear = true
-            clearColor = doubleArrayOf(0.0, 0.0, 0.0, 1.0)
-            discard = true
-        }
+        applyFramePassPolicy(
+            resolveArInspectorFramePassPolicy(
+                arModeRequested = true,
+                arCoreSessionActive = arCoreSessionActive,
+                hasSubmittedCameraFrame = arCoreCameraFrameSubmitted,
+            ),
+        )
 
         val bridge = arCoreEglBridge ?: ArCoreEglFrameBridge(
             context = context,
@@ -1031,14 +1118,25 @@ class ArSpatialInspectorRenderer(
         ) ?: return
 
         payload.acquiredBuffer?.let { acquired ->
-            val _ = layer.submitCameraHardwareBuffer(
-                hardwareBuffer = acquired.hardwareBuffer,
-                width = acquired.width,
-                height = acquired.height,
-                releaseExecutor = bridge.bufferReleaseExecutor,
-                onReleased = Runnable { acquired.release() },
-            )
+            if (
+                layer.submitCameraHardwareBuffer(
+                    hardwareBuffer = acquired.hardwareBuffer,
+                    width = acquired.width,
+                    height = acquired.height,
+                    releaseExecutor = bridge.bufferReleaseExecutor,
+                    onReleased = Runnable { acquired.release() },
+                )
+            ) {
+                arCoreCameraFrameSubmitted = true
+            }
         }
+        applyFramePassPolicy(
+            resolveArInspectorFramePassPolicy(
+                arModeRequested = arModeRequested,
+                arCoreSessionActive = arCoreSessionActive,
+                hasSubmittedCameraFrame = arCoreCameraFrameSubmitted,
+            ),
+        )
 
         val snapshot = payload.snapshot
         if (snapshot.trackingStatus != lastReportedTracking) {
@@ -1119,6 +1217,17 @@ class ArSpatialInspectorRenderer(
                 lightingDirty = true
             },
         )
+        arCoreCameraFrameSubmitted = false
+        applyFramePassPolicy(
+            resolveArInspectorFramePassPolicy(
+                arModeRequested = false,
+                arCoreSessionActive = false,
+                hasSubmittedCameraFrame = false,
+            ),
+        )
+        if (!destroyed) {
+            scene?.skybox = lightingRig.skybox
+        }
     }
 
     private fun applyStudioLighting() {
