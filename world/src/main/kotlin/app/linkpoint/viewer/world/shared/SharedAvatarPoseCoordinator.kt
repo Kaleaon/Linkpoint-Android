@@ -2754,7 +2754,11 @@ class SharedAvatarPoseCoordinator(
             hx: Float,
             hy: Float,
             hz: Float,
-        ): Float = computeConservativeBoundingSphereRadius(cx, cy, cz, hx, hy, hz)
+        ): Float {
+            if (!cx.isFinite() || !cy.isFinite() || !cz.isFinite() || !hx.isFinite() || !hy.isFinite() || !hz.isFinite()) return 0f
+            val radius = sqrt(cx * cx + cy * cy + cz * cz) + sqrt(hx * hx + hy * hy + hz * hz)
+            return if (radius.isFinite() && radius > 0f) radius else 0f
+        }
 
         /**
          * Rebuilds [outRadii] with the maximum finite positive posed cull radius per Animesh root

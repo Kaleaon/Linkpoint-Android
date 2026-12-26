@@ -112,6 +112,7 @@ internal fun NavDestination.toDesktopFloaterPanelId(): String? = when (this) {
     NavDestination.CHAT -> "chat"
     NavDestination.FRIENDS -> "friends"
     NavDestination.RADAR -> "radar"
+    NavDestination.GROUPS -> "groups"
     NavDestination.MAP -> "map"
     NavDestination.INVENTORY -> "inventory"
     NavDestination.OUTFITS -> "outfits"

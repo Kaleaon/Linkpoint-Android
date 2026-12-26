@@ -1,5 +1,6 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.ViewerSession.BudgetEviction
 import app.linkpoint.core.ViewerSession.Companion.FT_LANDMARK
 import app.linkpoint.core.ViewerSession.Companion.LANDMARK_FETCH_CONCURRENCY
 import app.linkpoint.core.ViewerSession.Companion.MAP_ITEM_REFRESH_COOLDOWN_MS

@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.data
 
 import app.linkpoint.core.scene.StudioBuildConflictResolution
+import kotlinx.serialization.Serializable
 import java.util.UUID
 
 enum class OfflineOutboxItemStatus {
@@ -94,3 +95,54 @@ sealed interface OfflineOutboxLoadResult {
     data class Ok(val items: List<OfflineOutboxItem>) : OfflineOutboxLoadResult
     data object EncryptionUnavailable : OfflineOutboxLoadResult
 }
+
+@Serializable
+internal data class OutboxItemDto(
+    val id: String = "",
+    val accountScope: String = "",
+    val createdAtMs: Long = 0L,
+    val updatedAtMs: Long? = null,
+    val status: String = OfflineOutboxItemStatus.PENDING.name,
+    val lastError: String? = null,
+    val lastErrorCode: String? = null,
+    val kind: String = "",
+    val peerId: String? = null,
+    val peerDisplayName: String? = null,
+    val messageBody: String? = null,
+    val title: String? = null,
+    val description: String? = null,
+    val bodyText: String? = null,
+    val folderId: String? = null,
+    val outfitTitle: String? = null,
+    val replace: Boolean? = null,
+    val projectId: String? = null,
+    val projectName: String? = null,
+    val pfsFilePath: String? = null,
+    val targetRegionName: String? = null,
+    val targetRegionHandle: Long? = null,
+    val targetParcelName: String? = null,
+    val uploadBundledAssets: Boolean? = null,
+    val approvedUploadFeeLinden: Int? = null,
+    val lastQuotedUploadFeeLinden: Int? = null,
+    val conflictResolution: String? = null,
+)
+
+@Serializable
+internal data class OutboxEnvelopeDto(
+    val version: Int = 1,
+    val items: List<OutboxItemDto>,
+)
+
+@Serializable
+internal data class CachedImPeerDto(
+    val channelKey: String = "",
+    val peerId: String = "",
+    val displayName: String = "",
+    val updatedAtMs: Long = 0L,
+)
+
+@Serializable
+internal data class PeersEnvelopeDto(
+    val version: Int = 1,
+    val peers: List<CachedImPeerDto>,
+)

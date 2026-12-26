@@ -3,7 +3,9 @@ package app.linkpoint.core
 import app.linkpoint.core.ViewerSession.Companion.MAX_ACTIVE_MUTE_XFERS
 import app.linkpoint.core.ViewerSession.Companion.MAX_BUFFERED_TASK_XFER_PACKETS
 import app.linkpoint.core.audio.OggInfo
+import app.linkpoint.core.env.EnvironmentSelection
 import app.linkpoint.core.env.EnvironmentSerializer
+import app.linkpoint.core.env.ParcelEnvironment
 import app.linkpoint.core.env.ParsedEnvironmentSettings
 import app.linkpoint.core.env.RegionEnvironment
 import app.linkpoint.core.env.Sky
@@ -20,34 +22,15 @@ import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.tools.PresenceStatus
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
+import kotlinx.serialization.json.put
 import java.util.UUID
 
 internal class ViewerSessionNotificationMuteHandler(
     private val session: ViewerSession,
 ) {
-    private data class ActiveUploadScope(
-        val id: UUID,
-        val identity: SessionIdentity,
-        val circuit: java.lang.ref.WeakReference<Circuit>,
-    )
+    private val uploadScopeTracker = ViewerSessionAssetUploadScope(session)
 
-    private val uploadScopeLock = Any()
-    private var activeUploadScope: ActiveUploadScope? = null
-
-    private fun currentUploadScope(): ActiveUploadScope? = synchronized(uploadScopeLock) {
-        with(session) {
-            val identity = snapshotSessionIdentity()
-            val activeCircuit = circuit
-            if (_state.value != ConnectionState.CONNECTED || tearingDown || identity == null || activeCircuit == null) {
-                activeUploadScope = null
-                return@synchronized null
-            }
-            activeUploadScope?.takeIf { it.identity == identity && it.circuit.get() === activeCircuit }
-                ?: ActiveUploadScope(UUID.randomUUID(), identity, java.lang.ref.WeakReference(activeCircuit)).also { activeUploadScope = it }
-        }
-    }
-
-    fun isAssetUploadQuoteCurrent(quote: AssetUploadQuote): Boolean = quote.uploadScopeId != null && quote.uploadScopeId == currentUploadScope()?.id
+    fun isAssetUploadQuoteCurrent(quote: AssetUploadQuote): Boolean = uploadScopeTracker.isQuoteCurrent(quote)
 
     /** Stop a single animation and send `RevokePermissions` only for its paired [sourceObjectId]. */
     fun stopAndRevokeAnimationSource(
@@ -1686,7 +1669,7 @@ internal class ViewerSessionNotificationMuteHandler(
     ): AssetUploadQuote {
         with(session) {
             requireConnected()
-            val uploadScope = currentUploadScope()
+            val uploadScope = uploadScopeTracker.currentUploadScope()
                 ?: throw IllegalStateException("Upload quote requires an active session.")
             val cap = _capabilities.value["NewFileAgentInventory"]?.takeIf { it.isNotBlank() }
                 ?: if (assetType == "mesh") {
@@ -1725,13 +1708,9 @@ internal class ViewerSessionNotificationMuteHandler(
                 reqMap["asset_resources"] = assetResources
             }
             val reqBody = Llsd.toXml(reqMap)
-            if (currentUploadScope()?.id != uploadScope.id) {
-                throw IllegalStateException("Upload session changed. Request a new quote.")
-            }
+            uploadScopeTracker.requireScopeUnchanged(uploadScope.id)
             val step1 = http.post(cap, reqBody.toByteArray(), "application/llsd+xml", mapOf("Accept" to "application/llsd+xml"), 30_000)
-            if (currentUploadScope()?.id != uploadScope.id) {
-                throw IllegalStateException("Upload session changed. Request a new quote.")
-            }
+            uploadScopeTracker.requireScopeUnchanged(uploadScope.id)
             if (!step1.ok) throw java.io.IOException("Upload quote request failed (HTTP ${step1.status})")
             val m1 = Llsd.parseXml(step1.body).asLlsdMap()
                 ?: throw java.io.IOException("Malformed upload quote response")
@@ -1757,9 +1736,7 @@ internal class ViewerSessionNotificationMuteHandler(
             val serverCost = (m1["simulation_cost"] as? Number)?.toDouble()
                 ?: (m1["server_cost"] as? Number)?.toDouble()
 
-            if (currentUploadScope()?.id != uploadScope.id) {
-                throw IllegalStateException("Upload session changed. Request a new quote.")
-            }
+            uploadScopeTracker.requireScopeUnchanged(uploadScope.id)
             return AssetUploadQuote(
                 assetType = assetType,
                 inventoryType = inventoryType,
@@ -1834,7 +1811,7 @@ internal class ViewerSessionNotificationMuteHandler(
             requireConnected()
             require(payload.isNotEmpty()) { "Encoded asset payload is empty" }
             validateUploaderUrl(quote.uploaderUrl)
-            val uploadScope = currentUploadScope()
+            val uploadScope = uploadScopeTracker.currentUploadScope()
             if (quote.uploadScopeId == null || uploadScope == null || quote.uploadScopeId != uploadScope.id) {
                 throw IllegalStateException("Upload session changed. Request a new quote.")
             }
@@ -1881,59 +1858,14 @@ internal class ViewerSessionNotificationMuteHandler(
             }
             val resolvedAssetId = rawAssetId ?: rawItemId!!
             val resolvedItemId = rawItemId ?: rawAssetId!!
-            // The server has committed the upload. Return its receipt even if the resident
-            // switched sessions while awaiting HTTP; never publish it into a newer inventory.
-            val result = AssetUploadResult(
-                assetId = resolvedAssetId,
-                inventoryItemId = resolvedItemId,
-                folderId = quote.folderId,
-                uploadPrice = quote.uploadPrice,
+            return uploadScopeTracker.publishCommittedUploadReceipt(
+                quote = quote,
+                uploadScope = uploadScope,
+                resolvedAssetId = resolvedAssetId,
+                resolvedItemId = resolvedItemId,
+                syncFolder = syncFolder,
+                refreshBalanceAfter = refreshBalanceAfter,
             )
-            if (!isAssetUploadQuoteCurrent(quote)) return result
-
-            if (quote.folderId != Messages.NULL_UUID) {
-                val createdItem = InventoryItem(
-                    id = resolvedItemId,
-                    parentId = quote.folderId,
-                    name = quote.name,
-                    assetType = quote.assetTypeCode,
-                    invType = quote.invTypeCode,
-                    description = quote.description,
-                    assetId = resolvedAssetId,
-                    creatorId = uploadScope.identity.agentId,
-                    ownerId = uploadScope.identity.agentId,
-                    nextOwnerMask = quote.nextOwnerMask.toLong() and 0xFFFFFFFFL,
-                    creationDate = (System.currentTimeMillis() / 1000L).toInt(),
-                )
-                updateInventoryState { st, index ->
-                    if (!isAssetUploadQuoteCurrent(quote)) return@updateInventoryState st
-                    val existing = st.items[quote.folderId].orEmpty().filterNot { it.id == resolvedItemId }
-                    index[resolvedItemId] = quote.folderId
-                    st.copy(items = st.items + (quote.folderId to (existing + createdItem)))
-                }
-                if (syncFolder && isAssetUploadQuoteCurrent(quote)) {
-                    try {
-                        fetchInventoryFolder(quote.folderId)
-                    } catch (_: CancellationException) {
-                        return result
-                    } catch (_: Exception) {
-                        // Keep the optimistic inventory entry if the follow-up folder sync transiently fails.
-                    }
-                }
-            }
-            if (refreshBalanceAfter && isAssetUploadQuoteCurrent(quote)) {
-                try {
-                    refreshBalance()
-                } catch (_: CancellationException) {
-                    return result
-                } catch (_: Exception) {
-                    // Do not fail a completed upload if the follow-up balance refresh fails.
-                }
-            }
-            if (isAssetUploadQuoteCurrent(quote)) {
-                system("Uploaded ${quote.assetType} \"${quote.name}\"")
-            }
-            return result
         }
     }
 
@@ -2352,14 +2284,31 @@ internal class ViewerSessionNotificationMuteHandler(
         dayLength: Double = 14400.0,
         dayCycleOverride: Map<String, Any?>? = null,
         dayOffset: Double = 0.0,
-    ) = session.applyEnvironmentToGridHelper(
-        sky = sky,
-        water = water,
-        parcelLocalId = parcelLocalId,
-        dayLength = dayLength,
-        dayCycleOverride = dayCycleOverride,
-        dayOffset = dayOffset,
-    )
+    ) {
+        with(session) {
+            requireConnected()
+            val cap = _capabilities.value["ExtEnvironment"]
+                ?: throw java.io.IOException("This region does not advertise ExtEnvironment")
+            // The cap URL is region-advertised: never PUT the payload (or the cap
+            // path itself) over cleartext to a remote host. Loopback OpenSim caps
+            // stay usable.
+            endpointPolicy.requireHttpsOrLoopbackOrGridOptIn(cap)
+            val targetUrl = ParcelEnvironment.environmentUrl(cap, parcelLocalId)
+            val dayCycle = dayCycleOverride ?: EnvironmentSerializer.singleFrameDayCycle(sky, water)
+            val payload = EnvironmentSerializer.extEnvironmentPayload(dayCycle, dayLength = dayLength, dayOffset = dayOffset)
+            val xmlBytes = EnvironmentSerializer.toSettingsAssetXml(payload).toByteArray(Charsets.UTF_8)
+            val resp = http.put(targetUrl, xmlBytes, "application/llsd+xml", mapOf("Accept" to "application/llsd+xml"), 30_000)
+            if (!resp.ok) throw java.io.IOException("ExtEnvironment update failed (HTTP ${resp.status})")
+            RegionEnvironment.fromLlsd(payload)?.let { updated ->
+                regionEnvironment = updated
+                localEnvironment = null
+                _environmentSelection.value = EnvironmentSelection.REGION
+                _fixedSkyAssetId.value = null
+                _environment.value = updated
+            }
+            system(if (parcelLocalId != null) "Applied EEP environment to parcel" else "Applied EEP environment to region")
+        }
+    }
 
     /**
      * Fetch and apply an inventory EEP Settings asset (`AssetType = 56`) locally:
@@ -2369,7 +2318,44 @@ internal class ViewerSessionNotificationMuteHandler(
      *
      * Respects RLVa environment locks (`rlva.canSetEnvironment()`); returns `null` when restricted.
      */
-    suspend fun applySettingsAssetLocally(assetId: UUID): ParsedEnvironmentSettings? = session.applySettingsAssetLocallyHelper(assetId, session::setFixedEnvironment)
+    suspend fun applySettingsAssetLocally(assetId: UUID): ParsedEnvironmentSettings? {
+        with(session) {
+            if (!rlva.canSetEnvironment()) {
+                _notices.tryEmit(ViewerNotice.Error("Environment changes are restricted by RLVa", typedReason = SessionNoticeReason.RlvaEnvironmentRestricted))
+                return null
+            }
+            val parsed = settingsAssets.fetch(assetId)
+            if (!rlva.canSetEnvironment()) {
+                _notices.tryEmit(ViewerNotice.Error("Environment changes are restricted by RLVa", typedReason = SessionNoticeReason.RlvaEnvironmentRestricted))
+                return null
+            }
+            val currentSample = _environment.value.sample(System.currentTimeMillis() / 1000.0)
+            when (parsed) {
+                is ParsedEnvironmentSettings.SkySettings -> {
+                    setFixedEnvironment(parsed.sky, currentSample.water, assetId)
+                }
+
+                is ParsedEnvironmentSettings.WaterSettings -> {
+                    setFixedEnvironment(currentSample.sky, parsed.water, assetId)
+                }
+
+                is ParsedEnvironmentSettings.DayCycleSettings -> {
+                    val localDay = RegionEnvironment(
+                        cycle = parsed.dayCycle,
+                        dayLength = parsed.dayLength,
+                        dayOffset = parsed.dayOffset,
+                        fixed = null,
+                        fixedAssetId = assetId,
+                    )
+                    localEnvironment = localDay
+                    _environmentSelection.value = EnvironmentSelection.LOCAL
+                    _fixedSkyAssetId.value = assetId
+                    _environment.value = localDay
+                }
+            }
+            return parsed
+        }
+    }
 
     /**
      * Fetch and push an inventory EEP Settings asset (`AssetType = 56`) to the current parcel
@@ -2378,5 +2364,40 @@ internal class ViewerSessionNotificationMuteHandler(
     suspend fun applySettingsAssetToGrid(
         assetId: UUID,
         parcelLocalId: Int? = null,
-    ): ParsedEnvironmentSettings = session.applySettingsAssetToGridHelper(assetId, parcelLocalId)
+    ): ParsedEnvironmentSettings {
+        with(session) {
+            requireConnected()
+            val parsed = settingsAssets.fetch(assetId)
+            val currentSample = _environment.value.sample(System.currentTimeMillis() / 1000.0)
+            when (parsed) {
+                is ParsedEnvironmentSettings.SkySettings -> {
+                    applyEnvironmentToGrid(
+                        sky = parsed.sky,
+                        water = currentSample.water,
+                        parcelLocalId = parcelLocalId,
+                    )
+                }
+
+                is ParsedEnvironmentSettings.WaterSettings -> {
+                    applyEnvironmentToGrid(
+                        sky = currentSample.sky,
+                        water = parsed.water,
+                        parcelLocalId = parcelLocalId,
+                    )
+                }
+
+                is ParsedEnvironmentSettings.DayCycleSettings -> {
+                    applyEnvironmentToGrid(
+                        sky = currentSample.sky,
+                        water = currentSample.water,
+                        parcelLocalId = parcelLocalId,
+                        dayLength = parsed.dayLength,
+                        dayCycleOverride = parsed.dayCycle,
+                        dayOffset = parsed.dayOffset,
+                    )
+                }
+            }
+            return parsed
+        }
+    }
 }

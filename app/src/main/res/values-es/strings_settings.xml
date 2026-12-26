@@ -943,6 +943,11 @@
     <string name="settings_compact_density_summary_off">Espaciado predeterminado del diseño — actívalo para márgenes y listas más compactos en todos los diseños</string>
     <string name="settings_compact_density_summary_on">Activado — márgenes y espaciado de listas más compactos en todos los diseños manteniendo áreas táctiles de 48dp</string>
     <string name="settings_compact_density_title">Modo de densidad compacta</string>
+    <string name="settings_compact_groups_pin_summary_off">Mantener la barra inferior compacta predeterminada de 6 elementos.</string>
+    <string name="settings_compact_groups_pin_summary_on">Grupos reemplaza a %1$s en la barra inferior compacta de 6 elementos.</string>
+    <string name="settings_compact_groups_pin_title">Fijar Grupos en la barra inferior compacta</string>
+    <string name="settings_compact_groups_slot_label">Ranura de la barra compacta para reemplazar por Grupos</string>
+    <string name="settings_compact_groups_slot_replace">Reemplazar %1$s</string>
     <string name="settings_connection_auto_reconnect_summary_off">Desactivado — una conexión perdida permanece desconectada hasta que vuelvas a iniciar sesión</string>
     <string name="settings_connection_auto_reconnect_summary_on">Activo — si la conexión cae o cambia las redes, Linkpoint vuelve a conectarse en su última ubicación automáticamente</string>
     <string name="settings_connection_auto_reconnect_title">Auto-Reconectar después del cambio de red</string>

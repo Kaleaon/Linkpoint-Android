@@ -41,6 +41,24 @@ import app.linkpoint.viewer.world.SsaoQuality
 import java.util.Locale
 import java.util.UUID
 
+/**
+ * Controls whether World 3D HUD overlays display plain-language labels ([SIMPLE]) or raw
+ * technical telemetry counters and abbreviations ([ADVANCED]).
+ */
+enum class TelemetryVerbosity(val storageKey: String) {
+    SIMPLE("simple"),
+    ADVANCED("advanced"),
+    ;
+
+    companion object {
+        fun fromKey(raw: String?): TelemetryVerbosity = when (raw?.trim()?.lowercase()) {
+            ADVANCED.storageKey -> ADVANCED
+            SIMPLE.storageKey -> SIMPLE
+            else -> SIMPLE
+        }
+    }
+}
+
 /** Small on-device settings store. Saved passwords & MFA device hashes are encrypted via Android Keystore AES-GCM. */
 class Prefs(
     val sp: SharedPreferences,
@@ -4833,15 +4851,7 @@ class Prefs(
         }
     }
 
-    fun registerOnSharedPreferenceChangeListener(
-        listener: SharedPreferences.OnSharedPreferenceChangeListener,
-    ) {
-        sp.registerOnSharedPreferenceChangeListener(listener)
-    }
+    fun registerOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener) = sp.registerOnSharedPreferenceChangeListener(listener)
 
-    fun unregisterOnSharedPreferenceChangeListener(
-        listener: SharedPreferences.OnSharedPreferenceChangeListener,
-    ) {
-        sp.unregisterOnSharedPreferenceChangeListener(listener)
-    }
+    fun unregisterOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener) = sp.unregisterOnSharedPreferenceChangeListener(listener)
 }

@@ -945,7 +945,6 @@ fun WorldActionSheet(
 
                 if (targetId != null) {
                     WorldActionAvatarComplexitySection(
-                        targetId = targetId,
                         isSelf = targetId == session.selfId,
                         avatarComplexity = avatarComplexity,
                         maxAvatarComplexity = maxAvatarComplexity,

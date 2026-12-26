@@ -4128,12 +4128,8 @@ class ViewerSession(
 
     @Volatile internal var hoverPreferencesJob: Job? = null
 
-    internal data class AgentLanguageRequest(val generation: Long, val capUrl: String, val payload: ByteArray)
-
-    internal val agentLanguageLock = Any()
-    internal var agentLanguagePending: AgentLanguageRequest? = null
-
-    @Volatile internal var agentLanguageJob: Job? = null
+    internal val agentLanguageCoordinator = ViewerSessionAgentLanguageCoordinator(this)
+    internal val agentLanguageJob: Job? get() = agentLanguageCoordinator.activeJob
 
     @JvmName("selfAvatarBoundingSize")
     internal fun selfAvatarBoundingSize(visualParams: ByteArray? = null): app.linkpoint.core.scene.Vec3 = shapeAppearanceHandler.selfAvatarBoundingSize(visualParams)
@@ -4755,12 +4751,7 @@ class ViewerSession(
         payload: ByteArray,
         syncFolder: Boolean = true,
         refreshBalanceAfter: Boolean = true,
-    ): AssetUploadResult = notificationMuteHandler.confirmAssetUpload(
-        quote = quote,
-        payload = payload,
-        syncFolder = syncFolder,
-        refreshBalanceAfter = refreshBalanceAfter,
-    )
+    ): AssetUploadResult = notificationMuteHandler.confirmAssetUpload(quote, payload, syncFolder, refreshBalanceAfter)
     suspend fun completeAssetUpload(
         quote: AssetUploadQuote,
         payload: ByteArray,
@@ -6507,6 +6498,34 @@ class ViewerSession(
     internal fun system(text: String) {
         val _ = appendLiveChat(trackUnread = false) { id ->
             ChatEntry(id, ChatKind.SYSTEM, null, "System", text, 1, null, false, clock())
+        }
+    }
+    internal class BudgetEviction {
+        var removedGroupSessions: MutableList<UUID>? = null
+        var removedConferenceSessions: MutableList<UUID>? = null
+        var trimmedGroupEntries: MutableList<Pair<UUID, List<GroupChatEntry>>>? = null
+        var trimmedConferenceEntries: MutableList<Pair<UUID, List<ConferenceChatEntry>>>? = null
+
+        fun addRemovedGroupSession(groupId: UUID) {
+            val list = removedGroupSessions ?: ArrayList<UUID>(2).also { removedGroupSessions = it }
+            val _ = list.add(groupId)
+        }
+
+        fun addRemovedConferenceSession(confId: UUID) {
+            val list = removedConferenceSessions ?: ArrayList<UUID>(2).also { removedConferenceSessions = it }
+            val _ = list.add(confId)
+        }
+
+        fun addTrimmedGroupEntries(groupId: UUID, entries: List<GroupChatEntry>) {
+            if (entries.isEmpty()) return
+            val list = trimmedGroupEntries ?: ArrayList<Pair<UUID, List<GroupChatEntry>>>(2).also { trimmedGroupEntries = it }
+            val _ = list.add(groupId to entries)
+        }
+
+        fun addTrimmedConferenceEntries(confId: UUID, entries: List<ConferenceChatEntry>) {
+            if (entries.isEmpty()) return
+            val list = trimmedConferenceEntries ?: ArrayList<Pair<UUID, List<ConferenceChatEntry>>>(2).also { trimmedConferenceEntries = it }
+            val _ = list.add(confId to entries)
         }
     }
 

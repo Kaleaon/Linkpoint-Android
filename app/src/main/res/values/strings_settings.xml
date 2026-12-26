@@ -922,6 +922,11 @@
     <string name="settings_compact_density_summary_off">Layout default spacing — turn on for tighter margins and list spacing across all layouts</string>
     <string name="settings_compact_density_summary_on">Enabled — tighter margins and list spacing across all layouts while keeping 48dp touch targets</string>
     <string name="settings_compact_density_title">Compact density mode</string>
+    <string name="settings_compact_groups_pin_summary_off">Keep the default 6-item compact bottom bar (Chat, Friends, Map, 3D World, Inventory, More).</string>
+    <string name="settings_compact_groups_pin_summary_on">Groups replaces %1$s in the 6-item compact bottom bar.</string>
+    <string name="settings_compact_groups_pin_title">Pin Groups to compact bottom bar</string>
+    <string name="settings_compact_groups_slot_label">Compact bar slot to replace with Groups</string>
+    <string name="settings_compact_groups_slot_replace">Replace %1$s</string>
     <string name="settings_connection_auto_reconnect_summary_off">Off — a dropped connection stays logged out until you sign in again</string>
     <string name="settings_connection_auto_reconnect_summary_on">Active — if the connection drops or you switch networks, Linkpoint logs back in at your last location automatically</string>
     <string name="settings_connection_auto_reconnect_title">Auto-Reconnect After Network Change</string>

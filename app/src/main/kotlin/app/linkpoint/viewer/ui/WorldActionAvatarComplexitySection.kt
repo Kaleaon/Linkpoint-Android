@@ -9,17 +9,15 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.scene.AvatarComplexityReport
+import app.linkpoint.core.scene.AvatarRenderOverride
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
-import app.linkpoint.viewer.world.AvatarComplexityReport
-import app.linkpoint.viewer.world.AvatarRenderOverride
-import java.util.UUID
 
 @Composable
 internal fun WorldActionAvatarComplexitySection(
-    targetId: UUID,
     isSelf: Boolean,
     avatarComplexity: AvatarComplexityReport?,
     maxAvatarComplexity: Int,
