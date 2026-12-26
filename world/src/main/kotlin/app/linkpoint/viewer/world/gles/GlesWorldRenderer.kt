@@ -4815,6 +4815,16 @@ class GlesWorldRenderer(
     }
 
     private val particleBatches = ParticleBatchSet()
+    private var cachedMuteEntries: List<app.linkpoint.core.model.MuteEntry>? = null
+    private var cachedMutedParticleIds: Set<UUID> = emptySet()
+
+    private fun resolveMutedParticleIds(entries: List<app.linkpoint.core.model.MuteEntry>): Set<UUID> {
+        if (entries === cachedMuteEntries) return cachedMutedParticleIds
+        val resolved = SharedParticleStepCoordinator.resolveMutedParticleIds(entries)
+        cachedMuteEntries = entries
+        cachedMutedParticleIds = resolved
+        return resolved
+    }
 
     private fun stepParticles(dt: Float) {
         val effectsBudget = resolveEffectsBudget()
@@ -4870,6 +4880,7 @@ class GlesWorldRenderer(
                 }
             },
             griefGuard = griefGuard,
+            mutedParticleIds = resolveMutedParticleIds(session.muteList.value),
         )
         if (particleBatches.isNotEmpty) {
             sharedPool.pumpAsyncStreams(textureFetcher)

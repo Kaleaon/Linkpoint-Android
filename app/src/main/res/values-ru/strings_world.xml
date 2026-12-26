@@ -1120,6 +1120,7 @@
     <string name="world_action_attach_blocked_rlva">Прикрепление заблокировано RLVa</string>
     <string name="world_action_attached_object">Прикреплено: %1$s</string>
     <string name="world_action_backup_object_chip">Резервная копия объекта</string>
+    <string name="world_action_block_particle_owner">Заблокировать владельца частиц</string>
     <string name="world_action_build_chip">Строить</string>
     <string name="world_action_buy_linden">Купить за L$%1$d</string>
     <string name="world_action_buy_linden_price">Купить за L$%1$d</string>
@@ -1133,6 +1134,8 @@
     <string name="world_action_object_blocked">Объект заблокирован</string>
     <string name="world_action_object_unblocked">Объект разблокирован</string>
     <string name="world_action_owner_fallback">Владелец</string>
+    <string name="world_action_particle_owner_blocked">Частицы от %1$s будут скрыты</string>
+    <string name="world_action_particle_owner_unblocked">Частицы от %1$s разрешены</string>
     <string name="world_action_render_override_always_render">Всегда рендерить</string>
     <string name="world_action_render_override_auto">Авто</string>
     <string name="world_action_render_override_jellydoll">JellyDoll</string>
@@ -1187,6 +1190,7 @@
     <string name="world_action_texture_refresh">Обновить текстуры</string>
     <string name="world_action_touch_fallback">Коснуться</string>
     <string name="world_action_touched_object">Объект затронут</string>
+    <string name="world_action_unblock_particle_owner">Разблокировать владельца частиц</string>
     <string name="world_action_unpack_chip">Распаковать</string>
     <string name="world_always_run_locked_cd">Постоянный бег заблокирован RLVa</string>
     <string name="world_always_run_off_cd">Постоянный бег выключен. Нажмите для бега</string>

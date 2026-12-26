@@ -1083,6 +1083,7 @@
     <string name="world_action_attach_blocked_rlva">Attach blocked by RLVa</string>
     <string name="world_action_attached_object">Attached %1$s</string>
     <string name="world_action_backup_object_chip">Backup Object</string>
+    <string name="world_action_block_particle_owner">Block Particle Owner</string>
     <string name="world_action_build_chip">Build</string>
     <string name="world_action_buy_linden">Buy L$%1$d</string>
     <string name="world_action_buy_linden_price">Buy L$%1$d</string>
@@ -1096,6 +1097,8 @@
     <string name="world_action_object_blocked">Object blocked</string>
     <string name="world_action_object_unblocked">Object unblocked</string>
     <string name="world_action_owner_fallback">Owner</string>
+    <string name="world_action_particle_owner_blocked">Particles from %1$s will be hidden</string>
+    <string name="world_action_particle_owner_unblocked">Particles from %1$s allowed</string>
     <string name="world_action_render_override_always_render">Always Render</string>
     <string name="world_action_render_override_auto">Auto</string>
     <string name="world_action_render_override_jellydoll">JellyDoll</string>
@@ -1148,6 +1151,7 @@
     <string name="world_action_texture_refresh">Texture Refresh</string>
     <string name="world_action_touch_fallback">Touch</string>
     <string name="world_action_touched_object">Touched object</string>
+    <string name="world_action_unblock_particle_owner">Unblock Particle Owner</string>
     <string name="world_action_unpack_chip">Unpack</string>
     <string name="world_always_run_locked_cd">Always Run locked by RLVa</string>
     <string name="world_always_run_off_cd">Always Run disabled. Tap to run</string>

@@ -2,6 +2,10 @@ package app.linkpoint.viewer.world.shared
 
 import app.linkpoint.core.diagnostics.MouselookSelfVisibility
 import app.linkpoint.core.diagnostics.RenderDebugFilter
+import app.linkpoint.core.model.MuteEntry
+import app.linkpoint.core.model.MuteFlags
+import app.linkpoint.core.model.MuteListCodec
+import app.linkpoint.core.model.MuteType
 import app.linkpoint.core.scene.AssetBlacklistEntry
 import app.linkpoint.core.scene.AssetBlacklistSnapshot
 import app.linkpoint.core.scene.AssetBlacklistType
@@ -1005,5 +1009,155 @@ class SharedParticleStepCoordinatorTest {
             !result.batches.contains(headSlotAnimeshTex, ParticleParams.DEFAULT_BLEND_MODE),
         )
         assertEquals(2, coordinator.activeEmitterCount)
+    }
+
+    @Test
+    fun `skips and prunes emitters matching muted object, linkset root, or owner UUID while preserving unmuted and self-owned emitters`() {
+        val scene = SceneStore()
+        val selfId = UUID(0x1000L, 0x0001L)
+        val mutedObjId = UUID(0x2000L, 0x0001L)
+        val mutedRootId = UUID(0x2000L, 0x0002L)
+        val mutedOwnerId = UUID(0x2000L, 0x0003L)
+        val mutedAvatarId = UUID(0x2000L, 0x0004L)
+        val allowedOwnerId = UUID(0x3000L, 0x0001L)
+
+        val texMutedObj = UUID(0x5001L, 0x0001L)
+        val texMutedRootChild = UUID(0x5001L, 0x0002L)
+        val texMutedOwner = UUID(0x5001L, 0x0003L)
+        val texMutedAttached = UUID(0x5001L, 0x0004L)
+        val texAllowed = UUID(0x5001L, 0x0005L)
+        val texSelfOwned = UUID(0x5001L, 0x0006L)
+
+        // 1. Direct muted object UUID
+        val directMuted = testPrim(
+            localId = 701L,
+            position = Vec3(0f, 5f, 0f),
+            fullId = mutedObjId,
+            particles = testParams(textureId = texMutedObj),
+        )
+        // 2. Child prim of muted linkset root
+        val mutedRoot = testPrim(
+            localId = 702L,
+            position = Vec3(1f, 5f, 0f),
+            fullId = mutedRootId,
+            particles = null,
+        )
+        val mutedRootChild = testPrim(
+            localId = 703L,
+            position = Vec3(0f, 0f, 0f),
+            parentId = 702L,
+            particles = testParams(textureId = texMutedRootChild),
+        )
+        // 3. Rezzed prim owned by muted owner UUID
+        val ownedByMuted = testPrim(
+            localId = 704L,
+            position = Vec3(2f, 5f, 0f),
+            particles = testParams(textureId = texMutedOwner),
+        ).copy(ownerId = mutedOwnerId)
+        // 4. Attached prim worn by muted avatar (even with null ownerId on the prim)
+        val mutedAvatar = testAvatar(localId = 705L, position = Vec3(3f, 5f, 0f), fullId = mutedAvatarId)
+        val attachedToMutedAvatar = testPrim(
+            localId = 706L,
+            position = Vec3.ZERO,
+            parentId = 705L,
+            attachmentPoint = 2,
+            particles = testParams(textureId = texMutedAttached),
+        )
+        // 5. Unmuted emitter
+        val allowedEmitter = testPrim(
+            localId = 707L,
+            position = Vec3(4f, 5f, 0f),
+            particles = testParams(textureId = texAllowed),
+        ).copy(ownerId = allowedOwnerId)
+        // 6. Self-owned emitter (must never be skipped even if selfId is in mutedParticleIds)
+        val selfOwnedEmitter = testPrim(
+            localId = 708L,
+            position = Vec3(5f, 5f, 0f),
+            particles = testParams(textureId = texSelfOwned),
+        ).copy(ownerId = selfId)
+
+        scene.putForTest(directMuted)
+        scene.putForTest(mutedRoot)
+        scene.putForTest(mutedRootChild)
+        scene.putForTest(ownedByMuted)
+        scene.putForTest(mutedAvatar)
+        scene.putForTest(attachedToMutedAvatar)
+        scene.putForTest(allowedEmitter)
+        scene.putForTest(selfOwnedEmitter)
+
+        val coordinator = newCoordinator()
+
+        // First step with no mutes: all 6 emitters are active and cached.
+        val unmutedResult = coordinator.step(
+            dt = 0.5f,
+            scene = scene,
+            camX = 0f,
+            camY = 0f,
+            camZ = 0f,
+            drawDistanceMeters = 128f,
+            filter = RenderDebugFilter(),
+            isMouselook = false,
+            maxParticles = 200,
+            particleStepDivisor = 1,
+            frustumCuller = null,
+            selfUuid = selfId,
+            mutedParticleIds = emptySet(),
+        )
+        assertEquals(6, coordinator.activeEmitterCount)
+        assertTrue(unmutedResult.totalSprites > 0)
+
+        // Second step with mutedParticleIds including object, root, owner, wearing avatar, and selfId.
+        val mutedResult = coordinator.step(
+            dt = 0.5f,
+            scene = scene,
+            camX = 0f,
+            camY = 0f,
+            camZ = 0f,
+            drawDistanceMeters = 128f,
+            filter = RenderDebugFilter(),
+            isMouselook = false,
+            maxParticles = 200,
+            particleStepDivisor = 1,
+            frustumCuller = null,
+            selfUuid = selfId,
+            mutedParticleIds = setOf(mutedObjId, mutedRootId, mutedOwnerId, mutedAvatarId, selfId),
+        )
+
+        assertEquals(2, coordinator.activeEmitterCount)
+        assertTrue(!mutedResult.batches.contains(texMutedObj, ParticleParams.DEFAULT_BLEND_MODE))
+        assertTrue(!mutedResult.batches.contains(texMutedRootChild, ParticleParams.DEFAULT_BLEND_MODE))
+        assertTrue(!mutedResult.batches.contains(texMutedOwner, ParticleParams.DEFAULT_BLEND_MODE))
+        assertTrue(!mutedResult.batches.contains(texMutedAttached, ParticleParams.DEFAULT_BLEND_MODE))
+        assertTrue(mutedResult.batches.contains(texAllowed, ParticleParams.DEFAULT_BLEND_MODE))
+        assertTrue(mutedResult.batches.contains(texSelfOwned, ParticleParams.DEFAULT_BLEND_MODE))
+    }
+
+    @Test
+    fun `resolveMutedParticleIds includes only entries blocking MuteFlags PARTICLES`() {
+        val fullMuteId = UUID(0x8001L, 0x0001L)
+        val particlesOnlyId = UUID(0x8001L, 0x0002L)
+        val particlesAllowedId = UUID(0x8001L, 0x0003L)
+        val byNameId = UUID(0x8001L, 0x0004L)
+
+        val entries = listOf(
+            MuteEntry(id = fullMuteId, name = "Full Block", type = MuteType.AGENT, flags = MuteFlags.DEFAULT),
+            MuteEntry(
+                id = particlesOnlyId,
+                name = "Particles Only",
+                type = MuteType.AGENT,
+                flags = MuteFlags.ALL and MuteFlags.PARTICLES.inv(),
+            ),
+            MuteEntry(
+                id = particlesAllowedId,
+                name = "Particles Allowed",
+                type = MuteType.OBJECT,
+                flags = MuteFlags.PARTICLES,
+            ),
+            MuteEntry(id = byNameId, name = "Legacy Name", type = MuteType.BY_NAME, flags = MuteFlags.DEFAULT),
+            MuteEntry(id = MuteListCodec.NULL_UUID, name = "Null UUID", type = MuteType.AGENT, flags = MuteFlags.DEFAULT),
+        )
+
+        val resolved = SharedParticleStepCoordinator.resolveMutedParticleIds(entries)
+        assertEquals(setOf(fullMuteId, particlesOnlyId), resolved)
     }
 }

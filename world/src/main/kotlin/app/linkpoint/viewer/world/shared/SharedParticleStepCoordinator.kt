@@ -1,6 +1,10 @@
 package app.linkpoint.viewer.world.shared
 
 import app.linkpoint.core.diagnostics.RenderDebugFilter
+import app.linkpoint.core.model.MuteEntry
+import app.linkpoint.core.model.MuteFlags
+import app.linkpoint.core.model.MuteListCodec
+import app.linkpoint.core.model.MuteType
 import app.linkpoint.core.scene.AssetBlacklistSnapshot
 import app.linkpoint.core.scene.AssetBlacklistStore
 import app.linkpoint.core.scene.AttachmentPoint
@@ -89,6 +93,7 @@ class SharedParticleStepCoordinator(
         mouselookSelfVisibility: MouselookSelfVisibilitySnapshot? = null,
         isHeadRiggedMesh: (UUID) -> Boolean = { false },
         wind: Vec3 = Vec3.ZERO,
+        mutedParticleIds: Set<UUID> = emptySet(),
     ): ParticleStepResult {
         outBatches.clear()
         seen.clear()
@@ -132,6 +137,21 @@ class SharedParticleStepCoordinator(
                     scene.get(attachRoot.parentId)?.takeIf { it.isAvatar } ?: continue
                 } else {
                     null
+                }
+                if (mutedParticleIds.isNotEmpty()) {
+                    val effectiveOwnerId = ownerAvatar?.fullId ?: o.ownerId
+                    val rootFullId = attachRoot?.fullId ?: scene.root(o)?.fullId
+                    val isSelfEmitter = selfUuid != null &&
+                        (o.fullId == selfUuid || rootFullId == selfUuid || effectiveOwnerId == selfUuid)
+                    if (!isSelfEmitter &&
+                        (
+                            (o.fullId != null && o.fullId in mutedParticleIds) ||
+                                (rootFullId != null && rootFullId in mutedParticleIds) ||
+                                (effectiveOwnerId != null && effectiveOwnerId in mutedParticleIds)
+                            )
+                    ) {
+                        continue
+                    }
                 }
                 val isSelfAtt = ownerAvatar != null &&
                     (ownerAvatar.localId == ownLocalId || (selfUuid != null && ownerAvatar.fullId == selfUuid))
@@ -330,5 +350,25 @@ class SharedParticleStepCoordinator(
         const val FAR_STEP_DIVISOR_DIST_SQ = 256f
         const val MIN_FRUSTUM_RADIUS = 2f
         private val ZERO_UUID = UUID(0L, 0L)
+
+        /**
+         * Collect active entity UUIDs whose [MuteEntry] blocks [MuteFlags.PARTICLES].
+         * Excludes name-only entries and [MuteListCodec.NULL_UUID].
+         */
+        fun resolveMutedParticleIds(entries: List<MuteEntry>): Set<UUID> {
+            if (entries.isEmpty()) return emptySet()
+            var ids: HashSet<UUID>? = null
+            for (i in entries.indices) {
+                val entry = entries[i]
+                if (entry.type != MuteType.BY_NAME &&
+                    entry.id != MuteListCodec.NULL_UUID &&
+                    entry.blocksProperty(MuteFlags.PARTICLES)
+                ) {
+                    val target = ids ?: HashSet<UUID>().also { ids = it }
+                    val _ = target.add(entry.id)
+                }
+            }
+            return ids ?: emptySet()
+        }
     }
 }
