@@ -4123,6 +4123,7 @@ class ViewerSession(
 
     internal val agentLanguageLock = Any()
     internal var agentLanguagePending: AgentLanguageRequest? = null
+
     @Volatile internal var agentLanguageJob: Job? = null
 
     @JvmName("selfAvatarBoundingSize")
