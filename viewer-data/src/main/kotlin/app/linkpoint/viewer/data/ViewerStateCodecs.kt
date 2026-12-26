@@ -245,6 +245,9 @@ object AvatarOverrideCodec {
     const val SCHEMA_VERSION = 1
     const val MAX_AVATAR_OVERRIDES = 500
 
+    /** Nil UUID is no identity: it must never key an avatar override. */
+    private val ZERO_UUID = UUID(0L, 0L)
+
     @Serializable
     private data class AvatarOverrideEntryDto(
         val id: String = "",
@@ -266,11 +269,11 @@ object AvatarOverrideCodec {
     ): Map<UUID, AvatarRenderOverride> {
         val next = LinkedHashMap<UUID, AvatarRenderOverride>(minOf(current.size + 1, MAX_AVATAR_OVERRIDES + 1))
         for ((id, ov) in current) {
-            if (id != avatarId && ov != AvatarRenderOverride.AUTO) {
+            if (id != avatarId && id != ZERO_UUID && ov != AvatarRenderOverride.AUTO) {
                 next[id] = ov
             }
         }
-        if (override != AvatarRenderOverride.AUTO) {
+        if (override != AvatarRenderOverride.AUTO && avatarId != ZERO_UUID) {
             next[avatarId] = override
         }
         while (next.size > MAX_AVATAR_OVERRIDES) {
@@ -291,11 +294,11 @@ object AvatarOverrideCodec {
         val resolvedName = displayName?.trim()?.takeIf { it.isNotEmpty() && it != "—" } ?: existingName
         val next = LinkedHashMap<UUID, AvatarOverrideRecord>(minOf(current.size + 1, MAX_AVATAR_OVERRIDES + 1))
         for ((id, rec) in current) {
-            if (id != avatarId && rec.override != AvatarRenderOverride.AUTO) {
+            if (id != avatarId && id != ZERO_UUID && rec.override != AvatarRenderOverride.AUTO) {
                 next[id] = rec
             }
         }
-        if (override != AvatarRenderOverride.AUTO) {
+        if (override != AvatarRenderOverride.AUTO && avatarId != ZERO_UUID) {
             next[avatarId] = AvatarOverrideRecord(
                 avatarId = avatarId,
                 override = override,
@@ -312,7 +315,7 @@ object AvatarOverrideCodec {
 
     fun encode(overrides: Map<UUID, AvatarRenderOverride>): String {
         val entries = overrides.entries
-            .filter { it.value != AvatarRenderOverride.AUTO }
+            .filter { it.key != ZERO_UUID && it.value != AvatarRenderOverride.AUTO }
             .takeLast(MAX_AVATAR_OVERRIDES)
             .map { (id, ov) ->
                 AvatarOverrideEntryDto(id = id.toString(), override = ov.name)
@@ -325,7 +328,7 @@ object AvatarOverrideCodec {
 
     fun encodeRecords(records: Map<UUID, AvatarOverrideRecord>): String {
         val entries = records.values
-            .filter { it.override != AvatarRenderOverride.AUTO }
+            .filter { it.avatarId != ZERO_UUID && it.override != AvatarRenderOverride.AUTO }
             .takeLast(MAX_AVATAR_OVERRIDES)
             .map { rec ->
                 AvatarOverrideEntryDto(
@@ -368,6 +371,7 @@ object AvatarOverrideCodec {
                 val ovRaw = dto.override.trim()
                 if (idRaw.isEmpty() || ovRaw.isEmpty()) continue
                 val id = runCatching { UUID.fromString(idRaw) }.getOrNull() ?: continue
+                if (id == ZERO_UUID) continue
                 val ov = AvatarRenderOverride.entries.firstOrNull { it.name == ovRaw } ?: continue
                 if (ov == AvatarRenderOverride.AUTO) continue
                 val cleanName = dto.name?.trim()?.takeIf { it.isNotEmpty() && it != "—" }
