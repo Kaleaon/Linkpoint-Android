@@ -5,7 +5,6 @@ import android.content.ContentValues
 import android.content.Context
 import android.os.Environment
 import android.provider.MediaStore
-import android.text.format.Formatter
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
@@ -29,7 +28,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material3.ButtonDefaults
@@ -71,10 +69,6 @@ import app.linkpoint.core.net.TelemetryEntry
 import app.linkpoint.core.sim.LocalGridAccountInfo
 import app.linkpoint.core.sim.LocalGridServer
 import app.linkpoint.core.sim.LocalScenePrim
-import app.linkpoint.core.sim.OarImportResult
-import app.linkpoint.core.sim.OarLimitExceededException
-import app.linkpoint.core.sim.OarLimitType
-import app.linkpoint.core.sim.OarReadLimits
 import app.linkpoint.viewer.CacheOperationState
 import app.linkpoint.viewer.LocalGridRuntime
 import app.linkpoint.viewer.LocalGridStatus
@@ -127,7 +121,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
-import java.io.InputStream
 import java.time.Instant
 import java.time.OffsetDateTime
 import java.time.ZoneId
@@ -135,23 +128,6 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
 import kotlin.math.roundToInt
-
-/**
- * Pure helper computing clamped `[0f, 1f]` prim usage ratio for [ParcelAdminScreen].
- */
-internal fun computePrimUsageFraction(totalPrims: Int?, maxPrims: Int?): Float {
-    if (totalPrims == null || maxPrims == null || maxPrims <= 0) return 0f
-    return (totalPrims.toFloat() / maxPrims.toFloat()).coerceIn(0f, 1f)
-}
-
-/**
- * Pure helper computing remaining prim capacity clamped at zero for [ParcelAdminScreen],
- * or `null` when either [totalPrims] or [maxPrims] is unavailable.
- */
-internal fun computeRemainingPrims(totalPrims: Int?, maxPrims: Int?): Int? {
-    if (totalPrims == null || maxPrims == null) return null
-    return (maxPrims - totalPrims).coerceAtLeast(0)
-}
 
 internal fun filterTransactionNotices(
     notices: List<PaymentNotice>,
@@ -801,7 +777,7 @@ fun TransactionsScreen(
     if (showClearConfirm) {
         ThemedAlertDialog(
             onDismissRequest = { showClearConfirm = false },
-            icon = { Icon(Icons.Filled.DeleteSweep, contentDescription = null, tint = cs.error) },
+            icon = { Icon(LinkpointIcons.Action.ClearList, contentDescription = null, tint = cs.error) },
             title = { Text(stringResource(R.string.transactions_clear_history_title)) },
             text = { Text(stringResource(R.string.transactions_clear_history_message)) },
             confirmButton = {
@@ -2677,7 +2653,7 @@ fun GridConsoleScreen(
                                 enabled = clearEnabled,
                             ),
                         ) {
-                            Icon(Icons.Filled.DeleteSweep, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(LinkpointIcons.Action.ClearList, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(4.dp))
                             Text(stringResource(R.string.dest_grid_console_clear))
                         }
@@ -2777,7 +2753,7 @@ fun GridConsoleScreen(
                         val formattedTime = GridConsoleLogic.formatDisplayTimestamp(log.timestamp)
                         val messageBody = "${log.message}${log.details?.let { " $it" } ?: ""}"
                         val monoLabelStyle = MaterialTheme.typography.labelSmall.copy(fontFamily = monoFontFamily)
-                        val rowHorizontalPadding = LocalLinkpointDensity.current.listSpacing
+                        val rowDensity = LocalLinkpointDensity.current
                         val stackMessageBelow = currentEffectiveFontScale() >= 1.5f
 
                         Column(
@@ -2788,17 +2764,17 @@ fun GridConsoleScreen(
                             BoxWithConstraints(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = rowHorizontalPadding, vertical = 6.dp),
+                                    .padding(horizontal = rowDensity.listSpacing, vertical = 6.dp),
                             ) {
                                 val useStackedLayout = stackMessageBelow || maxWidth < 300.dp
                                 if (useStackedLayout) {
                                     Column(
                                         modifier = Modifier.fillMaxWidth(),
-                                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                                        verticalArrangement = Arrangement.spacedBy(rowDensity.microSpacing),
                                     ) {
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(rowDensity.itemSpacing),
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) {
                                             if (formattedTime.isNotEmpty()) {
@@ -2839,7 +2815,7 @@ fun GridConsoleScreen(
                                 } else {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(rowDensity.itemSpacing),
                                         verticalAlignment = Alignment.Top,
                                     ) {
                                         if (formattedTime.isNotEmpty()) {
@@ -2922,79 +2898,4 @@ private fun GridConsoleSeverityToggleChip(
             overflow = TextOverflow.Ellipsis,
         )
     }
-}
-
-internal fun importOarFromStream(
-    context: Context,
-    input: InputStream,
-    limits: OarReadLimits = LocalGridRuntime.resolveDeviceTierDefaults(context).oarReadLimits,
-    importer: (InputStream, OarReadLimits) -> OarImportResult = LocalGridRuntime::importOar,
-): OarImportResult = importer(input, limits)
-
-internal fun formatOarImportNotice(context: Context, result: OarImportResult): String {
-    val regionLabel = result.regionName?.takeIf { it.isNotBlank() } ?: LocalGridServer.REGION_NAME
-    return if (result.skippedAssetCount > 0) {
-        context.resources.getQuantityString(
-            R.plurals.shell_dest_oar_imported_with_skipped,
-            result.prims.size,
-            result.prims.size,
-            result.loadedAssetCount,
-            result.skippedAssetCount,
-            regionLabel,
-        )
-    } else {
-        context.resources.getQuantityString(
-            R.plurals.shell_dest_oar_imported,
-            result.prims.size,
-            result.prims.size,
-            result.loadedAssetCount,
-            regionLabel,
-        )
-    }
-}
-
-internal fun formatOarImportError(context: Context, error: Throwable): String {
-    val limitEx = findOarLimitExceededException(error)
-    val detail = if (limitEx != null) {
-        when (limitEx.limitType) {
-            OarLimitType.MAX_ENTRIES -> context.getString(
-                R.string.shell_dest_oar_limit_entries,
-                LocaleFormatters.formatInteger(limitEx.limitValue.toInt()),
-            )
-
-            OarLimitType.MAX_ENTRY_BYTES -> context.getString(
-                R.string.shell_dest_oar_limit_entry_size,
-                Formatter.formatShortFileSize(context, limitEx.limitValue),
-            )
-
-            OarLimitType.MAX_TOTAL_DECOMPRESSED_BYTES -> context.getString(
-                R.string.shell_dest_oar_limit_total_size,
-                Formatter.formatShortFileSize(context, limitEx.limitValue),
-            )
-
-            OarLimitType.MAX_PRIMS -> context.getString(
-                R.string.shell_dest_oar_limit_prims,
-                LocaleFormatters.formatInteger(limitEx.limitValue.toInt()),
-            )
-        }
-    } else {
-        error.toUserFacingError(
-            context = context,
-            fallbackResId = R.string.shell_dest_unknown_error,
-            logTag = "LocalGridOar",
-        )
-    }
-    return context.getString(R.string.shell_dest_oar_import_failed, detail)
-}
-
-private fun findOarLimitExceededException(error: Throwable): OarLimitExceededException? {
-    val visited = HashSet<Throwable>()
-    var current: Throwable? = error
-    var depth = 0
-    while (current != null && depth < 6 && visited.add(current)) {
-        if (current is OarLimitExceededException) return current
-        current = current.cause
-        depth++
-    }
-    return null
 }

@@ -2498,6 +2498,7 @@ class Prefs(
      */
     fun setNotificationToneUri(channelId: String, uri: String?) {
         val clean = normalizeNotificationToneUri(uri)
+        if (clean != null) SafReadGrantOwnership.process.retainForOtherConsumer(clean)
         sp.edit {
             if (clean == null) {
                 remove("$KEY_NOTIFY_TONE_PREFIX$channelId")
@@ -4122,7 +4123,7 @@ class Prefs(
         if (safeScope.isEmpty()) return
         val key = "$KEY_CONTACT_SETS_V1_PREFIX$safeScope"
         sp.edit {
-            if (state.sets.isEmpty() && state.aliases.isEmpty()) {
+            if (state.isEmpty) {
                 remove(key)
             } else {
                 putString(key, ContactSets.encode(state))

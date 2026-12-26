@@ -572,7 +572,7 @@ class SharedReportJunitTest(unittest.TestCase):
                     '  "schemaVersion": 1,\n'
                     '  "defaults": {"softThresholdPct": 50, "hardThresholdPct": 150, "minDeltaMs": 0},\n'
                     '  "metrics": {\n'
-                    '    "Suite.test::op_a": {"elapsedMs": 0},\n'
+                    '    "Suite.test::op_a": {"elapsedMs": 0, "allowZeroElapsedMs": true},\n'
                     '    "Suite.test::op_b": {"elapsedMs": 125.5, "softThresholdPct": 25.0, "hardThresholdPct": 75.0, "minDeltaMs": 20.0}\n'
                     '  }\n'
                     '}\n'
@@ -740,6 +740,7 @@ class SharedReportJunitTest(unittest.TestCase):
                 },
                 "OpenSimLiveTest.logsInAndStreamsTheRegion::region_handshake": {
                     "elapsedMs": 0.0,
+                    "allowZeroElapsedMs": True,
                     "minDeltaMs": 250.0,
                     "allowUncappedNoiseFloor": True,
                 },
@@ -768,8 +769,12 @@ class SharedReportJunitTest(unittest.TestCase):
         rows = {row["key"]: row for row in report_junit.compare_latency_against_baseline(reports, baseline_doc)}
         self.assertEqual(rows["OpenSimLiveTest.logsInAndStreamsTheRegion::login"]["status"], "WARN")
         self.assertAlmostEqual(rows["OpenSimLiveTest.logsInAndStreamsTheRegion::login"]["minDeltaMs"], 19.5)
-        self.assertEqual(rows["OpenSimLiveTest.logsInAndStreamsTheRegion::chat_echo"]["status"], "WARN")
-        self.assertAlmostEqual(rows["OpenSimLiveTest.logsInAndStreamsTheRegion::chat_echo"]["minDeltaMs"], 1.0)
+        # 4.0ms -> 8.0ms (+4ms) is within the 10.0ms bounded absolute noise floor -> PASS
+        self.assertEqual(rows["OpenSimLiveTest.logsInAndStreamsTheRegion::chat_echo"]["status"], "PASS")
+        self.assertAlmostEqual(
+            rows["OpenSimLiveTest.logsInAndStreamsTheRegion::chat_echo"]["minDeltaMs"],
+            report_junit.MIN_NON_ZERO_LATENCY_NOISE_FLOOR_MS,
+        )
         self.assertEqual(rows["OpenSimLiveSessionTest.canLogOutAndInAgain::relogin"]["status"], "FAIL")
         self.assertAlmostEqual(rows["OpenSimLiveSessionTest.canLogOutAndInAgain::relogin"]["minDeltaMs"], 20.5)
         # Zero-baseline entry retains its 250ms floor so 100ms does not false-positive.
@@ -791,17 +796,36 @@ class SharedReportJunitTest(unittest.TestCase):
             report_junit.validate_latency_baseline_document(blinding_doc)
 
     def test_resolve_latency_noise_floor_caps_non_zero_and_respects_opt_out(self):
-        # Non-zero metric capped by minDeltaRelCap
+        # Small non-zero metrics clamp to MIN_NON_ZERO_LATENCY_NOISE_FLOOR_MS (10.0ms)
+        self.assertAlmostEqual(
+            report_junit.resolve_latency_noise_floor(
+                1.0, default_min_delta=250.0, min_delta_rel_cap=0.15
+            ),
+            report_junit.MIN_NON_ZERO_LATENCY_NOISE_FLOOR_MS,
+        )
+        self.assertAlmostEqual(
+            report_junit.resolve_latency_noise_floor(
+                4.0, default_min_delta=250.0, min_delta_rel_cap=0.15
+            ),
+            report_junit.MIN_NON_ZERO_LATENCY_NOISE_FLOOR_MS,
+        )
+        # Larger non-zero metric capped by minDeltaRelCap
         self.assertAlmostEqual(
             report_junit.resolve_latency_noise_floor(
                 100.0, default_min_delta=250.0, min_delta_rel_cap=0.15
             ),
             15.0,
         )
-        # Metric override smaller than cap is preserved
+        # Explicit metric override smaller than cap or min absolute floor is preserved
         self.assertAlmostEqual(
             report_junit.resolve_latency_noise_floor(
                 100.0, metric_override=5.0, default_min_delta=250.0, min_delta_rel_cap=0.15
+            ),
+            5.0,
+        )
+        self.assertAlmostEqual(
+            report_junit.resolve_latency_noise_floor(
+                4.0, metric_override=5.0, default_min_delta=250.0, min_delta_rel_cap=0.15
             ),
             5.0,
         )
@@ -833,7 +857,54 @@ class SharedReportJunitTest(unittest.TestCase):
             250.0,
         )
 
+    def test_compare_ms_metric_tolerates_sub_10ms_jitter_on_small_baseline(self):
+        # +6ms jitter (4.0ms -> 10.0ms, +150%) is below the 10.0ms absolute floor -> PASS
+        jitter_row = report_junit._compare_ms_metric(
+            "OpenSimLiveTest.streamsAndDecodesRegionContent::capabilities",
+            "OpenSimLiveTest.streamsAndDecodesRegionContent",
+            "capabilities",
+            10.0,
+            4.0,
+            soft_pct=50.0,
+            hard_pct=150.0,
+            min_delta_ms=250.0,
+            min_delta_rel_cap=0.15,
+            allow_uncapped=False,
+        )
+        self.assertEqual(jitter_row["status"], "PASS")
+        self.assertAlmostEqual(jitter_row["minDeltaMs"], 10.0)
+
+        # +10ms regression (4.0ms -> 14.0ms, +250%) meets both floor and hard threshold -> FAIL
+        regression_row = report_junit._compare_ms_metric(
+            "OpenSimLiveTest.streamsAndDecodesRegionContent::capabilities",
+            "OpenSimLiveTest.streamsAndDecodesRegionContent",
+            "capabilities",
+            14.0,
+            4.0,
+            soft_pct=50.0,
+            hard_pct=150.0,
+            min_delta_ms=250.0,
+            min_delta_rel_cap=0.15,
+            allow_uncapped=False,
+        )
+        self.assertEqual(regression_row["status"], "FAIL")
+
     def test_validate_latency_baseline_rejects_blinding_floors_and_oversized_zero_elapsed_floors(self):
+        # Valid small non-zero baselines (1.0ms, 4.0ms) pass validation under default settings
+        valid_small_baselines = {
+            "schemaVersion": 1,
+            "defaults": {"softThresholdPct": 50.0, "hardThresholdPct": 150.0, "minDeltaMs": 250.0, "minDeltaRelCap": 0.15},
+            "metrics": {
+                "OpenSimLiveSessionTest.eventQueueGetDeliversAndRecoversFromTransientError::event_queue_get": {
+                    "elapsedMs": 1.0,
+                },
+                "OpenSimLiveTest.streamsAndDecodesRegionContent::capabilities": {
+                    "elapsedMs": 4.0,
+                },
+            },
+        }
+        report_junit.validate_latency_baseline_document(valid_small_baselines)
+
         # Old oversized minDeltaMs (1000ms on 1.0ms metric) must fail validation
         blinding_override = {
             "schemaVersion": 1,
@@ -859,13 +930,25 @@ class SharedReportJunitTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "blinding effective noise floor"):
             report_junit.validate_latency_baseline_document(blinding_effective)
 
-        # Oversized minDeltaMs on zero-elapsed metric must fail validation
+        # Oversized minDeltaRelCap on a small baseline (4.0ms) must also fail validation
+        blinding_effective_small = {
+            "schemaVersion": 1,
+            "defaults": {"softThresholdPct": 50.0, "hardThresholdPct": 150.0, "minDeltaMs": 250.0, "minDeltaRelCap": 0.6},
+            "metrics": {
+                "Suite.test::small_op": {"elapsedMs": 4.0},
+            },
+        }
+        with self.assertRaisesRegex(ValueError, "blinding effective noise floor"):
+            report_junit.validate_latency_baseline_document(blinding_effective_small)
+
+        # Oversized minDeltaMs on zero-elapsed metric (with explicit allowZeroElapsedMs opt-out) must fail validation
         oversized_zero = {
             "schemaVersion": 1,
             "defaults": {"softThresholdPct": 50.0, "hardThresholdPct": 150.0, "minDeltaMs": 250.0, "minDeltaRelCap": 0.15},
             "metrics": {
                 "OpenSimLiveTest.logsInAndStreamsTheRegion::region_handshake": {
                     "elapsedMs": 0.0,
+                    "allowZeroElapsedMs": True,
                     "minDeltaMs": 1000.0,
                 }
             },
@@ -992,6 +1075,12 @@ class SharedReportJunitTest(unittest.TestCase):
         assert baseline is not None
         self.assertIn("minDeltaRelCap", baseline["defaults"])
         self.assertIn("telemetry", baseline)
+        for key, entry in baseline["metrics"].items():
+            self.assertGreater(
+                float(entry["elapsedMs"]),
+                0.0,
+                f"Committed latency baseline entry {key!r} must have strictly positive elapsedMs",
+            )
 
         login_base = baseline["metrics"]["OpenSimLiveTest.logsInAndStreamsTheRegion::login"]["elapsedMs"]
         chat_base = baseline["metrics"]["OpenSimLiveTest.logsInAndStreamsTheRegion::chat_echo"]["elapsedMs"]
@@ -1002,7 +1091,7 @@ class SharedReportJunitTest(unittest.TestCase):
                 "testName": "logsInAndStreamsTheRegion",
                 "operations": [
                     {"name": "login", "elapsedMs": login_base * 2.0},
-                    {"name": "chat_echo", "elapsedMs": chat_base * 2.0},
+                    {"name": "chat_echo", "elapsedMs": max(chat_base * 2.0, chat_base + report_junit.MIN_NON_ZERO_LATENCY_NOISE_FLOOR_MS)},
                 ],
             },
             {
@@ -1036,8 +1125,8 @@ class SharedReportJunitTest(unittest.TestCase):
                 "suite": "OpenSimLiveTest",
                 "testName": "streamsAndDecodesRegionContent",
                 "operations": [
-                    # 12ms vs 4ms baseline is +8ms (+200%) -> must FAIL because effective floor is capped at 0.6ms, not 250ms
-                    {"name": "chat_echo", "elapsedMs": 12},
+                    # 14ms vs 4ms baseline is +10ms (+250%) -> must FAIL because effective floor is 10.0ms, not 250ms
+                    {"name": "chat_echo", "elapsedMs": 14},
                     # UNSUPPORTED capability must be classified as UNSUPPORTED, not NEW
                     {"name": "ais3_cof", "elapsedMs": 0, "status": "UNSUPPORTED", "note": "InventoryAPIv3 not advertised"},
                 ],
@@ -1047,7 +1136,8 @@ class SharedReportJunitTest(unittest.TestCase):
         by_key = {row["key"]: row for row in rows}
         self.assertEqual(by_key["OpenSimLiveTest.streamsAndDecodesRegionContent::chat_echo"]["status"], "FAIL")
         self.assertAlmostEqual(
-            by_key["OpenSimLiveTest.streamsAndDecodesRegionContent::chat_echo"]["minDeltaMs"], 0.6
+            by_key["OpenSimLiveTest.streamsAndDecodesRegionContent::chat_echo"]["minDeltaMs"],
+            report_junit.MIN_NON_ZERO_LATENCY_NOISE_FLOOR_MS,
         )
         self.assertEqual(by_key["OpenSimLiveTest.streamsAndDecodesRegionContent::ais3_cof"]["status"], "UNSUPPORTED")
         self.assertIsNone(by_key["OpenSimLiveTest.streamsAndDecodesRegionContent::ais3_cof"]["currentMs"])
@@ -1584,7 +1674,7 @@ class SharedReportJunitTest(unittest.TestCase):
             self.assertEqual(rc, 0, err.getvalue())
             self.assertIn("[report_junit] OK: validated", out.getvalue())
 
-    def test_validate_latency_baseline_require_run_provenance_rejects_non_positive_elapsed_ms(self):
+    def test_validate_latency_baseline_rejects_non_positive_elapsed_ms_by_default_and_under_provenance(self):
         base_doc = {
             "schemaVersion": 1,
             "commit": {
@@ -1603,28 +1693,59 @@ class SharedReportJunitTest(unittest.TestCase):
                 "OpenSimLiveTest.logsInAndStreamsTheRegion::region_handshake": {"elapsedMs": 0.0},
             },
         }
-        # Legacy mode without --require-run-provenance still accepts 0.0.
-        report_junit.validate_latency_baseline_document(base_doc, require_run_provenance=False)
+        # Zero elapsedMs is rejected by default even without --require-run-provenance.
+        with self.assertRaisesRegex(ValueError, "elapsedMs must be > 0.0"):
+            report_junit.validate_latency_baseline_document(base_doc, require_run_provenance=False)
+
+        # Explicit allowZeroElapsedMs: true permits 0.0 only when provenance is not required.
+        opted_in_doc = {
+            **base_doc,
+            "metrics": {
+                "OpenSimLiveTest.logsInAndStreamsTheRegion::region_handshake": {
+                    "elapsedMs": 0.0,
+                    "allowZeroElapsedMs": True,
+                },
+            },
+        }
+        report_junit.validate_latency_baseline_document(opted_in_doc, require_run_provenance=False)
+
+        # Under --require-run-provenance, 0.0 is rejected even if allowZeroElapsedMs: true is set.
+        with self.assertRaisesRegex(ValueError, "elapsedMs must be > 0.0"):
+            report_junit.validate_latency_baseline_document(opted_in_doc, require_run_provenance=True)
+
+        # Non-boolean allowZeroElapsedMs is rejected.
+        bad_opt_in_doc = {
+            **base_doc,
+            "metrics": {
+                "OpenSimLiveTest.logsInAndStreamsTheRegion::region_handshake": {
+                    "elapsedMs": 10.0,
+                    "allowZeroElapsedMs": "yes",
+                },
+            },
+        }
+        with self.assertRaisesRegex(ValueError, "allowZeroElapsedMs must be a boolean"):
+            report_junit.validate_latency_baseline_document(bad_opt_in_doc, require_run_provenance=False)
 
         with tempfile.TemporaryDirectory() as tmp:
             for label, elapsed_val in (("zero", 0.0), ("negative", -0.5)):
-                with self.subTest(case=label, elapsed_ms=elapsed_val):
-                    doc = {
-                        **base_doc,
-                        "metrics": {
-                            "OpenSimLiveTest.logsInAndStreamsTheRegion::region_handshake": {
-                                "elapsedMs": elapsed_val,
+                for extra_flags in ([], ["--require-run-provenance"]):
+                    with self.subTest(case=label, elapsed_ms=elapsed_val, extra_flags=extra_flags):
+                        doc = {
+                            **base_doc,
+                            "metrics": {
+                                "OpenSimLiveTest.logsInAndStreamsTheRegion::region_handshake": {
+                                    "elapsedMs": elapsed_val,
+                                },
                             },
-                        },
-                    }
-                    path = os.path.join(tmp, f"{label}.json")
-                    with open(path, "w", encoding="utf-8") as f:
-                        report_junit.json.dump(doc, f)
-                    err = io.StringIO()
-                    with contextlib.redirect_stderr(err):
-                        rc = report_junit.main(["--validate-latency-baseline", path, "--require-run-provenance"])
-                    self.assertEqual(rc, 1)
-                    self.assertIn("elapsedMs", err.getvalue())
+                        }
+                        path = os.path.join(tmp, f"{label}_{len(extra_flags)}.json")
+                        with open(path, "w", encoding="utf-8") as f:
+                            report_junit.json.dump(doc, f)
+                        err = io.StringIO()
+                        with contextlib.redirect_stderr(err):
+                            rc = report_junit.main(["--validate-latency-baseline", path, *extra_flags])
+                        self.assertEqual(rc, 1)
+                        self.assertIn("elapsedMs", err.getvalue())
 
             positive_doc = {
                 **base_doc,
@@ -1897,7 +2018,7 @@ class SharedReportJunitTest(unittest.TestCase):
                     '    "OpenSimLiveTest.streamsAndDecodesRegionContent": {"packetLossRatio": 0.0}\n'
                     '  },\n'
                     '  "metrics": {\n'
-                    '    "OpenSimLiveTest.streamsAndDecodesRegionContent::capabilities": {"elapsedMs": 0.0}\n'
+                    '    "OpenSimLiveTest.streamsAndDecodesRegionContent::capabilities": {"elapsedMs": 0.0, "allowZeroElapsedMs": true}\n'
                     '  }\n'
                     '}\n'
                 )

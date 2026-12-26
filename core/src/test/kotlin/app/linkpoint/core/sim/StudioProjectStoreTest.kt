@@ -62,6 +62,28 @@ class StudioProjectStoreTest {
     }
 
     @Test
+    fun atomicSavePrunesOnlyJournalEntriesCoveredBySnapshot() {
+        val store = StudioProjectStore(projectDir = tempFolder.newFolder("studio-watermark"))
+        val captured = sampleProject("Captured", x = 100f)
+        val included = StudioJournalEntry(
+            sequence = 1L,
+            localId = 1L,
+            editKind = "TRANSFORM",
+            beforeJson = """{"x":90.0}""",
+            afterJson = """{"x":100.0}""",
+        )
+        val later = included.copy(sequence = 2L, beforeJson = """{"x":100.0}""", afterJson = """{"x":110.0}""")
+        store.appendJournalEntry(included)
+        store.appendJournalEntry(later)
+        val _ = store.saveAtomic(captured, clearJournalThroughSequence = included.sequence)
+        assertEquals(listOf(later), store.openWithRecovery().replayedJournalEntries)
+        assertFalse(store.journalTempFile.exists())
+
+        val _ = store.saveAtomic(sampleProject("Next snapshot", x = 110f), clearJournalThroughSequence = later.sequence)
+        assertTrue(store.readJournal().entries.isEmpty())
+    }
+
+    @Test
     fun crashRecoveryDiscardsTruncatedTempFileAndReplaysValidJournalEntries() {
         val store = StudioProjectStore(projectDir = tempFolder.newFolder("studio-crash"))
         val intact = sampleProject("Intact Tower", x = 128f)

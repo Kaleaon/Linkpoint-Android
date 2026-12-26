@@ -1868,6 +1868,42 @@ class ReportBenchmarksTest(unittest.TestCase):
             self.assertIn("25.0000 ms", md_median)
             self.assertIn("10.1000 ms", md_median)
 
+    def test_confirmation_requires_matching_metric_metadata_and_sufficient_samples(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            baseline_path = os.path.join(tmp, "baseline.json")
+            metric = {"metric": "probe", "unit": "ms", "direction": "lower_is_better", "sampleCount": 30,
+                      "median": 10.0, "p95": 12.0}
+            _write_json(baseline_path, {
+                "schemaVersion": 1,
+                "defaults": {"softThresholdPct": 25.0, "hardThresholdPct": 50.0,
+                             "p95SoftThresholdPct": 50.0, "p95HardThresholdPct": 75.0,
+                             "minDeltaAbs": 0.05, "minSamples": 15},
+                "benchmarks": {"SuiteProbe::probe": {"suite": "SuiteProbe", "minSamples": 25, **metric}},
+            })
+            p1 = os.path.join(tmp, "pass1", "SuiteProbe.json")
+            confirm = os.path.join(tmp, "confirm", "SuiteProbe.json")
+            for breached in ({"median": 16.0, "p95": 17.0}, {"p95": 24.0}):
+                _write_json(p1, _suite_envelope("SuiteProbe", [{**metric, **breached}]))
+                for changed, diagnostic in (
+                    ({"unit": "seconds"}, "metadata"),
+                    ({"direction": "higher_is_better"}, "metadata"),
+                    ({"sampleCount": 1}, "sample count"),
+                    ({"sampleCount": 20}, "sample count"),
+                    ({}, None),
+                ):
+                    with self.subTest(breached=breached, changed=changed):
+                        _write_json(confirm, _suite_envelope("SuiteProbe", [{**metric, **changed}]))
+                        out = io.StringIO()
+                        with mock.patch.object(sys, "stdout", out):
+                            rc = report_benchmarks.main([
+                                "--results-dir", p1, "--confirm-results-dir", confirm,
+                                "--baseline", baseline_path,
+                            ])
+                        self.assertEqual(rc, 1 if diagnostic else 0)
+                        if diagnostic:
+                            self.assertIn(diagnostic, out.getvalue())
+                            self.assertNotIn("confirmation_cleared", out.getvalue())
+
     def test_per_suite_confirmation_mixed_median_and_tail_clearing_and_repeated_failures(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             baseline_path = os.path.join(tmp, "baseline.json")
@@ -2187,7 +2223,6 @@ class ReportBenchmarksTest(unittest.TestCase):
         self.assertEqual(comp["rows"][0]["status"], report_benchmarks.STATUS_FAIL)
 
         # Confirmation passes both median (3.9) and p05 (2.7) -> clears to WARN.
-        comp2 = report_benchmarks.compare_against_baseline(pass1_records, baseline, in_ci=False)
         confirm_good = {
             "SpeedupSuite::ratio": {
                 "key": "SpeedupSuite::ratio",
@@ -2201,13 +2236,18 @@ class ReportBenchmarksTest(unittest.TestCase):
                 "p95": 4.9,
             }
         }
-        report_benchmarks.apply_p95_confirmation(comp2, confirm_good, baseline)
-        self.assertEqual(comp2["failures"], [])
-        self.assertEqual(comp2["rows"][0]["status"], report_benchmarks.STATUS_WARN)
-        self.assertEqual(
-            sorted(w["kind"] for w in comp2["warnings"]),
-            ["median_confirmation_cleared", "p05_confirmation_cleared"],
-        )
+        for in_ci in (False, True):
+            with self.subTest(in_ci=in_ci):
+                comp2 = report_benchmarks.compare_against_baseline(pass1_records, baseline, in_ci=in_ci)
+                report_benchmarks.apply_p95_confirmation(comp2, confirm_good, baseline)
+                self.assertEqual(comp2["failures"], [])
+                self.assertEqual(comp2["rows"][0]["status"], report_benchmarks.STATUS_WARN)
+                expected_warnings = ["median_confirmation_cleared", "p05_confirmation_cleared"]
+                if in_ci:
+                    # The synthetic baseline has no commit provenance; CI must
+                    # retain its warning even after numeric recovery is confirmed.
+                    expected_warnings.append("uncalibrated_baseline")
+                self.assertEqual(sorted(w["kind"] for w in comp2["warnings"]), expected_warnings)
 
     def test_resolve_noise_floor_caps_explicit_override_unless_opted_out_or_zero(self) -> None:
         # Non-zero metric: large explicit override is capped by abs(base_value) * min_delta_rel_cap
@@ -3298,9 +3338,11 @@ jobs:
             baseline_source=baseline_path,
         )
         self.assertEqual(baseline["defaults"]["softThresholdPct"], 35.0)
-        self.assertEqual(baseline["defaults"]["hardThresholdPct"], 100.0)
+        self.assertEqual(baseline["defaults"]["hardThresholdPct"], 75.0)
         self.assertEqual(baseline["defaults"]["p95SoftThresholdPct"], 50.0)
-        self.assertEqual(baseline["defaults"]["p95HardThresholdPct"], 125.0)
+        self.assertEqual(baseline["defaults"]["p95HardThresholdPct"], 100.0)
+        self.assertEqual(baseline["defaults"]["minDeltaAbs"], 50.0)
+        self.assertEqual(baseline["defaults"]["minDeltaAbsByUnit"]["ms"], 50.0)
         self.assertEqual(baseline["defaults"]["minDeltaAbsByUnit"]["MiB"], 2.0)
         self.assertEqual(baseline["defaults"]["minSamples"], 5)
         self.assertEqual(baseline["defaults"]["maxP95ToMedianRatio"], 4.0)
@@ -4449,6 +4491,7 @@ jobs:
         self.assertIn("tools/ci/report_junit.py", text)
         # Hardened job separation, environment isolation, input validation, and OIDC credential shredding.
         for job_id in (
+            "ftl-preflight:",
             "build-instrumentation-apks:",
             "build-benchmark-apks:",
             "ftl-instrumentation:",
@@ -4458,6 +4501,9 @@ jobs:
             "report-macrobenchmark:",
         ):
             self.assertIn(job_id, text)
+        self.assertIn("ftl_configured", text)
+        self.assertIn("needs.ftl-preflight.outputs.ftl_configured == 'true'", text)
+        self.assertIn("docs/PHYSICAL-DEVICE-LAB.md", text)
         self.assertIn("environment: physical-device-lab", text)
         self.assertIn("github.ref == 'refs/heads/main'", text)
         self.assertNotIn("github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main'", text)
@@ -4467,6 +4513,85 @@ jobs:
         self.assertIn("umask 077", text)
         self.assertIn("shred -u -z -n 3", text)
         self.assertIn("actions/download-artifact@", text)
+
+    def test_physical_device_lab_preflight_script_behavior(self) -> None:
+        import subprocess
+
+        repo_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        workflow_path = os.path.join(repo_root, ".github", "workflows", "physical-device-lab.yml")
+        ruby_cmd = (
+            'require "yaml"; require "json"; '
+            'wf = YAML.safe_load(File.read(ARGV[0], encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true); '
+            'puts wf.dig("jobs", "ftl-preflight", "steps", 0, "run")'
+        )
+        script = subprocess.run(
+            ["ruby", "-e", ruby_cmd, workflow_path],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout
+        self.assertIn("ftl_configured=", script)
+
+        def _run_preflight(event_name: str, extra_env: dict[str, str]) -> tuple[subprocess.CompletedProcess[str], str, str]:
+            with tempfile.TemporaryDirectory() as tmp:
+                out_path = os.path.join(tmp, "github_output.txt")
+                sum_path = os.path.join(tmp, "github_summary.md")
+                open(out_path, "w", encoding="utf-8").close()
+                open(sum_path, "w", encoding="utf-8").close()
+                env = {
+                    "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+                    "EVENT_NAME": event_name,
+                    "GITHUB_OUTPUT": out_path,
+                    "GITHUB_STEP_SUMMARY": sum_path,
+                    "GCP_WORKLOAD_IDENTITY_PROVIDER": "",
+                    "GCP_SERVICE_ACCOUNT": "",
+                    "GCP_PROJECT_ID": "",
+                    "FTL_RESULTS_BUCKET": "",
+                    **extra_env,
+                }
+                proc = subprocess.run(["bash", "-c", script], env=env, capture_output=True, text=True)
+                with open(out_path, encoding="utf-8") as fh:
+                    gh_out = fh.read()
+                with open(sum_path, encoding="utf-8") as fh:
+                    gh_sum = fh.read()
+                return proc, gh_out, gh_sum
+
+        # 1. Schedule with missing config: succeeds cleanly with warning and ftl_configured=false.
+        proc, gh_out, gh_sum = _run_preflight("schedule", {})
+        self.assertEqual(proc.returncode, 0, msg=f"stderr={proc.stderr}")
+        self.assertIn("ftl_configured=false", gh_out)
+        self.assertIn("::warning::", proc.stdout)
+        self.assertIn("docs/PHYSICAL-DEVICE-LAB.md", proc.stdout)
+        self.assertIn("| `secrets.GCP_WORKLOAD_IDENTITY_PROVIDER` | MISSING |", gh_sum)
+        self.assertIn("| `secrets.GCP_SERVICE_ACCOUNT` | MISSING |", gh_sum)
+        self.assertIn("| `vars/secrets.GCP_PROJECT_ID` | MISSING |", gh_sum)
+        self.assertIn("| `vars/secrets.FTL_RESULTS_BUCKET` | MISSING |", gh_sum)
+
+        # 2. Manual workflow_dispatch with missing config: fails fast with ::error::.
+        proc, gh_out, gh_sum = _run_preflight("workflow_dispatch", {"GCP_PROJECT_ID": "proj-123"})
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("ftl_configured=false", gh_out)
+        self.assertIn("::error::", proc.stdout)
+        self.assertIn("| `vars/secrets.GCP_PROJECT_ID` | configured |", gh_sum)
+        self.assertIn("| `secrets.GCP_WORKLOAD_IDENTITY_PROVIDER` | MISSING |", gh_sum)
+        self.assertNotIn("proj-123", proc.stdout + proc.stderr + gh_out + gh_sum)
+
+        # 3. Fully configured: succeeds with ftl_configured=true and never prints secret values.
+        secret_vals = {
+            "GCP_WORKLOAD_IDENTITY_PROVIDER": "projects/123456/locations/global/workloadIdentityPools/p/providers/g",
+            "GCP_SERVICE_ACCOUNT": "ftl-sa@secret-proj.iam.gserviceaccount.com",
+            "GCP_PROJECT_ID": "secret-proj-id-999",
+            "FTL_RESULTS_BUCKET": "secret-ftl-bucket-xyz",
+        }
+        proc, gh_out, gh_sum = _run_preflight("workflow_dispatch", secret_vals)
+        self.assertEqual(proc.returncode, 0, msg=f"stderr={proc.stderr}")
+        self.assertIn("ftl_configured=true", gh_out)
+        self.assertNotIn("::error::", proc.stdout)
+        self.assertNotIn("::warning::", proc.stdout)
+        self.assertNotIn("MISSING", gh_sum)
+        combined = proc.stdout + proc.stderr + gh_out + gh_sum
+        for secret_val in secret_vals.values():
+            self.assertNotIn(secret_val, combined)
 
     def test_p05_tail_gating_and_persistence_for_higher_is_better_metrics(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -5104,6 +5229,7 @@ jobs:
                 "p95SoftThresholdPct": 30.0,
                 "p95HardThresholdPct": 60.0,
                 "minDeltaAbs": 0.05,
+                "minDeltaAbsByUnit": {"ops/s": 1.0},
                 "minSamples": 15,
             },
             "benchmarks": {
@@ -5696,6 +5822,7 @@ jobs:
                 "p95SoftThresholdPct": 30.0,
                 "p95HardThresholdPct": 60.0,
                 "minDeltaAbs": 0.05,
+                "minDeltaAbsByUnit": {"ops/s": 1.0},
                 "minSamples": 15,
             },
             "benchmarks": {
@@ -5912,6 +6039,103 @@ jobs:
                     "--require-static-benchmark-metrics",
                 ])
             self.assertEqual(rc_ok, 0)
+
+    def test_validate_benchmark_suite_sources_detects_unreported_test_in_multi_test_file(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            suite_path = os.path.join(
+                tmp, "core", "src", "benchmarkTest", "kotlin", "MultiTestBenchmarkTest.kt"
+            )
+            os.makedirs(os.path.dirname(suite_path), exist_ok=True)
+            with open(suite_path, "w", encoding="utf-8") as fh:
+                fh.write(
+                    "package app.linkpoint.core\n"
+                    "import app.linkpoint.core.benchmark.BenchmarkBlackhole\n"
+                    "import app.linkpoint.core.benchmark.BenchmarkReporter\n"
+                    "import org.junit.Test\n"
+                    "class MultiTestBenchmarkTest {\n"
+                    "    @Test\n"
+                    "    fun reportedTest() {\n"
+                    "        val bh = BenchmarkBlackhole()\n"
+                    "        bh.consume(1L)\n"
+                    '        BenchmarkReporter.recordNanos("MultiTestBenchmarkTest", "op", longArrayOf(1L))\n'
+                    "    }\n"
+                    "\n"
+                    "    @Test\n"
+                    "    fun silentTest() {\n"
+                    "        val bh = BenchmarkBlackhole()\n"
+                    "        bh.consume(2L)\n"
+                    '        // BenchmarkReporter.recordNanos("MultiTestBenchmarkTest", "commented", longArrayOf(1L))\n'
+                    "    }\n"
+                    "}\n"
+                )
+
+            errors = report_benchmarks.validate_benchmark_suite_sources(tmp)
+            self.assertEqual(len(errors), 1)
+            self.assertIn("MultiTestBenchmarkTest.silentTest", errors[0]["message"])
+            self.assertIn("BenchmarkReporter.record*", errors[0]["message"])
+
+    def test_validate_benchmark_suite_sources_allows_helper_delegated_and_expression_body_tests(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            suite_path = os.path.join(
+                tmp, "core", "src", "benchmarkTest", "kotlin", "HelperDelegatedBenchmarkTest.kt"
+            )
+            os.makedirs(os.path.dirname(suite_path), exist_ok=True)
+            with open(suite_path, "w", encoding="utf-8") as fh:
+                fh.write(
+                    "package app.linkpoint.core\n"
+                    "import app.linkpoint.core.benchmark.BenchmarkBlackhole\n"
+                    "import app.linkpoint.core.benchmark.BenchmarkReporter\n"
+                    "import org.junit.Test\n"
+                    "class HelperDelegatedBenchmarkTest {\n"
+                    "    private fun recordInner(samples: LongArray) {\n"
+                    '        BenchmarkReporter.recordNanos("HelperDelegatedBenchmarkTest", "op", samples)\n'
+                    "    }\n"
+                    "\n"
+                    "    private fun runHelper() {\n"
+                    "        val bh = BenchmarkBlackhole()\n"
+                    "        bh.consume(42L)\n"
+                    "        recordInner(longArrayOf(10L))\n"
+                    "    }\n"
+                    "\n"
+                    "    @Test\n"
+                    "    fun delegatesToHelper() {\n"
+                    "        runHelper()\n"
+                    "    }\n"
+                    "\n"
+                    "    @Test\n"
+                    "    fun expressionBodyTest() = runBlocking {\n"
+                    "        runHelper()\n"
+                    "    }\n"
+                    "}\n"
+                )
+
+            errors = report_benchmarks.validate_benchmark_suite_sources(tmp)
+            self.assertEqual(errors, [])
+
+    def test_validate_benchmark_suite_sources_detects_missing_blackhole(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            suite_path = os.path.join(
+                tmp, "app", "src", "benchmarkTest", "kotlin", "NoBlackholeBenchmarkTest.kt"
+            )
+            os.makedirs(os.path.dirname(suite_path), exist_ok=True)
+            with open(suite_path, "w", encoding="utf-8") as fh:
+                fh.write(
+                    "package app.linkpoint.viewer\n"
+                    "import app.linkpoint.core.benchmark.BenchmarkReporter\n"
+                    "import org.junit.Test\n"
+                    "class NoBlackholeBenchmarkTest {\n"
+                    "    @Test\n"
+                    "    fun reportedWithoutBlackhole() {\n"
+                    "        // BenchmarkBlackhole is only mentioned in a comment here\n"
+                    '        BenchmarkReporter.recordNanos("NoBlackholeBenchmarkTest", "op", longArrayOf(1L))\n'
+                    "    }\n"
+                    "}\n"
+                )
+
+            errors = report_benchmarks.validate_benchmark_suite_sources(tmp)
+            self.assertEqual(len(errors), 1)
+            self.assertIn("NoBlackholeBenchmarkTest", errors[0]["message"])
+            self.assertIn("BenchmarkBlackhole", errors[0]["message"])
 
     def test_committed_jvm_benchmark_baseline_passes_existing_suite_level_checks(self) -> None:
         repo_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -6134,6 +6358,225 @@ jobs:
             with open(summary_baselined_path, encoding="utf-8") as fh:
                 summary_baselined = fh.read()
             self.assertNotIn("Unbaselined renderer trace metrics (`STATUS_NEW`)", summary_baselined)
+
+    def test_discover_native_benchmark_suites_parses_comment_stripped_suite_name(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            cpp_path = os.path.join(tmp, "app", "src", "test", "cpp", "sample_native_benchmark.cpp")
+            os.makedirs(os.path.dirname(cpp_path), exist_ok=True)
+            with open(cpp_path, "w", encoding="utf-8") as fh:
+                fh.write(
+                    '#include "linkpoint_native_benchmark_json.h"\n'
+                    '// constexpr const char* kSuiteName = "CommentedOutLineSuite";\n'
+                    '/* constexpr const char* kSuiteName = "CommentedOutBlockSuite"; */\n'
+                    'constexpr const char* kSuiteName = "NativeSampleBenchmark";\n'
+                    'int main() { return 0; }\n'
+                )
+            jvm_path = os.path.join(tmp, "core", "src", "benchmarkTest", "kotlin", "SampleBenchmarkTest.kt")
+            os.makedirs(os.path.dirname(jvm_path), exist_ok=True)
+            with open(jvm_path, "w", encoding="utf-8") as fh:
+                fh.write("class SampleBenchmarkTest {}\n")
+
+            native_suites = report_benchmarks.discover_native_benchmark_suites(tmp)
+            self.assertEqual(
+                native_suites,
+                {"NativeSampleBenchmark": "app/src/test/cpp/sample_native_benchmark.cpp"},
+            )
+            # Existing JVM discovery remains unchanged and excludes native C++ suites.
+            jvm_suites = report_benchmarks.discover_jvm_benchmark_suites(tmp)
+            self.assertEqual(
+                jvm_suites,
+                {"SampleBenchmarkTest": "core/src/benchmarkTest/kotlin/SampleBenchmarkTest.kt"},
+            )
+
+        # Committed repo discovers all 3 native C++ benchmark suites.
+        repo_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        repo_native = report_benchmarks.discover_native_benchmark_suites(repo_root)
+        self.assertEqual(
+            set(repo_native.keys()),
+            {"NativeJ2kBenchmark", "NativeTexcompBenchmark", "NativeVorbisBenchmark"},
+        )
+
+    def test_validate_benchmark_suite_sources_detects_missing_native_blackhole_and_writer(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            no_bh_path = os.path.join(tmp, "app", "src", "test", "cpp", "no_blackhole_benchmark.cpp")
+            no_writer_path = os.path.join(tmp, "app", "src", "test", "cpp", "no_writer_benchmark.cpp")
+            valid_path = os.path.join(tmp, "app", "src", "test", "cpp", "valid_native_benchmark.cpp")
+            os.makedirs(os.path.dirname(no_bh_path), exist_ok=True)
+
+            with open(no_bh_path, "w", encoding="utf-8") as fh:
+                fh.write(
+                    'constexpr const char* kSuiteName = "NoBlackholeNativeBenchmark";\n'
+                    'int main() {\n'
+                    '    // linkpoint::bench::Blackhole bh;\n'
+                    '    auto res = linkpoint::bench::summarize_nanos(kSuiteName, "op", samples);\n'
+                    '    linkpoint::bench::write_suite_report_json("out.json", kSuiteName, {res});\n'
+                    '    return 0;\n'
+                    '}\n'
+                )
+            with open(no_writer_path, "w", encoding="utf-8") as fh:
+                fh.write(
+                    'constexpr const char* kSuiteName = "NoWriterNativeBenchmark";\n'
+                    'int main() {\n'
+                    '    linkpoint::bench::Blackhole bh;\n'
+                    '    bh.consume(1);\n'
+                    '    /* linkpoint::bench::write_suite_report_json("out.json", kSuiteName, {}); */\n'
+                    '    return 0;\n'
+                    '}\n'
+                )
+            with open(valid_path, "w", encoding="utf-8") as fh:
+                fh.write(
+                    'constexpr const char* kSuiteName = "ValidNativeBenchmark";\n'
+                    'int main() {\n'
+                    '    linkpoint::bench::Blackhole bh;\n'
+                    '    bh.consume(1);\n'
+                    '    auto res = linkpoint::bench::summarize_nanos(kSuiteName, "op", samples);\n'
+                    '    linkpoint::bench::write_suite_report_json("out.json", kSuiteName, {res});\n'
+                    '    return 0;\n'
+                    '}\n'
+                )
+
+            errors = report_benchmarks.validate_benchmark_suite_sources(tmp)
+            self.assertEqual(len(errors), 2)
+            by_file = {e["file"]: e["message"] for e in errors}
+            self.assertIn("linkpoint::bench::Blackhole", by_file["app/src/test/cpp/no_blackhole_benchmark.cpp"])
+            self.assertIn("write_suite_report_json", by_file["app/src/test/cpp/no_writer_benchmark.cpp"])
+            self.assertNotIn("app/src/test/cpp/valid_native_benchmark.cpp", by_file)
+
+    def test_validate_benchmark_suite_completeness_enforces_native_runtime_and_baseline_metrics(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            cpp_path = os.path.join(tmp, "app", "src", "test", "cpp", "codec_benchmark.cpp")
+            os.makedirs(os.path.dirname(cpp_path), exist_ok=True)
+            cpp_source = (
+                'constexpr const char* kSuiteName = "NativeCodecBenchmark";\n'
+                'int main() {\n'
+                '    linkpoint::bench::Blackhole bh;\n'
+                '    bh.consume(42);\n'
+                '    const std::vector<linkpoint::bench::BenchmarkCaseResult> results = {\n'
+                '        linkpoint::bench::summarize_nanos(kSuiteName, "decode_fast", ns1),\n'
+                '        linkpoint::bench::summarize_nanos("NativeCodecBenchmark", "decode_slow", ns2, 1000.0, "us"),\n'
+                '        // linkpoint::bench::summarize_nanos(kSuiteName, "commented_line_metric", ns3),\n'
+                '        /* linkpoint::bench::summarize_nanos(kSuiteName, "commented_block_metric", ns4), */\n'
+                '    };\n'
+                '    linkpoint::bench::write_suite_report_json("out.json", kSuiteName, results);\n'
+                '    return 0;\n'
+                '}\n'
+            )
+            with open(cpp_path, "w", encoding="utf-8") as fh:
+                fh.write(cpp_source)
+
+            extracted = report_benchmarks.extract_static_native_benchmark_metrics(cpp_source, "NativeCodecBenchmark")
+            self.assertEqual(
+                extracted,
+                [
+                    ("NativeCodecBenchmark", "decode_fast"),
+                    ("NativeCodecBenchmark", "decode_slow"),
+                ],
+            )
+
+            # Missing runtime report for native suite is detected.
+            runtime_errors = report_benchmarks.validate_benchmark_suite_completeness(
+                tmp,
+                reported_suites=set(),
+            )
+            self.assertEqual(len(runtime_errors), 1)
+            self.assertIn("NativeCodecBenchmark", runtime_errors[0]["message"])
+            self.assertIn("produced no JSON benchmark report", runtime_errors[0]["message"])
+
+            # Missing native metric from baseline is detected when require_static_metrics=True.
+            partial_baseline = {
+                "schemaVersion": 1,
+                "defaults": {
+                    "softThresholdPct": 35.0,
+                    "hardThresholdPct": 50.0,
+                    "minDeltaAbs": 0.05,
+                    "maxP95ToMedianRatio": 4.0,
+                },
+                "benchmarks": {
+                    "NativeCodecBenchmark::decode_fast": {
+                        "suite": "NativeCodecBenchmark",
+                        "metric": "decode_fast",
+                        "unit": "ms",
+                        "direction": "lower_is_better",
+                        "sampleCount": 30,
+                        "median": 5.0,
+                        "p95": 6.0,
+                    },
+                },
+            }
+            missing_metric_errors = report_benchmarks.validate_benchmark_suite_completeness(
+                tmp,
+                reported_suites={"NativeCodecBenchmark"},
+                baseline_doc=partial_baseline,
+                require_static_metrics=True,
+            )
+            self.assertEqual(len(missing_metric_errors), 1)
+            self.assertIn("NativeCodecBenchmark::decode_slow", missing_metric_errors[0]["message"])
+
+            # Complete baseline + runtime report passes cleanly.
+            partial_baseline["benchmarks"]["NativeCodecBenchmark::decode_slow"] = {
+                "suite": "NativeCodecBenchmark",
+                "metric": "decode_slow",
+                "unit": "us",
+                "direction": "lower_is_better",
+                "sampleCount": 30,
+                "median": 12.0,
+                "p95": 15.0,
+            }
+            ok_errors = report_benchmarks.validate_benchmark_suite_completeness(
+                tmp,
+                reported_suites={"NativeCodecBenchmark"},
+                baseline_doc=partial_baseline,
+                require_static_metrics=True,
+            )
+            self.assertEqual(ok_errors, [])
+
+    def test_resolve_noise_floor_explicit_us_and_bytes_floors(self) -> None:
+        self.assertEqual(report_benchmarks.DEFAULT_MIN_DELTA_ABS_BY_UNIT["us"], 0.5)
+        self.assertEqual(report_benchmarks.DEFAULT_MIN_DELTA_ABS_BY_UNIT["bytes"], 0.0)
+
+        # Non-zero `us` metrics resolve from the 0.5 us floor, capped at 15% of median.
+        self.assertAlmostEqual(
+            report_benchmarks.resolve_noise_floor(10.0, "us", default_min_abs=0.05),
+            0.5,
+        )
+        self.assertAlmostEqual(
+            report_benchmarks.resolve_noise_floor(1.0, "us", default_min_abs=0.05),
+            0.15,
+        )
+        # Zero-median `bytes` metrics resolve strictly to 0.0 (not default_min_abs=0.05).
+        self.assertEqual(
+            report_benchmarks.resolve_noise_floor(0.0, "bytes", default_min_abs=0.05),
+            0.0,
+        )
+
+    def test_validate_baseline_document_rejects_unmapped_unit_and_accepts_explicit_default(self) -> None:
+        baseline = {
+            "schemaVersion": 1,
+            "defaults": {
+                "softThresholdPct": 35.0,
+                "hardThresholdPct": 50.0,
+                "minDeltaAbs": 0.05,
+                "maxP95ToMedianRatio": 4.0,
+            },
+            "benchmarks": {
+                "CustomSuite::throughput": {
+                    "suite": "CustomSuite",
+                    "metric": "throughput",
+                    "unit": "frames/s",
+                    "direction": "higher_is_better",
+                    "sampleCount": 30,
+                    "median": 60.0,
+                    "p95": 62.0,
+                },
+            },
+        }
+        with self.assertRaisesRegex(ValueError, "uses unit 'frames/s' which is absent from effective minDeltaAbsByUnit"):
+            report_benchmarks.validate_baseline_document(baseline, source="custom_baseline.json")
+
+        # Declaring an explicit floor in defaults.minDeltaAbsByUnit makes validation succeed.
+        baseline["defaults"]["minDeltaAbsByUnit"] = {"frames/s": 0.5}
+        validated = report_benchmarks.validate_baseline_document(baseline, source="custom_baseline.json")
+        self.assertEqual(validated["benchmarks"]["CustomSuite::throughput"]["unit"], "frames/s")
 
 
 if __name__ == "__main__":

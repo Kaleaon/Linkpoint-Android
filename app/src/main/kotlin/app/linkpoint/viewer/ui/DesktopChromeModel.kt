@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.content.Context
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.input.key.Key
@@ -10,11 +11,17 @@ import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
+import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.layout.LpLayoutState
 import app.linkpoint.viewer.layout.LpPanelDef
+import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.world.WorldRenderOptimization
+import kotlinx.coroutines.CoroutineScope
 
 /**
  * Top-level desktop menu identifiers matching `FMENU` in `linkpoint-design`.
@@ -217,7 +224,7 @@ internal data class DesktopChromeState(
     val onToggleFloater: (String) -> Unit = {},
     val onFloaterPillClick: (String) -> Unit = {},
     val onMenuAction: (DesktopMenuAction) -> Unit = {},
-    val onSendNearbyChat: (String) -> Unit = {},
+    val onSendNearbyChat: (String) -> SlashCommandDispatchResult = { SlashCommandDispatchResult.ChatSent },
     val onToggleCamHud: () -> Unit = {},
     val onDockButtonClick: (DesktopDockButtonId) -> Unit = {},
     val shortcutGating: DesktopShortcutGatingState = DesktopShortcutGatingState(),
@@ -352,6 +359,18 @@ internal fun resolveDesktopDockActiveIds(
         destination == NavDestination.INVENTORY
     }
     if (inventoryActive) add(DesktopDockButtonId.INV)
+    val mapActive = if (desktopModeEnabled) {
+        desktopFloaters.any { it.id == "map" && it.isVisibleInViewMenu }
+    } else {
+        destination == NavDestination.MAP
+    }
+    if (mapActive) add(DesktopDockButtonId.MAP)
+    val radarActive = if (desktopModeEnabled) {
+        desktopFloaters.any { it.id == "radar" && it.isVisibleInViewMenu }
+    } else {
+        destination == NavDestination.RADAR
+    }
+    if (radarActive) add(DesktopDockButtonId.RADAR)
 }
 
 internal fun resolveDesktopDockAction(buttonId: DesktopDockButtonId): DesktopMenuAction = when (buttonId) {
@@ -810,6 +829,13 @@ internal fun KeyEvent.isUnmodifiedF10KeyDown(): Boolean = type == KeyEventType.K
     !isShiftPressed &&
     !isAltPressed
 
+/** Consumes an unmodified F10 down event, but invokes the menu toggle only for its first down. */
+internal fun KeyEvent.consumeUnmodifiedF10KeyDown(onFirstKeyDown: () -> Unit): Boolean {
+    if (!isUnmodifiedF10KeyDown()) return false
+    if (nativeKeyEvent.repeatCount == 0) onFirstKeyDown()
+    return true
+}
+
 internal fun dispatchRootBubbleKeyEvent(
     keyEvent: KeyEvent,
     textInputFocused: Boolean,
@@ -836,8 +862,10 @@ internal fun dispatchRootBubbleKeyEvent(
     ) {
         return false
     }
-    performUiAudio(UiInteractionSound.SELECTION_TICK)
-    onActivateMenuBar()
+    if (keyEvent.nativeKeyEvent.repeatCount == 0) {
+        performUiAudio(UiInteractionSound.SELECTION_TICK)
+        onActivateMenuBar()
+    }
     return true
 }
 
@@ -931,4 +959,136 @@ internal fun resolveNextDesktopFloaterToFocus(
     val step = if (reverse) -1 else 1
     val nextIndex = (currentIndex + step + openVisible.size) % openVisible.size
     return openVisible[nextIndex].first
+}
+
+/**
+ * Routes desktop taskbar quick-chat submissions through [dispatchChatOrSlashCommand] with
+ * [LocalChatRange.SAY], preserving [SlashCommandDispatchResult.Ignored] when disconnected and
+ * surfacing slash-command validation errors as [SlashCommandDispatchResult.Error] with
+ * `clearInput = false`.
+ */
+internal fun dispatchDesktopNearbyChat(
+    host: ViewerHost,
+    raw: String,
+    scope: CoroutineScope? = null,
+    context: Context? = null,
+): SlashCommandDispatchResult {
+    if (host.session.state.value != ConnectionState.CONNECTED) {
+        return SlashCommandDispatchResult.Ignored
+    }
+    val result = dispatchChatOrSlashCommand(
+        host = host,
+        raw = raw,
+        range = LocalChatRange.SAY,
+        scope = scope,
+        context = context,
+    )
+    return finalizeDesktopNearbyChatResult(
+        result = result,
+        raw = raw,
+        commandLineEnabled = host.chatBarCommandLineEnabled.value,
+        context = context,
+    )
+}
+
+internal fun dispatchDesktopNearbyChatResult(
+    session: ViewerSession,
+    raw: String,
+    commandLineEnabled: Boolean = true,
+    scope: CoroutineScope? = null,
+    context: Context? = null,
+    onSendChat: (text: String, chatType: Int, channel: Int) -> Unit = { text, chatType, channel ->
+        session.sendChat(text = text, chatType = chatType, channel = channel)
+    },
+    onSetDrawDistance: (Float) -> Float = { WorldRenderOptimization.clampDrawDistance(it) },
+): SlashCommandDispatchResult {
+    if (session.state.value != ConnectionState.CONNECTED) {
+        return SlashCommandDispatchResult.Ignored
+    }
+    val result = dispatchChatOrSlashCommandResult(
+        session = session,
+        raw = raw,
+        range = LocalChatRange.SAY,
+        scope = scope,
+        context = context,
+        commandLineEnabled = commandLineEnabled,
+        onSendChat = onSendChat,
+        onSetDrawDistance = onSetDrawDistance,
+    )
+    return finalizeDesktopNearbyChatResult(
+        result = result,
+        raw = raw,
+        commandLineEnabled = commandLineEnabled,
+        context = context,
+    )
+}
+
+private fun finalizeDesktopNearbyChatResult(
+    result: SlashCommandDispatchResult,
+    raw: String,
+    commandLineEnabled: Boolean,
+    context: Context?,
+): SlashCommandDispatchResult {
+    if (result == SlashCommandDispatchResult.Ignored) {
+        val validationError = validateSlashCommandError(
+            raw = raw,
+            range = LocalChatRange.SAY,
+            commandLineEnabled = commandLineEnabled,
+            context = context,
+        )
+        if (validationError != null) {
+            return SlashCommandDispatchResult.Error(
+                message = validationError,
+                clearInput = false,
+            )
+        }
+    }
+    return result
+}
+
+internal fun handleDesktopFloatersDestinationSelection(
+    tapped: NavDestination,
+    currentDestination: NavDestination,
+    isMoreModalOpen: Boolean,
+    performUiAudio: (UiInteractionSound) -> Unit,
+    performHaptic: (HapticEffect) -> Unit,
+    onPinWorldDestination: () -> Unit,
+    onOpenFloater: (String) -> Unit,
+    onOpenMoreHubModal: () -> Unit,
+    onDismissMoreModal: () -> Unit,
+) {
+    onPinWorldDestination()
+    val floaterPanelId = tapped.toDesktopFloaterPanelId()
+    when {
+        tapped == NavDestination.MORE -> {
+            if (isMoreModalOpen) {
+                performUiAudio(UiInteractionSound.DRAWER_CLOSE)
+                performHaptic(HapticEffect.SELECTION_TICK)
+                onDismissMoreModal()
+            } else {
+                performHaptic(HapticEffect.SELECTION_TICK)
+                onOpenMoreHubModal()
+            }
+        }
+
+        floaterPanelId != null -> {
+            performUiAudio(UiInteractionSound.TAB_SWITCH)
+            performHaptic(HapticEffect.SELECTION_TICK)
+            if (isMoreModalOpen) {
+                onDismissMoreModal()
+            }
+            onOpenFloater(floaterPanelId)
+        }
+
+        else -> {
+            if (isMoreModalOpen) {
+                performUiAudio(UiInteractionSound.DRAWER_CLOSE)
+                performHaptic(HapticEffect.SELECTION_TICK)
+                onDismissMoreModal()
+            } else if (currentDestination != NavDestination.WORLD) {
+                performUiAudio(UiInteractionSound.TAB_SWITCH)
+                performHaptic(HapticEffect.SELECTION_TICK)
+            }
+        }
+    }
 }

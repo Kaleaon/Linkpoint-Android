@@ -215,11 +215,22 @@ internal fun computeSegmentedBarWidthsPx(
     }
     val baseEqual = contentAvailablePx / count
     val equalRemainder = contentAvailablePx % count
-    val equalWidths = List(count) { index ->
-        baseEqual + if (index < equalRemainder) 1 else 0
-    }
-    if (intrinsicWidthsPx.indices.all { index -> intrinsicWidthsPx[index] <= equalWidths[index] }) {
-        return equalWidths
+    val maxEqual = baseEqual + if (equalRemainder > 0) 1 else 0
+    val requiredRemainder = intrinsicWidthsPx.count { it > baseEqual }
+    if (requiredRemainder <= equalRemainder && intrinsicWidthsPx.all { it <= maxEqual }) {
+        // Reserve the remainder pixels for labels that cannot fit in baseEqual first.
+        // Spend any discretionary remainder on leading slots to retain stable ordering.
+        var discretionaryRemainder = equalRemainder - requiredRemainder
+        return intrinsicWidthsPx.map { intrinsic ->
+            if (intrinsic > baseEqual) {
+                baseEqual + 1
+            } else if (discretionaryRemainder > 0) {
+                discretionaryRemainder--
+                baseEqual + 1
+            } else {
+                baseEqual
+            }
+        }
     }
     val extraPx = contentAvailablePx - totalIntrinsicPx
     val extraPerItem = extraPx / count
@@ -1032,6 +1043,7 @@ fun <T> ThemedSegmentedSelector(
                                 specularHighlight = lp.specularHighlight,
                                 enabled = enabled,
                                 surface = cs.surface,
+                                highContrast = stateTokens.highContrast,
                             )
                         } else {
                             null
@@ -1278,7 +1290,7 @@ fun <T> ThemedSegmentedSelector(
                 }
                 val barContent: @Composable () -> Unit = {
                     if (useFitOrScrollLayout) {
-                        val fitOrScrollMeasurePolicy = remember(itemSpacing, innerPadding) {
+                        val fitOrScrollMeasurePolicy = remember(itemSpacing, innerPadding, scrollable) {
                             MeasurePolicy { measurables, constraints ->
                                 if (measurables.isEmpty()) {
                                     return@MeasurePolicy layout(constraints.minWidth, constraints.minHeight) {}
@@ -1289,11 +1301,29 @@ fun <T> ThemedSegmentedSelector(
                                     measurable.maxIntrinsicWidth(constraints.maxHeight)
                                         .coerceAtLeast(minSegmentWidthPx)
                                 }
-                                // Scrollable bars keep intrinsic, density-scaled segment widths.
-                                // Fill-distributing leftover width made compact tabs wider than
-                                // standard ones (smaller outer padding/spacing left more to
-                                // distribute), inverting density monotonicity.
-                                val targetWidthsPx = intrinsicWidthsPx
+                                // Explicitly scrollable bars keep intrinsic, density-scaled
+                                // segment widths: fill-distributing leftover width made
+                                // compact tabs wider than standard ones (smaller outer
+                                // padding/spacing left more to distribute), inverting
+                                // density monotonicity. Bars that only scroll because the
+                                // panel is narrow (scrollable=false) are fill bars, so
+                                // when their segments fit they fill the tray width;
+                                // computeSegmentedBarWidthsPx returns intrinsic widths
+                                // unchanged on overflow, preserving scroll behaviour.
+                                val availableInnerWidthPx = measuredWidthPx?.let { widthPx ->
+                                    (widthPx - innerPadding.roundToPx() * 2).coerceAtLeast(0)
+                                }
+                                val targetWidthsPx = if (
+                                    !scrollable && availableInnerWidthPx != null && availableInnerWidthPx > 0
+                                ) {
+                                    computeSegmentedBarWidthsPx(
+                                        intrinsicWidthsPx = intrinsicWidthsPx,
+                                        availableWidthPx = availableInnerWidthPx,
+                                        spacingPx = spacingPx,
+                                    )
+                                } else {
+                                    intrinsicWidthsPx
+                                }
                                 val childConstraintsBase = constraints.copy(minWidth = 0)
                                 val placeables = measurables.mapIndexed { index, measurable ->
                                     val targetWidth = targetWidthsPx[index]
@@ -1368,34 +1398,51 @@ fun ThemedSegmentedSubViewBar(
     if (entries.isEmpty()) return
     val isHostedByLcarsRail = LocalLcarsRailHostedSubViewKey.current != null
     if (hideOnLcars && isHostedByLcarsRail) return
-    // Compute options in this scope, not inside a CompositionLocalProvider
-    // content lambda: snapshot reads in enabledProvider/labelProvider (e.g. a
-    // caller-side `locked` state) must subscribe this scope so the selector
-    // below recomposes with fresh options when they change. Assigning a var
-    // inside the provider lambda recomposed only that lambda, leaving the
-    // selector with stale enabled state.
-    val options = entries.map { entry ->
-        ThemedSegmentedOption(
-            value = entry.id,
-            label = labelProvider(entry),
-            enabled = enabledProvider(entry),
-            testTag = testTagProvider(entry),
-            badgeCount = badgeCountProvider(entry),
-            badgeTag = badgeTagProvider(entry),
+    // labelProvider runs inside the frosted-host scope the selector will
+    // render in, so labels composed there observe
+    // LocalFrostedBackdropHost=true on frosted fill packs. The selector
+    // itself is nested back under the caller's host value so it still
+    // applies its own liquid-glass container instead of treating itself as
+    // nested. Options and selector share this provider scope: snapshot
+    // reads in enabledProvider/labelProvider (e.g. a caller-side `locked`
+    // state) subscribe this scope, so the selector recomposes with fresh
+    // options when they change (assigning a var inside a provider lambda
+    // with the selector outside it left stale enabled state).
+    val look = LocalLinkpointLook.current
+    val glassEnabled = LocalGlassEffectsEnabled.current
+    val inFrostedHost = LocalFrostedBackdropHost.current
+    val labelFrostedHost = inFrostedHost || (
+        look.navChrome != NavChrome.PIP_BOY &&
+            look.look.seg == SegStyle.FILL &&
+            look.surfaceTreatment == SurfaceTreatment.FROSTED &&
+            glassEnabled
         )
+    CompositionLocalProvider(LocalFrostedBackdropHost provides labelFrostedHost) {
+        val options = entries.map { entry ->
+            ThemedSegmentedOption(
+                value = entry.id,
+                label = labelProvider(entry),
+                enabled = enabledProvider(entry),
+                testTag = testTagProvider(entry),
+                badgeCount = badgeCountProvider(entry),
+                badgeTag = badgeTagProvider(entry),
+            )
+        }
+        CompositionLocalProvider(LocalFrostedBackdropHost provides inFrostedHost) {
+            ThemedSegmentedSelector(
+                options = options,
+                selectedValue = selectedId,
+                onSelect = onSelect,
+                modifier = modifier,
+                role = Role.Tab,
+                fillMaxWidth = true,
+                scrollable = scrollable,
+                compact = compact,
+                containerTestTag = "themed_segmented_subview_bar",
+                rowTestTag = rowTestTag,
+            )
+        }
     }
-    ThemedSegmentedSelector(
-        options = options,
-        selectedValue = selectedId,
-        onSelect = onSelect,
-        modifier = modifier,
-        role = Role.Tab,
-        fillMaxWidth = true,
-        scrollable = scrollable,
-        compact = compact,
-        containerTestTag = "themed_segmented_subview_bar",
-        rowTestTag = rowTestTag,
-    )
 }
 
 internal fun resolveMacAquaSegmentedTabGel(
@@ -1407,6 +1454,7 @@ internal fun resolveMacAquaSegmentedTabGel(
     specularHighlight: Color,
     enabled: Boolean = true,
     surface: Color = Color.Unspecified,
+    highContrast: Boolean = false,
 ): MacAquaGelStyle {
     val resolved = resolveMacAquaGelStyle(
         containerColor = containerColor.copy(alpha = 1f),
@@ -1419,6 +1467,16 @@ internal fun resolveMacAquaSegmentedTabGel(
         cornerRadius = 999.dp,
     )
     if (enabled) return resolved
+    val disabledAlpha = if (highContrast) {
+        ThemedControlStateTokens.HIGH_CONTRAST_DISABLED_ALPHA
+    } else {
+        ThemedControlStateTokens.DISABLED_ALPHA
+    }
+    val disabledFloor = if (highContrast) {
+        ColorContrast.WCAG_AA_TEXT
+    } else {
+        ColorContrast.WCAG_AA_CHROME
+    }
     val blendTarget = if (surface != Color.Unspecified) {
         surface.copy(alpha = 1f)
     } else if (ColorContrast.relativeLuminance(resolved.base) > 0.5) {
@@ -1429,7 +1487,7 @@ internal fun resolveMacAquaSegmentedTabGel(
     val disabledBase = ColorContrast.blend(
         blendTarget,
         resolved.base.copy(alpha = 1f),
-        ThemedControlStateTokens.DISABLED_ALPHA,
+        disabledAlpha,
     )
     return resolveMacAquaGelStyle(
         containerColor = disabledBase,
@@ -1442,7 +1500,7 @@ internal fun resolveMacAquaSegmentedTabGel(
             0.32f,
         ),
         alternateForeground = onSurface,
-        minContrastRatio = ColorContrast.WCAG_AA_CHROME,
+        minContrastRatio = disabledFloor,
         cornerRadius = 999.dp,
     )
 }

@@ -124,6 +124,7 @@ import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.mapCartographicPalette
 import app.linkpoint.viewer.theme.opaqueContainerColors
+import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.MasterAudioMuteButton
 import app.linkpoint.viewer.ui.components.PipBoyTerminalLogRow
@@ -2750,9 +2751,9 @@ class BrutalistLayoutContractRobolectricTest {
             }
             composeRule.waitForIdle()
 
-            // Brutalist: opaque macro toggle fill, square dot shape with onTertiaryContainer color, 1dp tab & badge borders.
+            // Brutalist: opaque macro toggle fill, square dot shape with onTertiaryContainer color,
+            // SegStyle.TEXT segmented tabs, and 1dp badge borders.
             val expectedBrutalistRecording = brutalistCs.opaqueContainerColors(ContainerTone.TERTIARY)
-            val expectedBrutalistTab = brutalistCs.opaqueContainerColors(ContainerTone.PRIMARY)
 
             val brutalistRecordNode = composeRule.onNodeWithTag("script_dialog_record_macro")
             val _ = brutalistRecordNode.assertIsDisplayed().assertHeightIsAtLeast(48.dp)
@@ -2784,18 +2785,18 @@ class BrutalistLayoutContractRobolectricTest {
             val _ = brutalistActiveTab.assertIsDisplayed().assertHeightIsAtLeast(48.dp)
             val brutalistActiveTabColors = extractNodeBackgroundColors(brutalistActiveTab.fetchSemanticsNode().layoutInfo)
             assertTrue(
-                "Brutalist selected tab pill must use opaque primaryContainer fill, got $brutalistActiveTabColors",
-                brutalistActiveTabColors.any { it == expectedBrutalistTab.container && it.alpha == 1f },
+                "Brutalist ThemedSegmentedSelector (SegStyle.TEXT) selected tab must use transparent fill, got $brutalistActiveTabColors",
+                brutalistActiveTabColors.all { it.alpha == 0f },
             )
             assertEquals(
-                listOf(1.dp),
+                emptyList<Dp>(),
                 extractSubtreeBorderWidthsDp(brutalistActiveTab.fetchSemanticsNode().layoutInfo),
             )
 
             val brutalistHistoryTab = composeRule.onNodeWithTag("script_dialog_tab_history")
             val _ = brutalistHistoryTab.assertIsDisplayed().assertHeightIsAtLeast(48.dp)
             assertEquals(
-                listOf(1.dp),
+                emptyList<Dp>(),
                 extractSubtreeBorderWidthsDp(brutalistHistoryTab.fetchSemanticsNode().layoutInfo),
             )
 
@@ -2820,8 +2821,8 @@ class BrutalistLayoutContractRobolectricTest {
             val _ = lgRecordNode.assertIsDisplayed().assertHeightIsAtLeast(48.dp)
             val lgRecordColors = extractNodeBackgroundColors(lgRecordNode.fetchSemanticsNode().layoutInfo)
             assertTrue(
-                "Liquid Glass active macro toggle must preserve 0.28f translucent fill, got $lgRecordColors",
-                lgRecordColors.any { it == lgCs.tertiaryContainer.copy(alpha = 0.28f) },
+                "Liquid Glass active macro toggle must preserve subtleContainerTint translucent fill, got $lgRecordColors",
+                lgRecordColors.any { it == lgCs.subtleContainerTint(ContainerTone.TERTIARY) },
             )
 
             val lgDotInfo = composeRule.onNodeWithTag("script_dialog_record_macro_dot", useUnmergedTree = true)
@@ -2842,12 +2843,8 @@ class BrutalistLayoutContractRobolectricTest {
             val _ = lgActiveTab.assertIsDisplayed().assertHeightIsAtLeast(48.dp)
             val lgActiveTabColors = extractNodeBackgroundColors(lgActiveTab.fetchSemanticsNode().layoutInfo)
             assertTrue(
-                "Liquid Glass selected tab pill must preserve 0.26f translucent fill, got $lgActiveTabColors",
-                lgActiveTabColors.any { it == lgCs.primaryContainer.copy(alpha = 0.26f) },
-            )
-            assertEquals(
-                emptyList<Dp>(),
-                extractSubtreeBorderWidthsDp(lgActiveTab.fetchSemanticsNode().layoutInfo),
+                "Liquid Glass ThemedSegmentedSelector selected tab pill must use translucent frosted fill, got $lgActiveTabColors",
+                lgActiveTabColors.any { it.alpha in 0.05f..0.95f },
             )
             assertEquals(
                 emptyList<Dp>(),

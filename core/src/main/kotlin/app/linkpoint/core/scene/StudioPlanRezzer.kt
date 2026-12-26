@@ -608,7 +608,7 @@ object StudioPlanCodec {
             ?: throw StudioPlanParseException(StudioPlanParseFailure.InvalidLocalTextureId)
         val name = obj["name"]?.jsonPrimitive?.content?.trim().orEmpty().ifBlank { "Studio Texture" }
         val encoded = obj["imageBytesBase64"]?.jsonPrimitive?.content.orEmpty()
-        val bytes = if (encoded.isBlank()) ByteArray(0) else Base64.Default.decode(encoded)
+        val bytes = if (encoded.isBlank()) ByteArray(0) else Base64.Default.withPadding(Base64.PaddingOption.PRESENT_OPTIONAL).decode(encoded)
         return StudioPlanLocalTexture(localTextureId = id, name = name, imageBytes = bytes)
     }
 
@@ -885,6 +885,10 @@ fun evaluateStudioProjectPreflight(
                     primCount = members.size,
                     maxPrims = LinksetRules.MAX_LINKSET_PRIMS,
                 )
+                // The count blocker is sufficient. An imported project can contain up to
+                // 16,384 prims, so measuring every pair of an oversized group would make
+                // interactive preflight perform hundreds of millions of comparisons.
+                continue
             }
             if (members.size >= 2) {
                 val spanMeters = LinksetRules.measureProjectLinksetSpanMeters(
@@ -1070,29 +1074,6 @@ data class StudioBuildReconcilePlan(
     val primsToRezCount: Int get() = newCount
     val conflictedItems: List<StudioBuildReconcileItem>
         get() = items.filter { it.kind == StudioBuildReconcileActionKind.CONFLICT_REMOTE_DRIFT }
-}
-
-/** How [StudioPlanRezCoordinator] handles prims modified remotely on the live region since last sync. */
-enum class StudioBuildConflictResolution {
-    PAUSE_ON_CONFLICT,
-    SKIP_CONFLICTS,
-    OVERWRITE_REMOTE,
-}
-
-/** How [StudioPlanRezCoordinator] handles prims tracked in the sync manifest that were removed from the `.pfs` project. */
-enum class StudioBuildDeletionPolicy {
-    UNTRACK_ONLY,
-    DELETE_REMOTE,
-}
-
-/** High-level execution stage emitted during live streaming/reconciliation of a `.pfs` project. */
-enum class StudioPlanRezPhase {
-    PREFLIGHT,
-    UPLOADING_TEXTURES,
-    UPLOADING_MATERIALS,
-    REZZING_PRIMS,
-    UPDATING_PRIMS,
-    LINKING,
 }
 
 /** Live progress snapshot displayed in the foreground Rez Studio Plan modal. */
@@ -2735,15 +2716,11 @@ class StudioPlanRezCoordinator(
         }
         prim.textures?.let { rawTe ->
             val resolvedTe = applyPromotedTextures(rawTe, promotedTextureMap)
-            val unpromotedBundledTextureIds = if (bundledTextureIds.isEmpty()) {
-                emptySet()
-            } else {
-                bundledTextureIds.filterNotTo(HashSet()) { it in promotedTextureMap }
-            }
+            val disallowedBundledTextureIds = bundledTextureIds - promotedTextureMap.values.toSet()
             val sanitizedTe = session.localTextures.sanitizeForSimulator(
                 localId = localId,
                 textureEntry = resolvedTe,
-                disallowedIds = unpromotedBundledTextureIds,
+                disallowedIds = disallowedBundledTextureIds,
             )
             session.updateObjectTextureEntry(localId, sanitizedTe)
         }
@@ -3369,7 +3346,9 @@ class StudioPlanRezCoordinator(
         promotedMap: Map<UUID, UUID>,
         bundledTextureIds: Set<UUID>,
     ): UUID {
-        promotedMap[uuid]?.let { return it }
+        promotedMap[uuid]?.let { promoted ->
+            return promoted.takeUnless { LocalTextureRegistry.isLocalTextureId(it) } ?: Llsd.NIL_UUID
+        }
         return if (LocalTextureRegistry.isLocalTextureId(uuid) || uuid in bundledTextureIds) {
             Llsd.NIL_UUID
         } else {

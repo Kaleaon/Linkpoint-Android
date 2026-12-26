@@ -26,6 +26,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
@@ -88,6 +89,8 @@ class ChatLogStore(
 
     private val globalPruneRequested = AtomicBoolean(false)
     private val globalPruneRunning = AtomicBoolean(false)
+    private val globalPruneIdleLock = ReentrantLock()
+    private val globalPruneIdleCondition = globalPruneIdleLock.newCondition()
     private val lastProtectedAccountDirPath = AtomicReference<String?>(null)
     private val globalPruneExecutor =
         Executors.newSingleThreadExecutor { runnable ->
@@ -715,13 +718,9 @@ class ChatLogStore(
             val _ = idxFile.delete()
         }
         pruneEmptyParents(accountDir)
-        updateAccountStateLocked(
-            accountDir = accountDir,
-            totalBytes = 0L,
-            activeSegmentName = null,
-            segmentCount = 0,
-            activeAccount = false,
-        )
+        // Clear allows segment numbering to restart. Invalidate old reclamation snapshots
+        // even if a deletion fails, and account for any file that remains on disk.
+        refreshAccountStateLocked(accountDir, invalidatePruneGeneration = true)
     }
 
     private fun migrateLegacyIfNeeded(accountKey: String, legacyAccountKey: String?) {
@@ -756,8 +755,8 @@ class ChatLogStore(
             evictCachesForPrefixLocked(legacyDir.path)
             evictCachesForPrefixLocked(canonicalDir.path)
             pruneEmptyParents(legacyDir)
-            refreshAccountStateLocked(legacyDir)
-            refreshAccountStateLocked(canonicalDir)
+            refreshAccountStateLocked(legacyDir, invalidatePruneGeneration = true)
+            refreshAccountStateLocked(canonicalDir, invalidatePruneGeneration = true)
         }
     }
 
@@ -809,6 +808,8 @@ class ChatLogStore(
         val activeSegmentName: String?,
         val segmentCount: Int,
         val activeAccount: Boolean,
+        // Stable across append/rotation/prune accounting updates, new after clear or migration.
+        val pruneGeneration: Any = Any(),
     )
 
     private data class TrimmableSegment(
@@ -817,6 +818,7 @@ class ChatLogStore(
         val sizeBytes: Long,
         val lastModifiedMs: Long,
         val isActiveAccount: Boolean,
+        val pruneGeneration: Any,
     )
 
     private fun ensureStorageAccountingSeeded() {
@@ -881,6 +883,7 @@ class ChatLogStore(
             activeSegmentName = activeSegmentName,
             segmentCount = newSegCount,
             activeAccount = true,
+            pruneGeneration = prev?.pruneGeneration ?: Any(),
         )
         val old = accountStates.put(path, next)
         val delta = newTotal - (old?.totalBytes ?: 0L)
@@ -895,6 +898,7 @@ class ChatLogStore(
         activeSegmentName: String?,
         segmentCount: Int,
         activeAccount: Boolean,
+        invalidatePruneGeneration: Boolean = false,
     ) {
         val path = accountDir.path
         val clampedBytes = totalBytes.coerceAtLeast(0L)
@@ -913,6 +917,7 @@ class ChatLogStore(
             activeSegmentName = activeSegmentName,
             segmentCount = clampedCount,
             activeAccount = activeAccount,
+            pruneGeneration = if (invalidatePruneGeneration) Any() else accountStates[path]?.pruneGeneration ?: Any(),
         )
         val prev = accountStates.put(path, next)
         val delta = clampedBytes - (prev?.totalBytes ?: 0L)
@@ -921,7 +926,10 @@ class ChatLogStore(
         }
     }
 
-    private fun refreshAccountStateLocked(accountDir: File) {
+    private fun refreshAccountStateLocked(
+        accountDir: File,
+        invalidatePruneGeneration: Boolean = false,
+    ) {
         val files = orderedLogFiles(accountDir)
         val bytes = files.sumOf { it.length().coerceAtLeast(0L) }
         updateAccountStateLocked(
@@ -930,6 +938,7 @@ class ChatLogStore(
             activeSegmentName = files.lastOrNull()?.name,
             segmentCount = files.size,
             activeAccount = activeSegments.containsKey(accountDir.path),
+            invalidatePruneGeneration = invalidatePruneGeneration,
         )
     }
 
@@ -986,6 +995,17 @@ class ChatLogStore(
         }
     }
 
+    internal fun awaitGlobalPruneIdleForTesting(timeoutMs: Long = 5_000L): Boolean {
+        var remainingNanos = TimeUnit.MILLISECONDS.toNanos(timeoutMs.coerceAtLeast(0L))
+        globalPruneIdleLock.withLock {
+            while (globalPruneRunning.get() || globalPruneRequested.get()) {
+                if (remainingNanos <= 0L) return false
+                remainingNanos = globalPruneIdleCondition.awaitNanos(remainingNanos)
+            }
+            return true
+        }
+    }
+
     private fun runGlobalPruneLoop() {
         try {
             while (globalPruneRequested.getAndSet(false)) {
@@ -998,6 +1018,10 @@ class ChatLogStore(
             globalPruneRunning.set(false)
             if (globalPruneRequested.get() && globalPruneRunning.compareAndSet(false, true)) {
                 globalPruneExecutor.execute { runGlobalPruneLoop() }
+            } else {
+                globalPruneIdleLock.withLock {
+                    globalPruneIdleCondition.signalAll()
+                }
             }
         }
     }
@@ -1046,6 +1070,8 @@ class ChatLogStore(
                         if (!accountDir.isDirectory) return@withLock
                         val files = orderedLogFiles(accountDir)
                         if (files.size <= 1) return@withLock
+                        ensureAccountStateRegisteredLocked(accountDir)
+                        val generation = accountStates[accountDir.path]?.pruneGeneration ?: return@withLock
                         val activeSegment = resolveActiveSegmentLocked(accountDir, files) ?: files.last()
                         val isActiveAccount = isActiveFallback ||
                             activeSegments.containsKey(accountDir.path) ||
@@ -1060,6 +1086,7 @@ class ChatLogStore(
                                     sizeBytes = size,
                                     lastModifiedMs = file.lastModified(),
                                     isActiveAccount = isActiveAccount,
+                                    pruneGeneration = generation,
                                 ),
                             )
                             if (!isActiveAccount) {
@@ -1100,8 +1127,18 @@ class ChatLogStore(
                     while (i < runEnd && bytesFreed < bytesToFree) {
                         val candidate = candidates[i]
                         i++
-                        if (candidate.file == activeSegment || !candidate.file.isFile) continue
-                        val actualSize = candidate.file.length().coerceAtLeast(0L)
+                        // A clear/recreate or migration may reuse a segment filename while
+                        // the sweep is between collection and deletion. Never evict new data
+                        // based on that stale path, even with identical size/timestamp.
+                        if (accountStates[victimDir.path]?.pruneGeneration !== candidate.pruneGeneration ||
+                            candidate.file == activeSegment ||
+                            !candidate.file.isFile ||
+                            candidate.file.lastModified() != candidate.lastModifiedMs ||
+                            candidate.file.length().coerceAtLeast(0L) != candidate.sizeBytes
+                        ) {
+                            continue
+                        }
+                        val actualSize = candidate.sizeBytes
                         if (runCatching { candidate.file.delete() }.getOrDefault(false)) {
                             val _ = sealedSummaries.remove(candidate.file.path)
                             val _ = activeSummaries.remove(candidate.file.path)

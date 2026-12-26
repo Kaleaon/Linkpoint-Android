@@ -295,6 +295,35 @@ class LocalProbeCapturePass(
             prefilterStaging != null ||
             scheduler.cachedCount > 0
 
+    /** Estimated GPU bytes for allocated local-probe depth, staging, prefilter, and cached cubemap targets. */
+    val allocatedTargetBytes: Long
+        get() {
+            var total = 0L
+            val size = activeCubemapSize.toLong().coerceAtLeast(0L)
+            if (depthTexture != null) {
+                total += size * size * 4L
+            }
+            val cubemapBytes = ReflectionsManager.estimateCubemapGpuBytes(activeCubemapSize, activeCubemapLevels)
+            val colorBytesPerTexel = if (resolvedColorFormat == Texture.InternalFormat.RGBA16F) 8L else 4L
+            val scaledCubemapBytes = (cubemapBytes / 4L) * colorBytesPerTexel
+            if (stagingCubemap != null) {
+                total += scaledCubemapBytes
+            }
+            val prefilter = prefilterStaging
+            if (prefilter != null) {
+                if (prefilter.sourceCubemap !== stagingCubemap) {
+                    total += scaledCubemapBytes
+                }
+                if (prefilter.session.destCubemap !== stagingCubemap &&
+                    prefilter.session.destCubemap !== prefilter.sourceCubemap
+                ) {
+                    total += scaledCubemapBytes
+                }
+            }
+            total += scheduler.cachedCount.toLong().coerceAtLeast(0L) * scaledCubemapBytes
+            return total.coerceAtLeast(0L)
+        }
+
     init {
         view.scene = scene
         view.camera = camera

@@ -642,6 +642,10 @@ class ParticleBatch(
     val activeDrawCalls: Int get() = if (activeQuadCount > 0) 1 else 0
     val activeTriangleCount: Int get() = activeQuadCount * 2
 
+    /** Resident GPU vertex and index buffer bytes owned by this batch (excluding CPU staging ring). */
+    val estimatedGeometryBytes: Long
+        get() = capacity.toLong() * (VERTICES_PER_QUAD * stride + INDICES_PER_QUAD * INDEX_BYTES).toLong()
+
     init {
         require(capacity in 1..MAX_UNSIGNED_SHORT_QUADS) {
             "ParticleBatch capacity must be in 1..$MAX_UNSIGNED_SHORT_QUADS (was $capacity)"

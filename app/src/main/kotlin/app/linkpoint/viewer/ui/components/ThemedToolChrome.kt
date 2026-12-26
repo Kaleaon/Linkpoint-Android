@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -34,9 +33,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
@@ -53,8 +49,10 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -106,7 +104,6 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.CardStyle
@@ -121,6 +118,7 @@ import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
+import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -763,8 +761,9 @@ internal fun ToolPanelCloseButton(
     closeEnabled: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
+    val stateTokens = rememberThemedControlStateTokens()
     val performUiAudio = rememberUiAudioPerformer()
-    val effectiveTint = if (closeEnabled) tint else tint.copy(alpha = ThemedControlStateTokens.DISABLED_ALPHA)
+    val effectiveTint = if (closeEnabled) tint else tint.copy(alpha = stateTokens.disabledAlpha)
     val handleClose = {
         if (closeEnabled) {
             if (playInteractionSound) {
@@ -805,6 +804,12 @@ internal fun ToolPanelCloseButton(
             Box(
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .themedInteractiveState(
+                        interactionSource = interactionSource,
+                        enabled = closeEnabled,
+                        shape = RectangleShape,
+                        drawBorder = false,
+                    )
                     .linkpointFocusRingIndicator(interactionSource, shape = RectangleShape)
                     .audioClickable(
                         interactionSource = interactionSource,
@@ -3054,66 +3059,6 @@ fun ThemedTerminalBanner(
 }
 
 /**
- * Minimum visible body viewport height required before [ThemedToolPanel] unpins its header and
- * footer into a single unified vertical scroll container on bounded compact-height viewports.
- * Matches `MIN_PRIMARY_SCROLL_VIEWPORT_HEIGHT_DP` in `LayoutInvariantChecker`.
- */
-internal val COMPACT_CHROME_MIN_BODY_HEIGHT_DP: Dp = 72.dp
-
-/**
- * `true` while an enclosing [ThemedToolPanel] has switched to unified vertical scrolling on a
- * compact-height viewport so child panes can avoid nested unbounded `verticalScroll` or `weight(1f)`.
- */
-internal val LocalCompactChromeUnifiedScroll = compositionLocalOf { false }
-
-/**
- * Pure clamp for sheet/list [minHeight] and [maxHeight] bounds against an available viewport
- * [availableMaxHeight] (for example `BoxWithConstraintsScope.maxHeight`).
- *
- * When [availableMaxHeight] is finite, `effectiveMax` never exceeds [availableMaxHeight] and
- * `effectiveMin` never exceeds `effectiveMax`, preventing hardcoded floors from clipping controls
- * on compact-height landscape or IME-open screens.
- */
-internal fun clampHeightBoundsToViewport(
-    availableMaxHeight: Dp,
-    minHeight: Dp = Dp.Unspecified,
-    maxHeight: Dp = Dp.Unspecified,
-): Pair<Dp, Dp> {
-    if (!availableMaxHeight.isSpecified || availableMaxHeight == Dp.Infinity) {
-        return minHeight to maxHeight
-    }
-    val boundedAvailable = availableMaxHeight.coerceAtLeast(0.dp)
-    val effectiveMax = if (maxHeight.isSpecified) {
-        maxHeight.coerceAtMost(boundedAvailable)
-    } else {
-        boundedAvailable
-    }
-    val effectiveMin = if (minHeight.isSpecified) {
-        minHeight.coerceAtMost(effectiveMax)
-    } else {
-        Dp.Unspecified
-    }
-    return effectiveMin to effectiveMax
-}
-
-/**
- * Applies [heightIn] with [minHeight] and [maxHeight] clamped to [availableMaxHeight] so sheets
- * and lists never force a minimum height larger than the visible viewport.
- */
-internal fun Modifier.viewportBoundedHeightIn(
-    availableMaxHeight: Dp,
-    minHeight: Dp = Dp.Unspecified,
-    maxHeight: Dp = Dp.Unspecified,
-): Modifier {
-    val (clampedMin, clampedMax) = clampHeightBoundsToViewport(
-        availableMaxHeight = availableMaxHeight,
-        minHeight = minHeight,
-        maxHeight = maxHeight,
-    )
-    return heightIn(min = clampedMin, max = clampedMax)
-}
-
-/**
  * Shared theme-aware tool chrome so every floating panel, drawer, sheet, pill, and HUD widget
  * adapts natively to all Linkpoint [LayoutPack]s and all Ktheme palettes without a single hardcoded color.
  */
@@ -3133,10 +3078,12 @@ fun ThemedToolPanel(
     onToggleExpanded: (() -> Unit)? = null,
     collapseToggleTestTag: String? = null,
     headerActions: (@Composable () -> Unit)? = null,
+    enableReaderTypographyToggle: Boolean = false,
     headerFocusRequester: FocusRequester? = LocalPanelHeaderFocusRequester.current,
     scrollableBody: Boolean = false,
     compactHeightScrollAdaptive: Boolean = true,
     compactMinBodyHeight: Dp = COMPACT_CHROME_MIN_BODY_HEIGHT_DP,
+    compactBodyHeaderReserve: Dp = 0.dp,
     embeddedInSheet: Boolean = false,
     playCloseSound: Boolean = !embeddedInSheet && !LocalModalTransitionAudioActive.current,
     playToggleSound: Boolean = true,
@@ -3165,6 +3112,22 @@ fun ThemedToolPanel(
     )
     val resolvedCloseContentDescription = closeContentDescription ?: stringResource(R.string.shell_chrome_close_named_cd, title)
     val effectiveShowBody = showBody && (!collapsible || expanded)
+    val inheritedLargeType = LocalLargeTypeEnabled.current
+    var readerLargeText by rememberSaveable(enableReaderTypographyToggle) {
+        mutableStateOf(inheritedLargeType)
+    }
+    val effectiveHeaderActions: (@Composable () -> Unit)? = if (enableReaderTypographyToggle) {
+        {
+            ReaderTypographyToggle(
+                largeText = readerLargeText,
+                onToggle = { readerLargeText = it },
+                playInteractionSound = playToggleSound,
+            )
+            headerActions?.invoke()
+        }
+    } else {
+        headerActions
+    }
     val reducedMotion = rememberReducedMotionEnabled()
     val modalTransitionCloseAudio = LocalModalTransitionCloseAudio.current
     val resolvedOnClose: (() -> Unit)? = onClose?.let { closeCallback ->
@@ -3220,7 +3183,7 @@ fun ThemedToolPanel(
                 expanded = expanded,
                 onToggleExpanded = onToggleExpanded,
                 collapseToggleTestTag = collapseToggleTestTag,
-                headerActions = headerActions,
+                headerActions = effectiveHeaderActions,
             )
         }
         val maxMeasure = resolvePanelReadingMeasure(
@@ -3238,7 +3201,12 @@ fun ThemedToolPanel(
                 verticalArrangement = Arrangement.spacedBy(bodySpacingOverride ?: style.bodySpacing),
             ) {
                 CompositionLocalProvider(LocalPanelHeaderFocusRequester provides null) {
-                    content()
+                    ReaderTypographyScopedBody(
+                        enabled = enableReaderTypographyToggle,
+                        largeText = readerLargeText,
+                    ) {
+                        content()
+                    }
                 }
             }
         }
@@ -3422,7 +3390,11 @@ fun ThemedToolPanel(
 
         if (compactHeightScrollAdaptive || scrollableBody) {
             BoxWithConstraints(modifier = containerModifier) {
-                val minBodyHeightPx = with(LocalDensity.current) { compactMinBodyHeight.roundToPx() }
+                val effectiveMinBodyHeight = resolveEffectiveCompactMinBodyHeight(
+                    compactMinBodyHeight = compactMinBodyHeight,
+                    compactBodyHeaderReserve = compactBodyHeaderReserve,
+                )
+                val minBodyHeightPx = with(LocalDensity.current) { effectiveMinBodyHeight.roundToPx() }
                 val effectiveFooterHeightPx = if (hasFooter) measuredFooterHeightPx else 0
                 val shouldUnpinChrome = compactHeightScrollAdaptive &&
                     effectiveShowBody &&
@@ -3667,7 +3639,7 @@ internal fun PanelChromeHeader(
             }
             if (isCollapsible) {
                 Icon(
-                    imageVector = if (expanded) Icons.Filled.ExpandLess else LinkpointIcons.Nav.ChevronRight,
+                    imageVector = if (expanded) LinkpointIcons.Nav.ExpandLess else LinkpointIcons.Nav.ChevronRight,
                     contentDescription = null,
                     tint = style.closeIconTint,
                     modifier = Modifier.size(20.dp),
@@ -3826,7 +3798,7 @@ fun ThemedToolPanelCollapseButton(
         stateDescription = stateLabel,
     ) {
         Icon(
-            imageVector = if (collapsed) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+            imageVector = if (collapsed) LinkpointIcons.Nav.ExpandLess else LinkpointIcons.Nav.ExpandMore,
             contentDescription = if (collapsed) {
                 expandContentDescription
             } else {

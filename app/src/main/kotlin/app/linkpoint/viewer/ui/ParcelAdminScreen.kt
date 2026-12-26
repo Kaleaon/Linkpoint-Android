@@ -25,7 +25,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
@@ -1589,7 +1588,7 @@ private fun ParcelAdminScreenState.MediaTabContent(
                     Icon(
                         imageVector =
                         if (isMusicActive) {
-                            Icons.Filled.Stop
+                            LinkpointIcons.Media.Stop
                         } else {
                             LinkpointIcons.Media.Play
                         },

@@ -550,15 +550,13 @@ internal class WorldRendererFrameLoopDelegate(
         prepared: PreparedOffscreenFrame,
     ) {
         with(host) {
-            // Run GPU GGX prefiltering for any ready level-0 sky cubemap strictly inside the
-            // active beginFrame / endFrame window when granted budget by the offscreen pass arbiter.
-            // When deferred, leave any in-flight pendingPrefilter intact for the next frame; when
-            // no GPU prefilter work is pending, allow zero-pass CPU-prefiltered installs via null.
+            // Run GPU GGX prefiltering for any ready level-0 sky cubemap inside beginFrame..endFrame.
             if (prepared.executeSkyGgx) {
                 applyReadyReflections(renderer)
             } else if (!prepared.skyGgxEligible) {
                 applyReadyReflections(renderer = null)
             }
+            runProjectorGoboAtlasComposite(renderer)
             val boundProjectors = prepared.projectorShadowBound
             if (prepared.projectorShadowActive) {
                 val targetSlotSize = prepared.projectorShadowSlotSize
@@ -882,10 +880,15 @@ internal class WorldRendererFrameLoopDelegate(
                     conserveBudget = currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE || powerPolicy.conserveMode,
                     hasSceneDepthTexture = true,
                 )
+            // Reserve no duplicate depth pass when refraction can redraw. If its optional
+            // budget is deferred, the main-view binding below rejects incompatible cached depth.
             val refractionSuppliesParticleDepth = runRefraction &&
                 (
-                    (hasValidRefractionTarget && refractionPass.depthTexture != null) ||
-                        (waterRefractionEligible && !refractionPass.isReady)
+                    (
+                        hasValidRefractionTarget && refractionPass.depthTexture != null &&
+                            FilamentRenderPolicy.isParticleDepthPoseCompatible(monoRefractionLastPose, lastCameraPose)
+                        ) ||
+                        waterRefractionEligible
                     )
             val runSceneDepth = particleSoftDepthAllowed && !refractionSuppliesParticleDepth
             val hasValidSceneDepthTarget =
@@ -1341,14 +1344,16 @@ internal class WorldRendererFrameLoopDelegate(
                         deviceTier = deviceTier,
                         batterySaverEnabled = effectiveBatterySaver || powerPolicy.batterySaverEnabled,
                         conserveBudget = currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE || powerPolicy.conserveMode,
-                        refractionActiveAndValid = runRefraction && monoRefractionTargetValid && refractionPass.isReady,
+                        refractionActiveAndValid = runRefraction && monoRefractionTargetValid && refractionPass.isReady &&
+                            FilamentRenderPolicy.isParticleDepthPoseCompatible(monoRefractionLastPose, lastCameraPose),
                         hasRefractionDepthTexture = refractionPass.depthTexture != null,
                         sceneDepthPassHasViewportSize = postProcessingSupported && sceneDepthPass.hasViewportSize,
                         sceneDepthPassReady = sceneDepthPass.isReady,
                         redrawSceneDepthThisFrame = prepared.redrawSceneDepth,
                         hasValidSceneDepthTexture = sceneDepthTargetValid &&
                             sceneDepthPass.isReady &&
-                            sceneDepthPass.depthTexture != null,
+                            sceneDepthPass.depthTexture != null &&
+                            FilamentRenderPolicy.isParticleDepthPoseCompatible(sceneDepthLastPose, lastCameraPose),
                     )
                     if (particleDepthDecision.shouldReleaseSceneDepthTarget) {
                         releaseSceneDepthTarget()
@@ -1514,48 +1519,7 @@ internal class WorldRendererFrameLoopDelegate(
         }
     }
 
-    fun estimateShadowAndPassBufferBytes(): Long {
-        with(host) {
-            var bytes = 0L
-            if (stats.sunShadowsActive) {
-                val baseMapSize = when {
-                    shadowDetail >= 3 -> 2048L
-                    shadowDetail == 2 -> 1024L
-                    else -> 512L
-                }
-                val scaled = (baseMapSize * shadowResolutionScale.coerceIn(0.5f, 1.5f)).toLong().coerceAtLeast(256L)
-                val cascades = if (shadowDetail >= 3) {
-                    4L
-                } else if (shadowDetail == 2) {
-                    2L
-                } else {
-                    1L
-                }
-                bytes += scaled * scaled * 4L * cascades
-            }
-            if (projectorShadowPass.isReady) {
-                // Ping-pong depth targets (2 x 1024x1024 x 4 bytes).
-                bytes += 2L * 1024L * 1024L * 4L
-            }
-            bytes += StereoRefractionPassScope.estimateRefractionPassBufferBytes(
-                viewportWidth = viewportWidth,
-                viewportHeight = viewportHeight,
-                monoReady = refractionPass.isReady,
-                leftReady = refractionPassLeft?.isReady == true,
-                rightReady = refractionPassRight?.isReady == true,
-            )
-            if (planarMirrorPass.isReady && viewportWidth > 0 && viewportHeight > 0) {
-                val mw = (viewportWidth / 2L).coerceAtLeast(1L)
-                val mh = (viewportHeight / 2L).coerceAtLeast(1L)
-                bytes += mw * mh * 4L
-            }
-            if (waterPlanarReflectionPass.isReady && viewportWidth > 0 && viewportHeight > 0) {
-                val (ww, wh) = PlanarMirrorMath.resolveMirrorTargetSize(viewportWidth, viewportHeight)
-                bytes += ww.toLong() * wh.toLong() * 8L
-            }
-            return bytes
-        }
-    }
+    fun estimateShadowAndPassBufferBytes(): Long = host.computeGpuMemoryBreakdown().passBufferBytes
 
     private fun publishFrameTelemetryStats(frameCount: Int, avgFrameMs: Float, nowNanos: Long) {
         with(host) {
@@ -1569,7 +1533,7 @@ internal class WorldRendererFrameLoopDelegate(
             val trackedGpuMb = if (snap.trackedGpuMemoryMb > 0) {
                 snap.trackedGpuMemoryMb
             } else {
-                FramePacingTelemetry.bytesToMb(totalTrackedGpuTextureBytes())
+                FramePacingTelemetry.bytesToMb(computeGpuMemoryBreakdown().textureBytes)
             }
             stats = stats.copy(
                 fps = frameCount,
@@ -2457,7 +2421,7 @@ internal class WorldRendererFrameLoopDelegate(
         drainedGpuDurationCount: Int = 0,
     ) {
         with(host) {
-            val geometryBytes = totalTrackedGeometryBytes()
+            val gpuMem = computeGpuMemoryBreakdown()
             val drawLoad = computeTotalFrameDrawLoad()
             PostFrameGovernorReconciliation.recordRenderedTelemetry(
                 frameTelemetry = frameTelemetry,
@@ -2468,9 +2432,9 @@ internal class WorldRendererFrameLoopDelegate(
                 swapNanos = frameSwapPhaseNs,
                 drawCalls = drawLoad.drawCalls,
                 triangleCount = drawLoad.triangleCount,
-                textureBytes = totalTrackedGpuTextureBytes(),
-                geometryBytes = geometryBytes,
-                shadowBufferBytes = estimateShadowAndPassBufferBytes(),
+                textureBytes = gpuMem.textureBytes,
+                geometryBytes = gpuMem.geometryBytes,
+                shadowBufferBytes = gpuMem.passBufferBytes,
                 gpuWaitNanos = frameResult.measuredGpuDurationNanos,
                 drainedGpuDurationsNanos = drainedGpuDurationsNanos,
                 drainedGpuDurationCount = drainedGpuDurationCount,
