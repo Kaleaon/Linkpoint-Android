@@ -118,7 +118,8 @@ class ReflowAndOverflowUiTest {
             src.split(".horizontalScroll(").size - 1,
         )
         assertTrue(src.contains("ThemedFlowActionRow("))
-        assertTrue(src.contains("friend_more_"))
+        // Friend rows tag via testTagForPersonId("friend_more", id) -> friend_more_<id>.
+        assertTrue(src.contains("testTagForPersonId(\"friend_more\""))
         assertTrue(src.contains("radar_selected_action_bar"))
     }
 

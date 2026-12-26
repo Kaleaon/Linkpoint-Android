@@ -2298,7 +2298,9 @@ private class SoftKeyTextInputFocusNode(
     }
 
     override fun onFocusEvent(focusState: FocusState) {
-        val nextFocused = focusState.isFocused
+        // hasFocus (not isFocused): this modifier may sit on a container whose
+        // descendant text field holds the actual focus target.
+        val nextFocused = focusState.hasFocus
         if (nextFocused == focused) return
         focused = nextFocused
         if (nextFocused) {
@@ -2352,8 +2354,10 @@ private class WorldTextInputFocusNode(
     }
 
     override fun onFocusEvent(focusState: FocusState) {
-        lastFocused = focusState.isFocused
-        handle.onFocusChanged(focusState.isFocused)
+        // hasFocus (not isFocused): this modifier may sit on a container whose
+        // descendant text field holds the actual focus target.
+        lastFocused = focusState.hasFocus
+        handle.onFocusChanged(focusState.hasFocus)
     }
 
     override fun onDetach() {
@@ -3406,13 +3410,20 @@ fun ThemedLabeledSlider(
 
     var editing by remember { mutableStateOf(false) }
     var draftText by remember { mutableStateOf("") }
-    var hadFocus by remember(editing) { mutableStateOf(false) }
+    var hadFocus by remember { mutableStateOf(false) }
     val focusRequester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
 
     LaunchedEffect(editing) {
         if (editing) {
             focusRequester.requestFocus()
+        } else if (hadFocus) {
+            // Removing the focused field from composition can transfer focus to
+            // another text field (e.g. the studio search field), which would keep
+            // worldInput.textInputFocused stuck true after IME Done. Clear focus
+            // again once the field is gone.
+            hadFocus = false
+            focusManager.clearFocus(force = true)
         }
     }
 
