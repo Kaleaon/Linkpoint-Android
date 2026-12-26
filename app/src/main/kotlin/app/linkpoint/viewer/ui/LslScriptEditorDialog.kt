@@ -861,6 +861,7 @@ private fun LslScriptEditorDialogContent(
     val dictationState by dictationController.state.collectAsStateWithLifecycle()
     var dictationBaseValue by remember(itemId) { mutableStateOf(TextFieldValue("")) }
     var dictationHasPreview by remember(itemId) { mutableStateOf(false) }
+    var dictationSessionActive by remember(itemId, dictationController) { mutableStateOf(false) }
     var lastHandledDictationSeq by remember(dictationController) { mutableLongStateOf(0L) }
     val micPermissionDeniedMsg = stringResource(R.string.world_world_chat_bar_dictate_permission_denied)
     val dictateMicRequester = rememberMicrophonePermissionRequester(
@@ -973,16 +974,46 @@ private fun LslScriptEditorDialogContent(
         }
     }
 
+    fun cancelActiveDictation() {
+        val hasActiveDictation = dictationSessionActive ||
+            dictationState is DictationState.Listening ||
+            dictationHasPreview
+        if (!hasActiveDictation) return
+        dictationSessionActive = false
+        dictationController.cancel()
+        if (dictationHasPreview && !readOnly) {
+            editorValue = dictationBaseValue
+            source = dictationBaseValue.text
+        }
+        dictationHasPreview = false
+        if (!statusIsError) {
+            statusText = null
+        }
+    }
+
     val applyEditorEdit: (TextFieldValue) -> Unit = { next ->
         if (!readOnly) {
-            if (next.text != editorValue.text) {
-                editHistory.record(editorValue, next)
-                historyVersion += 1
-                pendingUploadConfirm = false
+            val textChangedFromCurrent = next.text != editorValue.text
+            val hadDictation = dictationSessionActive ||
+                dictationState is DictationState.Listening ||
+                dictationHasPreview
+            if (hadDictation) {
+                cancelActiveDictation()
             }
-            editorValue = next
-            if (next.text != source) {
-                source = next.text
+            if (!textChangedFromCurrent && hadDictation) {
+                val clampedStart = next.selection.start.coerceIn(0, editorValue.text.length)
+                val clampedEnd = next.selection.end.coerceIn(clampedStart, editorValue.text.length)
+                editorValue = editorValue.copy(selection = TextRange(clampedStart, clampedEnd))
+            } else {
+                if (next.text != editorValue.text) {
+                    editHistory.record(editorValue, next)
+                    historyVersion += 1
+                    pendingUploadConfirm = false
+                }
+                editorValue = next
+                if (next.text != source) {
+                    source = next.text
+                }
             }
         }
     }
@@ -1001,6 +1032,7 @@ private fun LslScriptEditorDialogContent(
     fun startScriptDictation() {
         dictationBaseValue = editorValue
         dictationHasPreview = false
+        dictationSessionActive = true
         performHaptic(HapticEffect.TOGGLE_ON)
         dictationController.startListening()
     }
@@ -1008,6 +1040,7 @@ private fun LslScriptEditorDialogContent(
     LaunchedEffect(dictationState) {
         when (val ds = dictationState) {
             is DictationState.Listening -> {
+                if (!dictationSessionActive) return@LaunchedEffect
                 statusIsError = false
                 statusText = if (ds.voiceMicTemporarilyMuted) {
                     context.getString(R.string.world_lsl_script_editor_dictate_listening_muted)
@@ -1025,7 +1058,7 @@ private fun LslScriptEditorDialogContent(
             is DictationState.Result -> {
                 if (ds.sequence != lastHandledDictationSeq) {
                     lastHandledDictationSeq = ds.sequence
-                    if (!readOnly) {
+                    if (dictationSessionActive && !readOnly) {
                         val finalValue = formatAndInsertDictation(dictationBaseValue, ds.finalText)
                         if (finalValue.text != dictationBaseValue.text) {
                             editHistory.record(dictationBaseValue, finalValue)
@@ -1034,11 +1067,12 @@ private fun LslScriptEditorDialogContent(
                         }
                         editorValue = finalValue
                         source = finalValue.text
+                        statusText = null
+                        statusIsError = false
+                        performHaptic(HapticEffect.CONFIRM)
                     }
+                    dictationSessionActive = false
                     dictationHasPreview = false
-                    statusText = null
-                    statusIsError = false
-                    performHaptic(HapticEffect.CONFIRM)
                     dictationController.acknowledgeOutcome()
                 }
             }
@@ -1046,30 +1080,35 @@ private fun LslScriptEditorDialogContent(
             is DictationState.Error -> {
                 if (ds.sequence != lastHandledDictationSeq) {
                     lastHandledDictationSeq = ds.sequence
-                    if (dictationHasPreview && !readOnly) {
-                        editorValue = dictationBaseValue
-                        source = dictationBaseValue.text
+                    if (dictationSessionActive) {
+                        if (dictationHasPreview && !readOnly) {
+                            editorValue = dictationBaseValue
+                            source = dictationBaseValue.text
+                        }
+                        performHaptic(HapticEffect.REJECT)
+                        statusText = ds.message.asString(context)
+                        statusIsError = true
                     }
+                    dictationSessionActive = false
                     dictationHasPreview = false
-                    performHaptic(HapticEffect.REJECT)
-                    statusText = ds.message.asString(context)
-                    statusIsError = true
                     dictationController.acknowledgeOutcome()
                 }
             }
 
             DictationState.Idle -> {
-                if (dictationHasPreview && !readOnly) {
+                if (dictationSessionActive && dictationHasPreview && !readOnly) {
                     editorValue = dictationBaseValue
                     source = dictationBaseValue.text
-                    dictationHasPreview = false
                 }
+                dictationSessionActive = false
+                dictationHasPreview = false
             }
         }
     }
 
     val performUndo: () -> Unit = {
         if (!readOnly) {
+            cancelActiveDictation()
             editHistory.undo(editorValue)?.let { restored ->
                 editorValue = restored
                 source = restored.text
@@ -1080,6 +1119,7 @@ private fun LslScriptEditorDialogContent(
 
     val performRedo: () -> Unit = {
         if (!readOnly) {
+            cancelActiveDictation()
             editHistory.redo(editorValue)?.let { restored ->
                 editorValue = restored
                 source = restored.text
@@ -1348,14 +1388,7 @@ private fun LslScriptEditorDialogContent(
                 } else {
                     when (val decoded = ScriptFileTransferLogic.decodeImportedScript(bytes)) {
                         is ScriptFileDecodeResult.Success -> {
-                            if (dictationState is DictationState.Listening || dictationHasPreview) {
-                                dictationController.cancel()
-                                if (dictationHasPreview && !readOnly) {
-                                    editorValue = dictationBaseValue
-                                    source = dictationBaseValue.text
-                                }
-                                dictationHasPreview = false
-                            }
+                            cancelActiveDictation()
                             applyEditorEdit(TextFieldValue(text = decoded.text, selection = TextRange(0)))
                             compileErrors = emptyList()
                             compilePreprocessorDiagnostics = emptyList()
@@ -1653,6 +1686,7 @@ private fun LslScriptEditorDialogContent(
                     onUndo = performUndo,
                     onRedo = performRedo,
                     onInsertSnippet = { snippet ->
+                        cancelActiveDictation()
                         applyEditorEdit(LslScriptEditorLogic.insertAtCursor(editorValue, snippet.body))
                     },
                     onToggleSearch = { showSearchToolbar = !showSearchToolbar },
@@ -1727,6 +1761,7 @@ private fun LslScriptEditorDialogContent(
                         replaceQuery = replaceQuery,
                         onReplaceQueryChange = { replaceQuery = it },
                         onReplaceCurrent = {
+                            cancelActiveDictation()
                             val result = LslScriptEditorLogic.replaceMatch(
                                 source = source,
                                 matches = searchMatches,
@@ -1746,6 +1781,7 @@ private fun LslScriptEditorDialogContent(
                             }
                         },
                         onReplaceAll = {
+                            cancelActiveDictation()
                             val result = LslScriptEditorLogic.replaceAll(
                                 source = source,
                                 query = searchQuery,
@@ -2018,18 +2054,24 @@ private fun LslScriptEditorDialogContent(
                         )
                     }
                     ScriptSymbolAccessoryBar(
-                        onIndent = { applyEditorEdit(LslScriptEditorLogic.indentSelection(editorValue)) },
-                        onOutdent = { applyEditorEdit(LslScriptEditorLogic.outdentSelection(editorValue)) },
+                        onIndent = {
+                            cancelActiveDictation()
+                            applyEditorEdit(LslScriptEditorLogic.indentSelection(editorValue))
+                        },
+                        onOutdent = {
+                            cancelActiveDictation()
+                            applyEditorEdit(LslScriptEditorLogic.outdentSelection(editorValue))
+                        },
                         onInsertSymbol = { symbol ->
+                            cancelActiveDictation()
                             applyEditorEdit(LslScriptEditorLogic.insertAtCursor(editorValue, symbol))
                         },
                     )
                 }
 
                 val performSimulatorSave: () -> Unit = {
-                    if (dictationState is DictationState.Listening) {
-                        dictationController.cancel()
-                    }
+                    cancelActiveDictation()
+                    val sourceToSave = source
                     pendingUploadConfirm = false
                     showLocalLintBanner = false
                     saving = true
@@ -2043,7 +2085,7 @@ private fun LslScriptEditorDialogContent(
                                 host.session.saveTaskScript(
                                     taskId = objectId,
                                     itemId = itemId,
-                                    source = source,
+                                    source = sourceToSave,
                                     target = scriptTarget,
                                     running = running,
                                     scriptName = scriptName,
@@ -2053,7 +2095,7 @@ private fun LslScriptEditorDialogContent(
                             } else {
                                 host.session.saveAgentScript(
                                     itemId = itemId,
-                                    source = source,
+                                    source = sourceToSave,
                                     target = scriptTarget,
                                     scriptName = scriptName,
                                     preprocess = isLslTarget,
@@ -2063,7 +2105,7 @@ private fun LslScriptEditorDialogContent(
                             compileErrors = res.errors
                             compilePreprocessorDiagnostics = res.preprocessorDiagnostics
                             if (res.compiled) {
-                                initialSource = source
+                                initialSource = sourceToSave
                                 statusIsError = false
                                 statusText = when {
                                     isTaskScript && res.running ->
@@ -2353,6 +2395,7 @@ private fun LslScriptEditorDialogContent(
                                     statusIsError = true
                                     return@ThemedButton
                                 }
+                                cancelActiveDictation()
                                 val currentDiagnostics = ScriptOfflineLinter.lint(source, scriptTarget.language)
                                 lintDiagnostics = currentDiagnostics
                                 if (currentDiagnostics.any { it.severity == ScriptLintSeverity.ERROR }) {
