@@ -283,7 +283,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "jvm_gradle": True,
                 "jvm_tests": True,
                 "app": True,
-                "wear": True,
+                "wear": False,
                 "filament_matc": False,
                 "app_build": True,
                 "app_instrumentation": False,
@@ -312,7 +312,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                         "jvm_gradle": True,
                         "jvm_tests": True,
                         "app": True,
-                        "wear": True,
+                        "wear": False,
                         "filament_matc": False,
                         "app_build": True,
                         "app_instrumentation": False,
@@ -424,7 +424,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
         self.assertTrue(flags["core"])
         self.assertTrue(flags["mockgrid"])
         self.assertTrue(flags["app"])
-        self.assertTrue(flags["wear"])
+        self.assertFalse(flags["wear"])
         self.assertTrue(flags["opensim"])
         self.assertTrue(flags["app_instrumentation"])
         self.assertFalse(flags["app_build"])
@@ -914,7 +914,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 self.assertTrue(flags["core"], flags)
                 self.assertTrue(flags["mockgrid"], flags)
                 self.assertTrue(flags["app"], flags)
-                self.assertTrue(flags["wear"], flags)
+                self.assertFalse(flags["wear"], flags)
                 self.assertTrue(flags["app_build"], flags)
                 self.assertTrue(flags["app_instrumentation"], flags)
                 self.assertTrue(flags["import_build"], flags)
@@ -976,6 +976,87 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 self.assertTrue(
                     package_dir.is_dir(),
                     f"APP_INSTRUMENTATION_RE lists removed or nonexistent viewer package directory: {package_dir}",
+                )
+
+    def test_build_logic_test_only_runs_core_and_spotless_without_full_ci(self) -> None:
+        flags = detector.classify_changed_files(
+            ["build-logic/src/test/kotlin/app/linkpoint/buildlogic/TestShardPartitionTest.kt"]
+        )
+        self.assertEqual(
+            flags,
+            {
+                "code": True,
+                "ci_helpers": False,
+                "spotless": True,
+                "spotless_full": False,
+                "core": True,
+                "mockgrid": False,
+                "jvm_gradle": True,
+                "jvm_tests": True,
+                "app": False,
+                "wear": False,
+                "filament_matc": False,
+                "app_build": False,
+                "app_instrumentation": False,
+                "import_build": False,
+                "benchmarks": True,
+                "opensim": False,
+            },
+        )
+
+        resource_flags = detector.classify_changed_files(
+            ["build-logic/src/test/resources/fixture.txt"]
+        )
+        self.assertEqual(
+            resource_flags,
+            {
+                "code": True,
+                "ci_helpers": False,
+                "spotless": False,
+                "spotless_full": False,
+                "core": True,
+                "mockgrid": False,
+                "jvm_gradle": True,
+                "jvm_tests": True,
+                "app": False,
+                "wear": False,
+                "filament_matc": False,
+                "app_build": False,
+                "app_instrumentation": False,
+                "import_build": False,
+                "benchmarks": True,
+                "opensim": False,
+            },
+        )
+
+    def test_build_logic_main_and_build_scripts_preserve_full_routing(self) -> None:
+        for path in (
+            "build-logic/src/main/kotlin/app/linkpoint/buildlogic/TestConfigHelpers.kt",
+            "build-logic/build.gradle.kts",
+            "build-logic/settings.gradle.kts",
+        ):
+            with self.subTest(build_logic_path=path):
+                flags = detector.classify_changed_files([path])
+                self.assertEqual(
+                    flags,
+                    {
+                        "code": True,
+                        "ci_helpers": False,
+                        "spotless": True,
+                        "spotless_full": False,
+                        "core": True,
+                        "mockgrid": True,
+                        "jvm_gradle": True,
+                        "jvm_tests": True,
+                        "app": True,
+                        "wear": True,
+                        "filament_matc": False,
+                        "app_build": True,
+                        "app_instrumentation": True,
+                        "import_build": True,
+                        "benchmarks": True,
+                        "opensim": True,
+                    },
                 )
 
     def test_shared_gradle_and_ci_files_trigger_all_modules(self) -> None:
@@ -1171,6 +1252,45 @@ class ClassifyChangedFilesTest(unittest.TestCase):
 
         doc_flags = detector.classify_changed_files(["wear/README.md"])
         self.assertEqual(doc_flags, detector.ALL_FALSE_FLAGS)
+
+    def test_wear_contract_paths_trigger_core_app_wear_and_import_build(self) -> None:
+        for path in (
+            "wear-contract/build.gradle.kts",
+            "wear-contract/src/main/kotlin/app/linkpoint/core/wear/WearDataLayerContract.kt",
+            "wear-contract/src/main/kotlin/app/linkpoint/core/tools/PresenceStatus.kt",
+        ):
+            with self.subTest(wear_contract_path=path):
+                flags = detector.classify_changed_files([path])
+                self.assertEqual(
+                    flags,
+                    {
+                        "code": True,
+                        "ci_helpers": False,
+                        "spotless": True,
+                        "spotless_full": False,
+                        "core": True,
+                        "mockgrid": True,
+                        "jvm_gradle": True,
+                        "jvm_tests": True,
+                        "app": True,
+                        "wear": True,
+                        "filament_matc": False,
+                        "app_build": True,
+                        "app_instrumentation": False,
+                        "import_build": True,
+                        "benchmarks": True,
+                        "opensim": False,
+                    },
+                )
+
+        test_flags = detector.classify_changed_files([
+            "wear-contract/src/test/kotlin/app/linkpoint/core/wear/WearDataLayerContractTest.kt",
+        ])
+        self.assertTrue(test_flags["core"], test_flags)
+        self.assertTrue(test_flags["app"], test_flags)
+        self.assertFalse(test_flags["wear"], test_flags)
+        self.assertFalse(test_flags["app_build"], test_flags)
+        self.assertFalse(test_flags["import_build"], test_flags)
 
     def test_format_job_summary_for_wear_test_and_lint(self) -> None:
         enabled_flags = detector.classify_changed_files(["wear/src/main/AndroidManifest.xml"])
@@ -2296,7 +2416,9 @@ class SensitivePathGateTest(unittest.TestCase):
         self.assertIn("pull_request_review:", gate_text)
         self.assertIn("types: [submitted, dismissed]", gate_text)
         self.assertIn("merge_group:", gate_text)
-        self.assertIn("group: sensitive-path-gate-${{ github.event.pull_request.number || github.ref }}", gate_text)
+        self.assertIn("format('sensitive-path-gate-noop-{0}', github.run_id)", gate_text)
+        self.assertIn("github.event.label.name != 'duplicate-pr'", gate_text)
+        self.assertIn("format('sensitive-path-gate-{0}', github.event.pull_request.number || github.ref)", gate_text)
         self.assertIn("cancel-in-progress: true", gate_text)
         self.assertIn(
             "if: (github.event_name != 'pull_request' && github.event_name != 'pull_request_review') || (!github.event.pull_request.draft && github.event.action != 'closed')",
@@ -2886,6 +3008,19 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         self.assertNotIn("needs_fallback_detect", wf_text)
 
         workflow = self._load_workflow_yaml(".github/workflows/opensim-live.yml")
+        opensim_concurrency = workflow.get("concurrency") or {}
+        opensim_group = str(opensim_concurrency.get("group") or "")
+        self.assertIn("format('opensim-live-noop-{0}', github.run_id)", opensim_group)
+        self.assertIn("github.event.label.name != 'duplicate-pr'", opensim_group)
+        self.assertIn("github.event.label.name != 'run-opensim-benchmarks'", opensim_group)
+        self.assertIn(
+            "format('opensim-live-{0}-{1}-{2}', github.workflow, github.event_name, github.event.pull_request.number || github.ref)",
+            opensim_group,
+        )
+        self.assertEqual(
+            opensim_concurrency.get("cancel-in-progress"),
+            "${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}",
+        )
         # A skipped required job may count as successful. Every open, non-draft PR
         # label event must still run the gate; workload benchmark labels are gated separately.
         self.assertEqual(
@@ -2932,6 +3067,10 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         self.assertIn("needs.opensim-live-gate.result == 'success'", workload_if)
         self.assertIn("github.event_name == 'merge_group' && needs.opensim-live-gate.outputs.run_opensim == 'true'", workload_if)
         self.assertIn("!github.event.pull_request.draft && github.event.action != 'closed'", workload_if)
+        self.assertIn(
+            "((github.event.action != 'labeled' && github.event.action != 'unlabeled') || github.event.label.name == 'duplicate-pr' || github.event.label.name == 'run-opensim-benchmarks')",
+            workload_if,
+        )
         self.assertIn("needs.opensim-live-gate.outputs.run_opensim == 'true'", workload_if)
         self.assertIn("contains(github.event.pull_request.labels.*.name, 'run-opensim-benchmarks')", workload_if)
 
@@ -3192,10 +3331,11 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
     def test_ci_and_pr_audit_workflow_contracts(self) -> None:
         ci_text = (self.REPO_ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
         self.assertIn("types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled, closed]", ci_text)
-        self.assertIn(
-            "group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}",
-            ci_text,
-        )
+        ci_workflow = self._load_workflow_yaml(".github/workflows/ci.yml")
+        ci_group = str((ci_workflow.get("concurrency") or {}).get("group") or "")
+        self.assertIn("format('ci-noop-{0}', github.run_id)", ci_group)
+        self.assertIn("github.event.label.name != 'duplicate-pr'", ci_group)
+        self.assertIn("format('ci-{0}-{1}', github.workflow, github.event.pull_request.number || github.ref)", ci_group)
         self.assertIn(
             "cancel-in-progress: ${{ github.event_name == 'pull_request' }}",
             ci_text,
@@ -3206,7 +3346,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         )
         self.assertNotIn("cancel-in-progress: true", ci_text)
         self.assertIn(
-            "if: github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.event.action != 'closed' && github.event.pull_request.state != 'closed' && !github.event.pull_request.merged && !contains(github.event.pull_request.labels.*.name, 'duplicate-pr'))",
+            "if: github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.event.action != 'closed' && github.event.pull_request.state != 'closed' && !github.event.pull_request.merged && !contains(github.event.pull_request.labels.*.name, 'duplicate-pr') && ((github.event.action != 'labeled' && github.event.action != 'unlabeled') || github.event.label.name == 'duplicate-pr'))",
             ci_text,
         )
         self.assertIn("assemble_apks: ${{ github.event_name != 'pull_request' }}", ci_text)
@@ -3571,10 +3711,10 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
             "${{ !cancelled() && needs.detect-changes.result == 'success' && needs.repo-guardrails.result == 'success' && (needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && (needs.detect-changes.outputs.app_instrumentation == 'true' || (github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true')) }}",
         )
         self.assertIn("app-macrobenchmark", jobs, "Expected dedicated Stage 2 'app-macrobenchmark' job in reusable-verify.yml")
-        self.assertEqual(jobs["app-macrobenchmark"].get("needs"), ["detect-changes", "repo-guardrails", "app-build"])
+        self.assertEqual(jobs["app-macrobenchmark"].get("needs"), ["detect-changes", "repo-guardrails", "app-compile-debug", "app-build"])
         self.assertEqual(
             jobs["app-macrobenchmark"].get("if"),
-            "${{ !cancelled() && needs.detect-changes.result == 'success' && needs.repo-guardrails.result == 'success' && (needs.app-build.result == 'success' || needs.app-build.result == 'skipped') && (needs.detect-changes.outputs.app_instrumentation == 'true' || (github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true')) }}",
+            "${{ !cancelled() && needs.detect-changes.result == 'success' && needs.repo-guardrails.result == 'success' && (needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && (needs.app-build.result == 'success' || needs.app-build.result == 'skipped') && (needs.detect-changes.outputs.app_instrumentation == 'true' || (github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true')) }}",
         )
         self.assertEqual(jobs["benchmarks"].get("needs"), ["detect-changes", "repo-guardrails", "core-and-mockgrid", "app-compile-debug"])
         self.assertEqual(

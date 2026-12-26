@@ -4624,6 +4624,259 @@ class WorldHudCoordinatorTest {
     }
 
     @Test
+    fun resolveTopBannerFixedObstacleExcludesHud2dLayoutEditWhileReservingRuntimeBanners() {
+        val viewportWidth = 412f
+        val viewportHeight = 915f
+        val topBannerLayout = TopBannerSlotLayout(maxWidthDp = 280.dp, endPaddingDp = 88.dp)
+        val hudTopClearance = 66f
+
+        assertFalse(
+            "HUD_2D_LAYOUT_EDIT must not be treated as a fixed obstacle",
+            WorldHudSlotLayout.isTopBannerFixedObstacle(TopCenterBannerKind.HUD_2D_LAYOUT_EDIT),
+        )
+        assertEquals(
+            null,
+            WorldHudSlotLayout.resolveTopBannerFixedObstacle(
+                activeTopBanner = TopCenterBannerKind.HUD_2D_LAYOUT_EDIT,
+                isOneHandedActive = false,
+                topBannerLayout = topBannerLayout,
+                viewportWidthDp = viewportWidth,
+                viewportHeightDp = viewportHeight,
+                hudTopClearanceDp = hudTopClearance,
+                measuredBannerHeightDp = 72f,
+            ),
+        )
+
+        for (runtimeBanner in listOf(
+            TopCenterBannerKind.MCP_APPROVAL,
+            TopCenterBannerKind.SAFE_ARRIVAL,
+            TopCenterBannerKind.GRIEF_GUARD,
+            TopCenterBannerKind.CAPTURE_STATUS,
+        )) {
+            assertTrue(
+                "$runtimeBanner must remain a fixed obstacle",
+                WorldHudSlotLayout.isTopBannerFixedObstacle(runtimeBanner),
+            )
+            val obstacle = WorldHudSlotLayout.resolveTopBannerFixedObstacle(
+                activeTopBanner = runtimeBanner,
+                isOneHandedActive = false,
+                topBannerLayout = topBannerLayout,
+                viewportWidthDp = viewportWidth,
+                viewportHeightDp = viewportHeight,
+                hudTopClearanceDp = hudTopClearance,
+                measuredBannerHeightDp = 72f,
+            )
+            assertTrue("$runtimeBanner must produce a non-empty obstacle rect", obstacle != null && obstacle.width > 0f && obstacle.height > 0f)
+        }
+
+        // Upper-center cluster must stay at identical bounds between edit mode (HUD_2D_LAYOUT_EDIT)
+        // and live mode (no active banner), while MCP_APPROVAL displaces it out of the banner rect.
+        val upperCenterSpec = listOf(
+            WorldHudSlotLayout.Hud2dClusterLayoutSpec(
+                clusterId = Hud2dClusterId.CHAT_BAR,
+                widthDp = 180f,
+                heightDp = 52f,
+                customPosition = Hud2dClusterPosition(0.5f, 0f),
+            ),
+        )
+        val editObstacles = listOfNotNull(
+            WorldHudSlotLayout.resolveTopBannerFixedObstacle(
+                activeTopBanner = TopCenterBannerKind.HUD_2D_LAYOUT_EDIT,
+                isOneHandedActive = false,
+                topBannerLayout = topBannerLayout,
+                viewportWidthDp = viewportWidth,
+                viewportHeightDp = viewportHeight,
+                hudTopClearanceDp = hudTopClearance,
+                measuredBannerHeightDp = 72f,
+            ),
+        )
+        val liveResolved = WorldHudSlotLayout.solve2dClusterLayout(
+            viewportWidthDp = viewportWidth,
+            viewportHeightDp = viewportHeight,
+            clusters = upperCenterSpec,
+            fixedObstacles = emptyList(),
+        )
+        val editResolved = WorldHudSlotLayout.solve2dClusterLayout(
+            viewportWidthDp = viewportWidth,
+            viewportHeightDp = viewportHeight,
+            clusters = upperCenterSpec,
+            fixedObstacles = editObstacles,
+        )
+        assertEquals(
+            "Upper-center cluster bounds must be identical during edit mode and after exiting edit mode",
+            liveResolved,
+            editResolved,
+        )
+
+        val mcpObstacle = WorldHudSlotLayout.resolveTopBannerFixedObstacle(
+            activeTopBanner = TopCenterBannerKind.MCP_APPROVAL,
+            isOneHandedActive = false,
+            topBannerLayout = topBannerLayout,
+            viewportWidthDp = viewportWidth,
+            viewportHeightDp = viewportHeight,
+            hudTopClearanceDp = hudTopClearance,
+            measuredBannerHeightDp = 72f,
+        )!!
+        val mcpResolved = WorldHudSlotLayout.solve2dClusterLayout(
+            viewportWidthDp = viewportWidth,
+            viewportHeightDp = viewportHeight,
+            clusters = upperCenterSpec,
+            fixedObstacles = listOf(mcpObstacle),
+        )
+        assertFalse(
+            "Runtime MCP_APPROVAL banner must still displace overlapping upper-center cluster",
+            mcpResolved.getValue(Hud2dClusterId.CHAT_BAR).bounds.overlaps(mcpObstacle),
+        )
+    }
+
+    @Test
+    fun resolveDragPreviewMatchesSolve2dClusterLayoutWithoutOverlapAcrossViewports() {
+        val viewports = listOf(
+            "portrait" to (412f to 915f),
+            "landscape" to (915f to 412f),
+            "tablet" to (1280f to 800f),
+        )
+        val layout = HudOverlayLayoutSettings.DEFAULT
+
+        for ((label, dims) in viewports) {
+            val (w, h) = dims
+            val protectedTopEnd = HudRect(left = w - 120f, top = 8f, right = w - 8f, bottom = 68f)
+            val runtimeBannerObstacle = HudRect(
+                left = (w - 200f) * 0.5f,
+                top = 64f,
+                right = (w + 200f) * 0.5f,
+                bottom = 128f,
+            )
+            val clusters = listOf(
+                WorldHudSlotLayout.Hud2dClusterLayoutSpec(
+                    clusterId = Hud2dClusterId.TOP_ESSENTIALS,
+                    widthDp = 150f,
+                    heightDp = 48f,
+                    customPosition = Hud2dClusterPosition(0f, 0f),
+                ),
+                WorldHudSlotLayout.Hud2dClusterLayoutSpec(
+                    clusterId = Hud2dClusterId.MINIMAP,
+                    widthDp = 120f,
+                    heightDp = 120f,
+                    customPosition = Hud2dClusterPosition(0.5f, 0.75f),
+                ),
+                WorldHudSlotLayout.Hud2dClusterLayoutSpec(
+                    clusterId = Hud2dClusterId.ACTION_CLUSTER,
+                    widthDp = 110f,
+                    heightDp = 110f,
+                    customPosition = Hud2dClusterPosition(1f, 1f),
+                ),
+            )
+            val fixedObstacles = listOf(runtimeBannerObstacle)
+            val initialSolved = WorldHudSlotLayout.solve2dClusterLayout(
+                viewportWidthDp = w,
+                viewportHeightDp = h,
+                clusters = clusters,
+                layoutSettings = layout,
+                protectedTopEndBounds = protectedTopEnd,
+                fixedObstacles = fixedObstacles,
+            )
+
+            // Drag MINIMAP onto TOP_ESSENTIALS (0, 0), onto the runtime banner (0.5, 0), and onto protectedTopEnd (1, 0).
+            val collisionTargets = listOf(
+                "sibling_top_essentials" to Hud2dClusterPosition(0f, 0f),
+                "runtime_banner_obstacle" to Hud2dClusterPosition(0.5f, 0f),
+                "protected_top_end" to Hud2dClusterPosition(1f, 0f),
+            )
+            for ((targetLabel, targetPos) in collisionTargets) {
+                val preview = WorldHudSlotLayout.resolveDragPreview(
+                    clusterId = Hud2dClusterId.MINIMAP,
+                    candidatePosition = targetPos,
+                    clusterWidthDp = 120f,
+                    clusterHeightDp = 120f,
+                    viewportWidthDp = w,
+                    viewportHeightDp = h,
+                    clusters = clusters,
+                    layoutSettings = layout,
+                    protectedTopEndBounds = protectedTopEnd,
+                    fixedObstacles = fixedObstacles,
+                )
+                assertTrue(
+                    "Dragging MINIMAP onto $targetLabel in $label must report wasDeflected=true",
+                    preview.wasDeflected,
+                )
+                assertFalse(
+                    "Preview bounds in $label ($targetLabel) must not overlap protectedTopEnd",
+                    preview.placement.bounds.overlaps(protectedTopEnd),
+                )
+                assertFalse(
+                    "Preview bounds in $label ($targetLabel) must not overlap runtime banner obstacle",
+                    preview.placement.bounds.overlaps(runtimeBannerObstacle),
+                )
+                assertFalse(
+                    "Preview bounds in $label ($targetLabel) must not overlap TOP_ESSENTIALS",
+                    preview.placement.bounds.overlaps(initialSolved.getValue(Hud2dClusterId.TOP_ESSENTIALS).bounds),
+                )
+                assertFalse(
+                    "Preview bounds in $label ($targetLabel) must not overlap ACTION_CLUSTER",
+                    preview.placement.bounds.overlaps(initialSolved.getValue(Hud2dClusterId.ACTION_CLUSTER).bounds),
+                )
+
+                // Commit the preview's snappedPosition and re-run solve2dClusterLayout: bounds must match within 0.5dp.
+                val committedClusters = clusters.map { spec ->
+                    if (spec.clusterId == Hud2dClusterId.MINIMAP) {
+                        spec.copy(customPosition = preview.placement.snappedPosition)
+                    } else {
+                        spec
+                    }
+                }
+                val afterDrop = WorldHudSlotLayout.solve2dClusterLayout(
+                    viewportWidthDp = w,
+                    viewportHeightDp = h,
+                    clusters = committedClusters,
+                    layoutSettings = layout,
+                    protectedTopEndBounds = protectedTopEnd,
+                    fixedObstacles = fixedObstacles,
+                )
+                val postDropMinimap = afterDrop.getValue(Hud2dClusterId.MINIMAP).bounds
+                assertEquals(
+                    "Post-drop left must match preview left in $label ($targetLabel)",
+                    preview.placement.bounds.left,
+                    postDropMinimap.left,
+                    0.5f,
+                )
+                assertEquals(
+                    "Post-drop top must match preview top in $label ($targetLabel)",
+                    preview.placement.bounds.top,
+                    postDropMinimap.top,
+                    0.5f,
+                )
+                assertEquals(
+                    "Post-drop right must match preview right in $label ($targetLabel)",
+                    preview.placement.bounds.right,
+                    postDropMinimap.right,
+                    0.5f,
+                )
+                assertEquals(
+                    "Post-drop bottom must match preview bottom in $label ($targetLabel)",
+                    preview.placement.bounds.bottom,
+                    postDropMinimap.bottom,
+                    0.5f,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun resolveHud2dSnapGridContrastColorsMaintainsDeflectionContrastAcrossAllPalettes() {
+        for (palette in Palettes.ALL) {
+            val scheme = buildLinkpointColorScheme(palette)
+            val extra = buildLinkpointExtraColors(palette)
+            val colors = resolveHud2dSnapGridContrastColors(scheme, extra)
+            val ratio = ColorContrast.contrastRatio(colors.deflectedSnap, colors.deflectedSnapHalo)
+            assertTrue(
+                "Deflected snap cue on palette ${palette.key} must maintain >= 3.0:1 contrast (got $ratio)",
+                ratio >= ColorContrast.WCAG_AA_CHROME,
+            )
+        }
+    }
+
+    @Test
     fun resolveDesktopCameraHudScaledFallbackDimensionsClampsAndPreservesFloorsAcrossScaleMatrix() {
         val belowMin = resolveDesktopCameraHudScaledFallbackDimensions(0.25f)
         val scale075 = resolveDesktopCameraHudScaledFallbackDimensions(0.75f)
