@@ -1628,6 +1628,22 @@ class StudioPlanRezCoordinator(
             )
         }
 
+        val bundledTextureIds: Set<UUID> = buildSet {
+            for ((assetId, asset) in project.assets) {
+                if (asset.kind == PfsAssetKind.TEXTURE) {
+                    val _ = add(assetId)
+                }
+            }
+        }
+        val bundledMaterialIds: Set<UUID> = buildSet {
+            val _ = addAll(project.pbrMaterials.keys)
+            for ((assetId, asset) in project.assets) {
+                if (asset.kind == PfsAssetKind.GLTF_MATERIAL) {
+                    val _ = add(assetId)
+                }
+            }
+        }
+
         val texturePayloadsById = if (uploadBundledAssets) {
             project.referencedUploadableTextureIds()
                 .filterNot { it in initialPromotedTextures }
@@ -1814,7 +1830,12 @@ class StudioPlanRezCoordinator(
                     synchronized(stateLock) {
                         emitProgressLocked(StudioPlanRezPhase.UPLOADING_MATERIALS, matName)
                     }
-                    val gltfBytes = resolveMaterialBytesForUpload(matId, project, promotedTexturesSnapshot)
+                    val gltfBytes = resolveMaterialBytesForUpload(
+                        matId = matId,
+                        project = project,
+                        promotedTextureMap = promotedTexturesSnapshot,
+                        bundledTextureIds = bundledTextureIds,
+                    )
                         ?: error("Bundled material payload missing at upload time: $matId")
                     val uploaded = session.uploadMaterialAsset(
                         name = matName,
@@ -1935,6 +1956,8 @@ class StudioPlanRezCoordinator(
                         targetRotation = item.targetRotation,
                         promotedTextureMap = promotedTextureMap,
                         promotedMaterialMap = promotedMaterialMap,
+                        bundledTextureIds = bundledTextureIds,
+                        bundledMaterialIds = bundledMaterialIds,
                         isInPlaceUpdate = true,
                     )
                     val flags = StudioPlanFlags.fromUpdateFlags(prim.updateFlags)
@@ -2052,6 +2075,8 @@ class StudioPlanRezCoordinator(
                         targetRotation = item.targetRotation,
                         promotedTextureMap = promotedTextureMap,
                         promotedMaterialMap = promotedMaterialMap,
+                        bundledTextureIds = bundledTextureIds,
+                        bundledMaterialIds = bundledMaterialIds,
                         isInPlaceUpdate = false,
                     )
                     val flags = StudioPlanFlags.fromUpdateFlags(prim.updateFlags)
@@ -2456,6 +2481,8 @@ class StudioPlanRezCoordinator(
         targetRotation: Quat,
         promotedTextureMap: Map<UUID, UUID>,
         promotedMaterialMap: Map<UUID, UUID>,
+        bundledTextureIds: Set<UUID>,
+        bundledMaterialIds: Set<UUID>,
         isInPlaceUpdate: Boolean,
     ): Boolean {
         session.updateObjectShape(localId, prim.params)
@@ -2484,7 +2511,11 @@ class StudioPlanRezCoordinator(
         }
         val lightImage = prim.lightImage
         if (lightImage != null) {
-            val resolvedTex = resolveTextureUuidForWire(lightImage.texture, promotedTextureMap)
+            val resolvedTex = resolveTextureUuidForWire(
+                uuid = lightImage.texture,
+                promotedMap = promotedTextureMap,
+                bundledTextureIds = bundledTextureIds,
+            )
             val safeLightImage = lightImage.copy(texture = resolvedTex)
             if (safeLightImage.isSpotlight) {
                 session.updateObjectLightImage(localId, safeLightImage)
@@ -2499,7 +2530,16 @@ class StudioPlanRezCoordinator(
         }
         prim.textures?.let { rawTe ->
             val resolvedTe = applyPromotedTextures(rawTe, promotedTextureMap)
-            val sanitizedTe = session.localTextures.sanitizeForSimulator(localId, resolvedTe)
+            val unpromotedBundledTextureIds = if (bundledTextureIds.isEmpty()) {
+                emptySet()
+            } else {
+                bundledTextureIds.filterNotTo(HashSet()) { it in promotedTextureMap }
+            }
+            val sanitizedTe = session.localTextures.sanitizeForSimulator(
+                localId = localId,
+                textureEntry = resolvedTe,
+                disallowedIds = unpromotedBundledTextureIds,
+            )
             session.updateObjectTextureEntry(localId, sanitizedTe)
         }
         prim.physicsData?.let { physics ->
@@ -2524,7 +2564,8 @@ class StudioPlanRezCoordinator(
             var queuedAny = false
             for (faceIdx in 0 until faceCount) {
                 val rawMatId = prim.materialIds.getOrNull(faceIdx) ?: Llsd.NIL_UUID
-                val resolvedMatId = promotedMaterialMap[rawMatId] ?: rawMatId
+                val promotedMatId = promotedMaterialMap[rawMatId]
+                val resolvedMatId = promotedMatId ?: rawMatId
                 if (resolvedMatId == Llsd.NIL_UUID) {
                     if (isInPlaceUpdate) {
                         val hadLiveMaterial = liveMaterialIds.getOrNull(faceIdx)
@@ -2537,7 +2578,9 @@ class StudioPlanRezCoordinator(
                     }
                     continue
                 }
-                if (LocalTextureRegistry.isLocalTextureId(resolvedMatId)) {
+                if (LocalTextureRegistry.isLocalTextureId(resolvedMatId) ||
+                    (promotedMatId == null && rawMatId in bundledMaterialIds)
+                ) {
                     continue
                 }
                 if (session.queueFaceMaterialApply(fullId, faceIdx, resolvedMatId)) {
@@ -2805,30 +2848,42 @@ class StudioPlanRezCoordinator(
         matId: UUID,
         project: PrimforgeProject,
         promotedTextureMap: Map<UUID, UUID>,
+        bundledTextureIds: Set<UUID>,
     ): ByteArray? {
         val material = project.pbrMaterials[matId]
-        if (material != null) {
-            val rewrittenTextures = LinkedHashMap<TextureSlot, UUID>(material.textures.size)
-            for ((slot, texId) in material.textures) {
-                val resolved = resolveTextureUuidForWire(texId, promotedTextureMap)
-                if (resolved != Llsd.NIL_UUID) {
-                    rewrittenTextures[slot] = resolved
+            ?: project.assets[matId]
+                ?.takeIf { it.bytes.isNotEmpty() }
+                ?.let { asset ->
+                    runCatching { GltfMaterial.parseGltf(String(asset.bytes, Charsets.UTF_8)) }.getOrNull()
                 }
+            ?: return null
+        val rewrittenTextures = LinkedHashMap<TextureSlot, UUID>(material.textures.size)
+        for ((slot, texId) in material.textures) {
+            val resolved = resolveTextureUuidForWire(texId, promotedTextureMap, bundledTextureIds)
+            if (resolved != Llsd.NIL_UUID) {
+                rewrittenTextures[slot] = resolved
             }
-            val rewrittenSpec = material.specularTextureId
-                ?.let { resolveTextureUuidForWire(it, promotedTextureMap) }
-                ?.takeUnless { it == Llsd.NIL_UUID }
-            val rewrittenSpecColor = material.specularColorTextureId
-                ?.let { resolveTextureUuidForWire(it, promotedTextureMap) }
-                ?.takeUnless { it == Llsd.NIL_UUID }
-            val cleanMaterial = material.copy(
-                textures = rewrittenTextures,
-                specularTextureId = rewrittenSpec,
-                specularColorTextureId = rewrittenSpecColor,
-            )
-            return cleanMaterial.toGltfJson().toByteArray(Charsets.UTF_8)
         }
-        return project.assets[matId]?.takeIf { it.bytes.isNotEmpty() }?.bytes
+        val rewrittenSpec = material.specularTextureId
+            ?.let { resolveTextureUuidForWire(it, promotedTextureMap, bundledTextureIds) }
+            ?.takeUnless { it == Llsd.NIL_UUID }
+        val rewrittenSpecColor = material.specularColorTextureId
+            ?.let { resolveTextureUuidForWire(it, promotedTextureMap, bundledTextureIds) }
+            ?.takeUnless { it == Llsd.NIL_UUID }
+        val rewrittenTransmission = material.transmissionTextureId
+            ?.let { resolveTextureUuidForWire(it, promotedTextureMap, bundledTextureIds) }
+            ?.takeUnless { it == Llsd.NIL_UUID }
+        val rewrittenThickness = material.thicknessTextureId
+            ?.let { resolveTextureUuidForWire(it, promotedTextureMap, bundledTextureIds) }
+            ?.takeUnless { it == Llsd.NIL_UUID }
+        val cleanMaterial = material.copy(
+            textures = rewrittenTextures,
+            specularTextureId = rewrittenSpec,
+            specularColorTextureId = rewrittenSpecColor,
+            transmissionTextureId = rewrittenTransmission,
+            thicknessTextureId = rewrittenThickness,
+        )
+        return cleanMaterial.toGltfJson().toByteArray(Charsets.UTF_8)
     }
 
     private fun applyPromotedTextures(
@@ -2860,9 +2915,14 @@ class StudioPlanRezCoordinator(
     private fun resolveTextureUuidForWire(
         uuid: UUID,
         promotedMap: Map<UUID, UUID>,
+        bundledTextureIds: Set<UUID>,
     ): UUID {
         promotedMap[uuid]?.let { return it }
-        return if (LocalTextureRegistry.isLocalTextureId(uuid)) Llsd.NIL_UUID else uuid
+        return if (LocalTextureRegistry.isLocalTextureId(uuid) || uuid in bundledTextureIds) {
+            Llsd.NIL_UUID
+        } else {
+            uuid
+        }
     }
 
     companion object {
