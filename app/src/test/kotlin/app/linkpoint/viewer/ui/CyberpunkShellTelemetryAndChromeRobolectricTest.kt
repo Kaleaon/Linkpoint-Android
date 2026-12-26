@@ -986,8 +986,8 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
             dividerThickness = 1.dp,
             fontScale = 2.0f,
         )
-        assertEquals(113.dp, scale15Standard.extraFixedHeight)
-        assertEquals(147.dp, scale20Standard.extraFixedHeight)
+        assertEquals(161.dp, scale15Standard.extraFixedHeight)
+        assertEquals(211.dp, scale20Standard.extraFixedHeight)
 
         val scale15Merged = resolveCyberpunkRailChromeBudget(
             baseGap = 4.dp,
@@ -1001,8 +1001,8 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
             dividerThickness = 1.dp,
             fontScale = 2.0f,
         )
-        assertEquals(118.dp, scale15Merged.extraFixedHeight)
-        assertEquals(152.dp, scale20Merged.extraFixedHeight)
+        assertEquals(166.dp, scale15Merged.extraFixedHeight)
+        assertEquals(216.dp, scale20Merged.extraFixedHeight)
 
         // At an intermediate available height where 1.0x fits without compression,
         // 1.5x and 2.0x scaled budgets trigger compression / scrolling earlier.
@@ -1050,12 +1050,19 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun largeFontScaleCyberpunkRail_keepsTelemetryInsideRailBoundsWithoutClippingTabs() {
         var activeFontScale by mutableFloatStateOf(1.5f)
-        val telemetry = ShellTelemetrySummary(
-            fps = 60,
-            simStatus = "SIM OK",
+        val connectedTelemetry = ShellTelemetrySummary(
+            fps = 120,
+            simStatus = "SIM WARN",
             regionName = "Ahern",
             connectionState = ConnectionState.CONNECTED,
         )
+        val offlineTelemetry = ShellTelemetrySummary(
+            fps = 0,
+            simStatus = "",
+            regionName = "",
+            connectionState = ConnectionState.DISCONNECTED,
+        )
+        var activeTelemetry by mutableStateOf(connectedTelemetry)
         composeRule.setContent {
             val baseDensity = LocalDensity.current
             CompositionLocalProvider(
@@ -1068,7 +1075,7 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
                     Box(Modifier.size(width = 840.dp, height = 620.dp)) {
                         LinkpointNavChromeShell(
                             navChrome = NavChrome.CYBERPUNK,
-                            state = makeState(isWide = true, telemetry = telemetry),
+                            state = makeState(isWide = true, telemetry = activeTelemetry),
                         ) {
                             Text("Cyberpunk Large Font")
                         }
@@ -1077,39 +1084,92 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
             }
         }
 
+        val telemetryScenarios = listOf(
+            "connected" to connectedTelemetry,
+            "offline" to offlineTelemetry,
+        )
+        val telemetryTags = listOf(
+            "shell_cyberpunk_telemetry_fps",
+            "shell_cyberpunk_telemetry_status",
+            "shell_cyberpunk_telemetry_region",
+        )
+
         for (scale in listOf(1.5f, 2.0f)) {
-            composeRule.runOnUiThread { activeFontScale = scale }
-            composeRule.waitForIdle()
+            for ((scenarioName, scenarioTelemetry) in telemetryScenarios) {
+                composeRule.runOnUiThread {
+                    activeFontScale = scale
+                    activeTelemetry = scenarioTelemetry
+                }
+                composeRule.waitForIdle()
 
-            val railBounds = composeRule.onNodeWithTag("shell_cyberpunk_rail").getUnclippedBoundsInRoot()
-            val telemetryBounds = composeRule.onNodeWithTag("shell_cyberpunk_rail_telemetry").getUnclippedBoundsInRoot()
-            assertTrue(
-                "Telemetry strip must stay horizontally inside rail bounds at ${scale}x fontScale",
-                telemetryBounds.left >= railBounds.left - 0.5.dp && telemetryBounds.right <= railBounds.right + 0.5.dp,
-            )
-            assertTrue("Telemetry strip must have positive height at ${scale}x fontScale", telemetryBounds.height > 0.dp)
+                val railBounds = composeRule.onNodeWithTag("shell_cyberpunk_rail").getUnclippedBoundsInRoot()
+                assertTrue(
+                    "Cyberpunk rail width (${railBounds.width}) must expand beyond 89.dp and stay <= 220.dp at ${scale}x ($scenarioName)",
+                    railBounds.width > 89.dp && railBounds.width <= SHELL_TEXT_RAIL_MAX_WIDTH + 0.5.dp,
+                )
+                if (scale >= 2.0f) {
+                    assertTrue(
+                        "Cyberpunk rail width (${railBounds.width}) must expand beyond 148.dp cap at ${scale}x ($scenarioName)",
+                        railBounds.width > SHELL_ADAPTIVE_RAIL_MAX_WIDTH,
+                    )
+                }
+                val telemetryBounds = composeRule.onNodeWithTag("shell_cyberpunk_rail_telemetry").getUnclippedBoundsInRoot()
+                assertTrue(
+                    "Telemetry strip must stay horizontally inside rail bounds at ${scale}x fontScale ($scenarioName)",
+                    telemetryBounds.left >= railBounds.left - 0.5.dp && telemetryBounds.right <= railBounds.right + 0.5.dp,
+                )
+                assertTrue("Telemetry strip must have positive height at ${scale}x fontScale ($scenarioName)", telemetryBounds.height > 0.dp)
 
-            var previousBottom = railBounds.top
-            for (dest in NavDestination.ALL_ITEMS) {
-                val tabBounds = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}").getUnclippedBoundsInRoot()
+                var previousBottom = railBounds.top
+                for (dest in NavDestination.ALL_ITEMS) {
+                    val tabNode = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}")
+                    val tabBounds = tabNode.getUnclippedBoundsInRoot()
+                    assertTrue(
+                        "Tab ${dest.testTagKey} height ${tabBounds.height} must be >= 48.dp at ${scale}x fontScale ($scenarioName)",
+                        tabBounds.height >= 47.5.dp,
+                    )
+                    assertTrue(
+                        "Tab ${dest.testTagKey} must stay inside rail bounds at ${scale}x fontScale ($scenarioName)",
+                        tabBounds.left >= railBounds.left - 0.5.dp && tabBounds.right <= railBounds.right + 0.5.dp,
+                    )
+                    assertTrue(
+                        "Tab ${dest.testTagKey} (${tabBounds.top}) must not overlap previous item ($previousBottom) at ${scale}x fontScale ($scenarioName)",
+                        tabBounds.top >= previousBottom - 0.5.dp,
+                    )
+                    previousBottom = tabBounds.bottom
+
+                    val tabLayouts = mutableListOf<TextLayoutResult>()
+                    val getTabLayout = tabNode.fetchSemanticsNode().config.getOrNull(SemanticsActions.GetTextLayoutResult)
+                    assertTrue(
+                        "Tab ${dest.testTagKey} must expose GetTextLayoutResult at ${scale}x ($scenarioName)",
+                        getTabLayout?.action?.invoke(tabLayouts) == true && tabLayouts.isNotEmpty(),
+                    )
+                    val tabLayout = tabLayouts.first()
+                    assertFalse(
+                        "Tab ${dest.testTagKey} label '${tabLayout.layoutInput.text}' must not visually overflow at ${scale}x ($scenarioName)",
+                        tabLayout.hasVisualOverflow,
+                    )
+                }
                 assertTrue(
-                    "Tab ${dest.testTagKey} height ${tabBounds.height} must be >= 48.dp at ${scale}x fontScale",
-                    tabBounds.height >= 47.5.dp,
+                    "Telemetry strip (${telemetryBounds.top}) must sit below the last tab ($previousBottom) at ${scale}x fontScale ($scenarioName)",
+                    telemetryBounds.top >= previousBottom - 0.5.dp,
                 )
-                assertTrue(
-                    "Tab ${dest.testTagKey} must stay inside rail bounds at ${scale}x fontScale",
-                    tabBounds.left >= railBounds.left - 0.5.dp && tabBounds.right <= railBounds.right + 0.5.dp,
-                )
-                assertTrue(
-                    "Tab ${dest.testTagKey} (${tabBounds.top}) must not overlap previous item ($previousBottom) at ${scale}x fontScale",
-                    tabBounds.top >= previousBottom - 0.5.dp,
-                )
-                previousBottom = tabBounds.bottom
+
+                for (tag in telemetryTags) {
+                    val telemetryTextNode = composeRule.onNodeWithTag(tag, useUnmergedTree = true)
+                    val telemetryLayouts = mutableListOf<TextLayoutResult>()
+                    val getTelemetryLayout = telemetryTextNode.fetchSemanticsNode().config.getOrNull(SemanticsActions.GetTextLayoutResult)
+                    assertTrue(
+                        "Telemetry node $tag must expose GetTextLayoutResult at ${scale}x ($scenarioName)",
+                        getTelemetryLayout?.action?.invoke(telemetryLayouts) == true && telemetryLayouts.isNotEmpty(),
+                    )
+                    val telemetryLayout = telemetryLayouts.first()
+                    assertFalse(
+                        "Telemetry node $tag text '${telemetryLayout.layoutInput.text}' must not visually overflow at ${scale}x ($scenarioName)",
+                        telemetryLayout.hasVisualOverflow,
+                    )
+                }
             }
-            assertTrue(
-                "Telemetry strip (${telemetryBounds.top}) must sit below the last tab ($previousBottom) at ${scale}x fontScale",
-                telemetryBounds.top >= previousBottom - 0.5.dp,
-            )
         }
     }
 
