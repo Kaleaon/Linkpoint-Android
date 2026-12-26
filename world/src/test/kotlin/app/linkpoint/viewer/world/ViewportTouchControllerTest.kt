@@ -910,8 +910,12 @@ class ViewportTouchControllerTest {
         val controller = ViewportTouchController(
             cameraRig = rig,
             touchSlopPx = 16f,
-            postDelayedAction = { _, _, r -> scheduled += r },
-            cancelDelayedAction = { _, r -> scheduled.remove(r) },
+            postDelayedAction = { _, _, r ->
+                val _ = scheduled.add(r)
+            },
+            cancelDelayedAction = { _, r ->
+                val _ = scheduled.remove(r)
+            },
             isHudLoupeModeEnabled = { false },
             canStartHudLoupeAt = { _, _, _ -> true },
             onHudLoupeStart = { _, _, _ ->
@@ -1165,8 +1169,12 @@ class ViewportTouchControllerTest {
             cameraRig = rig,
             touchSlopPx = 16f,
             doubleTapTimeoutMs = 250L,
-            postDelayedAction = { _, _, r -> scheduled += r },
-            cancelDelayedAction = { _, r -> scheduled.remove(r) },
+            postDelayedAction = { _, _, r ->
+                val _ = scheduled.add(r)
+            },
+            cancelDelayedAction = { _, r ->
+                val _ = scheduled.remove(r)
+            },
             isDoubleTapEnabled = { doubleTapEnabled },
             onFallbackTap = { _, _, _ -> fallbackTapCount++ },
             onGizmoGrabDown = { _, _, _, _ -> gizmoIntercept },
