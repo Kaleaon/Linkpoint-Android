@@ -95,11 +95,12 @@ internal fun resolveWorldChatBarSurfaceConfig(
     }
     val isFrostedGlassChrome = navChrome == NavChrome.LIQUID_GLASS ||
         navChrome == NavChrome.ORBITAL_HUD ||
-        navChrome == NavChrome.BOTTOM_DOCK
+        navChrome == NavChrome.BOTTOM_DOCK ||
+        navChrome == NavChrome.PSP_XMB
     val isFrostedGlassBarActive = isFrostedGlassChrome && glassEnabled
     val shape = when {
         worldChatBarUsesTopPivotChrome(navChrome) -> RectangleShape
-        isFrostedGlassBarActive -> CircleShape
+        isFrostedGlassBarActive && navChrome != NavChrome.PSP_XMB -> CircleShape
         navChrome == NavChrome.FRUTIGER_AERO -> look.panelShape
         else -> look.inputShape
     }
@@ -200,7 +201,10 @@ internal fun nearbyChatToastChromeDelegatesToSurfaceTreatment(
 internal fun resolveNearbyChatToastApplySurfaceTreatment(
     navChrome: NavChrome,
     toastChromeStyle: NearbyChatToastChromeStyle = LookResolver.worldChatChromeFor(navChrome).toastChromeStyle,
-): Boolean = navChrome != NavChrome.SKEUOMORPH && toastChromeStyle != NearbyChatToastChromeStyle.MAC_AQUA_GEL
+    glassEnabled: Boolean = true,
+): Boolean = navChrome != NavChrome.SKEUOMORPH &&
+    toastChromeStyle != NearbyChatToastChromeStyle.MAC_AQUA_GEL &&
+    !(toastChromeStyle == NearbyChatToastChromeStyle.PSP_XMB_FROSTED && glassEnabled)
 
 /**
  * Returns the contrast-verified opaque fill for the nested chat channel badge inside [WorldChatBar]
@@ -208,7 +212,7 @@ internal fun resolveNearbyChatToastApplySurfaceTreatment(
  */
 internal fun resolveWorldChatChannelBadgeContainerColor(colorScheme: ColorScheme): Color = colorScheme.surfaceContainerHighest
 
-/** Omits duplicate frosted Surface borders for active [NavChrome.LIQUID_GLASS], [NavChrome.ORBITAL_HUD], and [NavChrome.BOTTOM_DOCK]. */
+/** Omits duplicate frosted Surface borders for active [NavChrome.LIQUID_GLASS], [NavChrome.ORBITAL_HUD], [NavChrome.BOTTOM_DOCK], and [NavChrome.PSP_XMB]. */
 internal fun worldChatBarSurfaceBorder(
     navChrome: NavChrome,
     glassEnabled: Boolean,
@@ -217,7 +221,8 @@ internal fun worldChatBarSurfaceBorder(
     glassEnabled && (
         navChrome == NavChrome.LIQUID_GLASS ||
             navChrome == NavChrome.ORBITAL_HUD ||
-            navChrome == NavChrome.BOTTOM_DOCK
+            navChrome == NavChrome.BOTTOM_DOCK ||
+            navChrome == NavChrome.PSP_XMB
         )
 ) {
     null
