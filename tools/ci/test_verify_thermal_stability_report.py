@@ -10,6 +10,7 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import verify_thermal_stability_report as verifier
 
@@ -895,7 +896,7 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
                 encoding="utf-8",
             )
             out_path = root / "candidate_baseline.json"
-            rc = verifier.main([
+            args = [
                 "--results-dir",
                 str(root),
                 "--write-baseline",
@@ -908,19 +909,26 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
                 "pixel6Api34Atd",
                 "--provenance-gpu-mode",
                 "swiftshader_indirect",
-            ])
-            self.assertEqual(rc, 0)
-            self.assertEqual(verifier.main(["--validate-baseline", str(out_path)]), 0)
-            parsed = json.loads(out_path.read_text(encoding="utf-8"))
-            self.assertEqual(
-                parsed["provenance"],
-                {
-                    "commitSha": "abcdef0123456789abcdef0123456789abcdef01",
-                    "timestampUtc": "2026-12-21T20:00:00Z",
-                    "deviceProfile": "pixel6Api34Atd",
-                    "gpuMode": "swiftshader_indirect",
-                },
-            )
+            ]
+            # Isolate optional CI provenance, and independently exercise its real fallback.
+            for workflow, run_id in (("", ""), ("Thermal Test CI", "123456789")):
+                with self.subTest(workflow=workflow), mock.patch.dict(
+                    os.environ, {"GITHUB_WORKFLOW": workflow, "GITHUB_RUN_ID": run_id}
+                ):
+                    rc = verifier.main(args)
+                    self.assertEqual(rc, 0)
+                    self.assertEqual(verifier.main(["--validate-baseline", str(out_path)]), 0)
+                    parsed = json.loads(out_path.read_text(encoding="utf-8"))
+                    expected = {
+                        "commitSha": "abcdef0123456789abcdef0123456789abcdef01",
+                        "timestampUtc": "2026-12-21T20:00:00Z",
+                        "deviceProfile": "pixel6Api34Atd",
+                        "gpuMode": "swiftshader_indirect",
+                    }
+                    if workflow:
+                        expected["workflow"] = workflow
+                        expected["runId"] = run_id
+                    self.assertEqual(parsed["provenance"], expected)
 
     def test_no_fail_on_regression_exits_zero_on_hard_regression_and_writes_candidate(self) -> None:
         baseline_path = os.path.join(os.path.dirname(__file__), "thermal_stability_baseline.json")

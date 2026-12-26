@@ -137,7 +137,6 @@ import app.linkpoint.viewer.ui.components.TranscriptScrollItem
 import app.linkpoint.viewer.ui.components.artDecoSteppedFrame
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioCombinedClickable
-import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.chatAnnouncementLabels
 import app.linkpoint.viewer.ui.components.cyberpunkCornerTicks
 import app.linkpoint.viewer.ui.components.cyberpunkTacticalFrameForSurface
@@ -1309,14 +1308,6 @@ internal fun dispatchChatOrSlashCommandResult(
 }
 
 /**
- * A single auto-fading nearby local chat line queued for the collapsed `WorldChatBar` overlay.
- */
-internal data class NearbyChatToastItem(
-    val entry: ChatEntry,
-    val expiresAtMs: Long,
-)
-
-/**
  * Pure, JVM-testable queue for transient nearby local chat overlay pills above the collapsed
  * [WorldChatBar]. Suppresses pre-existing scrollback loaded before mount, filters outgoing
  * and muted lines, caps visible items to [maxVisible] (default 3), and auto-expires each line
@@ -2037,6 +2028,8 @@ fun WorldChatBar(
             }
         }
 
+        WorldQuickSoundboardStripHost(host = host)
+
         WorldChatBarBanners(
             commandError = commandError,
             autoReplace = autoReplace,
@@ -2356,7 +2349,7 @@ fun WorldChatBar(
                 var lastChatBarLayoutMode by remember { mutableIntStateOf(-1) }
                 var restoreFocusAfterLayoutChange by remember { mutableStateOf(false) }
 
-                val chatInputRow: @Composable (Modifier, Boolean) -> Unit = { rowModifier, isCompact ->
+                val chatInputRow: @Composable (Modifier, Boolean, Boolean) -> Unit = { rowModifier, isCompact, showChannelBadge ->
                     Row(
                         modifier = rowModifier
                             .defaultMinSize(minHeight = resolvedTargetSize)
@@ -2367,7 +2360,7 @@ fun WorldChatBar(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                     ) {
-                        if (!isCompact) {
+                        if (!isCompact && showChannelBadge) {
                             ThemedSurface(
                                 role = ThemedSurfaceRole.BADGE,
                                 shape = MaterialTheme.shapes.extraSmall,
@@ -2478,6 +2471,7 @@ fun WorldChatBar(
                 }
 
                 BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                    val barMaxWidth = maxWidth
                     val density = LocalDensity.current
                     val textMeasurer = rememberTextMeasurer()
                     val baseTextStyle = LocalTextStyle.current
@@ -2713,7 +2707,7 @@ fun WorldChatBar(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(rowSpacing),
                                 ) {
-                                    chatInputRow(Modifier.weight(1f), true)
+                                    chatInputRow(Modifier.weight(1f), true, true)
                                     WorldChatSendButton(
                                         targetSize = resolvedTargetSize,
                                         canSend = canSend,
@@ -2774,7 +2768,7 @@ fun WorldChatBar(
                                         }
                                     }
                                 }
-                                chatInputRow(Modifier.weight(1f), true)
+                                chatInputRow(Modifier.weight(1f), true, true)
                                 WorldChatTrailingActions(
                                     compactLayout = true,
                                     targetSize = resolvedTargetSize,
@@ -2861,7 +2855,9 @@ fun WorldChatBar(
                                 }
                             }
 
-                            chatInputRow(Modifier.weight(1f), false)
+                            // Below 680dp the channel badge yields so the input keeps >=160dp;
+                            // channel stays in placeholder/content description/range semantics.
+                            chatInputRow(Modifier.weight(1f), false, barMaxWidth >= 680.dp)
 
                             WorldChatTrailingActions(
                                 compactLayout = false,
@@ -3323,7 +3319,7 @@ internal fun formatNearbyChatToastPreview(
 }
 
 @Composable
-private fun NearbyChatOverlayStrip(
+internal fun NearbyChatOverlayStrip(
     toasts: List<NearbyChatToastItem>,
     translationStates: Map<Long, MessageTranslationState>,
     privacyShieldActive: Boolean,
@@ -3409,8 +3405,8 @@ private fun NearbyChatOverlayStrip(
                 Modifier
             } else {
                 when (look.worldChatChrome.toastChromeStyle) {
-                    NearbyChatToastChromeStyle.BEVEL_3D ->
-                        Modifier.bevel3DFrame(raised = true, thickness = 1.dp)
+                    // ThemedSurface(applySurfaceTreatment = true) renders the canonical retro bevel frame.
+                    NearbyChatToastChromeStyle.BEVEL_3D -> Modifier
 
                     NearbyChatToastChromeStyle.SKEUOMORPH_BEVEL ->
                         Modifier.roundedTactileBevel(
@@ -3508,7 +3504,7 @@ private fun NearbyChatOverlayStrip(
             ThemedSurface(
                 role = ThemedSurfaceRole.BADGE,
                 shape = shape,
-                containerColor = if (isMacAquaGel) Color.Transparent else pillContainerColor,
+                containerColor = if (isMacAquaGel || isPspXmbFrostedToast) Color.Transparent else pillContainerColor,
                 contentColor = toastColors.body,
                 border = pillBorder,
                 useDefaultBorder = false,
@@ -3517,6 +3513,7 @@ private fun NearbyChatOverlayStrip(
                 applySurfaceTreatment = resolveNearbyChatToastApplySurfaceTreatment(
                     navChrome = pack.navChrome,
                     toastChromeStyle = look.worldChatChrome.toastChromeStyle,
+                    glassEnabled = glassEnabled,
                 ),
                 modifier = Modifier
                     .padding(end = LocalLinkpointDensity.current.controlHorizontalPadding)
@@ -3800,23 +3797,4 @@ private fun WorldChatMiniFeed(
             }
         }
     }
-}
-
-@Composable
-internal fun NearbyChatOverlayStripForTest(
-    toasts: List<NearbyChatToastItem>,
-    translationStates: Map<Long, MessageTranslationState>,
-    privacyShieldActive: Boolean,
-    shape: Shape,
-    onTapToast: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    NearbyChatOverlayStrip(
-        toasts = toasts,
-        translationStates = translationStates,
-        privacyShieldActive = privacyShieldActive,
-        shape = shape,
-        onTapToast = onTapToast,
-        modifier = modifier,
-    )
 }

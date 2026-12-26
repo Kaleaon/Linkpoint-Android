@@ -118,6 +118,12 @@ internal fun InventoryContextualActionSheetHost(
                         dateFilter = baseFilterState.dateFilter.copy(daysAgo = days.coerceAtLeast(0)),
                     )
                 },
+                onSelectLinkFilter = { linkFilter ->
+                    clearActiveSelection()
+                    baseFilterState = baseFilterState.copy(
+                        linkFilter = linkFilter.takeUnless { it == InventoryLinkFilter.defaultFor(filterState.tab) },
+                    )
+                },
                 onReset = { clearSearchAndFilters() },
                 onDismiss = { showFilterSheet = false },
             )
@@ -243,6 +249,10 @@ internal fun InventoryContextualActionSheetHost(
                     activeSheetTarget = null
                     editingGestureItem = item
                 },
+                onOpenMaterial = { item ->
+                    activeSheetTarget = null
+                    editingMaterialItem = item
+                },
                 onNewNotecard = { folderId ->
                     activeSheetTarget = null
                     notecardEditorMode = NotecardEditMode.Create(folderId)
@@ -258,6 +268,10 @@ internal fun InventoryContextualActionSheetHost(
                 onNewGesture = { folderId ->
                     activeSheetTarget = null
                     creatingGestureFolderId = folderId
+                },
+                onNewMaterial = { folderId ->
+                    activeSheetTarget = null
+                    creatingMaterialFolderId = folderId
                 },
                 onNewClothes = { folderId ->
                     activeSheetTarget = null

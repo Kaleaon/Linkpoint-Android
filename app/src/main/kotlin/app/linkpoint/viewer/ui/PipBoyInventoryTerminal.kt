@@ -2034,6 +2034,8 @@ internal class InventoryUiState(
     val editingScriptIsNewState = mutableStateOf(false)
     var editingGestureItem by mutableStateOf<InventoryItem?>(null)
     var creatingGestureFolderId by mutableStateOf<UUID?>(null)
+    var editingMaterialItem by mutableStateOf<InventoryItem?>(null)
+    var creatingMaterialFolderId by mutableStateOf<UUID?>(null)
     var notecardEditorMode: NotecardEditMode?
         get() = getNotecardEditorMode()
         set(value) = setNotecardEditorMode(value)
@@ -2296,7 +2298,7 @@ internal fun PipBoyInventoryTerminalBody(
                 .fillMaxSize()
                 .testTag("inventory_screen_content"),
         ) {
-            val isWidePipBoy = LocalWindowLayoutClass.current.canUseInternalTwoPaneSplit(maxWidth, splitSelection)
+            val isWidePipBoy = LocalWindowLayoutClass.current.canUseInternalTwoPaneSplitInPane(maxWidth, splitSelection)
             LaunchedEffect(imeOpen, isWidePipBoy) {
                 if (imeOpen && !isWidePipBoy) {
                     pipBoyInspectorExpanded = false

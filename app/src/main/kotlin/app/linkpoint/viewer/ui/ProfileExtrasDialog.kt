@@ -67,6 +67,8 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -930,14 +932,7 @@ private fun ProfileExtrasDialogState.AboutTabContent(
                     val safeWebUri = parseSafeHttpUri(rawUrl)
                     if (safeWebUri != null) {
                         ThemedButton(
-                            onClick = {
-                                val _ = runCatching {
-                                    context.startActivity(
-                                        Intent(Intent.ACTION_VIEW, safeWebUri)
-                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                                    )
-                                }
-                            },
+                            onClick = { val _ = runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, safeWebUri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } },
                             contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.microSpacing, vertical = 2.dp),
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                             variant = ThemedButtonVariant.TEXT,
@@ -949,6 +944,9 @@ private fun ProfileExtrasDialogState.AboutTabContent(
                     } else {
                         Text(stringResource(R.string.social_profile_extras_web, rawUrl), style = MaterialTheme.typography.labelSmall, color = cs.primary)
                     }
+                }
+                if (!isOwnProfile) {
+                    ResidentIdentityLinksAndNotesSection(host = host, residentId = id, residentDisplayName = resolvedTitle, onOpenAltProfile = host::openProfile)
                 }
                 if (isOwnProfile) {
                     ThemedSurface(
@@ -2581,27 +2579,29 @@ private fun ProfileExtrasTabBar(
     scopedTabs: Set<ProfileTab>? = null,
     onSelectTab: (ProfileTab) -> Unit,
 ) {
-    ThemedFlowActionRow(
-        modifier = Modifier.selectableGroup(),
-        horizontalSpacing = 6.dp,
-    ) {
-        listOf(
-            Triple(ProfileTab.ABOUT, LinkpointIcons.Avatar.Profile, "profile_tab_about"),
-            Triple(ProfileTab.GROUPS, LinkpointIcons.Avatar.NearbyGroup, "profile_tab_groups"),
-            Triple(ProfileTab.PICKS, LinkpointIcons.Action.Favorite, "profile_tab_picks"),
-            Triple(ProfileTab.CLASSIFIEDS, LinkpointIcons.Comms.GroupNotice, "profile_tab_classifieds"),
-            Triple(ProfileTab.NOTES, LinkpointIcons.Action.RenameAnnotate, "profile_tab_notes"),
-        ).forEach { (candidateTab, icon, tag) ->
-            if (scopedTabs == null || candidateTab in scopedTabs) {
-                ThemedHudChip(
-                    label = stringResource(candidateTab.labelRes),
-                    icon = icon,
-                    selected = selectedTab == candidateTab,
-                    role = Role.Tab,
-                    onClick = { onSelectTab(candidateTab) },
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag(tag),
-                )
-            }
+    val options = listOf(
+        Triple(ProfileTab.ABOUT, LinkpointIcons.Avatar.Profile, "profile_tab_about"),
+        Triple(ProfileTab.GROUPS, LinkpointIcons.Avatar.NearbyGroup, "profile_tab_groups"),
+        Triple(ProfileTab.PICKS, LinkpointIcons.Action.Favorite, "profile_tab_picks"),
+        Triple(ProfileTab.CLASSIFIEDS, LinkpointIcons.Comms.GroupNotice, "profile_tab_classifieds"),
+        Triple(ProfileTab.NOTES, LinkpointIcons.Action.RenameAnnotate, "profile_tab_notes"),
+    ).mapNotNull { (candidateTab, icon, tag) ->
+        if (scopedTabs == null || candidateTab in scopedTabs) {
+            ThemedSegmentedOption(
+                value = candidateTab,
+                label = stringResource(candidateTab.labelRes),
+                icon = icon,
+                testTag = tag,
+            )
+        } else {
+            null
         }
     }
+    ThemedSegmentedSelector(
+        options = options,
+        selectedValue = selectedTab,
+        onSelect = onSelectTab,
+        compact = true,
+        scrollable = options.size > 3,
+    )
 }

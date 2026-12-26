@@ -1360,6 +1360,7 @@ private fun NotificationHubContent(
     val liveExperiencePermissions by host.session.experiencePermissions.collectAsStateWithLifecycle()
     val liveOffers by host.session.offers.collectAsStateWithLifecycle()
     val liveDialogs by host.session.dialogs.collectAsStateWithLifecycle()
+    val dialogHistory by host.session.dialogHistory.collectAsStateWithLifecycle()
     val liveGroupNotices by host.session.groupNotices.collectAsStateWithLifecycle()
     val subViewSelections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
     val activeNoticesSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_NOTICES]
@@ -1526,6 +1527,7 @@ private fun NotificationHubContent(
                     liveExperiencePermissions = liveExperiencePermissions,
                     liveOffers = liveOffers,
                     liveDialogs = liveDialogs,
+                    dialogHistory = dialogHistory,
                     liveGroupNotices = liveGroupNotices,
                 )
             }
@@ -1719,6 +1721,7 @@ private fun NotificationCard(
     liveExperiencePermissions: List<ExperiencePermissionPrompt>,
     liveOffers: List<PendingOffer>,
     liveDialogs: List<app.linkpoint.core.model.ScriptDialog>,
+    dialogHistory: List<app.linkpoint.core.model.ScriptDialogHistoryEntry>,
     liveGroupNotices: List<GroupNotice>,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -1768,6 +1771,13 @@ private fun NotificationCard(
     val liveDialog = remember(item.referenceId, liveDialogs) {
         if (item.kind == NotificationKind.SCRIPT_DIALOG && item.referenceId != null) {
             liveDialogs.firstOrNull { host.session.scriptDialogRefId(it) == item.referenceId }
+        } else {
+            null
+        }
+    }
+    val historyDialogEntry = remember(item.referenceId, dialogHistory) {
+        if (item.kind == NotificationKind.SCRIPT_DIALOG && item.referenceId != null) {
+            dialogHistory.firstOrNull { it.referenceId == item.referenceId }
         } else {
             null
         }
@@ -2341,6 +2351,79 @@ private fun NotificationCard(
                             )
                             if (!liveDialog.isTextBox) {
                                 DismissActionRow { host.session.dismissDialog(liveDialog) }
+                            }
+                        } else if (historyDialogEntry != null) {
+                            var reopenedInline by remember(item.id) { mutableStateOf(false) }
+                            if (reopenedInline) {
+                                val reopenedDialog = remember(historyDialogEntry) {
+                                    historyDialogEntry.toScriptDialog(reopenedFromHistory = true)
+                                }
+                                ScriptDialogInteractionContent(
+                                    dialog = reopenedDialog,
+                                    worldInput = host.worldInput,
+                                    isConnected = isConnected,
+                                    reconnectingNotice = reconnectingNotice,
+                                    stalenessNotice = stringResource(R.string.script_dialog_history_staleness_notice),
+                                    onSelectButton = { wireIndex ->
+                                        val _ = runConnectedSessionAction(host.session, disconnectedMsg, onDisconnected) {
+                                            if (host.session.answerHistoryDialog(historyDialogEntry, wireIndex)) {
+                                                reopenedInline = false
+                                            }
+                                        }
+                                    },
+                                    onSubmitText = { text ->
+                                        var sent = false
+                                        val _ = runConnectedSessionAction(host.session, disconnectedMsg, onDisconnected) {
+                                            sent = host.session.answerHistoryDialogText(historyDialogEntry, text)
+                                            if (sent) {
+                                                reopenedInline = false
+                                            }
+                                        }
+                                        sent
+                                    },
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(top = LocalLinkpointDensity.current.microSpacing),
+                                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                                ) {
+                                    ThemedButton(
+                                        onClick = { reopenedInline = false },
+                                        modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
+                                        variant = ThemedButtonVariant.OUTLINED,
+                                    ) {
+                                        Text(stringResource(R.string.script_dialog_history_close_preview))
+                                    }
+                                    ThemedButton(
+                                        onClick = { host.session.dismissNotification(item.id) },
+                                        modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
+                                        variant = ThemedButtonVariant.OUTLINED,
+                                    ) {
+                                        Text(stringResource(R.string.shell_notification_center_dismiss))
+                                    }
+                                }
+                            } else {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(top = LocalLinkpointDensity.current.microSpacing),
+                                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                                ) {
+                                    ThemedButton(
+                                        onClick = { reopenedInline = true },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("notif_script_dialog_reopen_${item.id}"),
+                                        variant = ThemedButtonVariant.TONAL,
+                                    ) {
+                                        Text(stringResource(R.string.script_dialog_history_reopen))
+                                    }
+                                    ThemedButton(
+                                        onClick = { host.session.dismissNotification(item.id) },
+                                        modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
+                                        variant = ThemedButtonVariant.OUTLINED,
+                                    ) {
+                                        Text(stringResource(R.string.shell_notification_center_dismiss))
+                                    }
+                                }
                             }
                         } else {
                             DismissActionRow { host.session.dismissNotification(item.id) }

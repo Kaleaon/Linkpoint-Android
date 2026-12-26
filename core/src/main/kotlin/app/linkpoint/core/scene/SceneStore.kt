@@ -126,13 +126,13 @@ class SceneStore(
     private val motionQueues = Array(MotionConsumer.entries.size) { BoundedMotionQueue(MAX_DIRTY_MOTION_IDS) }
 
     @Volatile var version: Long = 0
-        private set
+        internal set
 
     @Volatile var structuralVersion: Long = 0
         private set
 
     @Volatile var lightVersion: Long = 0
-        private set
+        internal set
 
     private val _structuralRevision = MutableStateFlow(0L)
 
@@ -142,7 +142,7 @@ class SceneStore(
      */
     val structuralRevision: StateFlow<Long> = _structuralRevision.asStateFlow()
 
-    private fun bumpStructuralVersion() {
+    internal fun bumpStructuralVersion() {
         structuralVersion++
         _structuralRevision.update { it + 1L }
     }
@@ -759,6 +759,8 @@ class SceneStore(
      * can arrive before or after the avatar's `ObjectUpdate`.
      */
     private val avatarStates = ConcurrentHashMap<java.util.UUID, AvatarAppearanceState>()
+    // Never reuse a generation after an avatar leaves/re-enters the scene or the map is cleared.
+    private val authoritativeBakeSequence = java.util.concurrent.atomic.AtomicLong()
     private val _appearanceRevision = MutableStateFlow(0L)
 
     /**
@@ -840,6 +842,12 @@ class SceneStore(
             val hasAuthTextures = prevAuthoritativeTextures || (authoritative && parsedTe != null)
             val hasAuthAppearance = prevAuthoritativeAppearance || authoritative
             val nextCofVersion = if (!authoritative && prevAuthoritativeAppearance) prev.cofVersion else cofVersion
+            val authoritativeInputsChanged = authoritative && (
+                prev == null || !prev.authoritativeAppearanceReceived ||
+                    appearanceVersion != prev.appearanceVersion || nextCofVersion != prev.cofVersion ||
+                    !nextPersistedParams.contentEquals(prev.persistedVisualParams) ||
+                    (textureEntryBytes.isNotEmpty() && !textureEntryBytes.contentEquals(prev.textureEntryBytes))
+                )
             (prev ?: AvatarAppearanceState(avatarId)).copy(
                 textures = mergedTe,
                 textureEntryBytes = if (textureEntryBytes.isNotEmpty() && !keepPrevAuthoritative) textureEntryBytes.copyOf() else (prev?.textureEntryBytes ?: ByteArray(0)),
@@ -853,6 +861,11 @@ class SceneStore(
                 serverVisualParamsReceived = hasServerParams,
                 authoritativeTexturesReceived = hasAuthTextures,
                 authoritativeAppearanceReceived = hasAuthAppearance,
+                authoritativeBakeGeneration = if (authoritativeInputsChanged) {
+                    authoritativeBakeSequence.incrementAndGet()
+                } else {
+                    prev?.authoritativeBakeGeneration ?: 0L
+                },
             )
         }
         if (applied) {
@@ -889,10 +902,14 @@ class SceneStore(
         previewVisualParams: ByteArray = persistedVisualParams,
         expectedAppearanceVersion: Int = Int.MIN_VALUE,
         expectedCofVersion: Int = Int.MIN_VALUE,
-    ) {
-        if (persistedVisualParams.isEmpty() && previewVisualParams.isEmpty()) return
+        expectedAuthoritativeBakeGeneration: Long? = null,
+    ): Boolean {
+        if (persistedVisualParams.isEmpty() && previewVisualParams.isEmpty()) return true
         var committed = false
         avatarStates.compute(avatarId) { _, prev ->
+            if (expectedAuthoritativeBakeGeneration != null &&
+                (prev?.authoritativeBakeGeneration ?: 0L) != expectedAuthoritativeBakeGeneration
+            ) return@compute prev
             if (expectedAppearanceVersion != Int.MIN_VALUE && prev != null &&
                 (prev.appearanceVersion != expectedAppearanceVersion || prev.cofVersion != expectedCofVersion)
             ) {
@@ -911,10 +928,24 @@ class SceneStore(
                 revision = base.revision + 1L,
             )
         }
-        if (!committed) return
+        if (!committed) return false
         _appearanceRevision.update { it + 1L }
         bumpStructuralVersion()
         version++
+        return true
+    }
+
+    /** Serialize a non-suspending publication with authoritative updates for this avatar only. */
+    internal fun withAuthoritativeBakeGeneration(avatarId: java.util.UUID, generation: Long, publish: () -> Unit): Boolean {
+        var accepted = false
+        avatarStates.compute(avatarId) { _, prev ->
+            if ((prev?.authoritativeBakeGeneration ?: 0L) == generation) {
+                publish()
+                accepted = true
+            }
+            prev
+        }
+        return accepted
     }
 
     /**
@@ -2318,7 +2349,7 @@ class SceneStore(
         }
     }
 
-    private fun onObjectReplaced(prev: SimObject?, next: SimObject) {
+    internal fun onObjectReplaced(prev: SimObject?, next: SimObject) {
         if (prev != null) {
             prev.fullId?.let { oldUuid ->
                 if (next.fullId != oldUuid) fullIdToLocalId.remove(oldUuid, prev.localId)
@@ -2346,7 +2377,7 @@ class SceneStore(
         reindexSingleAndDescendants(next)
     }
 
-    private fun isLightRelevantReplacement(prev: SimObject?, next: SimObject): Boolean {
+    internal fun isLightRelevantReplacement(prev: SimObject?, next: SimObject): Boolean {
         if (prev?.light != next.light) return true
         if (next.light != null) {
             if (prev == null ||
@@ -2666,7 +2697,7 @@ class SceneStore(
         }
     }
 
-    private fun recordMediaAndWaterDirty(prev: SimObject?, next: SimObject) {
+    internal fun recordMediaAndWaterDirty(prev: SimObject?, next: SimObject) {
         if (prev?.fullId != null && prev.fullId != next.fullId) {
             recordKilledFullId(prev.fullId, isAttached = isAttached(prev))
         }

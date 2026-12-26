@@ -1,0 +1,33 @@
+package app.linkpoint.viewer.ui
+
+import android.content.Context
+import androidx.annotation.StringRes
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ui.components.LocaleFormatters
+
+/**
+ * Localized RLVa reach-block notice: a known finite limit is shown, while an
+ * unknown, non-finite, or negative limit uses the distance-free notice
+ * instead of a fabricated "max 0 m" (same contract as
+ * [SharedMediaRecovery.touchBlockedNotice]).
+ */
+internal data class RlvaReachBlockedNotice(
+    @StringRes val resId: Int,
+    val maxDistanceMeters: Float?,
+)
+
+internal fun rlvaTouchBlockedNotice(maxDistanceMeters: Float?): RlvaReachBlockedNotice = if (maxDistanceMeters != null && maxDistanceMeters.isFinite() && maxDistanceMeters >= 0f) {
+    RlvaReachBlockedNotice(R.string.world_action_sheet_touch_blocked_rlva_max, maxDistanceMeters)
+} else {
+    RlvaReachBlockedNotice(R.string.world_shared_media_error_touch_rlva_unknown_distance, null)
+}
+
+internal fun rlvaSitBlockedNotice(maxDistanceMeters: Float?): RlvaReachBlockedNotice = if (maxDistanceMeters != null && maxDistanceMeters.isFinite() && maxDistanceMeters >= 0f) {
+    RlvaReachBlockedNotice(R.string.world_action_sheet_sit_blocked_rlva_max, maxDistanceMeters)
+} else {
+    RlvaReachBlockedNotice(R.string.world_action_sit_blocked_rlva, null)
+}
+
+internal fun Context.rlvaReachBlockedMessage(notice: RlvaReachBlockedNotice): String = notice.maxDistanceMeters?.let { limit ->
+    getString(notice.resId, LocaleFormatters.formatMeters(limit))
+} ?: getString(notice.resId)
