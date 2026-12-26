@@ -173,7 +173,7 @@ internal fun GroupsRolesSubView(
                             label = { Text(g.name.ifBlank { "—" }, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
-                                .testTag("roles_group_chip_${g.id}"),
+                                .testTagForGroupId("roles_group_chip", g.id),
                         )
                     }
                 }
