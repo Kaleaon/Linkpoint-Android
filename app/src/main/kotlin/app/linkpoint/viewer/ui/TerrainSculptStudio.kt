@@ -24,7 +24,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
@@ -59,6 +58,8 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSlider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -630,12 +631,6 @@ internal fun TerrainSculptDockedPanel(
         }
 
         // Bottom Utility Row: Sculpt | Camera toggle, Sample Z eyedropper, and S / M / L brush size
-        val segmentTrackBg = cs.hudOverlaySurface(look, cs.surfaceContainerLowest)
-        val segmentTrackBorder = cs.hudOverlayBorderColor(
-            look = look,
-            baseColor = cs.outlineVariant,
-            surfaceBackground = segmentTrackBg,
-        )
         LinkpointHorizontalScrollStrip(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
@@ -644,41 +639,30 @@ internal fun TerrainSculptDockedPanel(
                 .testTag("terrain_sculpt_utility_row"),
         ) {
             // Segmented Toggle: Sculpt | Camera
-            ThemedSurface(
-                role = ThemedSurfaceRole.BADGE,
-                shape = look.segShape,
-                containerColor = segmentTrackBg,
-                border = look.borderStroke(
-                    color = segmentTrackBorder,
-                    width = look.hudOverlayBorderWidth,
-                ),
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .padding(2.dp)
-                        .selectableGroup(),
-                ) {
-                    TerrainSegmentButton(
+            ThemedSegmentedSelector(
+                options = listOf(
+                    ThemedSegmentedOption(
+                        value = false,
                         label = stringResource(R.string.world_terrain_sculpt_mode_sculpt),
-                        selected = !cameraMode,
-                        onClick = {
-                            onCameraModeChange(false)
-                            onHaptic(HapticEffect.CHIP_TAP)
-                        },
                         testTag = "terrain_sculpt_mode_sculpt",
-                    )
-                    TerrainSegmentButton(
+                    ),
+                    ThemedSegmentedOption(
+                        value = true,
                         label = stringResource(R.string.world_terrain_sculpt_mode_camera),
-                        selected = cameraMode,
-                        onClick = {
-                            onCameraModeChange(true)
-                            onHaptic(HapticEffect.CHIP_TAP)
-                        },
                         testTag = "terrain_sculpt_mode_camera",
-                    )
-                }
-            }
+                    ),
+                ),
+                selectedValue = cameraMode,
+                onSelect = { isCamera ->
+                    onCameraModeChange(isCamera)
+                    onHaptic(HapticEffect.CHIP_TAP)
+                },
+                role = Role.Tab,
+                fillMaxWidth = false,
+                compact = true,
+                useHudScrim = true,
+                hapticEffect = null,
+            )
 
             Spacer(Modifier.width(densitySpacing.itemSpacing))
 
@@ -788,85 +772,35 @@ internal fun TerrainSculptDockedPanel(
             Spacer(Modifier.width(densitySpacing.itemSpacing))
 
             // Brush Size Selector: S / M / L
-            val selectedSegmentBorder = cs.hudOverlayBorderColor(
-                look = look,
-                baseColor = cs.primary,
-                surfaceBackground = segmentTrackBg,
-            )
-            ThemedSurface(
-                role = ThemedSurfaceRole.BADGE,
-                shape = look.segShape,
-                containerColor = segmentTrackBg,
-                border = look.borderStroke(
-                    color = segmentTrackBorder,
-                    width = look.hudOverlayBorderWidth,
+            ThemedSegmentedSelector(
+                options = listOf(
+                    ThemedSegmentedOption(
+                        value = 0,
+                        label = stringResource(R.string.world_terrain_sculpt_size_small_short),
+                        testTag = "terrain_sculpt_size_0",
+                    ),
+                    ThemedSegmentedOption(
+                        value = 1,
+                        label = stringResource(R.string.world_terrain_sculpt_size_medium_short),
+                        testTag = "terrain_sculpt_size_1",
+                    ),
+                    ThemedSegmentedOption(
+                        value = 2,
+                        label = stringResource(R.string.world_terrain_sculpt_size_large_short),
+                        testTag = "terrain_sculpt_size_2",
+                    ),
                 ),
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .padding(2.dp)
-                        .selectableGroup(),
-                ) {
-                    val sizes = listOf(
-                        0 to stringResource(R.string.world_terrain_sculpt_size_small_short),
-                        1 to stringResource(R.string.world_terrain_sculpt_size_medium_short),
-                        2 to stringResource(R.string.world_terrain_sculpt_size_large_short),
-                    )
-                    for ((sizeCode, shortLabel) in sizes) {
-                        val isSelected = brushSize == sizeCode
-                        val sizeInteractionSource = remember(sizeCode) { MutableInteractionSource() }
-                        ThemedSurface(
-                            role = ThemedSurfaceRole.BADGE,
-                            shape = look.segShape,
-                            containerColor = if (isSelected) {
-                                look.segActiveContainer
-                            } else {
-                                Color.Transparent
-                            },
-                            border = if (isSelected) {
-                                look.borderStroke(
-                                    color = selectedSegmentBorder,
-                                    width = look.controlBorderWidth,
-                                )
-                            } else {
-                                null
-                            },
-                            useDefaultBorder = false,
-                        ) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .clip(look.segShape)
-                                    .linkpointFocusRingIndicator(
-                                        interactionSource = sizeInteractionSource,
-                                        shape = look.segShape,
-                                    )
-                                    .linkpointBringIntoViewOnFocus()
-                                    .audioClickable(
-                                        interactionSource = sizeInteractionSource,
-                                        indication = LocalIndication.current,
-                                        role = Role.Tab,
-                                        onClick = {
-                                            onSelectBrushSize(sizeCode)
-                                            onHaptic(HapticEffect.CHIP_TAP)
-                                        },
-                                    )
-                                    .semantics { selected = isSelected }
-                                    .testTag("terrain_sculpt_size_$sizeCode"),
-                            ) {
-                                Text(
-                                    text = shortLabel,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (isSelected) look.segActiveContent else look.segInactiveContent,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
+                selectedValue = brushSize,
+                onSelect = { sizeCode ->
+                    onSelectBrushSize(sizeCode)
+                    onHaptic(HapticEffect.CHIP_TAP)
+                },
+                role = Role.Tab,
+                fillMaxWidth = false,
+                compact = true,
+                useHudScrim = true,
+                hapticEffect = null,
+            )
         }
     }
 }
@@ -988,68 +922,6 @@ private fun TerrainCompactSliderCard(
                             placeable.placeRelative(0, (height - placeable.height) / 2)
                         }
                     },
-            )
-        }
-    }
-}
-
-@Composable
-private fun TerrainSegmentButton(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    testTag: String,
-) {
-    val cs = MaterialTheme.colorScheme
-    val look = LocalLinkpointLook.current
-    val densitySpacing = LocalLinkpointDensity.current
-    val selectedBorder = cs.hudOverlayBorderColor(
-        look = look,
-        baseColor = cs.primary,
-        surfaceBackground = cs.hudOverlaySurface(look, cs.surfaceContainerLowest),
-    )
-    val interactionSource = remember { MutableInteractionSource() }
-    ThemedSurface(
-        role = ThemedSurfaceRole.BADGE,
-        shape = look.segShape,
-        containerColor = if (selected) look.segActiveContainer else Color.Transparent,
-        border = if (selected) {
-            look.borderStroke(
-                color = selectedBorder,
-                width = look.controlBorderWidth,
-            )
-        } else {
-            null
-        },
-        useDefaultBorder = false,
-    ) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                .clip(look.segShape)
-                .linkpointFocusRingIndicator(
-                    interactionSource = interactionSource,
-                    shape = look.segShape,
-                )
-                .linkpointBringIntoViewOnFocus()
-                .audioClickable(
-                    interactionSource = interactionSource,
-                    indication = LocalIndication.current,
-                    role = Role.Tab,
-                    onClick = onClick,
-                )
-                .padding(horizontal = densitySpacing.listSpacing)
-                .semantics { this.selected = selected }
-                .testTag(testTag),
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                color = if (selected) look.segActiveContent else look.segInactiveContent,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
         }
     }
