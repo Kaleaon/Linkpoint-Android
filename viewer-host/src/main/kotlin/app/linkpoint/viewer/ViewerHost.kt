@@ -7127,7 +7127,7 @@ class ViewerHost(
                                 outboundChatQueue.clear()
                                 emptyList()
                             } else if (seenNonDisconnectedState && session.state.value == ConnectionState.DISCONNECTED) {
-                                outboundChatQueue.drainAll().map { it.clientId }
+                                outboundChatQueue.drainAllIf { session.state.value == ConnectionState.DISCONNECTED }.map { it.clientId }
                             } else {
                                 emptyList()
                             }
