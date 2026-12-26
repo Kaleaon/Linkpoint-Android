@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.theme
 
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
@@ -161,7 +162,7 @@ class SystemHighContrastPropagationTest {
                 assertEquals("$id highContrast=false must match default", defaultLook, explicitFalseLook)
 
                 val hcScheme = buildLinkpointColorScheme(palette, layout, highContrast = true)
-                val hcExtra = buildLinkpointExtraColors(palette, layout, hcScheme)
+                val hcExtra = buildLinkpointExtraColors(palette, layout, hcScheme, highContrast = true)
                 val hcLook = LookResolver.resolve(
                     layout = layout,
                     colorScheme = hcScheme,
@@ -246,7 +247,7 @@ class SystemHighContrastPropagationTest {
                 assertEquals(ThemedControlStateTokens.DISABLED_ALPHA, defaultTokens.disabledAlpha, 0.0001f)
 
                 val hcScheme = buildLinkpointColorScheme(palette, layout, highContrast = true)
-                val hcExtra = buildLinkpointExtraColors(palette, layout, hcScheme)
+                val hcExtra = buildLinkpointExtraColors(palette, layout, hcScheme, highContrast = true)
                 val hcLook = LookResolver.resolve(
                     layout = layout,
                     colorScheme = hcScheme,
@@ -361,7 +362,7 @@ class SystemHighContrastPropagationTest {
             for (layout in LayoutPacks.ALL) {
                 val id = "${palette.key}\u00d7${layout.key}"
                 val hcScheme = buildLinkpointColorScheme(palette, layout, highContrast = true)
-                val hcExtra = buildLinkpointExtraColors(palette, layout, hcScheme)
+                val hcExtra = buildLinkpointExtraColors(palette, layout, hcScheme, highContrast = true)
                 val hcLook = LookResolver.resolve(
                     layout = layout,
                     colorScheme = hcScheme,
@@ -443,7 +444,7 @@ class SystemHighContrastPropagationTest {
                 assertEquals("$id highContrast=false must match default resolveFloaterChrome", defaultChrome, explicitFalseChrome)
 
                 val hcScheme = buildLinkpointColorScheme(palette, layout, highContrast = true)
-                val hcExtra = buildLinkpointExtraColors(palette, layout, hcScheme)
+                val hcExtra = buildLinkpointExtraColors(palette, layout, hcScheme, highContrast = true)
                 val hcLook = LookResolver.resolve(
                     layout = layout,
                     colorScheme = hcScheme,
@@ -531,7 +532,7 @@ class SystemHighContrastPropagationTest {
             )
 
             val hcScheme = buildLinkpointColorScheme(palette, layout, highContrast = true)
-            val hcExtra = buildLinkpointExtraColors(palette, layout, hcScheme)
+            val hcExtra = buildLinkpointExtraColors(palette, layout, hcScheme, highContrast = true)
             val hcLook = LookResolver.resolve(
                 layout = layout,
                 colorScheme = hcScheme,
@@ -566,13 +567,190 @@ class SystemHighContrastPropagationTest {
         }
     }
 
+    private fun assertExtraColorsMeetHighContrastFloors(
+        id: String,
+        hcScheme: ColorScheme,
+        hcExtra: LinkpointColors,
+    ) {
+        val textSurfaces = listOf(
+            "background" to hcScheme.background,
+            "surface" to hcScheme.surface,
+            "surfaceContainer" to hcScheme.surfaceContainer,
+            "surfaceContainerHigh" to hcScheme.surfaceContainerHigh,
+            "surfaceContainerHighest" to hcScheme.surfaceContainerHighest,
+            "surfaceBright" to hcScheme.surfaceBright,
+            "surfaceDim" to hcScheme.surfaceDim,
+        )
+        for ((surfName, surf) in textSurfaces) {
+            assertContrast("$id ok/$surfName", hcExtra.ok, surf, HIGH_CONTRAST_TEXT_FLOOR)
+            assertContrast("$id warn/$surfName", hcExtra.warn, surf, HIGH_CONTRAST_TEXT_FLOOR)
+            assertContrast("$id info/$surfName", hcExtra.info, surf, HIGH_CONTRAST_TEXT_FLOOR)
+        }
+
+        val panelSurfaces = listOf(
+            "background" to hcScheme.background,
+            "surface" to hcScheme.surface,
+            "surfaceContainerHigh" to hcScheme.surfaceContainerHigh,
+        )
+        for ((surfName, surf) in panelSurfaces) {
+            assertContrast("$id badge/$surfName", hcExtra.badge, surf, HIGH_CONTRAST_CHROME_FLOOR)
+        }
+
+        assertContrast("$id onBadge/badge", hcExtra.onBadge, hcExtra.badge, HIGH_CONTRAST_TEXT_FLOOR)
+        assertContrast("$id onOk/ok", hcExtra.onOk, hcExtra.ok, HIGH_CONTRAST_TEXT_FLOOR)
+        assertContrast("$id onWarn/warn", hcExtra.onWarn, hcExtra.warn, HIGH_CONTRAST_TEXT_FLOOR)
+        assertContrast("$id onInfo/info", hcExtra.onInfo, hcExtra.info, HIGH_CONTRAST_TEXT_FLOOR)
+        assertContrast("$id onOverlayScrim/overlayScrim", hcExtra.onOverlayScrim, hcExtra.overlayScrim, HIGH_CONTRAST_TEXT_FLOOR)
+        assertContrast("$id reticleHalo/primary", hcExtra.reticleHalo, hcScheme.primary, HIGH_CONTRAST_TEXT_FLOOR)
+
+        val trackSurfaces = listOf(
+            "background" to hcScheme.background,
+            "surface" to hcScheme.surface,
+            "surfaceContainerHigh" to hcScheme.surfaceContainerHigh,
+            "trackFill" to hcExtra.trackFill,
+            "hudScrim" to hcExtra.hudScrim,
+        )
+        for ((surfName, surf) in trackSurfaces) {
+            assertContrast("$id trackOutline/$surfName", hcExtra.trackOutline, surf, HIGH_CONTRAST_CHROME_FLOOR)
+        }
+
+        assertContrast(
+            "$id mutedTabOnBackground/background",
+            hcExtra.mutedTabOnBackground,
+            hcScheme.background,
+            HIGH_CONTRAST_TEXT_FLOOR,
+        )
+
+        val mutedSurfaces = listOf(
+            "background" to hcScheme.background,
+            "surface" to hcScheme.surface,
+            "surfaceContainerLowest" to hcScheme.surfaceContainerLowest,
+            "surfaceContainerLow" to hcScheme.surfaceContainerLow,
+            "surfaceContainer" to hcScheme.surfaceContainer,
+            "surfaceContainerHigh" to hcScheme.surfaceContainerHigh,
+            "surfaceContainerHighest" to hcScheme.surfaceContainerHighest,
+            "surfaceBright" to hcScheme.surfaceBright,
+            "surfaceDim" to hcScheme.surfaceDim,
+        )
+        for ((surfName, surf) in mutedSurfaces) {
+            assertContrast("$id mutedOnSurface/$surfName", hcExtra.mutedOnSurface, surf, HIGH_CONTRAST_TEXT_FLOOR)
+        }
+        for (tone in ContainerTone.entries) {
+            val tint = hcScheme.subtleContainerTint(tone)
+            val onSurf = ColorContrast.compositeOver(tint, hcScheme.surface)
+            val onHigh = ColorContrast.compositeOver(tint, hcScheme.surfaceContainerHigh)
+            val onSurfFloor = minOf(
+                HIGH_CONTRAST_TEXT_FLOOR,
+                maxOf(ColorContrast.contrastRatio(Color.White, onSurf), ColorContrast.contrastRatio(Color.Black, onSurf)),
+            )
+            val onHighFloor = minOf(
+                HIGH_CONTRAST_TEXT_FLOOR,
+                maxOf(ColorContrast.contrastRatio(Color.White, onHigh), ColorContrast.contrastRatio(Color.Black, onHigh)),
+            )
+            assertContrast("$id mutedOnSurface/subtle(${tone.name},surface)", hcExtra.mutedOnSurface, onSurf, onSurfFloor)
+            assertContrast("$id mutedOnSurface/subtle(${tone.name},surfaceContainerHigh)", hcExtra.mutedOnSurface, onHigh, onHighFloor)
+        }
+    }
+
+    private fun assertLinkpointColorsEquals(
+        label: String,
+        expected: LinkpointColors,
+        actual: LinkpointColors,
+    ) {
+        assertEquals("$label ok", expected.ok, actual.ok)
+        assertEquals("$label warn", expected.warn, actual.warn)
+        assertEquals("$label info", expected.info, actual.info)
+        assertEquals("$label sky1", expected.sky1, actual.sky1)
+        assertEquals("$label sky2", expected.sky2, actual.sky2)
+        assertEquals("$label ground", expected.ground, actual.ground)
+        assertEquals("$label ground2", expected.ground2, actual.ground2)
+        assertEquals("$label badge", expected.badge, actual.badge)
+        assertEquals("$label onBadge", expected.onBadge, actual.onBadge)
+        assertEquals("$label onOk", expected.onOk, actual.onOk)
+        assertEquals("$label onWarn", expected.onWarn, actual.onWarn)
+        assertEquals("$label onInfo", expected.onInfo, actual.onInfo)
+        assertEquals("$label isLight", expected.isLight, actual.isLight)
+        assertEquals("$label overlayScrim", expected.overlayScrim, actual.overlayScrim)
+        assertEquals("$label onOverlayScrim", expected.onOverlayScrim, actual.onOverlayScrim)
+        assertEquals("$label specularHighlight", expected.specularHighlight, actual.specularHighlight)
+        assertEquals("$label trackFill", expected.trackFill, actual.trackFill)
+        assertEquals("$label trackOutline", expected.trackOutline, actual.trackOutline)
+        assertEquals("$label hudScrim", expected.hudScrim, actual.hudScrim)
+        assertEquals("$label reticleHalo", expected.reticleHalo, actual.reticleHalo)
+        assertEquals("$label mutedTabOnBackground", expected.mutedTabOnBackground, actual.mutedTabOnBackground)
+        assertEquals("$label mutedOnSurface", expected.mutedOnSurface, actual.mutedOnSurface)
+        assertEquals("$label metallic", expected.metallic, actual.metallic)
+    }
+
+    @Test
+    fun extraColorsPaletteOverloadMeetsHighContrastFloorsAcrossAllPalettesAndLayouts() {
+        assertEquals(64, Palettes.ALL.size)
+        assertEquals(21, LayoutPacks.ALL.size)
+
+        for (palette in Palettes.ALL) {
+            for (layout in LayoutPacks.ALL) {
+                val id = "${palette.key}\u00d7${layout.key}"
+                val defaultExtra = buildLinkpointExtraColors(palette, layout)
+                val explicitFalseExtra = buildLinkpointExtraColors(palette, layout, highContrast = false)
+                assertLinkpointColorsEquals("$id highContrast=false must match default", defaultExtra, explicitFalseExtra)
+
+                val hcScheme = buildLinkpointColorScheme(palette, layout, highContrast = true)
+                val hcExtra = buildLinkpointExtraColors(palette, layout, hcScheme, highContrast = true)
+                val hcExtraDefaultScheme = buildLinkpointExtraColors(palette, layout, highContrast = true)
+                assertLinkpointColorsEquals("$id omitted scheme with highContrast=true must match explicit hcScheme", hcExtra, hcExtraDefaultScheme)
+
+                assertExtraColorsMeetHighContrastFloors(id, hcScheme, hcExtra)
+            }
+        }
+    }
+
+    @Test
+    fun extraColorsDynamicOverloadMeetsHighContrastFloorsAcrossAllLayouts() {
+        val dynamicSamples = listOf(
+            "dynamicDark" to (darkColorScheme() to false),
+            "dynamicLight" to (lightColorScheme() to true),
+        )
+        for ((sampleName, sample) in dynamicSamples) {
+            val (rawScheme, isLight) = sample
+            for (layout in LayoutPacks.ALL) {
+                val id = "$sampleName\u00d7${layout.key}"
+                val defaultExtra = buildLinkpointExtraColors(rawScheme, isLight = isLight, layout = layout)
+                val explicitFalseExtra = buildLinkpointExtraColors(
+                    rawScheme,
+                    isLight = isLight,
+                    layout = layout,
+                    highContrast = false,
+                )
+                assertLinkpointColorsEquals("$id highContrast=false must match default", defaultExtra, explicitFalseExtra)
+
+                val hcScheme = buildLinkpointColorScheme(rawScheme, isLight = isLight, layout = layout, highContrast = true)
+                val hcExtra = buildLinkpointExtraColors(
+                    rawScheme,
+                    isLight = isLight,
+                    layout = layout,
+                    scheme = hcScheme,
+                    highContrast = true,
+                )
+                val hcExtraDefaultScheme = buildLinkpointExtraColors(
+                    rawScheme,
+                    isLight = isLight,
+                    layout = layout,
+                    highContrast = true,
+                )
+                assertLinkpointColorsEquals("$id omitted scheme with highContrast=true must match explicit hcScheme", hcExtra, hcExtraDefaultScheme)
+
+                assertExtraColorsMeetHighContrastFloors(id, hcScheme, hcExtra)
+            }
+        }
+    }
+
     @Test
     fun borderStrokeEnforcesHighContrastTwoDpFloorAcrossMatrixWhilePreservingTransparentAndOptOut() {
         for (palette in Palettes.ALL) {
             for (layout in LayoutPacks.ALL) {
                 val id = "${palette.key}×${layout.key}"
                 val hcScheme = buildLinkpointColorScheme(palette, layout, highContrast = true)
-                val hcExtra = buildLinkpointExtraColors(palette, layout, hcScheme)
+                val hcExtra = buildLinkpointExtraColors(palette, layout, hcScheme, highContrast = true)
                 val hcLook = LookResolver.resolve(
                     layout = layout,
                     colorScheme = hcScheme,

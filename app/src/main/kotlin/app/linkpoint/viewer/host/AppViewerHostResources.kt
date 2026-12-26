@@ -373,6 +373,20 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.OUTFITS_ITEM_ADDED -> R.string.outfits_item_added
         ViewerHostStringKey.OUTFITS_ITEM_WEARING -> R.string.outfits_item_wearing
         ViewerHostStringKey.PARCEL_ACTION_LANDMARK -> R.string.parcel_action_landmark
+        ViewerHostStringKey.PERFORMANCE_DECK_CUE_NEXT_DJ_LABEL -> R.string.performance_deck_cue_next_dj_label
+        ViewerHostStringKey.PERFORMANCE_DECK_CUE_NEXT_DJ_MESSAGE -> R.string.performance_deck_cue_next_dj_message
+        ViewerHostStringKey.PERFORMANCE_DECK_CUE_REQUESTS_LABEL -> R.string.performance_deck_cue_requests_label
+        ViewerHostStringKey.PERFORMANCE_DECK_CUE_REQUESTS_MESSAGE -> R.string.performance_deck_cue_requests_message
+        ViewerHostStringKey.PERFORMANCE_DECK_CUE_TIPJAR_LABEL -> R.string.performance_deck_cue_tipjar_label
+        ViewerHostStringKey.PERFORMANCE_DECK_CUE_TIPJAR_MESSAGE -> R.string.performance_deck_cue_tipjar_message
+        ViewerHostStringKey.PERFORMANCE_DECK_CUE_WELCOME_LABEL -> R.string.performance_deck_cue_welcome_label
+        ViewerHostStringKey.PERFORMANCE_DECK_CUE_WELCOME_MESSAGE -> R.string.performance_deck_cue_welcome_message
+        ViewerHostStringKey.PERFORMANCE_DECK_DEFAULT_THANK_YOU_TEMPLATE -> R.string.performance_deck_default_thank_you_template
+        ViewerHostStringKey.PERFORMANCE_DECK_DEFAULT_TRACK_TEMPLATE -> R.string.performance_deck_default_track_template
+        ViewerHostStringKey.PERFORMANCE_DECK_NOTIF_ACTIVE -> R.string.performance_deck_notif_active
+        ViewerHostStringKey.PERFORMANCE_DECK_NOTIF_TIPS -> R.string.performance_deck_notif_tips
+        ViewerHostStringKey.PERFORMANCE_DECK_NOTIF_TRACK -> R.string.performance_deck_notif_track
+        ViewerHostStringKey.PERFORMANCE_DECK_RESIDENT_FALLBACK -> R.string.performance_deck_resident_fallback
         ViewerHostStringKey.PRESENCE_STATUS_AWAY -> R.string.presence_status_away
         ViewerHostStringKey.PRESENCE_STATUS_BUSY -> R.string.presence_status_busy
         ViewerHostStringKey.PRESENCE_STATUS_OFFLINE -> R.string.presence_status_offline
@@ -861,6 +875,7 @@ internal object AppViewerHostResources {
         ViewerHostPluralKey.OFFLINE_OUTBOX_SYNC_NOTICE_PARTIAL_FAILED -> R.plurals.offline_outbox_sync_notice_partial_failed
         ViewerHostPluralKey.OFFLINE_OUTBOX_SYNC_NOTICE_PARTIAL_SYNCED -> R.plurals.offline_outbox_sync_notice_partial_synced
         ViewerHostPluralKey.OFFLINE_OUTBOX_SYNC_NOTICE_SUCCEEDED -> R.plurals.offline_outbox_sync_notice_succeeded
+        ViewerHostPluralKey.PERFORMANCE_DECK_TIP_COUNT -> R.plurals.performance_deck_tip_count
         ViewerHostPluralKey.QUICK_ROUTINE_STATUS_COMPLETED -> R.plurals.quick_routine_status_completed
         ViewerHostPluralKey.SERVICE_STATUS_COMPANION_ALTS_ONLINE -> R.plurals.service_status_companion_alts_online
         ViewerHostPluralKey.SETTINGS_CACHE_OPERATION_PURGED -> R.plurals.settings_cache_operation_purged
