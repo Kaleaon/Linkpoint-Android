@@ -56,9 +56,12 @@ jobs:
         uses: ./.github/actions/setup-gradle-config-cache
         with:
           scope: emulator-smoke-apk
-          key-version: v3
+          key-version: v4
+          key-suffix: ${{ github.run_id }}-${{ github.run_attempt }}
+          task-signature: ":app:assembleDebug -Plinkpoint.enableSpotless=false -Plinkpoint.debugAbis=x86_64"
           path: |
             .gradle/configuration-cache
+            build-logic/build
             ~/.gradle/caches/*/dependencies-accessors
 
       - name: Set up and restore ccache (read-only)
@@ -82,7 +85,6 @@ jobs:
             :app:assembleDebug \
             -Plinkpoint.enableSpotless=false \
             -Plinkpoint.debugAbis=x86_64 \
-            "-Plinkpoint.ccachePath=$(command -v ccache)" \
             --dependency-verification=strict \
             --build-cache \
             --no-daemon \

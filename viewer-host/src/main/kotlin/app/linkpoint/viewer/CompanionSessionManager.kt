@@ -3,6 +3,7 @@ package app.linkpoint.viewer
 import app.linkpoint.core.BackgroundPowerProfile
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.MemoryTrimTier
+import app.linkpoint.core.RlvaImGate
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginFailure
@@ -918,6 +919,8 @@ class CompanionSessionManager(
         val session = synchronized(lock) {
             val entry = companions[accountScope] ?: return@synchronized null
             if (entry.connectionState != ConnectionState.CONNECTED) return@synchronized null
+            val resolvedPeerName = peerName?.takeIf { it.isNotBlank() } ?: entry.session.knownName(peerId)
+            if (!RlvaImGate.canSendIm(entry.session.rlva, peerId, resolvedPeerName)) return@synchronized null
             entry.selectedReplyPeerId = peerId
             if (!peerName.isNullOrBlank()) {
                 entry.selectedReplyPeerName = peerName
