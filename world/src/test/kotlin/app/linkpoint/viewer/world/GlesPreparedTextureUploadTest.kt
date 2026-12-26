@@ -1583,6 +1583,7 @@ class GlesPreparedTextureUploadTest {
                 isEs3 = true,
                 sharedPool = pool,
                 blockCompressor = null,
+                clockNs = { 1_000_000L },
                 glOps = glOps,
             )
 
