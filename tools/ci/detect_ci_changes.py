@@ -217,6 +217,7 @@ APP_INSTRUMENTATION_RE = re.compile(
     r"|tools/ci/device_baseline_ratchet\.json$"
     r"|tools/ci/pss_soak_baseline\.json$"
     r"|tools/ci/pss_soak_baseline_physical\.json$"
+    r"|tools/ci/baseline_common\.py$"
     r"|tools/ci/report_pss_soak\.py$"
     r"|tools/ci/thermal_stability_baseline\.json$"
     r"|tools/ci/thermal_stability_baseline_physical\.json$"
