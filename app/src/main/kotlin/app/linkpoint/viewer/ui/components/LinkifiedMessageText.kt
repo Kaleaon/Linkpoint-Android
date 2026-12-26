@@ -393,12 +393,17 @@ fun LinkifiedMessageText(
             )
         }
 
+    val currentPerformUiAudio by rememberUpdatedState(LocalUiAudioFeedback.current)
+
     Box(
         modifier =
         modifier
             .pointerInput(messageId, rawText) {
                 detectTapGestures(
-                    onLongPress = { menuExpanded = true },
+                    onLongPress = {
+                        currentPerformUiAudio(UiInteractionSound.BUTTON_TAP)
+                        menuExpanded = true
+                    },
                 )
             }.semantics {
                 if (parsed.hasKeywordMatches) {
@@ -407,6 +412,7 @@ fun LinkifiedMessageText(
                 customActions =
                     listOf(
                         CustomAccessibilityAction(label = copyMenuA11yLabel) {
+                            currentPerformUiAudio(UiInteractionSound.BUTTON_TAP)
                             menuExpanded = true
                             true
                         },
@@ -431,6 +437,7 @@ fun LinkifiedMessageText(
                                     event.key == Key.Menu
                                 )
                         ) {
+                            currentPerformUiAudio(UiInteractionSound.BUTTON_TAP)
                             menuExpanded = true
                             true
                         } else {
@@ -765,6 +772,10 @@ private fun formatInlineLinkLabel(
         is ViewerUriAction.Classified -> labels.classifiedInfoFallback
 
         is ViewerUriAction.Event -> labels.eventInfoFallback
+
+        is ViewerUriAction.SpatialPinPack -> action.packTitle?.takeIf { it.isNotBlank() }
+            ?: action.pins.firstOrNull()?.title?.takeIf { it.isNotBlank() }
+            ?: link.rawUri
 
         is ViewerUriAction.Teleport,
         is ViewerUriAction.WorldMap,

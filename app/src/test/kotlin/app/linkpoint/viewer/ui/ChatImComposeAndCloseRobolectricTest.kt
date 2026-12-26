@@ -1,5 +1,21 @@
 package app.linkpoint.viewer.ui
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.view.View
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.layout.LayoutInfo
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -8,11 +24,14 @@ import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.login.LoginResult
@@ -33,19 +52,31 @@ import app.linkpoint.viewer.ChatDraftKey
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.chat.ChatIntelligenceController
+import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.ResolvedLook
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowDialog
 import java.net.InetSocketAddress
 import java.util.UUID
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 @RunWith(RobolectricTestRunner::class)
 class ChatImComposeAndCloseRobolectricTest {
@@ -234,7 +265,7 @@ class ChatImComposeAndCloseRobolectricTest {
 
         // Direct UUID fallback works and opens IM on tap.
         composeRule.onNodeWithTag("im_compose_search_input").performSemanticsAction(SemanticsActions.SetText) {
-            it(AnnotatedString(directUuid.toString()))
+            assertTrue(it(AnnotatedString(directUuid.toString())))
         }
         composeRule.waitForIdle()
         val directRow = composeRule.onNodeWithTag("im_compose_resident_row_$directUuid")
@@ -524,6 +555,313 @@ class ChatImComposeAndCloseRobolectricTest {
         assertTrue(
             "Expected catch-up digest to be triggered when opening unread IM thread, digestStates=${host.chatIntelligenceController.digestStates.value}, unreadAfter=$unreadAfter",
             digestState != null,
+        )
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun imComposeResidentCardRespectsMetroTileGeometryAndRoundedPackShapes() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val selfId = UUID.randomUUID()
+        val friendId = UUID.randomUUID()
+        val nearbyId = UUID.randomUUID()
+        val directUuid = UUID.randomUUID()
+
+        setSessionSelfId(host.session, selfId)
+        setSessionFlow(
+            host.session,
+            "_friends",
+            listOf(
+                Friend(
+                    id = friendId,
+                    name = "Metro Friend",
+                    online = true,
+                    rightsGiven = FriendRights.ONLINE,
+                    rightsHas = FriendRights.ONLINE,
+                ),
+            ),
+        )
+        setSessionFlow(
+            host.session,
+            "_nearby",
+            listOf(
+                NearbyAvatar(id = nearbyId, name = "Metro Nearby", x = 12, y = 12, z = 25, distance = 8.0),
+            ),
+        )
+        setSessionFlow(host.session, "_knownNames", mapOf(directUuid to "Direct Metro Resident"))
+
+        var activePack by mutableStateOf(LayoutPacks.METRO)
+        var observedLook: ResolvedLook? = null
+        var observedSurfaceLow = Color.Unspecified
+        var observedSurfaceHigh = Color.Unspecified
+        var observedSurfaceContainer = Color.Unspecified
+        var observedOk = Color.Unspecified
+        lateinit var rootView: View
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            CompositionLocalProvider(LocalDensity provides Density(1f)) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = activePack,
+                ) {
+                    observedLook = LocalLinkpointLook.current
+                    observedSurfaceLow = MaterialTheme.colorScheme.surfaceContainerLow
+                    observedSurfaceHigh = MaterialTheme.colorScheme.surfaceContainerHigh
+                    observedSurfaceContainer = MaterialTheme.colorScheme.surfaceContainer
+                    observedOk = LocalLinkpoint.current.ok
+                    ImComposeResidentSheet(
+                        host = host,
+                        isConnected = false,
+                        onDismiss = {},
+                        onSelectResident = { _, _ -> },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Metro resolves sharp RectangleShape for badge/statusDot and null for cardBorder.
+        assertEquals(RectangleShape, observedLook?.badgeShape)
+        assertEquals(RectangleShape, observedLook?.statusDotShape)
+        assertNull(observedLook?.cardBorder)
+
+        val friendAvatarTag = "im_compose_avatar_$friendId"
+        val friendDotTag = "im_compose_online_dot_$friendId"
+        val _ = composeRule.onNodeWithTag(friendAvatarTag, useUnmergedTree = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag(friendDotTag, useUnmergedTree = true).assertIsDisplayed()
+
+        val metroAvatarBitmap = captureNodeBitmap(rootView, friendAvatarTag, useUnmergedTree = true)
+        val metroAvatarCorner = Color(metroAvatarBitmap.getPixel(0, 0))
+        assertTrue(
+            "Metro avatar must have sharp 0dp corners and no raw border (top-left=$metroAvatarCorner, expected=$observedSurfaceHigh)",
+            colorsClose(metroAvatarCorner, observedSurfaceHigh),
+        )
+
+        val metroDotBitmap = captureNodeBitmap(rootView, friendDotTag, useUnmergedTree = true)
+        val metroDotInnerCorner = Color(metroDotBitmap.getPixel(2, 2))
+        assertTrue(
+            "Metro status dot must have sharp 0dp corners (inner corner (2,2)=$metroDotInnerCorner, expected=$observedOk)",
+            colorsClose(metroDotInnerCorner, observedOk),
+        )
+
+        // Nearby tab distance pill must be sharp and borderless under Metro.
+        val _ = composeRule.onNodeWithTag("im_compose_tab_nearby").performClick()
+        composeRule.waitForIdle()
+        val distancePillTag = "im_compose_distance_pill_$nearbyId"
+        val _ = composeRule.onNodeWithTag(distancePillTag, useUnmergedTree = true).assertIsDisplayed()
+        val metroDistanceBitmap = captureNodeBitmap(rootView, distancePillTag, useUnmergedTree = true)
+        val metroDistanceCorner = Color(metroDistanceBitmap.getPixel(0, 0))
+        assertTrue(
+            "Metro distance pill must have sharp borderless corners (top-left=$metroDistanceCorner, expected=$observedSurfaceContainer)",
+            colorsClose(metroDistanceCorner, observedSurfaceContainer),
+        )
+
+        // Direct UUID fallback hides the status dot while still rendering a sharp avatar under Metro.
+        val _ = composeRule.onNodeWithTag("im_compose_tab_search").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("im_compose_search_input").performSemanticsAction(SemanticsActions.SetText) {
+            assertTrue(it(AnnotatedString(directUuid.toString())))
+        }
+        composeRule.waitForIdle()
+        val directAvatarTag = "im_compose_avatar_$directUuid"
+        val _ = composeRule.onNodeWithTag(directAvatarTag, useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("im_compose_online_dot_$directUuid", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithTag("im_compose_offline_dot_$directUuid", useUnmergedTree = true).assertDoesNotExist()
+        val directAvatarBitmap = captureNodeBitmap(rootView, directAvatarTag, useUnmergedTree = true)
+        val directAvatarCorner = Color(directAvatarBitmap.getPixel(0, 0))
+        assertTrue(
+            "Metro direct UUID avatar must have sharp 0dp corners (top-left=$directAvatarCorner, expected=$observedSurfaceHigh)",
+            colorsClose(directAvatarCorner, observedSurfaceHigh),
+        )
+
+        // Switch back to Friends tab and switch pack to Liquid Glass to verify circular corners are preserved.
+        val _ = composeRule.onNodeWithTag("im_compose_tab_friends").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("im_compose_search_input").performSemanticsAction(SemanticsActions.SetText) {
+            assertTrue(it(AnnotatedString("")))
+        }
+        composeRule.runOnIdle { activePack = LayoutPacks.LIQUID_GLASS }
+        composeRule.waitForIdle()
+
+        assertNotEquals(RectangleShape, observedLook?.badgeShape)
+        assertEquals(CircleShape, observedLook?.statusDotShape)
+
+        val _ = composeRule.onNodeWithTag(friendAvatarTag, useUnmergedTree = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag(friendDotTag, useUnmergedTree = true).assertIsDisplayed()
+
+        val lgAvatarBitmap = captureNodeBitmap(rootView, friendAvatarTag, useUnmergedTree = true)
+        val lgAvatarCorner = Color(lgAvatarBitmap.getPixel(0, 0))
+        val lgAvatarTopCenter = Color(lgAvatarBitmap.getPixel(lgAvatarBitmap.width / 2, 4))
+        assertTrue(
+            "Liquid Glass avatar must keep circular corners (top-left=$lgAvatarCorner must match row surface=$observedSurfaceLow)",
+            colorsClose(lgAvatarCorner, observedSurfaceLow),
+        )
+        assertTrue(
+            "Liquid Glass avatar interior must be filled (top-center=$lgAvatarTopCenter, expected=$observedSurfaceHigh)",
+            colorsClose(lgAvatarTopCenter, observedSurfaceHigh),
+        )
+
+        val lgDotBitmap = captureNodeBitmap(rootView, friendDotTag, useUnmergedTree = true)
+        val lgDotInnerCorner = Color(lgDotBitmap.getPixel(2, 2))
+        val lgDotCenter = Color(lgDotBitmap.getPixel(lgDotBitmap.width / 2, lgDotBitmap.height / 2))
+        assertTrue(
+            "Liquid Glass status dot must keep circular corners (inner corner (2,2)=$lgDotInnerCorner must not be ok=$observedOk)",
+            !colorsClose(lgDotInnerCorner, observedOk),
+        )
+        assertTrue(
+            "Liquid Glass status dot center must be filled (center=$lgDotCenter, expected=$observedOk)",
+            colorsClose(lgDotCenter, observedOk),
+        )
+    }
+
+    private fun colorsClose(a: Color, b: Color, tolerance: Float = 0.05f): Boolean = abs(a.red - b.red) <= tolerance &&
+        abs(a.green - b.green) <= tolerance &&
+        abs(a.blue - b.blue) <= tolerance
+
+    private fun captureNodeBitmap(rootView: View, tag: String, useUnmergedTree: Boolean = false): Bitmap {
+        composeRule.waitForIdle()
+        val targetView = ShadowDialog.getLatestDialog()?.window?.decorView ?: rootView
+        val bounds = composeRule.onNodeWithTag(tag, useUnmergedTree = useUnmergedTree).fetchSemanticsNode().boundsInRoot
+        val fullBitmap = createBitmap(
+            width = targetView.width.coerceAtLeast(1),
+            height = targetView.height.coerceAtLeast(1),
+            config = Bitmap.Config.ARGB_8888,
+        )
+        composeRule.runOnIdle {
+            targetView.draw(Canvas(fullBitmap))
+        }
+        val left = bounds.left.roundToInt().coerceIn(0, fullBitmap.width - 1)
+        val top = bounds.top.roundToInt().coerceIn(0, fullBitmap.height - 1)
+        val width = bounds.width.roundToInt().coerceIn(1, fullBitmap.width - left)
+        val height = bounds.height.roundToInt().coerceIn(1, fullBitmap.height - top)
+        return Bitmap.createBitmap(fullBitmap, left, top, width, height)
+    }
+
+    private fun extractClipAndBorderShapes(layoutInfo: LayoutInfo): List<Shape> = layoutInfo.getModifierInfo().mapNotNull { info ->
+        val modifier = info.modifier
+        if (modifier.javaClass.simpleName == "BackgroundElement") {
+            return@mapNotNull null
+        }
+        val shapeField = generateSequence<Class<*>>(modifier.javaClass) { it.superclass }
+            .mapNotNull { cls -> runCatching { cls.getDeclaredField("shape") }.getOrNull() }
+            .firstOrNull()
+        shapeField?.let { field ->
+            field.isAccessible = true
+            field.get(modifier) as? Shape
+        }
+    }
+
+    @Test
+    fun imComposeResidentCardFollowsResolvedLookShapeTokensAcrossSharpAndRoundedPacks() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val selfId = UUID.randomUUID()
+        val onlineFriendId = UUID.randomUUID()
+        val offlineFriendId = UUID.randomUUID()
+
+        setSessionSelfId(host.session, selfId)
+        setSessionFlow(
+            host.session,
+            "_friends",
+            listOf(
+                Friend(id = onlineFriendId, name = "Alpha Online", online = true, rightsGiven = FriendRights.ONLINE, rightsHas = FriendRights.ONLINE),
+                Friend(id = offlineFriendId, name = "Beta Offline", online = false, rightsGiven = FriendRights.ONLINE, rightsHas = FriendRights.ONLINE),
+            ),
+        )
+
+        var activePack by mutableStateOf(LayoutPacks.RULE_RAIL)
+        var capturedLook: ResolvedLook? = null
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = activePack,
+            ) {
+                capturedLook = LocalLinkpointLook.current
+                ImComposeResidentSheet(
+                    host = host,
+                    isConnected = false,
+                    onDismiss = {},
+                    onSelectResident = { _, _ -> },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        fun assertShapesForPack(
+            expectedAvatarShape: Shape,
+            expectedDotShape: Shape,
+            hasCardBorder: Boolean,
+            packLabel: String,
+        ) {
+            val onlineDotNode = composeRule
+                .onNodeWithTag("im_compose_online_dot_$onlineFriendId", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+            val offlineDotNode = composeRule
+                .onNodeWithTag("im_compose_offline_dot_$offlineFriendId", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+
+            val onlineDotShapes = extractClipAndBorderShapes(onlineDotNode.layoutInfo)
+            val offlineDotShapes = extractClipAndBorderShapes(offlineDotNode.layoutInfo)
+            assertEquals(
+                "$packLabel online presence dot must have clip and border shapes (got $onlineDotShapes)",
+                listOf(expectedDotShape, expectedDotShape),
+                onlineDotShapes,
+            )
+            assertEquals(
+                "$packLabel offline presence dot must have clip and border shapes (got $offlineDotShapes)",
+                listOf(expectedDotShape, expectedDotShape),
+                offlineDotShapes,
+            )
+
+            // The monogram Text("AO") is a direct child of the 40dp avatar container Box.
+            val avatarBoxLayoutInfo = composeRule
+                .onNodeWithText("AO", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+                .layoutInfo
+                .parentInfo
+            assertTrue("$packLabel monogram text must have the 40dp avatar Box as parent", avatarBoxLayoutInfo != null)
+            val avatarBoxShapes = extractClipAndBorderShapes(avatarBoxLayoutInfo!!)
+            val expectedAvatarShapes = if (hasCardBorder) {
+                listOf(expectedAvatarShape, expectedAvatarShape)
+            } else {
+                listOf(expectedAvatarShape)
+            }
+            assertEquals(
+                "$packLabel 40dp avatar container must have expected clip/border shapes (got $avatarBoxShapes)",
+                expectedAvatarShapes,
+                avatarBoxShapes,
+            )
+        }
+
+        // Sharp Art Deco (RULE_RAIL) pack: both avatar and presence dots must be sharp RectangleShape.
+        val ruleRailLook = requireNotNull(capturedLook)
+        assertEquals(RectangleShape, ruleRailLook.badgeShape)
+        assertEquals(RectangleShape, ruleRailLook.statusDotShape)
+        assertShapesForPack(
+            expectedAvatarShape = RectangleShape,
+            expectedDotShape = RectangleShape,
+            hasCardBorder = ruleRailLook.cardBorder != null,
+            packLabel = "RULE_RAIL",
+        )
+
+        // Rounded / pill pack (M3_EXPRESSIVE): avatar keeps pill badgeShape and presence dots keep CircleShape.
+        composeRule.runOnIdle { activePack = LayoutPacks.M3_EXPRESSIVE }
+        composeRule.waitForIdle()
+
+        val roundedLook = requireNotNull(capturedLook)
+        assertEquals(RoundedCornerShape(999.dp), roundedLook.badgeShape)
+        assertEquals(CircleShape, roundedLook.statusDotShape)
+        assertShapesForPack(
+            expectedAvatarShape = roundedLook.badgeShape,
+            expectedDotShape = CircleShape,
+            hasCardBorder = roundedLook.cardBorder != null,
+            packLabel = "M3_EXPRESSIVE",
         )
     }
 }

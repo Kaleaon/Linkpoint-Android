@@ -1,7 +1,18 @@
 {
   "schemaVersion": 1,
   "environment": "pixel6Api34Atd-swiftshader_indirect",
-  "notes": "Emulator-calibrated relative regression gates for SwiftShader software rendering (5 iterations, tightened 75% median / 120% p95 hard thresholds, bounded noise floors, full 5-workload Filament/OpenGL ES parity with PR gating on dense-pbr for both backends). Refresh empirical candidates via .github/workflows/macrobenchmark-baseline-refresh.yml; reserve strict 16.6 ms absolute frame budgets for physical-device runs.",
+  "notes": "Emulator-calibrated relative regression gates for SwiftShader software rendering aligned with the shared canonical workload contract in tools/ci/canonical_workloads.json (5 iterations, tightened 75% median / 120% p95 hard thresholds, bounded noise floors, full 5-workload Filament/OpenGL ES parity with PR gating on dense-pbr for both backends). Refresh empirical candidates via .github/workflows/macrobenchmark-baseline-refresh.yml; reserve strict 16.6 ms absolute frame budgets for physical-device runs.",
+  "workloadContract": {
+    "manifest": "tools/ci/canonical_workloads.json",
+    "schemaVersion": 1,
+    "manifestSha256": "dd0d8ae1a45e4ca87fa8959c2aa9a26d45c43f7976ab90e4b5d3150d9ba5ebf9",
+    "tierFingerprints": {
+      "sparse-baseline": "942d9dde03630cae5f488a9e651e368a9dd63bc5731673108d8e0c1f221669dd",
+      "dense-pbr": "cd517908ff2b4306328dd60d5bb6c38527d2a663b543560797f04d0aea3631ae",
+      "crowded-avatars": "5d3cdcbebbaf7175e32ddfb3fe7818468ff53e3e6075e8209f7a42999c8cafb2",
+      "teleport-churn": "75a4c1f68d67d3fd883f7cb80629371b6ef64ac1422f52f2a904248153935895"
+    }
+  },
   "defaults": {
     "softThresholdPct": 30.0,
     "hardThresholdPct": 75.0,

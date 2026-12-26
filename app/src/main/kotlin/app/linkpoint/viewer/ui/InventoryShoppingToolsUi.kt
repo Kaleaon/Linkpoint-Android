@@ -68,7 +68,6 @@ import app.linkpoint.viewer.data.NotecardDraftKey
 import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
-import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -85,6 +84,7 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -513,10 +513,10 @@ fun InventoryTexturePreviewDialog(
     item: InventoryItem,
     onDismiss: () -> Unit,
     loadTexture: suspend (UUID) -> TextureData? = { id -> host.textures.awaitTexture(id) },
+    decodeDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
-    val layout = LocalLinkpointLayout.current
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
 
@@ -602,7 +602,12 @@ fun InventoryTexturePreviewDialog(
                     onFailure = { err ->
                         exportStatus = context.getString(
                             R.string.commerce_inv_texture_export_failed,
-                            err.message ?: context.getString(R.string.commerce_inv_texture_export_encode_failed),
+                            err.toUserFacingError(
+                                context,
+                                fallbackMessage = context.getString(
+                                    R.string.commerce_inv_texture_export_encode_failed,
+                                ),
+                            ),
                         )
                         exportStatusIsError = true
                     },
@@ -649,7 +654,7 @@ fun InventoryTexturePreviewDialog(
             if (decoded == null) {
                 error = downloadFailedError
             } else {
-                val bmp = withContext(Dispatchers.Default) { textureDataToAndroidBitmap(decoded) }
+                val bmp = withContext(decodeDispatcher) { textureDataToAndroidBitmap(decoded) }
                 if (bmp == null) {
                     error = bufferEmptyError
                 } else {
@@ -664,7 +669,7 @@ fun InventoryTexturePreviewDialog(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            error = e.message ?: loadFailedError
+            error = e.toUserFacingError(context, fallbackMessage = loadFailedError)
         } finally {
             loading = false
         }
@@ -764,7 +769,7 @@ fun InventoryTexturePreviewDialog(
             ThemedSurface(
                 shape = MaterialTheme.shapes.medium,
                 containerColor = cs.surfaceContainerHigh,
-                border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant, width = layout.borderWidth),
+                border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(260.dp)
@@ -1287,10 +1292,6 @@ fun NotecardEditorDialog(
         }
     }
 
-    DisposableEffect(host.worldInput) {
-        onDispose { host.worldInput.textInputFocused = false }
-    }
-
     ThemedDialog(
         title = if (isCreate) {
             defaultNewTitle
@@ -1381,7 +1382,7 @@ fun NotecardEditorDialog(
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
-                            error = e.message ?: saveFailedFallback
+                            error = e.toUserFacingError(context, fallbackMessage = saveFailedFallback)
                         } finally {
                             saving = false
                         }
@@ -1681,7 +1682,6 @@ fun InventoryUnpackStatusBanner(
     val state by host.unpackProgress.collectAsStateWithLifecycle()
     if (state is UnpackProgressState.Idle) return
     val cs = MaterialTheme.colorScheme
-    val layout = LocalLinkpointLayout.current
 
     val (container, content, border) = when (state) {
         is UnpackProgressState.Working -> Triple(cs.secondaryContainer, cs.onSecondaryContainer, cs.secondary)
@@ -1705,7 +1705,7 @@ fun InventoryUnpackStatusBanner(
     ThemedSurface(
         shape = MaterialTheme.shapes.medium,
         containerColor = container,
-        border = LocalLinkpointLook.current.borderStroke(color = border.copy(alpha = 0.65f), width = layout.borderWidth),
+        border = LocalLinkpointLook.current.borderStroke(color = border.copy(alpha = 0.65f)),
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 4.dp)
@@ -1799,15 +1799,40 @@ fun InventoryUnpackStatusBanner(
                     style = MaterialTheme.typography.bodySmall,
                     color = content,
                 )
+                val triageErrorText = if (doneState != null && undoFeedback == null) {
+                    lastTriageResult
+                        ?.takeIf { it.failedCount > 0 || it.failureDetails.isNotEmpty() }
+                        ?.let { result ->
+                            result.failureDetails.joinToString("\n").ifBlank {
+                                stringResource(R.string.world_action_error_request_failed)
+                            }
+                        }
+                } else {
+                    null
+                }
+                if (!triageErrorText.isNullOrBlank()) {
+                    Text(
+                        text = triageErrorText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.error,
+                        modifier = Modifier
+                            .padding(top = 4.dp)
+                            .linkpointAssertiveAlert()
+                            .testTag("inventory_unpack_banner_triage_error"),
+                    )
+                }
                 if (doneState != null && doneState.destFolderId != null) {
-                    val canUndoTriage = lastTriageResult?.recordedUndoCommand != null &&
-                        undoState.peekUndo == lastTriageResult?.recordedUndoCommand
+                    val triageCommand = lastTriageResult?.recordedUndoCommand
+                    val canUndoTriage = triageCommand != null && undoState.peekUndo === triageCommand
+                    val canOpenTriage = lastTriageResult == null ||
+                        (lastTriageResult?.failedCount ?: 0) > 0 ||
+                        lastTriageResult?.failureDetails?.isNotEmpty() == true
                     FlowRow(
                         modifier = Modifier.padding(top = 6.dp),
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
-                        if (lastTriageResult == null) {
+                        if (canOpenTriage) {
                             ThemedButton(
                                 onClick = { showTriageSheet = true },
                                 modifier = Modifier
@@ -1825,7 +1850,8 @@ fun InventoryUnpackStatusBanner(
                                     bannerScope.launch {
                                         undoBusy = true
                                         try {
-                                            val outcome = host.inventoryUndoCoordinator.undo(undoExecutor)
+                                            val expected = triageCommand
+                                            val outcome = host.inventoryUndoCoordinator.undo(undoExecutor, expected)
                                             if (outcome is InventoryUndoOutcome.Applied) {
                                                 lastTriageResult = null
                                                 undoFeedback = host.app.getString(R.string.unpack_triage_undone)
@@ -1849,7 +1875,7 @@ fun InventoryUnpackStatusBanner(
                 val unconfirmed = state as? UnpackProgressState.Unconfirmed
                 if (unconfirmed != null) {
                     FlowRow(
-                        modifier = Modifier.padding(top = 6.dp),
+                        modifier = Modifier.padding(top = LocalLinkpointDensity.current.compactSpacing),
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
@@ -1887,15 +1913,17 @@ fun InventoryUnpackStatusBanner(
         }
     }
 
-    if (showTriageSheet && doneState?.destFolderId != null) {
+    val destFolderId = doneState?.destFolderId
+    if (showTriageSheet && destFolderId != null) {
         PostUnpackTriageSheet(
             host = host,
-            folderId = doneState.destFolderId,
+            folderId = destFolderId,
             sourceBoxItemId = doneState.sourceBoxItemId,
+            skippedItemCount = doneState.skippedItemCount,
             onDismiss = { showTriageSheet = false },
             onCompleted = { result ->
                 showTriageSheet = false
-                if (result.hasChanges) {
+                if (result.hasChanges || result.failedCount > 0 || result.failureDetails.isNotEmpty()) {
                     undoFeedback = null
                     lastTriageResult = result
                 }

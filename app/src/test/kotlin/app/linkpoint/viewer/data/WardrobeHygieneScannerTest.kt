@@ -96,4 +96,72 @@ class WardrobeHygieneScannerTest {
         assertEquals("Missing Hat", completeReport.brokenLinks.first().linkItem.name)
         assertTrue("Active outfit folder must never be flagged as an empty folder to delete", completeReport.emptyFolders.isEmpty())
     }
+
+    @Test
+    fun scanNeverFlagsValidLibraryTargetLinksOnceFullCrawlCompletes() {
+        val rootId = UUID.fromString("00000000-0000-4000-8000-000000000201")
+        val myOutfitsId = UUID.fromString("00000000-0000-4000-8000-000000000202")
+        val outfitId = UUID.fromString("00000000-0000-4000-8000-000000000203")
+        val libRootId = UUID.fromString("00000000-0000-4000-8000-000000000301")
+        val libClothingId = UUID.fromString("00000000-0000-4000-8000-000000000302")
+        val libOwnerId = UUID.fromString("11111111-1111-0000-0000-000100bba000")
+        val libJacketId = UUID.fromString("10000000-0000-4000-8000-000000000301")
+        val deletedTargetId = UUID.fromString("10000000-0000-4000-8000-000000000399")
+
+        val state = InventoryState(
+            rootId = rootId,
+            libraryRootId = libRootId,
+            libraryOwnerId = libOwnerId,
+            folders = mapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                myOutfitsId to InventoryFolder(myOutfitsId, rootId, "My Outfits", 48, 1),
+                outfitId to InventoryFolder(outfitId, myOutfitsId, "Starter Mix", 47, 1),
+                libRootId to InventoryFolder(libRootId, null, "Library", 8, 1),
+                libClothingId to InventoryFolder(libClothingId, libRootId, "Clothing", 5, 1),
+            ),
+            items = mapOf(
+                libClothingId to listOf(
+                    InventoryItem(
+                        id = libJacketId,
+                        parentId = libClothingId,
+                        name = "Starter Jacket",
+                        description = "",
+                        assetId = UUID.fromString("20000000-0000-4000-8000-000000000301"),
+                        invType = 18,
+                        assetType = 5,
+                        ownerId = libOwnerId,
+                    ),
+                ),
+                outfitId to listOf(
+                    InventoryItem(
+                        id = UUID.fromString("30000000-0000-4000-8000-000000000301"),
+                        parentId = outfitId,
+                        name = "Starter Jacket",
+                        description = "",
+                        assetId = libJacketId,
+                        invType = 24,
+                        assetType = 24,
+                    ),
+                    InventoryItem(
+                        id = UUID.fromString("30000000-0000-4000-8000-000000000302"),
+                        parentId = outfitId,
+                        name = "Deleted Boots",
+                        description = "",
+                        assetId = deletedTargetId,
+                        invType = 24,
+                        assetType = 24,
+                    ),
+                ),
+            ),
+            loaded = setOf(rootId, myOutfitsId, outfitId, libRootId, libClothingId),
+        )
+
+        val report = WardrobeHygieneScanner.scan(
+            state = state,
+            isCrawlComplete = true,
+        )
+        assertTrue(report.isCrawlComplete)
+        assertEquals(1, report.brokenLinks.size)
+        assertEquals("Deleted Boots", report.brokenLinks.single().linkItem.name)
+    }
 }

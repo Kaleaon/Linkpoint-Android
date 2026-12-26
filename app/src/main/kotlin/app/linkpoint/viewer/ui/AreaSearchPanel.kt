@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -11,7 +10,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -97,7 +95,10 @@ import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
+import app.linkpoint.viewer.ui.components.LocalAdaptiveSheetSpec
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
 import app.linkpoint.viewer.ui.components.StateBlockKind
 import app.linkpoint.viewer.ui.components.StatePrimitivesDefaults
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
@@ -434,6 +435,9 @@ internal fun <T> rememberDebouncedValue(
     return debounced
 }
 
+/** Fraction of the sheet width the embedded build studio uses. */
+internal fun areaSearchBuildStudioWidthFraction(twoColumn: Boolean): Float = if (twoColumn) 0.75f else 1.0f
+
 /**
  * Firestorm-style **Area Search** panel with live in-world 3D beacon toggling, focus camera,
  * and quick touch actions. Styled via [ThemedToolPanel] to match all 6 Layout Packs.
@@ -765,6 +769,7 @@ fun AreaSearchPanel(
         accentColor = cs.primary,
         onClose = onClose,
         fillHeight = true,
+        widthPolicy = PanelContentWidthPolicy.FULL_WORKSPACE,
         modifier = modifier.testTag("area_search_panel"),
     ) {
         if (showInlineInspect) {
@@ -1562,9 +1567,11 @@ fun AreaSearchPanel(
             onDismissRequest = { editStudioLocalIds = null },
             paneTitleText = stringResource(R.string.world_area_search_build_studio_title),
             delegateHeaderFocus = true,
+            compactHeightScrollAdaptive = false,
             modifier = Modifier.testTag("area_search_build_studio_sheet"),
             archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
         ) {
+            val adaptiveSpec = LocalAdaptiveSheetSpec.current
             BuildStudioSheet(
                 host = host,
                 selectedObject = primaryObj,
@@ -1580,7 +1587,9 @@ fun AreaSearchPanel(
                 onClearMultiSelect = { editStudioLocalIds = ids.take(1) },
                 onClose = { editStudioLocalIds = null },
                 embeddedInSheet = true,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .fillMaxWidth(areaSearchBuildStudioWidthFraction(adaptiveSpec.twoColumn)),
             )
         }
     }
@@ -1592,7 +1601,7 @@ fun AreaSearchPanel(
     }
 }
 
-private data class AreaSearchFilterDraft(
+internal data class AreaSearchFilterDraft(
     val onlyMine: Boolean = false,
     val onlyAttachments: Boolean = false,
     val onlyPhysical: Boolean = false,
@@ -1812,7 +1821,7 @@ private fun AreaSearchEmptyState(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AreaSearchFilterSheet(
+internal fun AreaSearchFilterSheet(
     host: ViewerHost,
     initialDraft: AreaSearchFilterDraft,
     includeObjects: Boolean,
@@ -1840,449 +1849,444 @@ private fun AreaSearchFilterSheet(
         scrollableBody = false,
         modifier = Modifier.testTag("area_search_filter_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
+        footer = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            ) {
+                ThemedButton(
+                    onClick = {
+                        draft = AreaSearchFilterDraft()
+                        onReset()
+                    },
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("area_filter_reset"),
+                ) {
+                    Text(stringResource(R.string.world_area_search_filter_reset))
+                }
+                ThemedButton(
+                    onClick = { onApply(draft) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("area_filter_apply"),
+                ) {
+                    Text(stringResource(R.string.settings_cache_settings_apply))
+                }
+            }
+        },
     ) {
-        BoxWithConstraints(
+        val unifiedScroll = LocalCompactChromeUnifiedScroll.current
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
+                .then(
+                    if (unifiedScroll) {
+                        Modifier
+                    } else {
+                        Modifier
+                            .weight(1f, fill = false)
+                            .verticalScroll(rememberScrollState())
+                    },
+                )
+                .padding(
+                    horizontal = LocalLinkpointDensity.current.sectionSpacing,
+                    vertical = LocalLinkpointDensity.current.menuItemVerticalPadding,
+                ),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
         ) {
-            val fieldsMaxHeight = if (maxHeight.value.isFinite() && maxHeight < 1200.dp) {
-                (maxHeight - 84.dp).coerceIn(140.dp, 480.dp)
-            } else {
-                320.dp
-            }
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
+            Text(
+                text = stringResource(R.string.world_area_search_filter_display_header),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
-                Column(
+                ThemedChip(
+                    selected = includeObjects,
+                    onClick = onToggleIncludeObjects,
+                    label = { Text(stringResource(R.string.world_area_search_objects)) },
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = fieldsMaxHeight)
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
-                ) {
-                    Text(
-                        text = stringResource(R.string.world_area_search_filter_display_header),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    ) {
-                        ThemedChip(
-                            selected = includeObjects,
-                            onClick = onToggleIncludeObjects,
-                            label = { Text(stringResource(R.string.world_area_search_objects)) },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("area_filter_objects"),
-                        )
-                        ThemedChip(
-                            selected = includeAvatars,
-                            onClick = onToggleIncludeAvatars,
-                            label = { Text(stringResource(R.string.world_area_search_avatars)) },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("area_filter_avatars"),
-                        )
-                        ThemedChip(
-                            selected = onlyHoverText,
-                            onClick = onToggleOnlyHoverText,
-                            label = { Text(stringResource(R.string.world_area_search_hover_text)) },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("area_filter_hover"),
-                        )
-                        ThemedChip(
-                            selected = onlyLights,
-                            onClick = onToggleOnlyLights,
-                            label = { Text(stringResource(R.string.world_area_search_lights)) },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("area_filter_lights"),
-                        )
-                        ThemedChip(
-                            selected = freezeOrder,
-                            onClick = onToggleFreezeOrder,
-                            label = { Text(stringResource(R.string.world_area_search_freeze_order)) },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("area_filter_freeze_order"),
-                        )
-                        ThemedChip(
-                            selected = selectedRange == AreaSearchRange.REGION,
-                            onClick = { onSelectRange(AreaSearchRange.REGION) },
-                            label = { Text(stringResource(R.string.world_area_search_range_region)) },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag(AreaSearchRange.REGION.testTag),
-                        )
-                        ThemedChip(
-                            selected = selectedRange == AreaSearchRange.RANGE_256M,
-                            onClick = { onSelectRange(AreaSearchRange.RANGE_256M) },
-                            label = { Text(stringResource(R.string.world_area_search_range_256m)) },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag(AreaSearchRange.RANGE_256M.testTag),
-                        )
-                        ThemedChip(
-                            selected = selectedRange == AreaSearchRange.RANGE_512M,
-                            onClick = { onSelectRange(AreaSearchRange.RANGE_512M) },
-                            label = { Text(stringResource(R.string.world_area_search_range_512m)) },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag(AreaSearchRange.RANGE_512M.testTag),
-                        )
-                    }
-
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    ) {
-                        ThemedChip(
-                            selected = draft.onlyMine,
-                            onClick = { draft = draft.copy(onlyMine = !draft.onlyMine) },
-                            label = { Text(stringResource(R.string.world_area_search_filter_my_objects)) },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("area_filter_only_mine"),
-                        )
-                        ThemedChip(
-                            selected = draft.onlyAttachments,
-                            onClick = {
-                                val next = !draft.onlyAttachments
-                                draft = draft.copy(
-                                    onlyAttachments = next,
-                                    excludeAttachments = if (next) false else draft.excludeAttachments,
-                                )
-                            },
-                            label = { Text(stringResource(R.string.radar_filter_attachments)) },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("area_filter_attachments"),
-                        )
-                        ThemedChip(
-                            selected = draft.sortByDistance,
-                            onClick = { draft = draft.copy(sortByDistance = true) },
-                            label = { Text(stringResource(R.string.world_area_search_sort_distance)) },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("area_filter_sort_distance"),
-                        )
-                        ThemedChip(
-                            selected = !draft.sortByDistance,
-                            onClick = { draft = draft.copy(sortByDistance = false) },
-                            label = { Text(stringResource(R.string.world_area_search_sort_name)) },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("area_filter_sort_name"),
-                        )
-                    }
-
-                    Text(
-                        text = stringResource(R.string.world_area_search_filter_object_flags_header),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    ) {
-                        ThemedChip(
-                            selected = draft.onlyPhysical,
-                            onClick = {
-                                val next = !draft.onlyPhysical
-                                draft = draft.copy(
-                                    onlyPhysical = next,
-                                    excludePhysical = if (next) false else draft.excludePhysical,
-                                )
-                            },
-                            label = { Text(stringResource(R.string.world_build_studio_flag_physical)) },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("area_filter_flag_physical"),
-                        )
-                        ThemedChip(
-                            selected = draft.onlyTemporary,
-                            onClick = {
-                                val next = !draft.onlyTemporary
-                                draft = draft.copy(
-                                    onlyTemporary = next,
-                                    excludeTemporary = if (next) false else draft.excludeTemporary,
-                                )
-                            },
-                            label = { Text(stringResource(R.string.world_build_studio_flag_temporary)) },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("area_filter_flag_temporary"),
-                        )
-                        ThemedChip(
-                            selected = draft.onlyPhantom,
-                            onClick = { draft = draft.copy(onlyPhantom = !draft.onlyPhantom) },
-                            label = { Text(stringResource(R.string.world_build_studio_flag_phantom)) },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("area_filter_flag_phantom"),
-                        )
-                        ThemedChip(
-                            selected = draft.onlyLocked,
-                            onClick = { draft = draft.copy(onlyLocked = !draft.onlyLocked) },
-                            label = { Text(stringResource(R.string.world_build_studio_flag_locked)) },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("area_filter_flag_locked"),
-                        )
-                    }
-
-                    Text(
-                        text = stringResource(R.string.world_build_studio_click_action_section),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    AreaSearchClickActionSelector(
-                        selectedClickAction = draft.clickActionFilter,
-                        onSelect = { draft = draft.copy(clickActionFilter = it) },
-                    )
-
-                    Text(
-                        text = stringResource(R.string.world_area_search_filter_distance_header),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    ) {
-                        ThemedTextField(
-                            value = draft.minDistanceText,
-                            onValueChange = { draft = draft.copy(minDistanceText = sanitizeDistanceInput(it)) },
-                            label = { Text(stringResource(R.string.world_area_search_filter_min_distance)) },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            modifier = Modifier
-                                .weight(1f)
-                                .worldTextInputFocus(host.worldInput)
-                                .testTag("area_filter_min_distance"),
-                        )
-                        ThemedTextField(
-                            value = draft.maxDistanceText,
-                            onValueChange = { draft = draft.copy(maxDistanceText = sanitizeDistanceInput(it)) },
-                            label = { Text(stringResource(R.string.world_area_search_filter_max_distance)) },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            modifier = Modifier
-                                .weight(1f)
-                                .worldTextInputFocus(host.worldInput)
-                                .testTag("area_filter_max_distance"),
-                        )
-                    }
-
-                    Text(
-                        text = stringResource(R.string.world_area_search_filter_exclude_header),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    ) {
-                        ThemedChip(
-                            selected = draft.excludePhysical,
-                            onClick = {
-                                val next = !draft.excludePhysical
-                                draft = draft.copy(
-                                    excludePhysical = next,
-                                    onlyPhysical = if (next) false else draft.onlyPhysical,
-                                )
-                            },
-                            label = { Text(stringResource(R.string.world_build_studio_flag_physical)) },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("area_filter_exclude_physical"),
-                        )
-                        ThemedChip(
-                            selected = draft.excludeTemporary,
-                            onClick = {
-                                val next = !draft.excludeTemporary
-                                draft = draft.copy(
-                                    excludeTemporary = next,
-                                    onlyTemporary = if (next) false else draft.onlyTemporary,
-                                )
-                            },
-                            label = { Text(stringResource(R.string.world_build_studio_flag_temporary)) },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("area_filter_exclude_temporary"),
-                        )
-                        ThemedChip(
-                            selected = draft.excludeAttachments,
-                            onClick = {
-                                val next = !draft.excludeAttachments
-                                draft = draft.copy(
-                                    excludeAttachments = next,
-                                    onlyAttachments = if (next) false else draft.onlyAttachments,
-                                )
-                            },
-                            label = { Text(stringResource(R.string.radar_filter_attachments)) },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("area_filter_exclude_attachments"),
-                        )
-                    }
-
-                    Text(
-                        text = stringResource(R.string.world_area_search_filter_permissions_header),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    ) {
-                        ThemedChip(
-                            selected = draft.requireCopy,
-                            onClick = { draft = draft.copy(requireCopy = !draft.requireCopy) },
-                            label = { Text(stringResource(R.string.world_build_studio_perm_copy)) },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("area_filter_perm_copy"),
-                        )
-                        ThemedChip(
-                            selected = draft.requireModify,
-                            onClick = { draft = draft.copy(requireModify = !draft.requireModify) },
-                            label = { Text(stringResource(R.string.world_build_studio_perm_modify)) },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("area_filter_perm_modify"),
-                        )
-                        ThemedChip(
-                            selected = draft.requireTransfer,
-                            onClick = { draft = draft.copy(requireTransfer = !draft.requireTransfer) },
-                            label = { Text(stringResource(R.string.world_build_studio_perm_transfer)) },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("area_filter_perm_transfer"),
-                        )
-                    }
-
-                    ThemedTextField(
-                        value = draft.descriptionQuery,
-                        onValueChange = { draft = draft.copy(descriptionQuery = it) },
-                        label = { Text(stringResource(R.string.world_build_studio_description)) },
-                        placeholder = { Text(stringResource(R.string.world_area_search_filter_description_placeholder)) },
-                        singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .worldTextInputFocus(host.worldInput)
-                            .testTag("area_filter_description"),
-                    )
-                    ThemedTextField(
-                        value = draft.ownerQuery,
-                        onValueChange = { draft = draft.copy(ownerQuery = it) },
-                        label = { Text(stringResource(R.string.inventory_properties_owner)) },
-                        placeholder = { Text(stringResource(R.string.world_area_search_filter_owner_placeholder)) },
-                        singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .worldTextInputFocus(host.worldInput)
-                            .testTag("area_filter_owner"),
-                    )
-                    ThemedTextField(
-                        value = draft.creatorQuery,
-                        onValueChange = { draft = draft.copy(creatorQuery = it) },
-                        label = { Text(stringResource(R.string.inventory_properties_creator)) },
-                        placeholder = { Text(stringResource(R.string.world_area_search_filter_creator_placeholder)) },
-                        singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .worldTextInputFocus(host.worldInput)
-                            .testTag("area_filter_creator"),
-                    )
-                    ThemedTextField(
-                        value = draft.groupQuery,
-                        onValueChange = { draft = draft.copy(groupQuery = it) },
-                        label = { Text(stringResource(R.string.world_build_studio_perms_group)) },
-                        placeholder = { Text(stringResource(R.string.world_area_search_filter_group_placeholder)) },
-                        singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .worldTextInputFocus(host.worldInput)
-                            .testTag("area_filter_group"),
-                    )
-
-                    Text(
-                        text = stringResource(R.string.commerce_area_search_filter_sale_header),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    ThemedChip(
-                        selected = draft.onlyForSale,
-                        onClick = { draft = draft.copy(onlyForSale = !draft.onlyForSale) },
-                        label = { Text(stringResource(R.string.inventory_properties_for_sale)) },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("area_filter_for_sale"),
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    ) {
-                        ThemedTextField(
-                            value = draft.minSalePriceText,
-                            onValueChange = { draft = draft.copy(minSalePriceText = it.filter(Char::isDigit)) },
-                            label = { Text(stringResource(R.string.commerce_area_search_filter_min_price)) },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier
-                                .weight(1f)
-                                .worldTextInputFocus(host.worldInput)
-                                .testTag("area_filter_min_price"),
-                        )
-                        ThemedTextField(
-                            value = draft.maxSalePriceText,
-                            onValueChange = { draft = draft.copy(maxSalePriceText = it.filter(Char::isDigit)) },
-                            label = { Text(stringResource(R.string.commerce_area_search_filter_max_price)) },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier
-                                .weight(1f)
-                                .worldTextInputFocus(host.worldInput)
-                                .testTag("area_filter_max_price"),
-                        )
-                    }
-                }
-
-                Row(
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("area_filter_objects"),
+                )
+                ThemedChip(
+                    selected = includeAvatars,
+                    onClick = onToggleIncludeAvatars,
+                    label = { Text(stringResource(R.string.world_area_search_avatars)) },
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
-                    ThemedButton(
-                        onClick = {
-                            draft = AreaSearchFilterDraft()
-                            onReset()
-                        },
-                        variant = ThemedButtonVariant.OUTLINED,
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("area_filter_reset"),
-                    ) {
-                        Text(stringResource(R.string.world_area_search_filter_reset))
-                    }
-                    ThemedButton(
-                        onClick = { onApply(draft) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("area_filter_apply"),
-                    ) {
-                        Text(stringResource(R.string.settings_cache_settings_apply))
-                    }
-                }
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("area_filter_avatars"),
+                )
+                ThemedChip(
+                    selected = onlyHoverText,
+                    onClick = onToggleOnlyHoverText,
+                    label = { Text(stringResource(R.string.world_area_search_hover_text)) },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("area_filter_hover"),
+                )
+                ThemedChip(
+                    selected = onlyLights,
+                    onClick = onToggleOnlyLights,
+                    label = { Text(stringResource(R.string.world_area_search_lights)) },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("area_filter_lights"),
+                )
+                ThemedChip(
+                    selected = freezeOrder,
+                    onClick = onToggleFreezeOrder,
+                    label = { Text(stringResource(R.string.world_area_search_freeze_order)) },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("area_filter_freeze_order"),
+                )
+                ThemedChip(
+                    selected = selectedRange == AreaSearchRange.REGION,
+                    onClick = { onSelectRange(AreaSearchRange.REGION) },
+                    label = { Text(stringResource(R.string.world_area_search_range_region)) },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag(AreaSearchRange.REGION.testTag),
+                )
+                ThemedChip(
+                    selected = selectedRange == AreaSearchRange.RANGE_256M,
+                    onClick = { onSelectRange(AreaSearchRange.RANGE_256M) },
+                    label = { Text(stringResource(R.string.world_area_search_range_256m)) },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag(AreaSearchRange.RANGE_256M.testTag),
+                )
+                ThemedChip(
+                    selected = selectedRange == AreaSearchRange.RANGE_512M,
+                    onClick = { onSelectRange(AreaSearchRange.RANGE_512M) },
+                    label = { Text(stringResource(R.string.world_area_search_range_512m)) },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag(AreaSearchRange.RANGE_512M.testTag),
+                )
+            }
+
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            ) {
+                ThemedChip(
+                    selected = draft.onlyMine,
+                    onClick = { draft = draft.copy(onlyMine = !draft.onlyMine) },
+                    label = { Text(stringResource(R.string.world_area_search_filter_my_objects)) },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("area_filter_only_mine"),
+                )
+                ThemedChip(
+                    selected = draft.onlyAttachments,
+                    onClick = {
+                        val next = !draft.onlyAttachments
+                        draft = draft.copy(
+                            onlyAttachments = next,
+                            excludeAttachments = if (next) false else draft.excludeAttachments,
+                        )
+                    },
+                    label = { Text(stringResource(R.string.radar_filter_attachments)) },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("area_filter_attachments"),
+                )
+                ThemedChip(
+                    selected = draft.sortByDistance,
+                    onClick = { draft = draft.copy(sortByDistance = true) },
+                    label = { Text(stringResource(R.string.world_area_search_sort_distance)) },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("area_filter_sort_distance"),
+                )
+                ThemedChip(
+                    selected = !draft.sortByDistance,
+                    onClick = { draft = draft.copy(sortByDistance = false) },
+                    label = { Text(stringResource(R.string.world_area_search_sort_name)) },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("area_filter_sort_name"),
+                )
+            }
+
+            Text(
+                text = stringResource(R.string.world_area_search_filter_object_flags_header),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            ) {
+                ThemedChip(
+                    selected = draft.onlyPhysical,
+                    onClick = {
+                        val next = !draft.onlyPhysical
+                        draft = draft.copy(
+                            onlyPhysical = next,
+                            excludePhysical = if (next) false else draft.excludePhysical,
+                        )
+                    },
+                    label = { Text(stringResource(R.string.world_build_studio_flag_physical)) },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("area_filter_flag_physical"),
+                )
+                ThemedChip(
+                    selected = draft.onlyTemporary,
+                    onClick = {
+                        val next = !draft.onlyTemporary
+                        draft = draft.copy(
+                            onlyTemporary = next,
+                            excludeTemporary = if (next) false else draft.excludeTemporary,
+                        )
+                    },
+                    label = { Text(stringResource(R.string.world_build_studio_flag_temporary)) },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("area_filter_flag_temporary"),
+                )
+                ThemedChip(
+                    selected = draft.onlyPhantom,
+                    onClick = { draft = draft.copy(onlyPhantom = !draft.onlyPhantom) },
+                    label = { Text(stringResource(R.string.world_build_studio_flag_phantom)) },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("area_filter_flag_phantom"),
+                )
+                ThemedChip(
+                    selected = draft.onlyLocked,
+                    onClick = { draft = draft.copy(onlyLocked = !draft.onlyLocked) },
+                    label = { Text(stringResource(R.string.world_build_studio_flag_locked)) },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("area_filter_flag_locked"),
+                )
+            }
+
+            Text(
+                text = stringResource(R.string.world_build_studio_click_action_section),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+            )
+            AreaSearchClickActionSelector(
+                selectedClickAction = draft.clickActionFilter,
+                onSelect = { draft = draft.copy(clickActionFilter = it) },
+            )
+
+            Text(
+                text = stringResource(R.string.world_area_search_filter_distance_header),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            ) {
+                ThemedTextField(
+                    value = draft.minDistanceText,
+                    onValueChange = { draft = draft.copy(minDistanceText = sanitizeDistanceInput(it)) },
+                    label = { Text(stringResource(R.string.world_area_search_filter_min_distance)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier
+                        .weight(1f)
+                        .worldTextInputFocus(host.worldInput)
+                        .testTag("area_filter_min_distance"),
+                )
+                ThemedTextField(
+                    value = draft.maxDistanceText,
+                    onValueChange = { draft = draft.copy(maxDistanceText = sanitizeDistanceInput(it)) },
+                    label = { Text(stringResource(R.string.world_area_search_filter_max_distance)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier
+                        .weight(1f)
+                        .worldTextInputFocus(host.worldInput)
+                        .testTag("area_filter_max_distance"),
+                )
+            }
+
+            Text(
+                text = stringResource(R.string.world_area_search_filter_exclude_header),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            ) {
+                ThemedChip(
+                    selected = draft.excludePhysical,
+                    onClick = {
+                        val next = !draft.excludePhysical
+                        draft = draft.copy(
+                            excludePhysical = next,
+                            onlyPhysical = if (next) false else draft.onlyPhysical,
+                        )
+                    },
+                    label = { Text(stringResource(R.string.world_build_studio_flag_physical)) },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("area_filter_exclude_physical"),
+                )
+                ThemedChip(
+                    selected = draft.excludeTemporary,
+                    onClick = {
+                        val next = !draft.excludeTemporary
+                        draft = draft.copy(
+                            excludeTemporary = next,
+                            onlyTemporary = if (next) false else draft.onlyTemporary,
+                        )
+                    },
+                    label = { Text(stringResource(R.string.world_build_studio_flag_temporary)) },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("area_filter_exclude_temporary"),
+                )
+                ThemedChip(
+                    selected = draft.excludeAttachments,
+                    onClick = {
+                        val next = !draft.excludeAttachments
+                        draft = draft.copy(
+                            excludeAttachments = next,
+                            onlyAttachments = if (next) false else draft.onlyAttachments,
+                        )
+                    },
+                    label = { Text(stringResource(R.string.radar_filter_attachments)) },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("area_filter_exclude_attachments"),
+                )
+            }
+
+            Text(
+                text = stringResource(R.string.world_area_search_filter_permissions_header),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            ) {
+                ThemedChip(
+                    selected = draft.requireCopy,
+                    onClick = { draft = draft.copy(requireCopy = !draft.requireCopy) },
+                    label = { Text(stringResource(R.string.world_build_studio_perm_copy)) },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("area_filter_perm_copy"),
+                )
+                ThemedChip(
+                    selected = draft.requireModify,
+                    onClick = { draft = draft.copy(requireModify = !draft.requireModify) },
+                    label = { Text(stringResource(R.string.world_build_studio_perm_modify)) },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("area_filter_perm_modify"),
+                )
+                ThemedChip(
+                    selected = draft.requireTransfer,
+                    onClick = { draft = draft.copy(requireTransfer = !draft.requireTransfer) },
+                    label = { Text(stringResource(R.string.world_build_studio_perm_transfer)) },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("area_filter_perm_transfer"),
+                )
+            }
+
+            ThemedTextField(
+                value = draft.descriptionQuery,
+                onValueChange = { draft = draft.copy(descriptionQuery = it) },
+                label = { Text(stringResource(R.string.world_build_studio_description)) },
+                placeholder = { Text(stringResource(R.string.world_area_search_filter_description_placeholder)) },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .worldTextInputFocus(host.worldInput)
+                    .testTag("area_filter_description"),
+            )
+            ThemedTextField(
+                value = draft.ownerQuery,
+                onValueChange = { draft = draft.copy(ownerQuery = it) },
+                label = { Text(stringResource(R.string.inventory_properties_owner)) },
+                placeholder = { Text(stringResource(R.string.world_area_search_filter_owner_placeholder)) },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .worldTextInputFocus(host.worldInput)
+                    .testTag("area_filter_owner"),
+            )
+            ThemedTextField(
+                value = draft.creatorQuery,
+                onValueChange = { draft = draft.copy(creatorQuery = it) },
+                label = { Text(stringResource(R.string.inventory_properties_creator)) },
+                placeholder = { Text(stringResource(R.string.world_area_search_filter_creator_placeholder)) },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .worldTextInputFocus(host.worldInput)
+                    .testTag("area_filter_creator"),
+            )
+            ThemedTextField(
+                value = draft.groupQuery,
+                onValueChange = { draft = draft.copy(groupQuery = it) },
+                label = { Text(stringResource(R.string.world_build_studio_perms_group)) },
+                placeholder = { Text(stringResource(R.string.world_area_search_filter_group_placeholder)) },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .worldTextInputFocus(host.worldInput)
+                    .testTag("area_filter_group"),
+            )
+
+            Text(
+                text = stringResource(R.string.commerce_area_search_filter_sale_header),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+            )
+            ThemedChip(
+                selected = draft.onlyForSale,
+                onClick = { draft = draft.copy(onlyForSale = !draft.onlyForSale) },
+                label = { Text(stringResource(R.string.inventory_properties_for_sale)) },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("area_filter_for_sale"),
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            ) {
+                ThemedTextField(
+                    value = draft.minSalePriceText,
+                    onValueChange = { draft = draft.copy(minSalePriceText = it.filter(Char::isDigit)) },
+                    label = { Text(stringResource(R.string.commerce_area_search_filter_min_price)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier
+                        .weight(1f)
+                        .worldTextInputFocus(host.worldInput)
+                        .testTag("area_filter_min_price"),
+                )
+                ThemedTextField(
+                    value = draft.maxSalePriceText,
+                    onValueChange = { draft = draft.copy(maxSalePriceText = it.filter(Char::isDigit)) },
+                    label = { Text(stringResource(R.string.commerce_area_search_filter_max_price)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier
+                        .weight(1f)
+                        .worldTextInputFocus(host.worldInput)
+                        .testTag("area_filter_max_price"),
+                )
             }
         }
     }
@@ -2544,7 +2548,6 @@ private fun AreaSearchInlineInspectContent(
     val session = host.session
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
-    val resources = context.resources
     val scope = rememberCoroutineScope()
     val propsMap by session.objectProperties.collectAsStateWithLifecycle()
     val taskInventoryStates by session.taskInventoryStates.collectAsStateWithLifecycle()
@@ -2620,8 +2623,6 @@ private fun AreaSearchInlineInspectContent(
     val scripts = remember(loadedTaskItems) { loadedTaskItems?.filter { it.isScript } }
     val touchLabel = props?.touchName?.takeIf { it.isNotBlank() }
         ?: stringResource(R.string.world_area_search_action_touch)
-    val noScriptsMsg = stringResource(R.string.world_inspector_status_no_scripts)
-    val derenderedMsg = stringResource(R.string.world_inspector_status_derendered, inspectDisplayName)
 
     Column(
         modifier = Modifier
@@ -2662,6 +2663,7 @@ private fun AreaSearchInlineInspectContent(
             canOpenOwnerProfile = ownerId != null,
             salePrice = if (props?.isForSale == true && !inspectHit.isAvatar) props.salePrice else null,
             buyEnabled = isConnected,
+            onUuidCopied = onUpdateStatus,
             onTouch = {
                 if (runConnectedSessionAction(session, disconnectedMsg, onUpdateStatus) {
                         val _ = session.touchObject(
@@ -2680,52 +2682,41 @@ private fun AreaSearchInlineInspectContent(
             },
             onPay = {
                 val fid = targetId ?: return@ObjectInspectorHeroCard
-                val paymentTarget = if (inspectHit.isAvatar) {
-                    PaymentTarget.Resident(fid, inspectDisplayName)
-                } else {
-                    PaymentTarget.InWorldObject(
-                        id = fid,
-                        name = inspectDisplayName,
-                        localId = obj.localId,
-                        ownerId = ownerId,
-                    )
-                }
-                host.openPaymentModal(paymentTarget)
+                ObjectInspectorActions.openPaymentModal(
+                    host = host,
+                    targetId = fid,
+                    displayName = inspectDisplayName,
+                    localId = obj.localId,
+                    isAvatar = inspectHit.isAvatar,
+                    ownerId = ownerId,
+                )
             },
             onResetScripts = {
                 val fid = targetId ?: return@ObjectInspectorHeroCard
-                val _ = runConnectedSessionAction(session, disconnectedMsg, onUpdateStatus) {
-                    val scriptList = scripts.orEmpty()
-                    if (scriptList.isEmpty()) {
-                        onUpdateStatus(noScriptsMsg)
-                    } else {
-                        var resetCount = 0
-                        for (script in scriptList) {
-                            session.resetScript(fid, script.itemId)
-                            resetCount++
-                        }
-                        onUpdateStatus(
-                            resources.getQuantityString(
-                                R.plurals.world_inspector_status_scripts_reset,
-                                resetCount,
-                                resetCount,
-                            ),
-                        )
-                    }
-                }
+                val outcome = ObjectInspectorActions.resetScripts(
+                    session = session,
+                    context = context,
+                    targetId = fid,
+                    scripts = scripts.orEmpty(),
+                    disconnectedMsg = disconnectedMsg,
+                )
+                onUpdateStatus(outcome.message)
             },
             onDerenderTemporary = {
                 val fid = targetId ?: return@ObjectInspectorHeroCard
-                val type = if (inspectHit.isAvatar) AssetBlacklistType.AVATAR else AssetBlacklistType.OBJECT
-                if (host.derenderTemporary(fid, inspectDisplayName, type)) {
-                    onUpdateStatus(derenderedMsg)
-                }
+                ObjectInspectorActions.derenderTemporary(
+                    host = host,
+                    context = context,
+                    targetId = fid,
+                    displayName = inspectDisplayName,
+                    isAvatar = inspectHit.isAvatar,
+                )?.let { onUpdateStatus(it.message) }
             },
             onDerenderPermanent = { showDerenderPermConfirm = true },
             onTeleport = { onPerformLocalTeleport(inspectHit.worldPoint) },
             onFocus = {
                 onFocusTarget(
-                    CameraFocusTarget(
+                    ObjectInspectorActions.buildCameraFocusTarget(
                         fallbackPosition = inspectHit.worldPoint,
                         localId = obj.localId,
                         fullId = targetId,
@@ -2734,7 +2725,7 @@ private fun AreaSearchInlineInspectContent(
                 )
             },
             onOwnerProfile = {
-                ownerId?.let { id -> host.openProfile(id, ownerName) }
+                ObjectInspectorActions.openOwnerProfile(host, ownerId, ownerName)
             },
             onBuy = {
                 if (props?.isForSale == true && !inspectHit.isAvatar) {
@@ -2783,6 +2774,21 @@ private fun AreaSearchInlineInspectContent(
             )
         }
 
+        val unnamedObjectLabel = stringResource(R.string.world_unnamed_object)
+        val inspectLinksetParts = rememberLinksetInspectorParts(
+            session = session,
+            liveObj = liveObj,
+            isAvatar = inspectHit.isAvatar,
+            propsMap = propsMap,
+            knownNames = knownNames,
+            knownGroupNames = knownGroupNames,
+            unnamedLabel = unnamedObjectLabel,
+        )
+        val inspectLinksetPropsLoader = rememberLinksetPartsPropertyLoader(
+            session = session,
+            isConnected = isConnected,
+            objectKey = obj.localId to targetId,
+        )
         ObjectDetailsSummary(
             hit = inspectHit,
             props = props,
@@ -2796,6 +2802,9 @@ private fun AreaSearchInlineInspectContent(
             primCount = primCount,
             scriptCount = scripts?.size,
             groupName = groupName,
+            linksetParts = inspectLinksetParts,
+            onOpenProfile = { id, name -> host.openProfile(id, name) },
+            onRequestLinksetPartProperties = inspectLinksetPropsLoader,
         )
     }
 
@@ -2806,10 +2815,13 @@ private fun AreaSearchInlineInspectContent(
             confirmLabel = stringResource(R.string.world_confirm_derender_perm_action),
             onConfirm = {
                 showDerenderPermConfirm = false
-                val type = if (inspectHit.isAvatar) AssetBlacklistType.AVATAR else AssetBlacklistType.OBJECT
-                if (host.derenderPermanent(targetId, inspectDisplayName, type)) {
-                    onUpdateStatus(derenderedMsg)
-                }
+                ObjectInspectorActions.derenderPermanent(
+                    host = host,
+                    context = context,
+                    targetId = targetId,
+                    displayName = inspectDisplayName,
+                    isAvatar = inspectHit.isAvatar,
+                )?.let { onUpdateStatus(it.message) }
             },
             onDismiss = { showDerenderPermConfirm = false },
             confirmTestTag = "area_search_inspect_derender_perm_confirm",

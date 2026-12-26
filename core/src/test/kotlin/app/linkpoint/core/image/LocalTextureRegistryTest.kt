@@ -134,6 +134,77 @@ class LocalTextureRegistryTest {
     }
 
     @Test
+    fun `sanitizeForSimulator strips disallowed bundled texture UUIDs with server fallback or NIL_UUID`() {
+        val registry = LocalTextureRegistry()
+        val (localEntry, _) = registry.register(
+            displayName = "Fallback Anchor",
+            width = 16,
+            height = 16,
+            rgbaBottomUp = solidRgba(16, 16),
+            hasAlpha = false,
+            pngBytes = byteArrayOf(1, 2, 3),
+        )
+        val bundledDefaultId = UUID.fromString("33333333-4444-4555-8666-777777777777")
+        val bundledBoundFaceId = UUID.fromString("44444444-5555-4666-8777-888888888888")
+        val bundledUnboundFaceId = UUID.fromString("55555555-6666-4777-8888-999999999999")
+        val recordedServerFace0Id = UUID.fromString("12121212-3434-4565-8787-909090909090")
+        val allowedGridFace2Id = UUID.fromString("abcdef01-2345-4678-89ab-cdef01234567")
+        val localId = 77L
+
+        assertTrue(registry.bindFace(localId, 0, localEntry.id, recordedServerFace0Id))
+
+        val textureEntry = TextureEntry(
+            default = FaceAppearance(
+                textureId = bundledDefaultId,
+                color = floatArrayOf(1f, 1f, 1f, 1f),
+                repeatU = 1f,
+                repeatV = 1f,
+                glow = 0f,
+            ),
+            faces = mapOf(
+                0 to FaceAppearance(
+                    textureId = bundledBoundFaceId,
+                    color = floatArrayOf(1f, 1f, 1f, 1f),
+                    repeatU = 2f,
+                    repeatV = 2f,
+                    glow = 0f,
+                ),
+                1 to FaceAppearance(
+                    textureId = bundledUnboundFaceId,
+                    color = floatArrayOf(1f, 1f, 1f, 1f),
+                    repeatU = 1f,
+                    repeatV = 1f,
+                    glow = 0f,
+                ),
+                2 to FaceAppearance(
+                    textureId = allowedGridFace2Id,
+                    color = floatArrayOf(1f, 1f, 1f, 1f),
+                    repeatU = 1f,
+                    repeatV = 1f,
+                    glow = 0f,
+                ),
+            ),
+        )
+
+        val disallowed = setOf(bundledDefaultId, bundledBoundFaceId, bundledUnboundFaceId)
+        val sanitized = registry.sanitizeForSimulator(localId, textureEntry, disallowedIds = disallowed)
+
+        // Default had no binding on face -1, so it falls back to face 0's recorded server ID.
+        assertEquals(recordedServerFace0Id, sanitized.default.textureId)
+        assertEquals(recordedServerFace0Id, sanitized.face(0).textureId)
+        assertEquals(recordedServerFace0Id, sanitized.face(1).textureId)
+        assertEquals(allowedGridFace2Id, sanitized.face(2).textureId)
+        assertEquals(2f, sanitized.face(0).repeatU, 0.001f)
+
+        // Without any face bindings, disallowed default and explicit faces fall back to NIL_UUID.
+        val unboundSanitized = registry.sanitizeForSimulator(99L, textureEntry, disallowedIds = disallowed)
+        assertEquals(Llsd.NIL_UUID, unboundSanitized.default.textureId)
+        assertEquals(Llsd.NIL_UUID, unboundSanitized.face(0).textureId)
+        assertEquals(Llsd.NIL_UUID, unboundSanitized.face(1).textureId)
+        assertEquals(allowedGridFace2Id, unboundSanitized.face(2).textureId)
+    }
+
+    @Test
     fun `MaterialWriter rejects synthetic local texture UUIDs in ModifyMaterialParams`() {
         val registry = LocalTextureRegistry()
         val (localEntry, _) = registry.register(

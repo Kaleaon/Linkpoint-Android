@@ -130,6 +130,7 @@ fun SearchableTeleportHistoryDropdown(
             val collapsedSurfaceColor = cs.hudOverlaySurface(look)
             ThemedClickableSurface(
                 onClick = { setExpanded(!isExpanded) },
+                role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
                 shape = look.cardShape,
                 color = if (isExpanded) expandedColors.container else collapsedSurfaceColor,
                 contentColor = if (isExpanded) expandedColors.content else cs.onSurface,

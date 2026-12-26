@@ -1,13 +1,20 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -41,6 +48,161 @@ import kotlinx.coroutines.flow.StateFlow
 
 private val DefaultSimTelemetryFlow: StateFlow<SimTelemetry> = MutableStateFlow(SimTelemetry())
 
+internal data class StackedTelemetryHeightBudget(
+    val lagMeterMaxHeight: Dp,
+    val perfMonitorMaxHeight: Dp,
+    val renderStatsMaxHeight: Dp,
+    val useCompactScrollHost: Boolean,
+    val compactAccordionMode: Boolean,
+)
+
+internal fun allocateStackedTelemetryHeights(
+    maxOverlayHeight: Dp,
+    showLagMeter: Boolean,
+    perfMonitorEnabled: Boolean,
+    showRenderStats: Boolean,
+    lagMeterExpanded: Boolean,
+    perfMonitorExpanded: Boolean,
+    stackGap: Dp = 6.dp,
+): StackedTelemetryHeightBudget {
+    if (maxOverlayHeight == Dp.Unspecified) {
+        return StackedTelemetryHeightBudget(
+            lagMeterMaxHeight = Dp.Unspecified,
+            perfMonitorMaxHeight = Dp.Unspecified,
+            renderStatsMaxHeight = Dp.Unspecified,
+            useCompactScrollHost = false,
+            compactAccordionMode = false,
+        )
+    }
+    val effectiveCap = maxOverlayHeight.coerceAtLeast(HUD_MIN_TOUCH_TARGET)
+    val hasSecondary = perfMonitorEnabled || showRenderStats
+    if (!showLagMeter || !hasSecondary) {
+        return StackedTelemetryHeightBudget(
+            lagMeterMaxHeight = effectiveCap,
+            perfMonitorMaxHeight = effectiveCap,
+            renderStatsMaxHeight = effectiveCap,
+            useCompactScrollHost = false,
+            compactAccordionMode = false,
+        )
+    }
+
+    val availableForCards = (effectiveCap - stackGap).coerceAtLeast(HUD_MIN_TOUCH_TARGET)
+    val collapsedHeaderHeight = HUD_MIN_TOUCH_TARGET + 4.dp
+    val minExpandedCardHeight = collapsedHeaderHeight + 36.dp
+
+    if (perfMonitorEnabled) {
+        val compactAccordionMode = availableForCards < minExpandedCardHeight * 2
+        val effectivePerfExpanded = if (compactAccordionMode && lagMeterExpanded) false else perfMonitorExpanded
+        return when {
+            lagMeterExpanded && !effectivePerfExpanded -> {
+                val remaining = availableForCards - collapsedHeaderHeight
+                if (remaining >= minExpandedCardHeight) {
+                    StackedTelemetryHeightBudget(
+                        lagMeterMaxHeight = remaining,
+                        perfMonitorMaxHeight = collapsedHeaderHeight,
+                        renderStatsMaxHeight = effectiveCap,
+                        useCompactScrollHost = false,
+                        compactAccordionMode = compactAccordionMode,
+                    )
+                } else {
+                    StackedTelemetryHeightBudget(
+                        lagMeterMaxHeight = minOf(effectiveCap, minExpandedCardHeight),
+                        perfMonitorMaxHeight = collapsedHeaderHeight,
+                        renderStatsMaxHeight = effectiveCap,
+                        useCompactScrollHost = true,
+                        compactAccordionMode = true,
+                    )
+                }
+            }
+
+            !lagMeterExpanded && effectivePerfExpanded -> {
+                val remaining = availableForCards - collapsedHeaderHeight
+                if (remaining >= minExpandedCardHeight) {
+                    StackedTelemetryHeightBudget(
+                        lagMeterMaxHeight = collapsedHeaderHeight,
+                        perfMonitorMaxHeight = remaining,
+                        renderStatsMaxHeight = effectiveCap,
+                        useCompactScrollHost = false,
+                        compactAccordionMode = compactAccordionMode,
+                    )
+                } else {
+                    StackedTelemetryHeightBudget(
+                        lagMeterMaxHeight = collapsedHeaderHeight,
+                        perfMonitorMaxHeight = minOf(effectiveCap, minExpandedCardHeight),
+                        renderStatsMaxHeight = effectiveCap,
+                        useCompactScrollHost = true,
+                        compactAccordionMode = true,
+                    )
+                }
+            }
+
+            !lagMeterExpanded && !effectivePerfExpanded -> {
+                val perCard = maxOf(collapsedHeaderHeight, availableForCards / 2f)
+                StackedTelemetryHeightBudget(
+                    lagMeterMaxHeight = perCard,
+                    perfMonitorMaxHeight = perCard,
+                    renderStatsMaxHeight = effectiveCap,
+                    useCompactScrollHost = availableForCards < collapsedHeaderHeight * 2,
+                    compactAccordionMode = compactAccordionMode,
+                )
+            }
+
+            else -> {
+                val perCard = (availableForCards / 2f).coerceAtLeast(HUD_MIN_TOUCH_TARGET)
+                StackedTelemetryHeightBudget(
+                    lagMeterMaxHeight = perCard,
+                    perfMonitorMaxHeight = perCard,
+                    renderStatsMaxHeight = effectiveCap,
+                    useCompactScrollHost = false,
+                    compactAccordionMode = false,
+                )
+            }
+        }
+    }
+
+    // Stacked showLagMeter + showRenderStats
+    return if (lagMeterExpanded) {
+        val renderStatsShare = minOf(collapsedHeaderHeight, (availableForCards * 0.35f).coerceAtLeast(36.dp))
+        val remainingForLag = availableForCards - renderStatsShare
+        if (remainingForLag >= minExpandedCardHeight) {
+            StackedTelemetryHeightBudget(
+                lagMeterMaxHeight = remainingForLag,
+                perfMonitorMaxHeight = effectiveCap,
+                renderStatsMaxHeight = renderStatsShare,
+                useCompactScrollHost = false,
+                compactAccordionMode = false,
+            )
+        } else {
+            StackedTelemetryHeightBudget(
+                lagMeterMaxHeight = minOf(effectiveCap, minExpandedCardHeight),
+                perfMonitorMaxHeight = effectiveCap,
+                renderStatsMaxHeight = minOf(effectiveCap, collapsedHeaderHeight),
+                useCompactScrollHost = true,
+                compactAccordionMode = false,
+            )
+        }
+    } else {
+        val remainingForRenderStats = availableForCards - collapsedHeaderHeight
+        if (remainingForRenderStats >= 36.dp) {
+            StackedTelemetryHeightBudget(
+                lagMeterMaxHeight = collapsedHeaderHeight,
+                perfMonitorMaxHeight = effectiveCap,
+                renderStatsMaxHeight = remainingForRenderStats,
+                useCompactScrollHost = false,
+                compactAccordionMode = false,
+            )
+        } else {
+            StackedTelemetryHeightBudget(
+                lagMeterMaxHeight = collapsedHeaderHeight,
+                perfMonitorMaxHeight = effectiveCap,
+                renderStatsMaxHeight = minOf(effectiveCap, collapsedHeaderHeight),
+                useCompactScrollHost = true,
+                compactAccordionMode = false,
+            )
+        }
+    }
+}
+
 @Composable
 internal fun WorldStatsAndPerformanceOverlay(
     perfMonitorEnabled: Boolean,
@@ -66,12 +228,42 @@ internal fun WorldStatsAndPerformanceOverlay(
     maxOverlayHeight: Dp = Dp.Unspecified,
     telemetryVerbosity: TelemetryVerbosity = TelemetryVerbosity.SIMPLE,
 ) {
-    val perOverlayMaxHeight = if (showLagMeter && perfMonitorEnabled && maxOverlayHeight != Dp.Unspecified) {
-        ((maxOverlayHeight - 6.dp) / 2f).coerceAtLeast(HUD_MIN_TOUCH_TARGET)
+    val stackGap = LocalLinkpointLook.current.densityTokens.listSpacing
+    var lagMeterExpanded by rememberSaveable { mutableStateOf(false) }
+    var perfMonitorExpanded by rememberSaveable { mutableStateOf(true) }
+    val budget = allocateStackedTelemetryHeights(
+        maxOverlayHeight = maxOverlayHeight,
+        showLagMeter = showLagMeter,
+        perfMonitorEnabled = perfMonitorEnabled,
+        showRenderStats = showRenderStats,
+        lagMeterExpanded = lagMeterExpanded,
+        perfMonitorExpanded = perfMonitorExpanded,
+        stackGap = stackGap,
+    )
+    val effectivePerfExpanded = if (budget.compactAccordionMode && showLagMeter && lagMeterExpanded) {
+        false
     } else {
-        maxOverlayHeight
+        perfMonitorExpanded
     }
-    if (showLagMeter) {
+    val onLagExpandedChange: (Boolean) -> Unit = { next ->
+        lagMeterExpanded = next
+        if (budget.compactAccordionMode && perfMonitorEnabled) {
+            perfMonitorExpanded = !next
+        }
+    }
+    val onTogglePerfExpanded: (() -> Unit)? = if (showLagMeter && budget.compactAccordionMode) {
+        {
+            val next = !effectivePerfExpanded
+            perfMonitorExpanded = next
+            if (next) {
+                lagMeterExpanded = false
+            }
+        }
+    } else {
+        null
+    }
+
+    if (!budget.useCompactScrollHost && showLagMeter) {
         WorldScopedLagMeterOverlay(
             latestWorldStatsFlow = latestWorldStatsFlow,
             simTelemetryFlow = simTelemetryFlow,
@@ -83,174 +275,226 @@ internal fun WorldStatsAndPerformanceOverlay(
             circuitPingRttMsProvider = circuitPingRttMsProvider,
             circuitPacketLossRatioProvider = circuitPacketLossRatioProvider,
             perfOverlayScale = perfOverlayScale,
-            maxOverlayHeight = perOverlayMaxHeight,
+            maxOverlayHeight = budget.lagMeterMaxHeight,
             telemetryVerbosity = telemetryVerbosity,
+            expanded = lagMeterExpanded,
+            onExpandedChange = onLagExpandedChange,
         )
     }
     if (!perfMonitorEnabled && !showRenderStats) return
     val stats by latestWorldStatsFlow.collectAsStateWithLifecycle()
-    if (perfMonitorEnabled) {
-        WorldScopedPerformanceMonitorOverlay(
-            stats = stats,
-            vramBudgetMb = vramBudgetMb,
-            preloadTelemetryFlow = preloadTelemetryFlow,
-            diagnosticHudEnabled = developerMode,
-            onDisableOverlay = onDisablePerfMonitor,
-            modifier = modifier,
-            maxOverlayWidth = maxOverlayWidth,
-            assetTelemetryProvider = assetTelemetryProvider,
-            streamerStatsProvider = streamerStatsProvider,
-            networkTelemetryProvider = networkTelemetryProvider,
-            avatarComplexityProvider = avatarComplexityProvider,
-            simTelemetryFlow = simTelemetryFlow,
-            perfOverlayScale = perfOverlayScale,
-            maxOverlayHeight = perOverlayMaxHeight,
-        )
-    } else if (showRenderStats) {
-        val cs = MaterialTheme.colorScheme
-        val layout = LocalLinkpointLayout.current
-        val look = LocalLinkpointLook.current
-        val isPipBoy = layout.navChrome == NavChrome.PIP_BOY
-        val isStargate = layout.navChrome == NavChrome.STARGATE_COMMAND
-        val isCyberpunk = layout.navChrome == NavChrome.CYBERPUNK
-        val clampedScale = HudOverlayLayoutSettings.clampClusterScale(perfOverlayScale)
-        val minMetadataDp = LocalLinkpointPackGeometry.current.minMetadataDp
-        val scaledStatsStyle = MaterialTheme.typography.labelSmall
-            .withTelemetryTabularMono()
-            .scaledForHudOverlay(clampedScale, minMetadataDp)
-        val statsContent: @Composable () -> Unit = {
-            Column(Modifier.padding(horizontal = (8f * clampedScale).dp, vertical = (5f * clampedScale).dp)) {
-                if (telemetryVerbosity == TelemetryVerbosity.SIMPLE) {
-                    val fpsSummary = if (stats.fps > 0) {
-                        val healthLabel = when {
-                            stats.fps >= 30 -> stringResource(R.string.world_telemetry_health_smooth)
-                            stats.fps >= 15 -> stringResource(R.string.world_telemetry_health_moderate)
-                            else -> stringResource(R.string.world_telemetry_health_heavy)
+    val renderSecondaryOverlay: @Composable () -> Unit = {
+        if (perfMonitorEnabled) {
+            WorldScopedPerformanceMonitorOverlay(
+                stats = stats,
+                vramBudgetMb = vramBudgetMb,
+                preloadTelemetryFlow = preloadTelemetryFlow,
+                diagnosticHudEnabled = developerMode,
+                onDisableOverlay = onDisablePerfMonitor,
+                modifier = modifier,
+                maxOverlayWidth = maxOverlayWidth,
+                assetTelemetryProvider = assetTelemetryProvider,
+                streamerStatsProvider = streamerStatsProvider,
+                networkTelemetryProvider = networkTelemetryProvider,
+                avatarComplexityProvider = avatarComplexityProvider,
+                simTelemetryFlow = simTelemetryFlow,
+                perfOverlayScale = perfOverlayScale,
+                maxOverlayHeight = budget.perfMonitorMaxHeight,
+                telemetryVerbosity = telemetryVerbosity,
+                expanded = effectivePerfExpanded,
+                onToggleExpanded = onTogglePerfExpanded,
+            )
+        } else if (showRenderStats) {
+            val cs = MaterialTheme.colorScheme
+            val layout = LocalLinkpointLayout.current
+            val look = LocalLinkpointLook.current
+            val isPipBoy = layout.navChrome == NavChrome.PIP_BOY
+            val isStargate = layout.navChrome == NavChrome.STARGATE_COMMAND
+            val isCyberpunk = layout.navChrome == NavChrome.CYBERPUNK
+            val isArtDeco = layout.navChrome == NavChrome.LEFT_RAIL
+            val clampedScale = HudOverlayLayoutSettings.clampClusterScale(perfOverlayScale)
+            val minMetadataDp = LocalLinkpointPackGeometry.current.minMetadataDp
+            val scaledStatsStyle = MaterialTheme.typography.labelSmall
+                .withTelemetryTabularMono()
+                .scaledForHudOverlay(clampedScale, minMetadataDp)
+            val renderStatsHeightCap = budget.renderStatsMaxHeight
+            val statsScrollModifier = if (renderStatsHeightCap != Dp.Unspecified) {
+                Modifier
+                    .heightIn(max = renderStatsHeightCap)
+                    .verticalScroll(rememberScrollState())
+            } else {
+                Modifier
+            }
+            val statsContent: @Composable () -> Unit = {
+                Column(
+                    statsScrollModifier.padding(
+                        horizontal = (8f * clampedScale).dp,
+                        vertical = (5f * clampedScale).dp,
+                    ),
+                ) {
+                    if (telemetryVerbosity == TelemetryVerbosity.SIMPLE) {
+                        val fpsSummary = if (stats.fps > 0) {
+                            val healthLabel = when {
+                                stats.fps >= 30 -> stringResource(R.string.world_telemetry_health_smooth)
+                                stats.fps >= 15 -> stringResource(R.string.world_telemetry_health_moderate)
+                                else -> stringResource(R.string.world_telemetry_health_heavy)
+                            }
+                            val saverSuffix = if (stats.batterySaverActive) {
+                                stringResource(R.string.world_stats_simple_battery_saver_suffix)
+                            } else {
+                                ""
+                            }
+                            stringResource(
+                                R.string.world_stats_simple_fps_summary,
+                                healthLabel,
+                                stats.fps,
+                                saverSuffix,
+                            )
+                        } else {
+                            stringResource(R.string.world_stats_simple_fps_measuring)
                         }
-                        val saverSuffix = if (stats.batterySaverActive) {
-                            stringResource(R.string.world_stats_simple_battery_saver_suffix)
+                        Text(
+                            text = fpsSummary,
+                            style = scaledStatsStyle,
+                        )
+                        val shadowSuffix = if (stats.sunShadowsActive) {
+                            stringResource(R.string.world_stats_simple_shadows_suffix)
                         } else {
                             ""
                         }
-                        stringResource(
-                            R.string.world_stats_simple_fps_summary,
-                            healthLabel,
-                            stats.fps,
-                            saverSuffix,
-                        )
-                    } else {
-                        stringResource(R.string.world_stats_simple_fps_measuring)
-                    }
-                    Text(
-                        text = fpsSummary,
-                        style = scaledStatsStyle,
-                    )
-                    val shadowSuffix = if (stats.sunShadowsActive) {
-                        stringResource(R.string.world_stats_simple_shadows_suffix)
-                    } else {
-                        ""
-                    }
-                    Text(
-                        text = pluralStringResource(
-                            R.plurals.world_stats_simple_avatars,
-                            stats.avatars,
-                            stats.avatars,
-                            shadowSuffix,
-                        ),
-                        style = scaledStatsStyle,
-                    )
-                    if (stats.meshesPending > 0 || stats.texturesPending > 0) {
                         Text(
-                            text = stringResource(R.string.world_stats_simple_loading),
-                            style = scaledStatsStyle,
-                            color = cs.onSurfaceVariant,
-                        )
-                    }
-                } else {
-                    val cullSuffix = if (stats.culled > 0) " (${stats.culled} culled)" else ""
-                    val syncSuffix = when {
-                        stats.batterySaverActive -> " · Eco ${stats.maxRenderScalePercent}%"
-                        stats.vsyncStatus.isNotBlank() -> " · ${stats.vsyncStatus}"
-                        else -> ""
-                    }
-                    Text(
-                        stringResource(
-                            R.string.world_world_objs_fps_mb,
-                            stats.engineLabel,
-                            stats.drawn,
-                            stats.objectsInRegion,
-                            cullSuffix,
-                            stats.fps,
-                            syncSuffix,
-                            stats.vramUsedMb,
-                        ),
-                        style = scaledStatsStyle,
-                    )
-                    val jellySuffix = if (stats.jellyDolls > 0) stringResource(R.string.world_hud_stats_jelly_dolls_suffix, stats.jellyDolls) else ""
-                    val attachSuffix = if (stats.attachments > 0) stringResource(R.string.world_hud_stats_attachments_suffix, stats.attachments) else ""
-                    val gpuSuffix = if (stats.gpuSkinned > 0) stringResource(R.string.world_hud_stats_gpu_skin_suffix, stats.gpuSkinned) else ""
-                    val particlesLabel = pluralStringResource(R.plurals.world_hud_stats_particles, stats.particles, stats.particles)
-                    val shadowSuffix = if (stats.sunShadowsActive) stringResource(R.string.world_hud_stats_shadows_suffix) else ""
-                    Text(
-                        stringResource(
-                            R.string.world_world_avatars_particles,
-                            stats.avatars,
-                            attachSuffix,
-                            gpuSuffix,
-                            jellySuffix,
-                            particlesLabel,
-                            shadowSuffix,
-                        ),
-                        style = scaledStatsStyle,
-                    )
-                    if (stats.meshesPending > 0 || stats.texturesPending > 0) {
-                        Text(
-                            stringResource(
-                                R.string.world_world_loading_meshes_textures,
-                                stats.meshesPending,
-                                stats.texturesPending,
+                            text = pluralStringResource(
+                                R.plurals.world_stats_simple_avatars,
+                                stats.avatars,
+                                stats.avatars,
+                                shadowSuffix,
                             ),
                             style = scaledStatsStyle,
-                            color = cs.onSurfaceVariant,
                         )
+                        if (stats.meshesPending > 0 || stats.texturesPending > 0) {
+                            Text(
+                                text = stringResource(R.string.world_stats_simple_loading),
+                                style = scaledStatsStyle,
+                                color = cs.onSurfaceVariant,
+                            )
+                        }
+                    } else {
+                        val cullSuffix = if (stats.culled > 0) " (${stats.culled} culled)" else ""
+                        val syncSuffix = when {
+                            stats.batterySaverActive -> " · Eco ${stats.maxRenderScalePercent}%"
+                            stats.vsyncStatus.isNotBlank() -> " · ${stats.vsyncStatus}"
+                            else -> ""
+                        }
+                        Text(
+                            stringResource(
+                                R.string.world_world_objs_fps_mb,
+                                stats.engineLabel,
+                                stats.drawn,
+                                stats.objectsInRegion,
+                                cullSuffix,
+                                stats.fps,
+                                syncSuffix,
+                                stats.vramUsedMb,
+                            ),
+                            style = scaledStatsStyle,
+                        )
+                        val jellySuffix = if (stats.jellyDolls > 0) stringResource(R.string.world_hud_stats_jelly_dolls_suffix, stats.jellyDolls) else ""
+                        val attachSuffix = if (stats.attachments > 0) stringResource(R.string.world_hud_stats_attachments_suffix, stats.attachments) else ""
+                        val gpuSuffix = if (stats.gpuSkinned > 0) stringResource(R.string.world_hud_stats_gpu_skin_suffix, stats.gpuSkinned) else ""
+                        val particlesLabel = pluralStringResource(R.plurals.world_hud_stats_particles, stats.particles, stats.particles)
+                        val shadowSuffix = if (stats.sunShadowsActive) stringResource(R.string.world_hud_stats_shadows_suffix) else ""
+                        Text(
+                            stringResource(
+                                R.string.world_world_avatars_particles,
+                                stats.avatars,
+                                attachSuffix,
+                                gpuSuffix,
+                                jellySuffix,
+                                particlesLabel,
+                                shadowSuffix,
+                            ),
+                            style = scaledStatsStyle,
+                        )
+                        if (stats.meshesPending > 0 || stats.texturesPending > 0) {
+                            Text(
+                                stringResource(
+                                    R.string.world_world_loading_meshes_textures,
+                                    stats.meshesPending,
+                                    stats.texturesPending,
+                                ),
+                                style = scaledStatsStyle,
+                                color = cs.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
             }
+            // Compact telemetry strip (toggled via World Tools -> Stats)
+            if (isPipBoy || isStargate || isCyberpunk || isArtDeco) {
+                ThemedHudSurface(
+                    modifier = modifier
+                        .widthIn(max = maxOverlayWidth)
+                        .semantics(mergeDescendants = true) {}
+                        .testTag("world_render_stats_overlay"),
+                    accentColor = cs.primary,
+                    showTopStrip = false,
+                    content = statsContent,
+                )
+            } else {
+                val statsSurface = cs.hudOverlaySurface(look)
+                ThemedSurface(
+                    role = ThemedSurfaceRole.BADGE,
+                    shape = look.badgeShape,
+                    containerColor = statsSurface,
+                    contentColor = cs.onSurface,
+                    border = if (layout.borderWidth > 0.dp) {
+                        look.borderStroke(
+                            cs.hudOverlayBorderColor(look, surfaceBackground = statsSurface),
+                            width = layout.borderWidth,
+                        )
+                    } else {
+                        look.viewportOverlayBorder
+                    },
+                    useDefaultBorder = false,
+                    modifier = modifier
+                        .widthIn(max = maxOverlayWidth)
+                        .semantics(mergeDescendants = true) {}
+                        .testTag("world_render_stats_overlay"),
+                    content = statsContent,
+                )
+            }
         }
-        // Compact telemetry strip (toggled via World Tools -> Stats)
-        if (isPipBoy || isStargate || isCyberpunk) {
-            ThemedHudSurface(
-                modifier = modifier
-                    .widthIn(max = maxOverlayWidth)
-                    .semantics(mergeDescendants = true) {}
-                    .testTag("world_render_stats_overlay"),
-                accentColor = cs.primary,
-                showTopStrip = false,
-                content = statsContent,
-            )
-        } else {
-            val statsSurface = cs.hudOverlaySurface(look)
-            ThemedSurface(
-                role = ThemedSurfaceRole.BADGE,
-                shape = look.badgeShape,
-                containerColor = statsSurface,
-                contentColor = cs.onSurface,
-                border = if (layout.borderWidth > 0.dp) {
-                    look.borderStroke(
-                        cs.hudOverlayBorderColor(look, surfaceBackground = statsSurface),
-                        width = layout.borderWidth,
-                    )
-                } else {
-                    look.viewportOverlayBorder
-                },
-                useDefaultBorder = false,
-                modifier = modifier
-                    .widthIn(max = maxOverlayWidth)
-                    .semantics(mergeDescendants = true) {}
-                    .testTag("world_render_stats_overlay"),
-                content = statsContent,
-            )
+    }
+    if (budget.useCompactScrollHost) {
+        Column(
+            modifier = Modifier
+                .heightIn(max = maxOverlayHeight.coerceAtLeast(HUD_MIN_TOUCH_TARGET))
+                .verticalScroll(rememberScrollState())
+                .testTag("world_telemetry_compact_scroll_host"),
+            verticalArrangement = Arrangement.spacedBy(stackGap),
+        ) {
+            if (showLagMeter) {
+                WorldScopedLagMeterOverlay(
+                    latestWorldStatsFlow = latestWorldStatsFlow,
+                    simTelemetryFlow = simTelemetryFlow,
+                    regionName = regionName,
+                    vramBudgetMb = vramBudgetMb,
+                    onDisableOverlay = onDisableLagMeter,
+                    modifier = modifier,
+                    maxOverlayWidth = maxOverlayWidth,
+                    circuitPingRttMsProvider = circuitPingRttMsProvider,
+                    circuitPacketLossRatioProvider = circuitPacketLossRatioProvider,
+                    perfOverlayScale = perfOverlayScale,
+                    maxOverlayHeight = budget.lagMeterMaxHeight,
+                    telemetryVerbosity = telemetryVerbosity,
+                    expanded = lagMeterExpanded,
+                    onExpandedChange = onLagExpandedChange,
+                )
+            }
+            renderSecondaryOverlay()
         }
+    } else {
+        renderSecondaryOverlay()
     }
 }
 
@@ -270,6 +514,9 @@ private fun WorldScopedPerformanceMonitorOverlay(
     simTelemetryFlow: StateFlow<SimTelemetry> = DefaultSimTelemetryFlow,
     perfOverlayScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
     maxOverlayHeight: Dp = Dp.Unspecified,
+    telemetryVerbosity: TelemetryVerbosity = TelemetryVerbosity.SIMPLE,
+    expanded: Boolean = true,
+    onToggleExpanded: (() -> Unit)? = null,
 ) {
     val preloadTelemetry by preloadTelemetryFlow.collectAsStateWithLifecycle()
     val simTelemetry by simTelemetryFlow.collectAsStateWithLifecycle()
@@ -292,6 +539,9 @@ private fun WorldScopedPerformanceMonitorOverlay(
         simTelemetry = simTelemetry,
         scale = perfOverlayScale,
         maxHeight = maxOverlayHeight,
+        telemetryVerbosity = telemetryVerbosity,
+        expanded = expanded,
+        onToggleExpanded = onToggleExpanded,
     )
 }
 
@@ -309,6 +559,8 @@ private fun WorldScopedLagMeterOverlay(
     perfOverlayScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
     maxOverlayHeight: Dp = Dp.Unspecified,
     telemetryVerbosity: TelemetryVerbosity = TelemetryVerbosity.SIMPLE,
+    expanded: Boolean? = null,
+    onExpandedChange: ((Boolean) -> Unit)? = null,
 ) {
     val stats by latestWorldStatsFlow.collectAsStateWithLifecycle()
     val simTelemetry by simTelemetryFlow.collectAsStateWithLifecycle()
@@ -325,5 +577,7 @@ private fun WorldScopedLagMeterOverlay(
         scale = perfOverlayScale,
         maxHeight = maxOverlayHeight,
         telemetryVerbosity = telemetryVerbosity,
+        expanded = expanded,
+        onExpandedChange = onExpandedChange,
     )
 }

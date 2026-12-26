@@ -43,6 +43,18 @@ class ViewportTouchControllerTest {
                 File(file.parentFile, "WorldRendererDiagnosticsDelegate.kt"),
             )
 
+            "GlesWorldRenderer.kt" -> listOf(
+                file,
+                File(file.parentFile, "GlesWorldRendererLifecycle.kt"),
+                File(file.parentFile, "GlesWorldRendererSceneSync.kt"),
+                File(file.parentFile, "GlesWorldRendererGeometry.kt"),
+                File(file.parentFile, "GlesWorldRendererFramePass.kt"),
+                File(file.parentFile, "GlesWorldRendererDrawItems.kt"),
+                File(file.parentFile, "GlesWorldRendererDrawBuckets.kt"),
+                File(file.parentFile, "GlesRendererColorAndLightingHelpers.kt"),
+                File(file.parentFile, "GlesRendererSkinningAndScalingHelpers.kt"),
+            )
+
             else -> listOf(file)
         }
         return files.joinToString("\n") { it.readText() }
@@ -910,8 +922,12 @@ class ViewportTouchControllerTest {
         val controller = ViewportTouchController(
             cameraRig = rig,
             touchSlopPx = 16f,
-            postDelayedAction = { _, _, r -> scheduled += r },
-            cancelDelayedAction = { _, r -> scheduled.remove(r) },
+            postDelayedAction = { _, _, r ->
+                val _ = scheduled.add(r)
+            },
+            cancelDelayedAction = { _, r ->
+                val _ = scheduled.remove(r)
+            },
             isHudLoupeModeEnabled = { false },
             canStartHudLoupeAt = { _, _, _ -> true },
             onHudLoupeStart = { _, _, _ ->
@@ -1165,8 +1181,12 @@ class ViewportTouchControllerTest {
             cameraRig = rig,
             touchSlopPx = 16f,
             doubleTapTimeoutMs = 250L,
-            postDelayedAction = { _, _, r -> scheduled += r },
-            cancelDelayedAction = { _, r -> scheduled.remove(r) },
+            postDelayedAction = { _, _, r ->
+                val _ = scheduled.add(r)
+            },
+            cancelDelayedAction = { _, r ->
+                val _ = scheduled.remove(r)
+            },
             isDoubleTapEnabled = { doubleTapEnabled },
             onFallbackTap = { _, _, _ -> fallbackTapCount++ },
             onGizmoGrabDown = { _, _, _, _ -> gizmoIntercept },

@@ -25,10 +25,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.layout.LayoutInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -47,6 +51,7 @@ import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.SegStyle
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import org.junit.Assert.assertEquals
@@ -624,6 +629,7 @@ class SharedControlsAndSurfaceTreatmentComposeRobolectricTest {
         var assistClickCount by mutableIntStateOf(0)
         var selectedSegment by mutableStateOf("eq")
         var selectedTab by mutableIntStateOf(0)
+        var selectedScrollableTab by mutableIntStateOf(0)
         var iconClickCount by mutableIntStateOf(0)
         var iconChecked by mutableStateOf(false)
         var tonalIconClickCount by mutableIntStateOf(0)
@@ -716,6 +722,20 @@ class SharedControlsAndSurfaceTreatmentComposeRobolectricTest {
                             )
                         }
                     }
+                    ThemedTabRow(
+                        selectedTabIndex = selectedScrollableTab,
+                        scrollable = true,
+                        modifier = Modifier.testTag("winamp_scrollable_tab_row"),
+                    ) {
+                        listOf("Estate", "Region", "Covenant").forEachIndexed { idx, title ->
+                            ThemedTab(
+                                selected = selectedScrollableTab == idx,
+                                onClick = { selectedScrollableTab = idx },
+                                modifier = Modifier.testTag("winamp_scrollable_tab_$idx"),
+                                text = { Text(title) },
+                            )
+                        }
+                    }
                     Row {
                         ThemedIconButton(
                             onClick = { iconClickCount++ },
@@ -750,6 +770,7 @@ class SharedControlsAndSurfaceTreatmentComposeRobolectricTest {
             assistClickCount = 0
             selectedSegment = "eq"
             selectedTab = 0
+            selectedScrollableTab = 0
             iconClickCount = 0
             iconChecked = false
             tonalIconClickCount = 0
@@ -786,20 +807,68 @@ class SharedControlsAndSurfaceTreatmentComposeRobolectricTest {
 
             // Segmented sub-view bar
             val _ = composeRule.onNodeWithTag("themed_segmented_subview_bar").assertIsDisplayed()
+            val barNode = composeRule.onNodeWithTag("themed_segmented_subview_bar", useUnmergedTree = true)
+                .fetchSemanticsNode()
+            val segEqNode = composeRule.onNodeWithTag("subview_tab_eq", useUnmergedTree = true)
+                .fetchSemanticsNode()
+            val trayBevels = collectContainerBevels(
+                segmentNode = segEqNode,
+                barNode = barNode,
+            )
+            if (pack == LayoutPacks.WINAMP || pack == LayoutPacks.WIN95) {
+                assertEquals(
+                    "${pack.key} segmented bar container must install exactly one Bevel3DFrameElement",
+                    1,
+                    trayBevels.size,
+                )
+                val trayBevel = trayBevels.single()
+                assertTrue("${pack.key} segmented bar tray bevel must be sunken", trayBevel.sunken)
+                assertFalse("${pack.key} segmented bar tray bevel must use single stroke (doubleBevel = false)", trayBevel.doubleBevel)
+                assertTrue(
+                    "${pack.key} segmented bar container must install zero raised Bevel3DFrameElements",
+                    trayBevels.none { !it.sunken },
+                )
+            } else {
+                assertTrue(
+                    "${pack.key} segmented bar container must install zero Bevel3DFrameElements",
+                    trayBevels.isEmpty(),
+                )
+            }
             val segEqBounds = composeRule.onNodeWithTag("subview_tab_eq").getUnclippedBoundsInRoot()
             assertTrue("${pack.key} segment height >= 48dp", segEqBounds.height >= 48.dp)
             val _ = composeRule.onNodeWithTag("subview_tab_pl").performClick()
             composeRule.waitForIdle()
             assertEquals("${pack.key} segmented bar must switch selection", "pl", selectedSegment)
 
-            // Tabs
+            // Tabs (fixed and scrollable)
+            val isRetroBevelPack = pack == LayoutPacks.WINAMP || pack == LayoutPacks.WIN95
             val _ = composeRule.onNodeWithTag("winamp_tab_row").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("winamp_scrollable_tab_row").assertIsDisplayed()
             assertEquals("${pack.key} tab focus shape", expectedTabShape, observedTabFocusShape)
+            val fixedIndicator = composeRule.onNode(
+                hasTestTag(THEMED_TAB_ROW_INDICATOR_TAG) and hasAnyAncestor(hasTestTag("winamp_tab_row")),
+                useUnmergedTree = true,
+            )
+            val scrollableIndicator = composeRule.onNode(
+                hasTestTag(THEMED_TAB_ROW_INDICATOR_TAG) and hasAnyAncestor(hasTestTag("winamp_scrollable_tab_row")),
+                useUnmergedTree = true,
+            )
+            if (isRetroBevelPack) {
+                fixedIndicator.assertDoesNotExist()
+                scrollableIndicator.assertDoesNotExist()
+            } else {
+                val _ = fixedIndicator.assertExists()
+                val _ = scrollableIndicator.assertExists()
+            }
             val tab0Bounds = composeRule.onNodeWithTag("winamp_tab_0").getUnclippedBoundsInRoot()
             assertTrue("${pack.key} tab height >= 48dp", tab0Bounds.height >= 48.dp)
             val _ = composeRule.onNodeWithTag("winamp_tab_1").performClick()
+            val scrollableTab0Bounds = composeRule.onNodeWithTag("winamp_scrollable_tab_0").getUnclippedBoundsInRoot()
+            assertTrue("${pack.key} scrollable tab height >= 48dp", scrollableTab0Bounds.height >= 48.dp)
+            val _ = composeRule.onNodeWithTag("winamp_scrollable_tab_1").performClick()
             composeRule.waitForIdle()
             assertEquals("${pack.key} tab click must update selection", 1, selectedTab)
+            assertEquals("${pack.key} scrollable tab click must update selection", 1, selectedScrollableTab)
 
             // Icon buttons (standard, toggleable, and filled tonal)
             assertEquals("${pack.key} icon button focus shape", expectedButtonShape, observedIconFocusShape)
@@ -817,5 +886,99 @@ class SharedControlsAndSurfaceTreatmentComposeRobolectricTest {
             assertTrue("${pack.key} icon toggle button checked", iconChecked)
             assertEquals("${pack.key} tonal icon button click count", 1, tonalIconClickCount)
         }
+    }
+
+    private fun collectContainerBevels(
+        segmentNode: SemanticsNode,
+        barNode: SemanticsNode,
+    ): List<Bevel3DFrameElement> {
+        val out = mutableListOf<Bevel3DFrameElement>()
+        var current: LayoutInfo? = segmentNode.layoutInfo.parentInfo
+        val barLayout = barNode.layoutInfo
+        while (current != null) {
+            current.getModifierInfo().forEach { info ->
+                info.modifier.foldIn(Unit) { _, element ->
+                    if (element is Bevel3DFrameElement) {
+                        out += element
+                    }
+                }
+            }
+            if (current == barLayout) break
+            current = current.parentInfo
+        }
+        return out
+    }
+
+    @Test
+    fun shouldApplySegmentedSubViewBarSurfaceTreatmentDisablesInnerTreatmentOnlyForCustomBeveledFillTrays() {
+        val lightPalette = Palettes.ALL.first { it.light }
+        val darkPalette = Palettes.ALL.first { !it.light }
+
+        fun resolveLook(packKey: String, dark: Boolean = false) = run {
+            val pack = LayoutPacks.byKey(packKey)
+            val palette = if (dark) darkPalette else lightPalette
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            LookResolver.resolve(pack, cs, extra)
+        }
+
+        // Custom-beveled SegStyle.FILL trays must disable inner ThemedSurface treatment
+        val winampLook = resolveLook("winamp", dark = true)
+        assertFalse(
+            "WINAMP_CLASSIC FILL tray must disable inner surface treatment",
+            shouldApplySegmentedSubViewBarSurfaceTreatment(winampLook),
+        )
+        val win95Look = resolveLook("win95", dark = false)
+        assertFalse(
+            "WIN95_CLASSIC FILL tray must disable inner surface treatment",
+            shouldApplySegmentedSubViewBarSurfaceTreatment(win95Look),
+        )
+        val skeuomorphLook = resolveLook("skeuomorph", dark = false)
+        assertFalse(
+            "SKEUOMORPH FILL tray must disable inner surface treatment",
+            shouldApplySegmentedSubViewBarSurfaceTreatment(skeuomorphLook),
+        )
+
+        // Retro bevel look with retroControlBevel disabled must keep inner surface treatment so bevels are not dropped
+        val win95DisabledBevelLook = win95Look.copy(
+            retroControlBevel = win95Look.retroControlBevel.copy(enabled = false),
+        )
+        assertTrue(
+            "Retro look with retroControlBevel.enabled = false must keep inner surface treatment",
+            shouldApplySegmentedSubViewBarSurfaceTreatment(win95DisabledBevelLook),
+        )
+
+        // Other surface treatments and Pip-Boy must keep inner surface treatment
+        assertTrue(
+            "FRUTIGER_AERO (GLOSS) must keep inner surface treatment",
+            shouldApplySegmentedSubViewBarSurfaceTreatment(resolveLook("frutiger_aero")),
+        )
+        assertTrue(
+            "MAC_AQUA (AQUA_PORCELAIN) must keep inner surface treatment",
+            shouldApplySegmentedSubViewBarSurfaceTreatment(resolveLook("mac_aqua")),
+        )
+        assertTrue(
+            "PIP_BOY must keep inner surface treatment",
+            shouldApplySegmentedSubViewBarSurfaceTreatment(resolveLook("pip_boy", dark = true)),
+        )
+        val orbitalLook = resolveLook("orbital", dark = true)
+        assertTrue(
+            "ORBITAL (FROSTED) must keep inner surface treatment when not nested in a frosted host",
+            shouldApplySegmentedSubViewBarSurfaceTreatment(orbitalLook),
+        )
+        assertFalse(
+            "ORBITAL (FROSTED) must disable inner surface treatment when nested in a frosted host",
+            shouldApplySegmentedSubViewBarSurfaceTreatment(orbitalLook, nestedInFrostedHost = true),
+        )
+
+        // Non-FILL SegStyle values must keep inner surface treatment even on bevel looks
+        assertTrue(
+            "SegStyle.PIVOT must keep inner surface treatment",
+            shouldApplySegmentedSubViewBarSurfaceTreatment(winampLook, segStyle = SegStyle.PIVOT),
+        )
+        assertTrue(
+            "SegStyle.TEXT must keep inner surface treatment",
+            shouldApplySegmentedSubViewBarSurfaceTreatment(skeuomorphLook, segStyle = SegStyle.TEXT),
+        )
     }
 }

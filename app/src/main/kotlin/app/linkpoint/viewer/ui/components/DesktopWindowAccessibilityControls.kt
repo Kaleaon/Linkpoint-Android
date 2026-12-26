@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.defaultMinSize
@@ -30,12 +31,31 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.layout.LayoutPackStateController
 import app.linkpoint.viewer.layout.LpRect
 import app.linkpoint.viewer.layout.LpViewport
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.ResolvedLook
 
 /** Default single-pointer and TalkBack custom-action step size in dp for desktop floaters. */
 internal const val DESKTOP_FLOATER_ACCESSIBLE_STEP_DP: Int = 24
+
+/**
+ * Resolves the border for the desktop floater geometry popover from [look].
+ * Uses [ResolvedLook.panelBorder] (`null` for borderless [CardStyle.TONAL] packs such as
+ * `M3_EXPRESSIVE`) and preserves the explicit `1.dp`-minimum [ResolvedLook.controlBorder] stroke
+ * for non-tonal packs.
+ */
+internal fun resolveFloaterGeometryPopoverBorder(
+    look: ResolvedLook,
+): BorderStroke? = if (look.look.card == CardStyle.TONAL) {
+    look.panelBorder
+} else {
+    look.borderStroke(
+        color = look.controlBorder,
+        width = look.controlBorderWidth.coerceAtLeast(1.dp),
+    )
+}
 
 /**
  * Pure step adjustment for desktop floating window geometry, clamping the resulting rectangle
@@ -48,6 +68,8 @@ internal fun stepDesktopFloaterRect(
     deltaYDp: Int = 0,
     deltaWidthDp: Int = 0,
     deltaHeightDp: Int = 0,
+    shaded: Boolean = false,
+    headerHeightDp: Int = LayoutPackStateController.DEFAULT_SHADED_HEADER_HEIGHT_DP,
 ): LpRect {
     val next = rect.copy(
         xDp = rect.xDp + deltaXDp,
@@ -55,7 +77,13 @@ internal fun stepDesktopFloaterRect(
         widthDp = rect.widthDp + deltaWidthDp,
         heightDp = rect.heightDp + deltaHeightDp,
     )
-    return LayoutPackStateController.enforceFloaterRect(next, viewport)
+    val isHeightResize = deltaHeightDp != 0
+    return LayoutPackStateController.enforceFloaterRect(
+        rect = next,
+        viewport = viewport,
+        shaded = shaded && !isHeightResize,
+        headerHeightDp = headerHeightDp,
+    )
 }
 
 /**
@@ -71,30 +99,56 @@ internal fun buildFloaterMoveCustomActions(
     stepDp: Int = DESKTOP_FLOATER_ACCESSIBLE_STEP_DP,
     currentRect: () -> LpRect,
     currentViewport: () -> LpViewport,
+    currentShaded: () -> Boolean = { false },
+    currentHeaderHeightDp: () -> Int = { LayoutPackStateController.DEFAULT_SHADED_HEADER_HEIGHT_DP },
     onFocus: () -> Unit,
     onRectChange: (LpRect) -> Unit,
 ): List<CustomAccessibilityAction> = listOf(
     CustomAccessibilityAction(moveLeftLabel) {
         onFocus()
-        val updated = stepDesktopFloaterRect(currentRect(), currentViewport(), deltaXDp = -stepDp)
+        val updated = stepDesktopFloaterRect(
+            rect = currentRect(),
+            viewport = currentViewport(),
+            deltaXDp = -stepDp,
+            shaded = currentShaded(),
+            headerHeightDp = currentHeaderHeightDp(),
+        )
         onRectChange(updated)
         true
     },
     CustomAccessibilityAction(moveRightLabel) {
         onFocus()
-        val updated = stepDesktopFloaterRect(currentRect(), currentViewport(), deltaXDp = stepDp)
+        val updated = stepDesktopFloaterRect(
+            rect = currentRect(),
+            viewport = currentViewport(),
+            deltaXDp = stepDp,
+            shaded = currentShaded(),
+            headerHeightDp = currentHeaderHeightDp(),
+        )
         onRectChange(updated)
         true
     },
     CustomAccessibilityAction(moveUpLabel) {
         onFocus()
-        val updated = stepDesktopFloaterRect(currentRect(), currentViewport(), deltaYDp = -stepDp)
+        val updated = stepDesktopFloaterRect(
+            rect = currentRect(),
+            viewport = currentViewport(),
+            deltaYDp = -stepDp,
+            shaded = currentShaded(),
+            headerHeightDp = currentHeaderHeightDp(),
+        )
         onRectChange(updated)
         true
     },
     CustomAccessibilityAction(moveDownLabel) {
         onFocus()
-        val updated = stepDesktopFloaterRect(currentRect(), currentViewport(), deltaYDp = stepDp)
+        val updated = stepDesktopFloaterRect(
+            rect = currentRect(),
+            viewport = currentViewport(),
+            deltaYDp = stepDp,
+            shaded = currentShaded(),
+            headerHeightDp = currentHeaderHeightDp(),
+        )
         onRectChange(updated)
         true
     },
@@ -113,30 +167,56 @@ internal fun buildFloaterResizeCustomActions(
     stepDp: Int = DESKTOP_FLOATER_ACCESSIBLE_STEP_DP,
     currentRect: () -> LpRect,
     currentViewport: () -> LpViewport,
+    currentShaded: () -> Boolean = { false },
+    currentHeaderHeightDp: () -> Int = { LayoutPackStateController.DEFAULT_SHADED_HEADER_HEIGHT_DP },
     onFocus: () -> Unit,
     onRectChange: (LpRect) -> Unit,
 ): List<CustomAccessibilityAction> = listOf(
     CustomAccessibilityAction(widerLabel) {
         onFocus()
-        val updated = stepDesktopFloaterRect(currentRect(), currentViewport(), deltaWidthDp = stepDp)
+        val updated = stepDesktopFloaterRect(
+            rect = currentRect(),
+            viewport = currentViewport(),
+            deltaWidthDp = stepDp,
+            shaded = currentShaded(),
+            headerHeightDp = currentHeaderHeightDp(),
+        )
         onRectChange(updated)
         true
     },
     CustomAccessibilityAction(narrowerLabel) {
         onFocus()
-        val updated = stepDesktopFloaterRect(currentRect(), currentViewport(), deltaWidthDp = -stepDp)
+        val updated = stepDesktopFloaterRect(
+            rect = currentRect(),
+            viewport = currentViewport(),
+            deltaWidthDp = -stepDp,
+            shaded = currentShaded(),
+            headerHeightDp = currentHeaderHeightDp(),
+        )
         onRectChange(updated)
         true
     },
     CustomAccessibilityAction(tallerLabel) {
         onFocus()
-        val updated = stepDesktopFloaterRect(currentRect(), currentViewport(), deltaHeightDp = stepDp)
+        val updated = stepDesktopFloaterRect(
+            rect = currentRect(),
+            viewport = currentViewport(),
+            deltaHeightDp = stepDp,
+            shaded = currentShaded(),
+            headerHeightDp = currentHeaderHeightDp(),
+        )
         onRectChange(updated)
         true
     },
     CustomAccessibilityAction(shorterLabel) {
         onFocus()
-        val updated = stepDesktopFloaterRect(currentRect(), currentViewport(), deltaHeightDp = -stepDp)
+        val updated = stepDesktopFloaterRect(
+            rect = currentRect(),
+            viewport = currentViewport(),
+            deltaHeightDp = -stepDp,
+            shaded = currentShaded(),
+            headerHeightDp = currentHeaderHeightDp(),
+        )
         onRectChange(updated)
         true
     },
@@ -161,6 +241,8 @@ internal fun DesktopWindowGeometryPopover(
     onReset: () -> Unit,
     onDismiss: () -> Unit,
     stepDp: Int = DESKTOP_FLOATER_ACCESSIBLE_STEP_DP,
+    shaded: Boolean = false,
+    headerHeightDp: Int = LayoutPackStateController.DEFAULT_SHADED_HEADER_HEIGHT_DP,
 ) {
     val look = LocalLinkpointLook.current
     val cs = MaterialTheme.colorScheme
@@ -196,6 +278,8 @@ internal fun DesktopWindowGeometryPopover(
             deltaYDp = deltaYDp,
             deltaWidthDp = deltaWidthDp,
             deltaHeightDp = deltaHeightDp,
+            shaded = shaded,
+            headerHeightDp = headerHeightDp,
         )
         onRectChange(updated)
     }
@@ -216,13 +300,15 @@ internal fun DesktopWindowGeometryPopover(
             shape = look.panelShape,
             containerColor = look.panelSurface,
             contentColor = cs.onSurface,
-            border = LocalLinkpointLook.current.borderStroke(color = look.controlBorder, width = look.controlBorderWidth.coerceAtLeast(1.dp)),
+            border = resolveFloaterGeometryPopoverBorder(look),
             shadowElevation = look.cardElevation,
             modifier = Modifier
                 .widthIn(min = 240.dp, max = 320.dp)
                 .accessibleOverlayPane(popoverTitle)
                 .testTag("floater_geometry_popover_$panelId"),
         ) {
+            val densityTokens = look.densityTokens
+            val compactGap = (densityTokens.listSpacing / 2).coerceAtMost(4.dp)
             Column(
                 modifier = Modifier.padding(LocalLinkpointDensity.current.cardPadding),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),

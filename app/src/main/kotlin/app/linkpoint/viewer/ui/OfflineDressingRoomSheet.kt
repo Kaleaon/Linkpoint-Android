@@ -304,8 +304,10 @@ internal fun OfflineDressingRoomSheet(
         activeRenderer?.updateSettings(renderSettings)
     }
 
-    DisposableEffect(activeRenderer) {
+    DisposableEffect(host, activeRenderer) {
+        activeRenderer?.let(host::registerActiveRenderEngine)
         onDispose {
+            activeRenderer?.let(host::unregisterActiveRenderEngine)
             activeRenderer?.destroy()
         }
     }
@@ -372,6 +374,7 @@ internal fun OfflineDressingRoomSheet(
                         .heightIn(max = bounds.maxHeight)
                         .semantics { isTraversalGroup = true }
                         .pointerInput(Unit) {
+                            // ui-audio-quiet: consumes interior sheet taps so backdrop scrim does not dismiss
                             detectTapGestures {}
                         }
                         .testTag("offline_dressing_room_sheet"),

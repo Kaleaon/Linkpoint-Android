@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.derivedStateOf
@@ -15,6 +17,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
@@ -41,8 +44,11 @@ import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.DecodedMapTile
 import app.linkpoint.viewer.data.MapTileLoader
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.ui.crystal.TeleportModalSheet
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -436,5 +442,53 @@ class MapTeleportRecoveryAndTileStatusComposeRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("map_mini_status_line").assertIsDisplayed()
         composeRule.onNodeWithTag("map_mini_tile_fallback_notice").assertDoesNotExist()
+    }
+
+    @Test
+    fun worldMapTileStatusPillInheritsSharpLookGeometryInBrutalistAndRoundedInDefault() {
+        var layout by mutableStateOf(LayoutPacks.BRUTALIST)
+        var status by mutableStateOf(WorldMapTileStatus.LIVE)
+        var observedLook: ResolvedLook? = null
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = layout,
+            ) {
+                observedLook = LocalLinkpointLook.current
+                WorldMapTileStatusPill(status = status, zoomLevel = 2)
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("map_tile_status_pill")
+            .assertIsDisplayed()
+            .assertTextContains("Live SL map tile · z2")
+        val brutalistLook = requireNotNull(observedLook)
+        assertEquals(RectangleShape, brutalistLook.badgeShape)
+        assertEquals(RectangleShape, brutalistLook.hudStatusIndicatorShape)
+
+        composeRule.runOnUiThread {
+            status = WorldMapTileStatus.CDN_UNREACHABLE
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("map_tile_status_pill")
+            .assertIsDisplayed()
+            .assertTextContains("Tile CDN unreachable · grid fallback")
+
+        composeRule.runOnUiThread {
+            layout = LayoutPacks.DEFAULT
+            status = WorldMapTileStatus.LIVE
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("map_tile_status_pill")
+            .assertIsDisplayed()
+            .assertTextContains("Live SL map tile · z2")
+        val defaultLook = requireNotNull(observedLook)
+        assertTrue(
+            "Default layout badgeShape must remain rounded, got ${defaultLook.badgeShape}",
+            defaultLook.badgeShape is RoundedCornerShape,
+        )
+        assertEquals(CircleShape, defaultLook.hudStatusIndicatorShape)
     }
 }

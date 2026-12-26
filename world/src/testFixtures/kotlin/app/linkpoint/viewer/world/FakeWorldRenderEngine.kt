@@ -80,6 +80,7 @@ open class FakeWorldRenderEngine(
     override var onCameraPoseUpdated: ((pose: CameraPose) -> Unit)? = null
     override var onSpatialPoseUpdated: ((pose: CameraPose, avatarPos: Vec3) -> Unit)? = null
     override var onWorldPick: ((PickHit) -> Unit)? = null
+    override var onWorldTerrainTap: ((Vec3) -> Unit)? = null
     override var buildModeSelectionActive: Boolean = false
     override var onHudMediaPick: ((PickHit) -> Unit)? = null
     override var onHudClickAction: ((PickHit, Int) -> Unit)? = null
@@ -97,6 +98,8 @@ open class FakeWorldRenderEngine(
     override var showVoiceCaptionBubbles: Boolean = false
     override var allowVoiceCaptionBubbles: Boolean = true
     override var voiceCaptionInputs: Map<UUID, app.linkpoint.viewer.world.shared.ProjectedVoiceCaptionInput> = emptyMap()
+    override var showSpatialPinLabels: Boolean = true
+    override var spatialPins: List<app.linkpoint.core.scene.SpatialPin> = emptyList()
     override val projectedWorldLabels: StateFlow<List<ProjectedWorldLabel>> = MutableStateFlow(emptyList())
     override val stats: WorldStats = WorldStats()
     override val wornHuds: List<HudOption> = emptyList()

@@ -16,7 +16,6 @@ import app.linkpoint.viewer.data.PrefsKeyRegistry
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import com.google.android.filament.Engine
 import com.google.android.filament.Texture
-import com.google.android.filament.filamat.MaterialBuilder
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -344,8 +343,8 @@ class FilamentVulkanBackendTest {
         val cacheDir = Files.createTempDirectory("filamat_vulkan_cache_isolation").toFile()
         try {
             val matSrc = sampleMatSource("prim_lit")
-            val openglCacheName = MobileMaterialCompiler.cacheFileName("prim_lit", MaterialBuilder.TargetApi.OPENGL.name, matSrc)
-            val vulkanCacheName = MobileMaterialCompiler.cacheFileName("prim_lit", MaterialBuilder.TargetApi.VULKAN.name, matSrc)
+            val openglCacheName = MobileMaterialCompiler.cacheFileName("prim_lit", MaterialTargetApi.OPENGL.name, matSrc)
+            val vulkanCacheName = MobileMaterialCompiler.cacheFileName("prim_lit", MaterialTargetApi.VULKAN.name, matSrc)
             assertNotEquals("Cache filenames must differ between OPENGL and VULKAN", openglCacheName, vulkanCacheName)
             assertTrue("OpenGL cache filename should include opengl tag: $openglCacheName", openglCacheName.contains("_opengl_"))
             assertTrue("Vulkan cache filename should include vulkan tag: $vulkanCacheName", vulkanCacheName.contains("_vulkan_"))
@@ -358,7 +357,7 @@ class FilamentVulkanBackendTest {
             // 1. Cold compile for OpenGL ES
             val coldGl = MobileMaterialCompiler.prepareMaterialPayloadWithProvider(
                 name = "prim_lit",
-                targetApiName = MaterialBuilder.TargetApi.OPENGL.name,
+                targetApiName = MaterialTargetApi.OPENGL.name,
                 cacheDir = cacheDir,
                 readAssetBytes = { null },
                 readAssetText = { matSrc },
@@ -368,13 +367,13 @@ class FilamentVulkanBackendTest {
                 },
             )
             assertEquals(MobileMaterialCompiler.SOURCE_MOBILE_COMPILED, coldGl.source)
-            assertEquals(MaterialBuilder.TargetApi.OPENGL.name, coldGl.targetApiName)
+            assertEquals(MaterialTargetApi.OPENGL.name, coldGl.targetApiName)
             assertArrayEquals(openglBytes, coldGl.bytes)
 
             // 2. Cold compile for Vulkan — must NOT delete the OpenGL ES cache file
             val coldVk = MobileMaterialCompiler.prepareMaterialPayloadWithProvider(
                 name = "prim_lit",
-                targetApiName = MaterialBuilder.TargetApi.VULKAN.name,
+                targetApiName = MaterialTargetApi.VULKAN.name,
                 cacheDir = cacheDir,
                 readAssetBytes = { null },
                 readAssetText = { matSrc },
@@ -384,7 +383,7 @@ class FilamentVulkanBackendTest {
                 },
             )
             assertEquals(MobileMaterialCompiler.SOURCE_MOBILE_COMPILED, coldVk.source)
-            assertEquals(MaterialBuilder.TargetApi.VULKAN.name, coldVk.targetApiName)
+            assertEquals(MaterialTargetApi.VULKAN.name, coldVk.targetApiName)
             assertArrayEquals(vulkanBytes, coldVk.bytes)
             assertNotEquals(coldGl.cacheFilePath, coldVk.cacheFilePath)
             assertTrue("OpenGL cache file must still exist after Vulkan compile", File(coldGl.cacheFilePath!!).isFile)
@@ -393,7 +392,7 @@ class FilamentVulkanBackendTest {
             // 3. Warm lookup for both APIs hits their respective isolated cache files with zero recompiles
             val warmGl = MobileMaterialCompiler.prepareMaterialPayloadWithProvider(
                 name = "prim_lit",
-                targetApiName = MaterialBuilder.TargetApi.OPENGL.name,
+                targetApiName = MaterialTargetApi.OPENGL.name,
                 cacheDir = cacheDir,
                 readAssetBytes = { null },
                 readAssetText = { matSrc },
@@ -401,7 +400,7 @@ class FilamentVulkanBackendTest {
             )
             val warmVk = MobileMaterialCompiler.prepareMaterialPayloadWithProvider(
                 name = "prim_lit",
-                targetApiName = MaterialBuilder.TargetApi.VULKAN.name,
+                targetApiName = MaterialTargetApi.VULKAN.name,
                 cacheDir = cacheDir,
                 readAssetBytes = { null },
                 readAssetText = { matSrc },

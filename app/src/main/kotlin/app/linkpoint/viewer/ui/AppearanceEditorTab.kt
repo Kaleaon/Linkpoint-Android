@@ -36,7 +36,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -711,7 +710,7 @@ internal fun AppearanceEditorTab(
                                 role = ThemedSurfaceRole.TILE,
                                 shape = MaterialTheme.shapes.small,
                                 containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
-                                borderColor = cs.error.copy(alpha = 0.55f),
+                                borderColor = cs.error,
                                 modifier = Modifier.fillMaxWidth().testTag("appearance_load_error_banner"),
                             ) {
                                 Row(

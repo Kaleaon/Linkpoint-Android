@@ -275,6 +275,10 @@ internal fun dispatchQuickTouch(
                                 UiText.StringResource(R.string.world_action_sit_blocked_rlva)
                             }
 
+                            sitReach.blockedByUnsitRestriction -> {
+                                UiText.StringResource(R.string.world_action_stand_blocked_rlva)
+                            }
+
                             else -> {
                                 UiText.StringResource(R.string.world_screen_banner_unable_to_sit_on, label)
                             }

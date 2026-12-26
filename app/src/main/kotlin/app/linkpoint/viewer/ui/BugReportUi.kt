@@ -1353,19 +1353,25 @@ fun DiagnosticsAndBugReportsContent(
                         ThemedButton(
                             onClick = {
                                 scope.launch {
-                                    val snapshot = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                        host.bugReporter.snapshotReports()
-                                    }
-                                    val clearedCount = snapshot.reports.size
-                                    host.bugReporter.clearAll()
+                                    val handle = host.bugReporter.clearAllForUndoAsync()
+                                    val clearedCount = handle.clearedCount
                                     val msg = ctx.resources.getQuantityString(
                                         R.plurals.shell_bug_report_cleared_undo,
                                         clearedCount,
                                         clearedCount,
                                     )
                                     val undoLabel = ctx.getString(R.string.shell_undo_action)
-                                    showUndoSnackbar(snack, msg, undoLabel) {
-                                        host.bugReporter.restoreReports(snapshot)
+                                    var restored = false
+                                    try {
+                                        val undone = showUndoSnackbar(snack, msg, undoLabel) {}
+                                        if (undone) {
+                                            host.bugReporter.restoreClearedReportsAsync(handle)
+                                            restored = true
+                                        }
+                                    } finally {
+                                        if (!restored) {
+                                            host.bugReporter.discardUndoClear(handle)
+                                        }
                                     }
                                 }
                             },

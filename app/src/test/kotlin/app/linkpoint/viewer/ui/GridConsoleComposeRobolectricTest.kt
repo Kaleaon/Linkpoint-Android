@@ -19,12 +19,14 @@ import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.shadows.ShadowLooper
+import java.time.ZoneOffset
 
 @RunWith(RobolectricTestRunner::class)
 class GridConsoleComposeRobolectricTest {
@@ -180,6 +182,7 @@ class GridConsoleComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("grid_console_empty")
             .assertIsDisplayed()
             .assertTextContains("All severity filters are off", substring = true)
+        val _ = composeRule.onNodeWithText("No Matching Logs").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("grid_console_clear_filter_button")
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
@@ -194,10 +197,67 @@ class GridConsoleComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("grid_console_empty")
             .assertIsDisplayed()
             .assertTextContains("missing-token", substring = true)
+        val _ = composeRule.onNodeWithText("No Matching Logs").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("grid_console_clear_filter_button")
             .assertIsDisplayed()
             .performClick()
 
         val _ = composeRule.onNodeWithText("Live session started", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun formatDisplayTimestampParsesIso8601AndFallsBackOnMalformedInput() {
+        assertEquals(
+            "14:22:19",
+            GridConsoleLogic.formatDisplayTimestamp("2026-04-01T14:22:19Z", ZoneOffset.UTC),
+        )
+        assertEquals(
+            "09:05:03",
+            GridConsoleLogic.formatDisplayTimestamp("2026-04-01T09:05:03.456789Z", ZoneOffset.UTC),
+        )
+        assertEquals(
+            "14:22:19",
+            GridConsoleLogic.formatDisplayTimestamp("2026-04-01T16:22:19+02:00", ZoneOffset.UTC),
+        )
+        assertEquals(
+            "raw-timestamp",
+            GridConsoleLogic.formatDisplayTimestamp("  raw-timestamp  ", ZoneOffset.UTC),
+        )
+        assertEquals(
+            "",
+            GridConsoleLogic.formatDisplayTimestamp("   ", ZoneOffset.UTC),
+        )
+    }
+
+    @Test
+    fun logRowsRenderTimestampSeverityCodeMessageAndNoLogsShowsStructuredHeading() {
+        val host = app.host
+        val entry = host.errorRecoveryManager.logTelemetry(
+            category = "ERROR",
+            code = "CAPS_FAIL",
+            message = "Seed cap failed after 3 retries",
+            details = mapOf("attempt" to "3"),
+        )
+        val expectedTimestamp = "[${GridConsoleLogic.formatDisplayTimestamp(entry.timestamp)}]"
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(Modifier.fillMaxSize()) {
+                    GridConsoleScreen(host = host)
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithText(expectedTimestamp).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("ERROR").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("CAPS_FAIL").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Seed cap failed after 3 retries", substring = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("attempt=3", substring = true).assertIsDisplayed()
+
+        // Clear all logs -> NO_LOGS structured empty state heading & message without CLEAR FILTER CTA.
+        val _ = composeRule.onNodeWithTag("grid_console_clear_button").performClick()
+        val _ = composeRule.onNodeWithText("No Telemetry Logs").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("grid_console_empty").assertIsDisplayed()
+        composeRule.onNodeWithTag("grid_console_clear_filter_button").assertDoesNotExist()
     }
 }

@@ -1,8 +1,10 @@
     // Shared spot-light projector slot evaluator (design §6, E-3 material pass;
     // pinned spotLightF.glsl + deferredUtil.glsl at cf58687). Handles both slot 0
-    // (atlasOffsetX = 0.0) and slot 1 (atlasOffsetX = 0.5, optional untextured cone
-    // when useProjector >= 2.5) with reversed-Z 4-tap manual bilinear PCF,
-    // Cook-Torrance GGX specular, Lambertian diffuse, and unshadowed ambiance.
+    // (atlasOffsetX = 0.0) and slot 1 (atlasOffsetX = 0.5) with optional 2-slot gobo
+    // atlas UV sub-rect clamping (projUvRect = (uMin, vMin, uMax, vMax)), optional
+    // untextured cone when useProjector >= 2.5 or PBR_PROJECTOR_NO_GOBO_MAP is defined,
+    // reversed-Z 4-tap manual bilinear PCF, Cook-Torrance GGX specular, Lambertian
+    // diffuse, and unshadowed ambiance.
     vec3 evalProjectorSlot(
         float useProjector,
         vec3 projOrigin,
@@ -20,6 +22,7 @@
         float projFalloff,
         float projSize,
         vec3 projCenter,
+        vec4 projUvRect,
         bool useShadowMap,
         highp mat4 projLightSpaceMatrix,
         highp float atlasOffsetX,
@@ -50,13 +53,18 @@
         float projLdist = dot(projPos - projCenter, projAxis);
         float projDiff = clamp((projLdist - projFocus) / projRange, 0.0, 1.0);
         float projLod = projDiff * projMaxLod;
+        vec2 projSampleTc = (projUvRect.z > projUvRect.x && projUvRect.w > projUvRect.y)
+            ? clamp(mix(projUvRect.xy, projUvRect.zw, projTc), projUvRect.xy, projUvRect.zw)
+            : projTc;
         vec4 projPlcol = vec4(1.0);
+//!ifndef PBR_PROJECTOR_NO_GOBO_MAP
         if (useProjector < 2.5) {
-            projPlcol = textureLod(materialParams_uProjMap, projTc, projLod);
+            projPlcol = textureLod(materialParams_uProjMap, projSampleTc, projLod);
             if (useProjector > 1.5) {
                 projPlcol.rgb = srgbToLinear(projPlcol.rgb);
             }
         }
+//!endif
         float projDet = projMaxLod > 0.0 ? min(projLod / (projMaxLod * 0.5), 1.0) : 1.0;
         float projEdge = 0.25 * projDet;
         float projDmin = min(0.5 - abs(projTc.x - 0.5), 0.5 - abs(projTc.y - 0.5));
@@ -71,6 +79,7 @@
         // clamped strictly inside the slot's [atlasOffsetX, atlasOffsetX + 0.5] tile;
         // falls back to uProjShadow (1.0) when shadows are disabled or Battery Saver is active.
         float projShadow = materialParams.uProjShadow;
+//!ifndef PBR_PROJECTOR_NO_SHADOW_MAP
         if (useShadowMap) {
             highp vec4 projClip = projLightSpaceMatrix * vec4(projPos, 1.0);
             if (projClip.w > 0.0) {
@@ -99,6 +108,7 @@
                 }
             }
         }
+//!endif
         vec3 projToCam = getWorldCameraPosition() - projPos;
         vec3 projV = projToCam / max(length(projToCam), 0.001);
         vec3 projHalfSum = projV + projL;
@@ -123,12 +133,14 @@
         vec3 projDiffuse = projRadiance * projKd * (baseColorRgb / 3.14159265);
         vec3 projSpec = projRadiance * projSpecBrdf * specAlphaScale;
         vec4 projAmbTex = vec4(1.0);
+//!ifndef PBR_PROJECTOR_NO_GOBO_MAP
         if (useProjector < 2.5) {
-            projAmbTex = textureLod(materialParams_uProjMap, projTc, projMaxLod);
+            projAmbTex = textureLod(materialParams_uProjMap, projSampleTc, projMaxLod);
             if (useProjector > 1.5) {
                 projAmbTex.rgb = srgbToLinear(projAmbTex.rgb);
             }
         }
+//!endif
         vec2 projAmbOff = projTc - vec2(0.5);
         float projRadial = clamp((0.25 - dot(projAmbOff, projAmbOff)) / 0.25, 0.0, 1.0);
         vec3 projAmbRgb = projAmbTex.rgb * projAmbTex.a * projRadial;

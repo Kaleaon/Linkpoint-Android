@@ -70,6 +70,8 @@ internal fun WorldScreenActiveContent(
     onOpenWorldMap: () -> Unit,
     isSplitCockpitDocked: Boolean,
     isDesktopFloatersActive: Boolean = false,
+    desktopFloaterFocused: Boolean = false,
+    desktopModalOverlayOpen: Boolean = false,
     onOpenDockedPane: ((SplitCockpitPane) -> Unit)?,
     viewportFocusReturnNonce: Int = 0,
     onFirstViewportFrameReady: () -> Unit,
@@ -171,6 +173,8 @@ internal fun WorldScreenActiveContent(
     state.onOpenWorldMap = onOpenWorldMap
     state.isSplitCockpitDocked = isSplitCockpitDocked
     state.isDesktopFloatersActive = isDesktopFloatersActive
+    state.desktopFloaterFocused = desktopFloaterFocused
+    state.desktopModalOverlayOpen = desktopModalOverlayOpen
     state.onOpenDockedPane = onOpenDockedPane
     state.viewportFocusReturnNonce = viewportFocusReturnNonce
     state.onFirstViewportFrameReady = onFirstViewportFrameReady

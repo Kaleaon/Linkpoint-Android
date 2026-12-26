@@ -747,36 +747,35 @@ fun McpControlCenterScreen(
                         )
                     }
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
-                        ThemedButton(
-                            onClick = { showToken = !showToken },
-                            modifier =
-                            Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("mcp_reveal_token_button"),
-                            variant = ThemedButtonVariant.OUTLINED,
-                        ) {
-                            Icon(
-                                if (showToken) LinkpointIcons.Action.VisibilityOff else LinkpointIcons.Action.VisibilityOn,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text(stringResource(if (showToken) R.string.shell_mcp_hide_token else R.string.shell_mcp_reveal_token))
-                        }
-                        ThemedButton(
-                            onClick = { showRotateTokenConfirm = true },
-                            modifier =
-                            Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("mcp_rotate_token_button"),
-                            variant = ThemedButtonVariant.OUTLINED,
-                        ) {
-                            Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(stringResource(R.string.settings_mcp_control_center_rotate_token))
-                        }
-                    }
+                    AdaptiveCompactActionRow(
+                        spacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                        primaryAction = { buttonModifier ->
+                            ThemedButton(
+                                onClick = { showToken = !showToken },
+                                modifier = buttonModifier.testTag("mcp_reveal_token_button"),
+                                variant = ThemedButtonVariant.OUTLINED,
+                            ) {
+                                Icon(
+                                    if (showToken) LinkpointIcons.Action.VisibilityOff else LinkpointIcons.Action.VisibilityOn,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(stringResource(if (showToken) R.string.shell_mcp_hide_token else R.string.shell_mcp_reveal_token))
+                            }
+                        },
+                        secondaryAction = { buttonModifier ->
+                            ThemedButton(
+                                onClick = { showRotateTokenConfirm = true },
+                                modifier = buttonModifier.testTag("mcp_rotate_token_button"),
+                                variant = ThemedButtonVariant.OUTLINED,
+                            ) {
+                                Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(stringResource(R.string.settings_mcp_control_center_rotate_token))
+                            }
+                        },
+                    )
 
                     copiedNotice?.let { msg ->
                         Text(
@@ -923,22 +922,24 @@ fun McpControlCenterScreen(
                 Column(
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = tool.title,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Medium,
-                        )
-                        Text(
-                            text = stringResource(tool.category.labelRes()),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = cs.primary,
-                        )
-                    }
+                    AdaptiveCompactEntityHeader(
+                        horizontalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
+                        verticalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
+                        title = {
+                            Text(
+                                text = tool.title,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Medium,
+                            )
+                        },
+                        trailing = {
+                            Text(
+                                text = stringResource(tool.category.labelRes()),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.primary,
+                            )
+                        },
+                    )
                     Text(
                         text = tool.description,
                         style = MaterialTheme.typography.bodySmall,
@@ -980,27 +981,31 @@ fun McpControlCenterScreen(
 
         // ---- Live Audit Trail ----
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ThemedSectionTitle(stringResource(R.string.shell_mcp_live_audit_trail, auditLog.size))
-                if (auditLog.isNotEmpty()) {
-                    ThemedButton(
-                        onClick = { showClearAuditConfirm = true },
-                        modifier =
-                        Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("mcp_clear_audit_button"),
-                        variant = ThemedButtonVariant.OUTLINED,
-                    ) {
-                        Icon(Icons.Filled.DeleteSweep, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text(stringResource(R.string.settings_cache_settings_clear))
+            AdaptiveCompactEntityHeader(
+                horizontalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
+                verticalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
+                title = {
+                    ThemedSectionTitle(stringResource(R.string.shell_mcp_live_audit_trail, auditLog.size))
+                },
+                trailing = if (auditLog.isNotEmpty()) {
+                    {
+                        ThemedButton(
+                            onClick = { showClearAuditConfirm = true },
+                            modifier =
+                            Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("mcp_clear_audit_button"),
+                            variant = ThemedButtonVariant.OUTLINED,
+                        ) {
+                            Icon(Icons.Filled.DeleteSweep, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(stringResource(R.string.settings_cache_settings_clear))
+                        }
                     }
-                }
-            }
+                } else {
+                    null
+                },
+            )
         }
 
         if (auditLog.isEmpty()) {
@@ -1035,23 +1040,26 @@ fun McpControlCenterScreen(
                         modifier = Modifier.padding(10.dp),
                         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            val auditTime = LocaleFormatters.formatLocalizedTime(entry.timestampMs)
-                            Text(
-                                text = "$auditTime · ${entry.action}",
-                                style = MaterialTheme.typography.labelMedium.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            Text(
-                                text = stringResource(entry.decision.labelRes()),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = toneColor,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                        }
+                        AdaptiveCompactEntityHeader(
+                            horizontalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
+                            verticalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
+                            title = {
+                                val auditTime = LocaleFormatters.formatLocalizedTime(entry.timestampMs)
+                                Text(
+                                    text = "$auditTime · ${entry.action}",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            },
+                            trailing = {
+                                Text(
+                                    text = stringResource(entry.decision.labelRes()),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = toneColor,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            },
+                        )
                         Text(
                             text = "${entry.clientName} — ${entry.summary}",
                             style = MaterialTheme.typography.bodySmall,
@@ -1145,12 +1153,13 @@ private fun AppFunctionsControlCard(
         Column(
             verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
-            ) {
-                Icon(Icons.Filled.SmartToy, contentDescription = null, tint = cs.primary)
-                Column(modifier = Modifier.weight(1f)) {
+            AdaptiveCompactEntityHeader(
+                horizontalSpacing = look.densityTokens.listSpacing,
+                verticalSpacing = look.densityTokens.compactSpacing,
+                leading = {
+                    Icon(Icons.Filled.SmartToy, contentDescription = null, tint = cs.primary)
+                },
+                title = {
                     Text(
                         text = stringResource(R.string.settings_mcp_appfunctions_title),
                         style = MaterialTheme.typography.titleSmall,
@@ -1181,37 +1190,39 @@ private fun AppFunctionsControlCard(
                         style = MaterialTheme.typography.bodySmall,
                         color = if (killEngaged) cs.error else cs.onSurfaceVariant,
                     )
-                }
-                ThemedSurface(
-                    role = ThemedSurfaceRole.BADGE,
-                    containerColor = if (syncState.enabledFunctionCount > 0) {
-                        cs.primaryContainer
-                    } else {
-                        cs.surfaceVariant
-                    },
-                    shape = look.cardShape,
-                    useDefaultBorder = false,
-                ) {
-                    Text(
-                        text = pluralStringResource(
-                            R.plurals.settings_mcp_appfunctions_synced_badge,
-                            syncState.totalFunctionCount,
-                            syncState.enabledFunctionCount,
-                            syncState.totalFunctionCount,
-                        ),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (syncState.enabledFunctionCount > 0) {
-                            cs.onPrimaryContainer
+                },
+                trailing = {
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.BADGE,
+                        containerColor = if (syncState.enabledFunctionCount > 0) {
+                            cs.primaryContainer
                         } else {
-                            cs.onSurfaceVariant
+                            cs.surfaceVariant
                         },
-                        modifier = Modifier
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
-                            .testTag("mcp_app_functions_synced_count"),
-                    )
-                }
-            }
+                        shape = look.cardShape,
+                        useDefaultBorder = false,
+                    ) {
+                        Text(
+                            text = pluralStringResource(
+                                R.plurals.settings_mcp_appfunctions_synced_badge,
+                                syncState.totalFunctionCount,
+                                syncState.enabledFunctionCount,
+                                syncState.totalFunctionCount,
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (syncState.enabledFunctionCount > 0) {
+                                cs.onPrimaryContainer
+                            } else {
+                                cs.onSurfaceVariant
+                            },
+                            modifier = Modifier
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                                .testTag("mcp_app_functions_synced_count"),
+                        )
+                    }
+                },
+            )
 
             ThemedSwitchRow(
                 title = stringResource(R.string.settings_mcp_appfunctions_master_switch_title),
@@ -1304,27 +1315,30 @@ private fun ExternalRoutineIntentCard(
                     fontFamily = LocalLinkpointLook.current.monoFontFamily,
                     modifier = Modifier.testTag("mcp_external_routine_intent_token"),
                 )
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
-                    ThemedButton(
-                        onClick = onCopyToken,
-                        enabled = triggerToken.isNotEmpty(),
-                        variant = ThemedButtonVariant.TONAL,
-                        modifier = Modifier.testTag("mcp_external_routine_intent_copy"),
-                    ) {
-                        Icon(LinkpointIcons.Action.Copy, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Text(stringResource(R.string.external_routine_intent_copy_token))
-                    }
-                    ThemedButton(
-                        onClick = onRotateToken,
-                        variant = ThemedButtonVariant.OUTLINED,
-                        modifier = Modifier.testTag("mcp_external_routine_intent_rotate"),
-                    ) {
-                        Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Text(stringResource(R.string.external_routine_intent_rotate_token))
-                    }
-                }
+                AdaptiveCompactActionRow(
+                    spacing = density.listSpacing,
+                    primaryAction = { buttonModifier ->
+                        ThemedButton(
+                            onClick = onCopyToken,
+                            enabled = triggerToken.isNotEmpty(),
+                            variant = ThemedButtonVariant.TONAL,
+                            modifier = buttonModifier.testTag("mcp_external_routine_intent_copy"),
+                        ) {
+                            Icon(LinkpointIcons.Action.Copy, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Text(stringResource(R.string.external_routine_intent_copy_token))
+                        }
+                    },
+                    secondaryAction = { buttonModifier ->
+                        ThemedButton(
+                            onClick = onRotateToken,
+                            variant = ThemedButtonVariant.OUTLINED,
+                            modifier = buttonModifier.testTag("mcp_external_routine_intent_rotate"),
+                        ) {
+                            Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Text(stringResource(R.string.external_routine_intent_rotate_token))
+                        }
+                    },
+                )
             }
         }
     }

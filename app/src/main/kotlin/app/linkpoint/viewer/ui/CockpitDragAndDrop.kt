@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import android.content.ClipData
-import android.content.ClipDescription
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -56,66 +55,20 @@ import java.util.UUID
  */
 val LocalCockpitDragEnabled = compositionLocalOf { false }
 
-/**
- * Typed drag-and-drop payload carried across `AdaptiveSplitCockpit` panes between
- * `InventoryScreen`, `WorldScreen`, and `ChatScreen`.
- */
-data class InventoryDragPayload(
-    val itemId: UUID,
-    val assetType: Int,
-    val name: String,
-) {
-    /** Serialize into a versioned wire token suitable for [ClipData]. */
-    fun encode(): String = "$PAYLOAD_PREFIX|$itemId|$assetType|$name"
+/** Build a Compose [DragAndDropTransferData] carrying both [ClipData] and `localState` for live hover previews. */
+fun InventoryDragPayload.toTransferData(): DragAndDropTransferData = DragAndDropTransferData(
+    clipData = toClipData(),
+    localState = this,
+    flags = 0,
+)
 
-    /** Build an Android [ClipData] using Linkpoint's typed inventory MIME type. */
-    fun toClipData(): ClipData {
-        val description = ClipDescription(name, arrayOf(MIME_TYPE_INVENTORY_ITEM))
-        return ClipData(description, ClipData.Item(encode()))
-    }
+fun InventoryDragPayload.Companion.hasInventoryMimeType(event: DragAndDropEvent): Boolean = InventoryDragPayload.MIME_TYPE_INVENTORY_ITEM in event.mimeTypes()
 
-    /** Build a Compose [DragAndDropTransferData] carrying both [ClipData] and `localState` for live hover previews. */
-    fun toTransferData(): DragAndDropTransferData = DragAndDropTransferData(
-        clipData = toClipData(),
-        localState = this,
-        flags = 0,
-    )
-
-    companion object {
-        const val MIME_TYPE_INVENTORY_ITEM: String = "application/vnd.linkpoint.inventory-item"
-        private const val PAYLOAD_PREFIX: String = "linkpoint-inv-v1"
-
-        fun fromItem(item: InventoryItem, inv: InventoryState): InventoryDragPayload = InventoryDragPayload(
-            itemId = item.id,
-            assetType = inv.effectiveAssetType(item),
-            name = item.name,
-        )
-
-        fun decode(raw: String?): InventoryDragPayload? {
-            if (raw.isNullOrBlank()) return null
-            val parts = raw.split('|', limit = 4)
-            if (parts.size != 4 || parts[0] != PAYLOAD_PREFIX) return null
-            val id = runCatching { UUID.fromString(parts[1]) }.getOrNull() ?: return null
-            val assetType = parts[2].toIntOrNull() ?: return null
-            val name = parts[3]
-            return InventoryDragPayload(itemId = id, assetType = assetType, name = name)
-        }
-
-        fun fromClipData(clipData: ClipData?): InventoryDragPayload? {
-            if (clipData == null || clipData.itemCount <= 0) return null
-            val text = clipData.getItemAt(0)?.text?.toString()
-            return decode(text)
-        }
-
-        fun hasInventoryMimeType(event: DragAndDropEvent): Boolean = MIME_TYPE_INVENTORY_ITEM in event.mimeTypes()
-
-        fun fromDragEvent(event: DragAndDropEvent): InventoryDragPayload? {
-            val androidEvent = event.toAndroidDragEvent()
-            val fromClip = fromClipData(androidEvent.clipData)
-            if (fromClip != null) return fromClip
-            return androidEvent.localState as? InventoryDragPayload
-        }
-    }
+fun InventoryDragPayload.Companion.fromDragEvent(event: DragAndDropEvent): InventoryDragPayload? {
+    val androidEvent = event.toAndroidDragEvent()
+    val fromClip = fromClipData(androidEvent.clipData)
+    if (fromClip != null) return fromClip
+    return androidEvent.localState as? InventoryDragPayload
 }
 
 /** Resolved action when dragging or dropping an inventory item onto `WorldScreen`. */

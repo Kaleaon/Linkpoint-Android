@@ -25,11 +25,13 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
@@ -119,6 +121,7 @@ class WorldLagMeterComposeRobolectricTest {
                         maxWidth = slot1MaxWidth,
                         initialExpanded = false,
                         nowMsOverride = nowMs,
+                        telemetryVerbosity = TelemetryVerbosity.ADVANCED,
                     )
                 }
             }
@@ -263,6 +266,7 @@ class WorldLagMeterComposeRobolectricTest {
                     onDisableOverlay = {},
                     initialExpanded = true,
                     nowMsOverride = nowMs,
+                    telemetryVerbosity = TelemetryVerbosity.ADVANCED,
                 )
             }
         }
@@ -347,6 +351,7 @@ class WorldLagMeterComposeRobolectricTest {
                     nowMsOverride = nowMs,
                     circuitPingRttMs = null,
                     circuitPacketLossRatio = null,
+                    telemetryVerbosity = TelemetryVerbosity.ADVANCED,
                 )
             }
         }
@@ -517,25 +522,33 @@ class WorldLagMeterComposeRobolectricTest {
         val lagBounds = composeRule.onNodeWithTag("world_lag_meter_overlay")
             .assertIsDisplayed()
             .getUnclippedBoundsInRoot()
+        val expandedBodyBounds = composeRule.onNodeWithTag("world_lag_meter_expanded_body")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
         val stackBounds = composeRule.onNodeWithTag("perf_lag_stack").getUnclippedBoundsInRoot()
 
-        val perOverlayCap = ((combinedMaxHeight - 6.dp) / 2f).coerceAtLeast(HUD_MIN_TOUCH_TARGET)
         assertTrue(
-            "Performance monitor height (${perfBounds.height}) must stay bounded near $perOverlayCap on 360dp-tall viewport",
-            perfBounds.height <= perOverlayCap + 8.dp,
+            "Expanded lag meter body height (${expandedBodyBounds.height}) must be strictly positive on 360dp-tall viewport",
+            expandedBodyBounds.height > 0.dp,
         )
         assertTrue(
-            "Expanded lag meter height (${lagBounds.height}) must stay bounded near $perOverlayCap on 360dp-tall viewport",
-            lagBounds.height <= perOverlayCap + 16.dp,
+            "Collapsed companion performance monitor height (${perfBounds.height}) must stay compact",
+            perfBounds.height <= 72.dp,
         )
         assertTrue(
-            "Combined stack height (${stackBounds.height}) must leave room for banners and bottom HUD on 360dp-tall viewport",
-            stackBounds.height <= 200.dp,
+            "Expanded lag meter height (${lagBounds.height}) must stay within combined cap ($combinedMaxHeight)",
+            lagBounds.height <= combinedMaxHeight,
+        )
+        assertTrue(
+            "Combined stack height (${stackBounds.height}) must stay within $combinedMaxHeight on 360dp-tall viewport",
+            stackBounds.height <= combinedMaxHeight + 2.dp,
         )
 
         // All interactive buttons preserve >= 48dp touch targets even when height-capped.
         val _ = composeRule.onNodeWithTag("world_perf_overlay_close_button")
             .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_header_toggle")
             .assertHeightIsAtLeast(48.dp)
         val _ = composeRule.onNodeWithTag("world_lag_meter_expand_button")
             .assertWidthIsAtLeast(48.dp)
@@ -543,6 +556,266 @@ class WorldLagMeterComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("world_lag_meter_close_button")
             .assertWidthIsAtLeast(48.dp)
             .assertHeightIsAtLeast(48.dp)
+    }
+
+    @Test
+    fun stackedLagMeterAndPerfMonitorStayBoundedWithPositiveBodyAcrossCompactLandscapeViewportsAndScales() {
+        val nowMs = 50_000L
+        val latestWorldStatsFlow = MutableStateFlow(sampleWorldStats())
+        val preloadTelemetryFlow = MutableStateFlow(PredictivePreloadTelemetry())
+        val simTelemetryFlow = MutableStateFlow(sampleServerLagTelemetry(nowMs))
+        val viewports = listOf(
+            720.dp to 360.dp,
+            800.dp to 360.dp,
+            844.dp to 390.dp,
+        )
+        val scales = listOf(1.00f, 1.25f, 1.40f)
+        var viewportWidth by mutableStateOf(viewports.first().first)
+        var viewportHeight by mutableStateOf(viewports.first().second)
+        var scale by mutableStateOf(scales.first())
+
+        composeRule.setContent {
+            val combinedMaxHeight = computePerfOverlayMaxHeightDp(
+                viewportHeightDp = viewportHeight,
+                topOffsetDp = 64.dp,
+                bottomClearanceDp = 70.dp,
+            )
+            val availableWidth = computeTopStartAvailableWidth(
+                viewportWidthDp = viewportWidth,
+                topStartEndPadding = 64.dp,
+                perfOverlayScale = scale,
+            )
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.size(width = viewportWidth, height = viewportHeight)) {
+                    Column(
+                        modifier = Modifier.testTag("perf_lag_landscape_stack"),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        WorldStatsAndPerformanceOverlay(
+                            perfMonitorEnabled = true,
+                            showRenderStats = false,
+                            latestWorldStatsFlow = latestWorldStatsFlow,
+                            preloadTelemetryFlow = preloadTelemetryFlow,
+                            vramBudgetMb = 512,
+                            developerMode = true,
+                            onDisablePerfMonitor = {},
+                            maxOverlayWidth = availableWidth,
+                            showLagMeter = true,
+                            simTelemetryFlow = simTelemetryFlow,
+                            regionName = "Bay City - Rollers",
+                            onDisableLagMeter = {},
+                            perfOverlayScale = scale,
+                            maxOverlayHeight = combinedMaxHeight,
+                            telemetryVerbosity = TelemetryVerbosity.ADVANCED,
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Expand lag meter once; it stays expanded across viewport/scale changes while perf monitor stays a compact header.
+        val _ = composeRule.onNodeWithTag("world_lag_meter_pill").performClick()
+        composeRule.waitForIdle()
+
+        for ((widthDp, heightDp) in viewports) {
+            val expectedCap = computePerfOverlayMaxHeightDp(
+                viewportHeightDp = heightDp,
+                topOffsetDp = 64.dp,
+                bottomClearanceDp = 70.dp,
+            )
+            for (targetScale in scales) {
+                composeRule.runOnUiThread {
+                    viewportWidth = widthDp
+                    viewportHeight = heightDp
+                    scale = targetScale
+                }
+                composeRule.waitForIdle()
+
+                val stackBounds = composeRule.onNodeWithTag("perf_lag_landscape_stack")
+                    .getUnclippedBoundsInRoot()
+                val expandedBodyBounds = composeRule.onNodeWithTag("world_lag_meter_expanded_body")
+                    .assertIsDisplayed()
+                    .getUnclippedBoundsInRoot()
+                val _ = composeRule.onNodeWithTag("world_performance_monitor_overlay")
+                    .assertIsDisplayed()
+
+                assertTrue(
+                    "Stack height (${stackBounds.height}) must stay within $expectedCap on ${widthDp}x$heightDp at ${targetScale}x",
+                    stackBounds.height <= expectedCap + 2.dp,
+                )
+                assertTrue(
+                    "Expanded lag body height (${expandedBodyBounds.height}) must be > 0dp on ${widthDp}x$heightDp at ${targetScale}x",
+                    expandedBodyBounds.height > 0.dp,
+                )
+                val _ = composeRule.onNodeWithTag("world_lag_meter_expand_button")
+                    .assertWidthIsAtLeast(48.dp)
+                    .assertHeightIsAtLeast(48.dp)
+                val _ = composeRule.onNodeWithTag("world_lag_meter_close_button")
+                    .assertWidthIsAtLeast(48.dp)
+                    .assertHeightIsAtLeast(48.dp)
+                val _ = composeRule.onNodeWithTag("world_perf_overlay_header_toggle")
+                    .assertHeightIsAtLeast(48.dp)
+                val _ = composeRule.onNodeWithTag("world_perf_overlay_close_button")
+                    .assertWidthIsAtLeast(48.dp)
+                    .assertHeightIsAtLeast(48.dp)
+            }
+        }
+
+        // Tapping the collapsed performance monitor header switches the accordion back to perf monitor.
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_header_toggle").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("world_lag_meter_expanded_body").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_pacing_row").assertIsDisplayed()
+    }
+
+    @Test
+    fun stackedLagMeterAndPerfMonitorRemainScrollableUnderTight102dpClearance() {
+        val nowMs = 50_000L
+        val latestWorldStatsFlow = MutableStateFlow(sampleWorldStats())
+        val preloadTelemetryFlow = MutableStateFlow(PredictivePreloadTelemetry())
+        val simTelemetryFlow = MutableStateFlow(sampleServerLagTelemetry(nowMs))
+        val tightMaxHeight = 102.dp
+        var scale by mutableStateOf(1.00f)
+
+        composeRule.setContent {
+            val availableWidth = computeTopStartAvailableWidth(
+                viewportWidthDp = 720.dp,
+                topStartEndPadding = 64.dp,
+                perfOverlayScale = scale,
+            )
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.size(width = 720.dp, height = 360.dp)) {
+                    Column(
+                        modifier = Modifier.testTag("tight_clearance_stack"),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        WorldStatsAndPerformanceOverlay(
+                            perfMonitorEnabled = true,
+                            showRenderStats = false,
+                            latestWorldStatsFlow = latestWorldStatsFlow,
+                            preloadTelemetryFlow = preloadTelemetryFlow,
+                            vramBudgetMb = 512,
+                            developerMode = true,
+                            onDisablePerfMonitor = {},
+                            maxOverlayWidth = availableWidth,
+                            showLagMeter = true,
+                            simTelemetryFlow = simTelemetryFlow,
+                            regionName = "Bay City - Rollers",
+                            onDisableLagMeter = {},
+                            perfOverlayScale = scale,
+                            maxOverlayHeight = tightMaxHeight,
+                            telemetryVerbosity = TelemetryVerbosity.ADVANCED,
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("world_lag_meter_pill").performClick()
+        composeRule.waitForIdle()
+
+        for (targetScale in listOf(1.00f, 1.40f)) {
+            composeRule.runOnUiThread { scale = targetScale }
+            composeRule.waitForIdle()
+
+            val stackBounds = composeRule.onNodeWithTag("tight_clearance_stack")
+                .getUnclippedBoundsInRoot()
+            val bodyBounds = composeRule.onNodeWithTag("world_lag_meter_expanded_body")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+
+            assertTrue(
+                "Tight clearance stack height (${stackBounds.height}) must stay <= $tightMaxHeight at ${targetScale}x",
+                stackBounds.height <= tightMaxHeight + 2.dp,
+            )
+            assertTrue(
+                "Expanded lag meter body height (${bodyBounds.height}) must be strictly positive under $tightMaxHeight at ${targetScale}x",
+                bodyBounds.height > 0.dp,
+            )
+            val _ = composeRule.onNodeWithTag("world_lag_meter_expand_button")
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+            val _ = composeRule.onNodeWithTag("world_lag_meter_close_button")
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+            val _ = composeRule.onNodeWithTag("world_perf_overlay_header_toggle")
+                .performScrollTo()
+                .assertHeightIsAtLeast(48.dp)
+            val _ = composeRule.onNodeWithTag("world_perf_overlay_close_button")
+                .performScrollTo()
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+        }
+    }
+
+    @Test
+    fun stackedLagMeterAndRenderStatsStayWithinMaxHeightAndScroll() {
+        val nowMs = 50_000L
+        val latestWorldStatsFlow = MutableStateFlow(
+            sampleWorldStats().copy(
+                meshesPending = 3,
+                texturesPending = 7,
+                sunShadowsActive = true,
+                particles = 14,
+            ),
+        )
+        val preloadTelemetryFlow = MutableStateFlow(PredictivePreloadTelemetry())
+        val simTelemetryFlow = MutableStateFlow(sampleServerLagTelemetry(nowMs))
+        val combinedMaxHeight = 162.dp
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.size(width = 720.dp, height = 360.dp)) {
+                    Column(
+                        modifier = Modifier.testTag("lag_render_stats_stack"),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        WorldStatsAndPerformanceOverlay(
+                            perfMonitorEnabled = false,
+                            showRenderStats = true,
+                            latestWorldStatsFlow = latestWorldStatsFlow,
+                            preloadTelemetryFlow = preloadTelemetryFlow,
+                            vramBudgetMb = 512,
+                            developerMode = false,
+                            onDisablePerfMonitor = {},
+                            maxOverlayWidth = 288.dp,
+                            showLagMeter = true,
+                            simTelemetryFlow = simTelemetryFlow,
+                            regionName = "Bay City - Rollers",
+                            onDisableLagMeter = {},
+                            perfOverlayScale = 1.40f,
+                            maxOverlayHeight = combinedMaxHeight,
+                            telemetryVerbosity = TelemetryVerbosity.ADVANCED,
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Expand lag meter while render stats strip is also active.
+        val _ = composeRule.onNodeWithTag("world_lag_meter_pill").performClick()
+        composeRule.waitForIdle()
+
+        val stackBounds = composeRule.onNodeWithTag("lag_render_stats_stack")
+            .getUnclippedBoundsInRoot()
+        val expandedBodyBounds = composeRule.onNodeWithTag("world_lag_meter_expanded_body")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val _ = composeRule.onNodeWithTag("world_render_stats_overlay")
+            .assertIsDisplayed()
+            .assert(hasScrollAction())
+
+        assertTrue(
+            "Stacked lag meter + render stats height (${stackBounds.height}) must stay within $combinedMaxHeight",
+            stackBounds.height <= combinedMaxHeight + 2.dp,
+        )
+        assertTrue(
+            "Expanded lag meter body height (${expandedBodyBounds.height}) must be > 0dp alongside render stats",
+            expandedBodyBounds.height > 0.dp,
+        )
     }
 
     @Test

@@ -120,7 +120,11 @@ internal object PlacesUiLogic {
     fun resolveEditableLandmarkTarget(
         item: InventoryItem,
         inv: InventoryState,
-    ): InventoryItem = inv.resolveItem(item)
+    ): InventoryItem = if (item.assetType == 3 || item.assetType == 24) {
+        inv.resolveLandmarkItem(item)
+    } else {
+        inv.resolveItem(item)
+    }
 
     /**
      * Returns `true` when [item] (and its resolved target if it is an inventory link) resides in
@@ -130,7 +134,7 @@ internal object PlacesUiLogic {
         item: InventoryItem,
         inv: InventoryState,
     ): Boolean {
-        val resolved = inv.resolveItem(item)
+        val resolved = resolveEditableLandmarkTarget(item, inv)
         return !inv.isLibraryItem(item) && !inv.isLibraryItem(resolved)
     }
 

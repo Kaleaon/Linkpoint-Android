@@ -1,17 +1,29 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
@@ -27,11 +39,13 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.util.Locale
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
@@ -173,6 +187,351 @@ class StarterAvatarsPickerRobolectricTest {
         val _ = composeRule.onNodeWithTag("starters_status_banner").assertIsDisplayed()
     }
 
+    private fun sampleCatalogEntries(count: Int = 20): List<StarterOutfitEntry> {
+        val parentId = UUID.fromString("00000000-0000-4000-8000-000000009000")
+        return (1..count).map { index ->
+            val isFantasy = index > 16
+            StarterOutfitEntry(
+                folder = InventoryFolder(
+                    id = UUID.fromString(String.format(Locale.US, "00000000-0000-4000-8000-%012d", 9000 + index)),
+                    parentId = parentId,
+                    name = if (isFantasy) "Zephyr %02d".format(Locale.US, index) else "Alpha %02d".format(Locale.US, index),
+                    typeDefault = -1,
+                    version = 1,
+                ),
+                category = if (isFantasy) StarterAvatarCategory.FANTASY else StarterAvatarCategory.MESH,
+                categoryLabel = if (isFantasy) "Fantasy" else "Mesh",
+            )
+        }
+    }
+
+    private fun sampleItemFor(folderId: UUID): InventoryItem = InventoryItem(
+        id = UUID.nameUUIDFromBytes("item-$folderId".toByteArray()),
+        parentId = folderId,
+        name = "Starter Outfit Item",
+        description = "",
+        assetType = 6,
+        invType = 6,
+        assetId = UUID.nameUUIDFromBytes("asset-$folderId".toByteArray()),
+    )
+
+    @Test
+    fun selectStarterFoldersToPrefetchPrioritizesRootVisibleAndFilteredAcrossBatches() {
+        val rootId = UUID.fromString("00000000-0000-4000-8000-000000008000")
+        val allIds = (1..20).map { index ->
+            UUID.fromString(String.format(Locale.US, "00000000-0000-4000-8000-%012d", 8000 + index))
+        }
+
+        val firstBatch = selectStarterFoldersToPrefetch(
+            starterOutfitsRootId = rootId,
+            visibleStarterFolderIds = listOf(allIds[15], allIds[16]),
+            filteredStarterFolderIds = allIds,
+            loadedFolderIds = emptySet(),
+        )
+        assertEquals(STARTER_PREFETCH_BATCH_SIZE, firstBatch.size)
+        assertEquals(rootId, firstBatch[0])
+        assertEquals(allIds[15], firstBatch[1])
+        assertEquals(allIds[16], firstBatch[2])
+        assertEquals(allIds.subList(0, 9), firstBatch.subList(3, 12))
+
+        val loadedAfterFirst = firstBatch.toSet()
+        val secondBatch = selectStarterFoldersToPrefetch(
+            starterOutfitsRootId = rootId,
+            visibleStarterFolderIds = listOf(allIds[18], allIds[19]),
+            filteredStarterFolderIds = allIds,
+            loadedFolderIds = loadedAfterFirst,
+        )
+        assertEquals(9, secondBatch.size)
+        assertEquals(listOf(allIds[18], allIds[19]), secondBatch.subList(0, 2))
+        assertEquals(allIds.subList(9, 15) + allIds[17], secondBatch.subList(2, 9))
+        assertTrue(secondBatch.none { it in loadedAfterFirst })
+    }
+
+    @Test
+    fun selectStarterFoldersToPrefetchDeduplicatesAndSkipsFailedFolders() {
+        val rootId = UUID.fromString("00000000-0000-4000-8000-000000008100")
+        val f1 = UUID.fromString("00000000-0000-4000-8000-000000008101")
+        val f2 = UUID.fromString("00000000-0000-4000-8000-000000008102")
+        val f3 = UUID.fromString("00000000-0000-4000-8000-000000008103")
+
+        val selected = selectStarterFoldersToPrefetch(
+            starterOutfitsRootId = rootId,
+            visibleStarterFolderIds = listOf(rootId, f1, f2, f1),
+            filteredStarterFolderIds = listOf(f1, f2, f3, f3),
+            loadedFolderIds = emptySet(),
+            failedFolderIds = setOf(f2),
+        )
+        assertEquals(listOf(rootId, f1, f3), selected)
+        assertTrue(
+            selectStarterFoldersToPrefetch(
+                starterOutfitsRootId = rootId,
+                visibleStarterFolderIds = listOf(f1),
+                filteredStarterFolderIds = listOf(f1, f2),
+                loadedFolderIds = emptySet(),
+                batchSize = 0,
+            ).isEmpty(),
+        )
+    }
+
+    @Test
+    fun startersSubViewPrefetchesBeyondTwelveEntriesAndPrioritizesVisibleScrolledCards() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val rootId = UUID.fromString("00000000-0000-4000-8000-000000009000")
+        val entries = sampleCatalogEntries(20)
+        val targetEntry = entries[18]
+        val fetchedBatches = mutableListOf<List<UUID>>()
+        var isConnected by mutableStateOf(false)
+        var snapshot by mutableStateOf(
+            OutfitsInventorySnapshot(
+                starterOutfitsRootId = rootId,
+                starterOutfitFolders = entries,
+            ),
+        )
+
+        withInventory(app.host.session, InventoryState(loaded = setOf(rootId))) {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    OutfitsStartersSubView(
+                        host = app.host,
+                        outfitsSnapshot = snapshot,
+                        isConnected = isConnected,
+                        isOutfitMutationBusy = false,
+                        busyOutfitId = null,
+                        status = null,
+                        onStatus = {},
+                        onWearStarter = {},
+                        fetchInventoryFolders = { ids ->
+                            val _ = fetchedBatches.add(ids)
+                            val newItems = ids.associateWith { listOf(sampleItemFor(it)) }
+                            snapshot = snapshot.copy(
+                                starterOutfitFolderItems = snapshot.starterOutfitFolderItems + newItems,
+                                loadedStarterFolderIds = snapshot.loadedStarterFolderIds + ids,
+                            )
+                        },
+                    )
+                }
+            }
+
+            // Scroll to card 19 (index 18, past STARTER_PREFETCH_BATCH_SIZE) before connecting.
+            val _ = composeRule.onNodeWithTag("starters_content_grid")
+                .performScrollToKey("starter_${targetEntry.folder.id}")
+            composeRule.waitForIdle()
+            assertTrue(fetchedBatches.isEmpty())
+
+            // Connecting triggers multi-batch prefetch prioritizing the visible scrolled card.
+            isConnected = true
+            composeRule.waitForIdle()
+
+            assertTrue(fetchedBatches.size >= 2)
+            assertEquals(STARTER_PREFETCH_BATCH_SIZE, fetchedBatches.first().size)
+            assertTrue(targetEntry.folder.id in fetchedBatches.first())
+            assertEquals(entries.map { it.folder.id }.toSet(), fetchedBatches.flatten().toSet())
+            val _ = composeRule.onNodeWithTag("starter_meta_${targetEntry.folder.id}")
+                .assertIsDisplayed()
+                .assertTextContains("1 item", substring = true)
+        }
+    }
+
+    @Test
+    fun startersSubViewPrefetchesFilteredEntriesPastTwelveOnCategoryAndSearchFilter() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val rootId = UUID.fromString("00000000-0000-4000-8000-000000009000")
+        val entries = sampleCatalogEntries(20)
+        val fantasyIds = entries.subList(16, 20).map { it.folder.id }
+        val alpha15 = entries[14]
+        val fetchedBatches = mutableListOf<List<UUID>>()
+        var isConnected by mutableStateOf(false)
+        var snapshot by mutableStateOf(
+            OutfitsInventorySnapshot(
+                starterOutfitsRootId = rootId,
+                starterOutfitFolders = entries,
+            ),
+        )
+
+        withInventory(app.host.session, InventoryState(loaded = setOf(rootId))) {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    OutfitsStartersSubView(
+                        host = app.host,
+                        outfitsSnapshot = snapshot,
+                        isConnected = isConnected,
+                        isOutfitMutationBusy = false,
+                        busyOutfitId = null,
+                        status = null,
+                        onStatus = {},
+                        onWearStarter = {},
+                        fetchInventoryFolders = { ids ->
+                            val _ = fetchedBatches.add(ids)
+                            val newItems = ids.associateWith { listOf(sampleItemFor(it)) }
+                            snapshot = snapshot.copy(
+                                starterOutfitFolderItems = snapshot.starterOutfitFolderItems + newItems,
+                                loadedStarterFolderIds = snapshot.loadedStarterFolderIds + ids,
+                            )
+                        },
+                    )
+                }
+            }
+
+            // Filter to Fantasy (indices 16..19, all past index 12) then connect.
+            val _ = composeRule.onNodeWithTag("starters_category_chip_fantasy").performClick()
+            isConnected = true
+            composeRule.waitForIdle()
+
+            assertEquals(1, fetchedBatches.size)
+            assertEquals(fantasyIds.toSet(), fetchedBatches.first().toSet())
+            val _ = composeRule.onNodeWithTag("starters_content_grid")
+                .performScrollToKey("starter_${fantasyIds.last()}")
+            val _ = composeRule.onNodeWithTag("starter_meta_${fantasyIds.last()}")
+                .assertIsDisplayed()
+                .assertTextContains("1 item", substring = true)
+
+            // Disconnect, scroll back to header, switch to All, search for "Alpha 15" (index 14 > 12), and reconnect.
+            isConnected = false
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("starters_content_grid")
+                .performScrollToKey("starters_category_chips")
+            val _ = composeRule.onNodeWithTag("starters_category_chip_all").performClick()
+            val _ = composeRule.onNodeWithTag("starters_content_grid")
+                .performScrollToKey("starters_search_bar")
+            composeRule.onNodeWithTag("starters_search_field").performTextInput("Alpha 15")
+            isConnected = true
+            composeRule.waitForIdle()
+
+            assertEquals(2, fetchedBatches.size)
+            assertEquals(listOf(alpha15.folder.id), fetchedBatches[1])
+            val _ = composeRule.onNodeWithTag("starter_meta_${alpha15.folder.id}")
+                .assertIsDisplayed()
+                .assertTextContains("1 item", substring = true)
+        }
+    }
+
+    @Test
+    fun startersSubViewFailureGuardSuppressesRetryLoopsAndResetsOnReconnect() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val rootId = UUID.fromString("00000000-0000-4000-8000-000000009000")
+        val entries = sampleCatalogEntries(16)
+        val fetchedBatches = mutableListOf<List<UUID>>()
+        var shouldFail = true
+        var isConnected by mutableStateOf(true)
+        var statusMsg by mutableStateOf<OutfitStatusMessage?>(null)
+        var snapshot by mutableStateOf(
+            OutfitsInventorySnapshot(
+                starterOutfitsRootId = rootId,
+                starterOutfitFolders = entries,
+            ),
+        )
+
+        withInventory(app.host.session, InventoryState(loaded = setOf(rootId))) {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    OutfitsStartersSubView(
+                        host = app.host,
+                        outfitsSnapshot = snapshot,
+                        isConnected = isConnected,
+                        isOutfitMutationBusy = false,
+                        busyOutfitId = null,
+                        status = statusMsg,
+                        onStatus = { statusMsg = it },
+                        onWearStarter = {},
+                        fetchInventoryFolders = { ids ->
+                            val _ = fetchedBatches.add(ids)
+                            if (shouldFail) {
+                                error("Simulated folder fetch failure")
+                            }
+                            val newItems = ids.associateWith { listOf(sampleItemFor(it)) }
+                            snapshot = snapshot.copy(
+                                starterOutfitFolderItems = snapshot.starterOutfitFolderItems + newItems,
+                                loadedStarterFolderIds = snapshot.loadedStarterFolderIds + ids,
+                            )
+                        },
+                    )
+                }
+            }
+
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("starters_status_banner").assertIsDisplayed()
+
+            // Scrolling down and toggling view mode must never retry any previously failed folder ID.
+            val _ = composeRule.onNodeWithTag("starters_content_grid")
+                .performScrollToKey("starter_${entries.last().folder.id}")
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("starters_content_grid")
+                .performScrollToKey("starters_section_header")
+            val _ = composeRule.onNodeWithTag("starters_view_mode_toggle").performClick()
+            composeRule.waitForIdle()
+
+            val attemptedIdsBeforeReconnect = fetchedBatches.flatten()
+            assertEquals(entries.size, attemptedIdsBeforeReconnect.size)
+            assertEquals(entries.map { it.folder.id }.toSet(), attemptedIdsBeforeReconnect.toSet())
+            val batchCountBeforeReconnect = fetchedBatches.size
+
+            // Another view toggle still triggers zero retries while disconnected has not occurred.
+            val _ = composeRule.onNodeWithTag("starters_view_mode_toggle").performClick()
+            composeRule.waitForIdle()
+            assertEquals(batchCountBeforeReconnect, fetchedBatches.size)
+
+            // Reconnecting clears failedStarterFolderIds and retries all unloaded folders.
+            isConnected = false
+            composeRule.waitForIdle()
+            shouldFail = false
+            isConnected = true
+            composeRule.waitForIdle()
+
+            assertEquals(entries.map { it.folder.id }.toSet(), snapshot.loadedStarterFolderIds)
+        }
+    }
+
+    @Test
+    fun startersSubViewSuppressesRetryWhenSimulatorOmitsFolderWithoutThrowing() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val rootId = UUID.fromString("00000000-0000-4000-8000-000000009000")
+        val entries = sampleCatalogEntries(14)
+        val omittedId = entries[0].folder.id
+        val fetchCounts = mutableMapOf<UUID, Int>()
+        var snapshot by mutableStateOf(
+            OutfitsInventorySnapshot(
+                starterOutfitsRootId = rootId,
+                starterOutfitFolders = entries,
+            ),
+        )
+
+        withInventory(app.host.session, InventoryState(loaded = setOf(rootId))) {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    OutfitsStartersSubView(
+                        host = app.host,
+                        outfitsSnapshot = snapshot,
+                        isConnected = true,
+                        isOutfitMutationBusy = false,
+                        busyOutfitId = null,
+                        status = null,
+                        onStatus = {},
+                        onWearStarter = {},
+                        fetchInventoryFolders = { ids ->
+                            for (id in ids) {
+                                fetchCounts[id] = (fetchCounts[id] ?: 0) + 1
+                            }
+                            val returnedIds = ids.filterNot { it == omittedId }
+                            val newItems = returnedIds.associateWith { listOf(sampleItemFor(it)) }
+                            snapshot = snapshot.copy(
+                                starterOutfitFolderItems = snapshot.starterOutfitFolderItems + newItems,
+                                loadedStarterFolderIds = snapshot.loadedStarterFolderIds + returnedIds,
+                            )
+                        },
+                    )
+                }
+            }
+
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("starters_view_mode_toggle").performClick()
+            composeRule.waitForIdle()
+
+            assertEquals(1, fetchCounts[omittedId])
+            assertFalse(omittedId in snapshot.loadedStarterFolderIds)
+            assertEquals(entries.size - 1, snapshot.loadedStarterFolderIds.size)
+        }
+    }
+
     @Test
     fun emptySavedSubViewAndOnboardingBannerNavigateToStartersAndDismissCleanly() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
@@ -250,5 +609,73 @@ class StarterAvatarsPickerRobolectricTest {
             assertTrue(closed)
             assertEquals("starters", app.host.subViews.activeSubView(ScreenSubViewRegistry.SCREEN_OUTFITS))
         }
+    }
+
+    @Test
+    fun startersSubViewStacksListModeWearButtonAt360dpLargeFontScale() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val rootId = UUID.fromString("00000000-0000-4000-8000-000000009100")
+        val aidenId = UUID.fromString("00000000-0000-4000-8000-000000009101")
+        val kiraId = UUID.fromString("00000000-0000-4000-8000-000000009102")
+        val snapshot = OutfitsInventorySnapshot(
+            starterOutfitsRootId = rootId,
+            starterOutfitFolders = listOf(
+                StarterOutfitEntry(
+                    folder = InventoryFolder(aidenId, rootId, "Aiden - Mesh", 0, 1),
+                    category = StarterAvatarCategory.MESH,
+                    categoryLabel = "Mesh",
+                ),
+                StarterOutfitEntry(
+                    folder = InventoryFolder(kiraId, rootId, "Kira - Classic", 0, 1),
+                    category = StarterAvatarCategory.CLASSIC,
+                    categoryLabel = "Classic",
+                ),
+            ),
+            loadedStarterFolderIds = setOf(aidenId, kiraId),
+        )
+        val windowInfo = object : WindowInfo {
+            override val containerSize: IntSize = IntSize(360, 800)
+            override val isWindowFocused: Boolean = true
+        }
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = 1f, fontScale = 1.5f),
+                LocalWindowInfo provides windowInfo,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.width(360.dp)) {
+                        OutfitsStartersSubView(
+                            host = app.host,
+                            outfitsSnapshot = snapshot,
+                            isConnected = true,
+                            isOutfitMutationBusy = false,
+                            busyOutfitId = null,
+                            status = null,
+                            onStatus = {},
+                            onWearStarter = {},
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Toggle to List mode and verify Wear button stacks below title at 1.5x font scale
+        val _ = composeRule.onNodeWithTag("starters_view_mode_toggle").performClick()
+        composeRule.waitForIdle()
+
+        val nameBounds = composeRule.onNodeWithTag("starter_name_$aidenId")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val wearBounds = composeRule.onNodeWithTag("starter_wear_$aidenId")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Expected Wear button to stack below starter name in list mode at 360dp 1.5x font scale",
+            wearBounds.top >= nameBounds.bottom - 1.dp,
+        )
     }
 }

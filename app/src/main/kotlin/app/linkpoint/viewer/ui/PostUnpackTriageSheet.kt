@@ -15,10 +15,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,23 +69,31 @@ internal fun PostUnpackTriageSheet(
     host: ViewerHost,
     folderId: UUID,
     sourceBoxItemId: UUID?,
+    skippedItemCount: Int = 0,
     onDismiss: () -> Unit,
     onCompleted: (TriageBatchExecutionResult) -> Unit,
+    undoExecutor: InventoryUndoExecutor? = null,
 ) {
     val inv by host.session.inventory.collectAsStateWithLifecycle()
     val locales = LocalConfiguration.current.locales
     val activeLocaleTags = locales.toLanguageTags()
     val activeLocale = locales.get(0) ?: Locale.getDefault()
-    val plan = remember(inv, folderId, sourceBoxItemId, activeLocaleTags, activeLocale) {
+    val plan = remember(inv, folderId, sourceBoxItemId, skippedItemCount, activeLocaleTags, activeLocale) {
         PostUnpackTriageLogic.buildTriagePlan(
             inv = inv,
             folderId = folderId,
             sourceBoxItemId = sourceBoxItemId,
+            skippedItemCount = skippedItemCount,
             locale = activeLocale,
         )
     }
+    val currentOnDismiss by rememberUpdatedState(onDismiss)
+    LaunchedEffect(plan == null) {
+        if (plan == null) {
+            currentOnDismiss()
+        }
+    }
     if (plan == null) {
-        onDismiss()
         return
     }
 
@@ -92,14 +102,38 @@ internal fun PostUnpackTriageSheet(
     val densityTokens = look.densityTokens
     val scope = rememberCoroutineScope()
     val performHaptic = rememberHapticPerformer()
-    val undoExecutor = remember(host.session) { ViewerSessionInventoryUndoExecutor(host.session) }
+    val activeUndoExecutor = undoExecutor ?: remember(host.session) { ViewerSessionInventoryUndoExecutor(host.session) }
 
     var selectedDestinationId by remember(folderId) { mutableStateOf<UUID?>(null) }
-    var selectedTrashItemIds by remember(folderId) { mutableStateOf(plan.defaultTrashItemIds) }
-    var trashSourceBox by remember(folderId, sourceBoxItemId) { mutableStateOf(plan.defaultTrashSourceBox) }
+    var manualTrashOverrides by remember(folderId) { mutableStateOf<Map<UUID, Boolean>>(emptyMap()) }
+    var manualTrashSourceBox by remember(folderId, sourceBoxItemId, skippedItemCount) { mutableStateOf<Boolean?>(null) }
     var showFolderPicker by remember { mutableStateOf(false) }
     var isApplying by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+
+    val currentPlanItemIds = remember(plan.groups) {
+        plan.groups.flatMapTo(LinkedHashSet()) { group -> group.items.map { it.item.id } }
+    }
+    LaunchedEffect(currentPlanItemIds) {
+        val pruned = manualTrashOverrides.filterKeys { it in currentPlanItemIds }
+        if (pruned.size != manualTrashOverrides.size) {
+            manualTrashOverrides = pruned
+        }
+    }
+    LaunchedEffect(plan.sourceBox == null) {
+        if (plan.sourceBox == null && manualTrashSourceBox != null) {
+            manualTrashSourceBox = null
+        }
+    }
+    val selectedTrashItemIds = remember(currentPlanItemIds, plan.defaultTrashItemIds, manualTrashOverrides) {
+        buildSet {
+            for (id in currentPlanItemIds) {
+                val selected = manualTrashOverrides[id] ?: (id in plan.defaultTrashItemIds)
+                if (selected) add(id)
+            }
+        }
+    }
+    val trashSourceBox = manualTrashSourceBox ?: plan.defaultTrashSourceBox
 
     val effectiveDestinationId = selectedDestinationId?.takeIf { it != plan.folder.parentId }
     val selectedDestinationName = effectiveDestinationId?.let { inv.folders[it]?.name }
@@ -116,253 +150,252 @@ internal fun PostUnpackTriageSheet(
     ThemedBottomSheet(
         onDismissRequest = { if (!isApplying) onDismiss() },
         paneTitleText = stringResource(R.string.unpack_triage_sheet_title),
+        compactHeightScrollAdaptive = false,
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         val emitModalCloseAudio = LocalModalTransitionCloseAudio.current
-        Column(
+        ViewportBoundedSheetBody(
             modifier = Modifier
-                .fillMaxWidth()
                 .padding(bottom = LocalLinkpointDensity.current.sectionSpacing)
                 .testTag("post_unpack_triage_sheet"),
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.unpack_triage_sheet_title),
-                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
-                        color = cs.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = plan.folder.name,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                ThemedIconButton(
-                    onClick = {
-                        if (!isApplying) {
-                            emitModalCloseAudio?.invoke()
-                            onDismiss()
-                        }
-                    },
+            horizontalPadding = 0.dp,
+            header = {
+                Row(
                     modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("post_unpack_triage_close"),
-                    playInteractionSound = false,
+                        .fillMaxWidth()
+                        .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Action.Close,
-                        contentDescription = stringResource(R.string.action_close),
-                        tint = cs.onSurfaceVariant,
-                    )
-                }
-            }
-
-            ThemedHorizontalDivider()
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(
-                        horizontal = LocalLinkpointDensity.current.sectionSpacing,
-                        vertical = LocalLinkpointDensity.current.cardPadding,
-                    ),
-                verticalArrangement = Arrangement.spacedBy(densityTokens.sectionSpacing),
-            ) {
-                if (!errorMessage.isNullOrBlank()) {
-                    val errorColors = cs.opaqueContainerColors(ContainerTone.ERROR)
-                    ThemedSurface(
-                        role = ThemedSurfaceRole.TILE,
-                        containerColor = errorColors.container,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .linkpointAssertiveAlert()
-                            .testTag("post_unpack_triage_error"),
-                    ) {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = errorMessage.orEmpty(),
+                            text = stringResource(R.string.unpack_triage_sheet_title),
+                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+                            color = cs.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = plan.folder.name,
                             style = MaterialTheme.typography.bodySmall,
-                            color = errorColors.content,
-                            modifier = Modifier.padding(LocalLinkpointDensity.current.cardPadding),
+                            color = cs.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    ThemedIconButton(
+                        onClick = {
+                            if (!isApplying) {
+                                emitModalCloseAudio?.invoke()
+                                onDismiss()
+                            }
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("post_unpack_triage_close"),
+                        playInteractionSound = false,
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Action.Close,
+                            contentDescription = stringResource(R.string.action_close),
+                            tint = cs.onSurfaceVariant,
                         )
                     }
                 }
 
-                // Section 1: Destination Wardrobe Folder
-                Column(verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing)) {
-                    Text(
-                        text = stringResource(R.string.unpack_triage_destination_section),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = cs.onSurfaceVariant,
-                    )
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-                        verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-                    ) {
-                        for (suggested in plan.suggestedWardrobeFolders) {
-                            val isSelected = effectiveDestinationId == suggested.id
-                            ThemedChip(
-                                onClick = {
-                                    selectedDestinationId = if (isSelected) null else suggested.id
-                                },
-                                selected = isSelected,
-                                enabled = !isApplying && suggested.id != plan.folder.parentId,
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = LinkpointIcons.Inventory.Folder,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                },
-                                label = {
-                                    Text(
-                                        text = suggested.name,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                },
-                                modifier = Modifier.testTag("post_unpack_triage_suggest_${suggested.typeDefault}"),
+                ThemedHorizontalDivider()
+            },
+            body = { listModifier ->
+                Column(
+                    modifier = listModifier
+                        .verticalScroll(rememberScrollState())
+                        .padding(
+                            horizontal = LocalLinkpointDensity.current.sectionSpacing,
+                            vertical = LocalLinkpointDensity.current.cardPadding,
+                        )
+                        .testTag("post_unpack_triage_body"),
+                    verticalArrangement = Arrangement.spacedBy(densityTokens.sectionSpacing),
+                ) {
+                    if (!errorMessage.isNullOrBlank()) {
+                        val errorColors = cs.opaqueContainerColors(ContainerTone.ERROR)
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.TILE,
+                            containerColor = errorColors.container,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .linkpointAssertiveAlert()
+                                .testTag("post_unpack_triage_error"),
+                        ) {
+                            Text(
+                                text = errorMessage.orEmpty(),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = errorColors.content,
+                                modifier = Modifier.padding(LocalLinkpointDensity.current.cardPadding),
                             )
                         }
-                        ThemedButton(
-                            onClick = { showFolderPicker = true },
-                            enabled = !isApplying,
-                            variant = ThemedButtonVariant.OUTLINED,
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("post_unpack_triage_choose_folder"),
-                        ) {
-                            Text(stringResource(R.string.unpack_triage_choose_folder))
-                        }
                     }
-                    Text(
-                        text = if (selectedDestinationName != null) {
-                            stringResource(R.string.unpack_triage_selected_destination, selectedDestinationName)
-                        } else {
-                            stringResource(R.string.unpack_triage_keep_current_folder)
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
-                        modifier = Modifier.testTag("post_unpack_triage_destination_label"),
-                    )
-                }
 
-                // Section 2: Optional Spent Box
-                plan.sourceBox?.let { spentBox ->
+                    // Section 1: Destination Wardrobe Folder
                     Column(verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing)) {
                         Text(
-                            text = stringResource(R.string.unpack_triage_spent_box_section),
+                            text = stringResource(R.string.unpack_triage_destination_section),
                             style = MaterialTheme.typography.labelMedium,
                             color = cs.onSurfaceVariant,
                         )
-                        ThemedSurface(
-                            role = ThemedSurfaceRole.TILE,
-                            modifier = Modifier.fillMaxWidth(),
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                            verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
                         ) {
-                            Column(
+                            for (suggested in plan.suggestedWardrobeFolders) {
+                                val isSelected = effectiveDestinationId == suggested.id
+                                ThemedChip(
+                                    onClick = {
+                                        selectedDestinationId = if (isSelected) null else suggested.id
+                                    },
+                                    selected = isSelected,
+                                    enabled = !isApplying && suggested.id != plan.folder.parentId,
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = LinkpointIcons.Inventory.Folder,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    },
+                                    label = {
+                                        Text(
+                                            text = suggested.name,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    },
+                                    modifier = Modifier.testTag("post_unpack_triage_suggest_${suggested.typeDefault}"),
+                                )
+                            }
+                            ThemedButton(
+                                onClick = { showFolderPicker = true },
+                                enabled = !isApplying,
+                                variant = ThemedButtonVariant.OUTLINED,
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = LocalLinkpointDensity.current.cardPadding),
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("post_unpack_triage_choose_folder"),
                             ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-                                ) {
-                                    ThemedCheckboxRow(
-                                        title = spentBox.name,
-                                        summary = stringResource(R.string.unpack_triage_trash_spent_box_hint),
-                                        checked = trashSourceBox,
-                                        onCheckedChange = { trashSourceBox = it },
-                                        enabled = !isApplying,
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .testTag("post_unpack_triage_spent_box_checkbox"),
-                                    )
-                                    if (plan.sourceBoxIsNoCopy) {
-                                        NoCopyBadge(modifier = Modifier.testTag("post_unpack_triage_spent_box_no_copy"))
-                                    }
-                                }
+                                Text(stringResource(R.string.unpack_triage_choose_folder))
                             }
                         }
-                    }
-                }
-
-                // Section 3: Grouped Unpacked Items
-                Column(verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing)) {
-                    Text(
-                        text = stringResource(R.string.unpack_triage_items_section),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = cs.onSurfaceVariant,
-                    )
-                    if (plan.groups.isEmpty()) {
                         Text(
-                            text = stringResource(R.string.unpack_triage_no_items),
+                            text = if (selectedDestinationName != null) {
+                                stringResource(R.string.unpack_triage_selected_destination, selectedDestinationName)
+                            } else {
+                                stringResource(R.string.unpack_triage_keep_current_folder)
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = cs.onSurfaceVariant,
+                            modifier = Modifier.testTag("post_unpack_triage_destination_label"),
                         )
-                    } else {
-                        for (group in plan.groups) {
+                    }
+
+                    // Section 2: Optional Spent Box
+                    plan.sourceBox?.let { spentBox ->
+                        Column(verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing)) {
                             Text(
-                                text = stringResource(
-                                    R.string.unpack_triage_group_header,
-                                    stringResource(group.category.labelRes()),
-                                    group.items.size,
-                                ),
-                                style = MaterialTheme.typography.labelSmall,
+                                text = stringResource(R.string.unpack_triage_spent_box_section),
+                                style = MaterialTheme.typography.labelMedium,
                                 color = cs.onSurfaceVariant,
                             )
                             ThemedSurface(
                                 role = ThemedSurfaceRole.TILE,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("post_unpack_triage_group_${group.category.name.lowercase()}"),
+                                modifier = Modifier.fillMaxWidth(),
                             ) {
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(horizontal = LocalLinkpointDensity.current.cardPadding),
                                 ) {
-                                    group.items.forEachIndexed { index, entry ->
-                                        if (index > 0) {
-                                            ThemedHorizontalDivider()
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                                    ) {
+                                        ThemedCheckboxRow(
+                                            title = spentBox.name,
+                                            summary = stringResource(R.string.unpack_triage_trash_spent_box_hint),
+                                            checked = trashSourceBox,
+                                            onCheckedChange = { manualTrashSourceBox = it },
+                                            enabled = !isApplying,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .testTag("post_unpack_triage_spent_box_checkbox"),
+                                        )
+                                        if (plan.sourceBoxIsNoCopy) {
+                                            NoCopyBadge(modifier = Modifier.testTag("post_unpack_triage_spent_box_no_copy"))
                                         }
-                                        val isChecked = entry.item.id in selectedTrashItemIds
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-                                        ) {
-                                            ThemedCheckboxRow(
-                                                title = entry.item.name,
-                                                checked = isChecked,
-                                                onCheckedChange = { checked ->
-                                                    selectedTrashItemIds = if (checked) {
-                                                        selectedTrashItemIds + entry.item.id
-                                                    } else {
-                                                        selectedTrashItemIds - entry.item.id
-                                                    }
-                                                },
-                                                enabled = !isApplying,
-                                                modifier = Modifier
-                                                    .weight(1f)
-                                                    .testTag("post_unpack_triage_item_${entry.item.id}"),
-                                            )
-                                            if (entry.isNoCopy) {
-                                                NoCopyBadge(
-                                                    modifier = Modifier.testTag("post_unpack_triage_no_copy_${entry.item.id}"),
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Section 3: Grouped Unpacked Items
+                    Column(verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing)) {
+                        Text(
+                            text = stringResource(R.string.unpack_triage_items_section),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = cs.onSurfaceVariant,
+                        )
+                        if (plan.groups.isEmpty()) {
+                            Text(
+                                text = stringResource(R.string.unpack_triage_no_items),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant,
+                            )
+                        } else {
+                            for (group in plan.groups) {
+                                Text(
+                                    text = stringResource(
+                                        R.string.unpack_triage_group_header,
+                                        stringResource(group.category.labelRes()),
+                                        group.items.size,
+                                    ),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = cs.onSurfaceVariant,
+                                )
+                                ThemedSurface(
+                                    role = ThemedSurfaceRole.TILE,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("post_unpack_triage_group_${group.category.name.lowercase()}"),
+                                ) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = LocalLinkpointDensity.current.cardPadding),
+                                    ) {
+                                        group.items.forEachIndexed { index, entry ->
+                                            if (index > 0) {
+                                                ThemedHorizontalDivider()
+                                            }
+                                            val isChecked = entry.item.id in selectedTrashItemIds
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                                            ) {
+                                                ThemedCheckboxRow(
+                                                    title = entry.item.name,
+                                                    checked = isChecked,
+                                                    onCheckedChange = { checked ->
+                                                        manualTrashOverrides = manualTrashOverrides + (entry.item.id to checked)
+                                                    },
+                                                    enabled = !isApplying,
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .testTag("post_unpack_triage_item_${entry.item.id}"),
                                                 )
+                                                if (entry.isNoCopy) {
+                                                    NoCopyBadge(
+                                                        modifier = Modifier.testTag("post_unpack_triage_no_copy_${entry.item.id}"),
+                                                    )
+                                                }
                                             }
                                         }
                                     }
@@ -370,81 +403,88 @@ internal fun PostUnpackTriageSheet(
                             }
                         }
                     }
-                }
 
-                // Footer Actions
-                val confirmLabel = when {
-                    effectiveDestinationId != null && allTrashIds.isNotEmpty() -> pluralStringResource(
-                        R.plurals.unpack_triage_confirm_file_and_trash,
-                        allTrashIds.size,
-                        allTrashIds.size,
-                    )
+                    // Footer Actions
+                    val confirmLabel = when {
+                        effectiveDestinationId != null && allTrashIds.isNotEmpty() -> pluralStringResource(
+                            R.plurals.unpack_triage_confirm_file_and_trash,
+                            allTrashIds.size,
+                            allTrashIds.size,
+                        )
 
-                    effectiveDestinationId != null -> stringResource(R.string.unpack_triage_confirm_file_only)
+                        effectiveDestinationId != null -> stringResource(R.string.unpack_triage_confirm_file_only)
 
-                    allTrashIds.isNotEmpty() -> pluralStringResource(
-                        R.plurals.unpack_triage_confirm_trash_only,
-                        allTrashIds.size,
-                        allTrashIds.size,
-                    )
+                        allTrashIds.isNotEmpty() -> pluralStringResource(
+                            R.plurals.unpack_triage_confirm_trash_only,
+                            allTrashIds.size,
+                            allTrashIds.size,
+                        )
 
-                    else -> stringResource(R.string.unpack_triage_confirm_default)
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-                ) {
-                    ThemedButton(
-                        onClick = onDismiss,
-                        enabled = !isApplying,
-                        variant = ThemedButtonVariant.OUTLINED,
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("post_unpack_triage_cancel"),
-                    ) {
-                        Text(stringResource(R.string.action_cancel))
+                        else -> stringResource(R.string.unpack_triage_confirm_default)
                     }
-                    ThemedButton(
-                        onClick = {
-                            if (!canApply) return@ThemedButton
-                            performHaptic(HapticEffect.CONFIRM)
-                            scope.launch {
-                                isApplying = true
-                                errorMessage = null
-                                try {
-                                    val result = PostUnpackTriageLogic.executePostUnpackTriageBatch(
-                                        inv = host.session.inventory.value,
-                                        folderId = folderId,
-                                        destinationFolderId = effectiveDestinationId,
-                                        trashItemIds = allTrashIds,
-                                        executor = undoExecutor,
-                                        undoCoordinator = host.inventoryUndoCoordinator,
-                                    )
-                                    onCompleted(result)
-                                } catch (err: CancellationException) {
-                                    throw err
-                                } catch (err: Exception) {
-                                    errorMessage = err.message?.takeIf { it.isNotBlank() }
-                                        ?: host.app.getString(R.string.world_action_error_request_failed)
-                                } finally {
-                                    isApplying = false
-                                }
+
+                    AdaptiveCompactActionRow(
+                        spacing = densityTokens.listSpacing,
+                        primaryAction = { buttonModifier ->
+                            ThemedButton(
+                                onClick = onDismiss,
+                                enabled = !isApplying,
+                                variant = ThemedButtonVariant.OUTLINED,
+                                modifier = buttonModifier.testTag("post_unpack_triage_cancel"),
+                            ) {
+                                Text(stringResource(R.string.action_cancel))
                             }
                         },
-                        enabled = canApply,
-                        variant = ThemedButtonVariant.PRIMARY,
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("post_unpack_triage_confirm"),
-                    ) {
-                        Text(confirmLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
+                        secondaryAction = { buttonModifier ->
+                            ThemedButton(
+                                onClick = {
+                                    if (!canApply) return@ThemedButton
+                                    performHaptic(HapticEffect.CONFIRM)
+                                    scope.launch {
+                                        isApplying = true
+                                        errorMessage = null
+                                        try {
+                                            val result = PostUnpackTriageLogic.executePostUnpackTriageBatch(
+                                                inv = host.session.inventory.value,
+                                                folderId = folderId,
+                                                destinationFolderId = effectiveDestinationId,
+                                                trashItemIds = allTrashIds,
+                                                executor = activeUndoExecutor,
+                                                undoCoordinator = host.inventoryUndoCoordinator,
+                                                context = host.app,
+                                            )
+                                            if (!result.hasChanges && (result.failedCount > 0 || result.failureDetails.isNotEmpty())) {
+                                                errorMessage = result.failureDetails.joinToString("\n").ifBlank {
+                                                    host.app.getString(R.string.world_action_error_request_failed)
+                                                }
+                                            } else {
+                                                onCompleted(result)
+                                            }
+                                        } catch (err: CancellationException) {
+                                            throw err
+                                        } catch (err: Exception) {
+                                            errorMessage = err.toUserFacingError(
+                                                host.app,
+                                                fallbackMessage = host.app.getString(
+                                                    R.string.world_action_error_request_failed,
+                                                ),
+                                            )
+                                        } finally {
+                                            isApplying = false
+                                        }
+                                    }
+                                },
+                                enabled = canApply,
+                                variant = ThemedButtonVariant.PRIMARY,
+                                modifier = buttonModifier.testTag("post_unpack_triage_confirm"),
+                            ) {
+                                Text(confirmLabel, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            }
+                        },
+                    )
                 }
-            }
-        }
+            },
+        )
     }
 
     if (showFolderPicker) {

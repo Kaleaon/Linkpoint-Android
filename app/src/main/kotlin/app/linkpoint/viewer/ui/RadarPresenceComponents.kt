@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -286,61 +287,86 @@ internal fun RadarElevationBadge(
     }
 }
 
+@Immutable
+internal data class RadarDistanceChipColors(
+    val containerColor: Color,
+    val borderColor: Color,
+    val textColor: Color,
+    val effectiveBackground: Color,
+)
+
+internal fun resolveRadarDistanceChipColors(
+    distanceBand: RadarDistanceBand,
+    parentSurface: Color,
+    colorScheme: ColorScheme,
+    linkpointColors: LinkpointColors,
+): RadarDistanceChipColors {
+    val tintSource = when (distanceBand) {
+        RadarDistanceBand.WHISPER -> colorScheme.primary
+        RadarDistanceBand.CHAT -> linkpointColors.ok
+        RadarDistanceBand.SHOUT -> colorScheme.tertiary
+        RadarDistanceBand.OUT_OF_RANGE -> null
+    }
+    if (tintSource != null) {
+        val badgeColors = AccessibleControlsDefaults.resolveTintedSurfaceColors(
+            parentSurface = parentSurface,
+            tintSource = tintSource,
+            blendFraction = 0.14f,
+        )
+        return RadarDistanceChipColors(
+            containerColor = badgeColors.containerColor,
+            borderColor = badgeColors.borderColor,
+            textColor = badgeColors.textTint,
+            effectiveBackground = badgeColors.effectiveBackground,
+        )
+    }
+    val bgColor = colorScheme.surfaceContainerLow
+    val borderColor = ColorContrast.ensureMinContrastAgainstBoth(
+        fg = colorScheme.outlineVariant,
+        bg1 = parentSurface,
+        bg2 = bgColor,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    val textColor = ColorContrast.ensureMinContrast(
+        fg = colorScheme.onSurface,
+        bg = bgColor,
+        minRatio = ColorContrast.WCAG_AA_TEXT,
+    )
+    return RadarDistanceChipColors(
+        containerColor = bgColor,
+        borderColor = borderColor,
+        textColor = textColor,
+        effectiveBackground = bgColor,
+    )
+}
+
 @Composable
 internal fun RadarDistanceChip(
     distanceMeters: Float,
-    inChatRange: Boolean,
+    distanceBand: RadarDistanceBand,
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val parentSurface = LocalLinkpointLook.current.cardContrastSurface
-    val bgColor: Color
-    val borderColor: Color
-    val textColor: Color
-    if (inChatRange) {
-        val badgeColors = AccessibleControlsDefaults.resolveStatusBadgeColors(
-            tone = StatusBadgeTone.POSITIVE,
-            surface = parentSurface,
-            surfaceVariant = cs.surfaceVariant,
-            onSurface = cs.onSurface,
-            onSurfaceVariant = cs.onSurfaceVariant,
-            primary = cs.primary,
-            error = cs.error,
-            ok = lp.ok,
-            warn = lp.warn,
-            outlineVariant = cs.outlineVariant,
-            blendFraction = 0.14f,
-        )
-        bgColor = badgeColors.containerColor
-        borderColor = badgeColors.borderColor
-        textColor = badgeColors.textTint
-    } else {
-        bgColor = cs.surfaceContainerLow
-        borderColor = ColorContrast.ensureMinContrastAgainstBoth(
-            fg = cs.outlineVariant,
-            bg1 = parentSurface,
-            bg2 = bgColor,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
-        )
-        textColor = ColorContrast.ensureMinContrast(
-            fg = cs.onSurface,
-            bg = bgColor,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
-        )
-    }
+    val chipColors = resolveRadarDistanceChipColors(
+        distanceBand = distanceBand,
+        parentSurface = parentSurface,
+        colorScheme = cs,
+        linkpointColors = lp,
+    )
     ThemedSurface(
         role = ThemedSurfaceRole.BADGE,
         modifier = modifier.testTag("radar_distance_chip"),
         shape = MaterialTheme.shapes.small,
-        containerColor = bgColor,
-        borderColor = borderColor,
+        containerColor = chipColors.containerColor,
+        borderColor = chipColors.borderColor,
     ) {
         Text(
             text = RadarAccessibility.displayRoundedMeters(distanceMeters)
                 ?.let { "${it}m" } ?: "—",
             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-            color = textColor,
+            color = chipColors.textColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
@@ -513,7 +539,7 @@ internal fun RadarModerationBar(
         modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.small,
         containerColor = barBg,
-        borderColor = cs.error.copy(alpha = 0.45f),
+        borderColor = cs.error,
     ) {
         Column(
             modifier = Modifier

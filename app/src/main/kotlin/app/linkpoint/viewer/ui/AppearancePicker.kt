@@ -4,7 +4,6 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.net.Uri
-import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
@@ -41,7 +40,6 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -60,6 +58,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.activeLayoutPack
 import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.theme.*
 import app.linkpoint.viewer.theme.ContainerTone
@@ -68,6 +67,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.AdaptiveTwoColumnGrid
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
@@ -178,27 +178,25 @@ fun AppearanceBottomSheet(
     var activeTab by rememberSaveable { mutableStateOf(ThemeStudioTab.CUSTOMIZE) }
     val context = LocalContext.current
     val systemDarkTheme = isSystemInDarkTheme()
-    val uiMode = LocalConfiguration.current.uiMode
+    val highContrast = LocalHighContrastEnabled.current
     val activePalette = Palettes.byKey(paletteKey)
-    val resolvedActivePalette = remember(context, activePalette.key, activeLayout.key, systemDarkTheme, uiMode) {
+    val rawDynamicScheme = if (activePalette.isDynamicPalette()) rememberPlatformDynamicColorScheme(darkTheme = systemDarkTheme) else null
+    val resolvedActivePalette = remember(activePalette.key, activeLayout.key, systemDarkTheme, rawDynamicScheme, highContrast) {
         if (!activePalette.isDynamicPalette()) {
             activePalette
-        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val rawDynamicScheme = if (systemDarkTheme) {
-                dynamicDarkColorScheme(context)
-            } else {
-                dynamicLightColorScheme(context)
-            }
+        } else if (rawDynamicScheme != null) {
             val dynamicScheme = buildLinkpointColorScheme(
                 dynamicScheme = rawDynamicScheme,
                 isLight = !systemDarkTheme,
                 layout = activeLayout,
+                highContrast = highContrast,
             )
             val dynamicExtra = buildLinkpointExtraColors(
                 dynamicScheme = rawDynamicScheme,
                 isLight = !systemDarkTheme,
                 layout = activeLayout,
                 scheme = dynamicScheme,
+                highContrast = highContrast,
             )
             CustomThemeCodec.paletteFromDynamicColors(
                 scheme = dynamicScheme,
@@ -339,8 +337,26 @@ fun AppearanceBottomSheet(
         }
     }
 
-    val contrastWarnings = remember(draftTheme.colors, fallbackColors) {
-        CustomThemeCodec.auditCustomThemeContrast(draftTheme.colors, fallbackColors)
+    val useVoidBackground = activeLayout.useVoidBackground
+    val isLightPaletteDraft = remember(draftTheme.colors, fallbackColors, resolvedActivePalette.light) {
+        CustomThemeCodec.isLightPalette(
+            colors = draftTheme.colors,
+            fallbackColors = fallbackColors,
+            fallbackLight = resolvedActivePalette.light,
+        )
+    }
+    val contrastWarnings = remember(
+        draftTheme.colors,
+        fallbackColors,
+        useVoidBackground,
+        resolvedActivePalette.light,
+    ) {
+        CustomThemeCodec.auditCustomThemeContrast(
+            colors = draftTheme.colors,
+            fallbackColors = fallbackColors,
+            useVoidBackground = useVoidBackground,
+            fallbackLight = resolvedActivePalette.light,
+        )
     }
 
     val exportDocLauncher = rememberLauncherForActivityResult(
@@ -387,12 +403,13 @@ fun AppearanceBottomSheet(
                 readOutcome.fold(
                     onSuccess = { raw ->
                         val validation = host.importCustomThemeJson(raw)
-                        if (validation.valid && validation.theme != null) {
-                            draftTheme = validation.theme
+                        val importedTheme = validation.theme
+                        if (validation.valid && importedTheme != null) {
+                            draftTheme = importedTheme
                             persistedRevision++
                             errorMessage = null
                             validationErrors = emptyList()
-                            statusMessage = context.getString(R.string.theme_studio_status_imported, validation.theme.name)
+                            statusMessage = context.getString(R.string.theme_studio_status_imported, importedTheme.name)
                         } else {
                             statusMessage = null
                             errorMessage = null
@@ -427,22 +444,20 @@ fun AppearanceBottomSheet(
         onDismissRequest = requestDismiss,
         sheetState = sheetState,
         paneTitleText = sheetTitle,
+        compactHeightScrollAdaptive = false,
         archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
         canDismiss = !isDirty,
         onDismissBlocked = { showUnsavedChangesDialog = true },
     ) {
         val emitModalCloseAudio = LocalModalTransitionCloseAudio.current
         val adaptiveSpec = LocalAdaptiveSheetSpec.current
-        val sheetMaxWidth = if (adaptiveSpec.maxWidth != androidx.compose.ui.unit.Dp.Unspecified) {
-            adaptiveSpec.maxWidth
-        } else {
-            640.dp
-        }
+        val sheetMaxWidth = adaptiveSpec.maxWidth.takeIf { it != androidx.compose.ui.unit.Dp.Unspecified } ?: 640.dp
         Box(
             modifier = Modifier
                 .widthIn(max = sheetMaxWidth)
                 .fillMaxWidth()
-                .fillMaxHeight(0.88f),
+                .adaptiveSheetFillHeight(0.88f)
+                .testTag("appearance_sheet_body"),
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
                 val sheetPad = activeLayout.spacingUnit.coerceIn(10.dp, 18.dp)
@@ -606,6 +621,9 @@ fun AppearanceBottomSheet(
                                         editingTokenPreEditLiveTheme = host.customTheme.value
                                         editingToken = token
                                     },
+                                    useVoidBackground = useVoidBackground,
+                                    activeLayoutName = activeLayout.name,
+                                    isLightPalette = isLightPaletteDraft,
                                 )
                             }
                         }
@@ -1018,6 +1036,7 @@ internal fun AppearanceStudioLauncherCard(
     crtEffectsEnabled: Boolean,
     onOpenStudio: () -> Unit,
     modifier: Modifier = Modifier,
+    crtPausedByPowerPolicy: Boolean = false,
     collapsible: Boolean = false,
     expanded: Boolean = true,
     onToggleExpanded: (() -> Unit)? = null,
@@ -1030,6 +1049,7 @@ internal fun AppearanceStudioLauncherCard(
     val activeGroup = activePalette.family()
     val panelAccent = SettingsThemeStyle.sectionAccent(SettingsSectionRole.APPEARANCE, activeGroup, cs, lp)
     val buttonShape = SettingsThemeStyle.buttonShape(activeLayout)
+    val isPipBoy = activeLayout.navChrome == NavChrome.PIP_BOY
     val isEffectiveLight = if (activePalette.isDynamicPalette()) lp.isLight else activePalette.light
     val modeLabel = stringResource(
         if (isEffectiveLight) {
@@ -1038,17 +1058,26 @@ internal fun AppearanceStudioLauncherCard(
             R.string.settings_appearance_mode_dark
         },
     )
-    val crtLabel = stringResource(
-        if (crtEffectsEnabled) {
-            R.string.settings_appearance_crt_on
-        } else {
-            R.string.settings_appearance_crt_off
-        },
-    )
+    val crtLabel = if (isPipBoy) {
+        stringResource(
+            when {
+                crtPausedByPowerPolicy -> R.string.settings_appearance_badge_crt_paused
+                crtEffectsEnabled -> R.string.settings_appearance_badge_crt_on
+                else -> R.string.settings_appearance_badge_crt_off
+            },
+        )
+    } else {
+        null
+    }
+    val subtitle = if (crtLabel != null) {
+        "${activeLayout.name} · ${activePalette.name} ($modeLabel) · $crtLabel"
+    } else {
+        "${activeLayout.name} · ${activePalette.name} ($modeLabel)"
+    }
 
     ThemedToolPanel(
         title = stringResource(R.string.settings_appearance_panel_title),
-        subtitle = "${activeLayout.name} · ${activePalette.name} ($modeLabel) · $crtLabel",
+        subtitle = subtitle,
         accentColor = panelAccent,
         collapsible = collapsible,
         expanded = expanded,
@@ -1084,10 +1113,17 @@ internal fun AppearanceStudioLauncherCard(
                     itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
                     SettingsAccentBadge(text = stringResource(activeGroup.labelRes), accent = cs.secondary)
-                    SettingsAccentBadge(
-                        text = crtLabel,
-                        accent = if (crtEffectsEnabled) lp.ok else cs.onSurfaceVariant,
-                    )
+                    if (crtLabel != null) {
+                        SettingsAccentBadge(
+                            text = crtLabel,
+                            accent = when {
+                                crtPausedByPowerPolicy -> lp.warn
+                                crtEffectsEnabled -> lp.ok
+                                else -> cs.onSurfaceVariant
+                            },
+                            modifier = Modifier.testTag("settings_appearance_crt_badge"),
+                        )
+                    }
                 }
             }
         }
@@ -1201,7 +1237,7 @@ internal fun previewCardBorder(
     PreviewCardChrome.LCARS_CAP -> previewLook.borderStroke(previewLook.cardAccentBarColor, width = previewLook.controlBorderWidth)
 
     PreviewCardChrome.CRT_TERMINAL ->
-        previewLook.borderStroke(colorScheme.primary.copy(alpha = 0.85f), width = previewLook.controlBorderWidth)
+        previewLook.borderStroke(colorScheme.primary, width = previewLook.controlBorderWidth)
 
     PreviewCardChrome.MAC_AQUA_PINSTRIPE -> previewLook.borderStroke(previewLook.controlBorder, width = 1.dp)
 
@@ -1238,7 +1274,7 @@ internal fun previewCardInnerBorder(
 ): BorderStroke? = if (useEditorialInkRules) {
     null
 } else {
-    previewLook.borderStroke(colorScheme.outlineVariant, width = 0.75.dp)
+    previewLook.borderStroke(colorScheme.outlineVariant, width = 0.75.dp, enforceMinWidth = false)
 }
 
 internal fun previewCardTitleStyle(
@@ -1286,6 +1322,7 @@ internal fun LiveDesignPreviewCard(
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val look = LocalLinkpointLook.current
+    val highContrast = LocalHighContrastEnabled.current
     val previewTypography = remember(activeLayout.key, largeTypeEnabled) {
         LayoutPacks.typographyFor(activeLayout, largeTypeEnabled)
     }
@@ -1296,6 +1333,7 @@ internal fun LiveDesignPreviewCard(
     val previewShape = previewLook.cardShape
     val isPipBoy = chrome == NavChrome.PIP_BOY
     val supportsGlass = chrome.supportsGlassEffects()
+    val effectiveCrtEnabled = crtEffectsEnabled && !crtPausedByPowerPolicy && !highContrast
     val effectiveGlassEnabled = glassEffectsEnabled && !glassPausedByPowerPolicy
 
     val useEditorialInkRules = previewCardUsesEditorialInkRules(previewLook.previewCardChrome, chrome)
@@ -1379,6 +1417,7 @@ internal fun LiveDesignPreviewCard(
                     containerColor = cardColor,
                     colorScheme = cs,
                     cutSize = activeLayout.cornerMedium.coerceAtLeast(6.dp),
+                    highContrast = LocalLinkpointLook.current.highContrast,
                 )
         }
 
@@ -1593,7 +1632,7 @@ internal fun LiveDesignPreviewCard(
                                                                 crtPausedByPowerPolicy ->
                                                                     R.string.settings_appearance_badge_crt_paused
 
-                                                                crtEffectsEnabled ->
+                                                                effectiveCrtEnabled ->
                                                                     R.string.settings_appearance_badge_crt_on
 
                                                                 else -> R.string.settings_appearance_badge_crt_off
@@ -1601,7 +1640,7 @@ internal fun LiveDesignPreviewCard(
                                                         ),
                                                         accent = when {
                                                             crtPausedByPowerPolicy -> lp.warn
-                                                            crtEffectsEnabled -> lp.ok
+                                                            effectiveCrtEnabled -> lp.ok
                                                             else -> cs.onSurfaceVariant
                                                         },
                                                     )
@@ -1687,7 +1726,7 @@ internal fun LiveDesignPreviewCard(
                                     }
                                 }
                             }
-                            if (isPipBoy && crtEffectsEnabled) {
+                            if (isPipBoy && effectiveCrtEnabled) {
                                 CrtScanlineOverlay(
                                     enabled = true,
                                     modifier = Modifier.matchParentSize(),
@@ -1931,7 +1970,7 @@ private fun AppearanceLayoutPackSection(
                 ThemedSurface(
                     role = ThemedSurfaceRole.TILE,
                     containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                    borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+                    borderColor = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
@@ -1970,7 +2009,7 @@ private fun AppearanceLayoutPackSection(
                 ThemedSurface(
                     role = ThemedSurfaceRole.TILE,
                     containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                    borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+                    borderColor = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
@@ -2010,36 +2049,26 @@ private fun AppearanceLayoutPackSection(
                 .fillMaxWidth()
                 .testTag("appearance_layout_packs_recessed_container"),
         ) {
-            Column(
+            AdaptiveTwoColumnGrid(
+                items = LayoutPacks.ALL,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(gridPad)
                     .selectableGroup(),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                for (pair in LayoutPacks.ALL.chunked(2)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    ) {
-                        for (pack in pair) {
-                            val isSelected = currentLayoutKey == pack.key
-                            LayoutPackTile(
-                                pack = pack,
-                                selected = isSelected,
-                                onClick = {
-                                    performHaptic(HapticEffect.CHIP_TAP)
-                                    if (isSelected) {
-                                        performUiAudio(UiInteractionSound.SELECTION_TICK)
-                                    }
-                                    onSelectLayout(pack.key)
-                                },
-                                modifier = Modifier.weight(1f),
-                            )
+            ) { pack, itemModifier ->
+                val isSelected = currentLayoutKey == pack.key
+                LayoutPackTile(
+                    pack = pack,
+                    selected = isSelected,
+                    onClick = {
+                        performHaptic(HapticEffect.CHIP_TAP)
+                        if (isSelected) {
+                            performUiAudio(UiInteractionSound.SELECTION_TICK)
                         }
-                        if (pair.size == 1) Spacer(Modifier.weight(1f))
-                    }
-                }
+                        onSelectLayout(pack.key)
+                    },
+                    modifier = itemModifier,
+                )
             }
         }
     }
@@ -2528,6 +2557,31 @@ internal fun macAquaWireframeTrafficLightColors(
     linkpointColors: LinkpointColors,
 ): List<Color> = listOf(colorScheme.error, linkpointColors.warn, linkpointColors.ok)
 
+internal data class LcarsWireframeElbowColors(
+    val topElbow: Color,
+    val lowerElbow: Color,
+)
+
+internal fun lcarsWireframeElbowColors(
+    colorScheme: ColorScheme,
+    selected: Boolean,
+    frameBg: Color = colorScheme.scrim,
+): LcarsWireframeElbowColors {
+    val rawTopElbow = if (selected) colorScheme.primary else colorScheme.secondary
+    return LcarsWireframeElbowColors(
+        topElbow = ColorContrast.ensureMinContrast(
+            rawTopElbow,
+            frameBg,
+            ColorContrast.WCAG_AA_CHROME,
+        ),
+        lowerElbow = ColorContrast.ensureMinContrast(
+            colorScheme.tertiary,
+            frameBg,
+            ColorContrast.WCAG_AA_CHROME,
+        ),
+    )
+}
+
 /** Populates [this] [Path] with a closed 45-degree chamfered rectangle polygon. */
 internal fun Path.setChamferedRect(
     left: Float,
@@ -2844,6 +2898,11 @@ internal fun LayoutWireframePreview(
 
             NavChrome.LCARS_SPLIT_FRAME -> {
                 val isRtl = layoutDirection == LayoutDirection.Rtl
+                val elbowColors = lcarsWireframeElbowColors(
+                    colorScheme = cs,
+                    selected = selected,
+                    frameBg = frameBg,
+                )
                 val pad = 2f
                 val elbowW = (w - pad * 2f).coerceAtLeast(0f)
                 val elbowH = (h * 0.48f).coerceAtLeast(0f)
@@ -2861,7 +2920,7 @@ internal fun LayoutWireframePreview(
                     mirrorHorizontal = isRtl,
                 )
                 translate(left = pad, top = pad) {
-                    drawPath(topElbow, color = accent)
+                    drawPath(topElbow, color = elbowColors.topElbow)
                 }
                 val lowerTop = pad + elbowH + 2f
                 val lowerH = (h - lowerTop - pad).coerceAtLeast(0f)
@@ -2879,7 +2938,7 @@ internal fun LayoutWireframePreview(
                     )
                     val lowerLeft = if (isRtl) (w - pad - lowerW).coerceAtLeast(pad) else pad
                     translate(left = lowerLeft, top = lowerTop) {
-                        drawPath(lowerElbow, color = cs.tertiary)
+                        drawPath(lowerElbow, color = elbowColors.lowerElbow)
                     }
                 }
                 val surfaceWidth = (w - pad * 2f - spineW - 3f).coerceAtLeast(0f)
@@ -3079,32 +3138,31 @@ internal fun LayoutWireframePreview(
 
             NavChrome.SKEUOMORPH -> {
                 // Tactile rounded top header + rounded content surface + filled segmented bottom dock
-                drawRoundRect(
-                    color = muted.copy(alpha = 0.7f),
-                    topLeft = Offset(3f, 2.5f),
-                    size = Size(w - 6f, 5f),
-                    cornerRadius = CornerRadius(4f, 4f),
+                val skeuoChromeBars = listOf(
+                    Triple(muted.copy(alpha = 0.7f), Offset(3f, 2.5f), Size(w - 6f, 5f)),
+                    Triple(muted.copy(alpha = 0.55f), Offset(3f, h - 7.5f), Size(w - 6f, 5.5f)),
                 )
+                for ((barColor, topLeft, barSize) in skeuoChromeBars) {
+                    drawRoundRect(
+                        color = barColor,
+                        topLeft = topLeft,
+                        size = barSize,
+                        cornerRadius = CornerRadius(4f, 4f),
+                    )
+                }
                 drawRoundRect(
                     color = surface,
                     topLeft = Offset(3f, 9.5f),
                     size = Size(w - 6f, (h - 19f).coerceAtLeast(0f)),
                     cornerRadius = CornerRadius(5f, 5f),
                 )
-                drawRoundRect(
-                    color = muted.copy(alpha = 0.55f),
-                    topLeft = Offset(3f, h - 7.5f),
-                    size = Size(w - 6f, 5.5f),
-                    cornerRadius = CornerRadius(4f, 4f),
-                )
                 val segGap = 1.5f
                 val segW = ((w - 9f - segGap * 2f) / 3f).coerceAtLeast(0f)
                 for (i in 0..2) {
                     drawRoundRect(
-                        color = if (i == 0) accent else surface.copy(alpha = 0.85f),
+                        color = if (i == 0) accent else surface,
                         topLeft = Offset(4.5f + i * (segW + segGap), h - 6.5f),
                         size = Size(segW, 3.5f),
-                        cornerRadius = CornerRadius(2.5f, 2.5f),
                     )
                 }
             }

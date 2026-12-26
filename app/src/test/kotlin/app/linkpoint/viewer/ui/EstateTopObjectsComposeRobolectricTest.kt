@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -252,7 +253,7 @@ class EstateTopObjectsComposeRobolectricTest {
     @Test
     fun compact360DpSheetChromeHasNoActionLabelOverflowAcrossAllDensitiesAt100And130PercentFontScale() {
         var activeProfile by mutableStateOf(DensityProfile.COMPACT)
-        var activeFontScale by mutableStateOf(1.0f)
+        var activeFontScale by mutableFloatStateOf(1.0f)
 
         composeRule.setContent {
             val layout = LayoutPacks.ALL.first { it.densityProfile == activeProfile }

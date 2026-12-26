@@ -574,7 +574,7 @@ internal fun InventoryMediaPreviewSheetContent(
                             ThemedSurface(
                                 role = ThemedSurfaceRole.BADGE,
                                 containerColor = MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.ERROR),
-                                borderColor = MaterialTheme.colorScheme.error.copy(alpha = 0.35f),
+                                borderColor = MaterialTheme.colorScheme.error,
                                 modifier = Modifier
                                     .weight(1f, fill = false)
                                     .linkpointAssertiveAlert(mergeDescendants = true)
@@ -615,7 +615,7 @@ internal fun InventoryMediaPreviewSheetContent(
                                 MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f)
                             }
                             val pillBorder = if (isWarning) {
-                                MaterialTheme.colorScheme.error.copy(alpha = 0.35f)
+                                MaterialTheme.colorScheme.error
                             } else {
                                 MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.PRIMARY)
                             }

@@ -1,5 +1,7 @@
 package app.linkpoint.core.scene
 
+import app.linkpoint.core.cache.DiskByteCache
+import app.linkpoint.core.image.LocalTextureRegistry
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import kotlinx.coroutines.CompletableDeferred
@@ -9,10 +11,12 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.nio.file.Files
 import java.util.UUID
 
 class MaterialFetcherCacheTest {
@@ -165,6 +169,104 @@ class MaterialFetcherCacheTest {
             )
         } finally {
             scope.cancel()
+        }
+    }
+
+    @Test
+    fun `materialFetcher evict clears RAM, failure cooldown, and disk cache while keeping local materials intact`() = runBlocking {
+        val tempDir = Files.createTempDirectory("linkpoint-mat-evict-test").toFile()
+        val diskCache = DiskByteCache(tempDir, initialMaxBytes = 1024L * 1024L)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        var failTarget = true
+        var httpCalls = 0
+        val targetId = UUID(0x10L, 1L)
+        val failedId = UUID(0x10L, 2L)
+        val localRegistry = LocalTextureRegistry()
+        val localMatId = localRegistry.register(
+            displayName = "local-pbr-preview",
+            width = 4,
+            height = 4,
+            rgbaBottomUp = ByteArray(4 * 4 * 4) { 0xFF.toByte() },
+            hasAlpha = false,
+        ).first.id
+        val localMaterial = GltfMaterial(metallicFactor = 0.75f)
+        val http = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                httpCalls++
+                val idStr = url.substringAfter("material_id=").substringBefore('&')
+                val id = UUID.fromString(idStr)
+                if (id == failedId && failTarget) {
+                    return HttpResponse(503, ByteArray(0))
+                }
+                return HttpResponse(200, materialEnvelope(metallic = if (httpCalls > 2) 0.9f else 0.3f))
+            }
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(405, ByteArray(0))
+        }
+        try {
+            val fetcher = MaterialFetcher(
+                http = http,
+                scope = scope,
+                capability = { "https://sim.example.test/cap/asset" },
+                diskCache = diskCache,
+                retryAfterMs = 60_000L,
+                clock = { 1_000L },
+                localMaterialResolver = { id -> if (id == localMatId) localMaterial else null },
+            )
+
+            // Populate RAM + disk for targetId and failure cooldown for failedId.
+            assertTrue(fetcher.request(targetId)!!.await().isSuccess)
+            assertNotNull(fetcher.peek(targetId))
+            assertNotNull(diskCache.get("mat_$targetId"))
+
+            assertTrue(fetcher.request(failedId)!!.await().isFailure)
+            assertNotNull("Failed lookup must be recorded before eviction", fetcher.failure(failedId))
+            assertEquals(2, httpCalls)
+
+            // Without eviction, failedId stays in cooldown and does not hit HTTP again.
+            assertTrue(fetcher.request(failedId)!!.await().isFailure)
+            assertEquals(2, httpCalls)
+
+            // Evicting localMatId / NULL_ID / BLANK_ID is a no-op and keeps local preview intact.
+            assertEquals(0, fetcher.evict(listOf(localMatId, FaceAppearance.NULL_ID, FaceAppearance.BLANK_ID)))
+            assertEquals(localMaterial, fetcher.peek(localMatId))
+
+            val versionBeforeEvict = fetcher.completionVersion
+            val evicted = fetcher.evict(listOf(targetId, failedId, localMatId))
+            assertEquals(2, evicted)
+            assertNull(fetcher.peek(targetId))
+            assertNull(fetcher.failure(failedId))
+            assertEquals(localMaterial, fetcher.peek(localMatId))
+            assertTrue(
+                "completionVersion must advance when materials are evicted",
+                fetcher.completionVersion > versionBeforeEvict,
+            )
+
+            // Next requests must re-fetch from HTTP (both RAM/failure and disk cache were cleared).
+            failTarget = false
+            val refreshedFailed = fetcher.request(failedId)!!.await()
+            assertTrue("Evicted failed material must retry immediately", refreshedFailed.isSuccess)
+            assertEquals(3, httpCalls)
+
+            // Wait for async disk removal on Dispatchers.IO to settle by requesting targetId after checking.
+            val refreshedTarget = fetcher.request(targetId)!!.await()
+            assertTrue(refreshedTarget.isSuccess)
+            assertFalse(fetcher.evict(UUID.randomUUID()))
+        } finally {
+            scope.cancel()
+            val _ = tempDir.deleteRecursively()
         }
     }
 

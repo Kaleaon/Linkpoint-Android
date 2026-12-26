@@ -45,6 +45,8 @@ import app.linkpoint.viewer.audio.StreamStatus
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
@@ -473,5 +475,110 @@ class ParcelAudioBarComposeRobolectricTest {
         assertEquals(1, primaryClicks)
         assertEquals(1, muteClicks)
         assertFalse(settings.musicOn)
+    }
+
+    @Test
+    fun frostedParcelAudioBarRendersSingleRimFallbackAndNestedAlertAcrossGlassModesAndPacks() {
+        var activePack by mutableStateOf(LayoutPacks.LIQUID_GLASS)
+        var glassEnabled by mutableStateOf(true)
+        var outerFrostedHost by mutableStateOf(false)
+        var state by mutableStateOf(
+            ParcelAudioState(
+                activeMusicUrl = "https://radio.example.com/live",
+                music = StreamStatus.ERROR,
+                musicMessage = "Stream disconnected",
+                musicMeta = StreamMeta(nowPlaying = "Glass Stream", station = "Prism FM"),
+            ),
+        )
+        var settings by mutableStateOf(AudioSettings(musicOn = true, musicVolume = 0.70f))
+        var primaryClicks = 0
+        var muteClicks = 0
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = activePack,
+            ) {
+                CompositionLocalProvider(
+                    LocalGlassEffectsEnabled provides glassEnabled,
+                    LocalFrostedBackdropHost provides outerFrostedHost,
+                ) {
+                    ParcelAudioBarContent(
+                        audioState = state,
+                        audioSettings = settings,
+                        compact = false,
+                        onPrimaryAction = { primaryClicks++ },
+                        onToggleMusicMute = {
+                            muteClicks++
+                            settings = settings.copy(musicOn = !settings.musicOn)
+                        },
+                        onVolumeChange = { volume -> settings = settings.copy(musicVolume = volume) },
+                    )
+                }
+            }
+        }
+
+        // 1. SurfaceTreatment.FROSTED with LocalGlassEffectsEnabled = true + nested error alert
+        composeRule.waitForIdle()
+        assertEquals(SurfaceTreatment.FROSTED, LookResolver.surfaceTreatmentFor(activePack))
+        val _ = composeRule.onNodeWithTag("parcel_audio_bar").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("parcel_audio_bar_alert")
+            .assertIsDisplayed()
+            .assertTextContains("Stream disconnected")
+        val _ = composeRule.onNodeWithTag("parcel_audio_bar_primary_button")
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        val _ = composeRule.onNodeWithTag("parcel_audio_bar_mute_button")
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, primaryClicks)
+        assertEquals(1, muteClicks)
+
+        // 2. SurfaceTreatment.FROSTED with LocalGlassEffectsEnabled = false (opaque fallback) + metered alert
+        composeRule.runOnUiThread {
+            glassEnabled = false
+            state = state.copy(music = StreamStatus.IDLE, musicMessage = null, meteredPaused = true)
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("parcel_audio_bar").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("parcel_audio_bar_alert").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("parcel_audio_bar_primary_button").performClick()
+        composeRule.waitForIdle()
+        assertEquals(2, primaryClicks)
+
+        // 3. Nested inside an outer LocalFrostedBackdropHost = true with glass enabled
+        composeRule.runOnUiThread {
+            glassEnabled = true
+            outerFrostedHost = true
+            state = state.copy(music = StreamStatus.ERROR, musicMessage = "Outer host alert", meteredPaused = false)
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("parcel_audio_bar").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("parcel_audio_bar_alert")
+            .assertIsDisplayed()
+            .assertTextContains("Outer host alert")
+
+        // 4. Non-frosted packs preserve alert rendering and 48.dp controls
+        for (pack in listOf(
+            LayoutPacks.FRUTIGER_AERO,
+            LayoutPacks.WIN95,
+            LayoutPacks.MAC_AQUA,
+            LayoutPacks.M3_EXPRESSIVE,
+        )) {
+            composeRule.runOnUiThread {
+                outerFrostedHost = false
+                glassEnabled = true
+                activePack = pack
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("parcel_audio_bar").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("parcel_audio_bar_alert").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("parcel_audio_bar_primary_button")
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+        }
     }
 }

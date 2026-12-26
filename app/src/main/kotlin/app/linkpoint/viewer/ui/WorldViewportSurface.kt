@@ -150,10 +150,13 @@ internal fun WorldScreenState.WorldViewportSurface(
                                     sv.onPointerCaptureStateChanged = { hasCapture ->
                                         host.worldInput.setPointerCaptured(hasCapture)
                                     }
+                                    sv.setViewportPointerSuppressed(
+                                        !latestIsActive || latestIsInPip || currentAnyOverlayOpen || (hud2dEditLayoutMode && !zenMode),
+                                    )
                                     renderer.attach(sv)
-                                    if (isActive && !anyOverlayOpen) {
+                                    if (isActive && !anyOverlayOpen && !desktopFloaterFocused) {
                                         sv.post {
-                                            if (sv.isAttachedToWindow && sv.isVisible && !composeHudFocused && !host.worldInput.textInputFocused) {
+                                            if (sv.isAttachedToWindow && sv.isVisible && !anyOverlayOpen && !composeHudFocused && !desktopFloaterFocused && !host.worldInput.textInputFocused) {
                                                 sv.requestFocus()
                                             }
                                         }
@@ -164,9 +167,9 @@ internal fun WorldScreenState.WorldViewportSurface(
                                 val desiredVisibility = if (showPrimarySurface) View.VISIBLE else View.GONE
                                 if (sv.visibility != desiredVisibility) {
                                     sv.visibility = desiredVisibility
-                                    if (desiredVisibility == View.VISIBLE && !anyOverlayOpen && !composeHudFocused && !host.worldInput.textInputFocused) {
+                                    if (desiredVisibility == View.VISIBLE && !anyOverlayOpen && !composeHudFocused && !desktopFloaterFocused && !host.worldInput.textInputFocused) {
                                         sv.post {
-                                            if (sv.isAttachedToWindow && sv.isVisible && !composeHudFocused && !host.worldInput.textInputFocused) {
+                                            if (sv.isAttachedToWindow && sv.isVisible && !anyOverlayOpen && !composeHudFocused && !desktopFloaterFocused && !host.worldInput.textInputFocused) {
                                                 sv.requestFocus()
                                             }
                                         }
@@ -183,6 +186,8 @@ internal fun WorldScreenState.WorldViewportSurface(
                                 sv.onStylusHover = null
                                 sv.onStylusHoverPrimaryButton = null
                                 sv.onMouseScroll = null
+                                sv.isViewportPointerSuppressedProvider = null
+                                sv.setViewportPointerSuppressed(false)
                                 sv.shouldConsumePrimaryMouseClickForRecapture = null
                                 pointerCaptureTracker.onPolicyUpdated(false)
                                 mouselookRecapturePromptVisible = false

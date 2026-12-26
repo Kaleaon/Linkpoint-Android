@@ -110,6 +110,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 2
 
       - name: Set up JDK 21
@@ -135,21 +136,17 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.gradle/caches/build-cache-1
-          key: gradle-build-cache-v2-${{ runner.os }}-app-debug-arm64-${{ github.sha }}-${{ github.run_attempt }}
+          key: gradle-build-cache-v2-${{ runner.os }}-app-debug-${{ github.sha }}-${{ github.run_attempt }}
           restore-keys: |
-            gradle-build-cache-v2-${{ runner.os }}-app-debug-arm64-
             gradle-build-cache-v2-${{ runner.os }}-app-debug-
+            gradle-build-cache-v2-${{ runner.os }}-app-build-
             gradle-build-cache-v2-${{ runner.os }}-core-
 
       - name: Set up and restore ccache (build-instrumentation-apks)
         id: restore-ccache
         uses: ./.github/actions/setup-ccache
         with:
-          key: ccache-v2-${{ runner.os }}-app-debug-arm64-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
-          restore_keys: |
-            ccache-v2-${{ runner.os }}-app-debug-arm64-ndk-28.2.13676358-
-            ccache-v2-${{ runner.os }}-app-arm64-ndk-28.2.13676358-
-            ccache-v2-${{ runner.os }}-app-instrumentation-ndk-28.2.13676358-
+          profile: debug-arm64
 
       - name: Build ARM64 debug and instrumentation APKs
         timeout-minutes: 30
@@ -159,6 +156,7 @@ jobs:
           :app:assembleDebugAndroidTest
           -Plinkpoint.debugAbis=arm64-v8a
           "-Plinkpoint.ccachePath=$(command -v ccache)"
+          -Plinkpoint.enableSpotless=false
           --dependency-verification=strict
           --build-cache
           --no-daemon
@@ -192,7 +190,7 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ccache
-          key: ccache-v2-${{ runner.os }}-app-debug-arm64-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
+          key: ${{ steps.restore-ccache.outputs.cache-key }}
 
   build-benchmark-apks:
     name: Build ARM64 Benchmark APKs
@@ -220,6 +218,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 2
 
       - name: Set up JDK 21
@@ -245,22 +244,18 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.gradle/caches/build-cache-1
-          key: gradle-build-cache-v2-${{ runner.os }}-app-benchmark-arm64-${{ github.sha }}-${{ github.run_attempt }}
+          key: gradle-build-cache-v2-${{ runner.os }}-app-build-${{ github.sha }}-${{ github.run_attempt }}
           restore-keys: |
-            gradle-build-cache-v2-${{ runner.os }}-app-benchmark-arm64-
-            gradle-build-cache-v2-${{ runner.os }}-app-debug-arm64-
+            gradle-build-cache-v2-${{ runner.os }}-app-build-
+            gradle-build-cache-v2-${{ runner.os }}-app-debug-
             gradle-build-cache-v2-${{ runner.os }}-core-
 
       - name: Set up and restore ccache (build-benchmark-apks)
         id: restore-ccache
         uses: ./.github/actions/setup-ccache
         with:
-          key: ccache-v2-${{ runner.os }}-app-benchmark-arm64-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
-          restore_keys: |
-            ccache-v2-${{ runner.os }}-app-benchmark-arm64-ndk-28.2.13676358-
-            ccache-v2-${{ runner.os }}-app-debug-arm64-ndk-28.2.13676358-
-            ccache-v2-${{ runner.os }}-app-arm64-ndk-28.2.13676358-
-            ccache-v2-${{ runner.os }}-app-macrobenchmark-ndk-28.2.13676358-
+          profile: benchmark-arm64
+          fallback_profiles: debug-arm64
 
       - name: Build ARM64 benchmark APKs
         timeout-minutes: 30
@@ -270,6 +265,7 @@ jobs:
           :macrobenchmark:assembleBenchmark
           -Plinkpoint.benchmarkAbis=arm64-v8a
           "-Plinkpoint.ccachePath=$(command -v ccache)"
+          -Plinkpoint.enableSpotless=false
           --dependency-verification=strict
           --build-cache
           --no-daemon
@@ -303,7 +299,7 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ccache
-          key: ccache-v2-${{ runner.os }}-app-benchmark-arm64-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
+          key: ${{ steps.restore-ccache.outputs.cache-key }}
 
   ftl-instrumentation:
     name: Physical ARM64 Instrumentation Dispatch (FTL)
@@ -447,7 +443,7 @@ jobs:
             --test "${TEST_APK}" \
             --device "model=${DEVICE_MODEL},version=${DEVICE_OS_VERSION},locale=en,orientation=portrait" \
             --timeout "${DEVICE_TIMEOUT}" \
-            --environment-variables "linkpoint.requireHardwareVulkan=true" \
+            --environment-variables "linkpoint.requireHardwareVulkan=true,linkpoint.enableLiveThermalSoak=true" \
             --test-targets "class app.linkpoint.viewer.MultiTeleportPssSoakInstrumentationTest,class app.linkpoint.viewer.ThermalStabilityInstrumentationTest" \
             --directories-to-pull "/sdcard/Android/data/app.linkpoint.viewer/files" \
             --results-bucket "gs://${FTL_RESULTS_BUCKET}" \
@@ -505,6 +501,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 2
 
       - name: Download raw Firebase Test Lab instrumentation results
@@ -528,13 +525,22 @@ jobs:
           GPU_MODE="hardware_vulkan_gles"
           PSS_SOAK_ARGS=()
           THERMAL_ARGS=()
-          if [ "${REFRESH_BASELINES}" = "true" ]; then
-            if [ -z "${DEVICE_MODEL}" ] || [ -z "${DEVICE_OS_VERSION}" ]; then
-              echo "::error::Missing validated physical device identity for candidate provenance."
-              exit 1
-            fi
+          if [ -f tools/ci/pss_soak_baseline_physical.json ]; then
+            PSS_SOAK_ARGS+=(--baseline tools/ci/pss_soak_baseline_physical.json)
+          fi
+          if [ -f tools/ci/thermal_stability_baseline_physical.json ]; then
+            THERMAL_ARGS+=(--baseline tools/ci/thermal_stability_baseline_physical.json)
+          fi
+          if [ -n "${DEVICE_MODEL}" ] && [ -n "${DEVICE_OS_VERSION}" ]; then
             PSS_SOAK_ARGS+=(--write-baseline build/reports/physical-lab/pss_soak_baseline_physical_candidate.json)
             THERMAL_ARGS+=(--write-baseline build/reports/physical-lab/thermal_stability_baseline_physical_candidate.json)
+          elif [ "${REFRESH_BASELINES}" = "true" ]; then
+            echo "::error::Missing validated physical device identity for candidate provenance."
+            exit 1
+          fi
+          if [ "${REFRESH_BASELINES}" = "true" ]; then
+            PSS_SOAK_ARGS+=(--no-fail-on-regression)
+            THERMAL_ARGS+=(--no-fail-on-regression)
           fi
           python3 tools/ci/report_junit.py \
             --title "Physical Device Lab — Instrumentation (PSS Soak & Thermal)" \
@@ -822,6 +828,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 2
 
       - name: Download raw Firebase Test Lab macrobenchmark results
@@ -834,7 +841,6 @@ jobs:
         env:
           STEP_OUTCOME: ${{ needs.ftl-macrobenchmark.outputs.ftl_outcome }}
           REFRESH_BASELINES: ${{ inputs.refresh_baselines || false }}
-          PHYSICAL_MACROBENCHMARK_FAIL_ON_NEW: '0'
           SOFT_THRESHOLD_PCT: ${{ inputs.soft_threshold_pct || '15' }}
           HARD_THRESHOLD_PCT: ${{ inputs.hard_threshold_pct || '35' }}
           P95_SOFT_THRESHOLD_PCT: ${{ inputs.p95_soft_threshold_pct || '25' }}
@@ -847,7 +853,7 @@ jobs:
           if [ "${REFRESH_BASELINES}" = "true" ]; then
             CANDIDATE_ALIGNMENT_ARGS+=(--check-refresh-workflow .github/workflows/physical-device-lab.yml)
             BENCHMARK_ARGS+=(--no-fail-on-regression --soft-threshold-pct "${SOFT_THRESHOLD_PCT}" --hard-threshold-pct "${HARD_THRESHOLD_PCT}" --p95-soft-threshold-pct "${P95_SOFT_THRESHOLD_PCT}" --p95-hard-threshold-pct "${P95_HARD_THRESHOLD_PCT}" --min-samples "${MIN_SAMPLES}" --max-p95-to-median-ratio 3.0)
-          elif [ "${PHYSICAL_MACROBENCHMARK_FAIL_ON_NEW}" = "1" ] || python3 -c 'import json, sys; d = json.load(open("tools/ci/macrobenchmark_baseline_physical.json", encoding="utf-8")); b = d.get("benchmarks") or {}; c = d.get("commit") or {}; sys.exit(0 if (c.get("benchmarksSha256") or any(".rendererFrameDurationMs." in k for k in b)) else 1)'; then
+          elif python3 -c 'import json, sys; r = json.load(open("tools/ci/device_baseline_ratchet.json", encoding="utf-8")); d = json.load(open("tools/ci/macrobenchmark_baseline_physical.json", encoding="utf-8")); b = d.get("benchmarks") or {}; c = d.get("commit") or {}; sys.exit(0 if (r.get("physicalMacrobenchmarkFailOnNew") is True or c.get("benchmarksSha256") or any(".rendererFrameDurationMs." in k for k in b)) else 1)'; then
             BENCHMARK_ARGS+=(--fail-on-new)
           fi
           python3 tools/ci/report_junit.py \

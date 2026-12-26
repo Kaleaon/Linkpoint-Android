@@ -1,17 +1,27 @@
 package app.linkpoint.viewer.ui
 
+import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.Clipboard
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -31,13 +41,19 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
+import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
+import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.voice.VoiceCaptionDisplayMode
 import app.linkpoint.viewer.voice.VoiceCaptionError
 import app.linkpoint.viewer.voice.VoiceCaptionModelDownloadPrompt
 import app.linkpoint.viewer.voice.VoiceCaptionSegment
 import app.linkpoint.viewer.voice.VoiceCaptionState
 import app.linkpoint.viewer.voice.VoiceCaptionTranslationStatus
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -143,7 +159,7 @@ class VoiceLiveCaptionUiRobolectricTest {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 VoiceLiveCaptionsMixerSection(
                     state = VoiceCaptionState(supported = false, enabled = false),
-                    feedbackMessage = null,
+                    feedback = null,
                     onToggleEnabled = {},
                     onCopyTranscript = {},
                     onSaveTranscript = {},
@@ -181,7 +197,7 @@ class VoiceLiveCaptionUiRobolectricTest {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 VoiceLiveCaptionsMixerSection(
                     state = state,
-                    feedbackMessage = null,
+                    feedback = null,
                     onToggleEnabled = { toggledTo = it },
                     onCopyTranscript = { copyClicks++ },
                     onSaveTranscript = { saveClicks++ },
@@ -197,11 +213,28 @@ class VoiceLiveCaptionUiRobolectricTest {
 
         composeRule.onNodeWithTag("voice_mixer_captions_copy_button").assertIsDisplayed().performClick()
         composeRule.onNodeWithTag("voice_mixer_captions_save_button").assertIsDisplayed().performClick()
+
+        // Tapping Clear opens ConfirmDestructiveDialog instead of clearing immediately.
         composeRule.onNodeWithTag("voice_mixer_captions_clear_button").assertIsDisplayed().performClick()
+        assertEquals(0, clearClicks)
+        composeRule.onNodeWithTag("voice_mixer_captions_clear_dismiss")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        assertEquals(0, clearClicks)
+        composeRule.onNodeWithTag("voice_mixer_captions_clear_confirm").assertDoesNotExist()
+
+        // Confirming Clear invokes onClearTranscript once and dismisses the dialog.
+        composeRule.onNodeWithTag("voice_mixer_captions_clear_button").performClick()
+        composeRule.onNodeWithTag("voice_mixer_captions_clear_confirm")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
 
         assertEquals(1, copyClicks)
         assertEquals(1, saveClicks)
         assertEquals(1, clearClicks)
+        composeRule.onNodeWithTag("voice_mixer_captions_clear_confirm").assertDoesNotExist()
     }
 
     @Test
@@ -266,9 +299,8 @@ class VoiceLiveCaptionUiRobolectricTest {
 
     @Test
     fun captionOverlayPositionButtonMeetsTouchTargetAndCyclesDetents() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val density = context.resources.displayMetrics.density
-
+        // Position detents retired: Hud2dClusterId.VOICE_CAPTIONS owns placement,
+        // so no position button composes and the overlay stays at its host offset.
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 Box(
@@ -287,62 +319,23 @@ class VoiceLiveCaptionUiRobolectricTest {
         }
 
         val overlay = composeRule.onNodeWithTag("voice_live_caption_overlay")
-        val positionButton = composeRule.onNodeWithTag("voice_captions_position_button")
-
-        positionButton
+        composeRule.onNodeWithTag("voice_captions_position_button").assertDoesNotExist()
+        overlay.assertIsDisplayed()
+        val initialY = overlay.fetchSemanticsNode().positionInRoot.y
+        composeRule.waitForIdle()
+        assertEquals(initialY, overlay.fetchSemanticsNode().positionInRoot.y, 1f)
+        // Remaining header controls keep the 48dp touch target.
+        composeRule.onNodeWithTag("voice_captions_hide_button")
             .assertIsDisplayed()
             .assertIsEnabled()
             .assertWidthIsAtLeast(48.dp)
             .assertHeightIsAtLeast(48.dp)
-
-        val initialY = overlay.fetchSemanticsNode().positionInRoot.y
-        assertEquals(
-            context.getString(R.string.social_voice_captions_position_default),
-            overlay.fetchSemanticsNode().config[SemanticsProperties.StateDescription],
-        )
-
-        // Default (0dp) -> Middle (-130dp)
-        positionButton.performClick()
-        composeRule.waitForIdle()
-        assertEquals(initialY - 130f * density, overlay.fetchSemanticsNode().positionInRoot.y, 2f)
-        assertEquals(
-            context.getString(R.string.social_voice_captions_position_middle),
-            overlay.fetchSemanticsNode().config[SemanticsProperties.StateDescription],
-        )
-
-        // Middle (-130dp) -> Top (-260dp)
-        positionButton.performClick()
-        composeRule.waitForIdle()
-        assertEquals(initialY - 260f * density, overlay.fetchSemanticsNode().positionInRoot.y, 2f)
-        assertEquals(
-            context.getString(R.string.social_voice_captions_position_top),
-            overlay.fetchSemanticsNode().config[SemanticsProperties.StateDescription],
-        )
-
-        // Top (-260dp) -> Bottom (+24dp)
-        positionButton.performClick()
-        composeRule.waitForIdle()
-        assertEquals(initialY + 24f * density, overlay.fetchSemanticsNode().positionInRoot.y, 2f)
-        assertEquals(
-            context.getString(R.string.social_voice_captions_position_bottom),
-            overlay.fetchSemanticsNode().config[SemanticsProperties.StateDescription],
-        )
-
-        // Bottom (+24dp) -> Default (0dp)
-        positionButton.performClick()
-        composeRule.waitForIdle()
-        assertEquals(initialY, overlay.fetchSemanticsNode().positionInRoot.y, 2f)
-        assertEquals(
-            context.getString(R.string.social_voice_captions_position_default),
-            overlay.fetchSemanticsNode().config[SemanticsProperties.StateDescription],
-        )
     }
 
     @Test
     fun captionOverlayCycleButtonAdvancesToDistinctDetentAfterManualDrag() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val density = context.resources.displayMetrics.density
-
+        // Manual drag no longer offsets the overlay (retired with the detent button).
+        val density = ApplicationProvider.getApplicationContext<Context>().resources.displayMetrics.density
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 Box(
@@ -361,34 +354,22 @@ class VoiceLiveCaptionUiRobolectricTest {
         }
 
         val overlay = composeRule.onNodeWithTag("voice_live_caption_overlay")
-        val positionButton = composeRule.onNodeWithTag("voice_captions_position_button")
+        composeRule.onNodeWithTag("voice_captions_position_button").assertDoesNotExist()
         val initialY = overlay.fetchSemanticsNode().positionInRoot.y
-
         overlay.performTouchInput {
             down(center)
             moveBy(Offset(0f, -50f * density))
             up()
         }
         composeRule.waitForIdle()
-        val draggedY = overlay.fetchSemanticsNode().positionInRoot.y
-        assertTrue("Expected manual drag to move overlay upward", draggedY < initialY - 10f)
-
-        positionButton.performClick()
-        composeRule.waitForIdle()
-        val cycledY = overlay.fetchSemanticsNode().positionInRoot.y
-        assertTrue(
-            "Expected cycle button after manual drag to move to a distinct detent",
-            abs(cycledY - draggedY) > 20f,
-        )
-        assertEquals(initialY - 130f * density, cycledY, 2f)
+        assertEquals(initialY, overlay.fetchSemanticsNode().positionInRoot.y, 1f)
     }
 
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun captionOverlayKeyboardStepsClampAndResetPosition() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val density = context.resources.displayMetrics.density
-
+        // Keyboard positioning retired with the detent button: arrows traverse
+        // past the overlay controls without moving the overlay.
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 Box(
@@ -407,66 +388,23 @@ class VoiceLiveCaptionUiRobolectricTest {
         }
 
         val overlay = composeRule.onNodeWithTag("voice_live_caption_overlay")
-        val positionButton = composeRule.onNodeWithTag("voice_captions_position_button")
+        composeRule.onNodeWithTag("voice_captions_position_button").assertDoesNotExist()
         val initialY = overlay.fetchSemanticsNode().positionInRoot.y
-
-        positionButton.performSemanticsAction(SemanticsActions.RequestFocus)
+        val hideButton = composeRule.onNodeWithTag("voice_captions_hide_button")
+        hideButton.performSemanticsAction(SemanticsActions.RequestFocus)
         composeRule.waitForIdle()
-
-        // While not captured, Up/Down arrows must not trap focus or move captions.
-        val _ = positionButton.performKeyInput { pressKey(Key.DirectionUp) }
+        val _ = hideButton.performKeyInput { pressKey(Key.DirectionUp) }
         composeRule.waitForIdle()
-        assertEquals(initialY, overlay.fetchSemanticsNode().positionInRoot.y, 2f)
-
-        // Enter capture mode on position button with DirectionCenter, then move with Up/Down.
-        val _ = positionButton.performKeyInput { pressKey(Key.DirectionCenter) }
+        assertEquals(initialY, overlay.fetchSemanticsNode().positionInRoot.y, 1f)
+        val _ = hideButton.performKeyInput { pressKey(Key.MoveHome) }
         composeRule.waitForIdle()
-
-        val _ = positionButton.performKeyInput { pressKey(Key.DirectionUp) }
-        composeRule.waitForIdle()
-        assertEquals(initialY - 48f * density, overlay.fetchSemanticsNode().positionInRoot.y, 2f)
-
-        repeat(10) {
-            val _ = positionButton.performKeyInput { pressKey(Key.DirectionUp) }
-        }
-        composeRule.waitForIdle()
-        assertEquals(initialY - 260f * density, overlay.fetchSemanticsNode().positionInRoot.y, 2f)
-        assertEquals(
-            context.getString(R.string.social_voice_captions_position_top),
-            overlay.fetchSemanticsNode().config[SemanticsProperties.StateDescription],
-        )
-
-        val _ = positionButton.performKeyInput { pressKey(Key.MoveHome) }
-        composeRule.waitForIdle()
-        assertEquals(initialY, overlay.fetchSemanticsNode().positionInRoot.y, 2f)
-
-        repeat(3) {
-            val _ = positionButton.performKeyInput { pressKey(Key.DirectionDown) }
-        }
-        composeRule.waitForIdle()
-        assertEquals(initialY + 24f * density, overlay.fetchSemanticsNode().positionInRoot.y, 2f)
-        assertEquals(
-            context.getString(R.string.social_voice_captions_position_bottom),
-            overlay.fetchSemanticsNode().config[SemanticsProperties.StateDescription],
-        )
-
-        // Back exits capture mode; MoveHome still resets position while uncaptured.
-        val _ = positionButton.performKeyInput { pressKey(Key.Back) }
-        composeRule.waitForIdle()
-        val _ = positionButton.performKeyInput { pressKey(Key.DirectionUp) }
-        composeRule.waitForIdle()
-        assertEquals(initialY + 24f * density, overlay.fetchSemanticsNode().positionInRoot.y, 2f)
-
-        val _ = overlay.performKeyInput { pressKey(Key.MoveHome) }
-        composeRule.waitForIdle()
-        assertEquals(initialY, overlay.fetchSemanticsNode().positionInRoot.y, 2f)
+        assertEquals(initialY, overlay.fetchSemanticsNode().positionInRoot.y, 1f)
     }
 
     @Test
     fun captionOverlayCustomAccessibilityActionsMoveClampAndResetPosition() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val density = context.resources.displayMetrics.density
-
+        // Move/reset custom accessibility actions retired with drag positioning;
+        // the overlay must not expose them (Hud2d editor owns placement).
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 Box(
@@ -486,54 +424,19 @@ class VoiceLiveCaptionUiRobolectricTest {
 
         val overlay = composeRule.onNodeWithTag("voice_live_caption_overlay")
         val initialY = overlay.fetchSemanticsNode().positionInRoot.y
-        val moveUpLabel = context.getString(R.string.social_voice_captions_move_up)
-        val moveDownLabel = context.getString(R.string.social_voice_captions_move_down)
-        val resetLabel = context.getString(R.string.social_voice_captions_reset_position)
-
-        fun customAction(label: String) = overlay.fetchSemanticsNode()
-            .config[SemanticsActions.CustomActions]
-            .firstOrNull { it.label == label }
-
-        val moveUpAction = customAction(moveUpLabel)
-        val moveDownAction = customAction(moveDownLabel)
-        val resetAction = customAction(resetLabel)
-        assertNotNull("Expected Move captions up custom action", moveUpAction)
-        assertNotNull("Expected Move captions down custom action", moveDownAction)
-        assertNotNull("Expected Reset captions position custom action", resetAction)
-
-        composeRule.runOnIdle {
-            val _ = moveUpAction!!.action()
-        }
-        composeRule.waitForIdle()
-        assertEquals(initialY - 48f * density, overlay.fetchSemanticsNode().positionInRoot.y, 2f)
-
-        composeRule.runOnIdle {
-            repeat(10) {
-                val _ = customAction(moveUpLabel)!!.action()
-            }
-        }
-        composeRule.waitForIdle()
-        assertEquals(initialY - 260f * density, overlay.fetchSemanticsNode().positionInRoot.y, 2f)
-
-        composeRule.runOnIdle {
-            val _ = customAction(resetLabel)!!.action()
-        }
-        composeRule.waitForIdle()
-        assertEquals(initialY, overlay.fetchSemanticsNode().positionInRoot.y, 2f)
-
-        composeRule.runOnIdle {
-            repeat(3) {
-                val _ = customAction(moveDownLabel)!!.action()
-            }
-        }
-        composeRule.waitForIdle()
-        assertEquals(initialY + 24f * density, overlay.fetchSemanticsNode().positionInRoot.y, 2f)
-
-        composeRule.runOnIdle {
-            val _ = customAction(resetLabel)!!.action()
-        }
-        composeRule.waitForIdle()
-        assertEquals(initialY, overlay.fetchSemanticsNode().positionInRoot.y, 2f)
+        val customActions = overlay.fetchSemanticsNode().config
+            .getOrElse(SemanticsActions.CustomActions) { emptyList() }
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val retiredLabels = listOf(
+            context.getString(R.string.social_voice_captions_move_up),
+            context.getString(R.string.social_voice_captions_move_down),
+            context.getString(R.string.social_voice_captions_reset_position),
+        )
+        assertTrue(
+            "Retired caption move/reset custom actions must not be exposed: $customActions",
+            customActions.none { it.label in retiredLabels },
+        )
+        assertEquals(initialY, overlay.fetchSemanticsNode().positionInRoot.y, 1f)
     }
 
     @Test
@@ -554,7 +457,7 @@ class VoiceLiveCaptionUiRobolectricTest {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 VoiceLiveCaptionsMixerSection(
                     state = state,
-                    feedbackMessage = null,
+                    feedback = null,
                     onToggleEnabled = {},
                     onCopyTranscript = {},
                     onSaveTranscript = {},
@@ -729,19 +632,10 @@ class VoiceLiveCaptionUiRobolectricTest {
     }
 
     @Test
-    fun captionOverlayClampsCompactLandscapeDragAndTopDetentBelowTopChrome() {
+    fun captionOverlayRetiresLegacyVerticalDragAndPositionDetentButton() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val density = context.resources.displayMetrics.density
-        val compactBounds = computeVoiceCaptionVerticalBounds(
-            viewportHeightDp = 360.dp,
-            topChromeClearanceDp = 64.dp,
-            topBannerHeightDp = 48.dp,
-            bottomChatBarHeightDp = 56.dp,
-            captionHeightDp = 96.dp,
-            bottomPaddingDp = 6.dp,
-            interItemSpacingDp = 4.dp,
-        )
-        var lastPersistedFraction: Float? = null
+        var persistedFractionCalls = 0
         var lastReportedOffsetPx: Int? = null
 
         composeRule.setContent {
@@ -756,8 +650,7 @@ class VoiceLiveCaptionUiRobolectricTest {
                         onCopyTranscript = {},
                         onSaveTranscript = {},
                         onHideCaptions = {},
-                        verticalBounds = compactBounds,
-                        onVerticalOffsetFractionChange = { lastPersistedFraction = it },
+                        onVerticalOffsetFractionChange = { persistedFractionCalls++ },
                         onOffsetYPxChanged = { lastReportedOffsetPx = it },
                     )
                 }
@@ -765,85 +658,250 @@ class VoiceLiveCaptionUiRobolectricTest {
         }
 
         val overlay = composeRule.onNodeWithTag("voice_live_caption_overlay")
-        val positionButton = composeRule.onNodeWithTag("voice_captions_position_button")
+        composeRule.onNodeWithTag("voice_captions_position_button").assertDoesNotExist()
         val initialY = overlay.fetchSemanticsNode().positionInRoot.y
-        val expectedMinOffsetPx = compactBounds.minOffsetDp * density
-        val topSafeBoundaryPx = (64f + 48f + HUD_SLOT_VERTICAL_GUTTER.value) * density
 
-        // Aggressive upward drag must clamp cleanly at compactBounds.minOffsetDp (below top chrome + banner).
+        // Dragging vertically must no longer apply an ad-hoc offset; positioning is owned by Hud2dClusterId.VOICE_CAPTIONS.
         overlay.performTouchInput {
             down(center)
-            moveBy(Offset(0f, -320f * density))
+            moveBy(Offset(0f, -240f * density))
             up()
         }
         composeRule.waitForIdle()
-        val draggedY = overlay.fetchSemanticsNode().positionInRoot.y
-        assertEquals(initialY + expectedMinOffsetPx, draggedY, 2f)
-        assertTrue(
-            "Expected dragged caption top ($draggedY) >= top safe boundary ($topSafeBoundaryPx)",
-            draggedY >= topSafeBoundaryPx - 2f,
-        )
-        assertNotNull(lastPersistedFraction)
-        assertEquals(-1f, lastPersistedFraction!!, 0.02f)
-        assertNotNull(lastReportedOffsetPx)
-        assertEquals(expectedMinOffsetPx, lastReportedOffsetPx!!.toFloat(), 2f)
-
-        // Reset via cycling: TOP -> BOTTOM -> DEFAULT -> MIDDLE -> TOP.
-        positionButton.performClick() // BOTTOM
-        positionButton.performClick() // DEFAULT
-        positionButton.performClick() // MIDDLE
-        positionButton.performClick() // TOP
-        composeRule.waitForIdle()
-        val topDetentY = overlay.fetchSemanticsNode().positionInRoot.y
-        assertEquals(initialY + expectedMinOffsetPx, topDetentY, 2f)
-        assertTrue(topDetentY >= topSafeBoundaryPx - 2f)
+        val afterDragY = overlay.fetchSemanticsNode().positionInRoot.y
+        assertEquals(initialY, afterDragY, 1f)
+        assertEquals(0, persistedFractionCalls)
+        assertEquals(0, lastReportedOffsetPx)
     }
 
     @Test
-    fun captionOverlayRestoresPersistedNormalizedOffsetAcrossViewportBoundsChanges() {
+    fun captionOverlayScalePreservesMinimumTouchTargetHeights() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val density = context.resources.displayMetrics.density
-        val portraitBounds = VoiceCaptionVerticalBounds(minOffsetDp = -260f, maxOffsetDp = 24f)
-        val landscapeBounds = VoiceCaptionVerticalBounds(minOffsetDp = -80f, maxOffsetDp = 24f)
-        var activeBounds by mutableStateOf(portraitBounds)
+        val minTouchPx = 48f * density
+        var activeScale by mutableStateOf(0.75f)
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(top = 300.dp),
-                ) {
-                    VoiceLiveCaptionOverlayContent(
-                        state = VoiceCaptionState(
-                            supported = true,
-                            enabled = true,
-                            active = true,
-                            verticalOffsetFraction = -0.5f,
+                VoiceLiveCaptionOverlayContent(
+                    state = VoiceCaptionState(
+                        supported = true,
+                        enabled = true,
+                        active = true,
+                        segments = listOf(
+                            VoiceCaptionSegment(
+                                id = 1L,
+                                speakerId = null,
+                                speakerName = "Alice",
+                                text = "Testing scaled live captions",
+                                timestampMs = 1_000L,
+                                isFinal = true,
+                            ),
                         ),
+                    ),
+                    onCopyTranscript = {},
+                    onSaveTranscript = {},
+                    onHideCaptions = {},
+                    scale = activeScale,
+                )
+            }
+        }
+
+        for (scale in listOf(0.75f, 1.0f, 1.35f)) {
+            composeRule.runOnIdle { activeScale = scale }
+            composeRule.waitForIdle()
+            val hideBounds = composeRule.onNodeWithTag("voice_captions_hide_button")
+                .fetchSemanticsNode()
+                .boundsInRoot
+            assertTrue(
+                "Hide button height (${hideBounds.height}px) must stay >= ${minTouchPx}px at scale=$scale",
+                hideBounds.height >= minTouchPx - 1f,
+            )
+            assertTrue(
+                "Hide button width (${hideBounds.width}px) must stay >= ${minTouchPx}px at scale=$scale",
+                hideBounds.width >= minTouchPx - 1f,
+            )
+        }
+    }
+
+    @Test
+    fun mixerSectionAndOverlayRenderErrorFeedbackWithAssertiveAlertSemantics() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val copiedNotice = context.getString(R.string.social_voice_captions_copied)
+        val copyFailedNotice = context.getString(R.string.social_voice_captions_copy_failed)
+        var feedback by mutableStateOf<VoiceCaptionFeedback?>(
+            VoiceCaptionFeedback(message = copiedNotice, isError = false),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Column {
+                    VoiceLiveCaptionsMixerSection(
+                        state = VoiceCaptionState(supported = true, enabled = true),
+                        feedback = feedback,
+                        onToggleEnabled = {},
+                        onCopyTranscript = {},
+                        onSaveTranscript = {},
+                        onClearTranscript = {},
+                    )
+                    VoiceLiveCaptionOverlayContent(
+                        state = VoiceCaptionState(supported = true, enabled = true, active = true),
+                        feedback = feedback,
                         onCopyTranscript = {},
                         onSaveTranscript = {},
                         onHideCaptions = {},
-                        verticalBounds = activeBounds,
                     )
                 }
             }
         }
 
-        val overlay = composeRule.onNodeWithTag("voice_live_caption_overlay")
-        val baseY = 300f * density
+        // Success notices use polite live region semantics on both mixer and overlay.
+        val mixerNodePolite = composeRule.onNodeWithTag("voice_mixer_captions_feedback")
+            .assertIsDisplayed()
+            .assertTextEquals(copiedNotice)
+            .fetchSemanticsNode()
+        assertEquals(
+            LiveRegionMode.Polite,
+            mixerNodePolite.config.getOrNull(SemanticsProperties.LiveRegion),
+        )
+        val overlayNodePolite = composeRule.onNodeWithTag("voice_captions_overlay_feedback")
+            .assertIsDisplayed()
+            .assertTextEquals(copiedNotice)
+            .fetchSemanticsNode()
+        assertEquals(
+            LiveRegionMode.Polite,
+            overlayNodePolite.config.getOrNull(SemanticsProperties.LiveRegion),
+        )
 
-        // In portrait, -0.5f restores to -130dp.
-        assertEquals(baseY - 130f * density, overlay.fetchSemanticsNode().positionInRoot.y, 2f)
+        // Error notices switch to assertive alert semantics on both surfaces.
+        composeRule.runOnIdle {
+            feedback = VoiceCaptionFeedback(message = copyFailedNotice, isError = true)
+        }
+        val mixerNodeAssertive = composeRule.onNodeWithTag("voice_mixer_captions_feedback")
+            .assertIsDisplayed()
+            .assertTextEquals(copyFailedNotice)
+            .fetchSemanticsNode()
+        assertEquals(
+            LiveRegionMode.Assertive,
+            mixerNodeAssertive.config.getOrNull(SemanticsProperties.LiveRegion),
+        )
+        val overlayNodeAssertive = composeRule.onNodeWithTag("voice_captions_overlay_feedback")
+            .assertIsDisplayed()
+            .assertTextEquals(copyFailedNotice)
+            .fetchSemanticsNode()
+        assertEquals(
+            LiveRegionMode.Assertive,
+            overlayNodeAssertive.config.getOrNull(SemanticsProperties.LiveRegion),
+        )
+    }
 
-        // Simulated rotation to compact landscape scales -0.5f to -40dp.
-        composeRule.runOnIdle { activeBounds = landscapeBounds }
-        composeRule.waitForIdle()
-        assertEquals(baseY - 40f * density, overlay.fetchSemanticsNode().positionInRoot.y, 2f)
+    @Test
+    fun copyVoiceCaptionTranscriptReportsClipboardWriteSuccessAndFailure() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val nativeClipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        val copiedNotice = context.getString(R.string.social_voice_captions_copied)
+        val copyFailedNotice = context.getString(R.string.social_voice_captions_copy_failed)
+        var capturedEntry: ClipEntry? = null
 
-        // Rotating back to portrait restores -130dp.
-        composeRule.runOnIdle { activeBounds = portraitBounds }
-        composeRule.waitForIdle()
-        assertEquals(baseY - 130f * density, overlay.fetchSemanticsNode().positionInRoot.y, 2f)
+        val succeedingClipboard = object : Clipboard {
+            override val nativeClipboard: ClipboardManager = nativeClipboard
+            override suspend fun getClipEntry(): ClipEntry? = capturedEntry
+            override suspend fun setClipEntry(clipEntry: ClipEntry?) {
+                capturedEntry = clipEntry
+            }
+        }
+        val failingClipboard = object : Clipboard {
+            override val nativeClipboard: ClipboardManager = nativeClipboard
+            override suspend fun getClipEntry(): ClipEntry? = null
+            override suspend fun setClipEntry(clipEntry: ClipEntry?): Unit = throw SecurityException("Clipboard write denied")
+        }
+
+        val successFeedback = runBlocking {
+            copyVoiceCaptionTranscript(
+                clipboard = succeedingClipboard,
+                transcript = "[12:00:00] Alice: Hello",
+                copiedNotice = copiedNotice,
+                copyFailedNotice = copyFailedNotice,
+            )
+        }
+        assertEquals(copiedNotice, successFeedback.message)
+        assertFalse(successFeedback.isError)
+        assertNotNull(capturedEntry)
+
+        val failureFeedback = runBlocking {
+            copyVoiceCaptionTranscript(
+                clipboard = failingClipboard,
+                transcript = "[12:00:00] Alice: Hello",
+                copiedNotice = copiedNotice,
+                copyFailedNotice = copyFailedNotice,
+            )
+        }
+        assertEquals(copyFailedNotice, failureFeedback.message)
+        assertTrue(failureFeedback.isError)
+    }
+
+    @Test
+    fun mixerSectionClearConfirmationWithUndoSnackbarRestoresTranscript() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val clearedNotice = context.getString(R.string.social_voice_captions_cleared)
+        val undoLabel = context.getString(R.string.shell_undo_action)
+        val initialSegments = listOf(
+            VoiceCaptionSegment(
+                id = 1L,
+                speakerId = UUID.randomUUID(),
+                speakerName = "Alice Linden",
+                text = "Important voice note",
+                timestampMs = 1_000L,
+                isFinal = true,
+            ),
+        )
+        var segments by mutableStateOf(initialSegments)
+        var feedback by mutableStateOf<VoiceCaptionFeedback?>(null)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                val snackbarHostState = remember { SnackbarHostState() }
+                val scope = rememberCoroutineScope()
+                CompositionLocalProvider(LocalSnackbarHostState provides snackbarHostState) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        VoiceLiveCaptionsMixerSection(
+                            state = VoiceCaptionState(
+                                supported = true,
+                                enabled = true,
+                                segments = segments,
+                            ),
+                            feedback = feedback,
+                            onToggleEnabled = {},
+                            onCopyTranscript = {},
+                            onSaveTranscript = {},
+                            onClearTranscript = {
+                                val saved = segments
+                                segments = emptyList()
+                                feedback = VoiceCaptionFeedback(clearedNotice)
+                                scope.launch {
+                                    val _ = showUndoSnackbar(
+                                        hostState = snackbarHostState,
+                                        message = clearedNotice,
+                                        undoLabel = undoLabel,
+                                    ) {
+                                        segments = saved
+                                        feedback = null
+                                    }
+                                }
+                            },
+                        )
+                        LinkpointSnackbarHost(hostState = snackbarHostState)
+                    }
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("voice_mixer_captions_clear_button").performClick()
+        composeRule.onNodeWithTag("voice_mixer_captions_clear_confirm").performClick()
+        assertTrue(segments.isEmpty())
+        composeRule.onNodeWithTag("voice_mixer_captions_clear_button").assertDoesNotExist()
+        composeRule.onNodeWithTag("undo_snackbar_action").assertIsDisplayed().performClick()
+        assertEquals(initialSegments, segments)
+        composeRule.onNodeWithTag("voice_mixer_captions_clear_button").assertIsDisplayed()
     }
 }

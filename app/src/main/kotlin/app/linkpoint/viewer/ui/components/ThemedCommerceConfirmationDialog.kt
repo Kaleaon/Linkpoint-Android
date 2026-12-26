@@ -165,7 +165,7 @@ fun ThemedCommerceConfirmationDialog(
             ThemedSurface(
                 role = ThemedSurfaceRole.BADGE,
                 containerColor = cs.surfaceContainerHigh,
-                border = LocalLinkpointLook.current.borderStroke(color = lp.warn.copy(alpha = 0.5f), width = badgeLook.controlBorderWidth.coerceAtLeast(1.dp)),
+                border = LocalLinkpointLook.current.borderStroke(color = lp.warn, width = badgeLook.controlBorderWidth.coerceAtLeast(1.dp)),
                 modifier = Modifier
                     .size(30.dp)
                     .testTag(CommerceConfirmationDialogDefaults.WARNING_ICON_TEST_TAG),

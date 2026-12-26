@@ -63,6 +63,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows
 import java.util.UUID
 
@@ -407,6 +408,7 @@ class ChatScreenChromeAndDictationRobolectricTest {
         host.chatDrafts.clear(ChatDraftKey.Local)
         host.setAutoSendDictatedChat(false)
         host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "local")
+        RuntimeEnvironment.setQualifiers("w720dp-h800dp")
 
         var hooks by androidx.compose.runtime.mutableStateOf(
             ComposerDictationTestHooks(
@@ -531,10 +533,11 @@ class ChatScreenChromeAndDictationRobolectricTest {
         val host = app.host
         host.chatDrafts.clear(ChatDraftKey.Local)
         host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "local")
+        RuntimeEnvironment.setQualifiers("w720dp-h800dp")
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
-                Box(Modifier.width(411.dp).fillMaxSize()) {
+                Box(Modifier.width(720.dp).fillMaxSize()) {
                     ChatScreen(host)
                 }
             }
@@ -718,6 +721,7 @@ class ChatScreenChromeAndDictationRobolectricTest {
         )
         val capturedSounds = mutableListOf<UiInteractionSound>()
         host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "local")
+        RuntimeEnvironment.setQualifiers("w720dp-h800dp")
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
@@ -760,6 +764,7 @@ class ChatScreenChromeAndDictationRobolectricTest {
         val host = app.host
         val capturedSounds = mutableListOf<UiInteractionSound>()
         var compactLayout by mutableStateOf(false)
+        RuntimeEnvironment.setQualifiers("w600dp-h800dp")
 
         composeRule.setContent {
             val focusRequester = remember { FocusRequester() }
@@ -819,6 +824,7 @@ class ChatScreenChromeAndDictationRobolectricTest {
         )
         val capturedSounds = mutableListOf<UiInteractionSound>()
         var voicePaletteOpened = 0
+        RuntimeEnvironment.setQualifiers("w600dp-h800dp")
 
         composeRule.setContent {
             val focusRequester = remember { FocusRequester() }

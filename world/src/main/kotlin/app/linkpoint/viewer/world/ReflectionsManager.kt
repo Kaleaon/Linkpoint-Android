@@ -296,6 +296,7 @@ internal class ReflectionsManager(
     fun trimMemory(engine: Engine?, aggressive: Boolean) {
         abortPendingPrefilter(engine)
         scheduler.cancelPendingAndReleaseScratch()
+        DynamicCubemap.trimMemory(aggressive)
         if (aggressive) {
             stagingPool.clear()
         }
@@ -304,13 +305,15 @@ internal class ReflectionsManager(
     /**
      * Applies a runtime [DeviceTier] transition on the Filament render thread: aborts any
      * in-flight GPU GGX sky prefilter session, drops queued worker results, releases worker
-     * [DynamicCubemap.Scratch] arrays, and updates the active sky cubemap base resolution from
-     * [RenderTierPolicy.forTier].
+     * [DynamicCubemap.Scratch] arrays, drops oversized [DynamicCubemap] static lookup tables,
+     * and updates the active sky cubemap base resolution from [RenderTierPolicy.forTier].
      */
     fun updateDeviceTier(engine: Engine?, tier: DeviceTier) {
         abortPendingPrefilter(engine)
         scheduler.cancelPendingAndReleaseScratch()
-        scheduler.setCubemapSize(RenderTierPolicy.forTier(tier).skyCubemapSize)
+        val nextSize = RenderTierPolicy.forTier(tier).skyCubemapSize
+        scheduler.setCubemapSize(nextSize)
+        DynamicCubemap.trimForMaxCubemapSize(nextSize)
     }
 
     /** Abort any in-flight GPU GGX sky prefilter session (e.g., before unloading `probe_ggx_prefilter`). */

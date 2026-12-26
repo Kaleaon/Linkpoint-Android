@@ -395,7 +395,7 @@ fun HelpAndGridStatusScreen(
                         ThemedSurface(
                             shape = MaterialTheme.shapes.small,
                             containerColor = noticeColors.container,
-                            border = LocalLinkpointLook.current.borderStroke(color = cs.primary.copy(alpha = 0.4f)),
+                            border = LocalLinkpointLook.current.borderStroke(color = cs.primary),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .linkpointPoliteStatus()

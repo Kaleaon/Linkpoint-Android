@@ -1,13 +1,13 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -50,6 +50,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocalModalTransitionCloseAudio
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -60,6 +61,7 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.viewportBoundedHeightIn
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
@@ -183,207 +185,240 @@ fun WardrobeLayerPickerSheet(
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         val emitModalCloseAudio = LocalModalTransitionCloseAudio.current
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = selectedSlot?.let { slot ->
-                            stringResource(R.string.bom_wardrobe_picker_add_slot, stringResource(slot.labelRes()))
-                        } ?: stringResource(R.string.bom_wardrobe_picker_title),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Text(
-                        text = pluralStringResource(
-                            R.plurals.bom_wardrobe_compatible_items,
-                            currentCandidates.size,
-                            currentCandidates.size,
-                        ),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
-                    )
-                }
-                ThemedIconButton(
-                    onClick = {
-                        emitModalCloseAudio?.invoke()
-                        onDismiss()
-                    },
-                    modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("bom_wardrobe_close"),
-                    playInteractionSound = false,
-                ) {
-                    Icon(LinkpointIcons.Action.Close, contentDescription = stringResource(R.string.bom_wardrobe_picker_close_cd))
-                }
-            }
-
-            ThemedTextField(
-                value = searchQuery,
-                onValueChange = { searchQuery = it },
-                label = { Text(stringResource(R.string.bom_wardrobe_search_label)) },
-                leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },
-                trailingIcon = {
-                    if (searchQuery.isNotEmpty()) {
-                        ThemedIconButton(
-                            onClick = { searchQuery = "" },
-                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
-                        ) {
-                            Icon(LinkpointIcons.Action.Close, contentDescription = stringResource(R.string.bom_wardrobe_clear_search_cd))
-                        }
-                    }
-                },
-                singleLine = true,
-                modifier = Modifier
+        val parentUnifiedScroll = LocalCompactChromeUnifiedScroll.current
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val availableMaxHeight = maxHeight
+            val useUnifiedScroll =
+                parentUnifiedScroll || (constraints.hasBoundedHeight && availableMaxHeight < COMPACT_HEIGHT_MIN_DP.dp)
+            val containerModifier = if (useUnifiedScroll && !parentUnifiedScroll) {
+                Modifier
                     .fillMaxWidth()
-                    .worldTextInputFocus(host.worldInput)
-                    .testTag("bom_wardrobe_search"),
-            )
-
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-                contentPadding = PaddingValues(vertical = 2.dp),
+                    .verticalScroll(rememberScrollState())
+            } else {
+                Modifier.fillMaxWidth()
+            }
+            Column(
+                modifier = containerModifier
+                    .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
-                item(key = "slot_all") {
-                    ThemedHudChip(
-                        label = stringResource(R.string.bom_wardrobe_all_slots),
-                        selected = selectedSlot == null && selectedCategory == LayerManagerCategory.ALL,
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = selectedSlot?.let { slot ->
+                                stringResource(R.string.bom_wardrobe_picker_add_slot, stringResource(slot.labelRes()))
+                            } ?: stringResource(R.string.bom_wardrobe_picker_title),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            text = pluralStringResource(
+                                R.plurals.bom_wardrobe_compatible_items,
+                                currentCandidates.size,
+                                currentCandidates.size,
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.onSurfaceVariant,
+                        )
+                    }
+                    ThemedIconButton(
                         onClick = {
-                            selectedSlot = null
-                            selectedCategory = LayerManagerCategory.ALL
+                            emitModalCloseAudio?.invoke()
+                            onDismiss()
                         },
-                        modifier = Modifier.testTag("bom_wardrobe_slot_all"),
-                    )
+                        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("bom_wardrobe_close"),
+                        playInteractionSound = false,
+                    ) {
+                        Icon(LinkpointIcons.Action.Close, contentDescription = stringResource(R.string.bom_wardrobe_picker_close_cd))
+                    }
                 }
-                items(BomLayerManagerLogic.displaySlotOrder(), key = { "slot_${it.name}" }) { slot ->
-                    ThemedHudChip(
-                        label = stringResource(slot.labelRes()),
-                        selected = selectedSlot == slot,
-                        onClick = {
-                            if (selectedSlot == slot) {
+
+                ThemedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    label = { Text(stringResource(R.string.bom_wardrobe_search_label)) },
+                    leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },
+                    trailingIcon = {
+                        if (searchQuery.isNotEmpty()) {
+                            ThemedIconButton(
+                                onClick = { searchQuery = "" },
+                                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                            ) {
+                                Icon(LinkpointIcons.Action.Close, contentDescription = stringResource(R.string.bom_wardrobe_clear_search_cd))
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .worldTextInputFocus(host.worldInput)
+                        .testTag("bom_wardrobe_search"),
+                )
+
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                    contentPadding = PaddingValues(vertical = 2.dp),
+                ) {
+                    item(key = "slot_all") {
+                        ThemedHudChip(
+                            label = stringResource(R.string.bom_wardrobe_all_slots),
+                            selected = selectedSlot == null && selectedCategory == LayerManagerCategory.ALL,
+                            onClick = {
                                 selectedSlot = null
                                 selectedCategory = LayerManagerCategory.ALL
-                            } else {
-                                selectedSlot = slot
-                            }
-                        },
-                        modifier = Modifier.testTag("bom_wardrobe_slot_${slot.rlvaName}"),
-                    )
+                            },
+                            modifier = Modifier.testTag("bom_wardrobe_slot_all"),
+                        )
+                    }
+                    items(BomLayerManagerLogic.displaySlotOrder(), key = { "slot_${it.name}" }) { slot ->
+                        ThemedHudChip(
+                            label = stringResource(slot.labelRes()),
+                            selected = selectedSlot == slot,
+                            onClick = {
+                                if (selectedSlot == slot) {
+                                    selectedSlot = null
+                                    selectedCategory = LayerManagerCategory.ALL
+                                } else {
+                                    selectedSlot = slot
+                                }
+                            },
+                            modifier = Modifier.testTag("bom_wardrobe_slot_${slot.rlvaName}"),
+                        )
+                    }
                 }
-            }
 
-            if (unloadedFolders.isNotEmpty()) {
-                ThemedSurface(
-                    shape = MaterialTheme.shapes.small,
-                    containerColor = cs.subtleContainerTint(ContainerTone.SECONDARY),
-                    border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                if (unloadedFolders.isNotEmpty()) {
+                    ThemedSurface(
+                        shape = MaterialTheme.shapes.small,
+                        containerColor = cs.subtleContainerTint(ContainerTone.SECONDARY),
+                        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                     ) {
-                        Icon(LinkpointIcons.Inventory.FolderOpen, contentDescription = null, tint = cs.secondary)
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = pluralStringResource(
-                                    R.plurals.bom_wardrobe_unloaded_folders,
-                                    unloadedFolders.size,
-                                    unloadedFolders.size,
-                                ),
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Medium,
-                            )
-                            Text(
-                                text = stringResource(R.string.bom_wardrobe_unloaded_hint),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = cs.onSurfaceVariant,
-                            )
-                        }
-                        if (fetchingFolders) {
-                            CrystalLoader(modifier = Modifier.size(20.dp), variant = CrystalLoaderVariant.Inline)
-                        } else {
-                            ThemedButton(
-                                variant = ThemedButtonVariant.OUTLINED,
-                                onClick = {
-                                    scope.launch {
-                                        fetchingFolders = true
-                                        fetchMessage = null
-                                        try {
-                                            var firstErr: String? = null
-                                            for (folderId in unloadedFolders) {
-                                                val err = executeInventoryFolderFetch(
-                                                    context.getString(R.string.bom_wardrobe_error_load_folder),
-                                                ) {
-                                                    host.session.fetchInventoryFolder(folderId)
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                        ) {
+                            Icon(LinkpointIcons.Inventory.FolderOpen, contentDescription = null, tint = cs.secondary)
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = pluralStringResource(
+                                        R.plurals.bom_wardrobe_unloaded_folders,
+                                        unloadedFolders.size,
+                                        unloadedFolders.size,
+                                    ),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Medium,
+                                )
+                                Text(
+                                    text = stringResource(R.string.bom_wardrobe_unloaded_hint),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = cs.onSurfaceVariant,
+                                )
+                            }
+                            if (fetchingFolders) {
+                                CrystalLoader(modifier = Modifier.size(20.dp), variant = CrystalLoaderVariant.Inline)
+                            } else {
+                                ThemedButton(
+                                    variant = ThemedButtonVariant.OUTLINED,
+                                    onClick = {
+                                        scope.launch {
+                                            fetchingFolders = true
+                                            fetchMessage = null
+                                            try {
+                                                var firstErr: String? = null
+                                                for (folderId in unloadedFolders) {
+                                                    val err = executeInventoryFolderFetch(
+                                                        context.getString(R.string.bom_wardrobe_error_load_folder),
+                                                    ) {
+                                                        host.session.fetchInventoryFolder(folderId)
+                                                    }
+                                                    if (firstErr == null && err != null) firstErr = err
                                                 }
-                                                if (firstErr == null && err != null) firstErr = err
+                                                fetchMessage = firstErr ?: context.getString(R.string.bom_wardrobe_status_synced_folders)
+                                            } catch (e: CancellationException) {
+                                                throw e
+                                            } finally {
+                                                fetchingFolders = false
                                             }
-                                            fetchMessage = firstErr ?: context.getString(R.string.bom_wardrobe_status_synced_folders)
-                                        } catch (e: CancellationException) {
-                                            throw e
-                                        } finally {
-                                            fetchingFolders = false
                                         }
-                                    }
-                                },
-                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("bom_fetch_wardrobe_folders"),
-                            ) {
-                                Text(stringResource(R.string.bom_wardrobe_fetch_button))
+                                    },
+                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("bom_fetch_wardrobe_folders"),
+                                ) {
+                                    Text(stringResource(R.string.bom_wardrobe_fetch_button))
+                                }
                             }
                         }
                     }
                 }
-            }
 
-            fetchMessage?.let { msg ->
-                Text(
-                    text = msg,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = cs.primary,
-                    modifier = Modifier.linkpointPoliteStatus(),
-                )
-            }
-
-            if (currentCandidates.isEmpty()) {
-                ThemedSurface(
-                    shape = MaterialTheme.shapes.small,
-                    containerColor = cs.surfaceContainerLow,
-                    modifier = Modifier.fillMaxWidth().padding(vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
-                ) {
+                fetchMessage?.let { msg ->
                     Text(
-                        text = stringResource(
-                            if (unloadedFolders.isNotEmpty()) {
-                                R.string.bom_wardrobe_empty_unloaded
-                            } else {
-                                R.string.bom_wardrobe_empty
-                            },
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
-                        modifier = Modifier.padding(LocalLinkpointDensity.current.menuItemHorizontalPadding),
+                        text = msg,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.primary,
+                        modifier = Modifier.linkpointPoliteStatus(),
                     )
                 }
-            } else {
-                LazyColumn(
-                    modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
-                    contentPadding = PaddingValues(bottom = LocalLinkpointDensity.current.controlHorizontalPadding),
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
-                    items(currentCandidates, key = { "pick_${it.item.id}" }) { candidate ->
-                        WardrobeCandidateRow(
-                            candidate = candidate,
-                            actionsEnabled = wearEnabled,
-                            onAddLayer = { onWearItem(candidate.item, false) },
-                            onReplaceSlot = { onWearItem(candidate.item, true) },
+
+                if (currentCandidates.isEmpty()) {
+                    ThemedSurface(
+                        shape = MaterialTheme.shapes.small,
+                        containerColor = cs.surfaceContainerLow,
+                        modifier = Modifier.fillMaxWidth().padding(vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
+                    ) {
+                        Text(
+                            text = stringResource(
+                                if (unloadedFolders.isNotEmpty()) {
+                                    R.string.bom_wardrobe_empty_unloaded
+                                } else {
+                                    R.string.bom_wardrobe_empty
+                                },
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                            modifier = Modifier.padding(LocalLinkpointDensity.current.menuItemHorizontalPadding),
                         )
+                    }
+                } else if (useUnifiedScroll) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = LocalLinkpointDensity.current.controlHorizontalPadding),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    ) {
+                        currentCandidates.forEach { candidate ->
+                            WardrobeCandidateRow(
+                                candidate = candidate,
+                                actionsEnabled = wearEnabled,
+                                onAddLayer = { onWearItem(candidate.item, false) },
+                                onReplaceSlot = { onWearItem(candidate.item, true) },
+                            )
+                        }
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f, fill = false)
+                            .viewportBoundedHeightIn(
+                                availableMaxHeight = availableMaxHeight,
+                                maxHeight = 360.dp,
+                            ),
+                        contentPadding = PaddingValues(bottom = LocalLinkpointDensity.current.controlHorizontalPadding),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    ) {
+                        items(currentCandidates, key = { "pick_${it.item.id}" }) { candidate ->
+                            WardrobeCandidateRow(
+                                candidate = candidate,
+                                actionsEnabled = wearEnabled,
+                                onAddLayer = { onWearItem(candidate.item, false) },
+                                onReplaceSlot = { onWearItem(candidate.item, true) },
+                            )
+                        }
                     }
                 }
             }
@@ -403,7 +438,7 @@ private fun WardrobeCandidateRow(
     ThemedSurface(
         shape = MaterialTheme.shapes.small,
         containerColor = if (candidate.isAlreadyWorn) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
-        border = LocalLinkpointLook.current.borderStroke(color = if (candidate.isAlreadyWorn) cs.primary.copy(alpha = 0.55f) else cs.outlineVariant),
+        border = LocalLinkpointLook.current.borderStroke(color = if (candidate.isAlreadyWorn) cs.primary else cs.outlineVariant),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),

@@ -979,7 +979,7 @@ private fun BodyShapeStatusBanner(
             ThemedSurface(
                 role = ThemedSurfaceRole.CARD,
                 containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
-                borderColor = cs.error.copy(alpha = 0.55f),
+                borderColor = cs.error,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("shape_sync_error_banner"),
@@ -1037,7 +1037,7 @@ private fun BodyShapeStatusBanner(
             ThemedSurface(
                 role = ThemedSurfaceRole.CARD,
                 containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
-                borderColor = cs.error.copy(alpha = 0.45f),
+                borderColor = cs.error,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("shape_disconnected_banner"),
@@ -1072,7 +1072,7 @@ private fun BodyShapeStatusBanner(
             ThemedSurface(
                 role = ThemedSurfaceRole.CARD,
                 containerColor = cs.surfaceContainerLow,
-                borderColor = cs.primary.copy(alpha = 0.45f),
+                borderColor = cs.primary,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("shape_sync_success_banner"),
@@ -1104,7 +1104,7 @@ private fun BodyShapeStatusBanner(
         ThemedSurface(
             shape = MaterialTheme.shapes.small,
             containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
-            borderColor = cs.error.copy(alpha = 0.55f),
+            borderColor = cs.error,
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("shape_xml_error_banner"),

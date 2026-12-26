@@ -16,14 +16,20 @@ import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.input.WorldInputController
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.UUID
@@ -38,6 +44,8 @@ internal fun InventoryDestinationFolderPickerDialog(
     disableCurrentParent: Boolean = false,
     filterTestTag: String,
     dialogTestTag: String? = null,
+    errorMessage: String? = null,
+    errorTestTag: String? = null,
     onSelectFolder: (InventoryFolder) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -66,6 +74,24 @@ internal fun InventoryDestinationFolderPickerDialog(
             modifier = Modifier.fillMaxWidth().heightIn(max = 380.dp),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
+            if (!errorMessage.isNullOrBlank()) {
+                val errorColors = MaterialTheme.colorScheme.opaqueContainerColors(ContainerTone.ERROR)
+                ThemedSurface(
+                    role = ThemedSurfaceRole.TILE,
+                    containerColor = errorColors.container,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .linkpointAssertiveAlert()
+                        .let { if (errorTestTag != null) it.testTag(errorTestTag) else it },
+                ) {
+                    Text(
+                        text = errorMessage,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = errorColors.content,
+                        modifier = Modifier.padding(LocalLinkpointDensity.current.cardPadding),
+                    )
+                }
+            }
             ThemedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },

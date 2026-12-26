@@ -1202,6 +1202,162 @@ class ReflectionProbeRenderingTest {
     }
 
     @Test
+    fun indirectLightStateKeepsBlendedShSynchronizedAcrossCadenceGatedNoOpAndAmbianceUpdates() {
+        val state = IndirectLightState<String>()
+        val ambient = floatArrayOf(0.5f, 0.5f, 0.5f)
+        val outdoorSh = FloatArray(DynamicSH.SH_COEFFS) { i ->
+            if (i < 3) floatArrayOf(0.10f, 0.20f, 0.40f)[i] else 0.0f
+        }
+        val roomASh = FloatArray(DynamicSH.SH_COEFFS) { i ->
+            if (i < 3) floatArrayOf(0.60f, 0.35f, 0.05f)[i] else 0.04f
+        }
+
+        val init = state.planEnvironmentUpdate(
+            sh = outdoorSh,
+            ambient = ambient,
+            reflections = "skyCube",
+            probeScale = 1.0,
+            localProbeAmbiance = LocalReflectionProbeAmbiance.OUTDOOR_AMBIANCE,
+        ) as IndirectLightState.UpdateDecision.Rebuild
+        state.onLightBuilt(init.shFingerprint, init.reflections, init.intensity)
+
+        val startDecision = state.planReflectionsUpdate(
+            reflections = "roomACube",
+            shOverride = roomASh,
+            transitionSeconds = IndirectLightState.DEFAULT_TRANSITION_DURATION_SECONDS,
+        )
+        assertTrue(startDecision is IndirectLightState.UpdateDecision.NoOp)
+
+        var lastInstalledSh = outdoorSh.copyOf()
+        var lastInstalledIntensity = init.intensity
+        val diffuseOut = FloatArray(IblDiffuseShBindingLogic.COEFF_COUNT)
+        val dt = 1f / 60f
+        var cadenceNoOpFrames = 0
+        var ambianceUpdates = 0
+        var rebuildFrames = 0
+
+        fun assertDiffuseShMatchesInstalled(label: String) {
+            val activeSh = state.effectiveSh()
+            assertNotNull("$label: effectiveSh must be non-null", activeSh)
+            for (i in 0 until DynamicSH.SH_COEFFS) {
+                assertEquals("$label: effectiveSh[$i]", lastInstalledSh[i], activeSh!![i], 1e-6f)
+            }
+            state.copyActiveDiffuseShIrradiance(diffuseOut)
+            val scale = lastInstalledIntensity * kotlin.math.PI.toFloat()
+            for (i in 0 until IblDiffuseShBindingLogic.COEFF_COUNT) {
+                assertEquals("$label: diffuseSh[$i]", lastInstalledSh[i] * scale, diffuseOut[i], 1e-5f)
+            }
+        }
+
+        for (frame in 1..21) {
+            // Mirror WorldRendererSceneSyncDelegate: update local probe ambiance BEFORE stepTransition.
+            val nextAmbiance = 1f - frame * 0.02f
+            val updatedIntensity = state.planLocalProbeAmbianceUpdate(nextAmbiance)
+            if (updatedIntensity != null) {
+                state.onIntensityUpdated(updatedIntensity)
+                lastInstalledIntensity = updatedIntensity
+                ambianceUpdates++
+            }
+            assertDiffuseShMatchesInstalled("frame $frame pre-step ambiance update")
+
+            when (val decision = state.stepTransition(dt)) {
+                IndirectLightState.UpdateDecision.NoOp -> {
+                    cadenceNoOpFrames++
+                    assertDiffuseShMatchesInstalled("frame $frame cadence-gated NoOp")
+                }
+
+                is IndirectLightState.UpdateDecision.UpdateIntensityOnly -> {
+                    state.onIntensityUpdated(decision.intensity)
+                    lastInstalledIntensity = decision.intensity
+                    assertDiffuseShMatchesInstalled("frame $frame intensity-only step")
+                }
+
+                is IndirectLightState.UpdateDecision.Rebuild -> {
+                    rebuildFrames++
+                    state.onLightBuilt(decision.shFingerprint, decision.reflections, decision.intensity)
+                    lastInstalledSh = decision.sh.copyOf()
+                    lastInstalledIntensity = decision.intensity
+                    assertDiffuseShMatchesInstalled("frame $frame rebuild")
+                }
+            }
+        }
+
+        assertTrue("Expected cadence-gated NoOp frames during transition", cadenceNoOpFrames > 0)
+        assertTrue("Expected mid-transition ambiance updates", ambianceUpdates > 0)
+        assertTrue("Expected at least one transition rebuild", rebuildFrames > 0)
+        assertFalse("Transition must complete by frame 21", state.isTransitioning)
+        for (i in 0 until DynamicSH.SH_COEFFS) {
+            assertEquals("Final settled SH[$i] must match roomASh", roomASh[i], lastInstalledSh[i], 1e-5f)
+        }
+    }
+
+    @Test
+    fun indirectLightStateKeepsBlendedShUnchangedOnSubQuantumSkipAndSettlesOnCompletion() {
+        val state = IndirectLightState<String>()
+        val ambient = floatArrayOf(0.5f, 0.5f, 0.5f)
+        val baseSh = FloatArray(DynamicSH.SH_COEFFS) { i ->
+            if (i < 3) floatArrayOf(0.20f, 0.25f, 0.30f)[i] else 0.01f
+        }
+        val tinyDeltaSh = baseSh.copyOf().also {
+            it[0] += DynamicSH.SH_FINGERPRINT_QUANTUM * 0.2f
+        }
+
+        val init = state.planEnvironmentUpdate(
+            sh = baseSh,
+            ambient = ambient,
+            reflections = "skyCube",
+            probeScale = 1.0,
+            localProbeAmbiance = LocalReflectionProbeAmbiance.OUTDOOR_AMBIANCE,
+        ) as IndirectLightState.UpdateDecision.Rebuild
+        state.onLightBuilt(init.shFingerprint, init.reflections, init.intensity)
+
+        val startDecision = state.planReflectionsUpdate(
+            reflections = "skyCube",
+            shOverride = tinyDeltaSh,
+            transitionSeconds = IndirectLightState.DEFAULT_TRANSITION_DURATION_SECONDS,
+        )
+        assertEquals(IndirectLightState.UpdateDecision.NoOp, startDecision)
+        assertTrue(state.isTransitioning)
+
+        // Advance past the 75 ms cadence gate so decide() runs, but delta stays below SH_FINGERPRINT_QUANTUM.
+        val subQuantumDecision = state.stepTransition(
+            IndirectLightState.MIN_TRANSITION_SH_REBUILD_INTERVAL_SECONDS + 0.02f,
+        )
+        assertEquals(IndirectLightState.UpdateDecision.NoOp, subQuantumDecision)
+        assertTrue("Transition remains active after sub-quantum skip", state.isTransitioning)
+
+        val activeDuringSkip = state.effectiveSh()!!
+        val diffuseDuringSkip = FloatArray(IblDiffuseShBindingLogic.COEFF_COUNT)
+        state.copyActiveDiffuseShIrradiance(diffuseDuringSkip)
+        val scale = init.intensity * kotlin.math.PI.toFloat()
+        for (i in 0 until DynamicSH.SH_COEFFS) {
+            assertEquals("Sub-quantum skip must not advance effectiveSh[$i]", baseSh[i], activeDuringSkip[i], 1e-6f)
+        }
+        for (i in 0 until IblDiffuseShBindingLogic.COEFF_COUNT) {
+            assertEquals("Sub-quantum skip must not advance diffuseSh[$i]", baseSh[i] * scale, diffuseDuringSkip[i], 1e-5f)
+        }
+
+        // 1 Hz environment sync during transition also sees the last installed SH, not unapplied candidate SH.
+        val midEnvSync = state.planEnvironmentUpdate(
+            sh = baseSh,
+            ambient = ambient,
+            reflections = "skyCube",
+            probeScale = 1.0,
+            localProbeAmbiance = LocalReflectionProbeAmbiance.OUTDOOR_AMBIANCE,
+        )
+        assertEquals(IndirectLightState.UpdateDecision.NoOp, midEnvSync)
+
+        // Complete the transition: even when decide() returns NoOp, blendedSh settles on targetSh.
+        val completionDecision = state.stepTransition(IndirectLightState.DEFAULT_TRANSITION_DURATION_SECONDS)
+        assertEquals(IndirectLightState.UpdateDecision.NoOp, completionDecision)
+        assertFalse("Transition must clear on completion", state.isTransitioning)
+        val settledSh = state.effectiveSh()!!
+        for (i in 0 until DynamicSH.SH_COEFFS) {
+            assertEquals("Completed transition must settle on targetSh[$i]", tinyDeltaSh[i], settledSh[i], 1e-6f)
+        }
+    }
+
+    @Test
     fun localBoxProbeBindingStateQuantizesIntermediateWeightsAcrossVcurveWithExactEndpoints() {
         val state = LocalBoxProbeBindingState<String>()
         val baseUniforms = LocalBoxProbeBindingLogic.BoxProbeUniforms.fromTransform(
@@ -1923,5 +2079,788 @@ class ReflectionProbeRenderingTest {
             assertEquals("$retiredMi must rebind uLocalProbeMap to whiteCubemap", "whiteCubemap", reboundCubemaps[retiredMi])
             assertEquals("$retiredMi must zero uLocalProbeWeight", 0f, reboundWeights[retiredMi]!!, 0f)
         }
+    }
+
+    @Test
+    fun activeBoxProbeSetTrackerIgnoresSecondaryReorderingAndNonBoxOrMirrorChanges() {
+        val boxA = prim(101L, reflectionProbe = ReflectionProbeParams(ambiance = 0.2f, isBox = true))
+        val boxB = prim(102L, reflectionProbe = ReflectionProbeParams(ambiance = 0.3f, isBox = true))
+        val boxC = prim(103L, reflectionProbe = ReflectionProbeParams(ambiance = 0.4f, isBox = true))
+        val boxD = prim(104L, reflectionProbe = ReflectionProbeParams(ambiance = 0.5f, isBox = true))
+        val sphere = prim(201L, reflectionProbe = ReflectionProbeParams(ambiance = 0.2f, isBox = false))
+        val mirror = prim(202L, reflectionProbe = ReflectionProbeParams(ambiance = 0.0f, isBox = true, isMirror = true))
+
+        val tracker = ActiveBoxProbeSetTracker(maxProbes = LocalProbeCapturePass.MAX_CACHED_PROBES)
+
+        // Initial activation of boxA + boxB + boxC triggers forceSync.
+        assertTrue(tracker.updateFromActiveProbes(listOf(boxA, boxB, boxC)))
+        assertEquals(3, tracker.activeBoxProbeCount)
+
+        // Steady state with identical order does not trigger forceSync.
+        assertFalse(tracker.updateFromActiveProbes(listOf(boxA, boxB, boxC)))
+
+        // Camera rotation reordering secondary probes [boxA, boxC, boxB] or [boxC, boxA, boxB] does not trigger forceSync.
+        assertFalse(tracker.updateFromActiveProbes(listOf(boxA, boxC, boxB)))
+        assertFalse(tracker.updateFromActiveProbes(listOf(boxC, boxA, boxB)))
+
+        // Adding or removing non-box (sphere) or mirror probes does not trigger forceSync.
+        assertFalse(tracker.updateFromActiveProbes(listOf(boxA, sphere, boxB, boxC)))
+        assertFalse(tracker.updateFromActiveProbes(listOf(boxA, mirror, boxB, boxC)))
+        assertFalse(tracker.updateFromActiveProbes(listOf(boxA, boxB, boxC)))
+
+        // Adding a new non-mirror box probe (boxD) triggers forceSync.
+        assertTrue(tracker.updateFromActiveProbes(listOf(boxA, boxB, boxC, boxD)))
+        assertEquals(4, tracker.activeBoxProbeCount)
+        assertFalse(tracker.updateFromActiveProbes(listOf(boxD, boxC, boxB, boxA)))
+
+        // Removing a non-mirror box probe (boxC) triggers forceSync.
+        assertTrue(tracker.updateFromActiveProbes(listOf(boxA, boxB, boxD)))
+        assertEquals(3, tracker.activeBoxProbeCount)
+    }
+
+    @Test
+    fun preparedStaticCandidateCacheInvalidatesOnlyCandidatesWhoseLocalProbeIdChanges() {
+        val cache = PreparedStaticCandidateCache<String>()
+        val roomAProbe = prim(
+            localId = 101L,
+            pos = Vec3(5f, 0f, 3f),
+            scale = Vec3(10f, 10f, 6f),
+            reflectionProbe = ReflectionProbeParams(ambiance = 0.2f, isBox = true),
+        )
+        val roomBProbe = prim(
+            localId = 102L,
+            pos = Vec3(20f, 0f, 3f),
+            scale = Vec3(10f, 10f, 6f),
+            reflectionProbe = ReflectionProbeParams(ambiance = 0.2f, isBox = true),
+        )
+        val scene = SceneStore().apply {
+            putForTest(roomAProbe)
+            putForTest(roomBProbe)
+        }
+
+        val objInRoomA = prim(localId = 1001L, pos = Vec3(5f, 0f, 3f))
+        val objInRoomB = prim(localId = 1002L, pos = Vec3(20f, 0f, 3f))
+        val objOutdoors = prim(localId = 1003L, pos = Vec3(60f, 0f, 3f))
+        for (o in listOf(objInRoomA, objInRoomB, objOutdoors)) scene.putForTest(o)
+
+        fun fingerprintFor(obj: SimObject, activeProbes: List<SimObject>): StaticCandidateInputFingerprint {
+            val probeId = ReflectionProbeEvaluator.findEnclosingProbeAmong(
+                scene = scene,
+                pointX = obj.position.x,
+                pointY = obj.position.y,
+                pointZ = obj.position.z,
+                candidates = activeProbes,
+                boxOnly = true,
+            )?.localId ?: 0L
+            return StaticCandidateInputFingerprint(
+                sig = obj.localId.toInt(),
+                meshLod = "HIGH",
+                castShadows = true,
+                targetDim = 512,
+                allowSecondaryMaps = true,
+                secondaryTargetMaxDimension = 256,
+                allowLitBlend = true,
+                allowTwoPassBlend = false,
+                pbrMaterialVersion = 1L,
+                legacyMaterialVersion = 1L,
+                localProbeId = probeId,
+            )
+        }
+
+        // Initial active set has only roomAProbe.
+        val initialActive = listOf(roomAProbe)
+        for (o in listOf(objInRoomA, objInRoomB, objOutdoors)) {
+            cache.put(
+                localId = o.localId,
+                value = "prepared_${o.localId}",
+                fingerprint = fingerprintFor(o, initialActive),
+                referencedTextures = emptySet(),
+                hasPreviewMip = false,
+                hasUnresolvedPbrMaterial = false,
+                hasUnresolvedLegacyMaterial = false,
+            )
+        }
+
+        // Adding roomBProbe to the active set invalidates ONLY objInRoomB; objInRoomA and objOutdoors stay cache hits.
+        val withRoomB = listOf(roomAProbe, roomBProbe)
+        assertEquals("prepared_1001", cache.getIfValid(objInRoomA.localId, fingerprintFor(objInRoomA, withRoomB)))
+        assertNull("Object entering newly active Room B probe must miss cache", cache.getIfValid(objInRoomB.localId, fingerprintFor(objInRoomB, withRoomB)))
+        assertEquals("prepared_1003", cache.getIfValid(objOutdoors.localId, fingerprintFor(objOutdoors, withRoomB)))
+
+        // Re-prepare objInRoomB with its new roomBProbe fingerprint.
+        cache.put(
+            localId = objInRoomB.localId,
+            value = "prepared_1002_roomB",
+            fingerprint = fingerprintFor(objInRoomB, withRoomB),
+            referencedTextures = emptySet(),
+            hasPreviewMip = false,
+            hasUnresolvedPbrMaterial = false,
+            hasUnresolvedLegacyMaterial = false,
+        )
+
+        // Reordering active probes produces zero cache misses across all objects.
+        val reordered = listOf(roomBProbe, roomAProbe)
+        assertEquals("prepared_1001", cache.getIfValid(objInRoomA.localId, fingerprintFor(objInRoomA, reordered)))
+        assertEquals("prepared_1002_roomB", cache.getIfValid(objInRoomB.localId, fingerprintFor(objInRoomB, reordered)))
+        assertEquals("prepared_1003", cache.getIfValid(objOutdoors.localId, fingerprintFor(objOutdoors, reordered)))
+
+        // Removing roomAProbe invalidates ONLY objInRoomA; objInRoomB and objOutdoors stay cache hits.
+        val onlyRoomB = listOf(roomBProbe)
+        assertNull("Object leaving removed Room A probe must miss cache", cache.getIfValid(objInRoomA.localId, fingerprintFor(objInRoomA, onlyRoomB)))
+        assertEquals("prepared_1002_roomB", cache.getIfValid(objInRoomB.localId, fingerprintFor(objInRoomB, onlyRoomB)))
+        assertEquals("prepared_1003", cache.getIfValid(objOutdoors.localId, fingerprintFor(objOutdoors, onlyRoomB)))
+    }
+
+    @Test
+    fun localBoxProbeBindingStateSkipsUniformRebuildOnSteadyStateAndUpdatesPastEpsilon() {
+        val state = LocalBoxProbeBindingState<String>()
+
+        // Initial bind builds uniforms once and returns FULL.
+        val initial = state.updateFromTransform(
+            texture = "cubeA",
+            centerX = 10f,
+            centerY = 20f,
+            centerZ = 3f,
+            rotX = 0f,
+            rotY = 0f,
+            rotZ = 0f,
+            rotW = 1f,
+            halfExtentX = 5f,
+            halfExtentY = 4f,
+            halfExtentZ = 3f,
+            maxMipLevel = 6f,
+            iblIntensity = 1f,
+            weight = 1f,
+        )
+        assertEquals(LocalBoxProbeBindingLogic.BoxProbeUpdateDelta.FULL, initial)
+        assertEquals(1, state.uniformRebuildCount)
+
+        // Repeated steady-state frames skip BoxProbeUniforms.fromTransform completely.
+        repeat(10) {
+            val delta = state.updateFromTransform(
+                texture = "cubeA",
+                centerX = 10f,
+                centerY = 20f,
+                centerZ = 3f,
+                rotX = 0f,
+                rotY = 0f,
+                rotZ = 0f,
+                rotW = 1f,
+                halfExtentX = 5f,
+                halfExtentY = 4f,
+                halfExtentZ = 3f,
+                maxMipLevel = 6f,
+                iblIntensity = 1f,
+                weight = 1f,
+            )
+            assertEquals(LocalBoxProbeBindingLogic.BoxProbeUpdateDelta.NONE, delta)
+        }
+        assertEquals("Steady-state frames must not rebuild BoxProbeUniforms", 1, state.uniformRebuildCount)
+
+        // Sub-epsilon perturbation in center, scale, rotation, mip, intensity, and weight also skips rebuild.
+        val subEpsilon = state.updateFromTransform(
+            texture = "cubeA",
+            centerX = 10.0002f,
+            centerY = 19.9998f,
+            centerZ = 3.0001f,
+            rotX = 0f,
+            rotY = 0f,
+            rotZ = 0.0001f,
+            rotW = 1f,
+            halfExtentX = 5.0002f,
+            halfExtentY = 4f,
+            halfExtentZ = 3f,
+            maxMipLevel = 6.0001f,
+            iblIntensity = 0.9998f,
+            weight = 0.95f,
+        )
+        assertEquals(LocalBoxProbeBindingLogic.BoxProbeUpdateDelta.NONE, subEpsilon)
+        assertEquals("Sub-epsilon drift must not rebuild BoxProbeUniforms", 1, state.uniformRebuildCount)
+
+        // Moving center past epsilon triggers geometry-only update.
+        val movedCenter = state.updateFromTransform(
+            texture = "cubeA",
+            centerX = 10.5f,
+            centerY = 20f,
+            centerZ = 3f,
+            rotX = 0f,
+            rotY = 0f,
+            rotZ = 0f,
+            rotW = 1f,
+            halfExtentX = 5f,
+            halfExtentY = 4f,
+            halfExtentZ = 3f,
+            maxMipLevel = 6f,
+            iblIntensity = 1f,
+            weight = 1f,
+        )
+        assertEquals(LocalBoxProbeBindingLogic.BoxProbeUpdateDelta(writeGeometry = true), movedCenter)
+        assertEquals(2, state.uniformRebuildCount)
+
+        // Changing scale past epsilon triggers geometry-only update.
+        val scaled = state.updateFromTransform(
+            texture = "cubeA",
+            centerX = 10.5f,
+            centerY = 20f,
+            centerZ = 3f,
+            rotX = 0f,
+            rotY = 0f,
+            rotZ = 0f,
+            rotW = 1f,
+            halfExtentX = 6f,
+            halfExtentY = 4f,
+            halfExtentZ = 3f,
+            maxMipLevel = 6f,
+            iblIntensity = 1f,
+            weight = 1f,
+        )
+        assertEquals(LocalBoxProbeBindingLogic.BoxProbeUpdateDelta(writeGeometry = true), scaled)
+        assertEquals(3, state.uniformRebuildCount)
+
+        // Swapping texture triggers map-only update.
+        val swappedTex = state.updateFromTransform(
+            texture = "cubeB",
+            centerX = 10.5f,
+            centerY = 20f,
+            centerZ = 3f,
+            rotX = 0f,
+            rotY = 0f,
+            rotZ = 0f,
+            rotW = 1f,
+            halfExtentX = 6f,
+            halfExtentY = 4f,
+            halfExtentZ = 3f,
+            maxMipLevel = 6f,
+            iblIntensity = 1f,
+            weight = 1f,
+        )
+        assertEquals(LocalBoxProbeBindingLogic.BoxProbeUpdateDelta(writeMap = true), swappedTex)
+        assertEquals(4, state.uniformRebuildCount)
+
+        // Changing weight past quantum triggers weight-only update.
+        val weightDelta = state.updateFromTransform(
+            texture = "cubeB",
+            centerX = 10.5f,
+            centerY = 20f,
+            centerZ = 3f,
+            rotX = 0f,
+            rotY = 0f,
+            rotZ = 0f,
+            rotW = 1f,
+            halfExtentX = 6f,
+            halfExtentY = 4f,
+            halfExtentZ = 3f,
+            maxMipLevel = 6f,
+            iblIntensity = 1f,
+            weight = 0.5f,
+        )
+        assertEquals(LocalBoxProbeBindingLogic.BoxProbeUpdateDelta(writeWeight = true), weightDelta)
+        assertEquals(5, state.uniformRebuildCount)
+
+        // Unbinding via weight = 0f returns UNBIND without rebuilding BoxProbeUniforms.
+        val unbind = state.updateFromTransform(
+            texture = "cubeB",
+            centerX = 10.5f,
+            centerY = 20f,
+            centerZ = 3f,
+            rotX = 0f,
+            rotY = 0f,
+            rotZ = 0f,
+            rotW = 1f,
+            halfExtentX = 6f,
+            halfExtentY = 4f,
+            halfExtentZ = 3f,
+            maxMipLevel = 6f,
+            iblIntensity = 1f,
+            weight = 0f,
+        )
+        assertEquals(LocalBoxProbeBindingLogic.BoxProbeUpdateDelta.UNBIND, unbind)
+        assertEquals(5, state.uniformRebuildCount)
+    }
+
+    @Test
+    fun sixtyFourProbeAndThousandStaticObjectFrameUpdateReducesAllocationsAndEliminatesReorderCacheMisses() {
+        val scene = SceneStore()
+        val probes = ArrayList<SimObject>(64)
+        for (i in 0 until 64) {
+            val row = i / 8
+            val col = i % 8
+            val probe = prim(
+                localId = 10_000L + i,
+                pos = Vec3(20f + col * 14f, 20f + row * 14f, 3f),
+                scale = Vec3(12f, 12f, 6f),
+                reflectionProbe = ReflectionProbeParams(ambiance = 0.2f, isBox = true),
+            )
+            probes += probe
+            scene.putForTest(probe)
+        }
+
+        val staticObjects = ArrayList<SimObject>(1_000)
+        for (i in 0 until 1_000) {
+            val probeIdx = i % 64
+            val row = probeIdx / 8
+            val col = probeIdx % 8
+            val obj = prim(
+                localId = 20_000L + i,
+                pos = Vec3(20f + col * 14f + ((i % 5) - 2) * 1.5f, 20f + row * 14f + (((i / 5) % 5) - 2) * 1.5f, 3f),
+                scale = Vec3(1f, 1f, 1f),
+            )
+            staticObjects += obj
+            scene.putForTest(obj)
+        }
+
+        fun makeFp(objId: Long, probeId: Long) = StaticCandidateInputFingerprint(
+            sig = objId.toInt(),
+            meshLod = "HIGH",
+            castShadows = true,
+            targetDim = 512,
+            allowSecondaryMaps = true,
+            secondaryTargetMaxDimension = 256,
+            allowLitBlend = true,
+            allowTwoPassBlend = false,
+            pbrMaterialVersion = 1L,
+            legacyMaterialVersion = 1L,
+            localProbeId = probeId,
+        )
+
+        val camX = 20f
+        val camY = 20f
+        val camZ = 3f
+        val frames = 120
+        val warmupFrames = 30
+
+        fun threadAllocatedBytes(): Long {
+            val bean = java.lang.management.ManagementFactory.getThreadMXBean()
+            if (bean is com.sun.management.ThreadMXBean && bean.isThreadAllocatedMemorySupported) {
+                return bean.getThreadAllocatedBytes(Thread.currentThread().threadId())
+            }
+            return -1L
+        }
+
+        fun runLegacyFrameLoop(iterations: Int): Triple<Long, Long, Int> {
+            val cache = PreparedStaticCandidateCache<String>()
+            val bindingStates = HashMap<Long, LocalBoxProbeBindingState<String>>()
+            var activeIds = LongArray(0)
+            var prevEnclosingId: Long? = null
+            var cacheMisses = 0
+
+            // Warm cache
+            val initActive = ReflectionProbeEvaluator.selectActiveProbes(scene, camX, camY, camZ, maxCount = 4)
+            activeIds = LongArray(initActive.size) { initActive[it].localId }
+            for (o in staticObjects) {
+                val pId = ReflectionProbeEvaluator.findEnclosingProbeAmong(scene, o.position.x, o.position.y, o.position.z, initActive, boxOnly = true)?.localId ?: 0L
+                cache.put(o.localId, "v", makeFp(o.localId, pId), emptySet(), false, false, false)
+            }
+
+            val allocBefore = threadAllocatedBytes()
+            val startNs = System.nanoTime()
+            for (frame in 0 until iterations) {
+                // Legacy path: findEnclosingProbe + selectActiveProbes + LongArray + ordered compare + global clear on reorder + BoxProbeUniforms.fromTransform
+                val enclosing = ReflectionProbeEvaluator.findEnclosingProbe(
+                    scene,
+                    camX,
+                    camY,
+                    camZ,
+                    includeMirrors = false,
+                    previousProbeLocalId = prevEnclosingId,
+                    hysteresisMeters = ReflectionProbeEvaluator.DEFAULT_HYSTERESIS_METERS,
+                )
+                prevEnclosingId = enclosing?.localId
+                val selected = ReflectionProbeEvaluator.selectActiveProbes(
+                    scene = scene,
+                    camX = camX,
+                    camY = camY,
+                    camZ = camZ,
+                    maxCount = 4,
+                    previousCameraProbeLocalId = enclosing?.localId,
+                )
+                // Simulate secondary probe order flip on alternating camera pan frames
+                val active = if (frame % 2 == 1 && selected.size >= 3) {
+                    listOf(selected[0], selected[2], selected[1]) + selected.drop(3)
+                } else {
+                    selected
+                }
+                val nextIds = LongArray(active.size) { active[it].localId }
+                if (!activeIds.contentEquals(nextIds)) {
+                    activeIds = nextIds
+                    cache.clear()
+                    for (o in staticObjects) {
+                        val pId = ReflectionProbeEvaluator.findEnclosingProbeAmong(scene, o.position.x, o.position.y, o.position.z, active, boxOnly = true)?.localId ?: 0L
+                        val fp = makeFp(o.localId, pId)
+                        if (cache.getIfValid(o.localId, fp) == null) {
+                            cacheMisses++
+                            cache.put(o.localId, "v", fp, emptySet(), false, false, false)
+                        }
+                    }
+                }
+                val boundIds = HashSet<Long>(active.size)
+                for (p in active) {
+                    val wt = scene.worldTransform(p) ?: continue
+                    val uni = LocalBoxProbeBindingLogic.BoxProbeUniforms.fromTransform(
+                        center = wt.first,
+                        rotation = wt.second,
+                        halfExtents = Vec3(p.scale.x * 0.5f, p.scale.y * 0.5f, p.scale.z * 0.5f),
+                        maxMipLevel = 6f,
+                        iblIntensity = 1f,
+                        weight = 1f,
+                    )
+                    val _ = bindingStates.getOrPut(p.localId) { LocalBoxProbeBindingState() }.update("cube_${p.localId}", uni)
+                    val _ = boundIds.add(p.localId)
+                }
+            }
+            val elapsedNs = System.nanoTime() - startNs
+            val allocAfter = threadAllocatedBytes()
+            val allocatedBytes = if (allocBefore >= 0 && allocAfter >= 0) allocAfter - allocBefore else -1L
+            return Triple(elapsedNs, allocatedBytes, cacheMisses)
+        }
+
+        fun runOptimizedFrameLoop(iterations: Int): Triple<Long, Long, Int> {
+            val cache = PreparedStaticCandidateCache<String>()
+            val bindingStates = HashMap<Long, LocalBoxProbeBindingState<String>>()
+            val scratch = app.linkpoint.core.scene.ActiveProbeSelectionScratch(4)
+            val tracker = ActiveBoxProbeSetTracker(4)
+            val boundIds = HashSet<Long>(8)
+            val transformScratch = FloatArray(7)
+            val posScratch = FloatArray(3)
+            var prevEnclosingId: Long? = null
+            var cacheMisses = 0
+
+            // Warm cache
+            ReflectionProbeEvaluator.selectActiveProbesInto(scene, camX, camY, camZ, scratch, maxCount = 4)
+            val _ = tracker.updateFromActiveProbes(scratch.activeProbes)
+            for (o in staticObjects) {
+                val pId = ReflectionProbeEvaluator.findEnclosingProbeAmong(scene, o.position.x, o.position.y, o.position.z, scratch.activeProbes, boxOnly = true)?.localId ?: 0L
+                cache.put(o.localId, "v", makeFp(o.localId, pId), emptySet(), false, false, false)
+            }
+
+            val allocBefore = threadAllocatedBytes()
+            val startNs = System.nanoTime()
+            for (frame in 0 until iterations) {
+                ReflectionProbeEvaluator.selectActiveProbesInto(
+                    scene = scene,
+                    camX = camX,
+                    camY = camY,
+                    camZ = camZ,
+                    out = scratch,
+                    maxCount = 4,
+                    includeMirrors = false,
+                    previousCameraProbeLocalId = prevEnclosingId,
+                    hysteresisMeters = ReflectionProbeEvaluator.DEFAULT_HYSTERESIS_METERS,
+                )
+                prevEnclosingId = scratch.enclosingProbe?.localId
+                val active = scratch.activeProbes
+                // Simulate secondary probe order flip on alternating camera pan frames
+                val effectiveActive = if (frame % 2 == 1 && active.size >= 3) {
+                    listOf(active[0], active[2], active[1]) + active.drop(3)
+                } else {
+                    active
+                }
+                if (tracker.updateFromActiveProbes(effectiveActive)) {
+                    for (o in staticObjects) {
+                        val _ = scene.worldPosition(o, posScratch)
+                        val pId = ReflectionProbeEvaluator.findEnclosingProbeAmong(scene, posScratch[0], posScratch[1], posScratch[2], effectiveActive, boxOnly = true)?.localId ?: 0L
+                        val fp = makeFp(o.localId, pId)
+                        if (cache.getIfValid(o.localId, fp) == null) {
+                            cacheMisses++
+                            cache.put(o.localId, "v", fp, emptySet(), false, false, false)
+                        }
+                    }
+                }
+                boundIds.clear()
+                for (p in effectiveActive) {
+                    if (!scene.worldTransformInto(p, transformScratch)) continue
+                    val _ = bindingStates.getOrPut(p.localId) { LocalBoxProbeBindingState() }.updateFromTransform(
+                        texture = "cube_${p.localId}",
+                        centerX = transformScratch[0],
+                        centerY = transformScratch[1],
+                        centerZ = transformScratch[2],
+                        rotX = transformScratch[3],
+                        rotY = transformScratch[4],
+                        rotZ = transformScratch[5],
+                        rotW = transformScratch[6],
+                        halfExtentX = p.scale.x * 0.5f,
+                        halfExtentY = p.scale.y * 0.5f,
+                        halfExtentZ = p.scale.z * 0.5f,
+                        maxMipLevel = 6f,
+                        iblIntensity = 1f,
+                        weight = 1f,
+                    )
+                    val _ = boundIds.add(p.localId)
+                }
+            }
+            val elapsedNs = System.nanoTime() - startNs
+            val allocAfter = threadAllocatedBytes()
+            val allocatedBytes = if (allocBefore >= 0 && allocAfter >= 0) allocAfter - allocBefore else -1L
+            return Triple(elapsedNs, allocatedBytes, cacheMisses)
+        }
+
+        // Warmup JIT
+        val _ = runLegacyFrameLoop(warmupFrames)
+        val _ = runOptimizedFrameLoop(warmupFrames)
+
+        val (legacyNs, legacyAllocBytes, legacyMisses) = runLegacyFrameLoop(frames)
+        val (optNs, optAllocBytes, optMisses) = runOptimizedFrameLoop(frames)
+
+        println(
+            "PROBE_BENCHMARK_64x1000: legacy=${legacyNs / 1_000}us (${legacyNs / frames}ns/frame) alloc=${legacyAllocBytes}B misses=$legacyMisses | " +
+                "optimized=${optNs / 1_000}us (${optNs / frames}ns/frame) alloc=${optAllocBytes}B misses=$optMisses",
+        )
+
+        assertTrue("Legacy path should incur global cache misses on secondary reorder", legacyMisses > 0)
+        assertEquals("Optimized path must incur zero static cache misses on secondary reorder", 0, optMisses)
+        if (legacyAllocBytes > 0 && optAllocBytes >= 0) {
+            assertTrue(
+                "Optimized path must allocate significantly fewer bytes than legacy ($optAllocBytes vs $legacyAllocBytes)",
+                optAllocBytes < legacyAllocBytes,
+            )
+        }
+    }
+
+    @Test
+    fun unbindAllInstancesIfBoundSkipsWhenDisabledFromStartupAndUnbindsOncePerActiveToDisabledTransition() {
+        val globalState = LocalBoxProbeBindingState<String>()
+        val coordinator = LocalBoxProbeBucketCoordinator<String, String>()
+        val activeInstances = listOf("active_1", "active_2")
+        val retiredInstances = listOf("retired_1")
+        val allCaps = LocalBoxProbeBindingLogic.BoxProbeParamCaps.resolve { true }
+        val uniforms = LocalBoxProbeBindingLogic.BoxProbeUniforms.fromTransform(
+            center = Vec3(10f, 10f, 4f),
+            rotation = Quat.IDENTITY,
+            halfExtents = Vec3(5f, 5f, 3f),
+            maxMipLevel = 6f,
+            iblIntensity = 1f,
+            weight = 1f,
+        )
+
+        var iterableSuppliedCount = 0
+        val reboundCubemaps = mutableMapOf<String, String>()
+        val reboundWeights = mutableMapOf<String, Float>()
+        var paramWrites = 0
+
+        fun runGuardedUnbind(): Int = LocalBoxProbeBindingLogic.unbindAllInstancesIfBound(
+            globalState = globalState,
+            bucketCoordinator = coordinator,
+            activeInstances = {
+                iterableSuppliedCount++
+                activeInstances
+            },
+            retiredInstances = {
+                iterableSuppliedCount++
+                retiredInstances
+            },
+            fallbackCubemap = "whiteCubemap",
+            isInstanceAlive = { true },
+            capsFor = { allCaps },
+            setFloat = { mi, name, value ->
+                paramWrites++
+                if (name == LocalBoxProbeBindingLogic.PARAM_WEIGHT) reboundWeights[mi] = value
+            },
+            setCubemap = { mi, name, tex ->
+                paramWrites++
+                if (name == LocalBoxProbeBindingLogic.PARAM_MAP) reboundCubemaps[mi] = tex
+            },
+        )
+
+        // 1. Disabled from startup: zero writes, zero iterable allocations/supplies.
+        repeat(10) {
+            assertEquals(0, runGuardedUnbind())
+        }
+        assertEquals(0, paramWrites)
+        assertEquals(0, iterableSuppliedCount)
+
+        // 2. Active-to-disabled transition via per-probe bucket coordinator: unbinds once across active + retired.
+        coordinator.register(101L, "active_1")
+        val _ = coordinator.updateProbe(101L, "probeCubeA", uniforms, { true }) { _, _, _, _ -> }
+        assertTrue(coordinator.hasAnyBoundProbe())
+
+        assertEquals(3, runGuardedUnbind())
+        assertEquals(6, paramWrites)
+        assertEquals(2, iterableSuppliedCount)
+        assertFalse(coordinator.hasAnyBoundProbe())
+        assertFalse(globalState.hasBoundProbe)
+        for (mi in activeInstances + retiredInstances) {
+            assertEquals("whiteCubemap", reboundCubemaps[mi])
+            assertEquals(0f, reboundWeights[mi]!!, 0f)
+        }
+
+        // Subsequent disabled frames perform zero writes.
+        repeat(10) {
+            assertEquals(0, runGuardedUnbind())
+        }
+        assertEquals(6, paramWrites)
+        assertEquals(2, iterableSuppliedCount)
+
+        // 3. Re-enabling (via global binding state) then disabling unbinds once again across active + retired.
+        reboundCubemaps.clear()
+        reboundWeights.clear()
+        val _ = globalState.update("probeCubeB", uniforms)
+        assertTrue(globalState.hasBoundProbe)
+
+        assertEquals(3, runGuardedUnbind())
+        assertEquals(12, paramWrites)
+        assertEquals(4, iterableSuppliedCount)
+        assertFalse(globalState.hasBoundProbe)
+        assertFalse(coordinator.hasAnyBoundProbe())
+        for (mi in activeInstances + retiredInstances) {
+            assertEquals("whiteCubemap", reboundCubemaps[mi])
+            assertEquals(0f, reboundWeights[mi]!!, 0f)
+        }
+
+        // Subsequent disabled frames again perform zero writes.
+        repeat(10) {
+            assertEquals(0, runGuardedUnbind())
+        }
+        assertEquals(12, paramWrites)
+        assertEquals(4, iterableSuppliedCount)
+    }
+
+    @Test
+    fun unbindAllInstancesIfBoundEliminatesPerFrameWritesAcrossDisabledFrames() {
+        val activeCount = 450
+        val retiredCount = 50
+        val totalInstances = activeCount + retiredCount
+        val disabledFrames = 60
+        val activeInstances = List(activeCount) { "active_$it" }
+        val retiredInstances = List(retiredCount) { "retired_$it" }
+        val allCaps = LocalBoxProbeBindingLogic.BoxProbeParamCaps.resolve { true }
+
+        // Baseline (before guard): unconditional unbindAllInstancesToFallback writes 2 * N params every frame.
+        var unguardedWrites = 0
+        repeat(disabledFrames) {
+            val unbound = LocalBoxProbeBindingLogic.unbindAllInstancesToFallback(
+                activeInstances = activeInstances,
+                retiredInstances = retiredInstances,
+                fallbackCubemap = "whiteCubemap",
+                isInstanceAlive = { true },
+                capsFor = { allCaps },
+                setFloat = { _, _, _ -> unguardedWrites++ },
+                setCubemap = { _, _, _ -> unguardedWrites++ },
+            )
+            assertEquals(totalInstances, unbound)
+        }
+        assertEquals(disabledFrames * 2 * totalInstances, unguardedWrites)
+
+        // Guarded steady-state disabled frames: zero parameter writes across all 60 frames.
+        val globalState = LocalBoxProbeBindingState<String>()
+        val coordinator = LocalBoxProbeBucketCoordinator<String, String>()
+        var guardedSteadyStateWrites = 0
+        repeat(disabledFrames) {
+            val unbound = LocalBoxProbeBindingLogic.unbindAllInstancesIfBound(
+                globalState = globalState,
+                bucketCoordinator = coordinator,
+                activeInstances = { activeInstances },
+                retiredInstances = { retiredInstances },
+                fallbackCubemap = "whiteCubemap",
+                isInstanceAlive = { true },
+                capsFor = { allCaps },
+                setFloat = { _, _, _ -> guardedSteadyStateWrites++ },
+                setCubemap = { _, _, _ -> guardedSteadyStateWrites++ },
+            )
+            assertEquals(0, unbound)
+        }
+        assertEquals(0, guardedSteadyStateWrites)
+    }
+
+    @Test
+    fun boxProbeUniformsPropagatesIsSphereFlagAndTracksParamDelta() {
+        val allCaps = LocalBoxProbeBindingLogic.BoxProbeParamCaps.resolve { true }
+        val defaultBox = LocalBoxProbeBindingLogic.BoxProbeUniforms.fromTransform(
+            center = Vec3(10f, 20f, 30f),
+            rotation = Quat.IDENTITY,
+            halfExtents = Vec3(5f, 4f, 3f),
+            maxMipLevel = 6f,
+            iblIntensity = 1f,
+            weight = 1f,
+        )
+        assertFalse("BoxProbeUniforms must default isSphere to false", defaultBox.isSphere)
+
+        val sphere = LocalBoxProbeBindingLogic.BoxProbeUniforms.fromTransform(
+            center = Vec3(10f, 20f, 30f),
+            rotation = Quat.IDENTITY,
+            halfExtents = Vec3(5f, 4f, 3f),
+            maxMipLevel = 6f,
+            iblIntensity = 1f,
+            weight = 1f,
+            isSphere = true,
+        )
+        assertTrue("BoxProbeUniforms must propagate isSphere = true", sphere.isSphere)
+
+        val writtenFloat4 = mutableMapOf<String, FloatArray>()
+        LocalBoxProbeBindingLogic.applyBoxProbeParams(
+            probeTexture = "probeCube",
+            fallbackCubemap = "whiteCubemap",
+            uniforms = defaultBox,
+            caps = allCaps,
+            setFloat = { _, _ -> },
+            setFloat3 = { _, _, _, _ -> },
+            setFloat4 = { k, x, y, z, w -> writtenFloat4[k] = floatArrayOf(x, y, z, w) },
+            setCubemap = { _, _ -> },
+        )
+        assertEquals(0f, writtenFloat4[LocalBoxProbeBindingLogic.PARAM_PARAMS]!![2], 0f)
+
+        writtenFloat4.clear()
+        LocalBoxProbeBindingLogic.applyBoxProbeParams(
+            probeTexture = "probeCube",
+            fallbackCubemap = "whiteCubemap",
+            uniforms = sphere,
+            caps = allCaps,
+            setFloat = { _, _ -> },
+            setFloat3 = { _, _, _, _ -> },
+            setFloat4 = { k, x, y, z, w -> writtenFloat4[k] = floatArrayOf(x, y, z, w) },
+            setCubemap = { _, _ -> },
+        )
+        assertEquals(1f, writtenFloat4[LocalBoxProbeBindingLogic.PARAM_PARAMS]!![2], 0f)
+
+        // LocalBoxProbeBindingState tracks isSphere transitions under writeParams only.
+        val state = LocalBoxProbeBindingState<String>()
+        assertEquals(LocalBoxProbeBindingLogic.BoxProbeUpdateDelta.FULL, state.update("probeCube", defaultBox))
+        assertFalse(state.currentUniforms!!.isSphere)
+
+        val shapeChangeDelta = state.update("probeCube", sphere)
+        assertTrue(shapeChangeDelta.writeParams)
+        assertFalse(shapeChangeDelta.writeMap)
+        assertFalse(shapeChangeDelta.writeGeometry)
+        assertFalse(shapeChangeDelta.writeWeight)
+        assertTrue(state.currentUniforms!!.isSphere)
+
+        // Scalar updateFromTransform deduplicates steady-state sphere probe and detects box switch.
+        val steadyDelta = state.updateFromTransform(
+            texture = "probeCube",
+            centerX = 10f,
+            centerY = 20f,
+            centerZ = 30f,
+            rotX = 0f,
+            rotY = 0f,
+            rotZ = 0f,
+            rotW = 1f,
+            halfExtentX = 5f,
+            halfExtentY = 4f,
+            halfExtentZ = 3f,
+            maxMipLevel = 6f,
+            iblIntensity = 1f,
+            weight = 1f,
+            isSphere = true,
+        )
+        assertEquals(LocalBoxProbeBindingLogic.BoxProbeUpdateDelta.NONE, steadyDelta)
+
+        val revertToBoxDelta = state.updateFromTransform(
+            texture = "probeCube",
+            centerX = 10f,
+            centerY = 20f,
+            centerZ = 30f,
+            rotX = 0f,
+            rotY = 0f,
+            rotZ = 0f,
+            rotW = 1f,
+            halfExtentX = 5f,
+            halfExtentY = 4f,
+            halfExtentZ = 3f,
+            maxMipLevel = 6f,
+            iblIntensity = 1f,
+            weight = 1f,
+            isSphere = false,
+        )
+        assertTrue(revertToBoxDelta.writeParams)
+        assertFalse(state.currentUniforms!!.isSphere)
     }
 }
