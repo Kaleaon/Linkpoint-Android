@@ -765,6 +765,8 @@
     <string name="social_chat_emoji_recent_empty">최근 사용한 이모지가 아직 없습니다</string>
     <string name="social_chat_emoji_search_clear_cd">이모지 검색 지우기</string>
     <string name="social_chat_emoji_search_placeholder">이모지 검색…</string>
+    <string name="social_chat_gesture_chip_cd">제스처 트리거 %1$s (%2$s) 삽입</string>
+    <string name="social_chat_gesture_play_cd">제스처 %1$s 지금 재생</string>
     <string name="social_chat_group_moderation_capability_unavailable">이 리전에서는 그룹 관리 기능을 사용할 수 없습니다.</string>
     <string name="social_chat_group_moderation_invalid_target">잘못된 그룹 또는 참가자입니다.</string>
     <string name="social_chat_group_moderation_not_connected">그리드에 연결되어 있지 않습니다.</string>

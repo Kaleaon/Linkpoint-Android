@@ -765,6 +765,8 @@
     <string name="social_chat_emoji_recent_empty">暂无最近使用的表情符号</string>
     <string name="social_chat_emoji_search_clear_cd">清除表情符号搜索</string>
     <string name="social_chat_emoji_search_placeholder">搜索表情符号…</string>
+    <string name="social_chat_gesture_chip_cd">插入手势触发词 %1$s（%2$s）</string>
+    <string name="social_chat_gesture_play_cd">立即播放手势 %1$s</string>
     <string name="social_chat_group_moderation_capability_unavailable">当前区域不支持群组管理。</string>
     <string name="social_chat_group_moderation_invalid_target">群组或成员无效。</string>
     <string name="social_chat_group_moderation_not_connected">未连接到网格。</string>

@@ -879,6 +879,8 @@
     <string name="social_chat_emoji_recent_empty">Недавних эмодзи пока нет</string>
     <string name="social_chat_emoji_search_clear_cd">Очистить поиск эмодзи</string>
     <string name="social_chat_emoji_search_placeholder">Поиск эмодзи…</string>
+    <string name="social_chat_gesture_chip_cd">Вставить триггер жеста %1$s (%2$s)</string>
+    <string name="social_chat_gesture_play_cd">Воспроизвести жест %1$s сейчас</string>
     <string name="social_chat_group_moderation_capability_unavailable">Модерация группы недоступна в этом регионе.</string>
     <string name="social_chat_group_moderation_invalid_target">Недопустимая группа или участник.</string>
     <string name="social_chat_group_moderation_not_connected">Нет подключения к гриду.</string>

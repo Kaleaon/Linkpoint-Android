@@ -841,6 +841,8 @@
     <string name="social_chat_emoji_recent_empty">Aucun émoji récent pour le moment</string>
     <string name="social_chat_emoji_search_clear_cd">Effacer la recherche d\'émojis</string>
     <string name="social_chat_emoji_search_placeholder">Rechercher des émojis…</string>
+    <string name="social_chat_gesture_chip_cd">Insérer le déclencheur de geste %1$s (%2$s)</string>
+    <string name="social_chat_gesture_play_cd">Jouer le geste %1$s maintenant</string>
     <string name="social_chat_group_moderation_capability_unavailable">La modération de groupe n’est pas disponible dans cette région.</string>
     <string name="social_chat_group_moderation_invalid_target">Groupe ou participant invalide.</string>
     <string name="social_chat_group_moderation_not_connected">Non connecté à la grille.</string>
