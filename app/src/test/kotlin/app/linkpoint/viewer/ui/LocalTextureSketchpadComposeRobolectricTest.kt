@@ -1065,4 +1065,136 @@ class LocalTextureSketchpadComposeRobolectricTest {
             val _ = host.session.localTextures.clear()
         }
     }
+
+    @Test
+    fun closeWaitsForCoalescedLatestStrokeInsteadOfDiscardingIt() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val _ = host.session.localTextures.clear()
+        val boundId = AtomicReference<UUID?>(null)
+        val firstStarted = CountDownLatch(1)
+        val allowFirstFinish = CountDownLatch(1)
+        val lastSnapshot = AtomicReference<ByteArray?>(null)
+        val reloadCalls = AtomicInteger(0)
+        val dismissed = AtomicBoolean(false)
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    LocalTextureSketchpadDialog(
+                        host = host,
+                        displayName = "Close waits for latest pixels",
+                        onBoundLocalTexture = { entry -> boundId.set(entry.id) },
+                        onPromoteToUpload = {},
+                        onDismiss = { dismissed.set(true) },
+                        hotReloadThrottler = LocalTextureHotReloadThrottler(minIntervalMs = 0L),
+                        extractRgbaBottomUp = { bitmap, maxDim ->
+                            if (reloadCalls.incrementAndGet() == 1) {
+                                firstStarted.countDown()
+                                assertTrue(allowFirstFinish.await(10L, TimeUnit.SECONDS))
+                            }
+                            LocalTextureBitmapHelper.extractRgbaBottomUp(bitmap, maxDimension = maxDim).also {
+                                lastSnapshot.set(it.rgbaBottomUp)
+                            }
+                        },
+                    )
+                }
+            }
+            composeRule.waitUntil(timeoutMillis = 5_000L) { boundId.get() != null }
+            composeRule.onNodeWithTag("sketchpad_canvas").performTouchInput {
+                down(Offset(width * 0.2f, height * 0.2f))
+                moveTo(Offset(width * 0.4f, height * 0.2f))
+                up()
+            }
+            composeRule.waitUntil(timeoutMillis = 5_000L) { firstStarted.count == 0L }
+            composeRule.onNodeWithTag("sketchpad_canvas").performTouchInput {
+                down(Offset(width * 0.2f, height * 0.6f))
+                moveTo(Offset(width * 0.7f, height * 0.6f))
+                up()
+            }
+            composeRule.onNodeWithTag("sketchpad_close_btn").performClick()
+            composeRule.waitForIdle()
+            assertFalse("Close must wait while latest edits are pending", dismissed.get())
+
+            allowFirstFinish.countDown()
+            composeRule.waitUntil(timeoutMillis = 5_000L) { dismissed.get() }
+            assertEquals("Final coalesced snapshot must have flushed before dismissal", 2, reloadCalls.get())
+            val registered = requireNotNull(host.session.localTextures.get(requireNotNull(boundId.get())))
+            assertTrue(requireNotNull(lastSnapshot.get()).contentEquals(registered.textureData.levels.first()))
+        } finally {
+            allowFirstFinish.countDown()
+            val _ = host.session.localTextures.clear()
+        }
+    }
+
+    @Test
+    fun promoteWaitsForSuccessfulRetryOfDirtyPixels() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val _ = host.session.localTextures.clear()
+        val boundId = AtomicReference<UUID?>(null)
+        val promotedId = AtomicReference<UUID?>(null)
+        val failReloads = AtomicBoolean(true)
+        val retryStarted = CountDownLatch(1)
+        val allowRetryFinish = CountDownLatch(1)
+        val latestPixels = AtomicReference<ByteArray?>(null)
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    LocalTextureSketchpadDialog(
+                        host = host,
+                        displayName = "Promote waits for retry",
+                        onBoundLocalTexture = { boundId.set(it.id) },
+                        onPromoteToUpload = { promotedId.set(it) },
+                        onDismiss = {},
+                        hotReloadLocalTexture = { id, width, height, rgba, hasAlpha, png ->
+                            if (failReloads.get()) {
+                                null
+                            } else {
+                                retryStarted.countDown()
+                                assertTrue(allowRetryFinish.await(10L, TimeUnit.SECONDS))
+                                host.hotReloadLocalTexture(
+                                    localTextureId = id,
+                                    width = width,
+                                    height = height,
+                                    rgbaBottomUp = rgba,
+                                    hasAlpha = hasAlpha,
+                                    pngBytes = png,
+                                ).also {
+                                    latestPixels.set(rgba)
+                                }
+                            }
+                        },
+                    )
+                }
+            }
+            composeRule.waitUntil(timeoutMillis = 5_000L) { boundId.get() != null }
+            composeRule.onNodeWithTag("sketchpad_canvas").performTouchInput {
+                down(Offset(width * 0.2f, height * 0.2f))
+                moveTo(Offset(width * 0.7f, height * 0.6f))
+                up()
+            }
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                runCatching {
+                    val _ = composeRule.onNodeWithTag("sketchpad_reload_error_banner").assertIsDisplayed()
+                    val _ = composeRule.onNodeWithTag("sketchpad_promote_btn").assertIsEnabled()
+                    true
+                }.getOrDefault(false)
+            }
+            failReloads.set(false)
+            composeRule.onNodeWithTag("sketchpad_promote_btn").performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000L) { retryStarted.count == 0L }
+            assertNull("Promote must wait for successful final upload of dirty pixels", promotedId.get())
+
+            allowRetryFinish.countDown()
+            composeRule.waitUntil(timeoutMillis = 5_000L) { promotedId.get() != null }
+            assertEquals(boundId.get(), promotedId.get())
+            val registered = requireNotNull(host.session.localTextures.get(requireNotNull(boundId.get())))
+            assertTrue(requireNotNull(latestPixels.get()).contentEquals(registered.textureData.levels.first()))
+        } finally {
+            allowRetryFinish.countDown()
+            val _ = host.session.localTextures.clear()
+        }
+    }
 }
