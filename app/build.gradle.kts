@@ -81,12 +81,16 @@ val resolvedCcachePathProvider =
             .map { it.trim() }
             .filter { it.isNotEmpty() }
             .orElse(
+                pathCcacheProvider
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() },
+            )
+            .orElse(
                 providers
                     .environmentVariable("CCACHE_PATH")
                     .map { it.trim() }
                     .filter { it.isNotEmpty() },
             )
-            .orElse(pathCcacheProvider.map { it.trim() })
             .orElse("")
     }
 val isImportBuild = isImportBuild(project)
