@@ -401,6 +401,7 @@
     <string name="core_notice_rlva_environment_restricted">RLVa restriction active: environment settings cannot be changed</string>
     <string name="core_notice_rlva_flying_restricted">RLVa restriction active: flying is disabled</string>
     <string name="core_notice_rlva_ground_sitting_restricted">Sitting on the ground is blocked by RLVa restrictions.</string>
+    <string name="core_notice_rlva_im_restricted">RLVa restriction active: instant messages are blocked</string>
     <string name="core_notice_rlva_outfit_restricted">Changing outfits is blocked by RLVa restrictions.</string>
     <string name="core_notice_rlva_public_chat_restricted">RLVa restriction active: public chat is blocked</string>
     <string name="core_notice_rlva_remove_wearable_restricted">Removing %1$s is blocked by RLVa restrictions.</string>
