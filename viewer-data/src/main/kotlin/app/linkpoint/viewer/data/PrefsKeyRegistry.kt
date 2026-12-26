@@ -218,6 +218,7 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec(ChatDisplayPrefs.KEY_SHOW_CHAT_TIMESTAMPS, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(ChatDisplayPrefs.KEY_SHOW_CHAT_TIMESTAMP_SECONDS, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_COMPACT_DENSITY_ENABLED, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec(KEY_COMPACT_GROUPS_SLOT, SettingsCategory.APPEARANCE_UI, PrefValueType.STRING))
         add(ExactPrefKeySpec(Prefs.KEY_DESKTOP_FLOATERS_ENABLED, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_GESTURES_ENABLED, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("reduce_motion_enabled", SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
