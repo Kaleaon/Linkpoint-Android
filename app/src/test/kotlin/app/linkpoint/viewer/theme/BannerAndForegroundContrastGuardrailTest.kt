@@ -281,155 +281,187 @@ class BannerAndForegroundContrastGuardrailTest {
         assertEquals(64, Palettes.ALL.size)
         val failures = mutableListOf<String>()
 
-        for (palette in Palettes.ALL) {
-            val cs = buildLinkpointColorScheme(palette, LayoutPacks.LCARS)
-            val lcars = resolveLcarsChromeColors(cs)
-            val tag = "${palette.key}+lcars"
+        for (highContrast in listOf(false, true)) {
+            val mode = if (highContrast) "hc" else "aa"
+            for (palette in Palettes.ALL) {
+                val cs = buildLinkpointColorScheme(palette, LayoutPacks.LCARS, highContrast = highContrast)
+                val lcars = resolveLcarsChromeColors(cs)
+                val tag = "${palette.key}+lcars($mode)"
 
-            fun checkOpaque(label: String, color: Color) {
-                if (color.alpha < 1f) {
-                    failures += "$tag $label must be opaque (alpha=${color.alpha})"
+                fun checkOpaque(label: String, color: Color) {
+                    if (color.alpha < 1f) {
+                        failures += "$tag $label must be opaque (alpha=${color.alpha})"
+                    }
                 }
-            }
 
-            // Primary rail active block
-            checkOpaque("primary[active].bg", lcars.activePrimaryBlock.background)
-            checkOpaque("primary[active].fg", lcars.activePrimaryBlock.foreground)
-            checkOpaque("primary[active].code", lcars.activePrimaryBlock.codeColor)
-            checkContrast(
-                failures,
-                "$tag primary[active] fg",
-                lcars.activePrimaryBlock.foreground,
-                lcars.activePrimaryBlock.background,
-                ColorContrast.WCAG_AA_TEXT,
-            )
-            checkContrast(
-                failures,
-                "$tag primary[active] code",
-                lcars.activePrimaryBlock.codeColor,
-                lcars.activePrimaryBlock.background,
-                ColorContrast.WCAG_AA_TEXT,
-            )
-
-            // Primary rail inactive blocks (all 6 cycle slots)
-            assertEquals(6, lcars.inactivePrimaryBlocks.size)
-            lcars.inactivePrimaryBlocks.forEachIndexed { idx, block ->
-                checkOpaque("primary[$idx].bg", block.background)
-                checkOpaque("primary[$idx].fg", block.foreground)
-                checkOpaque("primary[$idx].code", block.codeColor)
+                // Primary rail active block
+                checkOpaque("primary[active].bg", lcars.activePrimaryBlock.background)
+                checkOpaque("primary[active].fg", lcars.activePrimaryBlock.foreground)
+                checkOpaque("primary[active].code", lcars.activePrimaryBlock.codeColor)
+                checkOpaque("primary[active].borderColor", lcars.activePrimaryBlock.borderColor)
                 checkContrast(
                     failures,
-                    "$tag primary[$idx].bg vs background",
-                    block.background,
+                    "$tag primary[active] fg",
+                    lcars.activePrimaryBlock.foreground,
+                    lcars.activePrimaryBlock.background,
+                    ColorContrast.WCAG_AA_TEXT,
+                )
+                checkContrast(
+                    failures,
+                    "$tag primary[active] code",
+                    lcars.activePrimaryBlock.codeColor,
+                    lcars.activePrimaryBlock.background,
+                    ColorContrast.WCAG_AA_TEXT,
+                )
+                checkContrast(
+                    failures,
+                    "$tag primary[active].borderColor vs primary[active].bg",
+                    lcars.activePrimaryBlock.borderColor,
+                    lcars.activePrimaryBlock.background,
+                    ColorContrast.WCAG_AA_CHROME,
+                )
+                checkContrast(
+                    failures,
+                    "$tag primary[active].borderColor vs background",
+                    lcars.activePrimaryBlock.borderColor,
                     cs.background,
                     ColorContrast.WCAG_AA_CHROME,
                 )
                 checkContrast(
                     failures,
-                    "$tag primary[$idx].bg vs surface",
-                    block.background,
+                    "$tag primary[active].borderColor vs surface",
+                    lcars.activePrimaryBlock.borderColor,
                     cs.surface,
+                    ColorContrast.WCAG_AA_CHROME,
+                )
+
+                // Primary rail inactive blocks (all 6 cycle slots)
+                assertEquals(6, lcars.inactivePrimaryBlocks.size)
+                checkContrast(
+                    failures,
+                    "$tag primary[active].bg vs primary[3].bg",
+                    lcars.activePrimaryBlock.background,
+                    lcars.inactivePrimaryBlocks[3].background,
+                    ColorContrast.WCAG_AA_CHROME,
+                )
+                lcars.inactivePrimaryBlocks.forEachIndexed { idx, block ->
+                    checkOpaque("primary[$idx].bg", block.background)
+                    checkOpaque("primary[$idx].fg", block.foreground)
+                    checkOpaque("primary[$idx].code", block.codeColor)
+                    checkContrast(
+                        failures,
+                        "$tag primary[$idx].bg vs background",
+                        block.background,
+                        cs.background,
+                        ColorContrast.WCAG_AA_CHROME,
+                    )
+                    checkContrast(
+                        failures,
+                        "$tag primary[$idx].bg vs surface",
+                        block.background,
+                        cs.surface,
+                        ColorContrast.WCAG_AA_CHROME,
+                    )
+                    checkContrast(
+                        failures,
+                        "$tag primary[$idx] fg",
+                        block.foreground,
+                        block.background,
+                        ColorContrast.WCAG_AA_TEXT,
+                    )
+                    checkContrast(
+                        failures,
+                        "$tag primary[$idx] code",
+                        block.codeColor,
+                        block.background,
+                        ColorContrast.WCAG_AA_TEXT,
+                    )
+                }
+
+                // Sub-view rail active and inactive blocks
+                checkContrast(
+                    failures,
+                    "$tag subView[active].bg vs background",
+                    lcars.activeSubViewBlock.background,
+                    cs.background,
                     ColorContrast.WCAG_AA_CHROME,
                 )
                 checkContrast(
                     failures,
-                    "$tag primary[$idx] fg",
-                    block.foreground,
-                    block.background,
-                    ColorContrast.WCAG_AA_TEXT,
+                    "$tag subView[active].bg vs subView[inactive].bg",
+                    lcars.activeSubViewBlock.background,
+                    lcars.inactiveSubViewBlock.background,
+                    ColorContrast.WCAG_AA_CHROME,
+                )
+                val rawPrimaryContainer = cs.primaryContainer.copy(alpha = 1f)
+                val rawInactiveSubBg = cs.surfaceContainerHigh.copy(alpha = 1f)
+                if (
+                    ColorContrast.contrastRatio(rawPrimaryContainer, cs.background) >= ColorContrast.WCAG_AA_CHROME &&
+                    ColorContrast.contrastRatio(rawPrimaryContainer, rawInactiveSubBg) >= ColorContrast.WCAG_AA_CHROME &&
+                    lcars.activeSubViewBlock.background != rawPrimaryContainer
+                ) {
+                    failures += "$tag subView[active].bg must preserve passing primaryContainer hue unchanged"
+                }
+
+                checkOpaque("subView[inactive].borderColor", lcars.inactiveSubViewBlock.borderColor)
+                checkContrast(
+                    failures,
+                    "$tag subView[inactive].borderColor vs background",
+                    lcars.inactiveSubViewBlock.borderColor,
+                    cs.background,
+                    ColorContrast.WCAG_AA_CHROME,
                 )
                 checkContrast(
                     failures,
-                    "$tag primary[$idx] code",
-                    block.codeColor,
-                    block.background,
+                    "$tag subView[inactive].badgeBg vs subView[inactive].bg",
+                    lcars.inactiveSubViewBlock.badgeBackground,
+                    lcars.inactiveSubViewBlock.background,
+                    ColorContrast.WCAG_AA_CHROME,
+                )
+
+                listOf(
+                    "subView[active]" to lcars.activeSubViewBlock,
+                    "subView[inactive]" to lcars.inactiveSubViewBlock,
+                ).forEach { (slotName, block) ->
+                    checkOpaque("$slotName.bg", block.background)
+                    checkOpaque("$slotName.fg", block.foreground)
+                    checkOpaque("$slotName.code", block.codeColor)
+                    checkOpaque("$slotName.badgeBg", block.badgeBackground)
+                    checkOpaque("$slotName.badgeFg", block.badgeForeground)
+                    checkContrast(
+                        failures,
+                        "$tag $slotName fg",
+                        block.foreground,
+                        block.background,
+                        ColorContrast.WCAG_AA_TEXT,
+                    )
+                    checkContrast(
+                        failures,
+                        "$tag $slotName code",
+                        block.codeColor,
+                        block.background,
+                        ColorContrast.WCAG_AA_TEXT,
+                    )
+                    checkContrast(
+                        failures,
+                        "$tag $slotName badge fg",
+                        block.badgeForeground,
+                        block.badgeBackground,
+                        ColorContrast.WCAG_AA_TEXT,
+                    )
+                }
+
+                // Lower spine anchor block (47-OK)
+                checkOpaque("lowerSpine.bg", lcars.lowerSpineBackground)
+                checkOpaque("lowerSpine.fg", lcars.lowerSpineForeground)
+                checkContrast(
+                    failures,
+                    "$tag lowerSpine fg",
+                    lcars.lowerSpineForeground,
+                    lcars.lowerSpineBackground,
                     ColorContrast.WCAG_AA_TEXT,
                 )
             }
-
-            // Sub-view rail active and inactive blocks
-            checkContrast(
-                failures,
-                "$tag subView[active].bg vs background",
-                lcars.activeSubViewBlock.background,
-                cs.background,
-                ColorContrast.WCAG_AA_CHROME,
-            )
-            checkContrast(
-                failures,
-                "$tag subView[active].bg vs subView[inactive].bg",
-                lcars.activeSubViewBlock.background,
-                lcars.inactiveSubViewBlock.background,
-                ColorContrast.WCAG_AA_CHROME,
-            )
-            val rawPrimaryContainer = cs.primaryContainer.copy(alpha = 1f)
-            val rawInactiveSubBg = cs.surfaceContainerHigh.copy(alpha = 1f)
-            if (
-                ColorContrast.contrastRatio(rawPrimaryContainer, cs.background) >= ColorContrast.WCAG_AA_CHROME &&
-                ColorContrast.contrastRatio(rawPrimaryContainer, rawInactiveSubBg) >= ColorContrast.WCAG_AA_CHROME &&
-                lcars.activeSubViewBlock.background != rawPrimaryContainer
-            ) {
-                failures += "$tag subView[active].bg must preserve passing primaryContainer hue unchanged"
-            }
-
-            checkOpaque("subView[inactive].borderColor", lcars.inactiveSubViewBlock.borderColor)
-            checkContrast(
-                failures,
-                "$tag subView[inactive].borderColor vs background",
-                lcars.inactiveSubViewBlock.borderColor,
-                cs.background,
-                ColorContrast.WCAG_AA_CHROME,
-            )
-            checkContrast(
-                failures,
-                "$tag subView[inactive].badgeBg vs subView[inactive].bg",
-                lcars.inactiveSubViewBlock.badgeBackground,
-                lcars.inactiveSubViewBlock.background,
-                ColorContrast.WCAG_AA_CHROME,
-            )
-
-            listOf(
-                "subView[active]" to lcars.activeSubViewBlock,
-                "subView[inactive]" to lcars.inactiveSubViewBlock,
-            ).forEach { (slotName, block) ->
-                checkOpaque("$slotName.bg", block.background)
-                checkOpaque("$slotName.fg", block.foreground)
-                checkOpaque("$slotName.code", block.codeColor)
-                checkOpaque("$slotName.badgeBg", block.badgeBackground)
-                checkOpaque("$slotName.badgeFg", block.badgeForeground)
-                checkContrast(
-                    failures,
-                    "$tag $slotName fg",
-                    block.foreground,
-                    block.background,
-                    ColorContrast.WCAG_AA_TEXT,
-                )
-                checkContrast(
-                    failures,
-                    "$tag $slotName code",
-                    block.codeColor,
-                    block.background,
-                    ColorContrast.WCAG_AA_TEXT,
-                )
-                checkContrast(
-                    failures,
-                    "$tag $slotName badge fg",
-                    block.badgeForeground,
-                    block.badgeBackground,
-                    ColorContrast.WCAG_AA_TEXT,
-                )
-            }
-
-            // Lower spine anchor block (47-OK)
-            checkOpaque("lowerSpine.bg", lcars.lowerSpineBackground)
-            checkOpaque("lowerSpine.fg", lcars.lowerSpineForeground)
-            checkContrast(
-                failures,
-                "$tag lowerSpine fg",
-                lcars.lowerSpineForeground,
-                lcars.lowerSpineBackground,
-                ColorContrast.WCAG_AA_TEXT,
-            )
         }
 
         assertTrue(
