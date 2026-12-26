@@ -22,16 +22,20 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.chat.AutoReplaceList
+import app.linkpoint.core.chat.EmojiEntry
 import app.linkpoint.viewer.ChatDraftKey
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertEquals
@@ -158,7 +162,7 @@ class ChatEmojiComposeRobolectricTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         app.host.prefs.saveChatRecentEmojis(emptyList())
         app.host.recentEmojiShortcodes.value = emptyList()
-        RuntimeEnvironment.setQualifiers("w600dp-h800dp")
+        RuntimeEnvironment.setQualifiers("w720dp-h800dp")
 
         var draft by mutableStateOf("Hi ")
         composeRule.setContent {
@@ -257,5 +261,43 @@ class ChatEmojiComposeRobolectricTest {
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("chat_emoji_picker_sheet").assertIsDisplayed()
+    }
+
+    @Test
+    fun emojiPickerKeepsNonZeroTappableGridWhenBodyHeightIsBetween72dpAnd124dp() {
+        // 220dp window height leaves ~136dp after drag handle + sheet header: above the base 72dp
+        // threshold but below the 72dp + 124dp header-reserve threshold, exercising chrome unpinning.
+        RuntimeEnvironment.setQualifiers("w640dp-h220dp-land")
+        var selectedEmoji: EmojiEntry? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                ChatEmojiPickerSheet(
+                    recentShortcodes = listOf("heart"),
+                    onSelectEmoji = { selectedEmoji = it },
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val gridBounds = composeRule.onNodeWithTag("chat_emoji_picker_grid")
+            .performScrollTo()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected emoji grid to retain positive height (>= 48dp) under 72dp..124dp body height, got ${gridBounds.height}",
+            gridBounds.height >= 48.dp,
+        )
+
+        val heartCell = composeRule.onNodeWithTag("chat_emoji_cell_heart")
+        val _ = heartCell
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .assertWidthIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+
+        assertEquals("heart", selectedEmoji?.shortcode)
     }
 }
