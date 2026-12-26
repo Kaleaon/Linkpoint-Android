@@ -432,8 +432,9 @@ internal suspend fun executeCreateInventoryItemViaUdpWithDiagnostics(
     var resultItem = finalItem
     if (finalItem != null) {
         recordLocalInventoryIds(finalItem.id)
-        val needsSharingUpdate = (resolvedGroupMask != 0L || resolvedEveryoneMask != 0L) &&
-            (finalItem.groupMask != resolvedGroupMask || finalItem.everyoneMask != resolvedEveryoneMask)
+        // Zero is a real privacy preference, not "leave the simulator defaults unchanged".
+        val needsSharingUpdate = finalItem.groupMask != resolvedGroupMask ||
+            finalItem.everyoneMask != resolvedEveryoneMask
         if (needsSharingUpdate) {
             val updatedItem = finalItem.copy(
                 groupMask = resolvedGroupMask,

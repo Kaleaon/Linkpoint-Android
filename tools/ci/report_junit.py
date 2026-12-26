@@ -262,6 +262,7 @@ DEFAULT_LATENCY_MIN_DELTA_MS = 250.0
 DEFAULT_LATENCY_MIN_DELTA_REL_CAP = 0.15
 MAX_UNCAPPED_LATENCY_NOISE_FLOOR_REL_CAP = 3.0
 MAX_ZERO_ELAPSED_LATENCY_MIN_DELTA_MS = 10.0
+MIN_NON_ZERO_LATENCY_NOISE_FLOOR_MS = 10.0
 DEFAULT_PING_RTT_MIN_DELTA_MS = 25.0
 DEFAULT_PACKET_LOSS_WARN_DELTA = 0.005
 DEFAULT_PACKET_LOSS_FAIL_DELTA = 0.01
@@ -302,6 +303,7 @@ def resolve_latency_noise_floor(
     metric_override=None,
     default_min_delta=DEFAULT_LATENCY_MIN_DELTA_MS,
     min_delta_rel_cap=DEFAULT_LATENCY_MIN_DELTA_REL_CAP,
+    min_abs_floor=MIN_NON_ZERO_LATENCY_NOISE_FLOOR_MS,
     allow_uncapped=False,
 ):
     """Resolve the effective absolute noise floor (ms) for a live-latency metric.
@@ -310,8 +312,10 @@ def resolve_latency_noise_floor(
     Uses a per-metric ``minDeltaMs`` override if provided, or otherwise
     ``default_min_delta``. For non-zero ``base_ms`` when ``min_delta_rel_cap > 0``
     and ``allow_uncapped`` is ``False``, the floor is capped by
-    ``abs(base_ms) * min_delta_rel_cap`` so oversized overrides or defaults
-    never blind regression gates. Explicit ``allowUncappedNoiseFloor`` opt-out
+    ``max(abs(base_ms) * min_delta_rel_cap, min_abs_floor)`` so oversized
+    overrides or defaults never blind regression gates while small baselines
+    tolerate bounded sub-10ms runner jitter (preserving tighter explicit
+    ``metric_override`` values). Explicit ``allowUncappedNoiseFloor`` opt-out
     entries remain bounded by ``MAX_UNCAPPED_LATENCY_NOISE_FLOOR_REL_CAP``.
     """
     if metric_override is not None:
@@ -321,7 +325,8 @@ def resolve_latency_noise_floor(
     base_val = float(base_ms)
     if base_val != 0.0:
         if not allow_uncapped and float(min_delta_rel_cap) > 0.0:
-            return min(base_floor, abs(base_val) * float(min_delta_rel_cap))
+            bounded_min_abs = max(0.0, float(min_abs_floor))
+            return min(base_floor, max(abs(base_val) * float(min_delta_rel_cap), bounded_min_abs))
         if allow_uncapped and MAX_UNCAPPED_LATENCY_NOISE_FLOOR_REL_CAP > 0.0:
             return min(base_floor, abs(base_val) * MAX_UNCAPPED_LATENCY_NOISE_FLOOR_REL_CAP)
     elif not allow_uncapped:
@@ -602,7 +607,15 @@ def validate_latency_baseline_document(
                         f">= soft threshold delta ({soft_abs:.6g}, {entry_soft:.1f}% of elapsedMs {entry_elapsed}); "
                         f"remove the stale override or set 'allowUncappedNoiseFloor': true."
                     )
-                if effective_floor > 0.0 and effective_floor >= soft_abs:
+                rel_capped_floor = resolve_latency_noise_floor(
+                    entry_elapsed,
+                    metric_override=entry_min_delta,
+                    default_min_delta=default_min_delta,
+                    min_delta_rel_cap=entry_rel_cap,
+                    min_abs_floor=0.0,
+                    allow_uncapped=False,
+                )
+                if rel_capped_floor > 0.0 and rel_capped_floor >= soft_abs:
                     raise ValueError(
                         f"Latency baseline entry {key!r} has blinding effective noise floor ({effective_floor:.6g}) "
                         f">= soft threshold delta ({soft_abs:.6g}, {entry_soft:.1f}% of elapsedMs {entry_elapsed}); "

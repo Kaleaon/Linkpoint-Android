@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -30,6 +29,7 @@ import app.linkpoint.viewer.firebase.FirebaseAccountResult
 import app.linkpoint.viewer.firebase.LinkpointFirebaseAccountRepository
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -135,7 +135,7 @@ internal fun FirebaseAccountSettingsPanel(
                 Text(stringResource(R.string.firebase_account_sign_out_action))
             }
         } else {
-            OutlinedTextField(
+            ThemedTextField(
                 value = email,
                 onValueChange = { email = it },
                 label = { Text(stringResource(R.string.firebase_account_email_label)) },
@@ -145,7 +145,7 @@ internal fun FirebaseAccountSettingsPanel(
                     .testTag("settings_firebase_account_email"),
             )
             Spacer(Modifier.height(8.dp))
-            OutlinedTextField(
+            ThemedTextField(
                 value = password,
                 onValueChange = { password = it },
                 label = { Text(stringResource(R.string.firebase_account_password_label)) },

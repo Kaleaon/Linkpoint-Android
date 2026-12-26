@@ -608,7 +608,7 @@ object StudioPlanCodec {
             ?: throw StudioPlanParseException(StudioPlanParseFailure.InvalidLocalTextureId)
         val name = obj["name"]?.jsonPrimitive?.content?.trim().orEmpty().ifBlank { "Studio Texture" }
         val encoded = obj["imageBytesBase64"]?.jsonPrimitive?.content.orEmpty()
-        val bytes = if (encoded.isBlank()) ByteArray(0) else Base64.Default.decode(encoded)
+        val bytes = if (encoded.isBlank()) ByteArray(0) else Base64.Default.withPadding(Base64.PaddingOption.PRESENT_OPTIONAL).decode(encoded)
         return StudioPlanLocalTexture(localTextureId = id, name = name, imageBytes = bytes)
     }
 
@@ -1074,29 +1074,6 @@ data class StudioBuildReconcilePlan(
     val primsToRezCount: Int get() = newCount
     val conflictedItems: List<StudioBuildReconcileItem>
         get() = items.filter { it.kind == StudioBuildReconcileActionKind.CONFLICT_REMOTE_DRIFT }
-}
-
-/** How [StudioPlanRezCoordinator] handles prims modified remotely on the live region since last sync. */
-enum class StudioBuildConflictResolution {
-    PAUSE_ON_CONFLICT,
-    SKIP_CONFLICTS,
-    OVERWRITE_REMOTE,
-}
-
-/** How [StudioPlanRezCoordinator] handles prims tracked in the sync manifest that were removed from the `.pfs` project. */
-enum class StudioBuildDeletionPolicy {
-    UNTRACK_ONLY,
-    DELETE_REMOTE,
-}
-
-/** High-level execution stage emitted during live streaming/reconciliation of a `.pfs` project. */
-enum class StudioPlanRezPhase {
-    PREFLIGHT,
-    UPLOADING_TEXTURES,
-    UPLOADING_MATERIALS,
-    REZZING_PRIMS,
-    UPDATING_PRIMS,
-    LINKING,
 }
 
 /** Live progress snapshot displayed in the foreground Rez Studio Plan modal. */

@@ -13,6 +13,7 @@ import app.linkpoint.core.model.AttachmentResourcesReport
 import app.linkpoint.core.model.AttachmentScriptEntry
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.AvatarComplexityReport
+import app.linkpoint.core.util.LocaleCollation
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.ui.UiText
@@ -21,6 +22,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.util.Locale
 import java.util.UUID
 
 /** Target budget presets for one-tap reversible Crowd Diet shedding. */
@@ -179,6 +181,7 @@ object CrowdDietPlanner {
         complexityReport: AvatarComplexityReport?,
         scriptReport: AttachmentResourcesReport?,
         isDetachBlockedByRlva: (itemId: UUID?, localId: Long?, pointId: Int) -> String? = { _, _, _ -> null },
+        locale: Locale = Locale.getDefault(),
     ): CrowdDietPlan {
         val scriptEntries = scriptReport?.attachments.orEmpty()
         val scriptByObjectId = HashMap<UUID, AttachmentScriptEntry>(scriptEntries.size)
@@ -237,19 +240,22 @@ object CrowdDietPlanner {
             )
         }
 
+        val nameComparator = LocaleCollation.stringComparator(locale)
         val ranked = when (preset) {
             CrowdDietPreset.UNDER_80K_ARC -> candidates.sortedWith(
                 compareByDescending<CrowdDietCandidate> { it.combinedRankScore }
                     .thenByDescending { it.arcScore }
                     .thenByDescending { it.scriptMemoryBytes }
-                    .thenBy { it.name.lowercase() },
+                    .thenBy(nameComparator) { it.name }
+                    .thenBy { it.name },
             )
 
             CrowdDietPreset.TRIM_HEAVY_SCRIPTS -> candidates.sortedWith(
                 compareByDescending<CrowdDietCandidate> { it.scriptMemoryBytes > 0L }
                     .thenByDescending { it.scriptMemoryBytes }
                     .thenByDescending { it.arcScore }
-                    .thenBy { it.name.lowercase() },
+                    .thenBy(nameComparator) { it.name }
+                    .thenBy { it.name },
             )
         }
 
