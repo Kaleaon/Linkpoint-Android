@@ -467,17 +467,6 @@ data class SectionTitleChromeTokens(
 )
 
 /**
- * Semantic surface treatment descriptor resolved from [NavChrome] per `skin-contracts.v1.json`.
- */
-enum class SurfaceTreatment {
-    STANDARD,
-    BEVEL,
-    GLOSS,
-    FROSTED,
-    AQUA_PORCELAIN,
-}
-
-/**
  * Semantic box/terminal chrome treatment resolved from [NavChrome] by [LookResolver.chromeProfileFor].
  *
  * Separates ornamented Terminal/CRT chrome (`BOTTOM_TERMINAL`, `PIP_BOY`) from raw flat Brutalist
@@ -954,6 +943,7 @@ data class ResolvedLook(
     val sectionTitleChrome: SectionTitleChromeTokens,
     val worldChatChrome: WorldChatChromeTokens,
     val radarChrome: RadarChromeProfile,
+    val radialHudStyle: RadialHudStyle = RadialHudStyle.STANDARD,
     // Spacing, profiles & typography flags
     val spacingUnit: Dp,
     val listSpacing: Dp,
@@ -1111,11 +1101,8 @@ data class ResolvedLook(
     }
 
     /**
-     * Constructs a semantic [BorderStroke] using this look's [controlBorderWidth] (or an optional
-     * [width] override) and [color], avoiding raw `BorderStroke(1.dp, ...)` literals at call sites.
-     * Active border colors are clamped to at least `3.0:1` (or `4.5:1` when [highContrast] is
-     * `true`) against [cardContrastSurface], [panelSurface], an optional [containerColor], and any
-     * [extraBackgrounds] unless [enforceContrast] is `false`.
+     * Constructs a semantic [BorderStroke] using [controlBorderWidth] (or [width]) and [color], clamping non-[Color.Transparent]
+     * widths to >=[controlBorderWidth] when [enforceMinWidth] is `true` and active colors to >=3.0:1 (4.5:1 in [highContrast]) unless [enforceContrast] is `false`.
      */
     fun borderStroke(
         color: Color = controlBorder,
@@ -1124,8 +1111,9 @@ data class ResolvedLook(
         containerColor: Color? = null,
         extraBackgrounds: List<Color> = emptyList(),
         clampOpaque: Boolean = highContrast || containerColor != null || extraBackgrounds.isNotEmpty(),
+        enforceMinWidth: Boolean = true,
     ): BorderStroke = BorderStroke(
-        width,
+        if (enforceMinWidth && color != Color.Transparent) width.coerceAtLeast(controlBorderWidth) else width,
         resolveInteractiveBorderColor(
             color = color,
             enforceContrast = enforceContrast,
@@ -1462,6 +1450,8 @@ object LookResolver {
             toastBorderPolicy = toastBorderPolicy,
         )
     }
+
+    fun radialHudStyleFor(navChrome: NavChrome): RadialHudStyle = resolveRadialHudStyle(navChrome)
 
     /**
      * Resolves an exhaustive [RadarChromeProfile] for all 21 [NavChrome] layout packs, unifying
@@ -4173,10 +4163,19 @@ object LookResolver {
             CardStyle.RULE, CardStyle.QUIET -> colorScheme.surfaceContainer.copy(alpha = 0.96f)
         }
         val panelSurface = if (highContrast) rawPanelSurface.copy(alpha = 1f) else rawPanelSurface
-        val surfaceTreatment = surfaceTreatmentFor(layout)
+        val requestedSurfaceTreatment = surfaceTreatmentFor(layout)
+        // The renderer consumes this same treatment token: do not draw gloss or frosted
+        // chrome after calculating contrast against their opaque, unglossed surfaces.
+        val surfaceTreatment = if (
+            highContrast && (requestedSurfaceTreatment == SurfaceTreatment.FROSTED || requestedSurfaceTreatment == SurfaceTreatment.GLOSS)
+        ) {
+            SurfaceTreatment.STANDARD
+        } else {
+            requestedSurfaceTreatment
+        }
         val chromeProfile = chromeProfileFor(layout)
-        val isFrosted = surfaceTreatment == SurfaceTreatment.FROSTED && !highContrast
-        val isGloss = surfaceTreatment == SurfaceTreatment.GLOSS && !highContrast
+        val isFrosted = surfaceTreatment == SurfaceTreatment.FROSTED
+        val isGloss = surfaceTreatment == SurfaceTreatment.GLOSS
         val glossHighlight = ColorContrast.specularHighlightFor(colorScheme, extra)
         val glossCardSurface = if (isGloss) {
             ColorContrast.aeroGlossCompositedSurface(cardContrastSurface, glossHighlight)
@@ -5041,6 +5040,7 @@ object LookResolver {
             sectionTitleChrome = sectionTitleChromeFor(layout),
             worldChatChrome = worldChatChromeFor(layout.navChrome),
             radarChrome = radarChromeProfileFor(layout.navChrome),
+            radialHudStyle = radialHudStyleFor(layout.navChrome),
             spacingUnit = layout.spacingUnit,
             listSpacing = densityTokens.listSpacing,
             cardStackSpacing = cardStackSpacingFor(layout),

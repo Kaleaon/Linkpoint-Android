@@ -1,7 +1,5 @@
 package app.linkpoint.viewer.theme
 
-import androidx.compose.runtime.Immutable
-
 /**
  * Exhaustive tactical perimeter style for the People radar scope, resolved per [NavChrome]
  * by [LookResolver.radarChromeProfileFor].
@@ -57,17 +55,3 @@ enum class RadarRingStyle {
     PIP_BOY,
     STANDARD,
 }
-
-/**
- * Exhaustive resolved radar chrome profile shared across PeopleScreens, RadarFilterSortLogic,
- * RadarTopPivotChrome, and SoundRadarOverlay.
- */
-@Immutable
-data class RadarChromeProfile(
-    val perimeterStyle: RadarPerimeterStyle,
-    val soundRadarReticleStyle: SoundRadarReticleStyle,
-    val crosshairStyle: RadarCrosshairStyle,
-    val ringStyle: RadarRingStyle,
-    val headingConeAlpha: Float,
-    val headingConeCrtAlpha: Float = headingConeAlpha,
-)

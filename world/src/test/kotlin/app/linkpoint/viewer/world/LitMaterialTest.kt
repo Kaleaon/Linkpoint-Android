@@ -1166,6 +1166,8 @@ class LitMaterialTest {
             "prim_lit_ext_mask.mat" to "transparent",
             "prim_lit_ext_probe.mat" to "transparent",
             "prim_lit_ext_probe_mask.mat" to "transparent",
+            "prim_lit_ext_proj.mat" to "transparent",
+            "prim_lit_ext_proj_mask.mat" to "transparent",
             "terrain.mat" to "transparent",
             "prim_mirror.mat" to "transparent",
         )
@@ -1176,6 +1178,7 @@ class LitMaterialTest {
             "prim_lit_blend_2pass_instanced.mat" to ("add" to "default"),
             "prim_lit_ext_blend.mat" to ("add" to "default"),
             "prim_lit_ext_probe_blend.mat" to ("add" to "default"),
+            "prim_lit_ext_proj_blend.mat" to ("add" to "default"),
             "water_lit.mat" to (null to "screenspace"),
         )
 

@@ -96,11 +96,12 @@ import app.linkpoint.viewer.ui.components.ScopedSoundPreviewEffect
 import app.linkpoint.viewer.ui.components.SegmentedMeter
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSlider
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.consumeModalSurfaceTaps
 import app.linkpoint.viewer.ui.components.drawFrutigerAeroCanvasGloss
@@ -1465,7 +1466,7 @@ internal fun SoundRadarOverlayContent(
 }
 
 @Composable
-private fun SoundRadarQuickMutePopover(
+internal fun SoundRadarQuickMutePopover(
     blip: SoundRadarBlip,
     sourceKey: UUID,
     overrides: SoundSourceOverrides,
@@ -1486,11 +1487,9 @@ private fun SoundRadarQuickMutePopover(
         SoundRadarBlipKind.OBJECT_SOUND -> stringResource(R.string.world_sound_explorer_category_object)
         SoundRadarBlipKind.VOICE -> stringResource(R.string.world_sound_explorer_category_avatar)
     }
-    val modeLabel = if (blip.looping) {
-        stringResource(R.string.world_sound_explorer_looping)
-    } else {
-        stringResource(R.string.world_sound_explorer_one_shot)
-    }
+    val modeLabel = stringResource(
+        if (blip.looping) R.string.world_sound_explorer_looping else R.string.world_sound_explorer_one_shot,
+    )
     val distanceLabel = LocaleFormatters.formatMeters(blip.distanceMeters.coerceAtLeast(0f))
     val activityLabel = when {
         isMuted -> stringResource(R.string.world_sound_live_mixer_activity_muted)
@@ -1500,13 +1499,11 @@ private fun SoundRadarQuickMutePopover(
     }
     val loudnessLabel = stringResource(R.string.world_sound_live_mixer_loudness_label)
     val sliderContentDesc = stringResource(R.string.world_sound_live_mixer_source_volume_cd, blip.label)
-    val sliderStateDesc = if (isMuted) {
-        stringResource(R.string.world_sound_live_mixer_muted_badge)
-    } else {
-        "$gainPercent%"
-    }
+    val sliderStateDesc =
+        if (isMuted) stringResource(R.string.world_sound_live_mixer_muted_badge) else "$gainPercent%"
 
-    ThemedCard(
+    ThemedSurface(
+        role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
         modifier = modifier
             .consumeModalSurfaceTaps()
             .testTag(SOUND_RADAR_QUICK_MUTE_POPOVER_TEST_TAG),
