@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -96,7 +95,6 @@ import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.resolveFrostedPrimaryInk
 import app.linkpoint.viewer.theme.resolveFrostedSecondaryInk
-import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
 import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
@@ -1206,24 +1204,7 @@ private fun MoreSubscreenContent(
 
         MoreScreen.GESTURES -> GesturesScreen(host)
 
-        MoreScreen.AREA_SEARCH -> {
-            val densityTokens = LocalLinkpointLook.current.densityTokens
-            val hasShellOverlayBottom = LocalShellOverlayInsets.current.calculateBottomPadding() > 0.dp
-            ResponsiveScreenContainer(
-                widthPolicy = PanelContentWidthPolicy.FULL_WORKSPACE,
-                contentPadding = if (hasShellOverlayBottom) {
-                    PaddingValues(
-                        start = densityTokens.screenPadding,
-                        top = densityTokens.screenPadding,
-                        end = densityTokens.screenPadding,
-                    )
-                } else {
-                    null
-                },
-            ) {
-                AreaSearchPanel(host = host)
-            }
-        }
+        MoreScreen.AREA_SEARCH -> AreaSearchWorkspaceHost(host = host, useDefaultPaddingWithoutShellOverlay = true)
 
         MoreScreen.GROUPS -> GroupsScreen(host)
 
