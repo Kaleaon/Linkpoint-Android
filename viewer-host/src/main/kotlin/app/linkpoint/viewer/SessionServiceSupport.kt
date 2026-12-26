@@ -474,16 +474,19 @@ class PowerAndWifiLockManager(
      * are reference-counted so releasing one caller does not drop the wake lock while another
      * caller for the same [reason] is still active, and a shorter overlapping acquire will not
      * truncate a longer active wake lock deadline.
+     *
+     * @return `true` if a reference for [reason] was recorded and must later be released via
+     *   [releaseHandshakeWakeLock], or `false` if the wake lock could not be acquired.
      */
     fun acquireHandshakeWakeLock(
         reason: String,
         timeoutMs: Long = DEFAULT_WAKE_LOCK_TIMEOUT_MS,
-    ) {
+    ): Boolean {
         val cleanReason = reason.trim().ifBlank { "handshake" }
         val boundedTimeoutMs = timeoutMs.coerceIn(MIN_WAKE_LOCK_TIMEOUT_MS, MAX_WAKE_LOCK_TIMEOUT_MS)
-        synchronized(lock) {
+        return synchronized(lock) {
             val handle = wakeLock ?: runCatching { wakeLockFactory() }.getOrNull()?.also { wakeLock = it }
-            if (handle == null) return
+            if (handle == null) return@synchronized false
             val candidateDeadlineMs = clockMs() + boundedTimeoutMs
             var acquired = false
             if (!handle.isHeld || candidateDeadlineMs > wakeLockDeadlineMs) {
@@ -494,6 +497,9 @@ class PowerAndWifiLockManager(
             }
             if (acquired || handle.isHeld) {
                 activeWakeReasons[cleanReason] = (activeWakeReasons[cleanReason] ?: 0) + 1
+                true
+            } else {
+                false
             }
         }
     }
@@ -527,17 +533,19 @@ class PowerAndWifiLockManager(
         }
     }
 
-    /** Runs [block] while holding a bounded-timeout wake lock for [reason], releasing in `finally`. */
+    /** Runs [block] while holding a bounded-timeout wake lock for [reason], releasing in `finally` if acquired. */
     suspend inline fun <T> withWakeLock(
         reason: String,
         timeoutMs: Long = DEFAULT_WAKE_LOCK_TIMEOUT_MS,
         block: () -> T,
     ): T {
-        acquireHandshakeWakeLock(reason, timeoutMs)
+        val acquired = acquireHandshakeWakeLock(reason, timeoutMs)
         return try {
             block()
         } finally {
-            releaseHandshakeWakeLock(reason)
+            if (acquired) {
+                releaseHandshakeWakeLock(reason)
+            }
         }
     }
 

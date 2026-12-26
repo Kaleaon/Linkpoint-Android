@@ -297,6 +297,8 @@ internal class ViewerSessionInventoryRlvaHandler(
         name: String,
         description: String,
         nextOwnerMask: Long? = null,
+        groupMask: Long? = null,
+        everyoneMask: Long? = null,
         recordSyntheticItemId: Boolean,
         rejectNullItemId: Boolean,
     ): InventoryItem? = createInventoryItemViaUdpWithDiagnostics(
@@ -308,6 +310,8 @@ internal class ViewerSessionInventoryRlvaHandler(
         name = name,
         description = description,
         nextOwnerMask = nextOwnerMask,
+        groupMask = groupMask,
+        everyoneMask = everyoneMask,
         recordSyntheticItemId = recordSyntheticItemId,
         rejectNullItemId = rejectNullItemId,
     ).item
@@ -321,13 +325,17 @@ internal class ViewerSessionInventoryRlvaHandler(
         name: String,
         description: String,
         nextOwnerMask: Long? = null,
+        groupMask: Long? = null,
+        everyoneMask: Long? = null,
         recordSyntheticItemId: Boolean,
         rejectNullItemId: Boolean,
     ): UdpInventoryCreationOutcome {
         with(session) {
             val startNanos = System.nanoTime()
-            val resolvedNextOwnerMask = nextOwnerMask
-                ?: defaultCreationPermissions().forAssetTypeCode(assetType).nextOwnerMask
+            val categoryDefaults = defaultCreationPermissions().forAssetTypeCode(assetType)
+            val resolvedNextOwnerMask = nextOwnerMask ?: categoryDefaults.nextOwnerMask
+            val resolvedGroupMask = (groupMask ?: categoryDefaults.groupMask) and 0xFFFFFFFFL
+            val resolvedEveryoneMask = (everyoneMask ?: categoryDefaults.everyoneMask) and 0xFFFFFFFFL
             val beforeIds = _inventory.value.items[folderId].orEmpty().map { it.id }.toSet()
             val replyDeferred = CompletableDeferred<InventoryItem>()
             val registeredPending = ArrayList<PendingInventoryCreation>(2)
@@ -474,12 +482,59 @@ internal class ViewerSessionInventoryRlvaHandler(
                 }
             }
             val finalItem = if (rejectNullItemId) created?.takeUnless { it.id == Messages.NULL_UUID } else created
+            var resultItem = finalItem
             if (finalItem != null) {
                 recordLocalInventoryIds(finalItem.id)
+                val needsSharingUpdate = (resolvedGroupMask != 0L || resolvedEveryoneMask != 0L) &&
+                    (finalItem.groupMask != resolvedGroupMask || finalItem.everyoneMask != resolvedEveryoneMask)
+                if (needsSharingUpdate) {
+                    val updatedItem = finalItem.copy(
+                        groupMask = resolvedGroupMask,
+                        everyoneMask = resolvedEveryoneMask,
+                    ).withRecomputedCrc32()
+                    try {
+                        if (circuit.isClosed) {
+                            throw java.io.IOException("circuit closed")
+                        }
+                        circuit.send(
+                            Messages.updateInventoryItem(
+                                agentId = agentId,
+                                sessionId = sessionId,
+                                item = updatedItem,
+                            ),
+                        )
+                        updateInventoryState { st, index ->
+                            val parentId = updatedItem.parentId.takeUnless { it == Messages.NULL_UUID } ?: folderId
+                            val existing = st.items[parentId].orEmpty()
+                            val nextList = if (existing.any { it.id == updatedItem.id }) {
+                                existing.map { if (it.id == updatedItem.id) updatedItem else it }
+                            } else {
+                                existing + updatedItem
+                            }
+                            index[updatedItem.id] = parentId
+                            st.copy(items = st.items + (parentId to nextList))
+                        }
+                        resultItem = updatedItem
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        val detail = e.message?.takeIf { it.isNotBlank() } ?: "update failed"
+                        val warning = "Created \"${finalItem.name}\" but could not apply default sharing permissions ($detail)."
+                        val _ = _notices.tryEmit(
+                            ViewerNotice.Error(
+                                text = warning,
+                                typedReason = SessionNoticeReason.InventoryMutationFailed(
+                                    operation = InventoryMutationOp.UPDATE_ITEM_PERMISSIONS,
+                                    detail = detail,
+                                ),
+                            ),
+                        )
+                    }
+                }
             }
             val elapsedMs = ((System.nanoTime() - startNanos) / 1_000_000L).coerceAtLeast(0L)
             return UdpInventoryCreationOutcome(
-                item = finalItem,
+                item = resultItem,
                 elapsedMs = elapsedMs,
                 pollAttempts = pollAttemptsExecuted,
                 retriesSent = retriesSent,
@@ -2200,7 +2255,7 @@ internal class ViewerSessionInventoryRlvaHandler(
      * Side-effect-free RLVa sit eligibility and reachability query (`@sit=n`, `@sittp`,
      * and `@unsit=n` while seated).
      *
-     * Reuses the exact restriction precedence (`@sit=n`, then `@sittp`, then seated `@unsit=n`),
+     * Reuses the exact restriction precedence (`@sit=n`, then `@sittp`, then seated/parented `@unsit=n`),
      * avatar position resolution, target position resolution, and [RLVA_REACH_TOLERANCE_METERS]
      * tolerance enforced by [sitOn] without emitting error notices.
      */
@@ -2216,41 +2271,41 @@ internal class ViewerSessionInventoryRlvaHandler(
                     blockedBySitRestriction = true,
                 )
             }
+            val (selfAvatar, ownPos) = resolveSelfAvatarAndPosition()
             val maxSit = rlva.maxSitDistanceMeters()
-            var dist: Float? = null
+            var avatarDist: Float? = null
             if (maxSit != null) {
                 val sceneObj = targetId?.let { scene.findByFullId(it) }
                 val targetPos = sceneObj?.let { scene.worldTransform(it)?.first }
-                val (_, ownPos) = resolveSelfAvatarAndPosition()
                 if (targetPos != null && ownPos != null) {
                     val dx = targetPos.x - ownPos.x
                     val dy = targetPos.y - ownPos.y
                     val dz = targetPos.z - ownPos.z
-                    val computedDist = kotlin.math.sqrt(dx * dx + dy * dy + dz * dz)
-                    dist = computedDist
-                    if (computedDist > maxSit + RLVA_REACH_TOLERANCE_METERS) {
+                    val dist = kotlin.math.sqrt(dx * dx + dy * dy + dz * dz)
+                    avatarDist = dist
+                    if (dist > maxSit + RLVA_REACH_TOLERANCE_METERS) {
                         return RlvaSitReach(
                             allowed = false,
                             blockedByDistance = true,
                             maxDistanceMeters = maxSit,
-                            avatarDistanceMeters = computedDist,
+                            avatarDistanceMeters = dist,
                         )
                     }
                 }
             }
-            val parented = agentIdBacking?.let { scene.findByFullId(it) }?.let { it.parentId != 0L } == true
+            val parented = selfAvatar?.let { it.parentId != 0L } == true
             if ((_isSeated.value || parented) && !rlva.canUnsit()) {
                 return RlvaSitReach(
                     allowed = false,
                     blockedByUnsitRestriction = true,
                     maxDistanceMeters = maxSit,
-                    avatarDistanceMeters = dist,
+                    avatarDistanceMeters = avatarDist,
                 )
             }
             return RlvaSitReach(
                 allowed = true,
                 maxDistanceMeters = maxSit,
-                avatarDistanceMeters = dist,
+                avatarDistanceMeters = avatarDist,
             )
         }
     }

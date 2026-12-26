@@ -1511,6 +1511,7 @@ internal fun Main(
 
     CompositionLocalProvider(
         LocalSnackbarHostState provides snack,
+        LocalWorldInputController provides (LocalWorldInputController.current ?: host.worldInput),
         app.linkpoint.viewer.ui.components.LocalAvatarNamesFlow provides host.session.avatarNames,
         app.linkpoint.viewer.ui.components.LocalRequestAgentNames provides host.session::requestAvatarNames,
     ) {
@@ -4886,6 +4887,17 @@ internal fun resolveLcarsWorldChromePolicy(
     )
 }
 
+internal fun resolveLcarsEffectiveNavBarWidth(
+    viewportWidth: Dp,
+    collapseTopBarIntoBottomBar: Boolean,
+    barHorizontalPadding: Dp,
+    overflowTriggerWidth: Dp = 48.dp,
+): Dp = if (collapseTopBarIntoBottomBar) {
+    (viewportWidth - overflowTriggerWidth - barHorizontalPadding).coerceAtLeast(0.dp)
+} else {
+    viewportWidth
+}
+
 internal fun resolveLcarsRailBaseHeaderHeight(mergeHeaderIntoRail: Boolean): Dp = if (mergeHeaderIntoRail) {
     LCARS_RAIL_MERGED_BADGE_HEIGHT + SHELL_COMPACT_RAIL_HEADER_STACK_GAP + SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT
 } else {
@@ -5039,6 +5051,23 @@ private fun LcarsSplitFrameShell(
                                 .testTag("shell_lcars_bar"),
                         ) {
                             val barHorizontalPadding = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp)
+                            val interTabSpacing = (listSpacing * 0.5f).coerceIn(2.dp, 6.dp)
+                            val lcarsTabHorizontalPadding = LocalLinkpointDensity.current.microSpacing
+                            val lcarsTabLabelStyle = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold)
+                            val effectiveNavBarWidth = resolveLcarsEffectiveNavBarWidth(
+                                viewportWidth = lcarsViewportWidth,
+                                collapseTopBarIntoBottomBar = worldChromePolicy.collapseTopBarIntoBottomBar,
+                                barHorizontalPadding = barHorizontalPadding,
+                            )
+                            val lcarsNeedsOverflowScroll = rememberCompactNavBarNeedsOverflowScroll(
+                                items = NavDestination.COMPACT_ITEMS,
+                                labelStyle = lcarsTabLabelStyle,
+                                casing = ShellTabLabelCasing.UPPERCASE,
+                                barHorizontalPadding = barHorizontalPadding,
+                                interTabSpacing = interTabSpacing,
+                                tabHorizontalPadding = lcarsTabHorizontalPadding,
+                                availableWidthDp = effectiveNavBarWidth,
+                            )
                             val barContent: @Composable (Modifier) -> Unit = { navBarModifier ->
                                 AdaptiveCompactNavBar(
                                     items = NavDestination.COMPACT_ITEMS,
@@ -5049,10 +5078,11 @@ private fun LcarsSplitFrameShell(
                                         horizontal = barHorizontalPadding,
                                         vertical = if (isWorldMode) LCARS_WORLD_BOTTOM_BAR_VERTICAL_PADDING else (spacingUnit * 0.45f).coerceIn(4.dp, 6.dp),
                                     ),
-                                    horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 6.dp)),
-                                    scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 6.dp)),
+                                    horizontalArrangement = Arrangement.spacedBy(interTabSpacing),
+                                    scrollHorizontalArrangement = Arrangement.spacedBy(interTabSpacing),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    forceScroll = worldChromePolicy.collapseTopBarIntoBottomBar && lcarsViewportWidth < 380.dp,
+                                    forceScroll = lcarsNeedsOverflowScroll,
+                                    availableWidthDp = effectiveNavBarWidth,
                                 ) { dest, itemModifier, isScrollable ->
                                     val active = state.selectedDestination.compactSelection() == dest
                                     val badgeCount = state.badgeCount(dest)

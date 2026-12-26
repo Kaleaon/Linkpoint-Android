@@ -1539,11 +1539,23 @@
     <plurals name="world_build_rez_studio_plan_compat_hover_text">
         <item quantity="other">프림 %1$d개에 프로토콜로 동기화할 수 없는 호버 텍스트가 있어 생략됩니다.</item>
     </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_missing_legacy_mat_cap">
+        <item quantity="other">%1$d개의 프림이 레거시 재질을 사용하지만 이 리전은 RenderMaterials를 지원하지 않아 생략됩니다.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_missing_media_cap">
+        <item quantity="other">%1$d개의 프림이 프림 미디어를 사용하지만 이 리전은 ObjectMedia를 지원하지 않아 생략됩니다.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_missing_pbr_cap">
+        <item quantity="other">%1$d개의 프림이 PBR 재질 또는 재정의를 사용하지만 이 리전은 ModifyMaterialParams를 지원하지 않아 생략됩니다.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_compat_particles">
         <item quantity="other">프림 %1$d개에 프로토콜로 동기화할 수 없는 파티클 시스템이 있어 생략됩니다.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_sculpt">
         <item quantity="other">프림 %1$d개에 프로토콜로 동기화할 수 없는 스컬프트 지오메트리가 있어 생략됩니다.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_staged_contents">
+        <item quantity="other">%1$d개의 프림에 준비된 콘텐츠(스크립트 또는 노트카드)가 있으나 그리드 동기화 중 직접 업로드할 수 없어 생략됩니다.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_texture_anim">
         <item quantity="other">프림 %1$d개에 프로토콜로 동기화할 수 없는 텍스처 애니메이션이 있어 생략됩니다.</item>
@@ -1739,6 +1751,7 @@
     <string name="world_build_studio_copy_face">면 복사</string>
     <string name="world_build_studio_copy_position_cd">위치 복사</string>
     <string name="world_build_studio_copy_rotation_cd">회전 복사</string>
+    <string name="world_build_studio_copy_shape">모양 복사</string>
     <string name="world_build_studio_copy_size_cd">크기 복사</string>
     <string name="world_build_studio_copy_to_inventory_failed">%1$s 항목을 인벤토리로 복사할 수 없습니다.</string>
     <string name="world_build_studio_copying_and_moving_items">%1$s 복사 및 %2$s 인벤토리로 이동 중…</string>
@@ -2019,6 +2032,7 @@
     <string name="world_build_studio_paste_face">면 붙여넣기</string>
     <string name="world_build_studio_paste_position_cd">위치 붙여넣기</string>
     <string name="world_build_studio_paste_rotation_cd">회전 붙여넣기</string>
+    <string name="world_build_studio_paste_shape">모양 붙여넣기</string>
     <string name="world_build_studio_paste_size_cd">크기 붙여넣기</string>
     <string name="world_build_studio_path_cut_begin">경로 자르기 시작</string>
     <string name="world_build_studio_path_cut_end">경로 자르기 끝</string>
@@ -2109,6 +2123,38 @@
     <string name="world_build_studio_position_local_section">위치 (로컬)</string>
     <string name="world_build_studio_position_pasted">위치가 붙여넣기되었습니다</string>
     <string name="world_build_studio_position_reference_section">위치 (참조)</string>
+    <string name="world_build_studio_preflight_collapse_cd">사전 권한 감사 접기</string>
+    <string name="world_build_studio_preflight_expand_cd">사전 권한 감사 펼치기</string>
+    <string name="world_build_studio_preflight_fix_all">적용 가능한 항목 모두 수정</string>
+    <plurals name="world_build_studio_preflight_fix_all_confirm_message">
+        <item quantity="other">\"%2$s\"의 수정 가능한 항목 %1$d개의 다음 소유자 권한을 %3$s에 맞게 업데이트할까요?</item>
+    </plurals>
+    <string name="world_build_studio_preflight_fix_all_confirm_title">수정 가능한 항목 권한을 업데이트할까요?</string>
+    <plurals name="world_build_studio_preflight_fix_all_status">
+        <item quantity="other">%2$s의 항목 %1$d개에 대한 다음 소유자 권한을 업데이트했습니다</item>
+    </plurals>
+    <string name="world_build_studio_preflight_fix_item">수정</string>
+    <string name="world_build_studio_preflight_fix_item_status">%1$s의 다음 소유자 권한을 업데이트했습니다</string>
+    <string name="world_build_studio_preflight_item_leak_tag">복사+양도 누출</string>
+    <string name="world_build_studio_preflight_item_mismatch_tag">프리셋 불일치</string>
+    <string name="world_build_studio_preflight_item_read_only_tag">읽기 전용</string>
+    <plurals name="world_build_studio_preflight_leak_alert">
+        <item quantity="other">항목 %1$d개에서 복사+양도 누출이 감지되었습니다. 구매자가 복사 및 재판매할 수 있습니다.</item>
+    </plurals>
+    <string name="world_build_studio_preflight_next_owner_cd">다음 소유자 권한: %1$s</string>
+    <string name="world_build_studio_preflight_preset_copy_no_trans">복사 / 양도 불가</string>
+    <string name="world_build_studio_preflight_preset_full_perm">전체 권한</string>
+    <string name="world_build_studio_preflight_preset_label">제작자 정책 프리셋</string>
+    <string name="world_build_studio_preflight_preset_mod_copy_no_trans">수정 / 복사 / 양도 불가</string>
+    <string name="world_build_studio_preflight_preset_mod_no_copy_trans">수정 / 복사 불가 / 양도</string>
+    <string name="world_build_studio_preflight_preset_no_copy_trans">복사 불가 / 양도</string>
+    <string name="world_build_studio_preflight_status_attention">검토 필요</string>
+    <string name="world_build_studio_preflight_status_ready">준비됨</string>
+    <string name="world_build_studio_preflight_title">사전 권한 감사</string>
+    <string name="world_build_studio_preflight_warning_default_name">컨테이너 프림 이름이 비어 있거나 기본값 \"Object\"입니다.</string>
+    <string name="world_build_studio_preflight_warning_missing_landmark">콘텐츠에 랜드마크가 없습니다.</string>
+    <string name="world_build_studio_preflight_warning_missing_notecard">콘텐츠에 안내 노트카드가 없습니다.</string>
+    <string name="world_build_studio_preflight_warning_missing_script">콘텐츠에 언팩 스크립트가 없습니다.</string>
     <string name="world_build_studio_prev_part">이전 파트</string>
     <string name="world_build_studio_price_l">가격 (L$)</string>
     <string name="world_build_studio_prim_number">프림 #%1$d</string>
@@ -2215,7 +2261,11 @@
         <item quantity="other">%1$d prims 선택 · 루트 #%2$d</item>
     </plurals>
     <string name="world_build_studio_set_sale">제품 설명</string>
+    <string name="world_build_studio_shape_copied_status">모양 매개변수를 복사했습니다</string>
+    <string name="world_build_studio_shape_copy_invalid_sculpt">스컬프 모양을 복사하기 전에 올바른 스컬프 맵 UUID를 입력하세요</string>
+    <string name="world_build_studio_shape_copy_mesh_unsupported">업로드된 메시 오브젝트에서는 모양 매개변수를 복사할 수 없습니다</string>
     <string name="world_build_studio_shape_mesh_read_only">업로드된 메시 객체의 형상 지오메트리는 읽기 전용이므로 여기에서 수정할 수 없습니다.</string>
+    <string name="world_build_studio_shape_pasted_status">모양 매개변수를 붙여넣었습니다</string>
     <string name="world_build_studio_shininess">광택</string>
     <string name="world_build_studio_shininess_high">높음</string>
     <string name="world_build_studio_shininess_low">낮음</string>
@@ -3423,6 +3473,7 @@
     <string name="world_mouselook_click_to_recapture">뷰포트를 클릭하여 마우스 캡처 복원</string>
     <string name="world_movement_hide_cd">숨기기 운동 패드</string>
     <string name="world_movement_reveal_cd">쇼 운동 패드</string>
+    <string name="world_nameplate_distance_typing">%1$s · 입력 중…</string>
     <string name="world_nearby_resident">주변 거주자</string>
     <string name="world_notecard_tp_chip">텔레포트: %1$s</string>
     <plurals name="world_object_buy_contents_header">
@@ -3481,6 +3532,8 @@
     <string name="world_one_handed_swap_to_right_cd">엄지 아크를 오른손으로 전환</string>
     <string name="world_outfit_lookbook_add">추가</string>
     <string name="world_outfit_lookbook_close_cd">의상 룩북 닫기</string>
+    <string name="world_outfit_lookbook_current">착용 중</string>
+    <string name="world_outfit_lookbook_current_cd">현재 의상, %1$s</string>
     <string name="world_outfit_lookbook_empty_all">저장된 의상이 아직 없습니다.</string>
     <string name="world_outfit_lookbook_empty_pinned">고정된 의상이 아직 없습니다. 의상 카드의 핀 아이콘을 눌러 고정하세요.</string>
     <string name="world_outfit_lookbook_filter_all">전체 (%1$d)</string>
@@ -3488,6 +3541,7 @@
     <plurals name="world_outfit_lookbook_item_count">
         <item quantity="other">%1$d개 항목</item>
     </plurals>
+    <string name="world_outfit_lookbook_metadata_with_summary">%1$s · %2$s</string>
     <string name="world_outfit_lookbook_pin_action">의상 고정</string>
     <string name="world_outfit_lookbook_remove">제거</string>
     <string name="world_outfit_lookbook_search_cd">의상 검색</string>
@@ -4521,7 +4575,7 @@
     <string name="world_tp_history_teleport_to_cd">%1$s(으)로 텔레포트</string>
     <string name="world_unit_meters_format">%1$s m</string>
     <string name="world_unnamed_object">이름 없는 오브젝트</string>
-    <string name="world_upload_convert_z_up_summary">Collada Z-Up 좌표를 glTF 2.0 오른손 Y-Up 공간으로 회전합니다</string>
+    <string name="world_upload_convert_z_up_summary">내보내는 .glb 파일을 위해 Collada Z-Up / X-Up을 glTF 2.0 Y-Up으로 회전합니다(업로드되는 LLMesh는 Z-Up 유지)</string>
     <string name="world_upload_convert_z_up_title">Z-Up / X-Up → glTF Y-Up 변환</string>
     <string name="world_upload_loop_animation_summary">처음부터 끝까지 재생을 계속 반복합니다</string>
     <string name="world_upload_loop_animation_title">애니메이션 반복</string>
