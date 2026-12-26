@@ -633,47 +633,18 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                 hud2dEditLayoutMode = hud2dEditLayoutMode,
                 activeToolPresentationMode = activeTool.presentationMode,
             )
+            val showLiveCaptionsPlaceholder = !showLiveCaptionsOverlay && shouldShowLiveCaptionsPlaceholder(
+                supported = liveCaptionState.supported,
+                zenMode = zenMode,
+                camControlsExpanded = camControlsExpanded,
+                hud2dEditLayoutMode = hud2dEditLayoutMode,
+                activeToolPresentationMode = activeTool.presentationMode,
+                isOneHandedActive = isOneHandedActive,
+            )
             val showChatBarContent = chatBarVisible &&
                 activeTool.presentationMode != WorldToolPresentationMode.DOCKED_VIEWPORT &&
                 !camControlsExpanded
-            if (showLiveCaptionsOverlay) {
-                DisposableEffect(Unit) {
-                    onDispose {
-                        liveCaptionHeightPxState.intValue = 0
-                        liveCaptionOffsetPxState.intValue = 0
-                    }
-                }
-                val projectedLabelsForCaptions by renderer.projectedWorldLabels.collectAsStateWithLifecycle()
-                val radarBlipsForCaptions by host.soundController.radarBlips.collectAsStateWithLifecycle()
-                val positionedSpeakerIds = remember(
-                    projectedLabelsForCaptions,
-                    radarBlipsForCaptions,
-                    effectiveShowVoiceCaptionBubbles,
-                    effectiveShowEdgeVoiceCaptionPills,
-                ) {
-                    if (!effectiveShowVoiceCaptionBubbles && !effectiveShowEdgeVoiceCaptionPills) {
-                        emptySet()
-                    } else {
-                        val ids = LinkedHashSet<UUID>()
-                        if (effectiveShowVoiceCaptionBubbles) {
-                            for (label in projectedLabelsForCaptions) {
-                                if (label.kind == ProjectedWorldLabelKind.VOICE_CAPTION_BUBBLE) {
-                                    val id = label.avatarFullId ?: continue
-                                    val _ = ids.add(id)
-                                }
-                            }
-                        }
-                        if (effectiveShowEdgeVoiceCaptionPills) {
-                            for (blip in radarBlipsForCaptions) {
-                                if (blip.kind == SoundRadarBlipKind.VOICE && !blip.captionText.isNullOrBlank()) {
-                                    val id = blip.sourceId ?: continue
-                                    val _ = ids.add(id)
-                                }
-                            }
-                        }
-                        ids
-                    }
-                }
+            if (showLiveCaptionsOverlay || showLiveCaptionsPlaceholder) {
                 WorldHud2dClusterSlot(
                     boxScope = boxScope,
                     metrics = metrics,
@@ -685,15 +656,56 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                         bottom = chatBarMinHeight + 12.dp + extraHudPadBottom,
                     ),
                 ) {
-                    VoiceLiveCaptionOverlay(
-                        host = host,
-                        scale = hudOverlayLayout.voiceCaptionsScale,
-                        positionedSpeakerIds = positionedSpeakerIds,
-                        onOffsetYPxChanged = { liveCaptionOffsetPxState.intValue = it },
-                        recessed = hudEditLayoutMode,
-                        modifier = Modifier
-                            .onSizeChanged { liveCaptionHeightPxState.intValue = it.height },
-                    )
+                    if (showLiveCaptionsOverlay) {
+                        DisposableEffect(Unit) {
+                            onDispose {
+                                liveCaptionHeightPxState.intValue = 0
+                                liveCaptionOffsetPxState.intValue = 0
+                            }
+                        }
+                        val projectedLabelsForCaptions by renderer.projectedWorldLabels.collectAsStateWithLifecycle()
+                        val radarBlipsForCaptions by host.soundController.radarBlips.collectAsStateWithLifecycle()
+                        val positionedSpeakerIds = remember(
+                            projectedLabelsForCaptions,
+                            radarBlipsForCaptions,
+                            effectiveShowVoiceCaptionBubbles,
+                            effectiveShowEdgeVoiceCaptionPills,
+                        ) {
+                            if (!effectiveShowVoiceCaptionBubbles && !effectiveShowEdgeVoiceCaptionPills) {
+                                emptySet()
+                            } else {
+                                val ids = LinkedHashSet<UUID>()
+                                if (effectiveShowVoiceCaptionBubbles) {
+                                    for (label in projectedLabelsForCaptions) {
+                                        if (label.kind == ProjectedWorldLabelKind.VOICE_CAPTION_BUBBLE) {
+                                            val id = label.avatarFullId ?: continue
+                                            val _ = ids.add(id)
+                                        }
+                                    }
+                                }
+                                if (effectiveShowEdgeVoiceCaptionPills) {
+                                    for (blip in radarBlipsForCaptions) {
+                                        if (blip.kind == SoundRadarBlipKind.VOICE && !blip.captionText.isNullOrBlank()) {
+                                            val id = blip.sourceId ?: continue
+                                            val _ = ids.add(id)
+                                        }
+                                    }
+                                }
+                                ids
+                            }
+                        }
+                        VoiceLiveCaptionOverlay(
+                            host = host,
+                            scale = hudOverlayLayout.voiceCaptionsScale,
+                            positionedSpeakerIds = positionedSpeakerIds,
+                            onOffsetYPxChanged = { liveCaptionOffsetPxState.intValue = it },
+                            recessed = hudEditLayoutMode,
+                            modifier = Modifier
+                                .onSizeChanged { liveCaptionHeightPxState.intValue = it.height },
+                        )
+                    } else {
+                        Hud2dClusterPlaceholder(clusterId = Hud2dClusterId.VOICE_CAPTIONS)
+                    }
                 }
             }
             if (showChatBarContent || (!zenMode && hud2dEditLayoutMode)) {
@@ -1337,6 +1349,8 @@ internal fun WorldScreenState.WorldDockedToolContent(
                                         buildMultiSelectMode = false
                                         buildMultiSelectedIds = emptyList()
                                         buildEditLinkedMode = false
+                                        buildFaceDropperActive = false
+                                        buildFaceDropperPreviousDetent = null
                                     },
                                     externalBatchPositionHistory = buildBatchPositionHistory,
                                     externalTransformSyncRevision = buildExternalTransformSyncRevision,
@@ -1346,6 +1360,14 @@ internal fun WorldScreenState.WorldDockedToolContent(
                                     onCaptureViewportBitmap = {
                                         surfaceViewRef?.let { SnapshotCapture.captureSurfaceBitmap(it) }
                                     },
+                                    onStartFaceDropper = {
+                                        if (!buildFaceDropperActive) {
+                                            buildFaceDropperPreviousDetent = dockedDetent
+                                            buildFaceDropperActive = true
+                                            applyDockedDetent(DockedViewportDetent.PEEK)
+                                        }
+                                    },
+                                    externalStatusBanner = buildFaceDropperStatus,
                                     modifier = Modifier.fillMaxWidth(),
                                 )
                             }
@@ -1721,6 +1743,7 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                         ActiveWorldTool.LOVENSE_CONTROL -> stringResource(R.string.settings_lovense_sheet_title)
                         ActiveWorldTool.LSL_BRIDGE -> stringResource(R.string.lsl_bridge_sheet_title)
                         ActiveWorldTool.AVATAR_HEALTH -> stringResource(R.string.world_avatar_health_title)
+                        ActiveWorldTool.PARCEL_BUDGET -> stringResource(R.string.world_parcel_budget_title)
                         ActiveWorldTool.GRIEF_GUARD_TRAY -> stringResource(R.string.world_grief_guard_tray_title)
                         ActiveWorldTool.GESTURES -> stringResource(R.string.world_gestures_title)
                         ActiveWorldTool.TARGET_PICKER -> stringResource(R.string.world_target_picker_title)
@@ -1772,6 +1795,11 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                                     onToggleComplexityXRay = {
                                         performHaptic(HapticEffect.CHIP_TAP)
                                         host.setComplexityXRayEnabled(!complexityXRayEnabled)
+                                    },
+                                    objectBudgetXRayEnabled = objectBudgetXRayEnabled,
+                                    onToggleObjectBudgetXRay = {
+                                        performHaptic(HapticEffect.CHIP_TAP)
+                                        host.setObjectBudgetXRayEnabled(!objectBudgetXRayEnabled)
                                     },
                                     mcpActiveOrKilled = mcpStatus is McpRuntimeStatus.Running || mcpKillSwitchEngaged,
                                     griefPanicShieldActive = griefPanicShield.active,
@@ -1926,6 +1954,37 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                                         modifier = Modifier.fillMaxWidth(),
                                     )
 
+                                    ActiveWorldTool.PARCEL_BUDGET -> ParcelBudgetInspectorSheet(
+                                        host = host,
+                                        onFocusObject = { row ->
+                                            row.worldPos?.let { pos ->
+                                                renderer.cameraRig.focusOn(pos)
+                                            }
+                                        },
+                                        onInspectObject = { row ->
+                                            val sceneObj = host.session.scene.get(row.localId)
+                                                ?: row.fullId?.let { host.session.scene.findByFullId(it) }
+                                            if (sceneObj != null) {
+                                                val pos = host.session.scene.worldTransform(sceneObj)?.first ?: sceneObj.position
+                                                openPick(
+                                                    app.linkpoint.core.scene.PickHit(
+                                                        obj = sceneObj,
+                                                        distance = 0f,
+                                                        worldPoint = pos,
+                                                        localPoint = app.linkpoint.core.scene.Vec3.ZERO,
+                                                        faceIndex = -1,
+                                                        uv = app.linkpoint.core.scene.Vec3.ZERO,
+                                                        isAvatar = false,
+                                                        fullId = sceneObj.fullId ?: row.fullId,
+                                                    ),
+                                                    preferRadial = false,
+                                                )
+                                            }
+                                        },
+                                        onClose = { activeTool = ActiveWorldTool.NONE },
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+
                                     ActiveWorldTool.GRIEF_GUARD_TRAY -> GriefGuardQuarantineTraySheet(
                                         panicShield = griefPanicShield,
                                         griefGuardState = griefGuardState,
@@ -2072,6 +2131,20 @@ internal fun shouldShowLiveCaptionsOverlay(
     enabled &&
     (voiceConnected || hasTranscript) &&
     !zenMode &&
+    !camControlsExpanded &&
+    activeToolPresentationMode != WorldToolPresentationMode.DOCKED_VIEWPORT
+
+internal fun shouldShowLiveCaptionsPlaceholder(
+    supported: Boolean,
+    zenMode: Boolean,
+    camControlsExpanded: Boolean,
+    hud2dEditLayoutMode: Boolean,
+    activeToolPresentationMode: WorldToolPresentationMode,
+    isOneHandedActive: Boolean = false,
+): Boolean = hud2dEditLayoutMode &&
+    supported &&
+    !zenMode &&
+    !isOneHandedActive &&
     !camControlsExpanded &&
     activeToolPresentationMode != WorldToolPresentationMode.DOCKED_VIEWPORT
 

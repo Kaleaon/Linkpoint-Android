@@ -4,6 +4,7 @@ import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.MeshTangentFrames
 import app.linkpoint.core.scene.composeTrsMatrix
 import app.linkpoint.viewer.world.shared.PackedFilamentMeshFace
+import app.linkpoint.viewer.world.shared.WireframeEdgeIndexBuilder
 import com.google.android.filament.Box
 import com.google.android.filament.Engine
 import com.google.android.filament.IndexBuffer
@@ -100,11 +101,55 @@ class GpuFace(
     val indexOffset: Int = 0,
     val useUintIndices: Boolean = vertexCount > 65535,
     internal val sharedBufferHandle: SharedGpuBufferHandle? = null,
+    internal val wireframeTriangleIndices: IntArray? = null,
+    internal val wireframeBaseVertex: Int = 0,
 ) {
     private val released = AtomicBoolean(false)
     private var dynamicVertexBufferRing: LazyDirectVertexBufferRing? = null
     private var dynamicTangentScratch: FloatArray? = null
     private var dynamicBitangentScratch: FloatArray? = null
+    private var wireframeIb: IndexBuffer? = null
+    var wireframeIndexCount: Int = 0
+        private set
+
+    /**
+     * Lazily builds and uploads a deduplicated `LINES` [IndexBuffer] from [wireframeTriangleIndices]
+     * only when wireframe mode is active. Returns `null` if no triangle indices are available.
+     */
+    fun ensureWireframeIndexBuffer(engine: Engine): IndexBuffer? {
+        if (released.get()) return null
+        wireframeIb?.let { return it }
+        val srcTris = wireframeTriangleIndices ?: return null
+        val lineIndices = WireframeEdgeIndexBuilder.buildLineIndices(srcTris, vertexCount)
+        if (lineIndices.isEmpty()) return null
+        val base = wireframeBaseVertex
+        val needsUint = useUintIndices || (base + vertexCount) > 65535
+        val indexType = if (needsUint) IndexBuffer.Builder.IndexType.UINT else IndexBuffer.Builder.IndexType.USHORT
+        val byteCount = lineIndices.size * if (needsUint) 4 else 2
+        val buf = ByteBuffer.allocateDirect(byteCount).order(ByteOrder.nativeOrder())
+        if (needsUint) {
+            for (idx in lineIndices) buf.putInt(idx + base)
+        } else {
+            for (idx in lineIndices) buf.putShort((idx + base).toShort())
+        }
+        buf.flip()
+        val ib = IndexBuffer.Builder()
+            .indexCount(lineIndices.size)
+            .bufferType(indexType)
+            .build(engine)
+        ib.setBuffer(engine, buf, 0, byteCount)
+        wireframeIb = ib
+        wireframeIndexCount = lineIndices.size
+        return ib
+    }
+
+    /** Releases the lazily-allocated wireframe [IndexBuffer] when wireframe mode turns off or memory is trimmed. */
+    fun destroyWireframeIndexBuffer(engine: Engine) {
+        val wib = wireframeIb ?: return
+        wireframeIb = null
+        wireframeIndexCount = 0
+        engine.destroyIndexBuffer(wib)
+    }
 
     /**
      * Lazily allocates and rotates across three persistent native-order direct vertex buffers so
@@ -133,6 +178,7 @@ class GpuFace(
 
     fun destroy(engine: Engine) {
         if (!released.compareAndSet(false, true)) return
+        destroyWireframeIndexBuffer(engine)
         dynamicVertexBufferRing?.release()
         dynamicVertexBufferRing = null
         dynamicTangentScratch = null
@@ -825,6 +871,8 @@ object Geometry {
                 isGpuSkinned = packed.isGpuSkinned,
                 indexOffset = 0,
                 useUintIndices = packed.useUintIndices,
+                wireframeTriangleIndices = extractIndicesFromPackedBuffer(packed.indexBuffer, packed.indexCount, packed.useUintIndices),
+                wireframeBaseVertex = 0,
             )
         },
     )
@@ -910,6 +958,8 @@ object Geometry {
                         indexOffset = plan.faceIndexOffsets[i],
                         useUintIndices = plan.useUintIndices,
                         sharedBufferHandle = handle,
+                        wireframeTriangleIndices = extractIndicesFromPackedBuffer(p.indexBuffer, p.indexCount, p.useUintIndices),
+                        wireframeBaseVertex = plan.faceBaseVertices[i],
                     )
                 }
             },
@@ -1000,10 +1050,31 @@ object Geometry {
                         indexOffset = plan.faceIndexOffsets[i],
                         useUintIndices = plan.useUintIndices,
                         sharedBufferHandle = handle,
+                        wireframeTriangleIndices = f.indices,
+                        wireframeBaseVertex = plan.faceBaseVertices[i],
                     )
                 }
             },
         )
+    }
+
+    private fun extractIndicesFromPackedBuffer(
+        indexBuffer: ByteBuffer,
+        indexCount: Int,
+        useUintIndices: Boolean,
+    ): IntArray {
+        if (indexCount <= 0) return IntArray(0)
+        val src = indexBuffer.duplicate().order(ByteOrder.nativeOrder())
+        src.position(0)
+        val stride = if (useUintIndices) 4 else 2
+        val safeCount = minOf(indexCount, src.capacity() / stride)
+        val out = IntArray(safeCount)
+        if (useUintIndices) {
+            for (k in 0 until safeCount) out[k] = src.int
+        } else {
+            for (k in 0 until safeCount) out[k] = src.short.toInt() and 0xFFFF
+        }
+        return out
     }
 
     /**
