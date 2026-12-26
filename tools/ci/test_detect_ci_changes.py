@@ -2544,8 +2544,14 @@ class SensitivePathGateTest(unittest.TestCase):
     def test_sensitive_path_gate_workflow_is_standalone_and_fails_closed(self) -> None:
         repo_root = Path(__file__).resolve().parents[2]
         gate_workflow_path = repo_root / ".github/workflows/sensitive-path-gate.yml"
+        reusable_gate_workflow_path = repo_root / ".github/workflows/reusable-sensitive-path-gate.yml"
         self.assertTrue(gate_workflow_path.is_file(), "Expected dedicated .github/workflows/sensitive-path-gate.yml")
+        self.assertTrue(
+            reusable_gate_workflow_path.is_file(),
+            "Expected reusable .github/workflows/reusable-sensitive-path-gate.yml",
+        )
         gate_text = gate_workflow_path.read_text(encoding="utf-8")
+        reusable_gate_text = reusable_gate_workflow_path.read_text(encoding="utf-8")
         self.assertIn("pull_request:", gate_text)
         self.assertIn("types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled, closed]", gate_text)
         self.assertIn("pull_request_review:", gate_text)
@@ -2555,16 +2561,22 @@ class SensitivePathGateTest(unittest.TestCase):
         self.assertIn("github.event.label.name != 'duplicate-pr'", gate_text)
         self.assertIn("format('sensitive-path-gate-{0}', github.event.pull_request.number || github.ref)", gate_text)
         self.assertIn("cancel-in-progress: true", gate_text)
+        self.assertIn("uses: ./.github/workflows/reusable-sensitive-path-gate.yml", gate_text)
+        self.assertIn(
+            "if: (github.event_name != 'pull_request' && github.event_name != 'pull_request_review') || (!github.event.pull_request.draft && github.event.action != 'closed' && (github.event_name != 'pull_request' || (github.event.action != 'labeled' && github.event.action != 'unlabeled') || github.event.label.name == 'duplicate-pr'))",
+            gate_text,
+        )
+        self.assertIn("workflow_call:", reusable_gate_text)
         self.assertIn(
             "if: (github.event_name != 'pull_request' && github.event_name != 'pull_request_review') || (!github.event.pull_request.draft && github.event.action != 'closed')",
-            gate_text,
+            reusable_gate_text,
         )
-        self.assertIn("if: steps.changes.outputs.sensitive == 'false'", gate_text)
+        self.assertIn("if: steps.changes.outputs.sensitive == 'false'", reusable_gate_text)
         self.assertIn(
             "if: steps.changes.outputs.sensitive != 'false' && (github.event_name == 'pull_request' || github.event_name == 'pull_request_review')",
-            gate_text,
+            reusable_gate_text,
         )
-        self.assertNotIn("steps.changes.outputs.sensitive != 'true'", gate_text)
+        self.assertNotIn("steps.changes.outputs.sensitive != 'true'", reusable_gate_text)
 
         reusable_verify_text = (repo_root / ".github/workflows/reusable-verify.yml").read_text(encoding="utf-8")
         self.assertNotIn("sensitive-path-gate:", reusable_verify_text)
@@ -3090,7 +3102,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         return json.loads(ruby_extract.stdout)
 
     def _run_opensim_decision_step(self, env_overrides: dict[str, str], *, cwd: Path | None = None) -> dict[str, str]:
-        workflow = self._load_workflow_yaml(".github/workflows/opensim-live.yml")
+        workflow = self._load_workflow_yaml(".github/workflows/reusable-opensim-live.yml")
         jobs = workflow.get("jobs", {})
         self.assertIsInstance(jobs, dict)
         gate_job = jobs["opensim-live-gate"]
@@ -3124,26 +3136,33 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
 
     def test_opensim_live_workflow_consolidated_single_job_and_draft_guard(self) -> None:
         wf_text = (self.REPO_ROOT / ".github/workflows/opensim-live.yml").read_text(encoding="utf-8")
+        reusable_text = (self.REPO_ROOT / ".github/workflows/reusable-opensim-live.yml").read_text(encoding="utf-8")
         self.assertIn("types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled, closed]", wf_text)
         self.assertIn(
-            "if: github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.event.action != 'closed')",
+            "if: github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.event.action != 'closed' && ((github.event.action != 'labeled' && github.event.action != 'unlabeled') || github.event.label.name == 'duplicate-pr' || github.event.label.name == 'run-opensim-benchmarks'))",
             wf_text,
         )
-        self.assertIn("name: OpenSim Live Gate", wf_text)
-        self.assertNotIn("\n  changes:\n", wf_text)
-        self.assertNotIn("\n  opensim-live:\n", wf_text)
+        self.assertIn("uses: ./.github/workflows/reusable-opensim-live.yml", wf_text)
+        self.assertIn(
+            "if: github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.event.action != 'closed')",
+            reusable_text,
+        )
+        self.assertIn("name: OpenSim Live Gate", reusable_text)
+        self.assertNotIn("\n  changes:\n", reusable_text)
+        self.assertNotIn("\n  opensim-live:\n", reusable_text)
         self.assertNotIn("\n    paths:\n", wf_text)
         self.assertIn("pull-requests: read", wf_text)
-        self.assertNotIn("SecondLifeLiveTest", wf_text.split("jobs:", 1)[1])
+        self.assertIn("pull-requests: read", reusable_text)
+        self.assertNotIn("SecondLifeLiveTest", reusable_text.split("jobs:", 1)[1])
 
         # Workflow must delegate path classification to tools/ci/detect_ci_changes.py
         # with no duplicated inline OPENSIM_RE / DOC_ONLY_RE regexes.
-        self.assertNotIn("OPENSIM_RE", wf_text)
-        self.assertNotIn("DOC_ONLY_RE", wf_text)
-        self.assertNotIn("needs_fallback_detect", wf_text)
+        self.assertNotIn("OPENSIM_RE", reusable_text)
+        self.assertNotIn("DOC_ONLY_RE", reusable_text)
+        self.assertNotIn("needs_fallback_detect", reusable_text)
 
-        workflow = self._load_workflow_yaml(".github/workflows/opensim-live.yml")
-        opensim_concurrency = workflow.get("concurrency") or {}
+        caller_workflow = self._load_workflow_yaml(".github/workflows/opensim-live.yml")
+        opensim_concurrency = caller_workflow.get("concurrency") or {}
         opensim_group = str(opensim_concurrency.get("group") or "")
         self.assertIn("format('opensim-live-noop-{0}', github.run_id)", opensim_group)
         self.assertIn("github.event.label.name != 'duplicate-pr'", opensim_group)
@@ -3156,8 +3175,25 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
             opensim_concurrency.get("cancel-in-progress"),
             "${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}",
         )
-        # A skipped required job may count as successful. Every open, non-draft PR
-        # label event must still run the gate; workload benchmark labels are gated separately.
+        caller_job = caller_workflow["jobs"]["opensim-live"]
+        self.assertEqual(caller_job.get("uses"), "./.github/workflows/reusable-opensim-live.yml")
+        self.assertEqual(
+            caller_job.get("with"),
+            {
+                "workload_profile": "${{ inputs.workload_profile || 'all' }}",
+                "big_oar": "${{ inputs.big_oar == true }}",
+            },
+        )
+        caller_if = str(caller_job.get("if") or "")
+        self.assertIn("github.event.action != 'labeled'", caller_if)
+        self.assertIn("github.event.action != 'unlabeled'", caller_if)
+        self.assertIn("github.event.label.name == 'duplicate-pr'", caller_if)
+        self.assertIn("github.event.label.name == 'run-opensim-benchmarks'", caller_if)
+
+        workflow = self._load_workflow_yaml(".github/workflows/reusable-opensim-live.yml")
+        # Inside the reusable workflow, the required gate job itself must not skip
+        # labeled/unlabeled/duplicate-pr events at job if; unrelated labels are
+        # filtered at the caller job so no check run is emitted.
         self.assertEqual(
             workflow["jobs"]["opensim-live-gate"]["if"],
             "github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.event.action != 'closed')",
@@ -3221,7 +3257,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         )
 
     def _run_opensim_workload_select_step(self, env_overrides: dict[str, str]) -> dict[str, str]:
-        workflow = self._load_workflow_yaml(".github/workflows/opensim-live.yml")
+        workflow = self._load_workflow_yaml(".github/workflows/reusable-opensim-live.yml")
         workload_job = workflow["jobs"]["opensim-workload-benchmarks"]
         select_steps = [step for step in workload_job.get("steps", []) if step.get("id") == "select"]
         self.assertEqual(len(select_steps), 1, "Expected a single 'select' step in opensim-workload-benchmarks")
@@ -3287,10 +3323,11 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
                 self.assertEqual(out, {"run_profile": expected})
 
     def test_opensim_live_workflow_opt_in_pr_workload_job_guards_and_baseline_check(self) -> None:
-        workflow = self._load_workflow_yaml(".github/workflows/opensim-live.yml")
-        triggers = workflow.get("on") or workflow.get("true") or workflow.get(True) or {}
+        caller_workflow = self._load_workflow_yaml(".github/workflows/opensim-live.yml")
+        triggers = caller_workflow.get("on") or caller_workflow.get("true") or caller_workflow.get(True) or {}
         dispatch_inputs = triggers.get("workflow_dispatch", {}).get("inputs", {})
         self.assertNotIn("refresh_baseline", dispatch_inputs)
+        workflow = self._load_workflow_yaml(".github/workflows/reusable-opensim-live.yml")
         self.assertNotIn("opensim-workload-baseline-refresh", workflow["jobs"])
         self.assertNotIn("opensim-workload-pr", workflow["jobs"])
 
@@ -3788,7 +3825,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
                     "-rjson",
                     "-e",
                     'puts JSON.generate(YAML.safe_load(File.read(ARGV[0]), permitted_classes: [Symbol], aliases: true))',
-                    str(self.REPO_ROOT / ".github/workflows/sensitive-path-gate.yml"),
+                    str(self.REPO_ROOT / ".github/workflows/reusable-sensitive-path-gate.yml"),
                 ],
                 text=True,
             )
