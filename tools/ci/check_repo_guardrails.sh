@@ -787,7 +787,7 @@ python3 ./tools/ci/report_benchmarks.py \
   --validate-baseline tools/ci/opensim_workload_baseline.json \
   --require-commit \
   --require-max-spread \
-  --check-refresh-workflow .github/workflows/benchmark-baseline-refresh.yml \
+  --check-refresh-workflow .github/workflows/opensim-workload-baseline-refresh.yml \
   "${OPENSIM_WORKLOAD_ARGS[@]}"
 
 EMULATOR_MACRO_ARGS=()
@@ -1101,7 +1101,7 @@ if updates.is_a?(Array)
       "androidx.media3:media3-exoplayer" => "androidx",
       "org.jetbrains.kotlinx:kotlinx-coroutines-core" => "kotlinx",
       "org.jetbrains.kotlinx:kotlinx-serialization-json" => "kotlinx",
-      "io.coil-kt.coil3:coil-compose" => "app-libraries",
+      "io.coil-kt.coil3:coil" => "app-libraries",
       "io.getstream:stream-webrtc-android" => "app-libraries",
       "junit:junit" => "app-libraries"
     }
@@ -2101,7 +2101,7 @@ else
       errors << "reusable-verify.yml (job app-compile-debug): must define an app-compile-debug step"
     else
       app_compile_run = app_compile_step["run"].to_s
-      %w[:viewer-contracts:compileDebugKotlin :world:compileDebugKotlin :viewer-data:compileDebugKotlin :media-audio:compileDebugKotlin :app:compileDebugKotlin].each do |task|
+      %w[:viewer-contracts:compileDebugKotlin :world:compileDebugKotlin :viewer-data:compileDebugKotlin :media-audio:compileDebugKotlin :app:compileDebugKotlin :app:compileDebugUnitTestKotlin].each do |task|
         unless app_compile_run.match?(/(?:^|\s)#{Regexp.escape(task)}(?:\s|$)/)
           errors << "reusable-verify.yml (job app-compile-debug): must run #{task}"
         end
@@ -2238,7 +2238,7 @@ else
       errors << "reusable-verify.yml (job app-lint-debug): must run :app:lintDebug"
     else
       lint_run = lint_gradle_step["run"].to_s
-      %w[:viewer-contracts:lintDebug :world:lintDebug :viewer-data:lintDebug :media-audio:lintDebug :app:lintDebug].each do |task|
+      %w[:viewer-contracts:lintDebug :world:lintDebug :viewer-data:lintDebug :media-audio:lintDebug :viewer-host:lintDebug :app:lintDebug].each do |task|
         unless lint_run.match?(/(?:^|\s)#{Regexp.escape(task)}(?:\s|$)/)
           errors << "reusable-verify.yml (job app-lint-debug): must run #{task}"
         end
@@ -2259,6 +2259,7 @@ else
         upload_path.include?("world/build/reports/lint-results-*.*") &&
         upload_path.include?("viewer-data/build/reports/lint-results-*.*") &&
         upload_path.include?("media-audio/build/reports/lint-results-*.*") &&
+        upload_path.include?("viewer-host/build/reports/lint-results-*.*") &&
         upload_if.include?("failure()")
     end
     unless has_lint_report_upload
@@ -2534,6 +2535,8 @@ required_common_verification_tasks = %w[
   :viewer-data:compileReleaseKotlin
   :media-audio:compileDebugUnitTestKotlin
   :media-audio:compileReleaseKotlin
+  :viewer-host:compileDebugUnitTestKotlin
+  :viewer-host:compileReleaseKotlin
   :app:verifyDesignTokensParity
   :app:checkDebugAarMetadata
   :app:checkReleaseAarMetadata
@@ -3938,9 +3941,51 @@ errors = []
 ci_path = File.join(repo_root, ".github", "workflows", "ci.yml")
 ci_wf = YAML.safe_load(File.read(ci_path, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)
 ci_conc = ci_wf.is_a?(Hash) ? ci_wf["concurrency"] : nil
+ci_group = ci_conc.is_a?(Hash) ? ci_conc["group"].to_s : ""
 ci_cancel = ci_conc.is_a?(Hash) ? ci_conc["cancel-in-progress"] : nil
 unless ci_cancel.is_a?(String) && ci_cancel.strip == "${{ github.event_name == 'pull_request' }}"
   errors << "ci.yml: concurrency.cancel-in-progress must be \"${{ github.event_name == 'pull_request' }}\" so main pushes finish without self-cancellation while pull_request runs cancel superseded runs (got #{ci_cancel.inspect})"
+end
+unless ci_group.include?("format('ci-noop-{0}', github.run_id)") &&
+       ci_group.include?("github.event.action == 'labeled'") &&
+       ci_group.include?("github.event.action == 'unlabeled'") &&
+       ci_group.include?("github.event.label.name != 'duplicate-pr'")
+  errors << "ci.yml: concurrency.group must route non-duplicate-pr pull_request labeled/unlabeled events to format('ci-noop-{0}', github.run_id) (got #{ci_group.inspect})"
+end
+ci_verify_if = ci_wf.is_a?(Hash) && ci_wf["jobs"].is_a?(Hash) && ci_wf["jobs"]["verify"].is_a?(Hash) ? ci_wf["jobs"]["verify"]["if"].to_s : ""
+unless ci_verify_if.include?("github.event.action != 'labeled'") &&
+       ci_verify_if.include?("github.event.action != 'unlabeled'") &&
+       ci_verify_if.include?("github.event.label.name == 'duplicate-pr'")
+  errors << "ci.yml (job verify): if guard must skip non-duplicate-pr pull_request labeled/unlabeled events (got #{ci_verify_if.inspect})"
+end
+
+opensim_path = File.join(repo_root, ".github", "workflows", "opensim-live.yml")
+opensim_wf = YAML.safe_load(File.read(opensim_path, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)
+opensim_group = opensim_wf.is_a?(Hash) && opensim_wf["concurrency"].is_a?(Hash) ? opensim_wf["concurrency"]["group"].to_s : ""
+unless opensim_group.include?("format('opensim-live-noop-{0}', github.run_id)") &&
+       opensim_group.include?("github.event.action == 'labeled'") &&
+       opensim_group.include?("github.event.action == 'unlabeled'") &&
+       opensim_group.include?("github.event.label.name != 'duplicate-pr'") &&
+       opensim_group.include?("github.event.label.name != 'run-opensim-benchmarks'")
+  errors << "opensim-live.yml: concurrency.group must route unrelated pull_request labeled/unlabeled events to format('opensim-live-noop-{0}', github.run_id) while preserving duplicate-pr and run-opensim-benchmarks (got #{opensim_group.inspect})"
+end
+opensim_gate_if = opensim_wf.is_a?(Hash) && opensim_wf["jobs"].is_a?(Hash) && opensim_wf["jobs"]["opensim-live-gate"].is_a?(Hash) ? opensim_wf["jobs"]["opensim-live-gate"]["if"].to_s : ""
+if opensim_gate_if.include?("labeled") || opensim_gate_if.include?("duplicate-pr")
+  errors << "opensim-live.yml (job opensim-live-gate): single-job required check must not skip labeled/unlabeled/duplicate-pr events at job if (got #{opensim_gate_if.inspect})"
+end
+
+sensitive_path = File.join(repo_root, ".github", "workflows", "sensitive-path-gate.yml")
+sensitive_wf = YAML.safe_load(File.read(sensitive_path, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)
+sensitive_group = sensitive_wf.is_a?(Hash) && sensitive_wf["concurrency"].is_a?(Hash) ? sensitive_wf["concurrency"]["group"].to_s : ""
+unless sensitive_group.include?("format('sensitive-path-gate-noop-{0}', github.run_id)") &&
+       sensitive_group.include?("github.event.action == 'labeled'") &&
+       sensitive_group.include?("github.event.action == 'unlabeled'") &&
+       sensitive_group.include?("github.event.label.name != 'duplicate-pr'")
+  errors << "sensitive-path-gate.yml: concurrency.group must route non-duplicate-pr pull_request labeled/unlabeled events to format('sensitive-path-gate-noop-{0}', github.run_id) (got #{sensitive_group.inspect})"
+end
+sensitive_gate_if = sensitive_wf.is_a?(Hash) && sensitive_wf["jobs"].is_a?(Hash) && sensitive_wf["jobs"]["sensitive-path-gate"].is_a?(Hash) ? sensitive_wf["jobs"]["sensitive-path-gate"]["if"].to_s : ""
+if sensitive_gate_if.include?("labeled") || sensitive_gate_if.include?("duplicate-pr")
+  errors << "sensitive-path-gate.yml (job sensitive-path-gate): single-job required check must not skip labeled/unlabeled/duplicate-pr events at job if (got #{sensitive_gate_if.inspect})"
 end
 
 publish_path = File.join(repo_root, ".github", "workflows", "publish.yml")
