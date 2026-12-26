@@ -647,6 +647,7 @@ class DuplicatePrCandidate:
     mergeable: str = ""
     merge_state_status: str = ""
     replaces_pr_number: int | None = None
+    is_cross_repository: bool = False
 
     def __post_init__(self) -> None:
         if self.replaces_pr_number is None:
@@ -1434,7 +1435,10 @@ def detect_duplicate_prs(
                 if pr.replaces_pr_number is not None
                 else extract_replaces_pr_number(pr.title)
             )
-            replaces_targets[pr.number] = target if target != pr.number else None
+            # Fork-authored titles are not authorization to suppress another PR's CI.
+            replaces_targets[pr.number] = (
+                target if not pr.is_cross_repository and target != pr.number else None
+            )
         file_sets = {
             pr.number: _normalize_changed_files_set(pr.changed_files)
             if pr.files_complete
@@ -1466,6 +1470,9 @@ def detect_duplicate_prs(
             target_a = replaces_targets[pr_a.number]
             for j in range(i + 1, len(group_prs)):
                 pr_b = group_prs[j]
+                # Fork titles/files are untrusted and cannot suppress same-repository PRs.
+                if pr_a.is_cross_repository != pr_b.is_cross_repository:
+                    continue
                 title_b = norm_titles[pr_b.number]
                 target_b = replaces_targets[pr_b.number]
                 matched_by_title = bool(title_a) and title_a == title_b
@@ -3283,6 +3290,7 @@ class GitHubClient:
                         mergeable=str(node.get("mergeable") or ""),
                         merge_state_status=str(node.get("mergeStateStatus") or ""),
                         replaces_pr_number=parsed_replaces,
+                        is_cross_repository=node.get("isCrossRepository") is not False,
                     )
                 )
                 if pr_number is not None and number != pr_number:
@@ -3706,6 +3714,19 @@ class GitHubClient:
             return []
         cancelled: list[int] = []
         for run in active_runs:
+            # A SHA can be shared by multiple open PRs. Require an unambiguous
+            # association to this PR and exact head, including the REST response.
+            associated = run.get("pull_requests")
+            if (
+                run.get("head_sha") != head_sha
+                or not isinstance(associated, list)
+                or len(associated) != 1
+                or not isinstance(associated[0], dict)
+                or associated[0].get("number") != pr_number
+                or not isinstance(associated[0].get("head"), dict)
+                or associated[0]["head"].get("sha") != head_sha
+            ):
+                continue
             run_id = run.get("id")
             if not isinstance(run_id, int):
                 continue
