@@ -12,9 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -662,7 +659,7 @@ internal fun BuildStudioStatusBanner(
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Icon(
-                imageVector = if (status.isError) Icons.Filled.ErrorOutline else Icons.Filled.CheckCircle,
+                imageVector = if (status.isError) LinkpointIcons.Status.ErrorOutline else LinkpointIcons.Status.CheckCircle,
                 contentDescription = null,
                 tint = contentColor,
             )

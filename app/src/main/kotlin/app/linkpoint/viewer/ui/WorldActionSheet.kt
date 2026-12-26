@@ -15,17 +15,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.AttachMoney
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.EventSeat
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.OndemandVideo
-import androidx.compose.material.icons.filled.Public
-import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.TravelExplore
@@ -158,7 +153,7 @@ private fun WorldActionSharedMediaBanner(
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Icon(
-                imageVector = Icons.Filled.Public,
+                imageVector = LinkpointIcons.World.PublicGlobe,
                 contentDescription = null,
                 tint = cs.primary,
                 modifier = Modifier.size(18.dp),
@@ -258,7 +253,7 @@ internal fun WorldActionAccordionSection(
                     }
                 }
                 Icon(
-                    imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                    imageVector = if (expanded) LinkpointIcons.Nav.ExpandLess else LinkpointIcons.Nav.ExpandMore,
                     contentDescription = null,
                     tint = if (isDanger) cs.error else cs.onSurfaceVariant,
                     modifier = Modifier.size(20.dp),
@@ -732,7 +727,7 @@ fun WorldActionSheet(
                         add {
                             ThemedHudChip(
                                 label = stringResource(R.string.world_minimap_callout_im),
-                                icon = Icons.AutoMirrored.Filled.Chat,
+                                icon = LinkpointIcons.Comms.ChatThread,
                                 onClick = {
                                     host.imTarget.value = targetId to displayName
                                     onDismiss()
@@ -1373,7 +1368,7 @@ fun WorldActionSheet(
                         if (isWornAttachment) {
                             ThemedHudChip(
                                 label = stringResource(R.string.world_hud_action_detach),
-                                icon = Icons.Filled.RemoveCircleOutline,
+                                icon = LinkpointIcons.Action.RemoveCircle,
                                 accent = cs.secondary,
                                 onClick = {
                                     var ok = false

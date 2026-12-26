@@ -21,9 +21,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.CloudUpload
-import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Transform
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.Icon
@@ -158,9 +155,9 @@ internal fun ColladaToGltfPipelineCard(
                 ) {
                     Icon(
                         imageVector = if (stage == MeshConversionStage.CONVERSION_FAILED) {
-                            Icons.Filled.ErrorOutline
+                            LinkpointIcons.Status.ErrorOutline
                         } else if (stage == MeshConversionStage.GLTF_READY || stage == MeshConversionStage.DIRECT_GLTF_READY) {
-                            Icons.Filled.CheckCircle
+                            LinkpointIcons.Status.CheckCircle
                         } else {
                             Icons.Filled.Transform
                         },
@@ -359,7 +356,7 @@ internal fun ColladaToGltfPipelineCard(
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         Icon(
-                            imageVector = if (diag.isHealthy) Icons.Filled.CheckCircle else Icons.Filled.WarningAmber,
+                            imageVector = if (diag.isHealthy) LinkpointIcons.Status.CheckCircle else Icons.Filled.WarningAmber,
                             contentDescription = null,
                             tint = colors.iconTint,
                             modifier = Modifier.size(16.dp),
@@ -1276,7 +1273,7 @@ internal fun ServerFeeQuoteTray(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("upload_submit_btn"),
                 ) {
-                    Icon(Icons.Filled.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(LinkpointIcons.System.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                     Text(text = confirmLabel)
                 }

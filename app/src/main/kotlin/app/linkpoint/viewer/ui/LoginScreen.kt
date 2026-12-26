@@ -8,7 +8,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.QrCodeScanner
@@ -1643,7 +1642,7 @@ private fun ColumnScope.LoginStatusBanners(
                 Icon(
                     imageVector = when {
                         pendingInboundUpload != null -> LinkpointIcons.Inventory.Texture
-                        pendingInboundTextShare != null -> Icons.AutoMirrored.Filled.Chat
+                        pendingInboundTextShare != null -> LinkpointIcons.Comms.ChatThread
                         else -> LinkpointIcons.World.Compass
                     },
                     contentDescription = null,
@@ -1863,7 +1862,7 @@ private fun ColumnScope.LoginStatusBanners(
                             .testTag("login_disconnect_view_chat"),
                     ) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.Chat,
+                            imageVector = LinkpointIcons.Comms.ChatThread,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )

@@ -2,10 +2,8 @@ package app.linkpoint.viewer.ui
 
 import androidx.annotation.StringRes
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.Landscape
 import androidx.compose.material.icons.filled.People
-import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -33,7 +31,7 @@ enum class NavDestination(
         labelRes = R.string.tab_chat,
         railLabelRes = R.string.tab_chat,
         compactShortLabelRes = R.string.tab_chat_compact,
-        icon = Icons.AutoMirrored.Filled.Chat,
+        icon = LinkpointIcons.Comms.ChatThread,
         isCompactPrimary = true,
         testTagKey = "chat",
     ),
@@ -66,7 +64,7 @@ enum class NavDestination(
         label = "3D World",
         labelRes = R.string.tab_world,
         railLabelRes = R.string.tab_world_rail,
-        icon = Icons.Filled.Public,
+        icon = LinkpointIcons.World.PublicGlobe,
         isCompactPrimary = true,
         testTagKey = "world",
     ),

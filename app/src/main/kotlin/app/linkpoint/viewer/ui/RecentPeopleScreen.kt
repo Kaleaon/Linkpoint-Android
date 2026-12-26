@@ -20,11 +20,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.BookmarkAdd
-import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.Place
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -515,7 +512,7 @@ private fun RecentPeopleControlsHeader(
                             .testTag("recent_people_search_clear_button"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Clear,
+                            imageVector = LinkpointIcons.Action.ClearInput,
                             contentDescription = stringResource(R.string.social_people_friends_search_clear),
                         )
                     }
@@ -773,7 +770,7 @@ private fun RecentPersonRow(
                         .testTagForPersonId("recent_person_im", person.id),
                 ) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Filled.Chat,
+                        imageVector = LinkpointIcons.Comms.ChatThread,
                         contentDescription = stringResource(R.string.social_contacts_send_im_cd, displayName),
                     )
                 }
@@ -866,7 +863,7 @@ private fun RecentPersonDetailPanel(
                 val messageLabel = stringResource(R.string.social_people_message)
                 ThemedHudChip(
                     label = messageLabel,
-                    icon = Icons.AutoMirrored.Filled.Chat,
+                    icon = LinkpointIcons.Comms.ChatThread,
                     active = true,
                     enabled = person.id != host.session.selfId,
                     accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
@@ -914,7 +911,7 @@ private fun RecentPersonDetailPanel(
                 val offerTpLabel = stringResource(R.string.social_people_offer_teleport)
                 ThemedHudChip(
                     label = offerTpLabel,
-                    icon = Icons.Filled.Place,
+                    icon = LinkpointIcons.World.LocationPlace,
                     enabled = isConnected && person.id != host.session.selfId,
                     accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                         offerTpLabel,
@@ -1166,7 +1163,7 @@ internal fun PeopleSearchResultRow(
                         entityName = person.fullName,
                         onClick = onOpenIm,
                         style = EntityActionButtonStyle.TONAL,
-                        icon = Icons.AutoMirrored.Filled.Chat,
+                        icon = LinkpointIcons.Comms.ChatThread,
                         modifier = Modifier.testTagForPersonId("grid_search_people_im", person.agentId),
                     )
                 }

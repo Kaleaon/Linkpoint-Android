@@ -18,9 +18,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.PhotoLibrary
-import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Water
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -800,7 +798,7 @@ private fun EepSkyTabContent(
         )
         ThemedHudChip(
             label = stringResource(R.string.world_eep_match_from_camera),
-            icon = Icons.Filled.CameraAlt,
+            icon = LinkpointIcons.Media.CameraSnapshot,
             enabled = !working && !envLockedByRlva,
             onClick = onMatchFromCamera,
             modifier = Modifier
@@ -1010,7 +1008,7 @@ private fun EepEditorPinnedFooter(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("eep_apply_region"),
             ) {
-                Icon(Icons.Filled.Public, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(LinkpointIcons.World.PublicGlobe, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(4.dp))
                 Text(
                     text = stringResource(R.string.world_eep_editor_apply_to_region),

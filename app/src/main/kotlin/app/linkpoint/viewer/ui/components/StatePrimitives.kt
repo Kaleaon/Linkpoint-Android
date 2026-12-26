@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.HourglassEmpty
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -81,7 +80,7 @@ object StatePrimitivesDefaults {
     fun defaultIcon(kind: StateBlockKind): ImageVector = when (kind) {
         StateBlockKind.EMPTY -> LinkpointIcons.Comms.Inbox
         StateBlockKind.LOADING -> Icons.Filled.HourglassEmpty
-        StateBlockKind.ERROR -> Icons.Filled.ErrorOutline
+        StateBlockKind.ERROR -> LinkpointIcons.Status.ErrorOutline
         StateBlockKind.OFFLINE -> LinkpointIcons.Status.CloudOffline
         StateBlockKind.STALE -> LinkpointIcons.Nav.History
     }

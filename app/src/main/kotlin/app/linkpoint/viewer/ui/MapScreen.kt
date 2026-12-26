@@ -18,7 +18,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BookmarkAdd
-import androidx.compose.material.icons.filled.Place
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -2164,7 +2163,7 @@ private fun WorldMapCanvasPanel(
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            imageVector = if (lm.isFavorite) LinkpointIcons.Action.Favorite else Icons.Filled.Place,
+                            imageVector = if (lm.isFavorite) LinkpointIcons.Action.Favorite else LinkpointIcons.World.LocationPlace,
                             contentDescription = lm.name,
                             modifier = Modifier.size(16.dp),
                         )

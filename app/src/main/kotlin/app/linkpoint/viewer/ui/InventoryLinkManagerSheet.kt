@@ -16,9 +16,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -1660,7 +1657,7 @@ private fun LinkManagerResultBanner(
                             )
                             Spacer(modifier = Modifier.size(4.dp))
                             Icon(
-                                imageVector = if (detailsExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                                imageVector = if (detailsExpanded) LinkpointIcons.Nav.ExpandLess else LinkpointIcons.Nav.ExpandMore,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
                             )
@@ -1876,7 +1873,7 @@ private fun FindLinkRow(
                     .testTag("link_manager_jump_${match.linkItem.id}"),
             ) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                    imageVector = LinkpointIcons.Action.OpenExternal,
                     contentDescription = null,
                     modifier = Modifier.size(16.dp),
                 )

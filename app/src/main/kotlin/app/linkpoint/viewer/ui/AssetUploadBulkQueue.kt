@@ -21,8 +21,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material3.Icon
@@ -1159,7 +1157,7 @@ private fun BulkQueueItemThumbnail(
                     )
                     if (isUploaded) {
                         Icon(
-                            imageVector = Icons.Filled.CheckCircle,
+                            imageVector = LinkpointIcons.Status.CheckCircle,
                             contentDescription = stringResource(R.string.upload_bulk_status_uploaded),
                             tint = lp.ok,
                             modifier = Modifier
@@ -1172,7 +1170,7 @@ private fun BulkQueueItemThumbnail(
 
                 else -> {
                     Icon(
-                        imageVector = if (isUploaded) Icons.Filled.CheckCircle else bulkIconForKind(item.kind),
+                        imageVector = if (isUploaded) LinkpointIcons.Status.CheckCircle else bulkIconForKind(item.kind),
                         contentDescription = null,
                         tint = if (isUploaded) lp.ok else cs.primary,
                         modifier = Modifier.size(22.dp),
@@ -1550,7 +1548,7 @@ internal fun BulkUploadBottomTray(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("bulk_confirm_upload_btn"),
             ) {
-                Icon(Icons.Filled.CloudUpload, contentDescription = null, modifier = Modifier.size(20.dp))
+                Icon(LinkpointIcons.System.CloudUpload, contentDescription = null, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                 Text(
                     text = ctaLabel,

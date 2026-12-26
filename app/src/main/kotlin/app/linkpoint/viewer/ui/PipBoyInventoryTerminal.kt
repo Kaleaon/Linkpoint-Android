@@ -25,10 +25,7 @@ import androidx.compose.material.icons.automirrored.filled.NoteAdd
 import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.Checklist
-import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.SortByAlpha
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -538,7 +535,7 @@ internal fun PipBoyInventoryCommandBar(
                             enabled = !mutationBusy,
                         ) {
                             Icon(
-                                Icons.Filled.Clear,
+                                LinkpointIcons.Action.ClearInput,
                                 contentDescription = stringResource(R.string.inventory_share_clear_search_cd),
                             )
                         }
@@ -666,7 +663,7 @@ internal fun PipBoyInventoryCommandBar(
                         enabled = !mutationBusy,
                         onClick = onClearSearchAndFilters,
                         label = { Text(stringResource(R.string.inventory_multi_select_clear), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        leadingIcon = { Icon(Icons.Filled.Clear, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                        leadingIcon = { Icon(LinkpointIcons.Action.ClearInput, contentDescription = null, modifier = Modifier.size(16.dp)) },
                         shape = look.badgeShape,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
@@ -961,7 +958,7 @@ private fun PipBoyFolderActionsOverflowMenu(
                 )
                 ThemedDropdownMenuItem(
                     text = { Text(stringResource(R.string.inventory_action_upload_local_asset)) },
-                    leadingIcon = { Icon(Icons.Filled.CloudUpload, contentDescription = null) },
+                    leadingIcon = { Icon(LinkpointIcons.System.CloudUpload, contentDescription = null) },
                     onClick = {
                         onFolderActionsMenuExpandedChange(false)
                         onUploadAsset(actionFolderId)
@@ -1010,7 +1007,7 @@ private fun PipBoyFolderActionsOverflowMenu(
             if (tabContext.canEmptyLostAndFound) {
                 ThemedDropdownMenuItem(
                     text = { Text(stringResource(R.string.social_info_empty_lost_and_found_2)) },
-                    leadingIcon = { Icon(Icons.Filled.DeleteSweep, contentDescription = null) },
+                    leadingIcon = { Icon(LinkpointIcons.Action.ClearList, contentDescription = null) },
                     onClick = {
                         onFolderActionsMenuExpandedChange(false)
                         onEmptyLostAndFound()
@@ -1021,7 +1018,7 @@ private fun PipBoyFolderActionsOverflowMenu(
             if (tabContext.canEmptyTrash) {
                 ThemedDropdownMenuItem(
                     text = { Text(stringResource(R.string.social_info_empty_trash_2)) },
-                    leadingIcon = { Icon(Icons.Filled.DeleteSweep, contentDescription = null) },
+                    leadingIcon = { Icon(LinkpointIcons.Action.ClearList, contentDescription = null) },
                     enabled = tabContext.trashDescendantCount > 0 && !mutationBusy,
                     onClick = {
                         onFolderActionsMenuExpandedChange(false)
@@ -2757,7 +2754,7 @@ internal fun InventorySearchInputAndUtilityRow(
                         onClick = { clearSearchAndFilters() },
                         enabled = !mutationBusy,
                     ) {
-                        Icon(Icons.Filled.Clear, contentDescription = stringResource(R.string.inventory_share_clear_search_cd))
+                        Icon(LinkpointIcons.Action.ClearInput, contentDescription = stringResource(R.string.inventory_share_clear_search_cd))
                     }
                 }
             },
@@ -2982,7 +2979,7 @@ internal fun InventoryUtilityChipRow(
                     label = { Text(stringResource(R.string.inventory_multi_select_clear), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     leadingIcon = {
                         Icon(
-                            imageVector = Icons.Filled.Clear,
+                            imageVector = LinkpointIcons.Action.ClearInput,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                         )

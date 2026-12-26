@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -1738,7 +1737,7 @@ private fun BuildStudioLegacyTextureCard(
                                             .testTag("build_local_tex_upload"),
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Filled.CloudUpload,
+                                            imageVector = LinkpointIcons.System.CloudUpload,
                                             contentDescription = null,
                                             modifier = Modifier.size(16.dp),
                                         )

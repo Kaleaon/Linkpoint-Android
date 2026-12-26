@@ -13,11 +13,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BatterySaver
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DarkMode
-import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -274,7 +271,7 @@ fun QuickRoutinesSection(
                             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.CheckCircle,
+                                imageVector = LinkpointIcons.Status.CheckCircle,
                                 contentDescription = null,
                                 tint = cs.primary,
                                 modifier = Modifier.size(20.dp),
@@ -348,7 +345,7 @@ fun QuickRoutinesSection(
                             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.ErrorOutline,
+                                imageVector = LinkpointIcons.Status.ErrorOutline,
                                 contentDescription = null,
                                 tint = cs.error,
                                 modifier = Modifier.size(20.dp),
@@ -441,7 +438,7 @@ fun QuickRoutinesSection(
                             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.ErrorOutline,
+                                imageVector = LinkpointIcons.Status.ErrorOutline,
                                 contentDescription = null,
                                 tint = cs.error,
                                 modifier = Modifier.size(20.dp),
@@ -688,7 +685,7 @@ internal fun QuickRoutineIcon.toMaterialIcon(): ImageVector = when (this) {
     QuickRoutineIcon.CHECKROOM -> LinkpointIcons.Avatar.Outfit
     QuickRoutineIcon.ACCESSIBILITY -> LinkpointIcons.System.Accessibility
     QuickRoutineIcon.WB_SUNNY -> LinkpointIcons.World.EnvironmentSun
-    QuickRoutineIcon.PLACE -> Icons.Filled.Place
+    QuickRoutineIcon.PLACE -> LinkpointIcons.World.LocationPlace
     QuickRoutineIcon.TUNE -> LinkpointIcons.System.Sliders
     QuickRoutineIcon.AUTO_AWESOME -> LinkpointIcons.System.EffectsSparkle
 }

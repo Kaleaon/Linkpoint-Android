@@ -17,7 +17,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -726,7 +725,7 @@ internal fun AppearanceEditorTab(
                                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                                 ) {
                                     Icon(
-                                        Icons.Filled.ErrorOutline,
+                                        LinkpointIcons.Status.ErrorOutline,
                                         contentDescription = null,
                                         modifier = Modifier.size(18.dp),
                                         tint = cs.error,

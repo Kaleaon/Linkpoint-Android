@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.RotateRight
-import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Straighten
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -593,7 +592,7 @@ internal fun ViewportGizmoOverlay(
                 )
                 ThemedHudChip(
                     label = frameLabel,
-                    icon = Icons.Filled.Public,
+                    icon = LinkpointIcons.World.PublicGlobe,
                     active = state.coordFrame == GizmoCoordFrame.LOCAL,
                     role = Role.Button,
                     contentDescription = stringResource(R.string.world_build_studio_grid_frame_cd),

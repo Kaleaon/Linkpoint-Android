@@ -12,11 +12,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Crop
 import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.Public
-import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -333,7 +330,7 @@ private fun VisualLensErrorCard(
                 )
                 ThemedHudChip(
                     label = stringResource(R.string.visual_lens_crop_recapture),
-                    icon = Icons.Filled.CameraAlt,
+                    icon = LinkpointIcons.Media.CameraSnapshot,
                     onClick = onRecaptureViewport,
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
@@ -456,7 +453,7 @@ private fun VisualLensActionChip(
             when (val action = item.action) {
                 is ViewerUriAction.Teleport -> Triple(
                     stringResource(R.string.visual_lens_action_open_slurl, action.destination.toDisplayLabel()),
-                    if (item.fromQr) Icons.Filled.QrCode2 else LinkpointIcons.World.LandmarkPin,
+                    if (item.fromQr) LinkpointIcons.Action.QrCode else LinkpointIcons.World.LandmarkPin,
                     cs.primary,
                 )
 
@@ -468,7 +465,7 @@ private fun VisualLensActionChip(
 
                 is ViewerUriAction.WebUrl -> Triple(
                     stringResource(R.string.visual_lens_action_open_web, action.host),
-                    if (item.fromQr) Icons.Filled.QrCode2 else Icons.Filled.Public,
+                    if (item.fromQr) LinkpointIcons.Action.QrCode else LinkpointIcons.World.PublicGlobe,
                     cs.secondary,
                 )
 
@@ -563,14 +560,14 @@ private fun VisualLensActionChip(
             }
             Triple(
                 stringResource(R.string.visual_lens_action_open_pairing, detail.take(32)),
-                Icons.Filled.QrCode2,
+                LinkpointIcons.Action.QrCode,
                 cs.tertiary,
             )
         }
 
         is VisualLensActionItem.PlainQr -> Triple(
             stringResource(R.string.visual_lens_action_copy_qr, item.text.take(36)),
-            Icons.Filled.QrCode2,
+            LinkpointIcons.Action.QrCode,
             cs.secondary,
         )
     }

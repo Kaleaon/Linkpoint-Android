@@ -15,7 +15,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -463,7 +462,7 @@ internal fun InviteResidentToGroupDialog(
                                 )
                                 if (isSelected) {
                                     Icon(
-                                        imageVector = Icons.Filled.CheckCircle,
+                                        imageVector = LinkpointIcons.Status.CheckCircle,
                                         contentDescription = null,
                                         tint = cs.primary,
                                         modifier = Modifier.size(18.dp),

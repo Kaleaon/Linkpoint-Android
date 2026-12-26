@@ -24,11 +24,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AttachMoney
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.Checklist
-import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.EventSeat
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Lightbulb
-import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.ViewInAr
@@ -1074,7 +1072,7 @@ fun AreaSearchPanel(
                     item(key = "area_search_beacon_banner") {
                         ThemedHudChip(
                             label = stringResource(R.string.world_area_search_clear_active_beacon, activeBeacon!!.label),
-                            icon = Icons.Filled.Clear,
+                            icon = LinkpointIcons.Action.ClearInput,
                             active = true,
                             accent = cs.tertiary,
                             onClick = { host.setActiveBeacon(null) },
@@ -1754,7 +1752,7 @@ private fun AreaSearchQueryField(
                         )
                         .testTag("area_search_input_clear"),
                 ) {
-                    Icon(Icons.Filled.Clear, contentDescription = stringResource(R.string.radar_search_clear_cd))
+                    Icon(LinkpointIcons.Action.ClearInput, contentDescription = stringResource(R.string.radar_search_clear_cd))
                 }
             }
         },
@@ -3223,7 +3221,7 @@ private fun AreaSearchResultRow(
                 if (onTeleport != null) {
                     ThemedHudChip(
                         label = teleportLabel,
-                        icon = Icons.Filled.Place,
+                        icon = LinkpointIcons.World.LocationPlace,
                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(teleportLabel, item.name),
                         onClick = onTeleport,
                         modifier = Modifier

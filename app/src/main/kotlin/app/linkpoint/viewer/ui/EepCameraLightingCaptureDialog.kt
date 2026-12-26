@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Cameraswitch
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material3.Icon
@@ -266,7 +265,7 @@ internal fun EepCameraLightingCaptureDialog(
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.world_eep_match_analyzing))
                 } else {
-                    Icon(Icons.Filled.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(LinkpointIcons.Media.CameraSnapshot, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.world_eep_match_camera_capture))
                 }
@@ -500,7 +499,7 @@ internal fun PhototoolsEepActionsSection(
         )
         ThemedHudChip(
             label = stringResource(R.string.world_eep_match_from_camera),
-            icon = Icons.Filled.CameraAlt,
+            icon = LinkpointIcons.Media.CameraSnapshot,
             enabled = !envLockedByRlva && !matchingLighting,
             onClick = {
                 if (envLockedByRlva || matchingLighting) return@ThemedHudChip

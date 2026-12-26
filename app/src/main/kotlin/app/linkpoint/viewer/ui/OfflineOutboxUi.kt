@@ -18,9 +18,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.NoteAdd
-import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Outbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -267,7 +265,7 @@ internal fun OfflineOutboxTab(
                 ThemedInlineStatusBanner(
                     message = stringResource(R.string.offline_outbox_encryption_unavailable),
                     tone = StatusBadgeTone.ERROR,
-                    icon = Icons.Filled.ErrorOutline,
+                    icon = LinkpointIcons.Status.ErrorOutline,
                     liveRegionMode = LiveRegionMode.Assertive,
                     modifier = Modifier.testTag("offline_outbox_encryption_error"),
                 )
@@ -277,7 +275,7 @@ internal fun OfflineOutboxTab(
                 ThemedInlineStatusBanner(
                     message = err,
                     tone = StatusBadgeTone.ERROR,
-                    icon = Icons.Filled.ErrorOutline,
+                    icon = LinkpointIcons.Status.ErrorOutline,
                     liveRegionMode = LiveRegionMode.Assertive,
                     trailingAction = {
                         ThemedIconButton(
@@ -523,7 +521,7 @@ internal fun OfflineOutboxItemCard(
     val isStale = remember(item.createdAtMs) { item.isStale() }
     val (icon, title, subtitle) = when (val payload = item.payload) {
         is OfflineOutboxPayload.QueuedImReply -> Triple(
-            Icons.AutoMirrored.Filled.Chat,
+            LinkpointIcons.Comms.ChatThread,
             stringResource(R.string.offline_outbox_item_im_title, payload.peerDisplayName),
             payload.messageBody,
         )

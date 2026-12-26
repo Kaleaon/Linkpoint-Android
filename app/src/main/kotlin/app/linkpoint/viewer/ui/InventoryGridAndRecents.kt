@@ -20,9 +20,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Animation
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Place
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -69,7 +66,7 @@ import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
 internal const val INVENTORY_QUICK_RECENTS_LIMIT = 12
 
 internal fun inventoryItemLeadingIcon(effectiveType: Int): ImageVector? = when (effectiveType) {
-    InventoryActionLogic.ASSET_LANDMARK -> Icons.Filled.Place
+    InventoryActionLogic.ASSET_LANDMARK -> LinkpointIcons.World.LocationPlace
 
     InventoryActionLogic.ASSET_NOTECARD -> LinkpointIcons.Inventory.Notecard
 
@@ -155,7 +152,7 @@ internal fun InventoryQuickRecentsStrip(
                 overflow = TextOverflow.Ellipsis,
             )
             Icon(
-                imageVector = if (collapsed) Icons.Filled.ExpandMore else Icons.Filled.ExpandLess,
+                imageVector = if (collapsed) LinkpointIcons.Nav.ExpandMore else LinkpointIcons.Nav.ExpandLess,
                 contentDescription = toggleCd,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(20.dp),
