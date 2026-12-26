@@ -172,10 +172,12 @@ class ThermalStabilityInstrumentationTest {
             detectedDeviceTier = DeviceTier.STANDARD,
             totalDeviceRamBytes = 4L * 1024L * 1024L * 1024L,
         )
-        assertEquals(EXECUTION_PROFILE_SOFTWARE_EMULATOR, standardEmulator.executionProfile)
-        assertEquals(PACING_GATE_EMULATOR_FUNCTIONAL, standardEmulator.pacingGateMode)
+        assertEquals(ThermalSoakExecutionConfig.EXECUTION_PROFILE_SOFTWARE_EMULATOR, standardEmulator.executionProfile)
+        assertEquals(ThermalSoakExecutionConfig.SOAK_CLASSIFICATION_EMULATOR_FUNCTIONAL, standardEmulator.soakClassification)
+        assertEquals(ThermalSoakExecutionConfig.PACING_GATE_EMULATOR_FUNCTIONAL, standardEmulator.pacingGateMode)
         assertFalse(standardEmulator.enforceStrictHardwarePacingGate)
-        assertEquals(HARDWARE_GRID_TEXTURE_SIZE_PX, standardEmulator.textureSizePx)
+        assertFalse(standardEmulator.useFullViewport)
+        assertEquals(ThermalSoakExecutionConfig.HARDWARE_GRID_TEXTURE_SIZE_PX, standardEmulator.textureSizePx)
         assertTrue(
             "Expected emulator sampling window > 1400ms, got ${standardEmulator.phaseSamplingWindowMs}ms",
             standardEmulator.phaseSamplingWindowMs > 1_400L,
@@ -186,7 +188,9 @@ class ThermalStabilityInstrumentationTest {
             detectedDeviceTier = DeviceTier.CONSTRAINED,
             totalDeviceRamBytes = 1024L * 1024L * 1024L,
         )
-        assertEquals(EMULATOR_CONSTRAINED_GRID_TEXTURE_SIZE_PX, constrainedEmulator.textureSizePx)
+        assertEquals(ThermalSoakExecutionConfig.EMULATOR_CONSTRAINED_GRID_TEXTURE_SIZE_PX, constrainedEmulator.textureSizePx)
+        assertEquals(ThermalSoakExecutionConfig.SOAK_CLASSIFICATION_EMULATOR_FUNCTIONAL, constrainedEmulator.soakClassification)
+        assertFalse(constrainedEmulator.useFullViewport)
         assertTrue(constrainedEmulator.phaseSamplingWindowMs > 1_400L)
 
         val physicalDevice = resolveExecutionConfig(
@@ -194,14 +198,16 @@ class ThermalStabilityInstrumentationTest {
             detectedDeviceTier = DeviceTier.HIGH_END,
             totalDeviceRamBytes = 8L * 1024L * 1024L * 1024L,
         )
-        assertEquals(EXECUTION_PROFILE_PHYSICAL_DEVICE, physicalDevice.executionProfile)
-        assertEquals(PACING_GATE_PHYSICAL_STRICT, physicalDevice.pacingGateMode)
+        assertEquals(ThermalSoakExecutionConfig.EXECUTION_PROFILE_PHYSICAL_DEVICE, physicalDevice.executionProfile)
+        assertEquals(ThermalSoakExecutionConfig.SOAK_CLASSIFICATION_HARDWARE, physicalDevice.soakClassification)
+        assertEquals(ThermalSoakExecutionConfig.PACING_GATE_PHYSICAL_STRICT, physicalDevice.pacingGateMode)
         assertTrue(physicalDevice.enforceStrictHardwarePacingGate)
-        assertEquals(HARDWARE_GRID_TEXTURE_SIZE_PX, physicalDevice.textureSizePx)
-        assertEquals(HARDWARE_NOMINAL_MAX_PACING_RATIO, physicalDevice.nominalMaxPacingRatio)
-        assertEquals(HARDWARE_ELEVATED_MAX_PACING_RATIO, physicalDevice.elevatedMaxPacingRatio)
-        assertEquals(HARDWARE_THROTTLING_MAX_PACING_RATIO, physicalDevice.throttlingMaxPacingRatio)
-        assertEquals(HARDWARE_RECOVERY_MAX_PACING_RATIO, physicalDevice.recoveryMaxPacingRatio)
+        assertTrue(physicalDevice.useFullViewport)
+        assertEquals(ThermalSoakExecutionConfig.HARDWARE_GRID_TEXTURE_SIZE_PX, physicalDevice.textureSizePx)
+        assertEquals(ThermalSoakExecutionConfig.HARDWARE_NOMINAL_MAX_PACING_RATIO, physicalDevice.nominalMaxPacingRatio)
+        assertEquals(ThermalSoakExecutionConfig.HARDWARE_ELEVATED_MAX_PACING_RATIO, physicalDevice.elevatedMaxPacingRatio)
+        assertEquals(ThermalSoakExecutionConfig.HARDWARE_THROTTLING_MAX_PACING_RATIO, physicalDevice.throttlingMaxPacingRatio)
+        assertEquals(ThermalSoakExecutionConfig.HARDWARE_RECOVERY_MAX_PACING_RATIO, physicalDevice.recoveryMaxPacingRatio)
     }
 
     @Test
@@ -497,12 +503,22 @@ class ThermalStabilityInstrumentationTest {
                 val surfaceAttached = CountDownLatch(1)
                 val surfaceReady = CountDownLatch(1)
                 val surfaceReadyCallbackRef = AtomicReference<Pair<SurfaceHolder, SurfaceHolder.Callback>?>(null)
+                var surfaceViewRef: WorldSurfaceView? = null
+                val surfaceLayoutParams = if (execConfig.useFullViewport) {
+                    ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                    )
+                } else {
+                    ViewGroup.LayoutParams(TEST_SURFACE_SIZE_PX, TEST_SURFACE_SIZE_PX)
+                }
 
                 scenario.onActivity { activity ->
                     try {
                         val surfaceView = WorldSurfaceView(activity).apply {
-                            layoutParams = ViewGroup.LayoutParams(TEST_SURFACE_SIZE_PX, TEST_SURFACE_SIZE_PX)
+                            layoutParams = surfaceLayoutParams
                         }
+                        surfaceViewRef = surfaceView
                         val holder = surfaceView.holder
                         val readyCallback = object : SurfaceHolder.Callback {
                             override fun surfaceCreated(h: SurfaceHolder) {
@@ -522,10 +538,7 @@ class ThermalStabilityInstrumentationTest {
                         }
                         holder.addCallback(readyCallback)
                         surfaceReadyCallbackRef.set(holder to readyCallback)
-                        activity.setContentView(
-                            surfaceView,
-                            ViewGroup.LayoutParams(TEST_SURFACE_SIZE_PX, TEST_SURFACE_SIZE_PX),
-                        )
+                        activity.setContentView(surfaceView, surfaceLayoutParams)
                         if (holder.surface?.isValid == true &&
                             holder.surfaceFrame.width() > 0 &&
                             holder.surfaceFrame.height() > 0
@@ -583,18 +596,36 @@ class ThermalStabilityInstrumentationTest {
                 val realizedFrame = requireNotNull(surfaceReadyCallbackRef.get()?.first?.surfaceFrame) {
                     "Missing SurfaceHolder for $backendName surface size verification"
                 }
-                assertEquals(
-                    "Expected square ${TEST_SURFACE_SIZE_PX}x$TEST_SURFACE_SIZE_PX $backendName SurfaceHolder width " +
-                        "(actual=${realizedFrame.width()}x${realizedFrame.height()}); surface must not expand to MATCH_PARENT",
-                    TEST_SURFACE_SIZE_PX,
-                    realizedFrame.width(),
-                )
-                assertEquals(
-                    "Expected square ${TEST_SURFACE_SIZE_PX}x$TEST_SURFACE_SIZE_PX $backendName SurfaceHolder height " +
-                        "(actual=${realizedFrame.width()}x${realizedFrame.height()}); surface must not expand to MATCH_PARENT",
-                    TEST_SURFACE_SIZE_PX,
-                    realizedFrame.height(),
-                )
+                var viewportWidthPx = realizedFrame.width()
+                var viewportHeightPx = realizedFrame.height()
+                if (viewportWidthPx <= 0 || viewportHeightPx <= 0) {
+                    runOnMainBounded("measureViewport") {
+                        viewportWidthPx = surfaceViewRef?.width ?: 0
+                        viewportHeightPx = surfaceViewRef?.height ?: 0
+                    }
+                }
+                if (execConfig.useFullViewport) {
+                    assertTrue(
+                        "Expected full-viewport MATCH_PARENT $backendName surface dimensions > 0 and not " +
+                            "${TEST_SURFACE_SIZE_PX}x$TEST_SURFACE_SIZE_PX (actual=${viewportWidthPx}x$viewportHeightPx)",
+                        viewportWidthPx > 0 &&
+                            viewportHeightPx > 0 &&
+                            !(viewportWidthPx == TEST_SURFACE_SIZE_PX && viewportHeightPx == TEST_SURFACE_SIZE_PX),
+                    )
+                } else {
+                    assertEquals(
+                        "Expected square ${TEST_SURFACE_SIZE_PX}x$TEST_SURFACE_SIZE_PX $backendName SurfaceHolder width " +
+                            "(actual=${viewportWidthPx}x$viewportHeightPx); emulator surface must stay bounded",
+                        TEST_SURFACE_SIZE_PX,
+                        viewportWidthPx,
+                    )
+                    assertEquals(
+                        "Expected square ${TEST_SURFACE_SIZE_PX}x$TEST_SURFACE_SIZE_PX $backendName SurfaceHolder height " +
+                            "(actual=${viewportWidthPx}x$viewportHeightPx); emulator surface must stay bounded",
+                        TEST_SURFACE_SIZE_PX,
+                        viewportHeightPx,
+                    )
+                }
                 if (!useGles && requestedFilamentApi == FilamentBackendApi.VULKAN) {
                     assertEquals(
                         "Expected Filament renderer to initialize with Vulkan backend",
@@ -1010,6 +1041,10 @@ class ThermalStabilityInstrumentationTest {
                         deviceSdkInt = Build.VERSION.SDK_INT,
                         deviceTier = execConfig.deviceTier.name,
                         executionProfile = executionProfile,
+                        soakClassification = execConfig.soakClassification,
+                        thermalOverrideActive = true,
+                        viewportWidthPx = viewportWidthPx,
+                        viewportHeightPx = viewportHeightPx,
                         pacingGateMode = execConfig.pacingGateMode,
                         enforceStrictHardwarePacingGate = execConfig.enforceStrictHardwarePacingGate,
                         isSoftwareEmulator = isSoftwareEmulator,
@@ -1523,7 +1558,8 @@ class ThermalStabilityInstrumentationTest {
                         activeGraphicsApi = activeGraphicsApi,
                         deviceSdkInt = Build.VERSION.SDK_INT,
                         deviceTier = app.deviceTier.name,
-                        executionProfile = EXECUTION_PROFILE_PHYSICAL_DEVICE,
+                        executionProfile = ThermalSoakExecutionConfig.EXECUTION_PROFILE_PHYSICAL_DEVICE,
+                        soakClassification = ThermalSoakExecutionConfig.SOAK_CLASSIFICATION_HARDWARE,
                         viewportWidthPx = viewportWidthPx,
                         viewportHeightPx = viewportHeightPx,
                         workload = LiveThermalSoakWorkload(
@@ -1879,26 +1915,6 @@ class ThermalStabilityInstrumentationTest {
         val sawPreferPowerEfficiencyFalseAfterRecovery: Boolean,
     )
 
-    internal data class ThermalExecutionConfig(
-        val executionProfile: String,
-        val pacingGateMode: String,
-        val enforceStrictHardwarePacingGate: Boolean,
-        val isSoftwareEmulator: Boolean,
-        val deviceTier: DeviceTier,
-        val textureSizePx: Int,
-        val samplesPerPhase: Int,
-        val phaseSampleIntervalMs: Long,
-        val warmupMinDurationMs: Long,
-        val warmupMaxDurationMs: Long,
-        val nominalMaxPacingRatio: Float,
-        val elevatedMaxPacingRatio: Float,
-        val throttlingMaxPacingRatio: Float,
-        val recoveryMaxPacingRatio: Float,
-    ) {
-        val phaseSamplingWindowMs: Long
-            get() = (samplesPerPhase - 1).coerceAtLeast(0).toLong() * phaseSampleIntervalMs
-    }
-
     @Serializable
     private data class ThermalStabilityReport(
         val schemaVersion: Int,
@@ -1908,6 +1924,10 @@ class ThermalStabilityInstrumentationTest {
         val deviceSdkInt: Int,
         val deviceTier: String,
         val executionProfile: String,
+        val soakClassification: String,
+        val thermalOverrideActive: Boolean,
+        val viewportWidthPx: Int,
+        val viewportHeightPx: Int,
         val pacingGateMode: String,
         val enforceStrictHardwarePacingGate: Boolean,
         val isSoftwareEmulator: Boolean,
@@ -1971,6 +1991,7 @@ class ThermalStabilityInstrumentationTest {
         val deviceSdkInt: Int,
         val deviceTier: String,
         val executionProfile: String,
+        val soakClassification: String = ThermalSoakExecutionConfig.SOAK_CLASSIFICATION_HARDWARE,
         val viewportWidthPx: Int,
         val viewportHeightPx: Int,
         val workload: LiveThermalSoakWorkload,
@@ -1995,33 +2016,10 @@ class ThermalStabilityInstrumentationTest {
         private const val LIVE_SOAK_TELEPORT_TIMEOUT_MS = 10_000L
         private const val LIVE_SOAK_YAW_STEP_RAD = 0.18f
         private const val MOCK_GRID_REGION_COUNT = 6
-        private const val EMULATOR_CONSTRAINED_GRID_TEXTURE_SIZE_PX = 128
-        private const val HARDWARE_GRID_TEXTURE_SIZE_PX = 256
-        private const val EMULATOR_FULL_TEXTURE_MIN_RAM_BYTES = 2L * 1024L * 1024L * 1024L
-        private const val EMULATOR_WARMUP_MIN_DURATION_MS = 1_000L
-        private const val EMULATOR_WARMUP_MAX_DURATION_MS = 15_000L
-        private const val HARDWARE_WARMUP_MIN_DURATION_MS = 2_000L
-        private const val HARDWARE_WARMUP_MAX_DURATION_MS = 10_000L
         private const val WARMUP_POLL_INTERVAL_MS = 200L
         private const val WARMUP_SETTLED_CONSECUTIVE_SAMPLES = 3
-        private const val EMULATOR_SAMPLES_PER_PHASE = 12
-        private const val EMULATOR_PHASE_SAMPLE_INTERVAL_MS = 350L
-        private const val HARDWARE_SAMPLES_PER_PHASE = 24
-        private const val HARDWARE_PHASE_SAMPLE_INTERVAL_MS = 500L
         private const val PHASE_SYNC_TIMEOUT_MS = 8_000L
         private const val RECOVERY_STEP_UP_TIMEOUT_MS = 15_000L
-        private const val HARDWARE_NOMINAL_MAX_PACING_RATIO = 1.50f
-        private const val HARDWARE_ELEVATED_MAX_PACING_RATIO = 1.75f
-        private const val HARDWARE_THROTTLING_MAX_PACING_RATIO = 1.50f
-        private const val HARDWARE_RECOVERY_MAX_PACING_RATIO = 1.25f
-        private const val EMULATOR_NOMINAL_MAX_PACING_RATIO = 2.60f
-        private const val EMULATOR_ELEVATED_MAX_PACING_RATIO = 2.75f
-        private const val EMULATOR_THROTTLING_MAX_PACING_RATIO = 2.25f
-        private const val EMULATOR_RECOVERY_MAX_PACING_RATIO = 2.25f
-        private const val EXECUTION_PROFILE_SOFTWARE_EMULATOR = "software_emulator"
-        private const val EXECUTION_PROFILE_PHYSICAL_DEVICE = "physical_device"
-        private const val PACING_GATE_EMULATOR_FUNCTIONAL = "emulator_calibrated_functional"
-        private const val PACING_GATE_PHYSICAL_STRICT = "physical_device_strict_pacing"
         private const val PROVENANCE_LIVE_RENDERER = "live_renderer"
         private const val PROVENANCE_DETERMINISTIC_BRIDGE = "deterministic_bridge"
         private const val MAX_LIVE_OSCILLATIONS = 4
@@ -2032,47 +2030,11 @@ class ThermalStabilityInstrumentationTest {
             isSoftwareEmulator: Boolean,
             detectedDeviceTier: DeviceTier,
             totalDeviceRamBytes: Long = 0L,
-        ): ThermalExecutionConfig = if (isSoftwareEmulator) {
-            val memoryAllows256Px = detectedDeviceTier != DeviceTier.CONSTRAINED &&
-                (totalDeviceRamBytes <= 0L || totalDeviceRamBytes >= EMULATOR_FULL_TEXTURE_MIN_RAM_BYTES)
-            ThermalExecutionConfig(
-                executionProfile = EXECUTION_PROFILE_SOFTWARE_EMULATOR,
-                pacingGateMode = PACING_GATE_EMULATOR_FUNCTIONAL,
-                enforceStrictHardwarePacingGate = false,
-                isSoftwareEmulator = true,
-                deviceTier = DeviceTier.STANDARD,
-                textureSizePx = if (memoryAllows256Px) {
-                    HARDWARE_GRID_TEXTURE_SIZE_PX
-                } else {
-                    EMULATOR_CONSTRAINED_GRID_TEXTURE_SIZE_PX
-                },
-                samplesPerPhase = EMULATOR_SAMPLES_PER_PHASE,
-                phaseSampleIntervalMs = EMULATOR_PHASE_SAMPLE_INTERVAL_MS,
-                warmupMinDurationMs = EMULATOR_WARMUP_MIN_DURATION_MS,
-                warmupMaxDurationMs = EMULATOR_WARMUP_MAX_DURATION_MS,
-                nominalMaxPacingRatio = EMULATOR_NOMINAL_MAX_PACING_RATIO,
-                elevatedMaxPacingRatio = EMULATOR_ELEVATED_MAX_PACING_RATIO,
-                throttlingMaxPacingRatio = EMULATOR_THROTTLING_MAX_PACING_RATIO,
-                recoveryMaxPacingRatio = EMULATOR_RECOVERY_MAX_PACING_RATIO,
-            )
-        } else {
-            ThermalExecutionConfig(
-                executionProfile = EXECUTION_PROFILE_PHYSICAL_DEVICE,
-                pacingGateMode = PACING_GATE_PHYSICAL_STRICT,
-                enforceStrictHardwarePacingGate = true,
-                isSoftwareEmulator = false,
-                deviceTier = detectedDeviceTier,
-                textureSizePx = HARDWARE_GRID_TEXTURE_SIZE_PX,
-                samplesPerPhase = HARDWARE_SAMPLES_PER_PHASE,
-                phaseSampleIntervalMs = HARDWARE_PHASE_SAMPLE_INTERVAL_MS,
-                warmupMinDurationMs = HARDWARE_WARMUP_MIN_DURATION_MS,
-                warmupMaxDurationMs = HARDWARE_WARMUP_MAX_DURATION_MS,
-                nominalMaxPacingRatio = HARDWARE_NOMINAL_MAX_PACING_RATIO,
-                elevatedMaxPacingRatio = HARDWARE_ELEVATED_MAX_PACING_RATIO,
-                throttlingMaxPacingRatio = HARDWARE_THROTTLING_MAX_PACING_RATIO,
-                recoveryMaxPacingRatio = HARDWARE_RECOVERY_MAX_PACING_RATIO,
-            )
-        }
+        ): ThermalSoakExecutionConfig.Config = ThermalSoakExecutionConfig.resolve(
+            isSoftwareEmulator = isSoftwareEmulator,
+            detectedDeviceTier = detectedDeviceTier,
+            totalDeviceRamBytes = totalDeviceRamBytes,
+        )
 
         private val EMULATOR_HARDWARE_TOKENS = listOf(
             "goldfish",

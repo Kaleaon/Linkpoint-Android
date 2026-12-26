@@ -490,16 +490,27 @@ class MultiTeleportPssSoakInstrumentationTest {
             val scenario = ActivityScenario.launch(MainActivity::class.java)
             try {
                 assertEquals(Lifecycle.State.RESUMED, scenario.state)
+                val isSoftwareEmulator = ThermalStabilityInstrumentationTest.isSoftwareEmulatorBuild()
                 val attachError = AtomicReference<Throwable?>()
                 val surfaceAttached = CountDownLatch(1)
                 val surfaceReady = CountDownLatch(1)
                 val surfaceReadyCallbackRef = AtomicReference<Pair<SurfaceHolder, SurfaceHolder.Callback>?>(null)
+                var surfaceViewRef: WorldSurfaceView? = null
+                val surfaceLayoutParams = if (isSoftwareEmulator) {
+                    ViewGroup.LayoutParams(TEST_SURFACE_SIZE_PX, TEST_SURFACE_SIZE_PX)
+                } else {
+                    ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                    )
+                }
 
                 scenario.onActivity { activity ->
                     try {
                         val surfaceView = WorldSurfaceView(activity).apply {
-                            layoutParams = ViewGroup.LayoutParams(TEST_SURFACE_SIZE_PX, TEST_SURFACE_SIZE_PX)
+                            layoutParams = surfaceLayoutParams
                         }
+                        surfaceViewRef = surfaceView
                         val holder = surfaceView.holder
                         val readyCallback = object : SurfaceHolder.Callback {
                             override fun surfaceCreated(h: SurfaceHolder) {
@@ -519,10 +530,7 @@ class MultiTeleportPssSoakInstrumentationTest {
                         }
                         holder.addCallback(readyCallback)
                         surfaceReadyCallbackRef.set(holder to readyCallback)
-                        activity.setContentView(
-                            surfaceView,
-                            ViewGroup.LayoutParams(TEST_SURFACE_SIZE_PX, TEST_SURFACE_SIZE_PX),
-                        )
+                        activity.setContentView(surfaceView, surfaceLayoutParams)
                         if (holder.surface?.isValid == true &&
                             holder.surfaceFrame.width() > 0 &&
                             holder.surfaceFrame.height() > 0
@@ -580,18 +588,36 @@ class MultiTeleportPssSoakInstrumentationTest {
                 val realizedFrame = requireNotNull(surfaceReadyCallbackRef.get()?.first?.surfaceFrame) {
                     "Missing SurfaceHolder for $backendName surface size verification"
                 }
-                assertEquals(
-                    "Expected square ${TEST_SURFACE_SIZE_PX}x$TEST_SURFACE_SIZE_PX $backendName SurfaceHolder width " +
-                        "(actual=${realizedFrame.width()}x${realizedFrame.height()}); surface must not expand to MATCH_PARENT",
-                    TEST_SURFACE_SIZE_PX,
-                    realizedFrame.width(),
-                )
-                assertEquals(
-                    "Expected square ${TEST_SURFACE_SIZE_PX}x$TEST_SURFACE_SIZE_PX $backendName SurfaceHolder height " +
-                        "(actual=${realizedFrame.width()}x${realizedFrame.height()}); surface must not expand to MATCH_PARENT",
-                    TEST_SURFACE_SIZE_PX,
-                    realizedFrame.height(),
-                )
+                var viewportWidthPx = realizedFrame.width()
+                var viewportHeightPx = realizedFrame.height()
+                if (viewportWidthPx <= 0 || viewportHeightPx <= 0) {
+                    scenario.onActivity {
+                        viewportWidthPx = surfaceViewRef?.width ?: 0
+                        viewportHeightPx = surfaceViewRef?.height ?: 0
+                    }
+                }
+                if (isSoftwareEmulator) {
+                    assertEquals(
+                        "Expected square ${TEST_SURFACE_SIZE_PX}x$TEST_SURFACE_SIZE_PX $backendName SurfaceHolder width " +
+                            "(actual=${viewportWidthPx}x$viewportHeightPx); emulator surface must stay bounded",
+                        TEST_SURFACE_SIZE_PX,
+                        viewportWidthPx,
+                    )
+                    assertEquals(
+                        "Expected square ${TEST_SURFACE_SIZE_PX}x$TEST_SURFACE_SIZE_PX $backendName SurfaceHolder height " +
+                            "(actual=${viewportWidthPx}x$viewportHeightPx); emulator surface must stay bounded",
+                        TEST_SURFACE_SIZE_PX,
+                        viewportHeightPx,
+                    )
+                } else {
+                    assertTrue(
+                        "Expected full-viewport MATCH_PARENT $backendName surface dimensions > 0 and not " +
+                            "${TEST_SURFACE_SIZE_PX}x$TEST_SURFACE_SIZE_PX (actual=${viewportWidthPx}x$viewportHeightPx)",
+                        viewportWidthPx > 0 &&
+                            viewportHeightPx > 0 &&
+                            !(viewportWidthPx == TEST_SURFACE_SIZE_PX && viewportHeightPx == TEST_SURFACE_SIZE_PX),
+                    )
+                }
                 if (!useGles && requestedFilamentApi == FilamentBackendApi.VULKAN) {
                     assertEquals(
                         "Expected Filament renderer to initialize with Vulkan backend",
@@ -790,8 +816,7 @@ class MultiTeleportPssSoakInstrumentationTest {
                         host = host,
                         residency = snapshotResidency(),
                     )
-                    val requireHardwareVulkan = ThermalStabilityInstrumentationTest.isRequireHardwareVulkanEnabled()
-                    val allowSoftwareGlFallback = !requireHardwareVulkan
+                    val allowSoftwareGlFallback = isSoftwareEmulator
                     val uiHiddenTrimEval = MemorySoakEvaluator.evaluateTrimReclamation(
                         stageName = "TRIM_MEMORY_UI_HIDDEN",
                         preTrimSample = preTrimSample,
@@ -856,10 +881,15 @@ class MultiTeleportPssSoakInstrumentationTest {
                     } else {
                         filamentRenderer?.activeFilamentApi?.name ?: requestedFilamentApi.name
                     }
-                    val executionProfile = if (ThermalStabilityInstrumentationTest.isSoftwareEmulatorBuild()) {
-                        "software_emulator"
+                    val executionProfile = if (isSoftwareEmulator) {
+                        ThermalSoakExecutionConfig.EXECUTION_PROFILE_SOFTWARE_EMULATOR
                     } else {
-                        "physical_device"
+                        ThermalSoakExecutionConfig.EXECUTION_PROFILE_PHYSICAL_DEVICE
+                    }
+                    val soakClassification = if (isSoftwareEmulator) {
+                        MemorySoakReport.SOAK_CLASSIFICATION_EMULATOR_FUNCTIONAL
+                    } else {
+                        MemorySoakReport.SOAK_CLASSIFICATION_HARDWARE
                     }
                     val usedSoftwareGlFallback = trimEvaluations.any { it.usedSoftwareGlFallback }
                     val report = MemorySoakReport(
@@ -873,14 +903,17 @@ class MultiTeleportPssSoakInstrumentationTest {
                         activeGraphicsApi = activeGraphicsApi,
                         executionProfile = executionProfile,
                         usedSoftwareGlFallback = usedSoftwareGlFallback,
+                        soakClassification = soakClassification,
+                        viewportWidthPx = viewportWidthPx,
+                        viewportHeightPx = viewportHeightPx,
                     )
                     markStage("report-emitted")
                     emitSoakReport(context, backendName, report)
 
-                    if (requireHardwareVulkan) {
+                    if (!isSoftwareEmulator) {
                         assertFalse(
                             "[$backendName] Software GL fallback triggered on physical hardware " +
-                                "(linkpoint.requireHardwareVulkan=true)",
+                                "(soakClassification=$soakClassification)",
                             usedSoftwareGlFallback,
                         )
                     }
