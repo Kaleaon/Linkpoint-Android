@@ -73,6 +73,7 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.scaledAvatarSize
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.time.Instant
@@ -486,7 +487,8 @@ internal fun WorldMapPhotoMemoryPinTargets(
     val cw = canvasSize.width.toFloat().coerceAtLeast(1f)
     val ch = canvasSize.height.toFloat().coerceAtLeast(1f)
     val density = LocalDensity.current
-    val hitHalfPx = with(density) { 24.dp.toPx() }
+    val hitSize = scaledAvatarSize(48.dp)
+    val hitHalfPx = with(density) { (hitSize / 2f).toPx() }
 
     for (pin in pins) {
         val gx = pin.gridX + (pin.representativeX / 256f).coerceIn(0f, 1f)
@@ -509,7 +511,7 @@ internal fun WorldMapPhotoMemoryPinTargets(
                         (pt.y - hitHalfPx).toInt(),
                     )
                 }
-                .size(48.dp)
+                .defaultMinSize(minWidth = hitSize, minHeight = hitSize)
                 .semantics {
                     contentDescription = pinCd
                 }
@@ -537,7 +539,6 @@ internal fun WorldMapPhotoMemoryPinTargets(
                         color = cs.onSecondaryContainer,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        softWrap = false,
                     )
                 }
             }

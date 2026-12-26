@@ -35,6 +35,7 @@ import app.linkpoint.viewer.world.shared.FramePacingTelemetry
 import app.linkpoint.viewer.world.shared.FreezeFrameClock
 import app.linkpoint.viewer.world.shared.GizmoHandleId
 import app.linkpoint.viewer.world.shared.LocalLightBudgeter
+import app.linkpoint.viewer.world.shared.MainThreadMarshal
 import app.linkpoint.viewer.world.shared.OwnedDrawnGeometryTracker
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
 import app.linkpoint.viewer.world.shared.ProjectedGizmoState
@@ -1451,6 +1452,7 @@ class WorldRenderer(
         scene = session.scene,
         ownLocalIdProvider = { ownLocalId },
         avatarPoseProvider = { avatarRenderer.poseFor(it) },
+        heightmapProvider = { session.heightmap },
     )
     override val projectedGizmoState: StateFlow<ProjectedGizmoState> get() = gizmoController.gizmoState
 
@@ -2512,7 +2514,15 @@ class WorldRenderer(
         frameTelemetry.setGpuDurationSource(
             resolveFilamentGpuDurationSource(shouldUseNativeFirstFrameCallback(postProcessingSupported)),
         )
-        view.isScreenSpaceRefractionEnabled = postProcessingSupported
+        val initialPowerPolicy = currentPowerLoadPolicy()
+        view.isScreenSpaceRefractionEnabled = FilamentRenderPolicy.resolveScreenSpaceRefractionEnabled(
+            postProcessingSupported = postProcessingSupported,
+            deviceTier = deviceTier,
+            batterySaverEnabled = initialPowerPolicy.batterySaverEnabled,
+            thermalThrottling = initialPowerPolicy.thermalThrottling,
+            conserveMode = initialPowerPolicy.conserveMode,
+            hasRefractiveMaterials = true,
+        )
         view.antiAliasing = if (postProcessingSupported) View.AntiAliasing.FXAA else View.AntiAliasing.NONE
         view.dithering = if (postProcessingSupported && RenderTierPolicy.forTier(deviceTier).dithering == FilamentDithering.TEMPORAL) {
             View.Dithering.TEMPORAL
@@ -3775,6 +3785,8 @@ class WorldRenderer(
             onGizmoGrabMove = { _, x, y -> gizmoController.onGizmoGrabMove(x, y) },
             onGizmoGrabUp = { _, x, y -> gizmoController.onGizmoGrabUp(x, y) },
             onGizmoGrabCancel = gizmoController::onGizmoGrabCancel,
+            onGizmoPressureUpdate = gizmoController::updatePointerPressure,
+            canHandoffGizmoToTwoFingerCamera = { gizmoController.isTerrainSculptActive },
             onWorldGrabHold = worldTouchGrab::onWorldGrabHold,
             onWorldGrabMove = worldTouchGrab::onWorldGrabMove,
             onWorldGrabUp = worldTouchGrab::onWorldGrabUp,
@@ -3890,7 +3902,12 @@ class WorldRenderer(
     override fun captureSceneDiagnostics(
         includeMeshIntegrityCheck: Boolean,
         includeAllRegionObjects: Boolean,
-    ): SceneDiagnosticsSnapshot = diagnosticsDelegate.captureSceneDiagnostics(includeMeshIntegrityCheck, includeAllRegionObjects)
+    ): SceneDiagnosticsSnapshot = MainThreadMarshal.runOnMainThreadBounded(
+        mainHandler = mainHandler,
+        operationName = "WorldRenderer.captureSceneDiagnostics",
+    ) {
+        diagnosticsDelegate.captureSceneDiagnostics(includeMeshIntegrityCheck, includeAllRegionObjects)
+    }
 
     @androidx.annotation.VisibleForTesting
     fun setThermalOverrideForTesting(override: DevicePowerDisplayMonitor.ThermalSensorOverride?) = diagnosticsDelegate.setThermalOverrideForTesting(override)

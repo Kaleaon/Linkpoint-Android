@@ -71,6 +71,7 @@ import app.linkpoint.core.mcp.QuickRoutine
 import app.linkpoint.core.mcp.QuickRoutineIcon
 import app.linkpoint.core.mcp.QuickRoutineStatus
 import app.linkpoint.core.mcp.QuickRoutineStep
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.TeleportHistoryEntry
@@ -241,11 +242,15 @@ fun RoutinesAndRulesDialog(
     val recentTeleportLocations by host.recentTeleportLocations.collectAsStateWithLifecycle()
     val contactSetState by host.contactSetState.collectAsStateWithLifecycle()
 
+    val connState by host.session.state.collectAsStateWithLifecycle()
+    val isConnected = connState == ConnectionState.CONNECTED
     val myOutfitsId = host.session.myOutfitsFolderId()
     LaunchedEffect(
+        isConnected,
         myOutfitsId,
         myOutfitsId != null && myOutfitsId in inv.loaded,
     ) {
+        if (!isConnected) return@LaunchedEffect
         if (myOutfitsId != null && myOutfitsId !in inv.loaded) {
             val _ = fetchOutfitScreenFolders(
                 cofId = null,

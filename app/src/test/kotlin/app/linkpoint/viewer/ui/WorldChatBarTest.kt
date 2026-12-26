@@ -1109,6 +1109,15 @@ class WorldChatBarTest {
             sampleBorder,
             worldChatBarSurfaceBorder(NavChrome.BOTTOM_DOCK, glassEnabled = false, border = sampleBorder),
         )
+        assertNull(
+            "PSP_XMB chat bar must omit duplicate Surface border while frosted shader backdrop is active",
+            worldChatBarSurfaceBorder(NavChrome.PSP_XMB, glassEnabled = true, border = sampleBorder),
+        )
+        assertEquals(
+            "PSP_XMB chat bar must restore Surface border when glass is disabled",
+            sampleBorder,
+            worldChatBarSurfaceBorder(NavChrome.PSP_XMB, glassEnabled = false, border = sampleBorder),
+        )
         assertEquals(
             "Non-frosted chrome must preserve its Surface border",
             sampleBorder,
@@ -1345,6 +1354,14 @@ class WorldChatBarTest {
             "NearbyChatOverlayStrip must keep applySurfaceTreatment disabled under SKEUOMORPH",
             resolveNearbyChatToastApplySurfaceTreatment(NavChrome.SKEUOMORPH),
         )
+        assertFalse(
+            "NearbyChatOverlayStrip must disable inner surface treatment for active PSP_XMB frosted toasts",
+            resolveNearbyChatToastApplySurfaceTreatment(NavChrome.PSP_XMB, glassEnabled = true),
+        )
+        assertTrue(
+            "NearbyChatOverlayStrip must restore surface treatment for PSP_XMB toasts when glass is disabled",
+            resolveNearbyChatToastApplySurfaceTreatment(NavChrome.PSP_XMB, glassEnabled = false),
+        )
 
         val expectedToastAlphas = listOf(0.88f, 0.80f, 0.72f)
         assertEquals(64, Palettes.ALL.size)
@@ -1496,6 +1513,65 @@ class WorldChatBarTest {
                     )
                 }
             }
+        }
+    }
+
+    @Test
+    fun retroBevelWorldChatAndToastsDelegateSinglePassBevelToThemedSurface() {
+        val cases = listOf(
+            Triple(LayoutPacks.WIN95, 2.dp, true),
+            Triple(LayoutPacks.WINAMP, 1.25.dp, false),
+        )
+        val palette = Palettes.ALL.first()
+
+        assertEquals(NavChrome.WIN95_CLASSIC, LayoutPacks.WIN95.navChrome)
+        assertEquals(NavChrome.WINAMP_CLASSIC, LayoutPacks.WINAMP.navChrome)
+
+        for ((pack, expectedThickness, expectedDoubleBevel) in cases) {
+            val chrome = LookResolver.worldChatChromeFor(pack.navChrome)
+            assertEquals(
+                "${pack.key} WorldChatBar must use BEVEL_3D chrome",
+                WorldChatBarChromeStyle.BEVEL_3D,
+                chrome.barChromeStyle,
+            )
+            assertEquals(
+                "${pack.key} NearbyChatOverlayStrip must use BEVEL_3D toast chrome",
+                NearbyChatToastChromeStyle.BEVEL_3D,
+                chrome.toastChromeStyle,
+            )
+
+            // Both overlays must delegate retro bevel exclusively to ThemedSurface (no stacked outer modifier).
+            assertTrue(
+                "${pack.key} WorldChatBar BEVEL_3D must delegate bevel to ThemedSurface",
+                worldChatBarChromeDelegatesToSurfaceTreatment(chrome.barChromeStyle),
+            )
+            assertTrue(
+                "${pack.key} NearbyChatOverlayStrip BEVEL_3D must delegate bevel to ThemedSurface",
+                nearbyChatToastChromeDelegatesToSurfaceTreatment(chrome.toastChromeStyle),
+            )
+            assertTrue(
+                "${pack.key} NearbyChatOverlayStrip must keep applySurfaceTreatment enabled",
+                resolveNearbyChatToastApplySurfaceTreatment(pack.navChrome),
+            )
+
+            val retroBevel = LookResolver.retroControlBevelFor(pack)
+            assertTrue("${pack.key} retro bevel must remain enabled", retroBevel.enabled)
+            assertEquals("${pack.key} retro bevel thickness", expectedThickness, retroBevel.thickness)
+            assertEquals("${pack.key} retro bevel doubleBevel", expectedDoubleBevel, retroBevel.doubleBevel)
+
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val look = LookResolver.resolve(pack, cs, extra)
+            val toastBorder = resolveNearbyChatToastBorder(
+                pack = pack,
+                look = look,
+                borderAlpha = 0.55f,
+            )
+            assertEquals(
+                "${pack.key} nearby chat toast must retain transparent 0.5dp border so no extra stroke competes with the bevel",
+                look.borderStroke(Color.Transparent, width = 0.5.dp),
+                toastBorder,
+            )
         }
     }
 
@@ -2557,6 +2633,153 @@ class WorldChatBarTest {
             "Usage: /roll [private] <NdS[+/-M]> (e.g. /roll 1d20+4)",
             validateSlashCommandError("/roll notadice"),
         )
+    }
+
+    @Test
+    fun pspXmbWorldChatAndToastsUseSingleFrostedPassAndKeepOpaqueFallback() {
+        val palette = Palettes.ALL.first()
+        val pspPack = LayoutPacks.PSP_XMB
+        val colorScheme = buildLinkpointColorScheme(palette, pspPack)
+        val extra = buildLinkpointExtraColors(palette, pspPack)
+        val look = LookResolver.resolve(pspPack, colorScheme, extra)
+        val chrome = LookResolver.worldChatChromeFor(pspPack.navChrome)
+
+        assertEquals(WorldChatBarChromeStyle.PSP_XMB_FROSTED, chrome.barChromeStyle)
+        assertEquals(NearbyChatToastChromeStyle.PSP_XMB_FROSTED, chrome.toastChromeStyle)
+        assertFalse(worldChatBarChromeDelegatesToSurfaceTreatment(chrome.barChromeStyle))
+        assertFalse(nearbyChatToastChromeDelegatesToSurfaceTreatment(chrome.toastChromeStyle))
+
+        // Active frosted PSP_XMB chat bar (unfocused & focused): keeps non-pill inputShape, transparent inner surface,
+        // no duplicate inner border or surface treatment, and restores focused glass rim tint.
+        for (inputFocused in listOf(false, true)) {
+            val activeConfig = resolveWorldChatBarSurfaceConfig(
+                navChrome = NavChrome.PSP_XMB,
+                look = look,
+                inputFocused = inputFocused,
+                glassEnabled = true,
+            )
+            assertEquals(look.inputShape, activeConfig.shape)
+            assertNotEquals(CircleShape, activeConfig.shape)
+            assertEquals(Color.Transparent, activeConfig.containerColor)
+            assertNull(activeConfig.border)
+            assertFalse(activeConfig.applySurfaceTreatment)
+            assertEquals(look.liquidGlassForeground, activeConfig.contentColor)
+            assertEquals(
+                if (inputFocused) look.inputFocusedBorder else null,
+                activeConfig.liquidGlassBorderColor,
+            )
+
+            val activePolicy = resolveThemedSurfaceBackdropPolicy(
+                surfaceTreatment = look.surfaceTreatment,
+                colorScheme = colorScheme,
+                glassEnabled = true,
+                resolvedContainerColor = activeConfig.containerColor,
+                defaultBorder = look.panelBorder,
+                callerBorder = activeConfig.border,
+                useDefaultBorder = false,
+            )
+            assertFalse(
+                "Active PSP_XMB chat bar must not run a second frosted shader pass inside ThemedSurface",
+                activePolicy.useShaderBackdrop,
+            )
+            assertEquals(Color.Transparent, activePolicy.surfaceColor)
+            assertNull(activePolicy.surfaceBorder)
+        }
+
+        // Opaque fallback (glassEnabled = false): preserves inputShape, opaque panelSurface, focus/unfocus border, and surface treatment.
+        for (inputFocused in listOf(false, true)) {
+            val noGlassConfig = resolveWorldChatBarSurfaceConfig(
+                navChrome = NavChrome.PSP_XMB,
+                look = look,
+                inputFocused = inputFocused,
+                glassEnabled = false,
+            )
+            val expectedBorder = look.borderStroke(
+                color = if (inputFocused) look.inputFocusedBorder else look.inputUnfocusedBorder,
+            )
+            assertEquals(look.inputShape, noGlassConfig.shape)
+            assertEquals(look.panelSurface.copy(alpha = 1f), noGlassConfig.containerColor)
+            assertEquals(1f, noGlassConfig.containerColor.alpha, 0.001f)
+            assertEquals(expectedBorder, noGlassConfig.border)
+            assertTrue(noGlassConfig.applySurfaceTreatment)
+            assertNull(noGlassConfig.contentColor)
+            assertNull(noGlassConfig.liquidGlassBorderColor)
+
+            val noGlassPolicy = resolveThemedSurfaceBackdropPolicy(
+                surfaceTreatment = look.surfaceTreatment,
+                colorScheme = colorScheme,
+                glassEnabled = false,
+                resolvedContainerColor = noGlassConfig.containerColor,
+                defaultBorder = look.panelBorder,
+                callerBorder = noGlassConfig.border,
+                useDefaultBorder = false,
+            )
+            assertFalse(noGlassPolicy.useShaderBackdrop)
+            assertEquals(noGlassConfig.containerColor.copy(alpha = 1f), noGlassPolicy.surfaceColor)
+            assertEquals(expectedBorder, noGlassPolicy.surfaceBorder)
+        }
+
+        // Recessed mode returns early and keeps recessed colors/shape intact.
+        val recessedConfig = resolveWorldChatBarSurfaceConfig(
+            navChrome = NavChrome.PSP_XMB,
+            look = look,
+            inputFocused = false,
+            glassEnabled = true,
+            colorScheme = colorScheme,
+            recessed = true,
+        )
+        assertEquals(look.inputShape, recessedConfig.shape)
+        assertNotEquals(Color.Transparent, recessedConfig.containerColor)
+        assertFalse(recessedConfig.applySurfaceTreatment)
+        assertNull(recessedConfig.liquidGlassBorderColor)
+
+        // NearbyChatOverlayStrip toast policy: single frosted pass when glassEnabled=true, opaque fallback when glassEnabled=false.
+        assertFalse(resolveNearbyChatToastApplySurfaceTreatment(NavChrome.PSP_XMB))
+        assertFalse(
+            resolveNearbyChatToastApplySurfaceTreatment(
+                navChrome = NavChrome.PSP_XMB,
+                toastChromeStyle = chrome.toastChromeStyle,
+                glassEnabled = true,
+            ),
+        )
+        assertTrue(
+            resolveNearbyChatToastApplySurfaceTreatment(
+                navChrome = NavChrome.PSP_XMB,
+                toastChromeStyle = chrome.toastChromeStyle,
+                glassEnabled = false,
+            ),
+        )
+
+        val toastBorder = look.borderStroke(color = look.inputUnfocusedBorder)
+        val activeToastPolicy = resolveThemedSurfaceBackdropPolicy(
+            surfaceTreatment = look.surfaceTreatment,
+            colorScheme = colorScheme,
+            glassEnabled = true,
+            resolvedContainerColor = Color.Transparent,
+            defaultBorder = look.panelBorder,
+            callerBorder = toastBorder,
+            useDefaultBorder = false,
+        )
+        assertFalse(
+            "Active PSP_XMB frosted toast must not run a second frosted shader pass inside ThemedSurface",
+            activeToastPolicy.useShaderBackdrop,
+        )
+        assertEquals(Color.Transparent, activeToastPolicy.surfaceColor)
+        assertEquals(toastBorder, activeToastPolicy.surfaceBorder)
+
+        val opaqueToastContainer = look.panelSurface.copy(alpha = 0.88f)
+        val noGlassToastPolicy = resolveThemedSurfaceBackdropPolicy(
+            surfaceTreatment = look.surfaceTreatment,
+            colorScheme = colorScheme,
+            glassEnabled = false,
+            resolvedContainerColor = opaqueToastContainer,
+            defaultBorder = look.panelBorder,
+            callerBorder = toastBorder,
+            useDefaultBorder = false,
+        )
+        assertFalse(noGlassToastPolicy.useShaderBackdrop)
+        assertEquals(opaqueToastContainer.copy(alpha = 1f), noGlassToastPolicy.surfaceColor)
+        assertEquals(toastBorder, noGlassToastPolicy.surfaceBorder)
     }
 
     @Test

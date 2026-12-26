@@ -5,17 +5,21 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import java.io.File
-import java.nio.file.Files
 import java.util.Base64
 import java.util.UUID
 
 /** Behavioral tests for the grid- and account-scoped [NotecardDraftStore]. */
 class NotecardDraftStoreTest {
 
+    @get:Rule
+    val tempFolder = TemporaryFolder()
+
     private fun newStore(): Pair<NotecardDraftStore, File> {
-        val root = Files.createTempDirectory("notecard-drafts").toFile()
+        val root = tempFolder.newFolder()
         return NotecardDraftStore(root) to root
     }
 
@@ -309,7 +313,7 @@ class NotecardDraftStoreTest {
 
     @Test
     fun updateLimitsAndReclaimBytesEvictOldestDraftsFirstAndPreserveTempFiles() {
-        val root = Files.createTempDirectory("notecard-drafts-limits").toFile()
+        val root = tempFolder.newFolder()
         val store = NotecardDraftStore(root, maxDraftsPerAccount = 10, maxTotalBytes = 1024L * 1024L)
         val scope = canonicalScope("agni", 'd')
 

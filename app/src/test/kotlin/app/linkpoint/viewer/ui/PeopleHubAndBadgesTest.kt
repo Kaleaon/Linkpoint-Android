@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.Friend
+import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.viewer.ui.components.formatBadgeCount
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -154,6 +155,17 @@ class PeopleHubAndBadgesTest {
         val rootSrc = File(uiDir(), "ui/Root.kt").readText()
         assertTrue("PeopleHubTab.NEARBY" in mainActivitySrc)
         assertTrue("PeopleHubTab.NEARBY" in rootSrc)
+    }
+
+    @Test
+    fun nearbyWithIdentityDropsNilResidentsAndKeepsPartialZero() {
+        val nil = UUID.fromString("00000000-0000-0000-0000-000000000000")
+        val partialZero = UUID.fromString("00000000-0000-0000-0000-000000000001")
+        val real = UUID.randomUUID()
+        fun avatar(id: UUID) = NearbyAvatar(id = id, name = null, x = 1, y = 2, z = 3, distance = 4.0)
+        val filtered = nearbyWithIdentity(listOf(avatar(nil), avatar(partialZero), avatar(nil), avatar(real)))
+        assertEquals(listOf(partialZero, real), filtered.map { it.id })
+        assertTrue(nearbyWithIdentity(emptyList()).isEmpty())
     }
 
     @Test
