@@ -1457,6 +1457,7 @@ class AgentUpdateCoordinatorTest {
                     sim.awaitState(what = "initial AgentUpdate") {
                         sim.agentUpdates.firstOrNull()
                     }
+                val _ = s._agentUpdateCycleProgress.awaitState(what = "initial AgentUpdate cycle completed") { it.completed > 0L }
                 assertEquals(30_000L, s.agentUpdateDelayMs())
 
                 // Push an initial pose (emits immediately) followed immediately by throttled poses
@@ -1469,6 +1470,7 @@ class AgentUpdateCoordinatorTest {
                 val eyeFinal = Vec3(140f, 115f, 38f)
                 val targetFinal = Vec3(140f, 116f, 39f)
 
+                val completedBeforePoses = s._agentUpdateCycleProgress.value.completed
                 s.updateCameraPose(eye1, target1)
                 s.updateCameraPose(eye2, target2)
                 s.updateCameraPose(eyeFinal, targetFinal)
@@ -1485,6 +1487,10 @@ class AgentUpdateCoordinatorTest {
                     }
                 assertVec3Equals(eyeFinal, flushedFinal.cameraCenter, 0.05f)
                 assertTrue("trailing flush must carry final pitched orientation", flushedFinal.atAxis.z > 0.5f)
+                // The simulator can receive the queued datagram before the sender records the pose.
+                val _ = s._agentUpdateCycleProgress.awaitState(what = "trailing AgentUpdate cycle recorded final camera pose") {
+                    it.completed > completedBeforePoses && !s.agentUpdateCoordinator.hasPendingCameraPose()
+                }
                 assertFalse(s.agentUpdateCoordinator.hasPendingCameraPose())
                 assertEquals(30_000L, s.agentUpdateDelayMs())
 
