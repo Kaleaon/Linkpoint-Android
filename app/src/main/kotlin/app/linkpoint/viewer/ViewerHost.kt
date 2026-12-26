@@ -8662,10 +8662,8 @@ class ViewerHost(
         loginJob?.cancel()
         loginJob = scope.launch {
             val cleanToken = LoginClient.sanitizeMfaToken(mfaToken)
-            val heldBackgroundWakeLock = !appInForeground.value
-            if (heldBackgroundWakeLock) {
-                powerAndWifiLocks.acquireHandshakeWakeLock("login_handshake")
-            }
+            val heldBackgroundWakeLock =
+                !appInForeground.value && powerAndWifiLocks.acquireHandshakeWakeLock("login_handshake")
             connectivityObserver?.start()
             try {
                 var effectiveGrid = grid
