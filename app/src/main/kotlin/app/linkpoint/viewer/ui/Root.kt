@@ -5109,8 +5109,13 @@ private fun LcarsSplitFrameShell(
                                 val interTabSpacing = (listSpacing * 0.5f).coerceIn(2.dp, 6.dp)
                                 val lcarsTabHorizontalPadding = LocalLinkpointDensity.current.microSpacing
                                 val lcarsTabLabelStyle = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold)
+                                val horizontalInsetWidthDp = rememberSafeAreaChromeHorizontalInsetWidthDp(
+                                    bookLeadingPaneOnly = bookLeadingPaneWidthDp != null,
+                                )
+                                val insetAdjustedWidthDp =
+                                    ((bookLeadingPaneWidthDp ?: lcarsViewportWidth) - horizontalInsetWidthDp).coerceAtLeast(0.dp)
                                 val effectiveNavBarWidth = resolveLcarsEffectiveNavBarWidth(
-                                    viewportWidth = bookLeadingPaneWidthDp ?: lcarsViewportWidth,
+                                    viewportWidth = insetAdjustedWidthDp,
                                     collapseTopBarIntoBottomBar = worldChromePolicy.collapseTopBarIntoBottomBar,
                                     barHorizontalPadding = barHorizontalPadding,
                                 )
