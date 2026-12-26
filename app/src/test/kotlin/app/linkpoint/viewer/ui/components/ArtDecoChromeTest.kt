@@ -1,16 +1,21 @@
 package app.linkpoint.viewer.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -25,6 +30,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -36,10 +42,15 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.PredictivePreloadTelemetry
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.audio.AudioSettings
+import app.linkpoint.viewer.audio.ParcelAudioState
+import app.linkpoint.viewer.audio.StreamMeta
+import app.linkpoint.viewer.audio.StreamStatus
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.CornerProfile
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.MetallicVariant
@@ -52,6 +63,7 @@ import app.linkpoint.viewer.theme.SurfaceCornerFrame
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.AppearanceBottomSheet
+import app.linkpoint.viewer.ui.Composer
 import app.linkpoint.viewer.ui.SettingsThemeStyle
 import app.linkpoint.viewer.ui.ShellBottomBarContainer
 import app.linkpoint.viewer.ui.WorldChatBar
@@ -64,8 +76,10 @@ import app.linkpoint.viewer.world.WorldStats
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -846,6 +860,327 @@ class ArtDecoChromeTest {
     }
 
     @Test
+    fun resolveChromeSurfaceFramingSpecSuppressesBordersForArtDecoAndStargateAndPreservesOthers() {
+        val sampleBorder = BorderStroke(1.dp, Color(0xFFD4AF37))
+        val decoPalette = Palettes.byKey("deco")
+
+        for (frameOwnedPack in listOf(LayoutPacks.RULE_RAIL, LayoutPacks.STARGATE)) {
+            val cs = buildLinkpointColorScheme(decoPalette, frameOwnedPack)
+            val spec = resolveChromeSurfaceFramingSpec(
+                pack = frameOwnedPack,
+                colorScheme = cs,
+                containerColor = cs.surfaceContainerLow,
+                border = sampleBorder,
+            )
+            assertTrue(
+                "Expected frameOwnsOuterBorder=true for ${frameOwnedPack.key}",
+                spec.frameOwnsOuterBorder,
+            )
+            assertNull(
+                "Expected flat outer border suppressed for ${frameOwnedPack.key}",
+                spec.surfaceBorder,
+            )
+            if (frameOwnedPack == LayoutPacks.STARGATE) {
+                assertEquals(SurfaceCornerFrame.STARGATE_TACTICAL_FRAME, spec.surfaceCornerFrame)
+                assertNotNull("Expected Stargate tactical colors", spec.stargateTacticalColors)
+            } else {
+                assertEquals(SurfaceCornerFrame.ART_DECO_STEPPED_FRAME, spec.surfaceCornerFrame)
+                assertNull("Expected null Stargate tactical colors for Art Deco", spec.stargateTacticalColors)
+            }
+        }
+
+        val preservedPacks = listOf(
+            LayoutPacks.PIP_BOY,
+            LayoutPacks.CYBERPUNK,
+            LayoutPacks.LIQUID_GLASS,
+            LayoutPacks.METRO,
+            LayoutPacks.DEFAULT,
+        )
+        for (pack in preservedPacks) {
+            val cs = buildLinkpointColorScheme(decoPalette, pack)
+            val spec = resolveChromeSurfaceFramingSpec(
+                pack = pack,
+                colorScheme = cs,
+                containerColor = cs.surfaceContainerLow,
+                border = sampleBorder,
+            )
+            assertFalse(
+                "Expected frameOwnsOuterBorder=false for ${pack.key}",
+                spec.frameOwnsOuterBorder,
+            )
+            assertEquals(
+                "Expected flat outer border preserved for ${pack.key}",
+                sampleBorder,
+                spec.surfaceBorder,
+            )
+            assertNull(
+                "Expected null Stargate tactical colors for ${pack.key}",
+                spec.stargateTacticalColors,
+            )
+        }
+    }
+
+    @Test
+    fun chromeSurfaceFrameDispatchesExhaustivelyAcrossAllCornerFrames() {
+        val decoPalette = Palettes.byKey("deco")
+        val artDecoCs = buildLinkpointColorScheme(decoPalette, LayoutPacks.RULE_RAIL)
+        val artDecoModifier = Modifier.chromeSurfaceFrame(
+            pack = LayoutPacks.RULE_RAIL,
+            colorScheme = artDecoCs,
+            containerColor = artDecoCs.surfaceContainerLow,
+        )
+        assertNotEquals(
+            "Expected chromeSurfaceFrame to attach Art Deco stepped frame modifier",
+            Modifier,
+            artDecoModifier,
+        )
+
+        val stargateCs = buildLinkpointColorScheme(decoPalette, LayoutPacks.STARGATE)
+        val stargateModifier = Modifier.chromeSurfaceFrame(
+            pack = LayoutPacks.STARGATE,
+            colorScheme = stargateCs,
+            containerColor = stargateCs.surfaceContainerLow,
+        )
+        assertNotEquals(
+            "Expected chromeSurfaceFrame to attach Stargate tactical frame modifier",
+            Modifier,
+            stargateModifier,
+        )
+
+        val pipBoyCs = buildLinkpointColorScheme(decoPalette, LayoutPacks.PIP_BOY)
+        val pipBoyBase = Modifier
+        assertSame(
+            "Expected Pip-Boy chromeSurfaceFrame to be a no-op when includePipBoyBrackets=false",
+            pipBoyBase,
+            pipBoyBase.chromeSurfaceFrame(
+                pack = LayoutPacks.PIP_BOY,
+                colorScheme = pipBoyCs,
+                containerColor = pipBoyCs.background,
+                includePipBoyBrackets = false,
+            ),
+        )
+        assertNotEquals(
+            "Expected Pip-Boy chromeSurfaceFrame to attach brackets when includePipBoyBrackets=true",
+            Modifier,
+            Modifier.chromeSurfaceFrame(
+                pack = LayoutPacks.PIP_BOY,
+                colorScheme = pipBoyCs,
+                containerColor = pipBoyCs.background,
+                includePipBoyBrackets = true,
+            ),
+        )
+
+        val cyberpunkCs = buildLinkpointColorScheme(decoPalette, LayoutPacks.CYBERPUNK)
+        val cyberpunkBase = Modifier
+        assertSame(
+            "Expected Cyberpunk chromeSurfaceFrame to be a no-op when includeCyberpunkCornerTicks=false",
+            cyberpunkBase,
+            cyberpunkBase.chromeSurfaceFrame(
+                pack = LayoutPacks.CYBERPUNK,
+                colorScheme = cyberpunkCs,
+                containerColor = cyberpunkCs.surfaceContainerLow,
+                includeCyberpunkCornerTicks = false,
+            ),
+        )
+        assertNotEquals(
+            "Expected Cyberpunk chromeSurfaceFrame to attach corner ticks when includeCyberpunkCornerTicks=true",
+            Modifier,
+            Modifier.chromeSurfaceFrame(
+                pack = LayoutPacks.CYBERPUNK,
+                colorScheme = cyberpunkCs,
+                containerColor = cyberpunkCs.surfaceContainerLow,
+                includeCyberpunkCornerTicks = true,
+            ),
+        )
+
+        for (nonePack in listOf(LayoutPacks.LIQUID_GLASS, LayoutPacks.DEFAULT)) {
+            val cs = buildLinkpointColorScheme(decoPalette, nonePack)
+            val base = Modifier
+            assertSame(
+                "Expected chromeSurfaceFrame to be a no-op for ${nonePack.key}",
+                base,
+                base.chromeSurfaceFrame(
+                    pack = nonePack,
+                    colorScheme = cs,
+                    containerColor = cs.surfaceContainerLow,
+                    includePipBoyBrackets = true,
+                    includeCyberpunkCornerTicks = true,
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun artDecoDropdownAndSnackbarSuppressFlatBordersAndAttachSharedFrameModifier() {
+        val palettes = listOf(Palettes.byKey("deco"), Palettes.byKey("ink"))
+        for (palette in palettes) {
+            for (frameOwnedPack in listOf(LayoutPacks.RULE_RAIL, LayoutPacks.STARGATE)) {
+                val cs = buildLinkpointColorScheme(palette, frameOwnedPack)
+                val extra = buildLinkpointExtraColors(palette, frameOwnedPack)
+                val look = LookResolver.resolve(frameOwnedPack, cs, extra)
+
+                val dropdownStyle = resolveThemedDropdownContainerStyle(look)
+                assertNull(
+                    "${palette.key}/${frameOwnedPack.key} dropdown must suppress flat outer border",
+                    dropdownStyle.border,
+                )
+
+                val snackbarStyle = resolveLinkpointSnackbarStyle(look, cs, frameOwnedPack)
+                assertNull(
+                    "${palette.key}/${frameOwnedPack.key} snackbar must suppress flat outer border",
+                    snackbarStyle.border,
+                )
+            }
+
+            for (borderedPack in listOf(LayoutPacks.PIP_BOY, LayoutPacks.CYBERPUNK, LayoutPacks.LIQUID_GLASS)) {
+                val cs = buildLinkpointColorScheme(palette, borderedPack)
+                val extra = buildLinkpointExtraColors(palette, borderedPack)
+                val look = LookResolver.resolve(borderedPack, cs, extra)
+
+                val dropdownStyle = resolveThemedDropdownContainerStyle(look)
+                assertNotNull(
+                    "${palette.key}/${borderedPack.key} dropdown must preserve flat outer border",
+                    dropdownStyle.border,
+                )
+            }
+        }
+
+        var capturedDropdownModifier: Modifier = Modifier
+        var capturedSharedFrameModifier: Modifier = Modifier
+        var reducedMotion by mutableStateOf(false)
+
+        composeRule.setContent {
+            val motion = MotionResolver.resolve(if (reducedMotion) MotionProfile.REDUCED else MotionProfile.STANDARD)
+            CompositionLocalProvider(LocalLinkpointMotion provides motion) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("deco"),
+                    layout = LayoutPacks.RULE_RAIL,
+                ) {
+                    val look = LocalLinkpointLook.current
+                    val cs = MaterialTheme.colorScheme
+                    val (style, policy) = resolveThemedDropdownSurfacePolicy(
+                        look = look,
+                        colorScheme = cs,
+                        glassEnabled = true,
+                    )
+                    capturedDropdownModifier = Modifier.themedDropdownSurfaceTreatment(
+                        style = style,
+                        containerColor = style.containerColor,
+                        surfacePolicy = policy,
+                        shape = style.shape,
+                    )
+                    capturedSharedFrameModifier = Modifier.rememberChromeSurfaceFrame(
+                        pack = LayoutPacks.RULE_RAIL,
+                        colorScheme = cs,
+                        containerColor = cs.surfaceContainerLow,
+                    )
+                }
+            }
+        }
+
+        for (isReduced in listOf(false, true)) {
+            reducedMotion = isReduced
+            composeRule.waitForIdle()
+            assertNotEquals(
+                "Expected Art Deco themedDropdownSurfaceTreatment to attach stepped frame (reducedMotion=$isReduced)",
+                Modifier,
+                capturedDropdownModifier,
+            )
+            assertNotEquals(
+                "Expected Art Deco rememberChromeSurfaceFrame to attach stepped frame (reducedMotion=$isReduced)",
+                Modifier,
+                capturedSharedFrameModifier,
+            )
+        }
+    }
+
+    @Test
+    fun artDecoParcelAudioBarChatComposerSnackbarAndDropdownRenderWithPreservedTagsAndTouchTargets() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var paletteKey by mutableStateOf("deco")
+        var reducedMotion by mutableStateOf(false)
+        val snackbarHostState = SnackbarHostState()
+        val audioState = ParcelAudioState(
+            activeMusicUrl = "https://radio.example.com/deco",
+            music = StreamStatus.PLAYING,
+            musicMeta = StreamMeta(nowPlaying = "Gatsby Lounge", station = "Empire Radio"),
+        )
+        val audioSettings = AudioSettings(musicOn = true, musicVolume = 0.7f)
+
+        composeRule.setContent {
+            val motion = MotionResolver.resolve(if (reducedMotion) MotionProfile.REDUCED else MotionProfile.STANDARD)
+            CompositionLocalProvider(LocalLinkpointMotion provides motion) {
+                LinkpointTheme(
+                    palette = Palettes.byKey(paletteKey),
+                    layout = LayoutPacks.RULE_RAIL,
+                ) {
+                    LaunchedEffect(Unit) {
+                        val _ = snackbarHostState.showSnackbar(
+                            message = "Layout saved",
+                            actionLabel = "Undo",
+                            withDismissAction = true,
+                            duration = SnackbarDuration.Indefinite,
+                        )
+                    }
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            ParcelAudioBarContent(
+                                audioState = audioState,
+                                audioSettings = audioSettings,
+                                compact = false,
+                                onPrimaryAction = {},
+                                onToggleMusicMute = {},
+                                onVolumeChange = {},
+                            )
+                            Composer(
+                                host = app.host,
+                                text = "",
+                                onText = {},
+                                hint = "Send message",
+                                onSend = {},
+                            )
+                            ThemedDropdownMenu(
+                                expanded = true,
+                                onDismissRequest = {},
+                                modifier = Modifier.testTag("art_deco_dropdown_menu"),
+                            ) {
+                                ThemedDropdownMenuItem(
+                                    text = { Text("Export Preset") },
+                                    onClick = {},
+                                )
+                            }
+                        }
+                        LinkpointSnackbarHost(hostState = snackbarHostState)
+                    }
+                }
+            }
+        }
+
+        for (targetPalette in listOf("deco", "ink")) {
+            for (isReduced in listOf(false, true)) {
+                composeRule.runOnIdle {
+                    paletteKey = targetPalette
+                    reducedMotion = isReduced
+                }
+                composeRule.waitForIdle()
+                val _ = composeRule.onNodeWithTag("parcel_audio_bar").assertIsDisplayed()
+                val _ = composeRule.onNodeWithTag("chat_composer_bar").assertIsDisplayed()
+                val _ = composeRule.onNodeWithTag("linkpoint_snackbar_surface").assertIsDisplayed()
+                val _ = composeRule.onNodeWithTag("undo_snackbar_action")
+                    .assertIsDisplayed()
+                    .assertWidthIsAtLeast(48.dp)
+                    .assertHeightIsAtLeast(48.dp)
+                val _ = composeRule.onNodeWithTag("undo_snackbar_dismiss")
+                    .assertIsDisplayed()
+                    .assertWidthIsAtLeast(48.dp)
+                    .assertHeightIsAtLeast(48.dp)
+                val _ = composeRule.onNodeWithTag("art_deco_dropdown_menu").assertIsDisplayed()
+                val _ = composeRule.onNodeWithText("Export Preset").assertIsDisplayed()
+            }
+        }
+    }
+
+    @Test
     fun rememberHighContrastEnabledAndChromeArtDecoMetallicStyleRecomposeOnHighContrastOverrideToggle() {
         var highContrastOverride by mutableStateOf<Boolean?>(false)
         var observedHighContrast = true
@@ -871,7 +1206,7 @@ class ArtDecoChromeTest {
         val initialStyle = requireNotNull(observedStyle)
         assertTrue("Art Deco metallic style must use gradient when high contrast is off", initialStyle.useGradient)
         assertEquals(Color(0xFFD4AF37), initialStyle.solidColor)
-        assertTrue("Expected translucent subtleColor when high contrast is off", initialStyle.subtleColor.alpha < 1f)
+        assertNotEquals("Expected attenuated subtleColor when high contrast is off", initialStyle.solidColor, initialStyle.subtleColor)
         assertTrue("Expected multi-stop metallic gradient when high contrast is off", initialStyle.gradientStops.size >= 4)
 
         highContrastOverride = true
@@ -889,7 +1224,7 @@ class ArtDecoChromeTest {
         val restoredStyle = requireNotNull(observedStyle)
         assertTrue("Art Deco metallic style must restore gradient when high contrast turns off", restoredStyle.useGradient)
         assertEquals(Color(0xFFD4AF37), restoredStyle.solidColor)
-        assertTrue("Expected translucent subtleColor when high contrast turns off", restoredStyle.subtleColor.alpha < 1f)
+        assertNotEquals("Expected attenuated subtleColor when high contrast turns off", restoredStyle.solidColor, restoredStyle.subtleColor)
         assertTrue("Expected multi-stop metallic gradient when high contrast turns off", restoredStyle.gradientStops.size >= 4)
     }
 

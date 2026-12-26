@@ -70,6 +70,7 @@ class SharedAvatarPoseCoordinator(
         var cachedIsSelf: Boolean = false,
         var lastCollisionPlane: Vec4? = null,
         var lastAvatarRot: Quat = Quat.IDENTITY,
+        val motionHysteresis: PhysicsLocomotionResolver.RemoteMotionHysteresis = PhysicsLocomotionResolver.RemoteMotionHysteresis(),
         val physicsSolver: AvatarPhysicsSolver = AvatarPhysicsSolver(),
         var cachedPhysicsSettingsVersion: Long = Long.MIN_VALUE,
         var wasPhysicsActive: Boolean = false,
@@ -1311,8 +1312,19 @@ class SharedAvatarPoseCoordinator(
             } else {
                 0f
             }
-            val rawMotion = AvatarAnimations.classify(activeAnimIds, initialSpeed)
-            val motion = resolveSeatedMotion(o, rawMotion)
+            val motionHysteresis = PhysicsLocomotionResolver.RemoteMotionHysteresis()
+            val motion = PhysicsLocomotionResolver.classifyRemoteMotion(
+                activeAnimations = activeAnimIds,
+                horizontalSpeedMps = initialSpeed,
+                collisionPlane = o.collisionPlane,
+                avatarWorldPos = pos,
+                velocity = o.velocity,
+                acceleration = o.acceleration,
+                parentId = o.parentId,
+                dt = 0f,
+                hysteresis = motionHysteresis,
+                isInitial = true,
+            )
             val vpBytes = appState?.visualParams ?: EMPTY_BYTES
             val morph = VisualParams.decode(vpBytes)
             val player = AnimationPlayer()
@@ -1423,6 +1435,7 @@ class SharedAvatarPoseCoordinator(
                 cachedIsSelf = isSelf,
                 lastCollisionPlane = o.collisionPlane,
                 lastAvatarRot = rot,
+                motionHysteresis = motionHysteresis,
                 cachedPhysicsSettingsVersion = physicsSettingsCounter.get(),
             )
         } else {
@@ -1576,10 +1589,20 @@ class SharedAvatarPoseCoordinator(
 
             val activeAnimIds = appState?.animations.orEmpty()
             val activeAnimSequences = appState?.animationSequences.orEmpty()
-            val rawMotion = AvatarAnimations.classify(activeAnimIds, existing.speedMps)
-            val motion = resolveSeatedMotion(o, rawMotion)
-            val motionChanged = motion != existing.motion
             val plane = o.collisionPlane
+            val motion = PhysicsLocomotionResolver.classifyRemoteMotion(
+                activeAnimations = activeAnimIds,
+                horizontalSpeedMps = existing.speedMps,
+                collisionPlane = plane,
+                avatarWorldPos = pos,
+                velocity = o.velocity,
+                acceleration = o.acceleration,
+                parentId = o.parentId,
+                dt = dt,
+                hysteresis = existing.motionHysteresis,
+                isInitial = false,
+            )
+            val motionChanged = motion != existing.motion
             val planeChanged = plane != existing.lastCollisionPlane
             val isSlopedPlane = plane != null && (abs(plane.x) > 1e-4f || abs(plane.y) > 1e-4f)
             val rotChangedOnSlope = isSlopedPlane && rot != existing.lastAvatarRot
@@ -2341,14 +2364,6 @@ class SharedAvatarPoseCoordinator(
             out.sz = abs(member.scale.z)
         }
         return true
-    }
-
-    private fun resolveSeatedMotion(avatar: SimObject, raw: AvatarMotionPose): AvatarMotionPose {
-        if (avatar.parentId == 0L) return raw
-        return when (raw) {
-            AvatarMotionPose.STAND, AvatarMotionPose.WALK, AvatarMotionPose.RUN -> AvatarMotionPose.SIT
-            else -> raw
-        }
     }
 
     /**

@@ -39,6 +39,8 @@
         <item quantity="other">%1$d unread</item>
     </plurals>
     <string name="alt_monitor_you_label">You</string>
+    <string name="camera_permission_recovery_ar_inspector_body">Camera permission is turned off. Open Android Settings to allow camera access so you can place and inspect objects in AR.</string>
+    <string name="camera_permission_recovery_ar_inspector_title">Camera access for AR Spatial Inspector</string>
     <string name="camera_permission_recovery_color_eyedropper_body">Camera permission is turned off. Open Android Settings to allow camera access so you can sample live colors with the camera eyedropper.</string>
     <string name="camera_permission_recovery_color_eyedropper_title">Camera access for color eyedropper</string>
     <string name="camera_permission_recovery_eep_lighting_body">Camera permission is turned off. Open Android Settings to allow camera access so you can sample real-world lighting for your EEP sky.</string>
