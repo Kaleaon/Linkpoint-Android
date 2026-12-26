@@ -20,10 +20,10 @@
     "maxP95ToMedianRatio": 4.0
   },
   "commit": {
-    "sha": "2e87466d4e4798b04ab2d55a32a4a21a8f35f57d",
-    "ref": "stitch/fix-jvm-benchmark-noise-p05-tail-gating-jm0-47a48c85-4fa7-47b4-874c-8c3d8a62f1a3",
-    "timestampUtc": "2026-12-23T14:07:03Z",
-    "benchmarksSha256": "6f3e29cf5a05dc856ba2b53add8fb4149a4078b71a0144ab06a2cb22f2810464"
+    "sha": "664040ff107cec1bc999b082b7008000904142b0",
+    "ref": "stitch/fix-benchmark-reporting-and-chat-harness-jm0-8296c862-b92d-4df8-a61d-f38ec6848bb5",
+    "timestampUtc": "2026-12-25T15:01:12Z",
+    "benchmarksSha256": "2f787a0fb7295329d24f6d87b2a13b2c0d10897b93c780f01e7b7fd51819e981"
   },
   "benchmarks": {
     "AdaptiveFrameGovernorBenchmarkTest::record_frame_time_1000_frames": {
@@ -266,6 +266,16 @@
       "p05": 1.274409,
       "p95": 1.48124
     },
+    "BinauralHrtfMixerBenchmarkTest::head_tracking_mutation_latency": {
+      "suite": "BinauralHrtfMixerBenchmarkTest",
+      "metric": "head_tracking_mutation_latency",
+      "unit": "us",
+      "direction": "lower_is_better",
+      "sampleCount": 500,
+      "median": 0.3615,
+      "p05": 0.25795,
+      "p95": 0.54705
+    },
     "BinauralHrtfMixerBenchmarkTest::render_block_latency": {
       "suite": "BinauralHrtfMixerBenchmarkTest",
       "metric": "render_block_latency",
@@ -392,9 +402,9 @@
       "unit": "ms",
       "direction": "lower_is_better",
       "sampleCount": 30,
-      "median": 58.08808,
-      "p05": 51.239659,
-      "p95": 129.998167
+      "median": 142.454296,
+      "p05": 139.776006,
+      "p95": 152.48705
     },
     "ChatTailScanDeltaBenchmarkTest::group4000_tail": {
       "suite": "ChatTailScanDeltaBenchmarkTest",
@@ -402,9 +412,9 @@
       "unit": "ms",
       "direction": "lower_is_better",
       "sampleCount": 30,
-      "median": 0.94878,
-      "p05": 0.918036,
-      "p95": 3.411221
+      "median": 2.676079,
+      "p05": 2.616633,
+      "p95": 2.901913
     },
     "ChatTailScanDeltaBenchmarkTest::local1000_legacy": {
       "suite": "ChatTailScanDeltaBenchmarkTest",
@@ -412,9 +422,9 @@
       "unit": "ms",
       "direction": "lower_is_better",
       "sampleCount": 30,
-      "median": 11.053069,
-      "p05": 6.546299,
-      "p95": 22.009547
+      "median": 11.568278,
+      "p05": 11.20872,
+      "p95": 19.578232
     },
     "ChatTailScanDeltaBenchmarkTest::local1000_tail": {
       "suite": "ChatTailScanDeltaBenchmarkTest",
@@ -422,9 +432,9 @@
       "unit": "ms",
       "direction": "lower_is_better",
       "sampleCount": 30,
-      "median": 0.237697,
-      "p05": 0.162695,
-      "p95": 0.507175
+      "median": 0.47083,
+      "p05": 0.425038,
+      "p95": 0.635162
     },
     "CinematicLookBenchmarkTest::preset_json_roundtrip_24_presets_x20": {
       "suite": "CinematicLookBenchmarkTest",
@@ -1356,6 +1366,26 @@
       "p95": 4.114642,
       "p05": 3.0415
     },
+    "ParticlesBenchmarkTest::burst_expiry_max_live_100": {
+      "suite": "ParticlesBenchmarkTest",
+      "metric": "burst_expiry_max_live_100",
+      "unit": "us",
+      "direction": "lower_is_better",
+      "sampleCount": 1000,
+      "median": 1.075,
+      "p05": 0.955,
+      "p95": 1.27505
+    },
+    "ParticlesBenchmarkTest::burst_expiry_max_live_400": {
+      "suite": "ParticlesBenchmarkTest",
+      "metric": "burst_expiry_max_live_400",
+      "unit": "us",
+      "direction": "lower_is_better",
+      "sampleCount": 1000,
+      "median": 3.74,
+      "p05": 3.289,
+      "p95": 4.07185
+    },
     "ParticlesBenchmarkTest::simulate_16_emitters_60_frames": {
       "suite": "ParticlesBenchmarkTest",
       "metric": "simulate_16_emitters_60_frames",
@@ -1375,6 +1405,69 @@
       "median": 1.234971,
       "p95": 2.089371,
       "p05": 0.979062
+    },
+    "ParticlesBenchmarkTest::steady_state_alloc_bytes_budget_1024": {
+      "suite": "ParticlesBenchmarkTest",
+      "metric": "steady_state_alloc_bytes_budget_1024",
+      "unit": "bytes",
+      "direction": "lower_is_better",
+      "sampleCount": 3,
+      "median": 0.0,
+      "p05": 0.0,
+      "p95": 0.0,
+      "minSamples": 3
+    },
+    "ParticlesBenchmarkTest::steady_state_alloc_bytes_budget_1536": {
+      "suite": "ParticlesBenchmarkTest",
+      "metric": "steady_state_alloc_bytes_budget_1536",
+      "unit": "bytes",
+      "direction": "lower_is_better",
+      "sampleCount": 3,
+      "median": 0.0,
+      "p05": 0.0,
+      "p95": 0.0,
+      "minSamples": 3
+    },
+    "ParticlesBenchmarkTest::steady_state_alloc_bytes_budget_256": {
+      "suite": "ParticlesBenchmarkTest",
+      "metric": "steady_state_alloc_bytes_budget_256",
+      "unit": "bytes",
+      "direction": "lower_is_better",
+      "sampleCount": 3,
+      "median": 0.0,
+      "p05": 0.0,
+      "p95": 0.0,
+      "minSamples": 3
+    },
+    "ParticlesBenchmarkTest::steady_state_frame_latency_budget_1024": {
+      "suite": "ParticlesBenchmarkTest",
+      "metric": "steady_state_frame_latency_budget_1024",
+      "unit": "us/frame",
+      "direction": "lower_is_better",
+      "sampleCount": 90,
+      "median": 66.285,
+      "p05": 47.45215,
+      "p95": 88.05355
+    },
+    "ParticlesBenchmarkTest::steady_state_frame_latency_budget_1536": {
+      "suite": "ParticlesBenchmarkTest",
+      "metric": "steady_state_frame_latency_budget_1536",
+      "unit": "us/frame",
+      "direction": "lower_is_better",
+      "sampleCount": 90,
+      "median": 40.624,
+      "p05": 37.3257,
+      "p95": 65.1376
+    },
+    "ParticlesBenchmarkTest::steady_state_frame_latency_budget_256": {
+      "suite": "ParticlesBenchmarkTest",
+      "metric": "steady_state_frame_latency_budget_256",
+      "unit": "us/frame",
+      "direction": "lower_is_better",
+      "sampleCount": 90,
+      "median": 18.894,
+      "p05": 16.51865,
+      "p95": 30.66775
     },
     "PbrSplitTexturePackerBenchmarkTest::specular_fast_path_256_8x": {
       "suite": "PbrSplitTexturePackerBenchmarkTest",

@@ -166,6 +166,14 @@ class BinauralHrtfMixerBenchmarkTest {
         renderThread.join(10_000L)
         renderFailure.get()?.let { throw AssertionError("Render thread failed during latency test", it) }
 
+        BenchmarkReporter.recordNanos(
+            suite = "BinauralHrtfMixerBenchmarkTest",
+            metric = "head_tracking_mutation_latency",
+            samplesNanos = samples,
+            unit = "us",
+            scaleDivisor = 1_000.0,
+        )
+
         samples.sort()
         val medianMicros = samples[samples.size / 2] / 1_000.0
         // With HRTF DSP running lock-free outside mixer lock, median setHeadTrackingRotation latency
