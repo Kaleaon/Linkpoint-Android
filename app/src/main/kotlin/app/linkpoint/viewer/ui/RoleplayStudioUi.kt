@@ -37,7 +37,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -73,6 +72,8 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -150,67 +151,33 @@ internal fun RoleplayChatStrip(
                 horizontalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
             ) {
                 // Segmented IC | OOC pill toggle
-                ThemedSurface(
-                    role = ThemedSurfaceRole.BADGE,
-                    shape = look.chipShape,
-                    containerColor = cs.surfaceContainerLowest,
-                    border = look.borderStroke(cs.outlineVariant, width = layout.borderWidth),
-                    modifier = Modifier.testTag("roleplay_ic_ooc_toggle"),
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(2.dp),
-                    ) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .clip(look.chipShape)
-                                .background(if (!oocMode) cs.primaryContainer else cs.surfaceContainerLowest)
-                                .linkpointBringIntoViewOnFocus()
-                                .audioClickable(role = Role.RadioButton) {
-                                    performHaptic(HapticEffect.CHIP_TAP)
-                                    host.setRoleplayOocMode(false)
-                                }
-                                .semantics { selected = !oocMode }
-                                .padding(horizontal = 12.dp)
-                                .testTag("roleplay_mode_ic"),
-                        ) {
-                            Text(
-                                text = icLabel,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = if (!oocMode) FontWeight.Bold else FontWeight.Medium,
-                                color = if (!oocMode) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .clip(look.chipShape)
-                                .background(if (oocMode) cs.secondaryContainer else cs.surfaceContainerLowest)
-                                .linkpointBringIntoViewOnFocus()
-                                .audioClickable(role = Role.RadioButton) {
-                                    performHaptic(HapticEffect.CHIP_TAP)
-                                    host.setRoleplayOocMode(true)
-                                }
-                                .semantics { selected = oocMode }
-                                .padding(horizontal = 12.dp)
-                                .testTag("roleplay_mode_ooc"),
-                        ) {
-                            Text(
-                                text = oocLabel,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = if (oocMode) FontWeight.Bold else FontWeight.Medium,
-                                color = if (oocMode) cs.onSecondaryContainer else cs.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
+                val modeOptions = remember(icLabel, oocLabel) {
+                    listOf(
+                        ThemedSegmentedOption(
+                            value = false,
+                            label = icLabel,
+                            testTag = "roleplay_mode_ic",
+                        ),
+                        ThemedSegmentedOption(
+                            value = true,
+                            label = oocLabel,
+                            testTag = "roleplay_mode_ooc",
+                        ),
+                    )
                 }
+                ThemedSegmentedSelector(
+                    options = modeOptions,
+                    selectedValue = oocMode,
+                    onSelect = host::setRoleplayOocMode,
+                    modifier = Modifier.linkpointBringIntoViewOnFocus(),
+                    role = Role.RadioButton,
+                    fillMaxWidth = false,
+                    scrollable = false,
+                    compact = true,
+                    minTouchTargetHeight = 48.dp,
+                    containerTestTag = "roleplay_ic_ooc_toggle",
+                    hapticEffect = HapticEffect.CHIP_TAP,
+                )
 
                 // Active Persona Pill (opens Persona Studio bottom sheet)
                 ThemedSurface(
