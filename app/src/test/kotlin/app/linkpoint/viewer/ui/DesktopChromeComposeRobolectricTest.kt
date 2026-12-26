@@ -4773,7 +4773,7 @@ class DesktopChromeComposeRobolectricTest {
 
         composeRule.setContent {
             val activePalette = if (useMetro) metroPalette else paperPalette
-            val activeLayout = if (useMetro) LayoutPacks.METRO else LayoutPacks.POLISHED
+            val activeLayout = if (useMetro) LayoutPacks.METRO else LayoutPacks.COMPACT
             LinkpointTheme(
                 palette = activePalette,
                 layout = activeLayout,
