@@ -183,6 +183,7 @@ internal fun rememberTranscriptSearchMatchesForMessages(
     resolveContactSet: ((id: UUID, isBlocked: Boolean) -> ResolvedContactSetInfo)?,
     searchState: TranscriptSearchState,
     listState: LazyListState,
+    leadingLayoutItems: Int = 0,
 ): List<TranscriptSearchMatch> {
     ChatDraftRecompositionHooks.onTranscriptSearchMatchesEvaluated?.invoke()
     val reducedMotion = rememberReducedMotionEnabled()
@@ -225,13 +226,14 @@ internal fun rememberTranscriptSearchMatchesForMessages(
         searchState.syncMatches(matches)
     }
     val activeMatch = matches.getOrNull(searchState.activeMatchIndex)
-    LaunchedEffect(searchState.isOpen, searchState.navigationRevision, activeMatch?.messageIndex) {
+    LaunchedEffect(searchState.isOpen, searchState.navigationRevision, activeMatch?.messageIndex, leadingLayoutItems) {
         val targetIndex = activeMatch?.messageIndex ?: return@LaunchedEffect
         if (searchState.isOpen && targetIndex in messages.indices) {
+            val layoutIndex = targetIndex + leadingLayoutItems
             if (reducedMotion) {
-                listState.scrollToItem(targetIndex)
+                listState.scrollToItem(layoutIndex)
             } else {
-                listState.animateScrollToItem(targetIndex)
+                listState.animateScrollToItem(layoutIndex)
             }
         }
     }

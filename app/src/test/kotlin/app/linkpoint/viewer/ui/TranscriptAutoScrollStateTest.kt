@@ -3,12 +3,26 @@ package app.linkpoint.viewer.ui
 import app.linkpoint.viewer.ui.components.TranscriptAutoScrollState
 import app.linkpoint.viewer.ui.components.TranscriptScrollItem
 import app.linkpoint.viewer.ui.components.computeIsAtBottom
+import app.linkpoint.viewer.ui.components.transcriptLayoutItemCount
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TranscriptAutoScrollStateTest {
+
+    @Test
+    fun compactTranscriptChromeAddsLayoutItemsWithoutCountingUnreadMessages() {
+        assertEquals(5, transcriptLayoutItemCount(5, 0))
+        assertEquals(6, transcriptLayoutItemCount(5, 1))
+        assertEquals(7, transcriptLayoutItemCount(5, 2))
+        val state = TranscriptAutoScrollState()
+        assertTrue(state.onItemsUpdated(incomingItems(1..5)))
+        state.onAtBottomChanged(false)
+        assertFalse(state.onItemsUpdated(incomingItems(1..6)))
+        assertEquals(1, state.unreadBelowCount)
+        assertEquals(8, transcriptLayoutItemCount(state.lastHandledItemCount, 2))
+    }
 
     private fun incomingItems(range: IntRange): List<TranscriptScrollItem> = range.map { TranscriptScrollItem(id = it.toLong(), isOutgoing = false) }
 
