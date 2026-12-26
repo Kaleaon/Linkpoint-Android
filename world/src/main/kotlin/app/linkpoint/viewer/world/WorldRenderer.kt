@@ -787,13 +787,11 @@ class WorldRenderer(
         0L
     }
 
-    internal fun totalTrackedGpuTextureBytes(): Long = computeTrackedGpuTextureBytes(
-        textureBytesUsed = gpuTextures.textureBytesUsed,
-        mediaTextureBytesUsed = gpuTextures.mediaTextureBytesUsed,
-        splitSpecularBytes = splitSpecularGpuBytes(),
-        splitTransmissionThicknessBytes = splitTransmissionThicknessGpuBytes(),
-        terrainTextureBytes = terrain.estimatedGpuTextureBytes,
-    )
+    private var _gpuMemoryBreakdown: app.linkpoint.viewer.world.shared.GpuMemoryBreakdown? = app.linkpoint.viewer.world.shared.GpuMemoryBreakdown()
+    internal val gpuMemoryBreakdown: app.linkpoint.viewer.world.shared.GpuMemoryBreakdown
+        get() = _gpuMemoryBreakdown ?: app.linkpoint.viewer.world.shared.GpuMemoryBreakdown().also { _gpuMemoryBreakdown = it }
+
+    internal fun totalTrackedGpuTextureBytes(): Long = computeGpuMemoryBreakdown().textureBytes
 
     internal data class FilamentTransmissionThicknessBinding(
         val texture: Texture,
@@ -2690,7 +2688,7 @@ class WorldRenderer(
     override fun detachExternalDisplay() = frameLoopDelegate.detachExternalDisplay()
     internal fun syncMonoOffscreenTargetSize(width: Int, height: Int) = frameLoopDelegate.syncMonoOffscreenTargetSize(width, height)
     internal fun recomputeDrawnLoadMetrics() = frameLoopDelegate.recomputeDrawnLoadMetrics()
-    internal fun estimateShadowAndPassBufferBytes(): Long = frameLoopDelegate.estimateShadowAndPassBufferBytes()
+    internal fun estimateShadowAndPassBufferBytes(): Long = computeGpuMemoryBreakdown().passBufferBytes
     override fun start() = frameLoopDelegate.start()
     override fun stop() = frameLoopDelegate.stop()
 
@@ -3661,12 +3659,7 @@ class WorldRenderer(
         morphTargetBuffer: MorphTargetBuffer? = null,
     ): Drawn? = sceneSyncDelegate.buildDrawn(o, sig, faces, target, hud, ownsFaces, ownedFaces, isRiggedAttachment, isAnimesh, animeshRootLocalId, ownerAvatarLocalId, riggedSkin, jointBounds, initialPosedBounds, cpuSkinningFaces, baseFlexMesh, isGpuSkinned, boneCount, activeJointIndices, castShadows, isSelfAvatar, isBodyAttachment, isSelfAttachment, attachmentPointName, meshAssetId, meshLod, geometryKind, pendingSceneAdditions, morphTargetBuffer)
 
-    internal fun totalTrackedGeometryBytes(): Long = primCache.totalEstimatedBytes +
-        foliageCache.totalEstimatedBytes +
-        meshCache.totalEstimatedBytes +
-        riggedMeshCache.totalEstimatedBytes +
-        sculptCache.totalEstimatedBytes +
-        ownedDrawnGeometryTracker.totalBytes
+    internal fun totalTrackedGeometryBytes(): Long = computeGpuMemoryBreakdown().geometryBytes
     internal fun refreshTextures(d: Drawn, o: SimObject, hud: Boolean = false, distMeters: Float = 0f) = materialTextureDelegate.refreshTextures(d, o, hud, distMeters)
     internal fun fetchResolvedBaseFaceTexture(
         effectiveId: UUID,
