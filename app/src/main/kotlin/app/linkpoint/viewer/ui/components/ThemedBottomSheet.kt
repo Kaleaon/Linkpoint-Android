@@ -1008,7 +1008,13 @@ private fun ThemedBottomSheetImpl(
                                                 )
                                                 .fillMaxWidth()
                                                 .then(
-                                                    if (currentScrollableBody || useCompactUnifiedScroll) {
+                                                    // verticalScroll crashes under infinite max height
+                                                    // (unbounded dialog/bottom-sheet hosts in compact
+                                                    // landscape, tabletop and flip configs); only
+                                                    // scroll when the host bounds our height.
+                                                    if (constraints.hasBoundedHeight &&
+                                                        (currentScrollableBody || useCompactUnifiedScroll)
+                                                    ) {
                                                         Modifier.verticalScroll(bodyScrollState)
                                                     } else {
                                                         Modifier
