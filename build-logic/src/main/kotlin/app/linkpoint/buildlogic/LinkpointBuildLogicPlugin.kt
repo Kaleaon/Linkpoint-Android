@@ -104,8 +104,11 @@ class LintLimiterPlugin : Plugin<Project> {
         }
     }
 
-    private companion object {
-        fun isLintTaskName(name: String): Boolean = name.startsWith("lintAnalyze") || name.startsWith("lintReport")
+    internal companion object {
+        fun isLintTaskName(name: String): Boolean = name.startsWith("lintAnalyze") ||
+            name.startsWith("lintReport") ||
+            name.startsWith("lintVitalAnalyze") ||
+            name.startsWith("lintVitalReport")
     }
 }
 

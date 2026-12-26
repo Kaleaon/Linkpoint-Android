@@ -1671,35 +1671,38 @@ class AppearanceBakingPipelineTest {
 
     @Test
     fun extractWearableTintMatchesVisualParamsClothingTintSliders() {
-        val tintSlidersByWearable = VisualParams.CLOTHING_SLIDERS
-            .filter { it.label == "Tint Red" || it.label == "Tint Green" || it.label == "Tint Blue" }
-            .groupBy { it.wearableType }
-
-        assertTrue(
-            "Expected clothing tint sliders in VisualParams.CLOTHING_SLIDERS",
-            tintSlidersByWearable.keys.containsAll(
-                listOf(WearableType.SHIRT, WearableType.PANTS, WearableType.SOCKS, WearableType.SKIRT),
-            ),
+        val expectedTintableTypes = listOf(
+            WearableType.SHIRT,
+            WearableType.PANTS,
+            WearableType.SHOES,
+            WearableType.SOCKS,
+            WearableType.JACKET,
+            WearableType.GLOVES,
+            WearableType.UNDERSHIRT,
+            WearableType.UNDERPANTS,
+            WearableType.SKIRT,
+            WearableType.TATTOO,
+            WearableType.UNIVERSAL,
         )
+        assertEquals(expectedTintableTypes, VisualParams.WEARABLE_TINT_SPECS.map { it.wearableType })
 
-        for ((wearableType, sliders) in tintSlidersByWearable) {
-            val redId = sliders.single { it.label == "Tint Red" }.id
-            val greenId = sliders.single { it.label == "Tint Green" }.id
-            val blueId = sliders.single { it.label == "Tint Blue" }.id
-
+        for (spec in VisualParams.WEARABLE_TINT_SPECS) {
             val (r, g, b) = AvatarLayerCompositor.extractWearableTint(
-                wearableType,
-                mapOf(redId to 0.15f, greenId to 0.45f, blueId to 0.85f),
+                spec.wearableType,
+                mapOf(spec.redParamId to 0.15f, spec.greenParamId to 0.45f, spec.blueParamId to 0.85f),
             )
-            assertEquals("Red slider ID $redId mismatch for $wearableType", 0.15f, r, 0.0001f)
-            assertEquals("Green slider ID $greenId mismatch for $wearableType", 0.45f, g, 0.0001f)
-            assertEquals("Blue slider ID $blueId mismatch for $wearableType", 0.85f, b, 0.0001f)
+            assertEquals("Red tint ID ${spec.redParamId} mismatch for ${spec.wearableType}", 0.15f, r, 0.0001f)
+            assertEquals("Green tint ID ${spec.greenParamId} mismatch for ${spec.wearableType}", 0.45f, g, 0.0001f)
+            assertEquals("Blue tint ID ${spec.blueParamId} mismatch for ${spec.wearableType}", 0.85f, b, 0.0001f)
         }
 
+        // Raw RGB tint sliders are replaced by WEARABLE_TINT_SPECS and no longer appear in CLOTHING_SLIDERS.
+        val rawTintSliders = VisualParams.CLOTHING_SLIDERS
+            .filter { it.label == "Tint Red" || it.label == "Tint Green" || it.label == "Tint Blue" }
+        assertTrue("Raw RGB tint sliders should be removed from CLOTHING_SLIDERS", rawTintSliders.isEmpty())
+
         // Fit sliders in VisualParams.CLOTHING_SLIDERS must not alter extracted tint.
-        val fitSlidersByWearable = VisualParams.CLOTHING_SLIDERS
-            .filter { it.label != "Tint Red" && it.label != "Tint Green" && it.label != "Tint Blue" }
-            .groupBy { it.wearableType }
+        val fitSlidersByWearable = VisualParams.CLOTHING_SLIDERS.groupBy { it.wearableType }
         for ((wearableType, fitSliders) in fitSlidersByWearable) {
             val fitParams = fitSliders.associate { it.id to 0.25f }
             assertEquals(
@@ -5973,7 +5976,9 @@ class AppearanceBakingPipelineTest {
         ).use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             val session = ViewerSession(
-                http, scope, appearanceBakeDebounceMs = 10L,
+                http,
+                scope,
+                appearanceBakeDebounceMs = 10L,
                 endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
             )
             try {
@@ -5985,9 +5990,13 @@ class AppearanceBakingPipelineTest {
                 val original = VisualParams.defaultParams().also { it[VisualParams.IDX_HEIGHT] = 75.toByte() }
                 val newer = original.copyOf().also { it[VisualParams.IDX_HEIGHT] = 205.toByte() }
                 val _ = session.scene.applyAvatarAppearance(
-                    avatarId = sim.agent, textureEntryBytes = ByteArray(0),
-                    visualParams = original, appearanceVersion = 1, cofVersion = 1,
-                    hoverHeight = Vec3.ZERO, authoritative = true,
+                    avatarId = sim.agent,
+                    textureEntryBytes = ByteArray(0),
+                    visualParams = original,
+                    appearanceVersion = 1,
+                    cofVersion = 1,
+                    hoverHeight = Vec3.ZERO,
+                    authoritative = true,
                 )
                 val beforePackets = sim.appearancePackets.size
                 sim.inject(

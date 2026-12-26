@@ -2496,17 +2496,7 @@ internal class ViewerSessionBuildStudioHandler(
     }
 
     /** Backward-compatible overload accepting [isMono] for legacy LSL Mono / LSL2 callers. */
-    suspend fun saveAgentScript(
-        itemId: UUID,
-        source: String,
-        isMono: Boolean,
-    ): ScriptCompileResult = with(session) {
-        saveAgentScript(
-            itemId = itemId,
-            source = source,
-            target = ScriptTarget.fromMonoFlag(isMono),
-        )
-    }
+    suspend fun saveAgentScript(itemId: UUID, source: String, isMono: Boolean): ScriptCompileResult = with(session) { saveAgentScript(itemId = itemId, source = source, target = ScriptTarget.fromMonoFlag(isMono)) }
 
     companion object {
         internal const val POST_REZ_PERMISSIONS_TIMEOUT_MS: Long = 10_000L

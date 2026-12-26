@@ -117,6 +117,8 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -1625,12 +1627,13 @@ internal data class ShellChromeState(
     val onLogout: () -> Unit,
     val selectedDestination: NavDestination,
     val onSelectDestination: (NavDestination) -> Unit,
+    val compactItems: List<NavDestination> = NavDestination.COMPACT_ITEMS,
     val onOpenSettings: () -> Unit = {
         host.openSettingsRequested.value = true
         onSelectDestination(NavDestination.MORE)
     },
     val dockedDestination: NavDestination? = null,
-    val navLayout: NavigationLayoutProjection = NavigationLayoutProjection.DEFAULT,
+    val navLayout: NavigationLayoutProjection = NavigationLayoutProjection(compactItems = compactItems),
     val layout: LayoutPack = LayoutPacks.DEFAULT,
     val look: ResolvedLook = LookResolver.default(),
     val packGeometry: LpPackGeometry = LpLayoutModel.geometryFor(layout.key),
@@ -1649,6 +1652,7 @@ internal data class ShellChromeState(
 
     fun badgeCount(destination: NavDestination): Int = (destinationBadges[destination] ?: 0).coerceAtLeast(0)
     fun isDestinationActive(destination: NavDestination): Boolean = selectedDestination == destination || dockedDestination == destination
+    fun compactSelectedDestination(): NavDestination = navLayout.compactSelectionFor(selectedDestination)
 }
 
 /**
@@ -1662,6 +1666,7 @@ internal fun resolveShellDestinationBadges(
 ): Map<NavDestination, Int> = mapOf(
     NavDestination.CHAT to chatUnread.totalCount.coerceAtLeast(0),
     NavDestination.FRIENDS to (unreadNotices.coerceAtLeast(0) + pendingOffersCount.coerceAtLeast(0)),
+    NavDestination.GROUPS to unreadNotices.coerceAtLeast(0),
 )
 
 /**
@@ -3705,7 +3710,16 @@ internal fun ShellTitleHeading(
     maxLines: Int = 1,
     overflow: TextOverflow = TextOverflow.Ellipsis,
     textAlign: TextAlign? = null,
+    semanticText: String? = null,
 ) {
+    val headingModifier = if (semanticText != null) {
+        modifier.clearAndSetSemantics {
+            heading()
+            this.text = AnnotatedString(semanticText)
+        }
+    } else {
+        modifier.semantics { heading() }
+    }
     Text(
         text = text,
         style = style,
@@ -3715,7 +3729,7 @@ internal fun ShellTitleHeading(
         maxLines = maxLines,
         overflow = overflow,
         textAlign = textAlign,
-        modifier = modifier.semantics { heading() },
+        modifier = headingModifier,
     )
 }
 
