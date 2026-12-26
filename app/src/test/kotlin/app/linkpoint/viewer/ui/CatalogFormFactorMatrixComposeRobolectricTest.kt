@@ -137,9 +137,9 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
             if (pumpFrame()) return
         }
         if (expectedHostTag != null && settledAfterFound < 3) {
-            val deadlineNs = System.nanoTime() + 5_000_000_000L
-            while (System.nanoTime() < deadlineNs) {
-                Thread.sleep(10L)
+            // Bounded deterministic fallback (240 frames): no wall-clock
+            // polling; pumpFrame idles the looper and advances one frame.
+            repeat(240) {
                 if (pumpFrame()) return
             }
         }
