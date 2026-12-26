@@ -2723,30 +2723,6 @@ internal fun OfflineBuildStudioScreen(
     }
 }
 
-internal fun resolveOfflineBuildStudioSplitMode(
-    maxWidthDp: Float,
-    posture: WindowPostureState,
-    windowLayoutClass: WindowLayoutClass = WindowLayoutClass.DEFAULT,
-    splitSelection: NonWorldSplitSelectionState? = null,
-    inSplitCockpitPane: Boolean = false,
-): SplitCockpitMode = when {
-    inSplitCockpitPane ||
-        splitSelection?.isSplitSecondaryPaneVisible == true ||
-        splitSelection?.isSplitDetailPaneActive == true -> SplitCockpitMode.NONE
-
-    posture.isTabletop -> SplitCockpitMode.TABLETOP
-
-    posture.isBook -> SplitCockpitMode.BOOK
-
-    windowLayoutClass.canUseInternalTwoPaneSplit(
-        containerWidthDp = maxWidthDp.dp,
-        splitSelection = splitSelection,
-        inSplitCockpitPane = inSplitCockpitPane,
-    ) -> SplitCockpitMode.WIDE_HORIZONTAL
-
-    else -> SplitCockpitMode.NONE
-}
-
 private class BuildStudioFocusCoordinator {
     var activeFocusRequester: FocusRequester? = null
     var activeFocusKey: Any? = null

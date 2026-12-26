@@ -8,11 +8,16 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -33,6 +38,7 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,6 +53,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -83,6 +90,14 @@ internal const val SPLIT_COCKPIT_WORLD_WEIGHT: Float = 0.56f
 internal const val SPLIT_COCKPIT_DOCKED_WEIGHT: Float = 0.44f
 internal val SPLIT_COCKPIT_EXPAND_CHIP_MIN_SIZE: Dp = 48.dp
 internal val SPLIT_COCKPIT_EXPAND_HUD_GAP: Dp = 4.dp
+
+/**
+ * Additional bottom-edge clearance requested by shell chrome anchored at the bottom center of the
+ * World viewport (such as the collapsed vertical `split_cockpit_expand` chip in `PORTRAIT_STACKED`
+ * or `TABLETOP` modes) so World HUD clusters like `WorldChatBar` lift cleanly above it without
+ * suppressing `WindowInsets.safeDrawing` bottom insets.
+ */
+internal val LocalWorldHudExtraBottomClearance = compositionLocalOf { 0.dp }
 
 /**
  * Computes the extra bottom-edge HUD clearance required to keep bottom-anchored World HUD clusters
@@ -552,4 +567,90 @@ fun AdaptiveSplitCockpitPane(
             }
         }
     }
+}
+
+internal data class RootSplitCockpitPaneInsets(
+    val isVerticalSplit: Boolean,
+    val primaryConsumedEdge: WindowInsetsSides,
+    val primaryOverlayInsets: PaddingValues,
+    val secondaryOverlayPadding: PaddingValues,
+    val secondarySafeAreaEdges: WindowInsetsSides,
+    val secondaryConsumedSeamEdge: WindowInsetsSides,
+    val primaryCoveredSafeAreaInsets: WindowInsets?,
+)
+
+@Composable
+internal fun rememberRootSplitCockpitPaneInsets(
+    splitMode: SplitCockpitMode,
+): RootSplitCockpitPaneInsets {
+    val overlayInsets = LocalShellOverlayInsets.current
+    val layoutDirection = LocalLayoutDirection.current
+    val overlayStart = overlayInsets.calculateStartPadding(layoutDirection)
+    val overlayTop = overlayInsets.calculateTopPadding()
+    val overlayEnd = overlayInsets.calculateEndPadding(layoutDirection)
+    val overlayBottom = overlayInsets.calculateBottomPadding()
+    val isVerticalSplit = splitMode == SplitCockpitMode.TABLETOP || splitMode == SplitCockpitMode.PORTRAIT_STACKED
+    val primaryConsumedEdge = if (isVerticalSplit) WindowInsetsSides.Bottom else WindowInsetsSides.End
+    val primaryOverlayInsets = if (isVerticalSplit) {
+        PaddingValues(
+            start = overlayStart,
+            top = overlayTop,
+            end = overlayEnd,
+            bottom = 0.dp,
+        )
+    } else {
+        PaddingValues(
+            start = overlayStart,
+            top = overlayTop,
+            end = 0.dp,
+            bottom = overlayBottom,
+        )
+    }
+    val leadingPaneOnlyBottomDock =
+        LocalShellLeadingPaneBottomDock.current && splitMode == SplitCockpitMode.BOOK
+    val secondaryOverlayPadding = if (isVerticalSplit) {
+        PaddingValues(
+            start = overlayStart,
+            top = 0.dp,
+            end = overlayEnd,
+            bottom = overlayBottom,
+        )
+    } else {
+        PaddingValues(
+            start = 0.dp,
+            top = 0.dp,
+            end = overlayEnd,
+            bottom = if (leadingPaneOnlyBottomDock) 0.dp else overlayBottom,
+        )
+    }
+    val secondarySafeAreaEdges = if (isVerticalSplit) {
+        WindowInsetsSides.Start + WindowInsetsSides.End + WindowInsetsSides.Bottom
+    } else {
+        WindowInsetsSides.Top + WindowInsetsSides.Bottom + WindowInsetsSides.End
+    }
+    val secondaryConsumedSeamEdge = if (isVerticalSplit) {
+        WindowInsetsSides.Top
+    } else {
+        WindowInsetsSides.Start
+    }
+    var primaryCoveredSafeAreaSides: WindowInsetsSides? = null
+    if (overlayTop > 0.dp) {
+        primaryCoveredSafeAreaSides = primaryCoveredSafeAreaSides?.plus(WindowInsetsSides.Top) ?: WindowInsetsSides.Top
+    }
+    if (overlayStart > 0.dp) {
+        primaryCoveredSafeAreaSides = primaryCoveredSafeAreaSides?.plus(WindowInsetsSides.Start) ?: WindowInsetsSides.Start
+    }
+    if (!isVerticalSplit && overlayBottom > 0.dp) {
+        primaryCoveredSafeAreaSides = primaryCoveredSafeAreaSides?.plus(WindowInsetsSides.Bottom) ?: WindowInsetsSides.Bottom
+    }
+    val primaryCoveredSafeAreaInsets = primaryCoveredSafeAreaSides?.let { safeAreaChromeInsets().only(it) }
+    return RootSplitCockpitPaneInsets(
+        isVerticalSplit = isVerticalSplit,
+        primaryConsumedEdge = primaryConsumedEdge,
+        primaryOverlayInsets = primaryOverlayInsets,
+        secondaryOverlayPadding = secondaryOverlayPadding,
+        secondarySafeAreaEdges = secondarySafeAreaEdges,
+        secondaryConsumedSeamEdge = secondaryConsumedSeamEdge,
+        primaryCoveredSafeAreaInsets = primaryCoveredSafeAreaInsets,
+    )
 }

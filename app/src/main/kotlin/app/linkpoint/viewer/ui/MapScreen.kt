@@ -1061,15 +1061,10 @@ internal fun MapScreen(
 
         val windowLayoutClass = LocalWindowLayoutClass.current
         val splitSelection = LocalNonWorldSplitSelection.current
-        val inSplitCockpitPane = LocalInSplitCockpitPane.current
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val availW = maxWidth
             val availH = maxHeight
-            val useTwoPaneMap = windowLayoutClass.canUseInternalTwoPaneSplit(
-                containerWidthDp = availW,
-                splitSelection = splitSelection,
-                inSplitCockpitPane = inSplitCockpitPane,
-            )
+            val useTwoPaneMap = windowLayoutClass.canUseInternalTwoPaneSplitInPane(availW, splitSelection)
             if (isMiniMap) {
                 Box(Modifier.fillMaxSize()) {
                     worldMapCanvas(Modifier.fillMaxSize(), !useTwoPaneMap, false, 0f)

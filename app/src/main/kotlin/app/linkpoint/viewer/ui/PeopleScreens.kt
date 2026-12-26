@@ -675,7 +675,6 @@ fun FriendsScreen(
 
     val windowLayoutClass = LocalWindowLayoutClass.current
     val splitSelection = LocalNonWorldSplitSelection.current
-    val inSplitCockpitPane = LocalInSplitCockpitPane.current
     Column(Modifier.fillMaxSize()) {
         if (showSubViewFilterBar) {
             PeopleSubScreenFilterStrip(
@@ -684,11 +683,7 @@ fun FriendsScreen(
             )
         }
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-            val isExpanded = windowLayoutClass.canUseInternalTwoPaneSplit(
-                containerWidthDp = maxWidth,
-                splitSelection = splitSelection,
-                inSplitCockpitPane = inSplitCockpitPane,
-            )
+            val isExpanded = windowLayoutClass.canUseInternalTwoPaneSplitInPane(maxWidth, splitSelection)
             val cs = MaterialTheme.colorScheme
             val friendListColumn: @Composable (Modifier) -> Unit = { listMod ->
                 val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
@@ -2245,7 +2240,6 @@ internal fun RadarScreenContent(
 
         val windowLayoutClass = LocalWindowLayoutClass.current
         val splitSelection = LocalNonWorldSplitSelection.current
-        val inSplitCockpitPane = LocalInSplitCockpitPane.current
         Column(Modifier.fillMaxSize()) {
             if (showSubViewFilterBar) {
                 PeopleSubScreenFilterStrip(
@@ -2256,13 +2250,7 @@ internal fun RadarScreenContent(
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                 val availW = maxWidth
                 val availH = maxHeight
-                if (
-                    windowLayoutClass.canUseInternalTwoPaneSplit(
-                        containerWidthDp = availW,
-                        splitSelection = splitSelection,
-                        inSplitCockpitPane = inSplitCockpitPane,
-                    )
-                ) {
+                if (windowLayoutClass.canUseInternalTwoPaneSplitInPane(availW, splitSelection)) {
                     Row(Modifier.fillMaxSize().testTag("radar_two_pane_row")) {
                         val plotPaneWidth = (availW * 0.45f).coerceAtMost(420.dp)
                         radarPlot(Modifier.width(plotPaneWidth).fillMaxHeight(), false, 120.dp, false, null)

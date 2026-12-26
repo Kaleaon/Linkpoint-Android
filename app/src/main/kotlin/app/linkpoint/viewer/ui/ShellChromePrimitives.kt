@@ -314,14 +314,6 @@ internal val LocalShellCompactHeightPolicy = compositionLocalOf {
 internal val LocalInSplitCockpitPane = compositionLocalOf { false }
 
 /**
- * Additional bottom-edge clearance requested by shell chrome anchored at the bottom center of the
- * World viewport (such as the collapsed vertical `split_cockpit_expand` chip in `PORTRAIT_STACKED`
- * or `TABLETOP` modes) so World HUD clusters like `WorldChatBar` lift cleanly above it without
- * suppressing `WindowInsets.safeDrawing` bottom insets.
- */
-internal val LocalWorldHudExtraBottomClearance = compositionLocalOf { 0.dp }
-
-/**
  * Returns a copy of this [PaddingValues] with [extraBottom] added to its bottom padding.
  * When [extraBottom] is `0.dp`, returns this instance unchanged.
  */

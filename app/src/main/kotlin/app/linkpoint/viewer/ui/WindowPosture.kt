@@ -1282,3 +1282,42 @@ internal fun rememberShouldUseCompactHeaderLayout(
  */
 @Composable
 internal fun currentLinkpointWindowClass(): LinkpointWindowClass = LocalLinkpointWindowClass.current ?: rememberLinkpointWindowClass()
+
+/**
+ * Composable helper that checks [WindowLayoutClass.canUseInternalTwoPaneSplit] while automatically
+ * suppressing nested splits when hosted inside a docked split-cockpit pane
+ * ([LocalInSplitCockpitPane]).
+ */
+@Composable
+internal fun WindowLayoutClass.canUseInternalTwoPaneSplitInPane(
+    containerWidthDp: Dp,
+    splitSelection: NonWorldSplitSelectionState? = LocalNonWorldSplitSelection.current,
+): Boolean = canUseInternalTwoPaneSplit(
+    containerWidthDp = containerWidthDp,
+    splitSelection = splitSelection,
+    inSplitCockpitPane = LocalInSplitCockpitPane.current,
+)
+
+internal fun resolveOfflineBuildStudioSplitMode(
+    maxWidthDp: Float,
+    posture: WindowPostureState,
+    windowLayoutClass: WindowLayoutClass = WindowLayoutClass.DEFAULT,
+    splitSelection: NonWorldSplitSelectionState? = null,
+    inSplitCockpitPane: Boolean = false,
+): SplitCockpitMode = when {
+    inSplitCockpitPane ||
+        splitSelection?.isSplitSecondaryPaneVisible == true ||
+        splitSelection?.isSplitDetailPaneActive == true -> SplitCockpitMode.NONE
+
+    posture.isTabletop -> SplitCockpitMode.TABLETOP
+
+    posture.isBook -> SplitCockpitMode.BOOK
+
+    windowLayoutClass.canUseInternalTwoPaneSplit(
+        containerWidthDp = maxWidthDp.dp,
+        splitSelection = splitSelection,
+        inSplitCockpitPane = inSplitCockpitPane,
+    ) -> SplitCockpitMode.WIDE_HORIZONTAL
+
+    else -> SplitCockpitMode.NONE
+}
