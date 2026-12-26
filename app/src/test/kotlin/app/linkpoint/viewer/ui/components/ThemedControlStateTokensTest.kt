@@ -11,6 +11,7 @@ import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.SegStyle
+import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
@@ -1035,8 +1036,18 @@ class ThemedControlStateTokensTest {
                     "surfaceContainerHigh" to surfaceContainerHighOpaque,
                 )
 
-                if (tokens.dragElevationDelta <= 0.dp) {
-                    failures += "$ctx dragElevationDelta must be positive (${tokens.dragElevationDelta})"
+                when (look.shadowPolicy) {
+                    ShadowPolicy.ELEVATED -> {
+                        if (tokens.dragElevationDelta <= 0.dp) {
+                            failures += "$ctx dragElevationDelta must be positive for ELEVATED (${tokens.dragElevationDelta})"
+                        }
+                    }
+
+                    ShadowPolicy.BEVEL, ShadowPolicy.NONE -> {
+                        if (tokens.dragElevationDelta != 0.dp) {
+                            failures += "$ctx dragElevationDelta must be 0.dp for ${look.shadowPolicy} (${tokens.dragElevationDelta})"
+                        }
+                    }
                 }
                 if (tokens.hoveredSurfaceOverlayColor.alpha <= 0f || tokens.hoveredSurfaceOverlayColor.alpha >= 1f) {
                     failures += "$ctx hoveredSurfaceOverlayColor alpha must be in (0, 1)"
@@ -1261,5 +1272,36 @@ class ThemedControlStateTokensTest {
                 drawBorder = false,
             ),
         )
+    }
+
+    @Test
+    fun dragElevationDeltaRespectsShadowPolicyForBevelFlatAndElevatedPacks() {
+        val palette = Palettes.ALL.first()
+
+        for (bevelPack in listOf(LayoutPacks.WINAMP, LayoutPacks.WIN95)) {
+            val cs = buildLinkpointColorScheme(palette, bevelPack)
+            val lp = buildLinkpointExtraColors(palette, bevelPack)
+            val look = LookResolver.resolve(bevelPack, cs, lp)
+            val tokens = ThemedControlStateTokens.resolve(look, cs, lp.trackFill)
+            assertEquals("Expected ${bevelPack.key} to use ShadowPolicy.BEVEL", ShadowPolicy.BEVEL, look.shadowPolicy)
+            assertEquals("Expected ${bevelPack.key} dragElevationDelta to be 0.dp", 0.dp, tokens.dragElevationDelta)
+        }
+
+        val nonePacks = LayoutPacks.ALL.filter { it.shadowPolicy == ShadowPolicy.NONE }
+        assertTrue("Expected at least one ShadowPolicy.NONE layout pack", nonePacks.isNotEmpty())
+        for (nonePack in nonePacks) {
+            val cs = buildLinkpointColorScheme(palette, nonePack)
+            val lp = buildLinkpointExtraColors(palette, nonePack)
+            val look = LookResolver.resolve(nonePack, cs, lp)
+            val tokens = ThemedControlStateTokens.resolve(look, cs, lp.trackFill)
+            assertEquals("Expected ${nonePack.key} dragElevationDelta to be 0.dp", 0.dp, tokens.dragElevationDelta)
+        }
+
+        val elevatedCs = buildLinkpointColorScheme(palette, LayoutPacks.M3_EXPRESSIVE)
+        val elevatedLp = buildLinkpointExtraColors(palette, LayoutPacks.M3_EXPRESSIVE)
+        val elevatedLook = LookResolver.resolve(LayoutPacks.M3_EXPRESSIVE, elevatedCs, elevatedLp)
+        val elevatedTokens = ThemedControlStateTokens.resolve(elevatedLook, elevatedCs, elevatedLp.trackFill)
+        assertEquals(ShadowPolicy.ELEVATED, elevatedLook.shadowPolicy)
+        assertEquals(ThemedControlStateTokens.DRAG_ELEVATION_DELTA, elevatedTokens.dragElevationDelta)
     }
 }
