@@ -5442,9 +5442,25 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             self.assertIn("com.pinterest.ktlint:ktlint-cli:1.8.0", result.stderr)
             self.assertIn("not covered by an active unpinned <trusted-key>", result.stderr)
 
+    @staticmethod
+    def _strip_android_test_plugin_component(content: str) -> str:
+        return re.sub(
+            r'\s*<component\s+group="com\.android\.test"\s+name="com\.android\.test\.gradle\.plugin"[^>]*>.*?</component>',
+            "",
+            content,
+            flags=re.DOTALL,
+        )
+
     def test_allows_android_test_plugin_via_active_trusted_key_and_skips_missing_ktlint(self) -> None:
         with self.subTest(case="passes_with_bumped_android_test_and_without_ktlint"):
             fixture = self._create_repo_fixture()
+            metadata_path = fixture / "gradle/verification-metadata.xml"
+            metadata_path.write_text(
+                self._strip_android_test_plugin_component(
+                    metadata_path.read_text(encoding="utf-8")
+                ),
+                encoding="utf-8",
+            )
             catalog_path = fixture / "gradle/libs.versions.toml"
             content = catalog_path.read_text(encoding="utf-8")
             target_plugin = 'android-test = { id = "com.android.test", version.ref = "agp" }'
@@ -5470,7 +5486,9 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         with self.subTest(case="fails_when_android_test_trusted_key_is_ignored_by_full_fingerprint"):
             fixture = self._create_repo_fixture()
             metadata_path = fixture / "gradle/verification-metadata.xml"
-            content = metadata_path.read_text(encoding="utf-8")
+            content = self._strip_android_test_plugin_component(
+                metadata_path.read_text(encoding="utf-8")
+            )
             ignored_close = "      </ignored-keys>\n"
             self.assertIn(ignored_close, content)
             updated = content.replace(
