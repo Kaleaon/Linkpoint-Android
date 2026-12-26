@@ -1385,6 +1385,13 @@ class CommandPaletteComposeRobolectricTest {
         val runBtn = composeRule.onNodeWithTag("command_palette_run_tool:set_weather")
         val _ = runBtn.assertIsEnabled().performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) { attempt == 1 }
+        // Feedback is published from the execution coroutine after the attempt
+        // counter increments; wait for the banner to actually be displayed.
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            runCatching {
+                composeRule.onNodeWithTag("command_palette_feedback_banner").assertIsDisplayed()
+            }.isSuccess
+        }
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("command_palette_feedback_banner").assertIsDisplayed()
