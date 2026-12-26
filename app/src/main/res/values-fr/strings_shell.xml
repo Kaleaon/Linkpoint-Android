@@ -1520,6 +1520,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_desktop_shortcut_cycle_side_pane">Basculer entre fenêtres et panneaux</string>
     <string name="shell_desktop_shortcut_cycle_windows_panes_reverse">Basculer entre fenêtres et panneaux (inversé)</string>
     <string name="shell_desktop_shortcut_diagnostics_stats">Diagnostics et statistiques</string>
+    <string name="shell_desktop_shortcut_focus_menu_bar">Activer la barre de menus</string>
     <string name="shell_desktop_shortcut_friends">Amis</string>
     <string name="shell_desktop_shortcut_group_build_mode">Mode construction</string>
     <string name="shell_desktop_shortcut_group_desktop_menu">Menu du bureau</string>

@@ -1576,6 +1576,7 @@
     <string name="shell_desktop_shortcut_cycle_side_pane">Переключить окна и панели</string>
     <string name="shell_desktop_shortcut_cycle_windows_panes_reverse">Переключить окна и панели (назад)</string>
     <string name="shell_desktop_shortcut_diagnostics_stats">Диагностика и статистика</string>
+    <string name="shell_desktop_shortcut_focus_menu_bar">Фокус на строку меню</string>
     <string name="shell_desktop_shortcut_friends">Друзья</string>
     <string name="shell_desktop_shortcut_group_build_mode">Режим строительства</string>
     <string name="shell_desktop_shortcut_group_desktop_menu">Меню рабочего стола</string>

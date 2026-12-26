@@ -1520,6 +1520,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_shortcut_cycle_side_pane">Cambia finestre e pannelli</string>
     <string name="shell_desktop_shortcut_cycle_windows_panes_reverse">Cambia finestre e pannelli (indietro)</string>
     <string name="shell_desktop_shortcut_diagnostics_stats">Diagnostica e statistiche</string>
+    <string name="shell_desktop_shortcut_focus_menu_bar">Attiva barra dei menu</string>
     <string name="shell_desktop_shortcut_friends">Amici</string>
     <string name="shell_desktop_shortcut_group_build_mode">Modalità costruzione</string>
     <string name="shell_desktop_shortcut_group_desktop_menu">Menu desktop</string>
