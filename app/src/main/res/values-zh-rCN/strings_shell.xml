@@ -101,6 +101,7 @@
     <string name="dest_grid_console_empty_all_severities_off">所有严重级别筛选均已关闭。请启用某个级别或清除筛选以查看已缓冲的日志。</string>
     <string name="dest_grid_console_empty_filter_no_match">没有与当前严重级别和搜索筛选匹配的已缓冲日志。</string>
     <string name="dest_grid_console_empty_query_no_match">没有与\"%1$s\"匹配的已缓冲日志。</string>
+    <string name="dest_grid_console_empty_title">暂无遥测日志</string>
     <string name="dest_grid_console_errors_count">错误:%1$d</string>
     <string name="dest_grid_console_errors_empty">没有记录出错的遥测条目 。</string>
     <string name="dest_grid_console_export_create_failed">MediaStore 拒绝在“下载”中创建 %1$s。</string>
@@ -108,6 +109,7 @@
     <string name="dest_grid_console_export_unknown_error">未知错误</string>
     <string name="dest_grid_console_filter_label">过滤遥测日志</string>
     <string name="dest_grid_console_info_count">信息: %1$d</string>
+    <string name="dest_grid_console_no_match_title">无匹配的日志</string>
     <string name="dest_grid_console_pause">暂停</string>
     <string name="dest_grid_console_resume">继续</string>
     <plurals name="dest_grid_console_resume_buffered">
