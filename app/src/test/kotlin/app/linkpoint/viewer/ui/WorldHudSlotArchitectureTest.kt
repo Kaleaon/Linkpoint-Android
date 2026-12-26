@@ -56,6 +56,14 @@ class WorldHudSlotArchitectureTest {
                 File(file.parentFile, "GlesSceneDiagnostics.kt"),
                 File(file.parentFile, "GlesPresentationPacingPolicy.kt"),
                 File(file.parentFile, "GlesSpotProjector.kt"),
+                File(file.parentFile, "GlesWorldRendererLifecycle.kt"),
+                File(file.parentFile, "GlesWorldRendererSceneSync.kt"),
+                File(file.parentFile, "GlesWorldRendererGeometry.kt"),
+                File(file.parentFile, "GlesWorldRendererFramePass.kt"),
+                File(file.parentFile, "GlesWorldRendererDrawItems.kt"),
+                File(file.parentFile, "GlesWorldRendererDrawBuckets.kt"),
+                File(file.parentFile, "GlesRendererColorAndLightingHelpers.kt"),
+                File(file.parentFile, "GlesRendererSkinningAndScalingHelpers.kt"),
             )
 
             else -> listOf(file)

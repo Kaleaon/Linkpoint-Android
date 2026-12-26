@@ -20,6 +20,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -2443,6 +2444,7 @@ fun MasterAudioMuteButton(
                         )
                     },
                 )
+                // ui-audio-primitive: AccessibleSwitchRow wraps toggleable with UI audio
                 .toggleable(
                     value = muted,
                     interactionSource = interactionSource,
@@ -2498,14 +2500,27 @@ fun ThemedSwitchRow(
     val performUiAudio = rememberUiAudioPerformer()
     val rowShape = look.tileShape
     val rowVerticalPadding = look.densityTokens.rowVerticalPadding
+    val interactionSource = remember { MutableInteractionSource() }
+    val isHovered by interactionSource.collectIsHoveredAsState()
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val stateTokens = rememberThemedControlStateTokens()
     CompositionLocalProvider(LocalFocusRingShape provides rowShape) {
         Row(
             modifier = modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
                 .clip(rowShape)
+                .themedInteractiveState(
+                    interactionSource = interactionSource,
+                    enabled = enabled,
+                    shape = rowShape,
+                    stateTokens = stateTokens,
+                )
+                // ui-audio-primitive: AccessibleCheckboxRow wraps toggleable with UI audio
                 .toggleable(
                     value = checked,
+                    interactionSource = interactionSource,
+                    indication = LocalIndication.current,
                     enabled = enabled,
                     role = Role.Switch,
                     onValueChange = { next ->
@@ -2527,7 +2542,7 @@ fun ThemedSwitchRow(
                     Text(
                         text = title,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = if (enabled) cs.onSurface else cs.onSurfaceVariant,
+                        color = if (enabled) cs.onSurface else stateTokens.listRowDisabledTitleColor,
                         modifier = Modifier.weight(1f, fill = false),
                     )
                     titleAccessory?.invoke()
@@ -2536,13 +2551,15 @@ fun ThemedSwitchRow(
                     Text(
                         text = summary,
                         style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
+                        color = if (enabled) cs.onSurfaceVariant else stateTokens.disabledSupportingTextColor,
                     )
                 }
             }
             SkinSwitchIndicator(
                 checked = checked,
                 enabled = enabled,
+                hovered = isHovered,
+                pressed = isPressed,
             )
         }
     }
@@ -2569,14 +2586,27 @@ fun ThemedCheckboxRow(
     val performUiAudio = rememberUiAudioPerformer()
     val rowShape = look.tileShape
     val rowVerticalPadding = look.densityTokens.rowVerticalPadding
+    val interactionSource = remember { MutableInteractionSource() }
+    val isHovered by interactionSource.collectIsHoveredAsState()
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val stateTokens = rememberThemedControlStateTokens()
     CompositionLocalProvider(LocalFocusRingShape provides rowShape) {
         Row(
             modifier = modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
                 .clip(rowShape)
+                .themedInteractiveState(
+                    interactionSource = interactionSource,
+                    enabled = enabled,
+                    shape = rowShape,
+                    stateTokens = stateTokens,
+                )
+                // ui-audio-primitive: AccessibleSwitchControl wraps toggleable with UI audio
                 .toggleable(
                     value = checked,
+                    interactionSource = interactionSource,
+                    indication = LocalIndication.current,
                     enabled = enabled,
                     role = Role.Checkbox,
                     onValueChange = { next ->
@@ -2591,19 +2621,21 @@ fun ThemedCheckboxRow(
             SkinCheckboxIndicator(
                 checked = checked,
                 enabled = enabled,
+                hovered = isHovered,
+                pressed = isPressed,
             )
             Spacer(Modifier.width(LocalLinkpointDensity.current.listSpacing))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = if (enabled) cs.onSurface else cs.onSurfaceVariant,
+                    color = if (enabled) cs.onSurface else stateTokens.listRowDisabledTitleColor,
                 )
                 if (!summary.isNullOrBlank()) {
                     Text(
                         text = summary,
                         style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
+                        color = if (enabled) cs.onSurfaceVariant else stateTokens.disabledSupportingTextColor,
                     )
                 }
             }
@@ -2633,14 +2665,27 @@ fun ThemedRadioRow(
     val performUiAudio = rememberUiAudioPerformer()
     val rowShape = look.tileShape
     val rowVerticalPadding = look.densityTokens.rowVerticalPadding
+    val interactionSource = remember { MutableInteractionSource() }
+    val isHovered by interactionSource.collectIsHoveredAsState()
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val stateTokens = rememberThemedControlStateTokens()
     CompositionLocalProvider(LocalFocusRingShape provides rowShape) {
         Row(
             modifier = modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
                 .clip(rowShape)
+                .themedInteractiveState(
+                    interactionSource = interactionSource,
+                    enabled = enabled,
+                    shape = rowShape,
+                    stateTokens = stateTokens,
+                )
+                // ui-audio-primitive: AccessibleRadioRow wraps selectable with UI audio
                 .selectable(
                     selected = selected,
+                    interactionSource = interactionSource,
+                    indication = LocalIndication.current,
                     enabled = enabled,
                     role = Role.RadioButton,
                     onClick = {
@@ -2658,6 +2703,8 @@ fun ThemedRadioRow(
             SkinRadioIndicator(
                 selected = selected,
                 enabled = enabled,
+                hovered = isHovered,
+                pressed = isPressed,
             )
             leadingPreview?.invoke()
             Column(modifier = Modifier.weight(1f)) {
@@ -2670,7 +2717,7 @@ fun ThemedRadioRow(
                         text = title,
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                        color = if (enabled) cs.onSurface else cs.onSurfaceVariant,
+                        color = if (enabled) cs.onSurface else stateTokens.listRowDisabledTitleColor,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false),
@@ -2681,7 +2728,7 @@ fun ThemedRadioRow(
                     Text(
                         text = summary,
                         style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
+                        color = if (enabled) cs.onSurfaceVariant else stateTokens.disabledSupportingTextColor,
                         maxLines = 3,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -3122,6 +3169,7 @@ fun ThemedSlider(
     SideEffect {
         hapticTracker.sync(value, valueRange, steps)
     }
+    // ui-audio-primitive: AccessibleSlider wraps SkinSlider with detent UI audio
     SkinSlider(
         value = value,
         onValueChange = { next ->
@@ -3259,13 +3307,13 @@ fun ThemedLabeledSlider(
                                     minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
                                 )
                                 .then(pillTagModifier)
+                                // ui-audio-primitive: AccessibleHoldButton wraps combinedClickable with UI audio
                                 .combinedClickable(
                                     enabled = enabled,
                                     role = Role.Button,
                                     onClick = {
                                         if (allowDirectInput) {
                                             performHaptic(HapticEffect.CHIP_TAP)
-                                            performUiAudio(UiInteractionSound.BUTTON_TAP)
                                             showNumericDialog = true
                                         }
                                     },
@@ -3625,6 +3673,7 @@ private fun SteppedSkinSlider(
                         onApplyDiscreteValue(next, HapticEffect.SLIDER_STEP)
                     },
                     enabled = canDecrease,
+                    playInteractionSound = false,
                     modifier = Modifier
                         .defaultMinSize(
                             minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
@@ -3640,6 +3689,7 @@ private fun SteppedSkinSlider(
                     )
                 }
             }
+            // ui-audio-primitive: AccessibleLabeledSlider wraps SkinSlider with detent UI audio
             SkinSlider(
                 value = value,
                 onValueChange = handleSliderValueChange,
@@ -3669,6 +3719,7 @@ private fun SteppedSkinSlider(
                         onApplyDiscreteValue(next, HapticEffect.SLIDER_STEP)
                     },
                     enabled = canIncrease,
+                    playInteractionSound = false,
                     modifier = Modifier
                         .defaultMinSize(
                             minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
@@ -3686,6 +3737,7 @@ private fun SteppedSkinSlider(
             }
         }
     } else {
+        // ui-audio-primitive: AccessibleCompactSlider wraps SkinSlider with detent UI audio
         SkinSlider(
             value = value,
             onValueChange = handleSliderValueChange,
@@ -3794,6 +3846,7 @@ private fun SliderNumericValueChip(
                         minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
                         minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
                     )
+                    // ui-audio-primitive: AccessibleActionTile wraps combinedClickable with UI audio
                     .combinedClickable(
                         interactionSource = chipInteractionSource,
                         indication = LocalIndication.current,
@@ -3947,6 +4000,7 @@ private fun SliderNumericEntryDialog(
                         }
                     }
                 },
+                playInteractionSound = false,
                 modifier = Modifier
                     .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
                     .then(confirmTagModifier),

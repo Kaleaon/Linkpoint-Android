@@ -37,7 +37,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.CapabilityResourceResult
-import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.MuteFlags
 import app.linkpoint.core.model.MuteListCodec
@@ -228,10 +227,13 @@ internal fun ChatDetailInspector(
     val cs = MaterialTheme.colorScheme
     val densityTokens = LocalLinkpointLook.current.densityTokens
     val chat by host.session.chat.collectAsStateWithLifecycle()
+    val conferenceChat by host.session.conferenceChat.collectAsStateWithLifecycle()
+    val groupChat by host.session.groupChat.collectAsStateWithLifecycle()
     val connState by host.session.state.collectAsStateWithLifecycle()
     val region by host.session.region.collectAsStateWithLifecycle()
     val nearby by host.session.nearby.collectAsStateWithLifecycle()
     val isConnected = connState == ConnectionState.CONNECTED
+    val selfId = host.session.selfId
     val thread = selectionState.selectedChatThread
     val draftKey = remember(thread) { thread.draftStorageKey() }
     var replyDraft by rememberSaveable(draftKey) { mutableStateOf("") }
@@ -243,15 +245,8 @@ internal fun ChatDetailInspector(
         is ChatDetailSelection.Group -> thread.groupName.ifBlank { "—" }
     }
 
-    val recentMessages = remember(chat, thread) {
-        chat.filter { entry ->
-            when (thread) {
-                ChatDetailSelection.Local -> entry.kind == ChatKind.LOCAL || entry.kind == ChatKind.OBJECT_IM
-                is ChatDetailSelection.Im -> entry.kind == ChatKind.IM && entry.sessionId == thread.peerId
-                is ChatDetailSelection.Conference -> entry.kind == ChatKind.IM && entry.sessionId == thread.sessionId
-                is ChatDetailSelection.Group -> entry.kind == ChatKind.IM && entry.sessionId == thread.groupId
-            }
-        }.takeLast(8)
+    val recentMessages = remember(thread, chat, conferenceChat, groupChat, selfId) {
+        selectChatDetailMessages(thread, chat, conferenceChat, groupChat, selfId)
     }
 
     Column(

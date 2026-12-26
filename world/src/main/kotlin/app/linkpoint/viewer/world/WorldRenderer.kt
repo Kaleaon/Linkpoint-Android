@@ -1401,6 +1401,8 @@ class WorldRenderer(
     @Volatile
     internal var viewportTouchSuppressed: Boolean = false
 
+    @Volatile internal var viewportHoverSuppressed: Boolean = false
+
     @Volatile override var onWorldSecondaryPick: ((PickHit) -> Unit)? = null
 
     internal val _hoveredWorldTarget = MutableStateFlow<ViewportHoverTarget?>(null)
@@ -2260,14 +2262,9 @@ class WorldRenderer(
         isHapticsEnabled = { hapticsEnabled },
     )
 
-    override fun setViewportTouchSuppressed(suppressed: Boolean) {
-        viewportTouchSuppressed = suppressed
-        if (Looper.myLooper() == Looper.getMainLooper()) {
-            activeTouchController?.setTouchInputSuppressed(suppressed)
-        } else {
-            val _ = mainHandler.post { activeTouchController?.setTouchInputSuppressed(viewportTouchSuppressed) }
-        }
-    }
+    override fun setViewportTouchSuppressed(suppressed: Boolean) = applyViewportTouchSuppressed(suppressed)
+
+    override fun setViewportHoverSuppressed(suppressed: Boolean) = applyViewportHoverSuppressed(suppressed)
 
     override val visibleHudIds: List<Long> get() = hudControls.visibleHudIds
 
@@ -2514,7 +2511,15 @@ class WorldRenderer(
         frameTelemetry.setGpuDurationSource(
             resolveFilamentGpuDurationSource(shouldUseNativeFirstFrameCallback(postProcessingSupported)),
         )
-        view.isScreenSpaceRefractionEnabled = postProcessingSupported
+        val initialPowerPolicy = currentPowerLoadPolicy()
+        view.isScreenSpaceRefractionEnabled = FilamentRenderPolicy.resolveScreenSpaceRefractionEnabled(
+            postProcessingSupported = postProcessingSupported,
+            deviceTier = deviceTier,
+            batterySaverEnabled = initialPowerPolicy.batterySaverEnabled,
+            thermalThrottling = initialPowerPolicy.thermalThrottling,
+            conserveMode = initialPowerPolicy.conserveMode,
+            hasRefractiveMaterials = true,
+        )
         view.antiAliasing = if (postProcessingSupported) View.AntiAliasing.FXAA else View.AntiAliasing.NONE
         view.dithering = if (postProcessingSupported && RenderTierPolicy.forTier(deviceTier).dithering == FilamentDithering.TEMPORAL) {
             View.Dithering.TEMPORAL
@@ -2599,6 +2604,7 @@ class WorldRenderer(
 
     override fun attach(sv: WorldSurfaceView) = frameLoopDelegate.attach(sv)
     override fun cancelActiveTouchGestures() = frameLoopDelegate.cancelActiveTouchGestures()
+    override fun clearViewportHover() = frameLoopDelegate.clearViewportHover()
     internal fun dispatchViewportTap(hostView: android.view.View, tapX: Float, tapY: Float): Boolean = viewportPicker.dispatchViewportTap(hostView, tapX, tapY)
 
     internal fun dispatchViewportDoubleTap(hostView: android.view.View, tapX: Float, tapY: Float): Boolean = viewportPicker.dispatchViewportDoubleTap(hostView, tapX, tapY)
@@ -3866,11 +3872,11 @@ class WorldRenderer(
     internal fun drainPendingTrim(fromStoppedHandler: Boolean = false) = diagnosticsDelegate.drainPendingTrim(fromStoppedHandler)
     internal fun drainPendingDeviceTier() = diagnosticsDelegate.drainPendingDeviceTier()
     internal fun drainPendingBudget() = diagnosticsDelegate.drainPendingBudget()
-    internal val pendingTextureEvictions = java.util.concurrent.ConcurrentLinkedQueue<UUID>()
-    internal val pendingLocalTextureEviction = java.util.concurrent.atomic.AtomicBoolean(false)
 
     override fun evictTextures(ids: Collection<UUID>) = diagnosticsDelegate.evictTextures(ids)
     override fun evictLocalTextures() = diagnosticsDelegate.evictLocalTextures()
+    override fun evictMeshes(ids: Collection<UUID>) = diagnosticsDelegate.evictMeshes(ids)
+    override fun evictLocalMeshes() = diagnosticsDelegate.evictLocalMeshes()
     internal fun drainPendingGpuCacheFlush() = diagnosticsDelegate.drainPendingGpuCacheFlush()
     internal fun evictInactiveCachesOnRegionChange() = diagnosticsDelegate.evictInactiveCachesOnRegionChange()
     internal fun collectActiveTextureIds(): Set<UUID> = diagnosticsDelegate.collectActiveTextureIds()

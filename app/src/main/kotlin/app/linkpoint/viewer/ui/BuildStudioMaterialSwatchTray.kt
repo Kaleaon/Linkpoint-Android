@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,6 +32,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -50,6 +50,7 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.audioClickable
 import java.util.UUID
 
 /**
@@ -180,8 +181,9 @@ internal fun BuildStudioMaterialSwatchTray(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = stringResource(
-                                R.string.world_build_studio_swatch_count_format,
+                            text = pluralStringResource(
+                                R.plurals.world_build_studio_swatch_count_format,
+                                swatches.size,
                                 swatches.size,
                                 BuildStudioMaterialSwatchLogic.MAX_SWATCHES,
                             ),
@@ -351,7 +353,7 @@ private fun MaterialSwatchTile(
                 selected = isSelected
                 contentDescription = tileCd
             }
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+            .audioClickable(enabled = enabled, role = Role.Button, onClick = onClick),
     ) {
         Column(
             modifier = Modifier.padding(6.dp),

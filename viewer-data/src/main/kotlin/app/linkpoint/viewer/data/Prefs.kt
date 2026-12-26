@@ -4034,6 +4034,7 @@ class Prefs(
             .map { it.trim() }
             .filter { it.isNotEmpty() }
             .mapNotNull { token -> runCatching { UUID.fromString(token) }.getOrNull() }
+            .filter { it != app.linkpoint.core.net.Messages.NULL_UUID }
             .toCollection(LinkedHashSet())
     }
 
@@ -4044,11 +4045,12 @@ class Prefs(
         val safeScope = ChatLogStore.sanitizeKey(accountScope)
         if (safeScope.isEmpty()) return
         val key = "$KEY_OUTFIT_PINNED_PREFIX$safeScope"
+        val cleaned = ids.filter { it != app.linkpoint.core.net.Messages.NULL_UUID }
         sp.edit {
-            if (ids.isEmpty()) {
+            if (cleaned.isEmpty()) {
                 remove(key)
             } else {
-                putString(key, ids.joinToString(",") { it.toString() })
+                putString(key, cleaned.joinToString(",") { it.toString() })
             }
         }
     }
@@ -4070,6 +4072,7 @@ class Prefs(
             .map { it.trim() }
             .filter { it.isNotEmpty() }
             .mapNotNull { token -> runCatching { UUID.fromString(token) }.getOrNull() }
+            .filter { it != app.linkpoint.core.net.Messages.NULL_UUID }
             .toCollection(LinkedHashSet())
     }
 
@@ -4080,11 +4083,12 @@ class Prefs(
         val safeScope = ChatLogStore.sanitizeKey(accountScope)
         if (safeScope.isEmpty()) return
         val key = "$KEY_PROTECTED_FOLDERS_V1_PREFIX$safeScope"
+        val cleaned = ids.filter { it != app.linkpoint.core.net.Messages.NULL_UUID }
         sp.edit {
-            if (ids.isEmpty()) {
+            if (cleaned.isEmpty()) {
                 remove(key)
             } else {
-                putString(key, ids.joinToString(",") { it.toString() })
+                putString(key, cleaned.joinToString(",") { it.toString() })
             }
         }
     }
@@ -4334,6 +4338,7 @@ class Prefs(
             val trimmed = token.trim()
             if (trimmed.isEmpty()) continue
             val uuid = runCatching { java.util.UUID.fromString(trimmed) }.getOrNull() ?: continue
+            if (uuid == app.linkpoint.core.net.Messages.NULL_UUID) continue
             if (seen.add(uuid)) {
                 result += uuid
             }
@@ -4348,7 +4353,7 @@ class Prefs(
         order: List<java.util.UUID>,
     ) {
         val key = favoriteLandmarkOrderStorageKey(gridKey, residentName) ?: return
-        val distinct = order.distinct()
+        val distinct = order.distinct().filter { it != app.linkpoint.core.net.Messages.NULL_UUID }
         sp.edit {
             if (distinct.isEmpty()) {
                 remove(key)
