@@ -1,7 +1,10 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.scene.CameraPose
+import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.LocalProbeCaptureScheduler
+import app.linkpoint.core.scene.Vec3
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -274,6 +277,30 @@ class SceneDepthPassAndMonoScopingTest {
             sceneDepth,
             selectParticleSceneDepthTexture(nonSampleableRefractionDecision, null, sceneDepth),
         )
+    }
+
+    @Test
+    fun deferredDepthPassDoesNotSampleAllocatedDepthFromIncompatibleProjection() {
+        val old = CameraPose(Vec3(0f, 0f, 0f), Vec3(1f, 0f, 0f))
+        val new = old.copy(fovYDegrees = 45f)
+        val compatible = FilamentRenderPolicy.isParticleDepthPoseCompatible(old, new)
+        assertFalse(compatible)
+        val decision = resolveParticleSceneDepthPlan(
+            hasActiveParticles = true,
+            deviceTier = DeviceTier.STANDARD,
+            batterySaverEnabled = false,
+            conserveBudget = false,
+            refractionActiveAndValid = compatible,
+            hasRefractionDepthTexture = true,
+            sceneDepthPassHasViewportSize = true,
+            sceneDepthPassReady = true,
+            redrawSceneDepthThisFrame = false,
+            hasValidSceneDepthTexture = compatible,
+        )
+        assertEquals(ParticleSceneDepthSource.NONE, decision.source)
+        assertFalse(decision.shouldRunSceneDepthPass)
+        assertFalse(decision.shouldReleaseSceneDepthTarget)
+        assertNull(selectParticleSceneDepthTexture(decision, "stale-refraction-depth", "stale-scene-depth"))
     }
 
     @Test
