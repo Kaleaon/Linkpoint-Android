@@ -224,6 +224,7 @@ internal fun resolveSurfaceAndBorderTokens(
             overlayColor = paletteOverlayColor,
             overlayOpacity = paletteOverlayOpacity,
             overlayBlendMode = paletteOverlayBlendMode,
+            minTextContrast = textFloor,
         )
     } else {
         emptyList()

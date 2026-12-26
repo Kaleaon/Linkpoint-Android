@@ -80,6 +80,7 @@ internal fun resolveControlAndSegmentTokens(
             highlight = extra.specularHighlight,
             isLight = extra.isLight,
             refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+            minTextContrast = textFloor,
         )
         val frostedCompactChipTint = ColorContrast.resolveLiquidGlassTint(
             baseTint = overlaidChipBg,
@@ -87,6 +88,7 @@ internal fun resolveControlAndSegmentTokens(
             highlight = extra.specularHighlight,
             isLight = extra.isLight,
             refractionStrength = 0.80f,
+            minTextContrast = textFloor,
         )
         listOf(chipInactiveBg) + frostedCardEnvelope + ColorContrast.liquidGlassCompositeEnvelope(
             tint = frostedChipTint,
@@ -164,11 +166,12 @@ internal fun resolveControlAndSegmentTokens(
                 overlayColor = paletteOverlayColor,
                 overlayOpacity = paletteOverlayOpacity,
                 overlayBlendMode = paletteOverlayBlendMode,
+                minTextContrast = textFloor,
             )
             ColorContrast.ensureMinContrastAgainstAll(
                 chipActiveFg,
                 segActiveEnvelope,
-                ColorContrast.WCAG_AA_TEXT,
+                textFloor,
             )
         } else {
             chipActiveFg
@@ -178,20 +181,20 @@ internal fun resolveControlAndSegmentTokens(
             isFrosted -> ColorContrast.ensureMinContrastAgainstAll(
                 colorScheme.primary,
                 listOf(colorScheme.surface) + frostedCardEnvelope,
-                ColorContrast.WCAG_AA_TEXT,
+                textFloor,
             )
 
             isGloss -> ColorContrast.ensureMinContrastAgainstBoth(
                 colorScheme.primary,
                 colorScheme.surface,
                 ColorContrast.aeroGlossCompositedSurface(colorScheme.surface, glossHighlight),
-                ColorContrast.WCAG_AA_TEXT,
+                textFloor,
             )
 
             else -> ColorContrast.ensureMinContrast(
                 colorScheme.primary,
                 colorScheme.surface,
-                ColorContrast.WCAG_AA_TEXT,
+                textFloor,
             )
         }
     }
@@ -211,6 +214,7 @@ internal fun resolveControlAndSegmentTokens(
                 overlayColor = paletteOverlayColor,
                 overlayOpacity = paletteOverlayOpacity,
                 overlayBlendMode = paletteOverlayBlendMode,
+                minTextContrast = textFloor,
             ) + ColorContrast.frostedControlCompositeEnvelope(
                 baseSurface = segInactiveRefBg,
                 alpha = ColorContrast.LIQUID_GLASS_SEGMENTED_INACTIVE_ALPHA,
@@ -220,11 +224,12 @@ internal fun resolveControlAndSegmentTokens(
                 overlayColor = paletteOverlayColor,
                 overlayOpacity = paletteOverlayOpacity,
                 overlayBlendMode = paletteOverlayBlendMode,
+                minTextContrast = textFloor,
             ) + frostedCardEnvelope
             ColorContrast.ensureMinContrastAgainstAll(
                 colorScheme.onSurfaceVariant,
                 segInactiveEnvelope,
-                ColorContrast.WCAG_AA_TEXT,
+                textFloor,
             )
         }
 
@@ -232,13 +237,13 @@ internal fun resolveControlAndSegmentTokens(
             colorScheme.onSurfaceVariant,
             segInactiveRefBg,
             ColorContrast.aeroGlossCompositedSurface(segInactiveRefBg, glossHighlight),
-            ColorContrast.WCAG_AA_TEXT,
+            textFloor,
         )
 
         else -> ColorContrast.ensureMinContrast(
             colorScheme.onSurfaceVariant,
             segInactiveRefBg,
-            ColorContrast.WCAG_AA_TEXT,
+            textFloor,
         )
     }
 
@@ -260,6 +265,7 @@ internal fun resolveControlAndSegmentTokens(
             overlayColor = paletteOverlayColor,
             overlayOpacity = paletteOverlayOpacity,
             overlayBlendMode = paletteOverlayBlendMode,
+            minTextContrast = textFloor,
         ) + frostedCardEnvelope
     } else {
         emptyList()

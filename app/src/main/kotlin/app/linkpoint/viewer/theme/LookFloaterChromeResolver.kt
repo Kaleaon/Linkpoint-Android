@@ -358,6 +358,7 @@ internal fun resolveFloaterChromeInternal(
                 overlayColor = paletteOverlayColor,
                 overlayOpacity = paletteOverlayOpacity,
                 overlayBlendMode = paletteOverlayBlendMode,
+                minTextContrast = textFloor,
             )
             val envelope = buildList(frostedEnvelope.size + 2) {
                 add(opaqueTitleBarBackground)

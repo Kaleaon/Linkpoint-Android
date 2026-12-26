@@ -1046,6 +1046,7 @@ object LookResolver {
                 highlight = extra.specularHighlight,
                 isLight = extra.isLight,
                 refractionStrength = ColorContrast.LIQUID_GLASS_OUTLINED_BUTTON_REFRACTION,
+                minTextContrast = textFloor,
             )
             listOf(cardContrastSurface) + ColorContrast.liquidGlassCompositeEnvelope(
                 tint = frostedButtonTint,
@@ -1122,103 +1123,29 @@ object LookResolver {
         }
 
         // Liquid Glass shell chrome translucent + damped AGSL contrast envelope
-        val liquidGlassChromeBaseTint = applyPaletteOverlayIfEnabled(paletteOverlayEnabled = paletteOverlayEnabled, paletteOverlayColor = paletteOverlayColor, paletteOverlayOpacity = paletteOverlayOpacity, paletteOverlayBlendMode = paletteOverlayBlendMode, baseTint = colorScheme.surfaceContainerHigh)
-        val liquidGlassChromeEnvelope = buildList {
-            add(colorScheme.surfaceContainerHigh.copy(alpha = 1f))
-            if (isFrosted) {
-                addAll(frostedCardEnvelope)
-                val sectionTint = ColorContrast.resolveLiquidGlassTint(
-                    baseTint = liquidGlassChromeBaseTint,
-                    alpha = 0.78f,
-                    highlight = extra.specularHighlight,
-                    isLight = extra.isLight,
-                    refractionStrength = 0.85f,
+        val liquidGlassTokens = resolveLiquidGlassChromeTokens(
+            colorScheme = colorScheme,
+            extra = extra,
+            isFrosted = isFrosted,
+            highContrast = highContrast,
+            textFloor = textFloor,
+            chromeFloor = chromeFloor,
+            frostedCardEnvelope = frostedCardEnvelope,
+            withPaletteOverlay = { baseTint ->
+                applyPaletteOverlayIfEnabled(
+                    baseTint = baseTint,
+                    paletteOverlayEnabled = paletteOverlayEnabled,
+                    paletteOverlayColor = paletteOverlayColor,
+                    paletteOverlayOpacity = paletteOverlayOpacity,
+                    paletteOverlayBlendMode = paletteOverlayBlendMode,
                 )
-                val sectionEnvelope = ColorContrast.liquidGlassCompositeEnvelope(
-                    tint = sectionTint,
-                    highlight = extra.specularHighlight,
-                    isLight = extra.isLight,
-                    refractionStrength = 0.85f,
-                )
-                addAll(sectionEnvelope)
-                val insetOverlay = resolveFrostedInsetContainerColor(
-                    colorScheme = colorScheme,
-                    isLight = extra.isLight,
-                )
-                addAll(sectionEnvelope.map { ColorContrast.compositeOver(insetOverlay, it) })
-                addAll(frostedCardEnvelope.map { ColorContrast.compositeOver(insetOverlay, it) })
-            }
-            val railTint = ColorContrast.resolveLiquidGlassTint(
-                baseTint = liquidGlassChromeBaseTint,
-                alpha = ColorContrast.LIQUID_GLASS_RAIL_ALPHA,
-                highlight = extra.specularHighlight,
-                isLight = extra.isLight,
-                refractionStrength = ColorContrast.LIQUID_GLASS_RAIL_REFRACTION,
-            )
-            addAll(
-                ColorContrast.liquidGlassCompositeEnvelope(
-                    tint = railTint,
-                    highlight = extra.specularHighlight,
-                    isLight = extra.isLight,
-                    refractionStrength = ColorContrast.LIQUID_GLASS_RAIL_REFRACTION,
-                ),
-            )
-            val topBarTint = ColorContrast.resolveLiquidGlassTint(
-                baseTint = liquidGlassChromeBaseTint,
-                alpha = ColorContrast.LIQUID_GLASS_TOPBAR_ALPHA,
-                highlight = extra.specularHighlight,
-                isLight = extra.isLight,
-                refractionStrength = ColorContrast.LIQUID_GLASS_TOPBAR_REFRACTION,
-            )
-            addAll(
-                ColorContrast.liquidGlassCompositeEnvelope(
-                    tint = topBarTint,
-                    highlight = extra.specularHighlight,
-                    isLight = extra.isLight,
-                    refractionStrength = ColorContrast.LIQUID_GLASS_TOPBAR_REFRACTION,
-                ),
-            )
-            val dockTint = ColorContrast.resolveLiquidGlassTint(
-                baseTint = liquidGlassChromeBaseTint,
-                alpha = ColorContrast.LIQUID_GLASS_DOCK_ALPHA,
-                highlight = extra.specularHighlight,
-                isLight = extra.isLight,
-                refractionStrength = ColorContrast.LIQUID_GLASS_DOCK_REFRACTION,
-            )
-            addAll(
-                ColorContrast.liquidGlassCompositeEnvelope(
-                    tint = dockTint,
-                    highlight = extra.specularHighlight,
-                    isLight = extra.isLight,
-                    refractionStrength = ColorContrast.LIQUID_GLASS_DOCK_REFRACTION,
-                ),
-            )
-        }
-        val liquidGlassForeground = ColorContrast.ensureMinContrastAgainstAll(
-            colorScheme.onSurface,
-            liquidGlassChromeEnvelope,
-            ColorContrast.WCAG_AA_TEXT,
+            },
         )
-        val liquidGlassSecondaryForeground = ColorContrast.ensureMinContrastAgainstAll(
-            colorScheme.onSurfaceVariant,
-            liquidGlassChromeEnvelope,
-            ColorContrast.WCAG_AA_TEXT,
-        )
-        val liquidGlassAccentForeground = ColorContrast.ensureMinContrastAgainstAll(
-            colorScheme.primary,
-            liquidGlassChromeEnvelope,
-            ColorContrast.WCAG_AA_TEXT,
-        )
-        val liquidGlassRimBorder = ColorContrast.ensureMinContrastAgainstAll(
-            colorScheme.outlineVariant,
-            liquidGlassChromeEnvelope,
-            ColorContrast.WCAG_AA_CHROME,
-        )
-        val liquidGlassActivePillBorder = ColorContrast.ensureMinContrast(
-            colorScheme.outlineVariant,
-            colorScheme.primaryContainer.copy(alpha = 1f),
-            ColorContrast.WCAG_AA_CHROME,
-        )
+        val liquidGlassForeground = liquidGlassTokens.foreground
+        val liquidGlassSecondaryForeground = liquidGlassTokens.secondaryForeground
+        val liquidGlassAccentForeground = liquidGlassTokens.accentForeground
+        val liquidGlassRimBorder = liquidGlassTokens.rimBorder
+        val liquidGlassActivePillBorder = liquidGlassTokens.activePillBorder
 
         val controlTokens = resolveControlAndSegmentTokens(
             layout = layout,
