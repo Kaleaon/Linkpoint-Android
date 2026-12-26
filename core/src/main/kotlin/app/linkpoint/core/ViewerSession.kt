@@ -2376,6 +2376,8 @@ class ViewerSession(
         onClearedBomSlots = { scene.notifyAppearanceRevision() },
     )
 
+    val localMeshes = app.linkpoint.core.scene.LocalMeshRegistry.forDeviceTier(deviceTier) { restoreLocalMeshObjects(it) }
+
     /** Terrain heights of the current region, filled in as LayerData arrives. */
     val heightmap = Heightmap()
 
@@ -4960,10 +4962,7 @@ class ViewerSession(
         serverAssetId: UUID,
     ): PromotionDispatchStatus = buildStudioHandler.promoteLocalTextureToServerAsset(localTextureId, serverAssetId)
 
-    /**
-     * Clear only transient online prim-face and BoM local texture bindings without deleting
-     * persisted [studioLocalAssets] files on disk.
-     */
+    /** Clear transient online prim-face and BoM local texture bindings without deleting [studioLocalAssets]. */
     fun clearLocalTextureBindings(): Set<UUID> = localTextures.clearFaceBindings()
 
     /** Clear all session-scoped local textures and return their synthetic UUIDs for GPU eviction. */

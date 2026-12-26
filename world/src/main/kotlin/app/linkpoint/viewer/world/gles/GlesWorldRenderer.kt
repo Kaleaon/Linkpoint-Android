@@ -1926,6 +1926,8 @@ class GlesWorldRenderer(
 
     internal val pendingTextureEvictions = java.util.concurrent.ConcurrentLinkedQueue<UUID>()
     internal val pendingLocalTextureEviction = java.util.concurrent.atomic.AtomicBoolean(false)
+    internal val pendingMeshEvictions = java.util.concurrent.ConcurrentLinkedQueue<UUID>()
+    internal val pendingLocalMeshEviction = java.util.concurrent.atomic.AtomicBoolean(false)
 
     override fun evictTextures(ids: Collection<UUID>) {
         if (destroyed || ids.isEmpty()) return
@@ -1937,6 +1939,18 @@ class GlesWorldRenderer(
     override fun evictLocalTextures() {
         if (destroyed) return
         pendingLocalTextureEviction.set(true)
+    }
+
+    override fun evictMeshes(ids: Collection<UUID>) {
+        if (destroyed || ids.isEmpty()) return
+        for (id in ids) {
+            val _ = pendingMeshEvictions.add(id)
+        }
+    }
+
+    override fun evictLocalMeshes() {
+        if (destroyed) return
+        pendingLocalMeshEviction.set(true)
     }
 
     override fun destroy() = destroyImpl()

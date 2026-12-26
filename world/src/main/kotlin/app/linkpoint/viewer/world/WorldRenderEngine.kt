@@ -549,5 +549,11 @@ interface WorldRenderEngine :
 
     /** Schedule GPU eviction of all synthetic Local Texture UUIDs on the owning render/GL thread. */
     fun evictLocalTextures() = Unit
+
+    /** Schedule GPU eviction of specific mesh UUIDs (static & rigged) on the owning render/GL thread. */
+    fun evictMeshes(ids: Collection<UUID>) = Unit
+
+    /** Schedule GPU eviction of all synthetic Local Mesh UUIDs on the owning render/GL thread. */
+    fun evictLocalMeshes() = Unit
     fun destroy()
 }
