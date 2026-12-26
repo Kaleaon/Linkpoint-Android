@@ -107,7 +107,6 @@ internal class ViewerSessionMessageSyncHandler(
                     if (m.sourceType == 2 && m.chatType == 8 && rlva.enabled &&
                         rlva.isRlvaCommand(m.message) && selfId != null
                     ) {
-                        val nowMs = clock()
                         val ownerAuthorized = rlva.isAuthorizedOwner(m.ownerId, selfId)
                         if (ownerAuthorized || rlva.trustPolicy.allowNonOwnerSafeCategories) {
                             val effects = rlva.processCommand(
@@ -115,7 +114,8 @@ internal class ViewerSessionMessageSyncHandler(
                                 objectName = m.fromName,
                                 rawMessage = m.message,
                                 ownerId = m.ownerId,
-                                timestampMs = nowMs,
+                                timestampMs = clock(),
+                                ownerAuthorized = ownerAuthorized,
                             )
                             var needsAgentUpdate = false
                             if (!rlva.canFly() && (_isFlying.value || (controlFlags and AgentControl.FLY) != 0L || _locomotion.value.isFlying)) {
@@ -164,7 +164,7 @@ internal class ViewerSessionMessageSyncHandler(
                             objectName = m.fromName,
                             ownerId = m.ownerId,
                             rawMessage = m.message,
-                            timestampMs = nowMs,
+                            timestampMs = clock(),
                         )
                     }
                     // Lovense OwnerSay interception (opt-in, disabled by default): a recognized
@@ -4414,8 +4414,7 @@ internal class ViewerSessionMessageSyncHandler(
     }
 
     /** Allocate the live ID and append the entry under the same budget lock. */
-    fun appendLiveChat(trackUnread: Boolean = true, create: (Long) -> ChatEntry): Long =
-        appendChatEntry(trackUnread) { create(session.nextId()) }.id
+    fun appendLiveChat(trackUnread: Boolean = true, create: (Long) -> ChatEntry): Long = appendChatEntry(trackUnread) { create(session.nextId()) }.id
 
     private fun appendChatEntry(trackUnread: Boolean, create: () -> ChatEntry): ChatEntry = with(session) {
         val e = synchronized(chatBudgetLock) {
