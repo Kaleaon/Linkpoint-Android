@@ -188,7 +188,6 @@ import app.linkpoint.viewer.ui.components.ParcelAudioBar
 import app.linkpoint.viewer.ui.components.ParcelAudioBarLogic
 import app.linkpoint.viewer.ui.components.PredictiveBackDefaults
 import app.linkpoint.viewer.ui.components.QuickReplyToastHost
-import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -2637,21 +2636,7 @@ internal fun RootDestinationBody(
             }
 
             NavDestination.OBJECTS -> {
-                val densityTokens = LocalLinkpointLook.current.densityTokens
-                val hasShellOverlayBottom = LocalShellOverlayInsets.current.calculateBottomPadding() > 0.dp
-                ResponsiveScreenContainer(
-                    contentPadding = if (hasShellOverlayBottom) {
-                        PaddingValues(
-                            start = densityTokens.screenPadding,
-                            top = densityTokens.screenPadding,
-                            end = densityTokens.screenPadding,
-                        )
-                    } else {
-                        densityTokens.screenContentPadding
-                    },
-                ) {
-                    AreaSearchPanel(host = host)
-                }
+                AreaSearchWorkspaceHost(host = host, useDefaultPaddingWithoutShellOverlay = false)
             }
 
             NavDestination.PARCEL -> {

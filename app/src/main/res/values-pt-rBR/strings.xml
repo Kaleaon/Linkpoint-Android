@@ -1509,7 +1509,7 @@
     <string name="inventory_share_failed">Não poderia compartilhar o item.</string>
     <string name="inventory_share_friend_status_offline">Desconectado</string>
     <string name="inventory_share_friend_status_online">Conectado</string>
-    <string name="inventory_share_nocopy_body">\"%1$s\" não é uma cópia, dar para o %2$s irá removê-lo permanentemente do seu inventário.</string>
+    <string name="inventory_share_nocopy_body">\"%1$s\" não pode ser copiado. Entregá-lo a %2$s o removerá permanentemente do seu inventário.</string>
     <string name="inventory_share_nocopy_confirm">Dê Item</string>
     <string name="inventory_share_nocopy_title">Não dá nenhum artigo de cópia?</string>
     <string name="inventory_share_picker_close_cd">Fechar seletor de compartilhamento</string>
@@ -2199,8 +2199,8 @@
     <string name="phototools_gyro_viewfinder">Visor giroscópico</string>
     <string name="phototools_mode_photo">Modo foto</string>
     <string name="phototools_mode_video">Modo vídeo</string>
-    <string name="phototools_offscreen_disabled_battery_saver">A classificação de cores e bokeh são pausados enquanto Battery Saver está ativa.</string>
-    <string name="phototools_offscreen_disabled_es2">Os cenários do estúdio, isolamento avatar e clima dinâmico permanecem ativos.</string>
+    <string name="phototools_offscreen_disabled_battery_saver">A gradação de cores e o bokeh ficam pausados enquanto a Economia de bateria está ativada. Fundos de estúdio, isolamento de avatar e clima dinâmico permanecem ativos.</string>
+    <string name="phototools_offscreen_disabled_es2">A gradação de cores e o bokeh exigem OpenGL ES 3.0+. Fundos de estúdio, isolamento de avatar e clima dinâmico permanecem ativos.</string>
     <string name="phototools_offscreen_disabled_thermal">A gradação de cores e o bokeh ficam pausados enquanto a proteção térmica estiver ativa. Fundos de estúdio, isolamento de avatar e clima dinâmico continuam ativos.</string>
     <string name="phototools_status_capturing_2d">Capturando uma foto 2D…</string>
     <string name="phototools_status_saved_2d">Salvado %1$s para imagens / Linkpoint</string>
@@ -2406,7 +2406,11 @@
         <item quantity="many">%1$s · %2$d etapas</item>
         <item quantity="other">%1$s · %2$d etapas</item>
     </plurals>
-    <string name="script_dialog_macro_completed">Macro %1$s concluída (%2$d etapas).</string>
+    <plurals name="script_dialog_macro_completed">
+        <item quantity="one">Macro %1$s concluída (%2$d etapa).</item>
+        <item quantity="many">Macro %1$s concluída (%2$d etapas).</item>
+        <item quantity="other">Macro %1$s concluída (%2$d etapas).</item>
+    </plurals>
     <string name="script_dialog_macro_halted_cancelled">Macro %1$s interrompida.</string>
     <string name="script_dialog_macro_halted_different_object">Macro %1$s pausada: outro objeto abriu um diálogo.</string>
     <string name="script_dialog_macro_halted_disconnected">Macro %1$s pausada: simulador desconectado.</string>
@@ -2422,7 +2426,11 @@
     <string name="script_dialog_pin_action_cd">Fixar %1$s</string>
     <string name="script_dialog_pinned_indicator_cd">Fixado</string>
     <string name="script_dialog_record_macro">Gravar macro</string>
-    <string name="script_dialog_recording_banner">Gravando macro: %1$d / %2$d etapas</string>
+    <plurals name="script_dialog_recording_banner">
+        <item quantity="one">Gravando macro: %1$d / %2$d etapa</item>
+        <item quantity="many">Gravando macro: %1$d / %2$d etapas</item>
+        <item quantity="other">Gravando macro: %1$d / %2$d etapas</item>
+    </plurals>
     <string name="script_dialog_recording_empty_hint">Toque nos botões deste objeto para capturar etapas.</string>
     <string name="script_dialog_recording_stop_save">Parar e salvar (%1$d)</string>
     <string name="script_dialog_shortcuts_heading">Atalhos para este objeto</string>

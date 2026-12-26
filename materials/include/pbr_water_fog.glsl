@@ -46,7 +46,7 @@
                     postAdd += materialParams.uUnderwaterCausticsColor * material.baseColor.rgb * causticIntensity;
                 }
             }
-            material.baseColor.rgb *= spectralTint;
             material.emissive.rgb *= spectralTint;
             postAdd *= spectralTint;
 //!endif
+            material.baseColor.rgb *= spectralTint;

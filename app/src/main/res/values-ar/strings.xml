@@ -2673,7 +2673,14 @@
         <item quantity="many">%1$s · %2$d خطوة</item>
         <item quantity="other">%1$s · %2$d خطوة</item>
     </plurals>
-    <string name="script_dialog_macro_completed">انتهى الماكرو %1$s (%2$d خطوات).</string>
+    <plurals name="script_dialog_macro_completed">
+        <item quantity="zero">اكتمل الماكرو %1$s (%2$d خطوة).</item>
+        <item quantity="one">اكتمل الماكرو %1$s (خطوة واحدة: %2$d).</item>
+        <item quantity="two">اكتمل الماكرو %1$s (خطوتان: %2$d).</item>
+        <item quantity="few">اكتمل الماكرو %1$s (%2$d خطوات).</item>
+        <item quantity="many">اكتمل الماكرو %1$s (%2$d خطوة).</item>
+        <item quantity="other">اكتمل الماكرو %1$s (%2$d خطوة).</item>
+    </plurals>
     <string name="script_dialog_macro_halted_cancelled">تم إيقاف الماكرو %1$s.</string>
     <string name="script_dialog_macro_halted_different_object">توقف الماكرو %1$s مؤقتاً: فتح كائن آخر مربع حوار.</string>
     <string name="script_dialog_macro_halted_disconnected">توقف الماكرو %1$s مؤقتاً: انقطع الاتصال بالمحاكي.</string>
@@ -2689,7 +2696,14 @@
     <string name="script_dialog_pin_action_cd">تثبيت %1$s</string>
     <string name="script_dialog_pinned_indicator_cd">مثبّت</string>
     <string name="script_dialog_record_macro">تسجيل ماكرو</string>
-    <string name="script_dialog_recording_banner">جارٍ تسجيل الماكرو: %1$d / %2$d خطوات</string>
+    <plurals name="script_dialog_recording_banner">
+        <item quantity="zero">تسجيل الماكرو: %1$d / %2$d خطوة</item>
+        <item quantity="one">تسجيل الماكرو: خطوة واحدة (%1$d / %2$d)</item>
+        <item quantity="two">تسجيل الماكرو: خطوتان (%1$d / %2$d)</item>
+        <item quantity="few">تسجيل الماكرو: %1$d / %2$d خطوات</item>
+        <item quantity="many">تسجيل الماكرو: %1$d / %2$d خطوة</item>
+        <item quantity="other">تسجيل الماكرو: %1$d / %2$d خطوة</item>
+    </plurals>
     <string name="script_dialog_recording_empty_hint">اضغط على الأزرار في هذا الكائن لالتقاط الخطوات.</string>
     <string name="script_dialog_recording_stop_save">إيقاف وحفظ (%1$d)</string>
     <string name="script_dialog_shortcuts_heading">اختصارات لهذا الكائن</string>

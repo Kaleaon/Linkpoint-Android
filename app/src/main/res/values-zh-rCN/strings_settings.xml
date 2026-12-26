@@ -35,7 +35,9 @@
     <string name="avatar_render_settings_filter_all">全部（%1$d）</string>
     <string name="avatar_render_settings_filter_always_render">始终渲染（%1$d）</string>
     <string name="avatar_render_settings_filter_jellydoll">JellyDoll（%1$d）</string>
-    <string name="avatar_render_settings_footer_count">已使用 %1$d / %2$d 条覆盖设置</string>
+    <plurals name="avatar_render_settings_footer_count">
+        <item quantity="other">已使用 %1$d / %2$d 条覆盖设置</item>
+    </plurals>
     <string name="avatar_render_settings_friend_label">好友</string>
     <string name="avatar_render_settings_meta_friend_and_updated">好友 · %1$s</string>
     <string name="avatar_render_settings_open_button">化身渲染设置</string>
@@ -1022,7 +1024,7 @@
     <string name="settings_controls_settings_hardware_keyboard_sl_standard">硬件键盘( SL 标准)</string>
     <string name="settings_controls_settings_invert_look_x_yaw">倒转 Look X (Yaw)</string>
     <string name="settings_controls_settings_invert_look_y_pitch">反向 Look Y (Pitch) (中文(简体) ).</string>
-    <string name="settings_controls_settings_is_already_assigned_to_reassign">%1$s已经被分配到“%2$s”。</string>
+    <string name="settings_controls_settings_is_already_assigned_to_reassign">%1$s 已分配给“%2$s”。要重新分配吗？</string>
     <string name="settings_controls_settings_keyboard_stick_turn_speed">键盘 / 杆转速: %1$s</string>
     <string name="settings_controls_settings_left_stick_moves_right_stick">左起杆动,右起杆旋转相机,一起跳出,一起蹲出,一起Y起飞出,一起LT/RT缩放</string>
     <string name="settings_controls_settings_listening_for_hardware_input">正在收听硬件输入…</string>
@@ -2099,9 +2101,12 @@
     <string name="settings_outfits_appearance_xml_import_apply_button">应用到草稿 (%1$d)</string>
     <string name="settings_outfits_appearance_xml_import_cancel">取消</string>
     <string name="settings_outfits_appearance_xml_import_category_header">%1$s（已更改 %2$d 项）</string>
+    <plurals name="settings_outfits_appearance_xml_import_changed_count">
+        <item quantity="other">%1$d 项已更改</item>
+    </plurals>
     <string name="settings_outfits_appearance_xml_import_close_cd">关闭导入预览</string>
     <string name="settings_outfits_appearance_xml_import_collapse_cat_cd">折叠 %1$s</string>
-    <string name="settings_outfits_appearance_xml_import_counts">%1$d 项已更改 · %2$d 个滑块未更改</string>
+    <string name="settings_outfits_appearance_xml_import_counts">%1$s · %2$s</string>
     <string name="settings_outfits_appearance_xml_import_dismiss_error_cd">关闭 XML 错误</string>
     <string name="settings_outfits_appearance_xml_import_empty_input">所选 XML 文件为空。</string>
     <string name="settings_outfits_appearance_xml_import_empty_params">所选 XML 文件不包含可识别的体型参数。</string>
@@ -2115,6 +2120,9 @@
     <string name="settings_outfits_appearance_xml_import_sex_change_to_female">此 XML 会将虚拟形象性别从男性更改为女性，并更新与性别相关的滑块。</string>
     <string name="settings_outfits_appearance_xml_import_sex_change_to_male">此 XML 会将虚拟形象性别从女性更改为男性，并更新与性别相关的滑块。</string>
     <string name="settings_outfits_appearance_xml_import_too_large">所选 XML 文件超出了 512 KB 的安全限制。</string>
+    <plurals name="settings_outfits_appearance_xml_import_unchanged_count">
+        <item quantity="other">%1$d 个滑块未更改</item>
+    </plurals>
     <string name="settings_outfits_appearance_xml_import_unsupported_version">不支持的 linden_genepool XML 版本。需要版本 1.0。</string>
     <string name="settings_outfits_default_shape_name">我的体型</string>
     <string name="settings_outfits_discard_slot_undo">已放弃未保存的%1$s更改</string>

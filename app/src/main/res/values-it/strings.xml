@@ -2406,7 +2406,11 @@
         <item quantity="many">%1$s · %2$d passaggi</item>
         <item quantity="other">%1$s · %2$d passaggi</item>
     </plurals>
-    <string name="script_dialog_macro_completed">Macro %1$s completata (%2$d passaggi).</string>
+    <plurals name="script_dialog_macro_completed">
+        <item quantity="one">Macro %1$s completata (%2$d passaggio).</item>
+        <item quantity="many">Macro %1$s completata (%2$d passaggi).</item>
+        <item quantity="other">Macro %1$s completata (%2$d passaggi).</item>
+    </plurals>
     <string name="script_dialog_macro_halted_cancelled">Macro %1$s arrestata.</string>
     <string name="script_dialog_macro_halted_different_object">Macro %1$s in pausa: un altro oggetto ha aperto una finestra di dialogo.</string>
     <string name="script_dialog_macro_halted_disconnected">Macro %1$s in pausa: simulatore disconnesso.</string>
@@ -2422,7 +2426,11 @@
     <string name="script_dialog_pin_action_cd">Fissa %1$s</string>
     <string name="script_dialog_pinned_indicator_cd">Fissato</string>
     <string name="script_dialog_record_macro">Registra macro</string>
-    <string name="script_dialog_recording_banner">Registrazione macro: %1$d / %2$d passaggi</string>
+    <plurals name="script_dialog_recording_banner">
+        <item quantity="one">Registrazione macro: %1$d / %2$d passaggio</item>
+        <item quantity="many">Registrazione macro: %1$d / %2$d passaggi</item>
+        <item quantity="other">Registrazione macro: %1$d / %2$d passaggi</item>
+    </plurals>
     <string name="script_dialog_recording_empty_hint">Tocca i pulsanti su questo oggetto per acquisire i passaggi.</string>
     <string name="script_dialog_recording_stop_save">Arresta e salva (%1$d)</string>
     <string name="script_dialog_shortcuts_heading">Scorciatoie per questo oggetto</string>

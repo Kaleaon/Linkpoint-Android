@@ -1407,7 +1407,7 @@
     <string name="social_presence_and_logs_chat_im_logs">Chats et journaux IM</string>
     <string name="social_presence_and_logs_clear">Effacer</string>
     <string name="social_presence_and_logs_clear_chat_logs">Effacer les journaux de discussion ?</string>
-    <string name="social_presence_and_logs_delete_all_stored_local_chat">Supprimer toutes les transcriptions locales de chat, de IM et de groupe enregistrées pour %1$s?</string>
+    <string name="social_presence_and_logs_delete_all_stored_local_chat">Supprimer toutes les transcriptions locales de chat, de MI et de groupe enregistrées pour %1$s ? Cette action est irréversible.</string>
     <string name="social_presence_and_logs_filter_by_resident_channel_or">Filtrer par résident, canal ou mot-clé…</string>
     <string name="social_presence_and_logs_monitor">Suivre</string>
     <string name="social_presence_and_logs_monitoring">Suivi</string>
@@ -1977,7 +1977,7 @@
     <string name="social_voice_chat_bar_mode_ptt_ready">PTT prêt</string>
     <string name="social_voice_chat_bar_mode_speaking">En parole</string>
     <string name="social_voice_hardware_ptt_headset_hook">Bouton du casque</string>
-    <string name="social_voice_hardware_ptt_hint">Actif pendant la voix spatiale lorsque Pousser pour parler est activé. L\'autre bouton de volume conserve le volume normal du système.</string>
+    <string name="social_voice_hardware_ptt_hint">Actif pendant la voix spatiale lorsque Pousser pour parler est activé. Le bouton du casque fonctionne en arrière-plan ; Volume bas et Volume haut fonctionnent uniquement au premier plan, et l\'autre bouton de volume conserve le volume normal du système.</string>
     <string name="social_voice_hardware_ptt_off">Désactivé</string>
     <string name="social_voice_hardware_ptt_title">Bouton PTT matériel</string>
     <string name="social_voice_hardware_ptt_volume_down">Volume bas</string>

@@ -2228,7 +2228,9 @@
     <plurals name="script_dialog_macro_chip_label">
         <item quantity="other">%1$s · %2$d단계</item>
     </plurals>
-    <string name="script_dialog_macro_completed">매크로 %1$s 완료됨(%2$d단계).</string>
+    <plurals name="script_dialog_macro_completed">
+        <item quantity="other">매크로 %1$s 완료(%2$d단계).</item>
+    </plurals>
     <string name="script_dialog_macro_halted_cancelled">매크로 %1$s 중지됨.</string>
     <string name="script_dialog_macro_halted_different_object">매크로 %1$s 일시 중지됨: 다른 오브젝트가 대화 상자를 열었습니다.</string>
     <string name="script_dialog_macro_halted_disconnected">매크로 %1$s 일시 중지됨: 시뮬레이터 연결이 끊겼습니다.</string>
@@ -2244,7 +2246,9 @@
     <string name="script_dialog_pin_action_cd">%1$s 고정</string>
     <string name="script_dialog_pinned_indicator_cd">고정됨</string>
     <string name="script_dialog_record_macro">매크로 기록</string>
-    <string name="script_dialog_recording_banner">매크로 기록 중: %1$d / %2$d단계</string>
+    <plurals name="script_dialog_recording_banner">
+        <item quantity="other">매크로 기록 중: %1$d / %2$d단계</item>
+    </plurals>
     <string name="script_dialog_recording_empty_hint">이 오브젝트의 버튼을 탭하여 단계를 기록하세요.</string>
     <string name="script_dialog_recording_stop_save">중지 및 저장 (%1$d)</string>
     <string name="script_dialog_shortcuts_heading">이 오브젝트의 단축키</string>

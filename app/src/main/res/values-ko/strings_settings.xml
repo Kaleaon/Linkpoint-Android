@@ -35,7 +35,9 @@
     <string name="avatar_render_settings_filter_all">전체 (%1$d)</string>
     <string name="avatar_render_settings_filter_always_render">항상 렌더링 (%1$d)</string>
     <string name="avatar_render_settings_filter_jellydoll">JellyDoll (%1$d)</string>
-    <string name="avatar_render_settings_footer_count">%2$d개 중 %1$d개 재정의 사용 중</string>
+    <plurals name="avatar_render_settings_footer_count">
+        <item quantity="other">%2$d개 중 %1$d개 재정의 사용 중</item>
+    </plurals>
     <string name="avatar_render_settings_friend_label">친구</string>
     <string name="avatar_render_settings_meta_friend_and_updated">친구 · %1$s</string>
     <string name="avatar_render_settings_open_button">아바타 렌더링 설정</string>
@@ -1815,7 +1817,7 @@
     <string name="settings_maturity_error_update_failed_detail">계정 등급을 업데이트하지 못했습니다: %1$s</string>
     <string name="settings_maturity_ineligible">이 계정에서는 사용할 수 없습니다(최대 %1$s 허용).</string>
     <string name="settings_maturity_notice_disconnected">서버와 동기화된 계정 등급을 보거나 변경하려면 그리드에 연결하세요.</string>
-    <string name="settings_maturity_notice_unsupported">이 그리드는 등급 설정 변경을 지원하지 않습니다.</string>
+    <string name="settings_maturity_notice_unsupported">이 그리드는 등급 설정 제어를 제공하지 않았습니다. 여기서는 등급을 변경할 수 없습니다.</string>
     <string name="settings_maturity_option_adult">성인 (A)</string>
     <string name="settings_maturity_option_general">전체 이용가 (G)</string>
     <string name="settings_maturity_option_moderate">보통 (M)</string>
@@ -1880,7 +1882,7 @@
     <string name="settings_mcp_control_center_local_loopback">국부적으로 루프백: %1$s</string>
     <string name="settings_mcp_control_center_mcp_server_internet_bridge">MCP 서버 및 인터넷 브리지</string>
     <string name="settings_mcp_control_center_network_access_scope">네트워크 액세스 범위</string>
-    <string name="settings_mcp_control_center_no_agent_tool_calls_recorded">외장 MCP 클라이언트가 로컬 또는 인터넷을 통해 연결되면, 모든 읽기, 프롬프트, 도구 호출이 나타납니다.</string>
+    <string name="settings_mcp_control_center_no_agent_tool_calls_recorded">아직 기록된 에이전트 도구 호출이 없습니다. 외부 MCP 클라이언트가 로컬 또는 인터넷으로 연결되면 모든 읽기, 프롬프트 및 도구 호출이 여기에 표시됩니다.</string>
     <string name="settings_mcp_control_center_public_https_endpoint_updated_notice">공개 HTTPS 엔드포인트가 업데이트되었습니다</string>
     <string name="settings_mcp_control_center_public_https_url_tunnel_reverse">공공 HTTPS URL (Tunnel / 역 프록시)</string>
     <string name="settings_mcp_control_center_quick_permission_profiles">빠른 권한 프로필</string>
@@ -2099,9 +2101,12 @@
     <string name="settings_outfits_appearance_xml_import_apply_button">초안에 적용 (%1$d)</string>
     <string name="settings_outfits_appearance_xml_import_cancel">취소</string>
     <string name="settings_outfits_appearance_xml_import_category_header">%1$s (%2$d개 변경됨)</string>
+    <plurals name="settings_outfits_appearance_xml_import_changed_count">
+        <item quantity="other">%1$d개 변경됨</item>
+    </plurals>
     <string name="settings_outfits_appearance_xml_import_close_cd">가져오기 미리보기 닫기</string>
     <string name="settings_outfits_appearance_xml_import_collapse_cat_cd">%1$s 접기</string>
-    <string name="settings_outfits_appearance_xml_import_counts">%1$d개 변경됨 · %2$d개 변경 없음</string>
+    <string name="settings_outfits_appearance_xml_import_counts">%1$s · %2$s</string>
     <string name="settings_outfits_appearance_xml_import_dismiss_error_cd">XML 오류 닫기</string>
     <string name="settings_outfits_appearance_xml_import_empty_input">선택한 XML 파일이 비어 있습니다.</string>
     <string name="settings_outfits_appearance_xml_import_empty_params">선택한 XML 파일에 인식할 수 있는 모양 매개변수가 없습니다.</string>
@@ -2115,6 +2120,9 @@
     <string name="settings_outfits_appearance_xml_import_sex_change_to_female">이 XML은 아바타 성별을 남성에서 여성으로 변경하고 성별별 슬라이더를 업데이트합니다.</string>
     <string name="settings_outfits_appearance_xml_import_sex_change_to_male">이 XML은 아바타 성별을 여성에서 남성으로 변경하고 성별별 슬라이더를 업데이트합니다.</string>
     <string name="settings_outfits_appearance_xml_import_too_large">선택한 XML 파일이 512 KB 안전 제한을 초과합니다.</string>
+    <plurals name="settings_outfits_appearance_xml_import_unchanged_count">
+        <item quantity="other">변경 없는 슬라이더 %1$d개</item>
+    </plurals>
     <string name="settings_outfits_appearance_xml_import_unsupported_version">지원되지 않는 linden_genepool XML 버전입니다. 버전 1.0이 필요합니다.</string>
     <string name="settings_outfits_default_shape_name">내 체형</string>
     <string name="settings_outfits_discard_slot_undo">저장되지 않은 %1$s 변경 사항을 취소했습니다</string>

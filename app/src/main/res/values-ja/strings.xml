@@ -2228,7 +2228,9 @@
     <plurals name="script_dialog_macro_chip_label">
         <item quantity="other">%1$s · %2$d ステップ</item>
     </plurals>
-    <string name="script_dialog_macro_completed">マクロ %1$s が完了しました（%2$d ステップ）。</string>
+    <plurals name="script_dialog_macro_completed">
+        <item quantity="other">マクロ「%1$s」が完了しました（%2$d ステップ）。</item>
+    </plurals>
     <string name="script_dialog_macro_halted_cancelled">マクロ %1$s を停止しました。</string>
     <string name="script_dialog_macro_halted_different_object">マクロ %1$s を一時停止しました: 別のオブジェクトがダイアログを開きました。</string>
     <string name="script_dialog_macro_halted_disconnected">マクロ %1$s を一時停止しました: シミュレーターから切断されました。</string>
@@ -2244,7 +2246,9 @@
     <string name="script_dialog_pin_action_cd">%1$s をピン留め</string>
     <string name="script_dialog_pinned_indicator_cd">ピン留め済み</string>
     <string name="script_dialog_record_macro">マクロを記録</string>
-    <string name="script_dialog_recording_banner">マクロを記録中: %1$d / %2$d ステップ</string>
+    <plurals name="script_dialog_recording_banner">
+        <item quantity="other">マクロ記録中: %1$d / %2$d ステップ</item>
+    </plurals>
     <string name="script_dialog_recording_empty_hint">このオブジェクトのボタンをタップしてステップを記録します。</string>
     <string name="script_dialog_recording_stop_save">停止して保存（%1$d）</string>
     <string name="script_dialog_shortcuts_heading">このオブジェクトのショートカット</string>

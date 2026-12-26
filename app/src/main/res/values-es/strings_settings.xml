@@ -39,7 +39,11 @@
     <string name="avatar_render_settings_filter_all">Todos (%1$d)</string>
     <string name="avatar_render_settings_filter_always_render">Renderizar siempre (%1$d)</string>
     <string name="avatar_render_settings_filter_jellydoll">JellyDoll (%1$d)</string>
-    <string name="avatar_render_settings_footer_count">%1$d de %2$d anulaciones usadas</string>
+    <plurals name="avatar_render_settings_footer_count">
+        <item quantity="one">%1$d de %2$d anulación usada</item>
+        <item quantity="many">%1$d de %2$d anulaciones usadas</item>
+        <item quantity="other">%1$d de %2$d anulaciones usadas</item>
+    </plurals>
     <string name="avatar_render_settings_friend_label">Amigo</string>
     <string name="avatar_render_settings_meta_friend_and_updated">Amigo · %1$s</string>
     <string name="avatar_render_settings_open_button">Ajustes de renderizado de avatares</string>
@@ -1962,7 +1966,7 @@
     <string name="settings_mcp_control_center_local_loopback">Loopback local: %1$s</string>
     <string name="settings_mcp_control_center_mcp_server_internet_bridge">Servidor MCP y puente de Internet</string>
     <string name="settings_mcp_control_center_network_access_scope">Ámbito de acceso a la red</string>
-    <string name="settings_mcp_control_center_no_agent_tool_calls_recorded">Una vez que un cliente MCP externo conecta localmente o a través de Internet, cada llamada de lectura, rapidez y herramienta aparece aquí.</string>
+    <string name="settings_mcp_control_center_no_agent_tool_calls_recorded">Aún no se han registrado llamadas a herramientas de agentes. Cuando un cliente MCP externo se conecte localmente o por Internet, cada lectura, instrucción y llamada a herramienta aparecerá aquí.</string>
     <string name="settings_mcp_control_center_public_https_endpoint_updated_notice">Punto final HTTPS público actualizado</string>
     <string name="settings_mcp_control_center_public_https_url_tunnel_reverse">URL de HTTPS pública (Túnel / Proxy inverso)</string>
     <string name="settings_mcp_control_center_quick_permission_profiles">Perfiles de Permisión Rápida</string>
@@ -2207,9 +2211,14 @@
     <string name="settings_outfits_appearance_xml_import_apply_button">Aplicar al borrador (%1$d)</string>
     <string name="settings_outfits_appearance_xml_import_cancel">Cancelar</string>
     <string name="settings_outfits_appearance_xml_import_category_header">%1$s (%2$d cambiados)</string>
+    <plurals name="settings_outfits_appearance_xml_import_changed_count">
+        <item quantity="one">%1$d cambiado</item>
+        <item quantity="many">%1$d cambiados</item>
+        <item quantity="other">%1$d cambiados</item>
+    </plurals>
     <string name="settings_outfits_appearance_xml_import_close_cd">Cerrar vista previa de importación</string>
     <string name="settings_outfits_appearance_xml_import_collapse_cat_cd">Contraer %1$s</string>
-    <string name="settings_outfits_appearance_xml_import_counts">%1$d cambiados · %2$d deslizadores sin cambios</string>
+    <string name="settings_outfits_appearance_xml_import_counts">%1$s · %2$s</string>
     <string name="settings_outfits_appearance_xml_import_dismiss_error_cd">Descartar error de XML</string>
     <string name="settings_outfits_appearance_xml_import_empty_input">El archivo XML seleccionado está vacío.</string>
     <string name="settings_outfits_appearance_xml_import_empty_params">El archivo XML seleccionado no contiene parámetros de forma reconocidos.</string>
@@ -2223,6 +2232,11 @@
     <string name="settings_outfits_appearance_xml_import_sex_change_to_female">Este XML cambia el sexo del avatar de Masculino a Femenino y actualiza los deslizadores específicos del sexo.</string>
     <string name="settings_outfits_appearance_xml_import_sex_change_to_male">Este XML cambia el sexo del avatar de Femenino a Masculino y actualiza los deslizadores específicos del sexo.</string>
     <string name="settings_outfits_appearance_xml_import_too_large">El archivo XML seleccionado supera el límite de seguridad de 512 KB.</string>
+    <plurals name="settings_outfits_appearance_xml_import_unchanged_count">
+        <item quantity="one">%1$d deslizador sin cambios</item>
+        <item quantity="many">%1$d deslizadores sin cambios</item>
+        <item quantity="other">%1$d deslizadores sin cambios</item>
+    </plurals>
     <string name="settings_outfits_appearance_xml_import_unsupported_version">Versión de XML linden_genepool no compatible. Se esperaba la versión 1.0.</string>
     <string name="settings_outfits_default_shape_name">Mi forma</string>
     <string name="settings_outfits_discard_slot_undo">Se descartaron los cambios sin guardar de %1$s</string>

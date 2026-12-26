@@ -2317,7 +2317,10 @@
         <item quantity="one">%1$s · %2$d Schritt</item>
         <item quantity="other">%1$s · %2$d Schritte</item>
     </plurals>
-    <string name="script_dialog_macro_completed">Makro %1$s abgeschlossen (%2$d Schritte).</string>
+    <plurals name="script_dialog_macro_completed">
+        <item quantity="one">Makro %1$s abgeschlossen (%2$d Schritt).</item>
+        <item quantity="other">Makro %1$s abgeschlossen (%2$d Schritte).</item>
+    </plurals>
     <string name="script_dialog_macro_halted_cancelled">Makro %1$s angehalten.</string>
     <string name="script_dialog_macro_halted_different_object">Makro %1$s pausiert: Ein anderes Objekt hat einen Dialog geöffnet.</string>
     <string name="script_dialog_macro_halted_disconnected">Makro %1$s pausiert: Verbindung zum Simulator getrennt.</string>
@@ -2333,7 +2336,10 @@
     <string name="script_dialog_pin_action_cd">%1$s anheften</string>
     <string name="script_dialog_pinned_indicator_cd">Angeheftet</string>
     <string name="script_dialog_record_macro">Makro aufzeichnen</string>
-    <string name="script_dialog_recording_banner">Makro wird aufgezeichnet: %1$d / %2$d Schritte</string>
+    <plurals name="script_dialog_recording_banner">
+        <item quantity="one">Makro wird aufgezeichnet: %1$d / %2$d Schritt</item>
+        <item quantity="other">Makro wird aufgezeichnet: %1$d / %2$d Schritte</item>
+    </plurals>
     <string name="script_dialog_recording_empty_hint">Tippe auf Schaltflächen dieses Objekts, um Schritte aufzuzeichnen.</string>
     <string name="script_dialog_recording_stop_save">Stoppen &amp; Speichern (%1$d)</string>
     <string name="script_dialog_shortcuts_heading">Kurzbefehle für dieses Objekt</string>

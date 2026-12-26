@@ -192,6 +192,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
     LaunchedEffect(isActive, isInPip, anyOverlayOpen) {
         if (!isActive || isInPip || anyOverlayOpen) {
             dragAndStylusState.clearStylusHover()
+            renderer.clearViewportHover()
             if (shouldCancelActiveTouchGestures(
                     isActive = isActive,
                     isInPip = isInPip,
@@ -205,13 +206,19 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
     }
 
     val suppressViewportTouches = hud2dEditLayoutMode && !zenMode
+    val suppressViewportHover = !isActive || isInPip || anyOverlayOpen || suppressViewportTouches
     DisposableEffect(renderer) {
         onDispose {
             renderer.setViewportTouchSuppressed(false)
+            renderer.setViewportHoverSuppressed(false)
         }
     }
     LaunchedEffect(renderer, suppressViewportTouches) {
         renderer.setViewportTouchSuppressed(suppressViewportTouches)
+    }
+    LaunchedEffect(renderer, surfaceViewRef, suppressViewportHover) {
+        renderer.setViewportHoverSuppressed(suppressViewportHover)
+        surfaceViewRef?.setViewportPointerSuppressed(suppressViewportHover)
     }
 
     val worldDropTarget = remember(renderer, host, worldSnackbarHost, ctx) {
