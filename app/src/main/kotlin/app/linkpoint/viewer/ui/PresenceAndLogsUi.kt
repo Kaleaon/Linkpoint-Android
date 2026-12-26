@@ -1059,14 +1059,16 @@ fun ChatLogHistorySheet(
                 )
             },
             body = { listModifier ->
+                val headerExtraBottomSpace = (look.densityTokens.listSpacing - look.cardStackSpacing).coerceAtLeast(0.dp)
                 ResponsiveLazyColumn(
                     modifier = listModifier.testTag("chat_logs_body_list"),
                     contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: parent ThemedBottomSheet already applies sheet padding
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     item(key = "chat_logs_controls") {
                         Column(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = headerExtraBottomSpace),
                             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
                             ThemedSwitchRow(
@@ -1266,7 +1268,6 @@ fun ChatLogHistorySheet(
                                     }
                                 val openLabel = stringResource(R.string.social_presence_and_logs_open_conversation)
                                 ThemedCard(
-                                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                                     modifier =
                                     Modifier
                                         .fillMaxWidth()

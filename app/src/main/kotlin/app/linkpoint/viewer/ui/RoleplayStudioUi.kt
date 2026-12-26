@@ -39,10 +39,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.chat.DiceRollSpec
@@ -63,6 +65,7 @@ import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.toLocalChatRange
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
+import app.linkpoint.viewer.ui.components.DEFAULT_RESPONSIVE_SCREEN_MAX_WIDTH
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.LocalAdaptiveSheetSpec
@@ -362,6 +365,54 @@ internal fun RoleplayChatStrip(
 /** Persona card columns for the resolved sheet spec: two at studio widths, else one. */
 internal fun personaStudioColumnCount(twoColumn: Boolean): Int = if (twoColumn) 2 else 1
 
+/**
+ * Resolves the effective maximum width for [PersonaEditorForm] inside [PersonaStudioSheet].
+ *
+ * In two-column studio mode, caps the form to 75% of the resolved sheet [maxWidth] (when finite),
+ * and further caps against the active layout pack's reading [lookMeasure] (such as Press's
+ * `520.dp`) whenever finite. When [maxWidth] is [Dp.Unspecified] (e.g. phones), falls back to
+ * [lookMeasure] if finite or [Dp.Unspecified] so compact screens remain full-width.
+ */
+internal fun personaStudioFormMaxWidth(
+    maxWidth: Dp,
+    twoColumn: Boolean,
+    lookMeasure: Dp?,
+): Dp {
+    val studioCap = if (twoColumn && maxWidth != Dp.Unspecified && maxWidth.value.isFinite()) {
+        maxWidth * 0.75f
+    } else {
+        Dp.Unspecified
+    }
+    val finiteLookMeasure = lookMeasure?.takeIf { it != Dp.Unspecified && it.value.isFinite() }
+    return when {
+        studioCap != Dp.Unspecified && finiteLookMeasure != null -> minOf(studioCap, finiteLookMeasure)
+        studioCap != Dp.Unspecified -> studioCap
+        finiteLookMeasure != null -> finiteLookMeasure
+        else -> Dp.Unspecified
+    }
+}
+
+/**
+ * Caps the [PersonaEditorForm] width BEFORE [fillMaxWidth] so Compose honors the reading measure
+ * and studio width cap inside a centered container.
+ */
+internal fun Modifier.personaStudioFormWidth(
+    maxWidth: Dp,
+    twoColumn: Boolean,
+    lookMeasure: Dp?,
+): Modifier {
+    val effectiveFormMaxWidth = personaStudioFormMaxWidth(
+        maxWidth = maxWidth,
+        twoColumn = twoColumn,
+        lookMeasure = lookMeasure,
+    )
+    return if (effectiveFormMaxWidth != Dp.Unspecified) {
+        widthIn(max = effectiveFormMaxWidth).fillMaxWidth()
+    } else {
+        fillMaxWidth()
+    }
+}
+
 @Composable
 private fun PersonaStudioCard(
     persona: RoleplayPersona,
@@ -521,27 +572,34 @@ internal fun PersonaStudioSheet(
             body = { listModifier ->
                 val editorTarget = editingPersona
                 if (isCreatingNew || editorTarget != null) {
-                    PersonaEditorForm(
-                        host = host,
-                        initial = editorTarget,
-                        outfitFolders = outfitFolders.map { it.id to it.name },
-                        aoSets = aoProfile.sets.map { it.id to it.name },
-                        onCancel = {
-                            isCreatingNew = false
-                            editingPersona = null
-                        },
-                        onSave = { saved ->
-                            host.saveRoleplayPersona(saved)
-                            isCreatingNew = false
-                            editingPersona = null
-                            performHaptic(HapticEffect.CONFIRM)
-                        },
-                        modifier = if (adaptiveSpec.twoColumn) {
-                            listModifier.widthIn(max = adaptiveSpec.maxWidth * 0.75f)
-                        } else {
-                            listModifier
-                        },
-                    )
+                    Box(
+                        modifier = listModifier,
+                        contentAlignment = Alignment.TopCenter,
+                    ) {
+                        PersonaEditorForm(
+                            host = host,
+                            initial = editorTarget,
+                            outfitFolders = outfitFolders.map { it.id to it.name },
+                            aoSets = aoProfile.sets.map { it.id to it.name },
+                            onCancel = {
+                                isCreatingNew = false
+                                editingPersona = null
+                            },
+                            onSave = { saved ->
+                                host.saveRoleplayPersona(saved)
+                                isCreatingNew = false
+                                editingPersona = null
+                                performHaptic(HapticEffect.CONFIRM)
+                            },
+                            modifier = Modifier
+                                .personaStudioFormWidth(
+                                    maxWidth = adaptiveSpec.maxWidth,
+                                    twoColumn = adaptiveSpec.twoColumn,
+                                    lookMeasure = look.measure,
+                                )
+                                .testTag("persona_editor_form"),
+                        )
+                    }
                 } else if (personas.isEmpty()) {
                     Box(
                         modifier = listModifier.padding(
@@ -569,8 +627,16 @@ internal fun PersonaStudioSheet(
                     val columnCount = personaStudioColumnCount(adaptiveSpec.twoColumn)
                     ResponsiveLazyColumn(
                         modifier = listModifier.testTag("persona_studio_list"),
+                        maxWidth = if (adaptiveSpec.twoColumn) {
+                            Dp.Unspecified
+                        } else {
+                            DEFAULT_RESPONSIVE_SCREEN_MAX_WIDTH
+                        },
+                        respectLookMeasure = !adaptiveSpec.twoColumn,
                         contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: parent ThemedBottomSheet already applies sheet padding
-                        verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+                        verticalArrangement = Arrangement.spacedBy(
+                            if (columnCount == 1) look.cardStackSpacing else look.densityTokens.listSpacing,
+                        ),
                     ) {
                         if (columnCount == 1) {
                             items(items = personas, key = { it.id }) { persona ->
@@ -589,6 +655,9 @@ internal fun PersonaStudioSheet(
                                 key = { it.first().id },
                             ) { rowPersonas ->
                                 Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("persona_studio_row_${rowPersonas.first().id}"),
                                     horizontalArrangement = Arrangement.spacedBy(
                                         look.densityTokens.listSpacing,
                                     ),
@@ -650,23 +719,20 @@ private fun PersonaCard(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
-    val density = LocalLinkpointDensity.current
     val rangeLabel = stringResource(persona.defaultChatRange.toLocalChatRange().shortLabelRes)
 
     ThemedCard(
         border = if (isActive) {
             look.borderStroke(cs.primary, width = look.emphasisBorderWidth(borderWidth.coerceAtLeast(1.5.dp)))
         } else {
-            look.borderStroke(cs.outlineVariant, width = borderWidth)
+            null
         },
         modifier = modifier
             .fillMaxWidth()
             .testTag("persona_card_${persona.id}"),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(density.listSpacing),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
         ) {
             Row(

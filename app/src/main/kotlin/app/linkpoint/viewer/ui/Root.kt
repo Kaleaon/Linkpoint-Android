@@ -4,6 +4,7 @@ import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -4886,6 +4887,17 @@ internal fun resolveLcarsWorldChromePolicy(
     )
 }
 
+internal fun resolveLcarsEffectiveNavBarWidth(
+    viewportWidth: Dp,
+    collapseTopBarIntoBottomBar: Boolean,
+    barHorizontalPadding: Dp,
+    overflowTriggerWidth: Dp = 48.dp,
+): Dp = if (collapseTopBarIntoBottomBar) {
+    (viewportWidth - overflowTriggerWidth - barHorizontalPadding).coerceAtLeast(0.dp)
+} else {
+    viewportWidth
+}
+
 internal fun resolveLcarsRailBaseHeaderHeight(mergeHeaderIntoRail: Boolean): Dp = if (mergeHeaderIntoRail) {
     LCARS_RAIL_MERGED_BADGE_HEIGHT + SHELL_COMPACT_RAIL_HEADER_STACK_GAP + SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT
 } else {
@@ -5039,6 +5051,23 @@ private fun LcarsSplitFrameShell(
                                 .testTag("shell_lcars_bar"),
                         ) {
                             val barHorizontalPadding = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp)
+                            val interTabSpacing = (listSpacing * 0.5f).coerceIn(2.dp, 6.dp)
+                            val lcarsTabHorizontalPadding = LocalLinkpointDensity.current.microSpacing
+                            val lcarsTabLabelStyle = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold)
+                            val effectiveNavBarWidth = resolveLcarsEffectiveNavBarWidth(
+                                viewportWidth = lcarsViewportWidth,
+                                collapseTopBarIntoBottomBar = worldChromePolicy.collapseTopBarIntoBottomBar,
+                                barHorizontalPadding = barHorizontalPadding,
+                            )
+                            val lcarsNeedsOverflowScroll = rememberCompactNavBarNeedsOverflowScroll(
+                                items = NavDestination.COMPACT_ITEMS,
+                                labelStyle = lcarsTabLabelStyle,
+                                casing = ShellTabLabelCasing.UPPERCASE,
+                                barHorizontalPadding = barHorizontalPadding,
+                                interTabSpacing = interTabSpacing,
+                                tabHorizontalPadding = lcarsTabHorizontalPadding,
+                                availableWidthDp = effectiveNavBarWidth,
+                            )
                             val barContent: @Composable (Modifier) -> Unit = { navBarModifier ->
                                 AdaptiveCompactNavBar(
                                     items = NavDestination.COMPACT_ITEMS,
@@ -5049,10 +5078,11 @@ private fun LcarsSplitFrameShell(
                                         horizontal = barHorizontalPadding,
                                         vertical = if (isWorldMode) LCARS_WORLD_BOTTOM_BAR_VERTICAL_PADDING else (spacingUnit * 0.45f).coerceIn(4.dp, 6.dp),
                                     ),
-                                    horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 6.dp)),
-                                    scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 6.dp)),
+                                    horizontalArrangement = Arrangement.spacedBy(interTabSpacing),
+                                    scrollHorizontalArrangement = Arrangement.spacedBy(interTabSpacing),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    forceScroll = worldChromePolicy.collapseTopBarIntoBottomBar && lcarsViewportWidth < 380.dp,
+                                    forceScroll = lcarsNeedsOverflowScroll,
+                                    availableWidthDp = effectiveNavBarWidth,
                                 ) { dest, itemModifier, isScrollable ->
                                     val active = state.selectedDestination.compactSelection() == dest
                                     val badgeCount = state.badgeCount(dest)
@@ -5151,7 +5181,7 @@ private fun LcarsSplitFrameShell(
                                     titleStyle = MaterialTheme.typography.titleSmall,
                                     titleColor = cs.primary,
                                     titleFontWeight = FontWeight.Bold,
-                                    titleLetterSpacing = 1.2.sp,
+                                    titleLetterSpacing = lcars.headerTitleLetterSpacing,
                                     subtitleColor = cs.secondary,
                                 )
                             } else if (useWideLcarsFrame) {
@@ -5184,7 +5214,7 @@ private fun LcarsSplitFrameShell(
                                         titleStyle = MaterialTheme.typography.titleSmall,
                                         titleColor = cs.primary,
                                         titleFontWeight = FontWeight.Bold,
-                                        titleLetterSpacing = 1.2.sp,
+                                        titleLetterSpacing = lcars.headerTitleLetterSpacing,
                                         subtitleColor = cs.secondary,
                                     )
                                 }
@@ -5217,7 +5247,7 @@ private fun LcarsSplitFrameShell(
                                         titleStyle = MaterialTheme.typography.titleSmall,
                                         titleColor = cs.primary,
                                         titleFontWeight = FontWeight.Bold,
-                                        titleLetterSpacing = 1.2.sp,
+                                        titleLetterSpacing = lcars.headerTitleLetterSpacing,
                                         subtitleColor = cs.secondary,
                                         leadingContent =
                                         if (showLeadingWorldBadge) {
@@ -5367,7 +5397,7 @@ private fun LcarsSplitFrameShell(
                                 val isSlimRail = spineWidth <= LCARS_SLIM_RAIL_MAX_WIDTH
                                 val itemHorizontalPadding = if (isSlimRail) 4.dp else 6.dp
                                 val itemIconSize = if (isSlimRail) 13.dp else 15.dp
-                                val labelLetterSpacing = if (isSlimRail) 0.2.sp else 0.8.sp
+                                val labelLetterSpacing = if (isSlimRail) lcars.slimRailLabelLetterSpacing else lcars.labelLetterSpacing
                                 val solvedSubItemHeight = maxOf(subItemHeight, SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT)
                                 if (mergeHeaderIntoRail) {
                                     val badgeFg = ColorContrast.bestOnColor(
@@ -5454,7 +5484,7 @@ private fun LcarsSplitFrameShell(
                                                     text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE, useRailLabel = true),
                                                     style = MaterialTheme.typography.labelSmall,
                                                     fontWeight = FontWeight.Bold,
-                                                    letterSpacing = 0.2.sp,
+                                                    letterSpacing = lcars.slimRailLabelLetterSpacing,
                                                     color = fg,
                                                     maxLines = 1,
                                                     softWrap = false,
@@ -5476,7 +5506,7 @@ private fun LcarsSplitFrameShell(
                                                     text = code,
                                                     style = MaterialTheme.typography.labelSmall,
                                                     fontWeight = FontWeight.Bold,
-                                                    letterSpacing = if (isSlimRail) 0.2.sp else MaterialTheme.typography.labelSmall.letterSpacing,
+                                                    letterSpacing = if (isSlimRail) lcars.slimRailLabelLetterSpacing else MaterialTheme.typography.labelSmall.letterSpacing,
                                                     color = codeColor,
                                                     maxLines = 1,
                                                     softWrap = false,
@@ -5549,6 +5579,13 @@ private fun LcarsSplitFrameShell(
                                                     }
                                                         .clip(navShape)
                                                         .background(segBg)
+                                                        .then(
+                                                            if (segColors.borderColor != Color.Unspecified && segColors.borderColor.alpha > 0f) {
+                                                                Modifier.border(width = 1.dp, color = segColors.borderColor, shape = navShape)
+                                                            } else {
+                                                                Modifier
+                                                            },
+                                                        )
                                                         .shellTabSelectable(
                                                             selected = isSubActive,
                                                             shape = navShape,
@@ -5567,10 +5604,20 @@ private fun LcarsSplitFrameShell(
                                                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                                                     verticalAlignment = Alignment.CenterVertically,
                                                 ) {
+                                                    if (isSubActive) {
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .width(if (isSlimRail) 3.dp else 4.dp)
+                                                                .height(18.dp)
+                                                                .clip(look.badgeShape)
+                                                                .background(segFg)
+                                                                .testTag("lcars_subview_${subViewKey.lowercase()}_${entry.id}_active_indicator"),
+                                                        )
+                                                    }
                                                     Text(
                                                         text = shortLabel.uppercase(activeLocale),
                                                         style = MaterialTheme.typography.labelSmall,
-                                                        fontWeight = FontWeight.SemiBold,
+                                                        fontWeight = if (isSubActive) FontWeight.Bold else FontWeight.Medium,
                                                         color = segFg,
                                                         maxLines = 2,
                                                         softWrap = true,
@@ -5689,6 +5736,7 @@ internal data class LcarsRailBlockColors(
     val codeColor: Color,
     val badgeBackground: Color = foreground,
     val badgeForeground: Color = background,
+    val borderColor: Color = Color.Unspecified,
 )
 
 @Immutable
@@ -5722,6 +5770,11 @@ internal fun resolveLcarsChromeColors(colorScheme: ColorScheme): LcarsChromeColo
         codeColor = resolveDimmedLcarsForeground(activePrimaryFg, activePrimaryBg, alpha = 0.8f),
     )
 
+    val railBackdrop = colorScheme.background.copy(alpha = 1f)
+    val primaryBackdrops = listOf(
+        railBackdrop,
+        colorScheme.surface.copy(alpha = 1f),
+    )
     val inactivePrimaryPairs = listOf(
         colorScheme.primary to colorScheme.onPrimary,
         colorScheme.secondary to colorScheme.onSecondary,
@@ -5731,8 +5784,17 @@ internal fun resolveLcarsChromeColors(colorScheme: ColorScheme): LcarsChromeColo
         colorScheme.tertiary to colorScheme.onTertiary,
     )
     val inactivePrimaryBlocks = inactivePrimaryPairs.map { (rawBg, rawFg) ->
-        val bg = rawBg.copy(alpha = 1f)
-        val fg = ColorContrast.ensureMinContrast(rawFg, bg, ColorContrast.WCAG_AA_TEXT)
+        val bg = ColorContrast.ensureMinContrastAgainstAll(
+            fg = rawBg.copy(alpha = 1f),
+            backgrounds = primaryBackdrops,
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        )
+        val fg = ColorContrast.bestOnColor(
+            container = bg,
+            preferred = rawFg,
+            alternate = colorScheme.scrim,
+            minRatio = ColorContrast.WCAG_AA_TEXT,
+        )
         LcarsRailBlockColors(
             background = bg,
             foreground = fg,
@@ -5740,7 +5802,19 @@ internal fun resolveLcarsChromeColors(colorScheme: ColorScheme): LcarsChromeColo
         )
     }
 
-    val activeSubBg = colorScheme.primaryContainer.copy(alpha = 1f)
+    val inactiveSubBg = colorScheme.surfaceContainerHigh.copy(alpha = 1f)
+    val inactiveSubBorderColor = ColorContrast.resolveInteractiveBorderColor(
+        borderColor = colorScheme.outline.copy(alpha = 1f),
+        backgrounds = listOf(railBackdrop),
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+        clampOpaque = true,
+    )
+
+    val activeSubBg = ColorContrast.ensureMinContrastAgainstAll(
+        fg = colorScheme.primaryContainer.copy(alpha = 1f),
+        backgrounds = listOf(railBackdrop, inactiveSubBg),
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
     val activeSubFg = ColorContrast.bestOnColor(
         container = activeSubBg,
         preferred = colorScheme.onPrimaryContainer,
@@ -5762,13 +5836,12 @@ internal fun resolveLcarsChromeColors(colorScheme: ColorScheme): LcarsChromeColo
         badgeForeground = activeSubBadgeFg,
     )
 
-    val inactiveSubBg = colorScheme.surfaceContainerHigh.copy(alpha = 1f)
     val inactiveSubFg = ColorContrast.ensureMinContrast(
         colorScheme.onSurfaceVariant,
         inactiveSubBg,
         ColorContrast.WCAG_AA_TEXT,
     )
-    val inactiveSubBadgeBg = colorScheme.primaryContainer.copy(alpha = 1f)
+    val inactiveSubBadgeBg = activeSubBg
     val inactiveSubBadgeFg = ColorContrast.bestOnColor(
         container = inactiveSubBadgeBg,
         preferred = colorScheme.onPrimaryContainer,
@@ -5781,6 +5854,7 @@ internal fun resolveLcarsChromeColors(colorScheme: ColorScheme): LcarsChromeColo
         codeColor = resolveDimmedLcarsForeground(inactiveSubFg, inactiveSubBg, alpha = 0.75f),
         badgeBackground = inactiveSubBadgeBg,
         badgeForeground = inactiveSubBadgeFg,
+        borderColor = inactiveSubBorderColor,
     )
 
     val lowerSpineBackground = ColorContrast.compositeOver(

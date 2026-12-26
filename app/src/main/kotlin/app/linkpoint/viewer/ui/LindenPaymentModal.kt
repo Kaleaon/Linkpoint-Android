@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -1619,24 +1618,21 @@ internal fun BalanceAndPaymentsDialogContent(
         if (!isConnected) {
             SimulatorReconnectingBanner(testTag = "balance_reconnecting_banner")
         }
+        val look = LocalLinkpointLook.current
+        val sectionExtraSpace = (look.densityTokens.listSpacing - look.cardStackSpacing).coerceAtLeast(0.dp)
         LazyColumn(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f, fill = false)
                 .testTag("balance_dialog_notices_list"),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
         ) {
             item(key = "balance_summary_card") {
-                ThemedSurface(
-                    role = ThemedSurfaceRole.CARD,
-                    containerColor = cs.surfaceContainerLow,
-                    borderColor = cs.outlineVariant,
+                ThemedCard(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = LocalLinkpointDensity.current.cardPadding),
+                        modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         Row(
@@ -1737,7 +1733,10 @@ internal fun BalanceAndPaymentsDialogContent(
             }
 
             item(key = "balance_notices_header") {
-                ThemedSectionTitle(stringResource(R.string.commerce_session_payment_notices_section, notices.size))
+                ThemedSectionTitle(
+                    title = stringResource(R.string.commerce_session_payment_notices_section, notices.size),
+                    modifier = Modifier.padding(vertical = sectionExtraSpace),
+                )
             }
 
             if (notices.isEmpty()) {
@@ -1772,6 +1771,7 @@ internal fun BalanceAndPaymentsDialogContent(
                         variant = ThemedButtonVariant.OUTLINED,
                         modifier = Modifier
                             .fillMaxWidth()
+                            .padding(top = sectionExtraSpace)
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("balance_dialog_receive_linden_button"),
                     ) {
@@ -1796,6 +1796,7 @@ internal fun BalanceAndPaymentsDialogContent(
                         onClick = onOpenTransactions,
                         modifier = Modifier
                             .fillMaxWidth()
+                            .padding(top = sectionExtraSpace)
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("balance_dialog_open_transactions_button"),
                     ) {
@@ -1817,7 +1818,9 @@ internal fun BalanceAndPaymentsDialogContent(
             if (buyCurrencyUrl != null || transactionHistoryUrl != null) {
                 item(key = "balance_external_links") {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = sectionExtraSpace),
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         if (buyCurrencyUrl != null) {
@@ -1916,7 +1919,6 @@ private fun BalanceGuardrailSummaryCard(
 
     ThemedCard(
         accentBarColor = if (isOverBudget) cs.error else cs.primary,
-        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("balance_dialog_guardrails_card"),
@@ -2063,14 +2065,11 @@ internal fun PaymentNoticeRow(
         }
     }
 
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
-        containerColor = cs.surfaceContainerLow,
-        borderColor = cs.outlineVariant,
+    ThemedCard(
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             Row(

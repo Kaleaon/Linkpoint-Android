@@ -45,8 +45,10 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.Hud2dLayoutOrientation
 import app.linkpoint.viewer.data.MovementControlStyle
+import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.ResolvedDensityTokens
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -572,6 +574,9 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                     viewportWidthDp = maxWidth,
                     viewportHeightDp = maxHeight,
                 )
+                val minimapFontScale = density.fontScale
+                val minimapLargeTypeEnabled = LocalLargeTypeEnabled.current
+                val minimapDensityTokens = LocalLinkpointLook.current.densityTokens
                 val (desktopCameraHudPlacement, desktopCameraHudObstacles) = resolveDesktopCameraHudPlacementAndObstacles(
                     maxWidth = maxWidth,
                     maxHeight = maxHeight,
@@ -591,6 +596,9 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                     showArPassthroughHud = showArPassthroughHud,
                     activeTopBanner = activeTopBanner,
                     keypadActive = keypadActive,
+                    fontScale = minimapFontScale,
+                    largeTypeEnabled = minimapLargeTypeEnabled,
+                    densityTokens = minimapDensityTokens,
                 )
 
                 LaunchedEffect(activeTopBanner) {
@@ -652,6 +660,9 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                         Dp.Unspecified
                     },
                     desktopCameraHudScale = hudOverlayLayout.desktopCameraHudScale,
+                    fontScale = minimapFontScale,
+                    largeTypeEnabled = minimapLargeTypeEnabled,
+                    densityTokens = minimapDensityTokens,
                 )
                 val perfLagStartPad = 8.dp + extraHudPadH
                 val perfLagBelowTopEnd = !effectiveOneHandedMode.isActive && shouldOffsetPerfLagBelowTopEnd(
@@ -869,7 +880,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                 } else {
                     desktopTaskbarOnlyObstacles
                 }
-                val resolved2dClusterPlacements = solveActive2dClusterPlacements(
+                val active2dClusterLayout = solveActive2dClusterLayout(
                     viewportWidthDp = maxWidth,
                     viewportHeightDp = maxHeight,
                     anyBottomSheetExpanded = anyBottomSheetExpanded,
@@ -897,6 +908,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                     voiceCaptionsActive = showLiveCaptionsOverlay,
                     hopItineraryActive = showHopItineraryHud,
                 )
+                val resolved2dClusterPlacements = active2dClusterLayout.placements
 
                 val oneHandedLayout = if (effectiveOneHandedMode.isActive) {
                     WorldHudSlotLayout.solveOneHandedSlots(
@@ -964,6 +976,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                     imeBottomInsetDp = unconsumedHudImeBottomInsetDp,
                     minimapClearance = minimapClearance,
                     resolved2dClusterPlacements = resolved2dClusterPlacements,
+                    hud2dDragPreviewContext = active2dClusterLayout.previewContext,
                     effectiveOneHandedMode = effectiveOneHandedMode,
                     oneHandedLayout = oneHandedLayout,
                     bottomCenterBandBottomPadding = bottomCenterBandBottomPadding,
@@ -1374,6 +1387,9 @@ private fun WorldScreenState.resolveDesktopCameraHudPlacementAndObstacles(
     showArPassthroughHud: Boolean,
     activeTopBanner: TopCenterBannerKind?,
     keypadActive: Boolean,
+    fontScale: Float,
+    largeTypeEnabled: Boolean,
+    densityTokens: ResolvedDensityTokens,
 ): Pair<DesktopCameraHudPlacement?, List<HudRect>> {
     if (!isDesktopViewport || zenMode || imeVisible) {
         return null to emptyList()
@@ -1485,6 +1501,9 @@ private fun WorldScreenState.resolveDesktopCameraHudPlacementAndObstacles(
         bottomEndClusterAtBottomEnd = bottomEndClusterAtBottomEnd,
         hasDesktopTaskbar = hasDesktopTaskbar,
         desktopCameraHudScale = hudOverlayLayout.desktopCameraHudScale,
+        fontScale = fontScale,
+        largeTypeEnabled = largeTypeEnabled,
+        densityTokens = densityTokens,
     )
     val minimapBounds = if (
         !showArPassthroughHud &&
