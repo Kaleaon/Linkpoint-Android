@@ -919,12 +919,12 @@ private fun Messages.parseIncomingPrimaryOrNull(id: Int, r: WireReader): Incomin
         repeat(n) {
             val cid = r.uuid()
             val name = r.str1()
-            r.u8() // ClassifiedFlags
+            val classifiedFlags = r.u8()
             val created = r.u32()
             val expires = r.u32()
             val price = r.s32()
             if (cid != NULL_UUID && name.isNotBlank()) {
-                out += DirClassifiedResult(cid, name, created, expires, price)
+                out += DirClassifiedResult(cid, name, created, expires, price, classifiedFlags)
             } else if (cid == NULL_UUID && out.isNotEmpty()) {
                 hasMore = true
             }

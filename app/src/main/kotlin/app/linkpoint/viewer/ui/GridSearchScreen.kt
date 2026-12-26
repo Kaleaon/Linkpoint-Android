@@ -1354,6 +1354,8 @@ private fun GridSearchScreenState.ResultsAndPaginationSection(
         val peopleImLabel = stringResource(R.string.social_profile_action_im)
         val onlineStatusLabel = stringResource(R.string.presence_status_online)
         val offlineHiddenStatusLabel = stringResource(R.string.commerce_grid_search_status_offline_hidden)
+        val hostProfileLabel = stringResource(R.string.commerce_grid_search_host_profile)
+        val groupChatLabel = stringResource(R.string.commerce_grid_search_group_chat)
 
         val hasShellOverlayBottom = LocalShellOverlayInsets.current.calculateBottomPadding() > 0.dp
         val look = LocalLinkpointLook.current
@@ -1735,6 +1737,7 @@ private fun GridSearchScreenState.ResultsAndPaginationSection(
                                     }
                                 }
                             }
+                            val hasHostOwner = ev.ownerId != Messages.NULL_UUID
                             SearchResultCard(
                                 title = ev.name,
                                 subtitle = ev.date.ifBlank {
@@ -1743,9 +1746,21 @@ private fun GridSearchScreenState.ResultsAndPaginationSection(
                                         LocaleFormatters.formatInteger(ev.eventId),
                                     )
                                 },
+                                badges = { EventResultBadges(event = ev) },
                                 actionLabel = detailsLabel,
                                 onAction = openEventInspector,
                                 isLoading = isInspecting,
+                                secondaryActionLabel = hostProfileLabel.takeIf { hasHostOwner },
+                                onSecondaryAction = if (hasHostOwner) {
+                                    {
+                                        val hostName = host.session.knownName(ev.ownerId)
+                                            ?: ctx.getString(R.string.commerce_grid_search_fallback_host)
+                                        host.openProfile(ev.ownerId, hostName)
+                                    }
+                                } else {
+                                    null
+                                },
+                                secondaryActionTestTag = "grid_search_event_row_host_profile_${ev.eventId}",
                             )
                         }
                     } else {
@@ -1814,13 +1829,35 @@ private fun GridSearchScreenState.ResultsAndPaginationSection(
                             )
                             SearchResultCard(
                                 title = g.groupName,
-                                subtitle = listOfNotNull(
-                                    membersText,
-                                    memberBadgeLabel.takeIf { isMember },
-                                ).joinToString(" · "),
+                                subtitle = membersText,
+                                badges = if (isMember) {
+                                    { GroupMemberBadge(groupId = g.groupId, memberBadgeLabel = memberBadgeLabel) }
+                                } else {
+                                    null
+                                },
                                 actionLabel = detailsLabel,
                                 onAction = openGroupInspector,
                                 isLoading = isInspecting,
+                                secondaryActionLabel = groupChatLabel.takeIf { isMember },
+                                onSecondaryAction = if (isMember) {
+                                    {
+                                        val _ = dispatchDirectGroupChat(
+                                            host = host,
+                                            context = ctx,
+                                            groupId = g.groupId,
+                                            groupName = g.groupName,
+                                            disconnectedMessage = disconnectedMsg,
+                                            onStatus = { msg, isErr ->
+                                                statusMessage = msg
+                                                statusIsError = isErr
+                                            },
+                                        )
+                                    }
+                                } else {
+                                    null
+                                },
+                                secondaryEnabled = isConnected,
+                                secondaryActionTestTag = "grid_search_group_row_chat_${g.groupId}",
                             )
                         }
                     } else {
@@ -1853,12 +1890,20 @@ private fun GridSearchScreenState.ResultsAndPaginationSection(
                         items(classifiedsState.data, key = { it.classifiedId }) { c ->
                             val itemKey = "classified:${c.classifiedId}"
                             val isInspecting = inspectingItemId == itemKey
+                            val listingFeeText = stringResource(
+                                R.string.commerce_grid_search_listing_fee,
+                                LocaleFormatters.formatLinden(c.priceForListing, template = "L$%s"),
+                            )
+                            val classifiedSubtitle = formatClassifiedCardSubtitle(
+                                classified = c,
+                                listingFeeText = listingFeeText,
+                                createdTemplate = { ctx.getString(R.string.commerce_grid_search_classified_created, it) },
+                                expiresTemplate = { ctx.getString(R.string.commerce_grid_search_classified_expires, it) },
+                            )
                             SearchResultCard(
                                 title = c.name,
-                                subtitle = stringResource(
-                                    R.string.commerce_grid_search_listing_fee,
-                                    LocaleFormatters.formatLinden(c.priceForListing, template = "L$%s"),
-                                ),
+                                subtitle = classifiedSubtitle,
+                                badges = { ClassifiedResultBadges(classified = c) },
                                 actionLabel = detailsLabel,
                                 isLoading = isInspecting,
                                 onAction = {
@@ -2756,87 +2801,6 @@ internal fun GridSearchGroupDetailDialog(
 }
 
 @Composable
-internal fun GridSearchClassifiedDetailDialog(
-    detail: AvatarClassifiedDetail,
-    isConnected: Boolean,
-    onOpenCreatorProfile: () -> Unit,
-    onShowOnMap: () -> Unit,
-    onTeleport: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    ThemedDialog(
-        title = detail.name.ifBlank { stringResource(R.string.commerce_grid_search_fallback_classified) },
-        subtitle = listOfNotNull(
-            detail.parcelName.takeIf { it.isNotBlank() }?.let { LocaleFormatters.isolateBidi(it) },
-            detail.simName.takeIf { it.isNotBlank() }?.let { LocaleFormatters.isolateBidi(it) },
-            LocaleFormatters.formatLinden(detail.priceForListing, template = "L$%s"),
-        ).joinToString(" · "),
-        onDismissRequest = onDismiss,
-        maxWidth = 520.dp,
-        scrollableBody = false,
-        modifier = Modifier.testTag("grid_search_classified_dialog"),
-        dismissButton = if (detail.creatorId != Messages.NULL_UUID || detail.simName.isNotBlank()) {
-            {
-                if (detail.creatorId != Messages.NULL_UUID) {
-                    ThemedButton(
-                        onClick = onOpenCreatorProfile,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("grid_search_classified_creator_profile"),
-                        variant = ThemedButtonVariant.OUTLINED,
-                    ) {
-                        Text(stringResource(R.string.commerce_grid_search_creator_profile))
-                    }
-                }
-                if (detail.simName.isNotBlank()) {
-                    ThemedButton(
-                        onClick = onShowOnMap,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("grid_search_classified_show_on_map"),
-                        variant = ThemedButtonVariant.OUTLINED,
-                    ) {
-                        Text(stringResource(R.string.commerce_grid_search_show_on_map))
-                    }
-                }
-            }
-        } else {
-            null
-        },
-        confirmButton = if (detail.simName.isNotBlank()) {
-            {
-                ThemedButton(
-                    enabled = isConnected,
-                    onClick = onTeleport,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("grid_search_classified_teleport"),
-                ) {
-                    Text(stringResource(R.string.commerce_grid_search_teleport))
-                }
-            }
-        } else {
-            null
-        },
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f, fill = false)
-                .heightIn(max = 360.dp)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            Text(
-                text = detail.description.ifBlank { stringResource(R.string.commerce_grid_search_no_description) },
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-        }
-    }
-}
-
-@Composable
 internal fun SearchResultCard(
     title: String,
     subtitle: String,
@@ -2848,6 +2812,7 @@ internal fun SearchResultCard(
     secondaryIsLoading: Boolean = false,
     secondaryEnabled: Boolean = true,
     secondaryActionTestTag: String? = null,
+    badges: (@Composable FlowRowScope.() -> Unit)? = null,
 ) {
     ThemedCard(
         modifier = Modifier
@@ -2861,13 +2826,25 @@ internal fun SearchResultCard(
             horizontalSpacing = density.listSpacing,
             verticalSpacing = density.listSpacing,
             content = {
-                Column(Modifier.weight(1f)) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(density.microSpacing),
+                ) {
                     Text(title, style = MaterialTheme.typography.bodyMedium)
                     Text(
                         subtitle,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    if (badges != null) {
+                        ThemedFlowActionRow(
+                            horizontalSpacing = density.microSpacing,
+                            verticalSpacing = density.microSpacing,
+                            itemVerticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(top = density.microSpacing),
+                            content = badges,
+                        )
+                    }
                 }
             },
             actions = {

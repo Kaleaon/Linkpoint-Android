@@ -6438,6 +6438,70 @@ class DesktopChromeComposeRobolectricTest {
     }
 
     @Test
+    fun desktopTaskbarQuickChatPreservesDraftOnIgnoredOrErrorAndAnnouncesStatusAndErrors() {
+        var nextResult: SlashCommandDispatchResult = SlashCommandDispatchResult.Ignored
+        val dispatched = mutableListOf<String>()
+        val snackbarHostState = SnackbarHostState()
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalSnackbarHostState provides snackbarHostState) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = LayoutPacks.DEFAULT,
+                ) {
+                    Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                        DesktopTaskbar(
+                            state = makeDesktopState(
+                                desktopChrome = DesktopChromeState(
+                                    enabled = true,
+                                    onSendNearbyChat = { message ->
+                                        dispatched += message
+                                        nextResult
+                                    },
+                                ),
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val input = composeRule.onNodeWithTag("desktop_taskbar_chat_input")
+        val sayButton = composeRule.onNodeWithTag("desktop_taskbar_chat_say")
+
+        // 1. Disconnected / Ignored result preserves chatDraft and does not emit error/status.
+        input.performTextInput("/123 hello")
+        val _ = sayButton.performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf("/123 hello"), dispatched)
+        val _ = input.assertTextContains("/123 hello", substring = true)
+        composeRule.onNodeWithTag("desktop_taskbar_chat_status").assertDoesNotExist()
+        composeRule.onNodeWithTag("desktop_taskbar_chat_error").assertDoesNotExist()
+
+        // 2. Validation / dispatch Error with clearInput = false preserves draft and surfaces assertive error.
+        val errorMessage = "Usage: /tp x y [z] or /tp Region/x/y/z"
+        nextResult = SlashCommandDispatchResult.Error(errorMessage, clearInput = false)
+        val _ = sayButton.performClick()
+        composeRule.waitForIdle()
+        val _ = input.assertTextContains("/123 hello", substring = true)
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_chat_error")
+            .assertContentDescriptionEquals(errorMessage)
+        assertEquals(errorMessage, snackbarHostState.currentSnackbarData?.visuals?.message)
+
+        // 3. Status result clears draft, clears prior error announcement, and announces polite status.
+        val statusMessage = "Draw distance set to 128 m"
+        nextResult = SlashCommandDispatchResult.Status(statusMessage)
+        val _ = sayButton.performClick()
+        composeRule.waitForIdle()
+        assertEquals("", input.fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+        composeRule.onNodeWithTag("desktop_taskbar_chat_error").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_chat_status")
+            .assertContentDescriptionEquals(statusMessage)
+        assertEquals(statusMessage, snackbarHostState.currentSnackbarData?.visuals?.message)
+    }
+
+    @Test
     fun polishedAndPspXmbDesktopShellsAvoidFloatingFrostedCapsuleChromeAndPreserveAdaptationShapes() {
         val cases = listOf(
             Triple(LayoutPacks.POLISHED, Palettes.byKey("material_design_dark"), 12.dp),
