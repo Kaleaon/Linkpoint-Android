@@ -9,6 +9,7 @@ import re
 from typing import Any
 
 HEX_COMMIT_SHA_RE = re.compile(r"^[0-9a-fA-F]{40}$")
+RUN_ID_RE = re.compile(r"^[1-9][0-9]*$")
 _WORKFLOW_INPUT_DEFAULT_RE = re.compile(
     r"^\s+default:\s*['\"]?([^'\"#\s]+)['\"]?\s*(?:#.*)?$"
 )
@@ -40,6 +41,11 @@ def load_json_strict(path: str) -> Any:
 def is_valid_commit_sha(sha: Any) -> bool:
     """Return True iff sha is a 40-character hexadecimal Git commit SHA string."""
     return isinstance(sha, str) and bool(HEX_COMMIT_SHA_RE.fullmatch(sha.strip()))
+
+
+def is_valid_run_id(run_id: Any) -> bool:
+    """Return True iff run_id is a positive integer GitHub Actions run ID string."""
+    return isinstance(run_id, str) and bool(RUN_ID_RE.fullmatch(run_id.strip()))
 
 
 def require_valid_commit_sha(sha: Any, context: str) -> str:
@@ -131,6 +137,8 @@ def validate_threshold_workflow_alignment(
         ("softThresholdPct", "soft_threshold_pct", "SOFT_THRESHOLD_PCT", float),
         ("hardThresholdPct", "hard_threshold_pct", "HARD_THRESHOLD_PCT", float),
     ),
+    optional_mappings: tuple[tuple[str, str, str, type], ...] = (),
+    job_label: str | None = None,
 ) -> None:
     """Verify baseline defaults match refresh workflow input defaults and env fallbacks."""
     defaults = baseline_doc.get("defaults")
@@ -138,15 +146,22 @@ def validate_threshold_workflow_alignment(
         raise ValueError(f"Baseline file {baseline_source!r} must contain a 'defaults' JSON object")
 
     input_defaults, env_fallbacks = parse_refresh_workflow_defaults(workflow_path, job_id=job_id)
-    if isinstance(job_id, str):
-        job_label = f"jobs.{job_id}"
-    elif isinstance(job_id, tuple) and job_id:
-        job_label = f"jobs.({'|'.join(job_id)})"
-    else:
-        job_label = "jobs"
+    if job_label is None:
+        if isinstance(job_id, str):
+            job_label = f"jobs.{job_id}"
+        elif isinstance(job_id, tuple) and job_id:
+            job_label = f"jobs.({'|'.join(job_id)})"
+        else:
+            job_label = "jobs"
+
+    active_mappings = list(expected_mappings)
+    for mapping in optional_mappings:
+        _, input_key, env_key, _ = mapping
+        if input_key in input_defaults or env_key in env_fallbacks:
+            active_mappings.append(mapping)
 
     mismatches: list[str] = []
-    for baseline_key, input_key, env_key, caster in expected_mappings:
+    for baseline_key, input_key, env_key, caster in active_mappings:
         if baseline_key not in defaults:
             mismatches.append(f"{baseline_source} defaults.{baseline_key} is missing")
             continue
