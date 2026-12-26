@@ -3701,6 +3701,7 @@
     <string name="world_parcel_budget_action_inspect">查看</string>
     <string name="world_parcel_budget_action_return">退回</string>
     <string name="world_parcel_budget_badge_cd">%1$s，%2$s，严重级别 %3$s，点按以在地块预算中查看</string>
+    <string name="world_parcel_budget_badge_format">%1$s · %2$s</string>
     <string name="world_parcel_budget_cap_land_resources_unavailable">此区域不支持 LandResources — 仅显示图元数量和常驻 GPU 显存估算值。</string>
     <string name="world_parcel_budget_cap_object_cost_unavailable">此区域不支持 GetObjectCost — 仅显示图元数量和常驻 GPU 显存估算值。</string>
     <string name="world_parcel_budget_empty">此地块上尚未发现已放置的物体。</string>
@@ -3720,6 +3721,10 @@
     <string name="world_parcel_budget_row_vram">显存 %1$s（常驻 GPU 估算）</string>
     <string name="world_parcel_budget_scan_progress">正在扫描物体开销… %1$d/%2$d</string>
     <string name="world_parcel_budget_scan_progress_cd">地块物体开销扫描进度</string>
+    <string name="world_parcel_budget_severity_critical">严重</string>
+    <string name="world_parcel_budget_severity_high">高</string>
+    <string name="world_parcel_budget_severity_low">低</string>
+    <string name="world_parcel_budget_severity_medium">中</string>
     <string name="world_parcel_budget_subtitle_vram_note">显存仅反映去重后的常驻 GPU 纹理（常驻 GPU 估算）。</string>
     <string name="world_parcel_budget_summary_li">土地影响 %1$s / %2$s</string>
     <plurals name="world_parcel_budget_summary_objects">
@@ -3728,6 +3733,11 @@
     <string name="world_parcel_budget_summary_scripts">脚本 %1$s · %2$s 个 URL</string>
     <string name="world_parcel_budget_summary_vram">常驻 GPU 估算 %1$s</string>
     <string name="world_parcel_budget_title">地块预算检查器</string>
+    <string name="world_parcel_budget_unit_combined">%1$s×</string>
+    <string name="world_parcel_budget_unit_kb">%1$s KB</string>
+    <string name="world_parcel_budget_unit_li">%1$s 土地影响</string>
+    <string name="world_parcel_budget_unit_mb">%1$s MB</string>
+    <string name="world_parcel_budget_unit_prim">%1$s 图元</string>
     <string name="world_parcel_budget_unnamed_object">未命名物体</string>
     <string name="world_parcel_budget_xray_chip_cd">预算透视指标 %1$s，点按以切换指标</string>
     <string name="world_parcel_budget_xray_chip_label">预算：%1$s</string>
