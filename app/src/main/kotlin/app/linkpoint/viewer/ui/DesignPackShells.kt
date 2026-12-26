@@ -2345,7 +2345,9 @@ internal fun M3ExpressiveShell(
     )
     val selectedBarTextColor = resolveM3ExpressiveSelectedNavLabelColor(cs.onSurface, cs.surfaceContainerHigh)
     val compactPolicy = rememberShellCompactHeightPolicy(state)
-    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
+    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(
+        rememberTopAppBarState(initialHeightOffsetLimit = -1f),
+    )
     val scrolledTopBarColor = resolveM3ExpressiveScrolledTopBarColor(cs)
     val topBarContainerColor = lerp(
         cs.surfaceContainerLow,
