@@ -29,6 +29,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -36,6 +37,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
@@ -49,8 +52,11 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Density
@@ -63,6 +69,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.CanonicalLayoutPacks
 import app.linkpoint.viewer.theme.CardStyle
@@ -1767,6 +1774,104 @@ class DesktopCameraHudComposeRobolectricTest {
             "Expected 1.40x DesktopCameraHudTaskbarToggle width (${toggleBounds140.width}) to grow above 1.0x (${toggleBounds100.width})",
             toggleBounds140.width > toggleBounds100.width + 1.dp,
         )
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun desktopCameraHud_exposesOverlayPaneSemanticsAndDismissesOnEscape() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val expectedTitle = app.getString(R.string.desktop_camera_hud_title)
+        val capturedSounds = mutableListOf<UiInteractionSound>()
+        var hudVisible by mutableStateOf(true)
+        var closeCount = 0
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalUiAudioFeedback provides { capturedSounds += it }) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.POLISHED) {
+                    if (hudVisible) {
+                        DesktopCameraHud(
+                            camMode = CameraMode.ORBIT,
+                            onAction = {},
+                            onClose = {
+                                closeCount++
+                                hudVisible = false
+                            },
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val hudNode = composeRule.onNodeWithTag("desktop_camera_hud")
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        assertEquals(expectedTitle, hudNode.config.getOrNull(SemanticsProperties.PaneTitle))
+        assertEquals(true, hudNode.config.getOrNull(SemanticsProperties.IsTraversalGroup))
+
+        val _ = composeRule.onNodeWithTag("desktop_camera_hud_orbit_up")
+            .requestFocus()
+            .performKeyInput {
+                pressKey(Key.Escape)
+            }
+        composeRule.waitForIdle()
+
+        assertEquals(1, closeCount)
+        assertFalse(hudVisible)
+        composeRule.onNodeWithTag("desktop_camera_hud").assertDoesNotExist()
+        assertEquals(listOf(UiInteractionSound.DRAWER_CLOSE), capturedSounds)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun desktopCameraHud_ignoresNonEscapeKeysAndEscapeKeyUp() {
+        val capturedSounds = mutableListOf<UiInteractionSound>()
+        var closeCount = 0
+        lateinit var hostView: View
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            CompositionLocalProvider(LocalUiAudioFeedback provides { capturedSounds += it }) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.POLISHED) {
+                    DesktopCameraHud(
+                        camMode = CameraMode.ORBIT,
+                        onAction = {},
+                        onClose = { closeCount++ },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val focusedControl = composeRule.onNodeWithTag("desktop_camera_hud_orbit_up").requestFocus()
+        val _ = focusedControl.performKeyInput {
+            pressKey(Key.DirectionRight)
+            pressKey(Key.A)
+        }
+        composeRule.runOnIdle {
+            val _ = hostView.dispatchKeyEvent(
+                android.view.KeyEvent(
+                    android.view.KeyEvent.ACTION_UP,
+                    android.view.KeyEvent.KEYCODE_ESCAPE,
+                ),
+            )
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(0, closeCount)
+        assertTrue(capturedSounds.isEmpty())
+        val _ = composeRule.onNodeWithTag("desktop_camera_hud").assertIsDisplayed()
+
+        val _ = focusedControl.performKeyInput {
+            keyDown(Key.Escape)
+            keyUp(Key.Escape)
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(1, closeCount)
+        assertEquals(listOf(UiInteractionSound.DRAWER_CLOSE), capturedSounds)
     }
 
     private fun extractModifierShadowElevations(modifiers: List<Modifier>): List<Float> = modifiers.mapNotNull { modifier ->

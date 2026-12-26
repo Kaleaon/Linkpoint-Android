@@ -1376,7 +1376,12 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                                         avatarYawRadians = host.session.bodyYawRadians,
                                     )
                                 },
-                                onClose = { onDismissDesktopCameraHud() },
+                                onClose = {
+                                    onDismissDesktopCameraHud()
+                                    if (isActive && !anyOverlayOpen && !desktopFloaterFocused && !host.worldInput.textInputFocused && !imeVisible) {
+                                        requestViewportFocus(clearComposeFocus = true)
+                                    }
+                                },
                                 maxWidthDp = desktopCameraHudPlacement.maxPanelWidthDp,
                                 hudScale = hudOverlayLayout.desktopCameraHudScale,
                                 onSizeMeasured = { widthPx, heightPx ->
