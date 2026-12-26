@@ -116,6 +116,12 @@ class ManifestComponentsInstrumentationTest {
         assertEquals(McpBridgeService::class.java.name, info.name)
         assertTrue("McpBridgeService must not be exported", !info.exported)
 
+        // Resolve the schema from the installed app before crossing the service
+        // boundary, so a missing runtime variant fails this test rather than
+        // terminating the entire instrumentation process on the main thread.
+        assertNotNull(context.classLoader.loadClass("app.linkpoint.core.mcp.McpAccessScope"))
+        assertNotNull(Prefs(context).mcpAccessScope)
+
         val stopIntent = Intent(context, McpBridgeService::class.java).apply {
             putExtra(McpBridgeService.EXTRA_ENABLED, false)
         }
