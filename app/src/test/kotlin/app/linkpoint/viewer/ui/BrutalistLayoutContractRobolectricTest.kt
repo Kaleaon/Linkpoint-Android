@@ -14,6 +14,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -21,10 +22,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.LayoutInfo
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
@@ -36,11 +39,13 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.height
@@ -1924,6 +1929,279 @@ class BrutalistLayoutContractRobolectricTest {
         assertTrue(
             "Liquid Glass Account Hub sheet presence dot must preserve 1.5.dp border, got $lgSheetWidths",
             1.5.dp in lgSheetWidths,
+        )
+    }
+
+    private fun extractSubtreeModifiers(rootLayoutInfo: LayoutInfo): List<Modifier> {
+        val modifiers = mutableListOf<Modifier>()
+        val queue = ArrayDeque<LayoutInfo>()
+        queue.add(rootLayoutInfo)
+        while (queue.isNotEmpty()) {
+            val current = queue.removeFirst()
+            current.getModifierInfo().forEach { info ->
+                modifiers.add(info.modifier)
+            }
+            val childrenMethod = runCatching { current.javaClass.getMethod("getChildren\$ui_release") }.getOrNull()
+                ?: runCatching { current.javaClass.getMethod("getChildren") }.getOrNull()
+            val children = childrenMethod?.let { runCatching { it.invoke(current) as? List<*> }.getOrNull() }.orEmpty()
+            for (child in children) {
+                if (child is LayoutInfo) {
+                    queue.add(child)
+                }
+            }
+        }
+        return modifiers
+    }
+
+    private fun extractBackgroundBrushes(modifiers: List<Modifier>): List<Brush> = modifiers.mapNotNull { modifier ->
+        if (!modifier.javaClass.name.contains("Background")) return@mapNotNull null
+        generateSequence<Class<*>>(modifier.javaClass) { it.superclass }
+            .mapNotNull { cls -> runCatching { cls.getDeclaredField("brush") }.getOrNull() }
+            .firstOrNull()
+            ?.let { field ->
+                field.isAccessible = true
+                field.get(modifier) as? Brush
+            }
+    }
+
+    private fun extractBackgroundColors(modifiers: List<Modifier>): List<Color> = modifiers.mapNotNull { modifier ->
+        if (!modifier.javaClass.name.contains("Background")) return@mapNotNull null
+        val brush = generateSequence<Class<*>>(modifier.javaClass) { it.superclass }
+            .mapNotNull { cls -> runCatching { cls.getDeclaredField("brush") }.getOrNull() }
+            .firstOrNull()
+            ?.let { field ->
+                field.isAccessible = true
+                field.get(modifier) as? Brush
+            }
+        if (brush != null) return@mapNotNull null
+        generateSequence<Class<*>>(modifier.javaClass) { it.superclass }
+            .mapNotNull { cls -> runCatching { cls.getDeclaredField("color") }.getOrNull() }
+            .firstOrNull()
+            ?.let { field ->
+                field.isAccessible = true
+                when (val raw = field.get(modifier)) {
+                    is Color -> raw
+                    is Long -> Color(raw.toULong())
+                    else -> null
+                }
+            }
+            ?.takeIf { it != Color.Unspecified }
+    }
+
+    private fun hasDrawWithContentModifier(modifiers: List<Modifier>): Boolean = modifiers.any { it.javaClass.name.contains("DrawWithContent") }
+
+    @Test
+    fun brutalistCompactNavBar_usesOpaqueOverflowGuttersWithHardEdgeRuleInsteadOfGradient() {
+        val palette = Palettes.ALL.first()
+        val brutalistScheme = buildLinkpointColorScheme(palette, brutalistPack)
+        val brutalistExtra = buildLinkpointExtraColors(palette)
+        val brutalistLook = LookResolver.resolve(brutalistPack, brutalistScheme, brutalistExtra)
+        var activePack by mutableStateOf(brutalistPack)
+        var layoutDirection by mutableStateOf(LayoutDirection.Ltr)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
+                LinkpointTheme(
+                    palette = palette,
+                    layout = activePack,
+                ) {
+                    Box(modifier = Modifier.size(width = 240.dp, height = 640.dp)) {
+                        AdaptiveCompactNavBar(
+                            forceScroll = true,
+                            availableWidthDp = 240.dp,
+                            overflowFadeColor = MaterialTheme.colorScheme.surface,
+                        ) {
+                            NavDestination.COMPACT_ITEMS.forEach { dest ->
+                                Box(
+                                    modifier = Modifier
+                                        .adaptiveItemModifier(selected = dest == NavDestination.CHAT, minScrollItemWidth = 72.dp)
+                                        .testTag("compact_overflow_tab_${dest.testTagKey}"),
+                                ) {
+                                    Text(dest.name)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Brutalist LTR: end overflow gutter is opaque with 1dp edge rule and zero gradient brush
+        val endGutterLtr = composeRule.onNodeWithTag("adaptive_nav_overflow_end").assertIsDisplayed().fetchSemanticsNode()
+        val endModifiersLtr = endGutterLtr.layoutInfo.getModifierInfo().map { it.modifier }
+        assertTrue(
+            "Brutalist compact nav overflow end gutter must not paint Brush gradient, got ${extractBackgroundBrushes(endModifiersLtr)}",
+            extractBackgroundBrushes(endModifiersLtr).isEmpty(),
+        )
+        val endColorsLtr = extractBackgroundColors(endModifiersLtr)
+        assertTrue(
+            "Brutalist compact nav overflow end gutter must paint opaque fill (alpha == 1f), got $endColorsLtr",
+            endColorsLtr.any { it.alpha == 1f },
+        )
+        assertTrue(
+            "Brutalist compact nav overflow end gutter must draw a 1dp inner edge divider",
+            hasDrawWithContentModifier(endModifiersLtr),
+        )
+
+        // Chevron contrast against opaque surface meets WCAG 2.2 AA (>= 3.0:1)
+        val chevronTint = resolveAdaptiveNavOverflowChevronTint(
+            colorScheme = brutalistScheme,
+            look = brutalistLook,
+            surfaceTreatment = brutalistLook.surfaceTreatment,
+            fadeColor = brutalistScheme.surface,
+            glassEnabled = false,
+        )
+        val contrastRatio = ColorContrast.contrastRatio(chevronTint, brutalistScheme.surface.copy(alpha = 1f))
+        assertTrue(
+            "Brutalist compact nav overflow chevron contrast must be >= ${ColorContrast.WCAG_AA_CHROME}, got $contrastRatio",
+            contrastRatio >= ColorContrast.WCAG_AA_CHROME,
+        )
+
+        // Scroll to last tab -> start overflow gutter appears with opaque fill and 1dp rule
+        val lastTab = NavDestination.COMPACT_ITEMS.last()
+        val _ = composeRule.onNodeWithTag("compact_overflow_tab_${lastTab.testTagKey}").performScrollTo()
+        composeRule.waitForIdle()
+        val startGutterLtr = composeRule.onNodeWithTag("adaptive_nav_overflow_start").assertIsDisplayed().fetchSemanticsNode()
+        val startModifiersLtr = startGutterLtr.layoutInfo.getModifierInfo().map { it.modifier }
+        assertTrue(
+            "Brutalist compact nav overflow start gutter must not paint Brush gradient",
+            extractBackgroundBrushes(startModifiersLtr).isEmpty(),
+        )
+        assertTrue(
+            "Brutalist compact nav overflow start gutter must paint opaque fill",
+            extractBackgroundColors(startModifiersLtr).any { it.alpha == 1f },
+        )
+        assertTrue(
+            "Brutalist compact nav overflow start gutter must draw a 1dp inner edge divider",
+            hasDrawWithContentModifier(startModifiersLtr),
+        )
+
+        // Brutalist RTL preserves opaque fill + hard edge divider without gradient
+        layoutDirection = LayoutDirection.Rtl
+        composeRule.waitForIdle()
+        val startGutterRtl = composeRule.onNodeWithTag("adaptive_nav_overflow_start").assertIsDisplayed().fetchSemanticsNode()
+        val startModifiersRtl = startGutterRtl.layoutInfo.getModifierInfo().map { it.modifier }
+        assertTrue(
+            "Brutalist RTL compact nav overflow gutter must not paint Brush gradient",
+            extractBackgroundBrushes(startModifiersRtl).isEmpty(),
+        )
+        assertTrue(
+            "Brutalist RTL compact nav overflow gutter must draw a 1dp inner edge divider",
+            hasDrawWithContentModifier(startModifiersRtl),
+        )
+
+        // Standard non-wireframe pack preserves horizontal gradient fade
+        layoutDirection = LayoutDirection.Ltr
+        activePack = LayoutPacks.M3_EXPRESSIVE
+        composeRule.waitForIdle()
+        val m3StartGutter = composeRule.onNodeWithTag("adaptive_nav_overflow_start").assertIsDisplayed().fetchSemanticsNode()
+        val m3StartModifiers = m3StartGutter.layoutInfo.getModifierInfo().map { it.modifier }
+        assertTrue(
+            "Standard M3 Expressive compact nav overflow gutter must preserve Brush.horizontalGradient",
+            extractBackgroundBrushes(m3StartModifiers).isNotEmpty(),
+        )
+    }
+
+    @Test
+    fun brutalistWideRail_usesOpaqueOverflowButtonsWithHardEdgeRuleAnd48DpTargets() {
+        val palette = Palettes.ALL.first()
+        val brutalistScheme = buildLinkpointColorScheme(palette, brutalistPack)
+        val brutalistExtra = buildLinkpointExtraColors(palette)
+        val brutalistLook = LookResolver.resolve(brutalistPack, brutalistScheme, brutalistExtra)
+        var activePack by mutableStateOf(brutalistPack)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = palette,
+                layout = activePack,
+            ) {
+                Box(modifier = Modifier.size(width = 120.dp, height = 240.dp)) {
+                    ScrollableShellRail(
+                        baseWidth = 96.dp,
+                        baseItemHeight = 64.dp,
+                        overflowFadeColor = MaterialTheme.colorScheme.surface,
+                    ) {
+                        NavDestination.ALL_ITEMS.forEach { dest ->
+                            Box(
+                                modifier = Modifier
+                                    .railItemModifier(selected = dest == NavDestination.CHAT, minHeight = 64.dp)
+                                    .size(width = 88.dp, height = 64.dp)
+                                    .testTag("rail_overflow_item_${dest.testTagKey}"),
+                            ) {
+                                Text(dest.name)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Brutalist bottom overflow button: 48dp min touch target, opaque fill, 1dp horizontal rule, zero gradient
+        val bottomNode = composeRule.onNodeWithTag("adaptive_rail_overflow_bottom")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .fetchSemanticsNode()
+        val bottomModifiers = extractSubtreeModifiers(bottomNode.layoutInfo)
+        assertTrue(
+            "Brutalist rail bottom overflow button must not paint Brush gradient, got ${extractBackgroundBrushes(bottomModifiers)}",
+            extractBackgroundBrushes(bottomModifiers).isEmpty(),
+        )
+        assertTrue(
+            "Brutalist rail bottom overflow button must paint opaque fill (alpha == 1f)",
+            extractBackgroundColors(bottomModifiers).any { it.alpha == 1f },
+        )
+        assertTrue(
+            "Brutalist rail bottom overflow button must draw a 1dp horizontal rule",
+            hasDrawWithContentModifier(bottomModifiers),
+        )
+
+        // Tap bottom overflow button so top overflow button appears
+        val _ = composeRule.onNodeWithTag("adaptive_rail_overflow_bottom").performClick()
+        composeRule.waitForIdle()
+        val topNode = composeRule.onNodeWithTag("adaptive_rail_overflow_top")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .fetchSemanticsNode()
+        val topModifiers = extractSubtreeModifiers(topNode.layoutInfo)
+        assertTrue(
+            "Brutalist rail top overflow button must not paint Brush gradient",
+            extractBackgroundBrushes(topModifiers).isEmpty(),
+        )
+        assertTrue(
+            "Brutalist rail top overflow button must paint opaque fill (alpha == 1f)",
+            extractBackgroundColors(topModifiers).any { it.alpha == 1f },
+        )
+        assertTrue(
+            "Brutalist rail top overflow button must draw a 1dp horizontal rule",
+            hasDrawWithContentModifier(topModifiers),
+        )
+
+        // Chevron contrast against opaque surface meets WCAG 2.2 AA (>= 3.0:1)
+        val chevronTint = resolveAdaptiveNavOverflowChevronTint(
+            colorScheme = brutalistScheme,
+            look = brutalistLook,
+            surfaceTreatment = brutalistLook.surfaceTreatment,
+            fadeColor = brutalistScheme.surface,
+            glassEnabled = false,
+        )
+        val contrastRatio = ColorContrast.contrastRatio(chevronTint, brutalistScheme.surface.copy(alpha = 1f))
+        assertTrue(
+            "Brutalist rail overflow chevron contrast must be >= ${ColorContrast.WCAG_AA_CHROME}, got $contrastRatio",
+            contrastRatio >= ColorContrast.WCAG_AA_CHROME,
+        )
+
+        // Standard non-wireframe pack preserves vertical gradient fade
+        activePack = LayoutPacks.M3_EXPRESSIVE
+        composeRule.waitForIdle()
+        val m3TopNode = composeRule.onNodeWithTag("adaptive_rail_overflow_top")
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        val m3TopModifiers = extractSubtreeModifiers(m3TopNode.layoutInfo)
+        assertTrue(
+            "Standard M3 Expressive rail overflow button must preserve Brush.verticalGradient",
+            extractBackgroundBrushes(m3TopModifiers).isNotEmpty(),
         )
     }
 }

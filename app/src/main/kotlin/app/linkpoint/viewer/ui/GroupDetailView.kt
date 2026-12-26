@@ -413,7 +413,7 @@ internal fun GroupDetailView(
             contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: GroupDetailView header, LazyColumn, and footer own inner padding
             contentModifier = Modifier.testTag("group_detail_content"),
         ) {
-            Column(modifier = Modifier.fillMaxSize()) {
+            Column(modifier = Modifier.fillMaxSize().testTag("group_detail_view")) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()

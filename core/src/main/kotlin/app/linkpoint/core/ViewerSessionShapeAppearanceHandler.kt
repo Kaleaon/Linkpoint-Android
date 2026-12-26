@@ -1311,15 +1311,13 @@ internal class ViewerSessionShapeAppearanceHandler(
 
     fun activeAvatarHoverZ(
         appearance: app.linkpoint.core.scene.AvatarAppearanceState? = session.scene.avatarAppearance(session.selfId),
-    ): Float =
-        with(session) {
-            clampAvatarHoverZ(localHoverHeightOverride ?: appearance?.hoverHeight?.z ?: 0f)
-        }
+    ): Float = with(session) {
+        clampAvatarHoverZ(localHoverHeightOverride ?: appearance?.hoverHeight?.z ?: 0f)
+    }
 
-    fun selfAvatarBoundingSize(visualParams: ByteArray? = null): app.linkpoint.core.scene.Vec3 =
-        with(session) {
-            resolveAvatarBoundingSize(visualParams) { selfId?.let { scene.findByFullId(it) }?.scale }
-        }
+    fun selfAvatarBoundingSize(visualParams: ByteArray? = null): app.linkpoint.core.scene.Vec3 = with(session) {
+        resolveAvatarBoundingSize(visualParams) { selfId?.let { scene.findByFullId(it) }?.scale }
+    }
 
     private fun updateAppearanceDirtyStateLocked(next: AppearanceDirtyState) {
         with(session) {

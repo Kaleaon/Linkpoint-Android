@@ -211,6 +211,42 @@
     <string name="bom_layer_sketch_bom">BoM をスケッチ</string>
     <string name="bom_layer_sketch_channel_action">%1$s にスケッチ</string>
     <string name="bom_layer_sketch_channel_subtitle">%1$s のライブローカル BoM プレビュー · %2$d×%3$d px (上限 %4$d px)</string>
+    <string name="crowd_diet_active_badge">有効</string>
+    <plurals name="crowd_diet_active_summary">
+        <item quantity="other">目標: %1$s / %2$s ARC · 復元可能な取り外し済みアイテム %3$d 個</item>
+    </plurals>
+    <plurals name="crowd_diet_active_summary_no_arc">
+        <item quantity="other">復元可能な取り外し済みアイテム %1$d 個</item>
+    </plurals>
+    <string name="crowd_diet_banner_restore_action">アウトフィットを復元</string>
+    <plurals name="crowd_diet_banner_summary">
+        <item quantity="other">%1$d 個を取り外し · %2$s ARC 削減</item>
+    </plurals>
+    <string name="crowd_diet_banner_title">クラウドダイエット有効</string>
+    <string name="crowd_diet_card_description">混雑した場所に行く前に HUD 以外の重いアイテムを外します。いつでも復元できます。</string>
+    <string name="crowd_diet_card_title">クラウドダイエット</string>
+    <string name="crowd_diet_notice_already_light">すでに選択したクラウドダイエット目標内に収まっています。</string>
+    <string name="crowd_diet_notice_not_connected">クラウドダイエットを使う前に Second Life に接続してください。</string>
+    <string name="crowd_diet_notice_restored">クラウドダイエットからアウトフィットを復元しました。</string>
+    <string name="crowd_diet_notice_rlva_blocked_restore">RLVa により復元がブロックされました: %1$s</string>
+    <string name="crowd_diet_notice_rlva_blocked_shed">RLVa によりロック中のスロットは装着されたままです: %1$s</string>
+    <string name="crowd_diet_notice_try_on_active">クラウドダイエットを開始する前に、進行中の試着を確定または元に戻してください。</string>
+    <string name="crowd_diet_preset_arc">ARC 80k 未満</string>
+    <string name="crowd_diet_preset_scripts">重いスクリプトを削減</string>
+    <plurals name="crowd_diet_preview_arc_summary">
+        <item quantity="other">%1$d 個を取り外し予定 · 目標: %2$s / %3$s ARC</item>
+    </plurals>
+    <string name="crowd_diet_preview_on_target">目標: %1$s / %2$s ARC · すでに範囲内</string>
+    <plurals name="crowd_diet_preview_scripts_summary">
+        <item quantity="other">スクリプト付きアイテム %1$d 個を取り外し予定 · 約 %2$s KB 削減</item>
+    </plurals>
+    <string name="crowd_diet_restore_button">アウトフィットを復元（%1$d）</string>
+    <string name="crowd_diet_rlva_detach_restricted">RLVaにより取り外しが制限されています</string>
+    <string name="crowd_diet_row_rlva_locked">RLVa ロック中</string>
+    <string name="crowd_diet_row_shed">取り外し済み</string>
+    <string name="crowd_diet_shed_row_metrics">%1$s · 複雑度 %2$s · %3$s KB</string>
+    <string name="crowd_diet_shed_row_metrics_no_point">複雑度 %1$s · %2$s KB</string>
+    <string name="crowd_diet_start_button">クラウドダイエットを開始</string>
     <string name="enum_ao_slot_crouch">しゃがみ中</string>
     <string name="enum_ao_slot_crouch_short_label">クローク</string>
     <string name="enum_ao_slot_crouch_walk">しゃがみ歩行中</string>
@@ -776,6 +812,12 @@
     <string name="roleplay_persona_studio_title">ペルソナスタジオ</string>
     <string name="roleplay_persona_switch_action">切替</string>
     <string name="roleplay_persona_switch_done">ペルソナ「%1$s」に切り替えました</string>
+    <string name="roleplay_persona_switch_error_ao_not_found">AOセット「%1$s」が見つかりません</string>
+    <string name="roleplay_persona_switch_error_outfit_failed">アウトフィットの着用に失敗しました</string>
+    <string name="roleplay_persona_switch_error_outfit_not_connected">未接続のためアウトフィットを着用できません</string>
+    <string name="roleplay_persona_switch_error_titler_failed">タイトルコマンドの送信に失敗しました</string>
+    <string name="roleplay_persona_switch_error_titler_not_connected">未接続のためタイトルコマンドを送信できません</string>
+    <string name="roleplay_persona_switch_error_titler_zero_channel">タイトルコマンドには0以外のチャンネルを指定してください</string>
     <string name="roleplay_persona_switch_partial">「%1$s」に切り替えました（警告: %2$s）</string>
     <string name="roleplay_persona_titler_channel_label">タイトラーチャンネル</string>
     <string name="roleplay_persona_titler_command_hint">例: title キャプテン・リラ</string>
@@ -875,6 +917,10 @@
     <string name="teleport_readiness_action_skip_retry">スキップして後で再試行</string>
     <string name="teleport_readiness_badge_busy">リージョン内 %1$d 人 · 混雑</string>
     <string name="teleport_readiness_badge_crowded">リージョン内 %1$d 人 · 過密</string>
+    <plurals name="teleport_readiness_crowd_diet_toggle_summary">
+        <item quantity="other">重いアイテム %1$d 個を一時的に外します（約 %2$s ARC）。1 タップで復元できます。</item>
+    </plurals>
+    <string name="teleport_readiness_crowd_diet_toggle_title">重い装着物を外す（クラウドダイエット）</string>
     <string name="teleport_readiness_kicker_busy">混雑リージョンのお知らせ</string>
     <string name="teleport_readiness_kicker_crowded">過密リージョンの警告</string>
     <string name="teleport_readiness_level_busy">混雑</string>
@@ -896,6 +942,7 @@
     <string name="teleport_recovery_target_label">移動先: %1$s</string>
     <string name="teleport_recovery_timed_out_title">テレポートがタイムアウトしました</string>
     <string name="teleport_safe_arrival_banner_body">描画距離 64 m · 混雑インポスター · パーティクル一時停止中</string>
+    <string name="teleport_safe_arrival_banner_body_with_crowd_diet">描画距離 64 m · パーティクルオフ · %1$s</string>
     <string name="teleport_safe_arrival_banner_restore">通常の表示に戻す</string>
     <string name="teleport_safe_arrival_banner_title">セーフアライバル有効</string>
     <string name="teleport_screen_agents_in_region">リージョン内 %1$d 人</string>
@@ -1803,6 +1850,8 @@
     <string name="world_build_studio_eyedropper_swatch_cd">カラースウォッチ %1$s を適用</string>
     <string name="world_build_studio_f">F%1$s</string>
     <string name="world_build_studio_face_copied_status">面の外観パラメータをコピーしました</string>
+    <string name="world_build_studio_face_dropper_cancel_cd">面のサンプリングをキャンセル</string>
+    <string name="world_build_studio_face_dropper_prompt">任意の面をタップしてマテリアルをサンプリング</string>
     <string name="world_build_studio_face_indexed">面 F%1$d</string>
     <string name="world_build_studio_face_pasted_status">面のパラメータを貼り付けました — 適用をタップして送信</string>
     <string name="world_build_studio_face_selected">表面F%1$d</string>
@@ -1832,6 +1881,11 @@
     <string name="world_build_studio_features_light_intensity">強度</string>
     <string name="world_build_studio_features_light_radius">半径</string>
     <string name="world_build_studio_features_light_updated">ポイントライトを更新しました</string>
+    <string name="world_build_studio_features_pathfinding_child_disabled">パスファインディングの種類を変更するにはリンクセットのルートプリムを選択してください。</string>
+    <string name="world_build_studio_features_pathfinding_current">現在の種類: %1$s</string>
+    <string name="world_build_studio_features_pathfinding_readonly">読み取り専用: 変更権限とナビメッシュへのアクセスが必要です。</string>
+    <string name="world_build_studio_features_pathfinding_unavailable">このリージョンではパスファインディングを利用できません。</string>
+    <string name="world_build_studio_features_pathfinding_updated">パスファインディングリンクセットの種類を保存しました（ナビメッシュの再ベイク待ち）。</string>
     <string name="world_build_studio_features_physics_apply">物理を適用</string>
     <string name="world_build_studio_features_physics_current">現在の形状: %1$s</string>
     <string name="world_build_studio_features_physics_density">密度 (kg/m³)</string>
@@ -1883,6 +1937,7 @@
     <string name="world_build_studio_features_section_animesh">アニメメッシュ</string>
     <string name="world_build_studio_features_section_flexible">フレキシブルパス</string>
     <string name="world_build_studio_features_section_light">ポイントライト</string>
+    <string name="world_build_studio_features_section_pathfinding">パスファインディングリンクセット</string>
     <string name="world_build_studio_features_section_physics">物理</string>
     <string name="world_build_studio_features_section_projector">ライトプロジェクター</string>
     <string name="world_build_studio_features_section_reflection_probe">反射プローブ</string>
@@ -2362,9 +2417,32 @@
     <string name="world_build_studio_status_updated_sale_settings">販売設定を更新しました</string>
     <string name="world_build_studio_status_updated_texture">テクスチャと外観を更新しました</string>
     <string name="world_build_studio_surface_reflectance">表面反射率</string>
+    <string name="world_build_studio_swatch_applied_status">マテリアルスウォッチ %1$s を適用しました</string>
+    <string name="world_build_studio_swatch_apply_failed">マテリアルスウォッチを適用できませんでした</string>
+    <string name="world_build_studio_swatch_channel_blinn_phong">ブリン・フォン</string>
+    <string name="world_build_studio_swatch_channel_diffuse">ディフューズ</string>
+    <string name="world_build_studio_swatch_channel_pbr">PBR マテリアル</string>
+    <string name="world_build_studio_swatch_channel_uv_scale">UV / スケール</string>
+    <string name="world_build_studio_swatch_clear">クリア</string>
     <plurals name="world_build_studio_swatch_count_format">
         <item quantity="other">%1$d / %2$d スウォッチ</item>
     </plurals>
+    <string name="world_build_studio_swatch_default_face_label">面 %1$d</string>
+    <string name="world_build_studio_swatch_delete_cd">スウォッチを削除</string>
+    <string name="world_build_studio_swatch_empty_hint">「面を選択」または「保存」をタップして最大 12 個の再利用可能なマテリアルを保存できます</string>
+    <string name="world_build_studio_swatch_missing_caps_status">リージョンが必要な機能に対応していません: %1$s</string>
+    <string name="world_build_studio_swatch_no_channels_selected">適用するマテリアルチャンネルを1つ以上選択してください</string>
+    <string name="world_build_studio_swatch_object_face_label">%1$s（面 %2$d）</string>
+    <string name="world_build_studio_swatch_object_uuid_unavailable">オブジェクトUUIDが利用できません</string>
+    <string name="world_build_studio_swatch_pick_face">面を選択</string>
+    <string name="world_build_studio_swatch_pin_cd">スウォッチをピン留め</string>
+    <string name="world_build_studio_swatch_sampled_status">%1$s をサンプリングしました</string>
+    <string name="world_build_studio_swatch_save">保存</string>
+    <string name="world_build_studio_swatch_saved_status">スウォッチ %1$s を保存しました</string>
+    <string name="world_build_studio_swatch_tile_cd">%1$s（%2$s）</string>
+    <string name="world_build_studio_swatch_tray_full_pinned">12 個のスウォッチがすべてピン留めされています。追加するには 1 つ解除または削除してください</string>
+    <string name="world_build_studio_swatch_tray_title">マテリアルスウォッチ</string>
+    <string name="world_build_studio_swatch_unpin_cd">スウォッチのピン留めを解除</string>
     <string name="world_build_studio_sync_with_diffuse_uv">ディフューズ UV と同期</string>
     <string name="world_build_studio_tab_align">整列</string>
     <string name="world_build_studio_tab_contents">コンテンツ</string>
@@ -4628,6 +4706,34 @@
     </plurals>
     <string name="world_teleport_history_search_cd">最近のテレポート先を検索</string>
     <string name="world_teleporting_to_destination">%1$s へテレポート中</string>
+    <string name="world_terrain_sculpt_blocked_parcel">パーセルで地形編集が禁止されています</string>
+    <string name="world_terrain_sculpt_blocked_parcel_detail">このパーセルではあなたのアカウントに対する地形編集が無効になっています。ブラシ操作はできません。</string>
+    <string name="world_terrain_sculpt_blocked_region">リージョンで地形編集が禁止されています</string>
+    <string name="world_terrain_sculpt_blocked_region_detail">このエステートまたはリージョンでは地形編集が無効になっています。ブラシ操作はできません。</string>
+    <string name="world_terrain_sculpt_close_cd">地形スカルプトを閉じる</string>
+    <string name="world_terrain_sculpt_elevation_unknown">高度 —</string>
+    <string name="world_terrain_sculpt_elevation_z">高度 %1$s m</string>
+    <string name="world_terrain_sculpt_mode_camera">カメラ</string>
+    <string name="world_terrain_sculpt_mode_sculpt">スカルプト</string>
+    <string name="world_terrain_sculpt_open_3d_button">3D ビューポートでスカルプト</string>
+    <string name="world_terrain_sculpt_radius_label">半径</string>
+    <string name="world_terrain_sculpt_radius_value">%1$s メートル</string>
+    <string name="world_terrain_sculpt_ring_badge">%1$s · %2$s メートル</string>
+    <string name="world_terrain_sculpt_ring_blocked">地形編集がブロックされています</string>
+    <string name="world_terrain_sculpt_ring_locked_badge">%1$s · %2$s m · 高度 %3$s m</string>
+    <string name="world_terrain_sculpt_ring_sample_badge">高度をサンプル · %1$s m</string>
+    <string name="world_terrain_sculpt_sample_z">高度をサンプル</string>
+    <string name="world_terrain_sculpt_sample_z_locked">高度 %1$s m ×</string>
+    <string name="world_terrain_sculpt_sample_z_picking">地面をタップ…</string>
+    <string name="world_terrain_sculpt_size_large_short">大</string>
+    <string name="world_terrain_sculpt_size_medium_short">中</string>
+    <string name="world_terrain_sculpt_size_small_short">小</string>
+    <string name="world_terrain_sculpt_strength_label">強さ</string>
+    <string name="world_terrain_sculpt_strength_value">%1$d%%</string>
+    <string name="world_terrain_sculpt_title">地形スカルプト</string>
+    <string name="world_terrain_sculpt_undo">元に戻す</string>
+    <string name="world_terrain_sculpt_undo_cd">最後の地形ストロークを元に戻す</string>
+    <string name="world_terrain_sculpt_undo_sent">元に戻すをリクエストしました</string>
     <string name="world_theater_mode_cd">シアターモードで3Dワールドを外部ディスプレイに投影</string>
     <string name="world_theater_mode_chip">シアター</string>
     <string name="world_tool_dock_collapse">崩壊ツールパネル</string>
@@ -4681,6 +4787,7 @@
     <string name="world_tools_teleport_history_rlva_blocked">オフラインまたはRLVa制限のためテレポートできません</string>
     <string name="world_tools_teleport_history_title">テレポート履歴</string>
     <string name="world_tools_teleports">テレポート</string>
+    <string name="world_tools_terrain_sculpt">地形スカルプト</string>
     <string name="world_tools_world_map">ワールドマップ</string>
     <string name="world_touch_cockpit_disconnected_state">未接続</string>
     <string name="world_touch_cockpit_exit">シアター終了</string>

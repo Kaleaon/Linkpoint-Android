@@ -312,10 +312,13 @@ class BuildManifestIntegrityTest {
             // variant.packaging.jniLibs.excludes.addAll(...)) drop META-INF
             // licence files / non-ARM native libs from the APK, and
             // test.exclude("**/*BenchmarkTest.class") filters opt-in
-            // microbenchmarks out of default unit tests. None of these
-            // exclude any source files from compilation, so strip exactly
-            // those packaging/test forms; every other .exclude / exclude( /
-            // setExcludes (i.e. a source-set exclusion) still fails below.
+            // microbenchmarks out of default unit tests, and
+            // exclude(group = ..., module = ...) drops a transitive
+            // dependency (ML Kit language-id) from resolution. None of
+            // these exclude any source files from compilation, so strip
+            // exactly those packaging/test/dependency forms; every other
+            // .exclude / exclude( / setExcludes (i.e. a source-set
+            // exclusion) still fails below.
             val withoutNonSourceExcludes =
                 text
                     .replace(
@@ -327,6 +330,10 @@ class BuildManifestIntegrityTest {
                         "",
                     )
                     .replace(Regex("""test\.exclude\([^\n]*\)"""), "")
+                    .replace(
+                        Regex("""exclude\(group\s*=\s*"[^"]*"(?:\s*,\s*module\s*=\s*"[^"]*")?\)"""),
+                        "",
+                    )
             assertTrue(
                 "${script.name} must not exclude sources",
                 !withoutNonSourceExcludes.contains(".exclude") &&
