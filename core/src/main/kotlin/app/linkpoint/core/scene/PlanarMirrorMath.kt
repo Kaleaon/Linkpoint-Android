@@ -522,6 +522,7 @@ class LocalProbeCaptureScheduler<T : Any>(
 
     private var stagingStructuralVersion: Long = -1L
     private var stagingIsDynamic: Boolean = false
+    private var lastCompletedDynamicProbeId: Long? = null
     private var framesSinceLastFace: Int = 0
 
     /** Number of ready cubemaps currently retained in the cache. */
@@ -637,10 +638,12 @@ class LocalProbeCaptureScheduler<T : Any>(
             }
         }
         if (allowDynamicRecapture) {
-            for (candidate in candidates) {
-                if (candidate.isDynamic) {
-                    return candidate
-                }
+            // Keep in-flight work above, but rotate completed dynamic refreshes so a
+            // perpetually eligible camera-nearest probe cannot starve its neighbors.
+            val previousIndex = candidates.indexOfFirst { it.localId == lastCompletedDynamicProbeId }
+            for (offset in 1..candidates.size) {
+                val candidate = candidates[(previousIndex + offset) % candidates.size]
+                if (candidate.isDynamic) return candidate
             }
         }
         return null
@@ -834,6 +837,7 @@ class LocalProbeCaptureScheduler<T : Any>(
     ): Boolean {
         val finishedStructuralVersion = stagingStructuralVersion
         val finishedIsDynamic = stagingIsDynamic
+        if (finishedIsDynamic) lastCompletedDynamicProbeId = probeLocalId
         cancelStaging()
         val previous = cache.put(
             probeLocalId,
@@ -878,6 +882,7 @@ class LocalProbeCaptureScheduler<T : Any>(
     /** Release all cached entries into the retired queue and clear staging state. */
     fun clearAll(): List<T> {
         cancelStaging()
+        lastCompletedDynamicProbeId = null
         for (entry in cache.values) {
             retired += entry.texture
         }
