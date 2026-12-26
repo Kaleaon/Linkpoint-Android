@@ -3665,6 +3665,7 @@ class BackgroundNotificationManagerTest {
         val refreshRecords = poster.conversationPostRecords.drop(postsBeforeShield)
         assertEquals(2, refreshRecords.size)
         assertTrue("All refreshed conversation cards must set onlyAlertOnce = true", refreshRecords.all { it.onlyAlertOnce })
+        assertTrue("All refreshed conversation cards must set silent = true", refreshRecords.all { it.silent })
         assertEquals(
             setOf(manager.store.snapshotFor("im:$aliceId")!!.notificationId, manager.store.snapshotFor("im:$bobId")!!.notificationId),
             refreshRecords.map { it.snapshot.notificationId }.toSet(),

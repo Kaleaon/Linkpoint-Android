@@ -5,6 +5,7 @@ import android.os.Handler
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.awaitState
 import app.linkpoint.core.chat.BoundedTranslationCache
 import app.linkpoint.core.chat.TranslationResult
 import app.linkpoint.core.diagnostics.BugReportSeverity
@@ -50,7 +51,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runCurrent
@@ -67,8 +67,6 @@ import org.robolectric.Shadows
 import java.io.File
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
@@ -161,21 +159,28 @@ class MemoryTrimPipelineTest {
             val trimSignalBefore = host.mapTileCacheTrimSignal.value
             val poserTrimSeqBefore = host.poserCaptureTrimEvent.value.sequence
             val snapshotPreviewTrimSeqBefore = host.snapshotPreviewTrimEvent.value.sequence
+            val creativeToolTrimSeqBefore = host.creativeToolTrimEvent.value.sequence
             host.trimMemory(MemoryTrimTier.MODERATE)
             assertEquals(poserTrimSeqBefore + 1L, host.poserCaptureTrimEvent.value.sequence)
             assertEquals(MemoryTrimTier.MODERATE, host.poserCaptureTrimEvent.value.tier)
             assertEquals(snapshotPreviewTrimSeqBefore + 1L, host.snapshotPreviewTrimEvent.value.sequence)
             assertEquals(MemoryTrimTier.MODERATE, host.snapshotPreviewTrimEvent.value.tier)
+            assertEquals(creativeToolTrimSeqBefore + 1L, host.creativeToolTrimEvent.value.sequence)
+            assertEquals(MemoryTrimTier.MODERATE, host.creativeToolTrimEvent.value.tier)
             host.trimMemory(MemoryTrimTier.NORMAL)
             assertEquals(poserTrimSeqBefore + 2L, host.poserCaptureTrimEvent.value.sequence)
             assertEquals(MemoryTrimTier.NORMAL, host.poserCaptureTrimEvent.value.tier)
             assertEquals(snapshotPreviewTrimSeqBefore + 2L, host.snapshotPreviewTrimEvent.value.sequence)
             assertEquals(MemoryTrimTier.NORMAL, host.snapshotPreviewTrimEvent.value.tier)
+            assertEquals(creativeToolTrimSeqBefore + 2L, host.creativeToolTrimEvent.value.sequence)
+            assertEquals(MemoryTrimTier.NORMAL, host.creativeToolTrimEvent.value.tier)
             host.trimMemory(MemoryTrimTier.AGGRESSIVE)
             assertEquals(poserTrimSeqBefore + 3L, host.poserCaptureTrimEvent.value.sequence)
             assertEquals(MemoryTrimTier.AGGRESSIVE, host.poserCaptureTrimEvent.value.tier)
             assertEquals(snapshotPreviewTrimSeqBefore + 3L, host.snapshotPreviewTrimEvent.value.sequence)
             assertEquals(MemoryTrimTier.AGGRESSIVE, host.snapshotPreviewTrimEvent.value.tier)
+            assertEquals(creativeToolTrimSeqBefore + 3L, host.creativeToolTrimEvent.value.sequence)
+            assertEquals(MemoryTrimTier.AGGRESSIVE, host.creativeToolTrimEvent.value.tier)
 
             assertEquals(
                 "ViewerHost.trimMemory must signal map tile bitmap cache clears on each trim",
@@ -829,21 +834,15 @@ class MemoryTrimPipelineTest {
             assertEquals(1, host.companionAlts.value.size)
 
             host.altMonitorSheetOpen.value = false
-            val altsCleared = CountDownLatch(1)
-            val altsWatcher = Thread {
-                runBlocking { host.companionAlts.first { it.isEmpty() } }
-                altsCleared.countDown()
-            }.apply {
-                isDaemon = true
-                start()
-            }
             host.trimMemory(MemoryTrimTier.AGGRESSIVE)
-            val deadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
-            while (altsCleared.count > 0L && System.nanoTime() < deadlineNanos) {
-                Shadows.shadowOf(Looper.getMainLooper()).idle()
-                val _ = altsCleared.await(25L, TimeUnit.MILLISECONDS)
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            runBlocking {
+                val _ = host.companionAlts.awaitState(
+                    timeoutMs = 5_000L,
+                    what = "ViewerHost.trimMemory(AGGRESSIVE) to disconnect non-viewed companion on CONSTRAINED",
+                ) { it.isEmpty() }
             }
-            altsWatcher.interrupt()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
             assertTrue(
                 "ViewerHost.trimMemory(AGGRESSIVE) must disconnect non-viewed companion on CONSTRAINED",
                 host.companionAlts.value.isEmpty(),

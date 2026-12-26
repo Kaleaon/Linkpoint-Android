@@ -1,24 +1,29 @@
 package app.linkpoint.viewer.ui
 
 import androidx.annotation.StringRes
+import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.ObjectPermissionsLogic
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FlexibleParams
+import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.LightImageParams
 import app.linkpoint.core.scene.LightParams
+import app.linkpoint.core.scene.MaterialOverride
 import app.linkpoint.core.scene.ObjectPhysicsData
 import app.linkpoint.core.scene.PhysicalMaterial
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.ReflectionProbeParams
+import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.toGltfMaterial
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -49,6 +54,7 @@ enum class BuildEditKind {
     SHAPE,
     TEXTURE,
     LEGACY_MATERIAL,
+    PBR_MATERIAL,
     FEATURES,
     OBJECT_FLAGS,
     OBJECT_SALE,
@@ -57,6 +63,37 @@ enum class BuildEditKind {
 data class BuildLegacyMaterialSnapshot(
     val faces: Map<Int, LegacyMaterial> = emptyMap(),
 )
+
+data class BuildPbrMaterialSnapshot(
+    val baseMaterialIds: Map<Int, UUID> = emptyMap(),
+    val overrides: Map<Int, GltfMaterial> = emptyMap(),
+) {
+    companion object {
+        fun from(
+            obj: SimObject?,
+            faceOverrides: Map<Int, MaterialOverride>? = null,
+            baseMaterialLookup: (UUID) -> GltfMaterial? = { null },
+        ): BuildPbrMaterialSnapshot {
+            if (obj == null) return BuildPbrMaterialSnapshot()
+            val baseIds = LinkedHashMap<Int, UUID>()
+            obj.materialIds.forEachIndexed { idx, id ->
+                if (id != Llsd.NIL_UUID) {
+                    baseIds[idx] = id
+                }
+            }
+            val resolvedOverrides = LinkedHashMap<Int, GltfMaterial>()
+            faceOverrides?.forEach { (face, override) ->
+                val baseId = baseIds[face]
+                val baseMat = baseId?.let(baseMaterialLookup)
+                resolvedOverrides[face] = ResolvedPbr.resolve(baseMat, override).toGltfMaterial()
+            }
+            return BuildPbrMaterialSnapshot(
+                baseMaterialIds = baseIds,
+                overrides = resolvedOverrides,
+            )
+        }
+    }
+}
 
 data class BuildTextureSnapshot(
     val default: FaceAppearance,
@@ -130,6 +167,7 @@ data class BuildObjectSnapshot(
     val sale: BuildSaleSnapshot,
     val kind: BuildEditKind,
     val legacyMaterial: BuildLegacyMaterialSnapshot = BuildLegacyMaterialSnapshot(),
+    val pbrMaterial: BuildPbrMaterialSnapshot = BuildPbrMaterialSnapshot(),
     val sculpt: SculptInfo? = null,
 )
 
@@ -180,7 +218,9 @@ fun replayBuildSnapshotToSimulator(
             backend.updateObjectTextureEntry(localId, target.texture.toTextureEntry(), onError = onDisconnected)
         }
 
-        BuildEditKind.LEGACY_MATERIAL -> {
+        BuildEditKind.LEGACY_MATERIAL,
+        BuildEditKind.PBR_MATERIAL,
+        -> {
             if (from.texture != target.texture) {
                 backend.updateObjectTextureEntry(localId, target.texture.toTextureEntry(), onError = onDisconnected)
             } else {
@@ -282,6 +322,114 @@ suspend fun replayBuildLegacyMaterialSnapshot(
         )
         if (!ok) return false
     }
+    return true
+}
+
+/**
+ * Replays a [BuildEditKind.PBR_MATERIAL] snapshot transition, restoring any changed diffuse
+ * [TextureEntry] fields, per-face [LegacyMaterial] edits, per-face glTF PBR base material UUIDs
+ * via [BuildMutationBackend.applyBaseMaterial], and per-face [GltfMaterial] overrides via
+ * [BuildMutationBackend.commitFacesMaterialEdit].
+ */
+suspend fun replayBuildPbrMaterialSnapshot(
+    backend: BuildMutationBackend,
+    localId: Long,
+    objectId: UUID,
+    from: BuildObjectSnapshot,
+    target: BuildObjectSnapshot,
+    onDisconnected: (String) -> Unit,
+): Boolean {
+    if (!backend.canMutate) {
+        onDisconnected(backend.disconnectedMessage)
+        return false
+    }
+    if (from.texture != target.texture) {
+        val teOk = backend.updateObjectTextureEntry(
+            localId = localId,
+            textureEntry = target.texture.toTextureEntry(),
+            onError = onDisconnected,
+        )
+        if (!teOk) return false
+    }
+    if (from.legacyMaterial != target.legacyMaterial) {
+        val allLegacyFaces = (from.legacyMaterial.faces.keys + target.legacyMaterial.faces.keys).sorted()
+        val groupedLegacy = LinkedHashMap<LegacyMaterial?, MutableList<Int>>()
+        for (face in allLegacyFaces) {
+            val prevMat = from.legacyMaterial.faces[face]
+            val nextMat = target.legacyMaterial.faces[face]
+            if (prevMat != nextMat) {
+                val _ = groupedLegacy.getOrPut(nextMat) { mutableListOf() }.add(face)
+            }
+        }
+        for ((mat, faces) in groupedLegacy) {
+            val ok = backend.commitLegacyMaterialEdit(
+                localId = localId,
+                faceIndices = faces,
+                material = mat,
+                onError = onDisconnected,
+            )
+            if (!ok) return false
+        }
+    }
+
+    val allPbrFaces = (
+        from.pbrMaterial.baseMaterialIds.keys +
+            target.pbrMaterial.baseMaterialIds.keys +
+            from.pbrMaterial.overrides.keys +
+            target.pbrMaterial.overrides.keys
+        ).sorted()
+
+    // 1. Replay base material UUIDs for faces whose base UUID changed OR whose override was removed
+    //    (re-applying the base material resets a face's override back to BASE_ONLY on the simulator).
+    val groupedBase = LinkedHashMap<UUID, MutableList<Int>>()
+    for (face in allPbrFaces) {
+        val prevBase = from.pbrMaterial.baseMaterialIds[face] ?: Llsd.NIL_UUID
+        val nextBase = target.pbrMaterial.baseMaterialIds[face] ?: Llsd.NIL_UUID
+        val overrideRemoved = from.pbrMaterial.overrides[face] != null && target.pbrMaterial.overrides[face] == null
+        if (prevBase != nextBase || overrideRemoved) {
+            val _ = groupedBase.getOrPut(nextBase) { mutableListOf() }.add(face)
+        }
+    }
+    for ((matId, faces) in groupedBase) {
+        val ok = backend.applyBaseMaterial(
+            localId = localId,
+            objectId = objectId,
+            faceIndices = faces,
+            materialId = matId,
+            onError = onDisconnected,
+        )
+        if (!ok) return false
+        if (!backend.isLiveSession) {
+            for (face in faces) {
+                if (target.pbrMaterial.overrides[face] == null) {
+                    backend.scene.setLocalFaceOverride(localId, face, null)
+                }
+            }
+        }
+    }
+
+    // 2. Replay per-face PBR overrides for faces whose override changed to a non-null GltfMaterial.
+    val groupedOverrides = LinkedHashMap<GltfMaterial, MutableList<Int>>()
+    for (face in allPbrFaces) {
+        val prevOverride = from.pbrMaterial.overrides[face]
+        val nextOverride = target.pbrMaterial.overrides[face]
+        val baseChanged = (from.pbrMaterial.baseMaterialIds[face] ?: Llsd.NIL_UUID) !=
+            (target.pbrMaterial.baseMaterialIds[face] ?: Llsd.NIL_UUID)
+        if (nextOverride != null && (prevOverride != nextOverride || baseChanged)) {
+            val _ = groupedOverrides.getOrPut(nextOverride) { mutableListOf() }.add(face)
+        }
+    }
+    for ((overrideMat, faces) in groupedOverrides) {
+        val ok = backend.commitFacesMaterialEdit(
+            localId = localId,
+            objectId = objectId,
+            faceIndices = faces,
+            material = overrideMat,
+            onError = onDisconnected,
+        )
+        if (!ok) return false
+    }
+
     return true
 }
 

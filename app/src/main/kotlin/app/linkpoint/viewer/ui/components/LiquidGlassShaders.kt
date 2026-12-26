@@ -79,6 +79,7 @@ import app.linkpoint.viewer.theme.LocalBackdropBlurController
 import app.linkpoint.viewer.theme.LocalBackdropBlurEnabled
 import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointColorScheme
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -1035,15 +1036,17 @@ internal fun resolveFrutigerAeroGlossBase(
 
 /**
  * Resolves the single 1dp outer rim color for [drawFrutigerAeroGloss], clamped to meet
- * WCAG 2.2 AA non-text UI contrast (`>= 3.0:1`) against the opaque surface [base].
+ * at least [minRatio] contrast (defaulting to WCAG 2.2 AA non-text UI contrast `>= 3.0:1`)
+ * against the opaque surface [base].
  */
 internal fun resolveFrutigerAeroOuterRimColor(
     base: Color,
     accent: Color,
+    minRatio: Double = ColorContrast.WCAG_AA_CHROME,
 ): Color = ColorContrast.ensureMinContrast(
     fg = accent,
     bg = base.copy(alpha = 1f),
-    minRatio = ColorContrast.WCAG_AA_CHROME,
+    minRatio = minRatio,
 )
 
 /**
@@ -3322,38 +3325,6 @@ fun Modifier.bevel3DFrame(
     bottomCornerRadius = bottomCornerRadius,
 )
 
-internal data class ResolvedRoundedTactileBevelPalette(
-    val topSheen: Color,
-    val bottomSheen: Color,
-    val topArc: Color,
-    val bottomArc: Color,
-)
-
-internal fun resolveRoundedTactileBevelPalette(
-    isLight: Boolean,
-    highlight: Color,
-    shadow: Color,
-    raised: Boolean,
-    enabled: Boolean = true,
-): ResolvedRoundedTactileBevelPalette {
-    val alphaScale = if (enabled) 1f else 0.38f
-    return if (raised) {
-        ResolvedRoundedTactileBevelPalette(
-            topSheen = highlight.copy(alpha = (if (isLight) 0.14f else 0.08f) * alphaScale),
-            bottomSheen = shadow.copy(alpha = (if (isLight) 0.08f else 0.12f) * alphaScale),
-            topArc = highlight.copy(alpha = (if (isLight) 0.42f else 0.22f) * alphaScale),
-            bottomArc = shadow.copy(alpha = (if (isLight) 0.24f else 0.34f) * alphaScale),
-        )
-    } else {
-        ResolvedRoundedTactileBevelPalette(
-            topSheen = shadow.copy(alpha = (if (isLight) 0.14f else 0.22f) * alphaScale),
-            bottomSheen = highlight.copy(alpha = (if (isLight) 0.08f else 0.06f) * alphaScale),
-            topArc = shadow.copy(alpha = (if (isLight) 0.28f else 0.40f) * alphaScale),
-            bottomArc = highlight.copy(alpha = (if (isLight) 0.24f else 0.14f) * alphaScale),
-        )
-    }
-}
-
 /**
  * Corner-aware tactile rounded bevel modifier for rounded [SurfaceTreatment.BEVEL] layout packs
  * (such as Skeuomorph).
@@ -4140,9 +4111,10 @@ private data class XmbSilkWaveRibbonSpec(
 
 /**
  * Serene PlayStation PSP XMB undulating silk wave ribbon backdrop.
- * Gently animates when [animate] is true (respecting [LocalGlassEffectsEnabled] and
- * [rememberReducedMotionEnabled]) and draws a static luminous ribbon curve when animations
- * are paused or reduced motion is active.
+ * Gently animates when [animate] is true (respecting [LocalGlassEffectsEnabled],
+ * [LocalHighContrastEnabled], and [rememberReducedMotionEnabled]), draws a static luminous
+ * ribbon curve when animations are paused or reduced motion is active, and suppresses
+ * decorative wave painting in favor of a solid theme background when High Contrast is enabled.
  */
 @Composable
 fun XmbSilkWaveBackdrop(
@@ -4151,11 +4123,12 @@ fun XmbSilkWaveBackdrop(
     testTag: String = "psp_xmb_wave_backdrop",
 ) {
     val cs = MaterialTheme.colorScheme
+    val highContrast = LocalHighContrastEnabled.current
     val reducedMotion = rememberReducedMotionEnabled()
     val decorativeMotionAllowed = LocalDecorativeMotionAllowed.current
     val shouldAnimate =
         AccessibleControlsDefaults.shouldRunDecorativeAnimation(
-            requested = animate,
+            requested = animate && !highContrast,
             reducedMotion = reducedMotion,
             decorativeMotionAllowed = decorativeMotionAllowed,
         )
@@ -4190,8 +4163,9 @@ fun XmbSilkWaveBackdrop(
         cs.primary,
         cs.secondary,
         cs.tertiary,
+        highContrast,
     ) {
-        val clamped = ColorContrast.resolveXmbSilkWaveRibbons(cs)
+        val clamped = ColorContrast.resolveXmbSilkWaveRibbons(cs, highContrast = highContrast)
         listOf(
             XmbSilkWaveRibbonSpec(0.32f, clamped[0], 1.0f),
             XmbSilkWaveRibbonSpec(0.46f, clamped[1], 1.35f),
@@ -4214,6 +4188,11 @@ fun XmbSilkWaveBackdrop(
         val w = size.width
         val h = size.height
         if (w <= 1f || h <= 1f) return@Canvas
+
+        if (highContrast) {
+            drawRect(color = cs.background)
+            return@Canvas
+        }
 
         val phase = phaseState.value
 
@@ -4332,6 +4311,7 @@ fun WinampEqVisualizer(
                 bandIndex = b,
                 tick = tick,
                 levels = levels,
+                animate = shouldAnimate,
             )
             val peak = WinampEqMath.updatePeakHold(
                 peaks = peaks,
@@ -4814,6 +4794,7 @@ internal fun Modifier.themedSurfaceTreatment(
     cornerRadii: SurfaceCornerRadii? = null,
     doubleBevel: Boolean = bevelThickness >= 2.dp,
     bevelRaised: Boolean = true,
+    enabled: Boolean = true,
 ): Modifier {
     val isLightBackdrop = if (resolvedContainer == Color.Unspecified || resolvedContainer == Color.Transparent) {
         isLight
@@ -4834,6 +4815,7 @@ internal fun Modifier.themedSurfaceTreatment(
                 raised = bevelRaised,
                 drawRim = drawRim,
                 cornerRadii = cornerRadii,
+                enabled = enabled,
             )
 
         surfaceTreatment == SurfaceTreatment.GLOSS && useShaderBackdrop && glassEnabled -> {
@@ -4998,12 +4980,17 @@ internal object WinampEqMath {
 
     fun harmonicMultiplier(bandIndex: Int): Int = 1 + (bandIndex.coerceAtLeast(0) % 3)
 
+    private fun harmonicWave(bandIndex: Int, tick: Float): Float {
+        val safeBand = bandIndex.coerceAtLeast(0)
+        val harmonic = harmonicMultiplier(safeBand)
+        val phase = tick.toDouble() * harmonic + safeBand * 0.9
+        return abs(sin(phase)).toFloat()
+    }
+
     fun syntheticBandLevel(bandIndex: Int, tick: Float): Float {
         val safeBand = bandIndex.coerceAtLeast(0)
         val weight = baseWeights[safeBand % baseWeights.size]
-        val harmonic = harmonicMultiplier(safeBand)
-        val phase = tick.toDouble() * harmonic + safeBand * 0.9
-        val wave = abs(sin(phase)).toFloat()
+        val wave = harmonicWave(safeBand, tick)
         return ((0.22f + wave * 0.78f) * weight).coerceIn(0.16f, 1f)
     }
 
@@ -5013,15 +5000,21 @@ internal object WinampEqMath {
         bandIndex: Int,
         tick: Float,
         levels: FloatArray?,
+        animate: Boolean = false,
     ): Float {
         if (levels == null || levels.isEmpty()) {
             return syntheticBandLevel(bandIndex, tick)
         }
-        return if (bandIndex in levels.indices) {
+        val baseLevel = if (bandIndex in levels.indices) {
             sanitizeLevel(levels[bandIndex])
         } else {
             0f
         }
+        if (!animate || baseLevel <= 0f) {
+            return baseLevel
+        }
+        val wave = harmonicWave(bandIndex, tick)
+        return sanitizeLevel(baseLevel * (0.22f + wave * 0.78f))
     }
 
     fun litSegmentCount(level: Float, segments: Int = SEGMENTS): Int {

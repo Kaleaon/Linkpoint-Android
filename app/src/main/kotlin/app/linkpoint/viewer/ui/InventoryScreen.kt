@@ -264,13 +264,7 @@ fun InventoryScreen(
             clearActiveSelection()
             filterQuery = ""
             selectedAssetTypes = emptySet()
-            baseFilterState = baseFilterState.copy(
-                assetFilter = InventoryAssetFilter.ALL,
-                permissionFilters = emptySet(),
-                includeTrash = false,
-                demosOnly = false,
-                dateFilter = InventoryDateFilter(),
-            )
+            baseFilterState = InventoryFilterState(tab = baseFilterState.tab)
         }
         fun currentNavigationLocation(): InventoryNavigationLocation = InventoryNavigationLocation(
             tab = activeTab,
@@ -522,9 +516,7 @@ fun InventoryScreen(
                 launchBulkPickerOnOpen = false
                 uploadTargetFolderId = null
             }
-            val isCrawlComplete = !crawlProgress.isCrawling &&
-                inv.unloadedFolderCount == 0 &&
-                InventoryActionLogic.unloadedLibraryFolderCount(inv) == 0
+            val isCrawlComplete = InventoryActionLogic.isFullCrawlComplete(inv, crawlProgress)
             applyFindOriginalResolution(
                 InventoryActionLogic.resolveRevealTargetById(
                     state = inv,
@@ -2000,6 +1992,10 @@ private fun handleInventoryPrimaryItemTap(
         InventoryPrimaryTapDecision.OPEN_SCRIPT_EDITOR -> {
             uiState.editingScriptIsNewState.value = false
             uiState.editingScript = item
+        }
+
+        InventoryPrimaryTapDecision.OPEN_MATERIAL_EDITOR -> {
+            uiState.editingMaterialItem = item
         }
 
         InventoryPrimaryTapDecision.OPEN_SOUND_PREVIEW,

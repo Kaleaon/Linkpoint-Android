@@ -60,6 +60,13 @@ internal object DesktopShortcutCatalog {
     val ALL: List<DesktopShortcutEntry> = listOf(
         // Desktop Menu shortcuts
         DesktopShortcutEntry(
+            action = DesktopMenuAction.FocusMenuBar,
+            labelRes = R.string.shell_desktop_shortcut_focus_menu_bar,
+            chord = KeyChord(KeyEvent.KEYCODE_F10),
+            sheetGroup = DesktopShortcutSheetGroup.DESKTOP_MENU,
+            sheetLabelRes = R.string.shell_desktop_shortcut_focus_menu_bar,
+        ),
+        DesktopShortcutEntry(
             action = DesktopMenuAction.TakeSnapshot,
             labelRes = R.string.shell_desktop_menu_item_file_snapshot,
             chord = KeyChord(KeyEvent.KEYCODE_S, shift = true, ctrl = true),

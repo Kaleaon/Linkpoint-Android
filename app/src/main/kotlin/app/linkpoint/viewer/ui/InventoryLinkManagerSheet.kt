@@ -86,11 +86,12 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioToggleable
 import app.linkpoint.viewer.ui.components.calibrateThemedButtonColors
@@ -388,7 +389,9 @@ internal fun InventoryLinkManagerSheet(
             inv = inv,
             crawlProgress = crawlProgress,
             request = request,
-            onScanRemainingFolders = { session.startInventoryCrawl(essentialOnly = false) },
+            onScanRemainingFolders = {
+                session.startInventoryCrawl(essentialOnly = false, includeLibrary = true)
+            },
             onJumpToLink = { link ->
                 onDismiss()
                 onJumpToLink(link)
@@ -463,9 +466,7 @@ internal fun InventoryLinkManagerSheetContent(
     var pickerMode by rememberSaveable { mutableStateOf<LinkManagerPickerMode?>(null) }
 
     val isRunning = activeJob?.isActive == true
-    val isCrawlComplete = !crawlProgress.isCrawling &&
-        inv.unloadedFolderCount == 0 &&
-        InventoryActionLogic.unloadedLibraryFolderCount(inv) == 0
+    val isCrawlComplete = InventoryActionLogic.isFullCrawlComplete(inv, crawlProgress)
 
     // On-demand reverse-link scan on a background dispatcher (no persistent index).
     LaunchedEffect(inv, source?.targetId) {
@@ -660,10 +661,11 @@ internal fun InventoryLinkManagerSheetContent(
                 .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.cardPadding),
         )
 
-        // 3. Inline Warning Banner when InventoryState.unloadedFolderCount > 0
-        if (inv.unloadedFolderCount > 0) {
+        // 3. Inline Warning Banner when any personal or Library folder remains unloaded
+        val totalUnloadedCount = inv.unloadedFolderCount + inv.unloadedLibraryFolderCount
+        if (totalUnloadedCount > 0) {
             UnloadedFoldersBanner(
-                unloadedCount = inv.unloadedFolderCount,
+                unloadedCount = totalUnloadedCount,
                 crawlProgress = crawlProgress,
                 onScanRemaining = onScanRemainingFolders,
                 modifier = Modifier
@@ -1392,92 +1394,40 @@ private fun LinkManagerSegmentedTabs(
     onSelectTab: (LinkManagerTab) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val cs = MaterialTheme.colorScheme
-    ThemedSurface(
-        role = ThemedSurfaceRole.TILE,
-        shape = LocalLinkpointLook.current.chipShape,
-        containerColor = cs.surfaceContainerLow,
-        modifier = modifier,
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(2.dp)
-                .selectableGroup(),
-        ) {
-            val findLabel = if (findCount != null) {
-                stringResource(R.string.link_manager_tab_find_count, findCount)
-            } else {
-                stringResource(R.string.link_manager_tab_find)
-            }
-            val replaceLabel = stringResource(R.string.link_manager_tab_replace)
-            val brokenLabel = if (brokenCount > 0) {
-                stringResource(R.string.link_manager_tab_broken_count, brokenCount)
-            } else {
-                stringResource(R.string.link_manager_tab_broken)
-            }
-
-            SegmentedTabButton(
+    val findLabel = if (findCount != null) {
+        stringResource(R.string.link_manager_tab_find_count, findCount)
+    } else {
+        stringResource(R.string.link_manager_tab_find)
+    }
+    val replaceLabel = stringResource(R.string.link_manager_tab_replace)
+    val brokenLabel = if (brokenCount > 0) {
+        stringResource(R.string.link_manager_tab_broken_count, brokenCount)
+    } else {
+        stringResource(R.string.link_manager_tab_broken)
+    }
+    ThemedSegmentedSelector(
+        options = listOf(
+            ThemedSegmentedOption(
+                value = LinkManagerTab.FIND_LINKS,
                 label = findLabel,
-                selected = activeTab == LinkManagerTab.FIND_LINKS,
-                onClick = { onSelectTab(LinkManagerTab.FIND_LINKS) },
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("link_manager_tab_find"),
-            )
-            SegmentedTabButton(
+                testTag = "link_manager_tab_find",
+            ),
+            ThemedSegmentedOption(
+                value = LinkManagerTab.REPLACE,
                 label = replaceLabel,
-                selected = activeTab == LinkManagerTab.REPLACE,
-                onClick = { onSelectTab(LinkManagerTab.REPLACE) },
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("link_manager_tab_replace"),
-            )
-            SegmentedTabButton(
+                testTag = "link_manager_tab_replace",
+            ),
+            ThemedSegmentedOption(
+                value = LinkManagerTab.BROKEN_LINKS,
                 label = brokenLabel,
-                selected = activeTab == LinkManagerTab.BROKEN_LINKS,
-                onClick = { onSelectTab(LinkManagerTab.BROKEN_LINKS) },
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("link_manager_tab_broken"),
-            )
-        }
-    }
-}
-
-@Composable
-private fun SegmentedTabButton(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val cs = MaterialTheme.colorScheme
-    val containerColor = if (selected) cs.primaryContainer else cs.surfaceContainerLow
-    val contentColor = if (selected) cs.onPrimaryContainer else cs.onSurfaceVariant
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = modifier
-            .defaultMinSize(minHeight = 48.dp)
-            .clip(LocalLinkpointLook.current.chipShape)
-            .background(containerColor)
-            .semantics { this.selected = selected }
-            .audioClickable(
-                role = Role.Tab,
-                sound = if (selected) null else UiInteractionSound.TAB_SWITCH,
-                onClick = onClick,
-            )
-            .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding),
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            color = contentColor,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
+                testTag = "link_manager_tab_broken",
+            ),
+        ),
+        selectedValue = activeTab,
+        onSelect = onSelectTab,
+        compact = true,
+        modifier = modifier,
+    )
 }
 
 @Composable

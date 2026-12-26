@@ -119,14 +119,12 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.testTagsAsResourceId
-import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -200,34 +198,6 @@ enum class ThemedButtonVariant {
     TONAL,
     OUTLINED,
     TEXT,
-}
-
-internal fun buildThemedButtonStateSemantics(
-    checked: Boolean? = null,
-    selected: Boolean? = null,
-    stateDescription: String? = null,
-    semanticsRole: Role? = null,
-): (SemanticsPropertyReceiver.() -> Unit)? {
-    require(checked == null || selected == null) {
-        "ThemedButton cannot specify both checked and selected state semantics."
-    }
-    if (checked == null && selected == null && stateDescription == null && semanticsRole == null) {
-        return null
-    }
-    return {
-        if (checked != null) {
-            toggleableState = ToggleableState(checked)
-        }
-        if (selected != null) {
-            this.selected = selected
-        }
-        if (semanticsRole != null) {
-            role = semanticsRole
-        }
-        if (stateDescription != null) {
-            this.stateDescription = stateDescription
-        }
-    }
 }
 
 @Immutable
@@ -428,6 +398,7 @@ fun ThemedButton(
     } else {
         null
     }
+    val applySkeuomorphBevel = !applyRetroBevel && isBevelButton
     val applySurfaceTreatment = !applyRetroBevel && variant != ThemedButtonVariant.TEXT && enabled
     val frostedOutlinedSurface = if (
         applySurfaceTreatment &&
@@ -447,19 +418,20 @@ fun ThemedButton(
     } else {
         null
     }
-    val treatmentModifier = if (!applySurfaceTreatment) {
-        Modifier
-    } else {
-        when (look.surfaceTreatment) {
-            SurfaceTreatment.BEVEL ->
-                Modifier
-                    .clip(resolvedShape)
-                    .roundedTactileBevel(
-                        cornerRadius = layout.cornerSmall.coerceAtLeast(8.dp),
-                        raised = !isPressed,
-                        drawRim = border == null && variant != ThemedButtonVariant.OUTLINED,
-                    )
+    val treatmentModifier = when {
+        applySkeuomorphBevel ->
+            Modifier
+                .clip(resolvedShape)
+                .roundedTactileBevel(
+                    cornerRadius = layout.cornerSmall.coerceAtLeast(8.dp),
+                    raised = !isPressed,
+                    drawRim = border == null && variant != ThemedButtonVariant.OUTLINED,
+                    enabled = enabled,
+                )
 
+        !applySurfaceTreatment -> Modifier
+
+        else -> when (look.surfaceTreatment) {
             SurfaceTreatment.GLOSS -> {
                 val glossBase = when {
                     resolvedColors.containerColor.alpha > 0f -> resolvedColors.containerColor
@@ -550,7 +522,9 @@ fun ThemedButton(
                 Modifier
             }
 
-            SurfaceTreatment.STANDARD -> Modifier
+            SurfaceTreatment.BEVEL,
+            SurfaceTreatment.STANDARD,
+            -> Modifier
         }
     }
     val retroBevelContainerColor = if (applyRetroBevel) {
@@ -628,6 +602,7 @@ fun ThemedButton(
 
     CompositionLocalProvider(LocalFocusRingShape provides resolvedShape) {
         when (variant) {
+            // ui-audio-primitive: ThemedButton PRIMARY variant wraps Material3 Button with UI audio
             ThemedButtonVariant.PRIMARY -> Button(
                 onClick = wrappedOnClick,
                 modifier = sizedModifier,
@@ -640,6 +615,7 @@ fun ThemedButton(
                 content = content,
             )
 
+            // ui-audio-primitive: ThemedButton TONAL variant wraps Material3 FilledTonalButton with UI audio
             ThemedButtonVariant.TONAL -> FilledTonalButton(
                 onClick = wrappedOnClick,
                 modifier = sizedModifier,
@@ -652,6 +628,7 @@ fun ThemedButton(
                 content = content,
             )
 
+            // ui-audio-primitive: ThemedButton OUTLINED variant wraps Material3 OutlinedButton with UI audio
             ThemedButtonVariant.OUTLINED -> OutlinedButton(
                 onClick = wrappedOnClick,
                 modifier = sizedModifier,
@@ -664,6 +641,7 @@ fun ThemedButton(
                 content = content,
             )
 
+            // ui-audio-primitive: ThemedButton TEXT variant wraps Material3 TextButton with UI audio
             ThemedButtonVariant.TEXT -> TextButton(
                 onClick = wrappedOnClick,
                 modifier = sizedModifier,
@@ -2284,6 +2262,7 @@ fun ThemedChip(
                             cornerRadius = chipCornerRadius,
                             raised = selected != true && !isPressed,
                             drawRim = false,
+                            enabled = enabled,
                         )
                 }
 
@@ -2369,6 +2348,7 @@ fun ThemedChip(
 
     CompositionLocalProvider(LocalFocusRingShape provides resolvedShape) {
         if (selected != null) {
+            // ui-audio-primitive: ThemedFilterChip wraps Material3 FilterChip with UI audio
             FilterChip(
                 selected = selected,
                 onClick = {
@@ -2417,6 +2397,7 @@ fun ThemedChip(
                 },
             )
         } else {
+            // ui-audio-primitive: ThemedAssistChip wraps Material3 AssistChip with UI audio
             AssistChip(
                 onClick = {
                     if (playInteractionSound) {
@@ -2650,6 +2631,7 @@ fun ThemedSwitch(
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .hoverable(interactionSource = interactionSource, enabled = enabled)
                 .themedPointerHoverIcon(enabled = enabled, icon = PointerIcon.Hand)
+                // ui-audio-primitive: ThemedSwitch wraps Compose toggleable with toggle UI audio
                 .toggleable(
                     value = checked,
                     interactionSource = interactionSource,
@@ -2703,6 +2685,7 @@ fun ThemedCheckbox(
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .hoverable(interactionSource = interactionSource, enabled = enabled)
                 .themedPointerHoverIcon(enabled = enabled, icon = PointerIcon.Hand)
+                // ui-audio-primitive: ThemedCheckbox wraps Compose toggleable with toggle UI audio
                 .toggleable(
                     value = checked,
                     interactionSource = interactionSource,
@@ -2994,7 +2977,6 @@ fun ThemedTabRow(
     tabs: @Composable () -> Unit,
 ) {
     val look = LocalLinkpointLook.current
-    val layout = LocalLinkpointLayout.current
     val cs = MaterialTheme.colorScheme
     val glassEnabled = LocalGlassEffectsEnabled.current
     val inFrostedHost = LocalFrostedBackdropHost.current
@@ -3066,11 +3048,7 @@ fun ThemedTabRow(
         )
         .then(
             if (isSkeuomorphBevel) {
-                Modifier.roundedTactileBevel(
-                    cornerRadius = layout.cornerSmall.coerceAtLeast(8.dp),
-                    raised = false,
-                    drawRim = false,
-                )
+                Modifier.roundedTactileBevel(cornerRadius = 0.dp, bottomCornerRadius = 0.dp, raised = false, drawRim = false, omitBottomEdgeWhenFlat = false)
             } else {
                 Modifier
             },
@@ -3272,6 +3250,7 @@ fun ThemedTab(
         }
     }
     CompositionLocalProvider(LocalFocusRingShape provides look.navIndicatorShape) {
+        // ui-audio-primitive: ThemedTab wraps Material3 Tab with selection UI audio
         Tab(
             selected = selected,
             onClick = {
@@ -3310,6 +3289,7 @@ fun ThemedTab(
                                     bottomCornerRadius = layout.navIndicatorRadius.bottomStart,
                                     raised = !selected && !isTabPressed,
                                     drawRim = true,
+                                    enabled = enabled,
                                 )
 
                         aquaGelStyle != null ->
@@ -3504,6 +3484,7 @@ internal fun resolveThemedSurfaceStyle(
     shadowElevation: Dp? = null,
     allowSurfaceTreatment: Boolean = true,
     allowRuleBorderRouting: Boolean = true,
+    allowNeutralCardFillNormalization: Boolean = true,
 ): ThemedSurfaceStyle {
     val resolvedShape = shape ?: when (role) {
         ThemedSurfaceRole.CARD -> look.cardShape
@@ -3511,13 +3492,15 @@ internal fun resolveThemedSurfaceStyle(
         ThemedSurfaceRole.BADGE -> look.badgeShape
         ThemedSurfaceRole.PANEL, ThemedSurfaceRole.VIEWPORT_OVERLAY -> look.panelShape
     }
-    val resolvedContainer = containerColor ?: when (role) {
-        ThemedSurfaceRole.CARD -> look.cardSurface
-        ThemedSurfaceRole.TILE -> look.tileSurface
-        ThemedSurfaceRole.BADGE -> look.sectionSurface
-        ThemedSurfaceRole.PANEL -> look.panelSurface
-        ThemedSurfaceRole.VIEWPORT_OVERLAY -> look.viewportOverlaySurface
-    }
+    val resolvedContainer = resolveThemedSurfaceContainerColor(
+        look = look,
+        colorScheme = colorScheme,
+        role = role,
+        containerColor = containerColor,
+        allowNeutralCardFillNormalization = allowNeutralCardFillNormalization,
+    )
+    val usesDefaultCardSurface = role == ThemedSurfaceRole.CARD &&
+        (containerColor == null || resolvedContainer != containerColor)
     val contrastBg = when {
         resolvedContainer == Color.Transparent -> colorScheme.surface
         resolvedContainer.alpha < 1f -> resolvedContainer.compositeOver(colorScheme.surface)
@@ -3529,7 +3512,7 @@ internal fun resolveThemedSurfaceStyle(
         ColorContrast.bestOnGlossedColor(
             base = contrastBg,
             highlight = glossHighlight,
-            preferred = if (containerColor == null && role == ThemedSurfaceRole.CARD) {
+            preferred = if (usesDefaultCardSurface) {
                 look.cardContentColor
             } else {
                 colorScheme.onSurface
@@ -3537,7 +3520,7 @@ internal fun resolveThemedSurfaceStyle(
             alternate = colorScheme.onBackground,
             minRatio = ColorContrast.WCAG_AA_TEXT,
         )
-    } else if (containerColor == null && role == ThemedSurfaceRole.CARD) {
+    } else if (usesDefaultCardSurface) {
         look.cardContentColor
     } else {
         ColorContrast.ensureMinContrast(
@@ -4031,6 +4014,7 @@ fun ThemedSurface(
     allowSurfaceTreatment: Boolean = true,
     bevelRaised: Boolean = true,
     allowRuleBorderRouting: Boolean = true,
+    allowNeutralCardFillNormalization: Boolean = true,
     enabled: Boolean = true,
     content: @Composable () -> Unit,
 ) {
@@ -4057,6 +4041,7 @@ fun ThemedSurface(
         allowSurfaceTreatment = effectiveSurfaceTreatment,
         allowRuleBorderRouting = allowRuleBorderRouting,
         inFrostedHost = inFrostedHost,
+        allowNeutralCardFillNormalization = allowNeutralCardFillNormalization,
     )
     val cornerGeometry = resolveThemedSurfaceCornerGeometry(
         shape = style.shape,
@@ -4112,11 +4097,14 @@ fun ThemedSurface(
     } else {
         style.contentColor
     }
+    val highContrast = LocalHighContrastEnabled.current
     val resolvedTreatmentContainer = resolveThemedClickableSurfaceColors(
         enabled = enabled,
         color = style.containerColor,
         contentColor = effectiveContentColor,
         border = null,
+        highContrast = highContrast,
+        surfaceColor = cs.surface,
     ).containerColor
     val frostedSurfaceSpec = if (
         becomesFrostedHost &&
@@ -4135,11 +4123,14 @@ fun ThemedSurface(
     } else {
         null
     }
-    val resolvedSurfaceColors = resolveThemedClickableSurfaceColors(
+    val resolvedSurfaceColors = resolveThemedSurfaceColorsForBackdrop(
         enabled = enabled,
-        color = surfacePolicy.surfaceColor,
+        surfaceColor = surfacePolicy.surfaceColor,
         contentColor = frostedSurfaceSpec?.contentColor ?: effectiveContentColor,
         border = surfacePolicy.surfaceBorder,
+        highContrast = highContrast,
+        resolvedTreatmentContainer = resolvedTreatmentContainer,
+        fallbackSurface = cs.surface,
     )
     val containerContrastColor = resolveThemedContainerContrastColor(
         containerColor = style.containerColor,
@@ -4230,6 +4221,7 @@ fun ThemedSurface(
     interactionSource: MutableInteractionSource? = null,
     playInteractionSound: Boolean = true,
     allowRuleBorderRouting: Boolean = true,
+    allowNeutralCardFillNormalization: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     ThemedClickableSurface(
@@ -4249,6 +4241,7 @@ fun ThemedSurface(
         interactionSource = interactionSource,
         playInteractionSound = playInteractionSound,
         allowRuleBorderRouting = allowRuleBorderRouting,
+        allowNeutralCardFillNormalization = allowNeutralCardFillNormalization,
         content = content,
     )
 }
@@ -4485,6 +4478,7 @@ fun ThemedCard(
     contentPadding: PaddingValues? = null,
     playInteractionSound: Boolean = true,
     allowRuleBorderRouting: Boolean = true,
+    allowNeutralCardFillNormalization: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val look = LocalLinkpointLook.current
@@ -4494,7 +4488,13 @@ fun ThemedCard(
     val glassEnabled = LocalGlassEffectsEnabled.current
     val inFrostedHost = LocalFrostedBackdropHost.current
     val resolvedShape = shape ?: look.cardShape
-    val resolvedContainer = containerColor ?: look.cardSurface
+    val resolvedContainer = resolveThemedSurfaceContainerColor(
+        look = look,
+        colorScheme = cs,
+        role = ThemedSurfaceRole.CARD,
+        containerColor = containerColor,
+        allowNeutralCardFillNormalization = allowNeutralCardFillNormalization,
+    )
     val resolvedContentPadding = resolveThemedCardContentPadding(look, contentPadding, resolvedContainer)
     val surfacePolicy = resolveThemedCardSurfacePolicy(
         look = look,
@@ -4508,6 +4508,7 @@ fun ThemedCard(
         shadowElevation = shadowElevation,
         allowRuleBorderRouting = allowRuleBorderRouting,
         inFrostedHost = inFrostedHost,
+        allowNeutralCardFillNormalization = allowNeutralCardFillNormalization,
     )
     val becomesFrostedHost = look.surfaceTreatment == SurfaceTreatment.FROSTED &&
         surfacePolicy.useShaderBackdrop &&
@@ -4677,6 +4678,7 @@ fun ThemedCard(
         val performUiAudio = rememberUiAudioPerformer()
         val interactionSource = remember { MutableInteractionSource() }
         CompositionLocalProvider(LocalFocusRingShape provides resolvedShape) {
+            // ui-audio-primitive: ThemedClickableSurface wraps clickable Surface with UI audio
             Surface(
                 onClick = {
                     if (playInteractionSound) {
@@ -4847,6 +4849,7 @@ fun ThemedIconButton(
                         cornerRadius = if (buttonShape == RectangleShape) 0.dp else layout.cornerSmall.coerceAtLeast(8.dp),
                         raised = !(checked == true || activeContainer || isSkeuomorphPressed),
                         drawRim = containerStyle.borderColor == null,
+                        enabled = enabled,
                     )
             } else {
                 Modifier
@@ -4855,6 +4858,7 @@ fun ThemedIconButton(
 
     CompositionLocalProvider(LocalFocusRingShape provides buttonShape) {
         if (checked != null) {
+            // ui-audio-primitive: ThemedIconToggleButton wraps Material3 IconToggleButton with toggle UI audio
             IconToggleButton(
                 checked = checked,
                 onCheckedChange = {
@@ -4881,6 +4885,7 @@ fun ThemedIconButton(
             Box(
                 modifier = sizedModifier
                     .clip(buttonShape)
+                    // ui-audio-primitive: ThemedIconButton custom skin path wraps clickable with UI audio
                     .clickable(
                         interactionSource = resolvedInteractionSource,
                         indication = LocalIndication.current,
@@ -4898,6 +4903,7 @@ fun ThemedIconButton(
                 CompositionLocalProvider(LocalContentColor provides contentColor, content = content)
             }
         } else {
+            // ui-audio-primitive: ThemedIconButton wraps Material3 IconButton with UI audio
             IconButton(
                 onClick = {
                     if (playInteractionSound) {
@@ -4961,7 +4967,11 @@ fun ThemedFilledTonalIconButton(
     } else {
         resolveThemedFilledTonalIconButtonColors(look, cs, stateTokens)
     }
-    val bevelPolarity = rememberRetroBevelPolarity(look, resolvedInteractionSource)
+    val bevelPolarity = rememberRetroBevelPolarity(
+        look = look,
+        interactionSource = resolvedInteractionSource,
+        selectedOrChecked = active,
+    )
     val isSkeuomorphBevel = look.usesSkeuomorphTactileBevel()
     val useFrostedGlass = look.surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled
     val baseContainer = if (enabled) resolvedColors.containerColor else resolvedColors.disabledContainerColor
@@ -5120,6 +5130,7 @@ fun ThemedFilledTonalIconButton(
         )
 
     CompositionLocalProvider(LocalFocusRingShape provides shape) {
+        // ui-audio-primitive: ThemedFilledTonalIconButton wraps Material3 FilledTonalIconButton with UI audio
         FilledTonalIconButton(
             onClick = {
                 if (playInteractionSound) {
@@ -5416,6 +5427,7 @@ fun ThemedDropdownMenu(
     }
     val softKeyRegistry = LocalSoftKeyRegistry.current
     val dpadCaptureCoordinator = remember { DpadCaptureCoordinator() }
+    // ui-audio-primitive: ThemedDropdownMenu wraps Material3 DropdownMenu with menu audio
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = {
@@ -5516,6 +5528,7 @@ fun ThemedPopup(
     }
     val softKeyRegistry = LocalSoftKeyRegistry.current
     val dpadCaptureCoordinator = remember { DpadCaptureCoordinator() }
+    // ui-audio-primitive: ThemedPopup wraps Compose Popup with overlay audio
     Popup(
         alignment = alignment,
         offset = offset,
@@ -5569,6 +5582,7 @@ fun ThemedExposedDropdownMenuBox(
     val performUiAudio = rememberUiAudioPerformer()
     val currentExpanded by rememberUpdatedState(expanded)
     val currentOnExpandedChange by rememberUpdatedState(onExpandedChange)
+    // ui-audio-primitive: ThemedExposedDropdownMenuBox wraps Material3 ExposedDropdownMenuBox with menu audio
     ExposedDropdownMenuBox(
         expanded = expanded,
         onExpandedChange = { nextExpanded ->
@@ -5636,6 +5650,7 @@ fun ExposedDropdownMenuBoxScope.ThemedExposedDropdownMenu(
     }
     val softKeyRegistry = LocalSoftKeyRegistry.current
     val dpadCaptureCoordinator = remember { DpadCaptureCoordinator() }
+    // ui-audio-primitive: ThemedExposedDropdownMenu wraps Material3 ExposedDropdownMenu with menu audio
     ExposedDropdownMenu(
         expanded = expanded,
         onDismissRequest = {
@@ -5739,9 +5754,16 @@ fun ThemedDropdownMenuItem(
                 Modifier
             },
         )
+        .themedInteractiveState(
+            interactionSource = resolvedInteractionSource,
+            enabled = enabled,
+            shape = look.tileShape,
+            stateTokens = stateTokens,
+        )
         .linkpointFocusRingIndicator(resolvedInteractionSource, shape = look.tileShape)
 
     CompositionLocalProvider(LocalFocusRingShape provides look.tileShape) {
+        // ui-audio-primitive: ThemedDropdownMenuItem wraps Material3 DropdownMenuItem with UI audio
         DropdownMenuItem(
             text = text,
             onClick = {
@@ -5790,6 +5812,7 @@ fun ThemedClickableSurface(
     playInteractionSound: Boolean = true,
     applySurfaceTreatment: Boolean = true,
     allowRuleBorderRouting: Boolean = true,
+    allowNeutralCardFillNormalization: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val look = LocalLinkpointLook.current
@@ -5798,8 +5821,15 @@ fun ThemedClickableSurface(
     val cs = MaterialTheme.colorScheme
     val glassEnabled = LocalGlassEffectsEnabled.current
     val inFrostedHost = LocalFrostedBackdropHost.current
+    val highContrast = LocalHighContrastEnabled.current
+    val stateTokens = rememberThemedControlStateTokens()
     val performUiAudio = rememberUiAudioPerformer()
     val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
+    val isPressed = if (look.usesSkeuomorphTactileBevel()) {
+        resolvedInteractionSource.collectIsPressedAsState().value
+    } else {
+        false
+    }
     val (style, surfacePolicy) = resolveThemedSurfacePolicy(
         look = look,
         colorScheme = cs,
@@ -5816,6 +5846,7 @@ fun ThemedClickableSurface(
         allowSurfaceTreatment = applySurfaceTreatment,
         allowRuleBorderRouting = allowRuleBorderRouting,
         inFrostedHost = inFrostedHost,
+        allowNeutralCardFillNormalization = allowNeutralCardFillNormalization,
     )
     val ruleStyle = resolveThemedSurfaceRuleStyle(
         look = look,
@@ -5827,29 +5858,7 @@ fun ThemedClickableSurface(
         colorScheme = cs,
         allowRuleBorderRouting = allowRuleBorderRouting,
     )
-    val ruleDecorationModifier = if (ruleStyle.topRuleWidth > 0.dp || ruleStyle.bottomRuleWidth > 0.dp) {
-        Modifier.drawWithContent {
-            drawContent()
-            if (ruleStyle.topRuleWidth > 0.dp) {
-                val rulePx = ruleStyle.topRuleWidth.toPx()
-                drawRect(
-                    color = ruleStyle.ruleColor,
-                    topLeft = Offset.Zero,
-                    size = Size(size.width, rulePx),
-                )
-            }
-            if (ruleStyle.bottomRuleWidth > 0.dp) {
-                val rulePx = ruleStyle.bottomRuleWidth.toPx()
-                drawRect(
-                    color = ruleStyle.ruleColor,
-                    topLeft = Offset(0f, size.height - rulePx),
-                    size = Size(size.width, rulePx),
-                )
-            }
-        }
-    } else {
-        Modifier
-    }
+    val ruleDecorationModifier = Modifier.themedSurfaceRuleDecoration(ruleStyle)
     val becomesFrostedHost = applySurfaceTreatment &&
         look.surfaceTreatment == SurfaceTreatment.FROSTED &&
         surfacePolicy.useShaderBackdrop &&
@@ -5867,6 +5876,8 @@ fun ThemedClickableSurface(
         color = style.containerColor,
         contentColor = effectiveContentColor,
         border = null,
+        highContrast = highContrast,
+        surfaceColor = cs.surface,
     ).containerColor
     val frostedClickableSpec = if (
         !nestedInFrostedHost &&
@@ -5888,26 +5899,30 @@ fun ThemedClickableSurface(
     } else {
         null
     }
-    val resolvedSurfaceColors = resolveThemedClickableSurfaceColors(
+    val resolvedSurfaceColors = resolveThemedSurfaceColorsForBackdrop(
         enabled = enabled,
-        color = surfacePolicy.surfaceColor,
+        surfaceColor = surfacePolicy.surfaceColor,
         contentColor = frostedClickableSpec?.contentColor ?: effectiveContentColor,
         border = surfacePolicy.surfaceBorder,
+        highContrast = highContrast,
+        resolvedTreatmentContainer = resolvedTreatmentContainer,
+        fallbackSurface = cs.surface,
     )
     val cornerGeometry = resolveThemedSurfaceCornerGeometry(
         shape = style.shape,
         role = role,
         layout = layout,
     )
-    val sizedModifier = modifier
-        .defaultMinSize(
-            minWidth = look.densityTokens.minTouchTarget,
-            minHeight = look.densityTokens.minTouchTarget,
-        )
-        .minimumInteractiveComponentSize()
-        .linkpointFocusRingIndicator(resolvedInteractionSource, shape = style.shape)
+    val sizedModifier = modifier.themedClickableSurfaceInteractiveModifier(
+        look = look,
+        interactionSource = resolvedInteractionSource,
+        enabled = enabled,
+        shape = style.shape,
+        stateTokens = stateTokens,
+    )
 
     CompositionLocalProvider(LocalFocusRingShape provides style.shape) {
+        // ui-audio-primitive: ThemedClickableCard wraps clickable Surface with UI audio
         Surface(
             onClick = {
                 if (playInteractionSound) {
@@ -5945,6 +5960,8 @@ fun ThemedClickableSurface(
                         drawRim = resolvedSurfaceColors.border == null,
                         cornerRadii = cornerGeometry.asymmetricCornerRadii,
                         doubleBevel = look.retroControlBevel.doubleBevel,
+                        bevelRaised = !isPressed,
+                        enabled = enabled,
                     )
                 } else {
                     Modifier
@@ -6184,6 +6201,7 @@ fun RowScope.ThemedNavigationBarItem(
     suppressWhenSelected: Boolean = true,
 ) {
     val performUiAudio = rememberUiAudioPerformer()
+    // ui-audio-primitive: ThemedNavigationBarItem wraps Material3 NavigationBarItem with nav UI audio
     NavigationBarItem(
         selected = selected,
         onClick = {
@@ -6226,6 +6244,7 @@ fun ThemedNavigationRailItem(
     suppressWhenSelected: Boolean = true,
 ) {
     val performUiAudio = rememberUiAudioPerformer()
+    // ui-audio-primitive: ThemedNavigationRailItem wraps Material3 NavigationRailItem with nav UI audio
     NavigationRailItem(
         selected = selected,
         onClick = {

@@ -4,6 +4,7 @@
 // doubleSided : true so double-sided translucent surfaces (hair, glass, foliage,
 // clothing) render back-faces before front-faces without self-sorting artifacts.
 // The face colour and optional texture come from the object's TextureEntry.
+//!define PBR_WATER_FOG_UNLIT
 material {
     name : prim_blend_2pass,
     shadingModel : unlit,

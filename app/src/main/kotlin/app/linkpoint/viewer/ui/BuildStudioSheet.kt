@@ -453,6 +453,7 @@ internal fun createBuildStudioExtendedFields(
             )
         }
     val initialLegacyMaterial = restoredSnapshot?.legacyMaterial ?: BuildLegacyMaterialSnapshot()
+    val initialPbrMaterial = restoredSnapshot?.pbrMaterial ?: BuildPbrMaterialSnapshot.from(baselineObject)
     return BuildStudioExtendedFields(
         initialFlags = initialFlags,
         initialSaleType = initialSaleType,
@@ -461,6 +462,7 @@ internal fun createBuildStudioExtendedFields(
         initialFeatures = initialFeatures,
         initialSnapshot = initialSnapshot,
         initialLegacyMaterial = initialLegacyMaterial,
+        initialPbrMaterial = initialPbrMaterial,
     )
 }
 
@@ -530,20 +532,29 @@ fun BuildStudioSheet(
     externalBatchPositionHistory: BuildBatchPositionHistory? = null,
     externalTransformSyncRevision: Int = 0,
     onCaptureViewportBitmap: (suspend () -> Bitmap?)? = null,
+    onStartFaceDropper: (() -> Unit)? = null,
+    externalStatusBanner: Pair<Int, BuildStudioStatus>? = null,
 ) {
     val session = host.session
     val cs = MaterialTheme.colorScheme
-    val resources = LocalContext.current.resources
+    val context = LocalContext.current
+    val resources = context.resources
     val scope = rememberCoroutineScope()
     val performHaptic = rememberHapticPerformer()
     val sessionState by session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
-    val backend = remember(session, disconnectedMsg, host.legacyMaterials) {
+    val backend = remember(session, disconnectedMsg, host.legacyMaterials, context) {
         LiveSessionBuildBackend(
             session = session,
             disconnectedMessage = disconnectedMsg,
             legacyMaterialFetcher = host.legacyMaterials,
+            formatPathfindingError = { err ->
+                err.formatLocalizedPathfindingError(
+                    context = context,
+                    fallbackResId = R.string.settings_estate_pathfinding_linkset_update_failed,
+                )
+            },
         )
     }
     val (editKindLabels, undoAppliedByKind, redoAppliedByKind) = buildStudioEditKindLabels()
@@ -674,6 +685,11 @@ fun BuildStudioSheet(
         isError: Boolean = false,
     ) {
         status = BuildStudioStatus(message = message, isError = isError)
+    }
+    LaunchedEffect(externalStatusBanner) {
+        externalStatusBanner?.let { (_, extStatus) ->
+            status = extStatus
+        }
     }
     var activeAssetPicker by remember { mutableStateOf<AssetPickerRequest?>(null) }
     var copiedFace by remember { mutableStateOf<CopiedFaceParameters?>(null) }
@@ -967,6 +983,36 @@ fun BuildStudioSheet(
             }
             return
         }
+        if (leaving.kind == BuildEditKind.PBR_MATERIAL) {
+            val objectId = obj.fullId
+            if (objectId == null) {
+                val _ = history.redo()
+                performHaptic(HapticEffect.REJECT)
+                setStatus(resources.getString(R.string.world_build_studio_status_object_uuid_unavailable), isError = true)
+                return
+            }
+            scope.launch {
+                val ok = replayBuildPbrMaterialSnapshot(
+                    backend = backend,
+                    localId = obj.localId,
+                    objectId = objectId,
+                    from = leaving,
+                    target = target,
+                    onDisconnected = {
+                        performHaptic(HapticEffect.REJECT)
+                        setStatus(it, isError = true)
+                    },
+                )
+                if (ok) {
+                    applySnapshotToFields(target)
+                    extendedFields.historyRevision += 1
+                    setStatus(undoAppliedByKind.getValue(leaving.kind))
+                } else {
+                    val _ = history.redo()
+                }
+            }
+            return
+        }
         if (replayBuildSnapshotToSimulator(
                 backend = backend,
                 localId = obj.localId,
@@ -1018,6 +1064,36 @@ fun BuildStudioSheet(
                 val ok = replayBuildLegacyMaterialSnapshot(
                     backend = backend,
                     localId = obj.localId,
+                    from = from,
+                    target = target,
+                    onDisconnected = {
+                        performHaptic(HapticEffect.REJECT)
+                        setStatus(it, isError = true)
+                    },
+                )
+                if (ok) {
+                    applySnapshotToFields(target)
+                    extendedFields.historyRevision += 1
+                    setStatus(redoAppliedByKind.getValue(target.kind))
+                } else {
+                    val _ = history.undo()
+                }
+            }
+            return
+        }
+        if (target.kind == BuildEditKind.PBR_MATERIAL) {
+            val objectId = obj.fullId
+            if (objectId == null) {
+                val _ = history.undo()
+                performHaptic(HapticEffect.REJECT)
+                setStatus(resources.getString(R.string.world_build_studio_status_object_uuid_unavailable), isError = true)
+                return
+            }
+            scope.launch {
+                val ok = replayBuildPbrMaterialSnapshot(
+                    backend = backend,
+                    localId = obj.localId,
+                    objectId = objectId,
                     from = from,
                     target = target,
                     onDisconnected = {
@@ -1479,6 +1555,26 @@ fun BuildStudioSheet(
                                 afterTransform = { it.copy(texture = nextTex, legacyMaterial = nextMat) },
                             )
                         },
+                        onRecordPbrMaterialEdit = { prevTex, nextTex, prevLegacy, nextLegacy, prevPbr, nextPbr ->
+                            recordEditTransition(
+                                kind = BuildEditKind.PBR_MATERIAL,
+                                beforeTransform = {
+                                    it.copy(
+                                        texture = prevTex,
+                                        legacyMaterial = prevLegacy,
+                                        pbrMaterial = prevPbr,
+                                    )
+                                },
+                                afterTransform = {
+                                    it.copy(
+                                        texture = nextTex,
+                                        legacyMaterial = nextLegacy,
+                                        pbrMaterial = nextPbr,
+                                    )
+                                },
+                            )
+                        },
+                        onStartFaceDropper = onStartFaceDropper,
                         onStatus = { msg, isError -> setStatus(msg, isError) },
                         onClose = onClose,
                         host = host,

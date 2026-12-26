@@ -2260,6 +2260,7 @@ internal class WorldRendererSceneSyncDelegate(
             budgetTier = currentBudget.tier,
             tierPolicy = RenderTierPolicy.forTier(deviceTier),
             primLitRefractReady = materials.primLitRefract != null,
+            thermalThrottling = currentPowerLoadPolicy().thermalThrottling,
         )
     }
 
@@ -2986,13 +2987,7 @@ internal class WorldRendererSceneSyncDelegate(
                             anisotropyKhr = extAnisotropyKhr,
                             stripTint = canonicalUntinted,
                             localProbeId = localProbeId,
-                        ) to WorldRenderOptimization.selectLitExtShaderPath(
-                            baseShaderPath = "prim_lit_mask",
-                            hasExtendedTexture = hasExtPbrTextures,
-                            extMaterialReady = materials.isPrimLitExtMaskReady,
-                            hasAnisotropyTexture = extAnisotropyTex != null,
-                            extProbeMaterialReady = materials.isPrimLitExtProbeMaskReady,
-                        )
+                        ) to materials.selectExtShaderPath("prim_lit_mask", hasExtPbrTextures, extAnisotropyTex != null)
                     }
 
                 WorldRenderOptimization.FilamentFaceShader.OPAQUE_LIT ->
@@ -3066,13 +3061,7 @@ internal class WorldRendererSceneSyncDelegate(
                             anisotropyKhr = extAnisotropyKhr,
                             stripTint = canonicalUntinted,
                             localProbeId = localProbeId,
-                        ) to WorldRenderOptimization.selectLitExtShaderPath(
-                            baseShaderPath = "prim_lit",
-                            hasExtendedTexture = hasExtPbrTextures,
-                            extMaterialReady = materials.isPrimLitExtReady,
-                            hasAnisotropyTexture = extAnisotropyTex != null,
-                            extProbeMaterialReady = materials.isPrimLitExtProbeReady,
-                        )
+                        ) to materials.selectExtShaderPath("prim_lit", hasExtPbrTextures, extAnisotropyTex != null)
                     }
 
                 WorldRenderOptimization.FilamentFaceShader.BLEND_LIT -> {
@@ -3113,13 +3102,7 @@ internal class WorldRendererSceneSyncDelegate(
                         anisotropyKhr = extAnisotropyKhr,
                         stripTint = canonicalUntinted,
                         localProbeId = localProbeId,
-                    ) to WorldRenderOptimization.selectLitExtShaderPath(
-                        baseShaderPath = baseBlendLabel,
-                        hasExtendedTexture = hasExtPbrTextures,
-                        extMaterialReady = materials.isPrimLitExtBlendReady,
-                        hasAnisotropyTexture = extAnisotropyTex != null,
-                        extProbeMaterialReady = materials.isPrimLitExtProbeBlendReady,
-                    )
+                    ) to materials.selectExtShaderPath(baseBlendLabel, hasExtPbrTextures, extAnisotropyTex != null)
                 }
 
                 WorldRenderOptimization.FilamentFaceShader.REFRACTIVE_LIT ->

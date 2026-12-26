@@ -82,6 +82,28 @@ class SharedProjectedWorldLabelCoordinator {
             }
         }
 
+    @Volatile var showObjectBudgetXRay: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                lastProjectedLabelsNanos = 0L
+                if (!value) {
+                    pruneProjectedLabelsImmediate()
+                }
+            }
+        }
+
+    @Volatile var objectBudgetBadges: Map<Long, ObjectBudgetBadgeData> = emptyMap()
+        set(value) {
+            if (field != value) {
+                field = value
+                lastProjectedLabelsNanos = 0L
+                if (value.isEmpty()) {
+                    pruneProjectedLabelsImmediate()
+                }
+            }
+        }
+
     @Volatile var showLookAtCrosshairs: Boolean = false
         set(value) {
             if (field != value) {
@@ -389,6 +411,8 @@ class SharedProjectedWorldLabelCoordinator {
         val includeVoiceBubbles = showVoiceBubbles && allowVoiceBubbles && activeVoiceInputs.isNotEmpty()
         val activeSpatialPins = spatialPins
         val includeSpatialPins = showSpatialPinLabels && activeSpatialPins.isNotEmpty()
+        val activeObjectBudgetBadges = objectBudgetBadges
+        val includeObjectBudget = showObjectBudgetXRay && activeObjectBudgetBadges.isNotEmpty()
         val hasScriptErrors = scriptDebugGroups.isNotEmpty()
         val wantLookAt = showLookAtCrosshairs && lookAtTargets.isNotEmpty()
         if (destroyed || cubemapPoseOverride != null || viewportWidth <= 0 || viewportHeight <= 0) {
@@ -403,7 +427,7 @@ class SharedProjectedWorldLabelCoordinator {
             }
             return
         }
-        if (!allowHover && !allowAvatars && !includeBubbles && !includeVoiceBubbles && !includeSpatialPins) {
+        if (!allowHover && !allowAvatars && !includeBubbles && !includeVoiceBubbles && !includeSpatialPins && !includeObjectBudget) {
             if (_projectedWorldLabels.value.isNotEmpty()) {
                 _projectedWorldLabels.value = emptyList()
             }
@@ -427,7 +451,7 @@ class SharedProjectedWorldLabelCoordinator {
         val isStereo = stereoPreviewEnabled && viewportWidth >= 2
         val activePose = if (isStereo) lastStereoEyes?.first ?: pose else pose
         val vpWidth = if (isStereo) (viewportWidth / 2).coerceAtLeast(1) else viewportWidth
-        if (allowHover || allowAvatars || includeBubbles || includeVoiceBubbles || includeSpatialPins) {
+        if (allowHover || allowAvatars || includeBubbles || includeVoiceBubbles || includeSpatialPins || includeObjectBudget) {
             val worldLabels = WorldLabelProjector.projectLabels(
                 scene = scene,
                 selfAvatarId = selfAvatarId,
@@ -470,6 +494,8 @@ class SharedProjectedWorldLabelCoordinator {
                 riggedHalfExtentsProvider = riggedHalfExtentsProvider,
                 showSpatialPins = showSpatialPinLabels,
                 spatialPins = activeSpatialPins,
+                showObjectBudgetXRay = showObjectBudgetXRay,
+                objectBudgetBadges = activeObjectBudgetBadges,
             )
             val hudLabels = if (allowHover && !stereoPreviewEnabled && hudHoverLabelsProvider != null) {
                 hudHoverLabelsProvider()
@@ -574,7 +600,8 @@ class SharedProjectedWorldLabelCoordinator {
         val allowBubbles = showChatBubbleLabels && allowChatBubbleLabels
         val allowVoiceBubbles = showVoiceCaptionBubbles && allowVoiceCaptionBubbles && voiceCaptionInputs.isNotEmpty()
         val allowSpatialPins = showSpatialPinLabels && spatialPins.isNotEmpty()
-        val filtered = if (!allowHover && !allowAvatars && !allowBubbles && !allowVoiceBubbles && !allowSpatialPins) {
+        val allowObjectBudget = showObjectBudgetXRay && objectBudgetBadges.isNotEmpty()
+        val filtered = if (!allowHover && !allowAvatars && !allowBubbles && !allowVoiceBubbles && !allowSpatialPins && !allowObjectBudget) {
             emptyList()
         } else {
             current.mapNotNull { label ->
@@ -605,6 +632,8 @@ class SharedProjectedWorldLabelCoordinator {
                     ProjectedWorldLabelKind.VOICE_CAPTION_BUBBLE -> label.takeIf { allowVoiceBubbles }
 
                     ProjectedWorldLabelKind.SPATIAL_PIN -> label.takeIf { allowSpatialPins }
+
+                    ProjectedWorldLabelKind.OBJECT_BUDGET -> label.takeIf { allowObjectBudget }
                 }
             }
         }

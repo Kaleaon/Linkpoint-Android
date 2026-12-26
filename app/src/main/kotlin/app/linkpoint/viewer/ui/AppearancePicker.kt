@@ -4,7 +4,6 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.net.Uri
-import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
@@ -41,7 +40,6 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -69,6 +67,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.AdaptiveTwoColumnGrid
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
@@ -179,27 +178,25 @@ fun AppearanceBottomSheet(
     var activeTab by rememberSaveable { mutableStateOf(ThemeStudioTab.CUSTOMIZE) }
     val context = LocalContext.current
     val systemDarkTheme = isSystemInDarkTheme()
-    val uiMode = LocalConfiguration.current.uiMode
+    val highContrast = LocalHighContrastEnabled.current
     val activePalette = Palettes.byKey(paletteKey)
-    val resolvedActivePalette = remember(context, activePalette.key, activeLayout.key, systemDarkTheme, uiMode) {
+    val rawDynamicScheme = if (activePalette.isDynamicPalette()) rememberPlatformDynamicColorScheme(darkTheme = systemDarkTheme) else null
+    val resolvedActivePalette = remember(activePalette.key, activeLayout.key, systemDarkTheme, rawDynamicScheme, highContrast) {
         if (!activePalette.isDynamicPalette()) {
             activePalette
-        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val rawDynamicScheme = if (systemDarkTheme) {
-                dynamicDarkColorScheme(context)
-            } else {
-                dynamicLightColorScheme(context)
-            }
+        } else if (rawDynamicScheme != null) {
             val dynamicScheme = buildLinkpointColorScheme(
                 dynamicScheme = rawDynamicScheme,
                 isLight = !systemDarkTheme,
                 layout = activeLayout,
+                highContrast = highContrast,
             )
             val dynamicExtra = buildLinkpointExtraColors(
                 dynamicScheme = rawDynamicScheme,
                 isLight = !systemDarkTheme,
                 layout = activeLayout,
                 scheme = dynamicScheme,
+                highContrast = highContrast,
             )
             CustomThemeCodec.paletteFromDynamicColors(
                 scheme = dynamicScheme,
@@ -454,16 +451,13 @@ fun AppearanceBottomSheet(
     ) {
         val emitModalCloseAudio = LocalModalTransitionCloseAudio.current
         val adaptiveSpec = LocalAdaptiveSheetSpec.current
-        val sheetMaxWidth = if (adaptiveSpec.maxWidth != androidx.compose.ui.unit.Dp.Unspecified) {
-            adaptiveSpec.maxWidth
-        } else {
-            640.dp
-        }
+        val sheetMaxWidth = adaptiveSpec.maxWidth.takeIf { it != androidx.compose.ui.unit.Dp.Unspecified } ?: 640.dp
         Box(
             modifier = Modifier
                 .widthIn(max = sheetMaxWidth)
                 .fillMaxWidth()
-                .fillMaxHeight(0.88f),
+                .adaptiveSheetFillHeight(0.88f)
+                .testTag("appearance_sheet_body"),
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
                 val sheetPad = activeLayout.spacingUnit.coerceIn(10.dp, 18.dp)
@@ -1280,7 +1274,7 @@ internal fun previewCardInnerBorder(
 ): BorderStroke? = if (useEditorialInkRules) {
     null
 } else {
-    previewLook.borderStroke(colorScheme.outlineVariant, width = 0.75.dp)
+    previewLook.borderStroke(colorScheme.outlineVariant, width = 0.75.dp, enforceMinWidth = false)
 }
 
 internal fun previewCardTitleStyle(
@@ -2055,36 +2049,26 @@ private fun AppearanceLayoutPackSection(
                 .fillMaxWidth()
                 .testTag("appearance_layout_packs_recessed_container"),
         ) {
-            Column(
+            AdaptiveTwoColumnGrid(
+                items = LayoutPacks.ALL,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(gridPad)
                     .selectableGroup(),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                for (pair in LayoutPacks.ALL.chunked(2)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    ) {
-                        for (pack in pair) {
-                            val isSelected = currentLayoutKey == pack.key
-                            LayoutPackTile(
-                                pack = pack,
-                                selected = isSelected,
-                                onClick = {
-                                    performHaptic(HapticEffect.CHIP_TAP)
-                                    if (isSelected) {
-                                        performUiAudio(UiInteractionSound.SELECTION_TICK)
-                                    }
-                                    onSelectLayout(pack.key)
-                                },
-                                modifier = Modifier.weight(1f),
-                            )
+            ) { pack, itemModifier ->
+                val isSelected = currentLayoutKey == pack.key
+                LayoutPackTile(
+                    pack = pack,
+                    selected = isSelected,
+                    onClick = {
+                        performHaptic(HapticEffect.CHIP_TAP)
+                        if (isSelected) {
+                            performUiAudio(UiInteractionSound.SELECTION_TICK)
                         }
-                        if (pair.size == 1) Spacer(Modifier.weight(1f))
-                    }
-                }
+                        onSelectLayout(pack.key)
+                    },
+                    modifier = itemModifier,
+                )
             }
         }
     }

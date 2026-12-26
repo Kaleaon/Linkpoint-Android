@@ -1048,7 +1048,7 @@ internal fun resolveOrbitalLoginBeaconColor(
 }
 
 @Composable
-private fun ColumnScope.LoginBrandHeader(
+internal fun ColumnScope.LoginBrandHeader(
     brandHeader: String,
 ) {
     val crtEnabled = LocalCrtEffectsEnabled.current
@@ -1437,11 +1437,14 @@ private fun ColumnScope.LoginBrandHeader(
         }
 
         LoginHeaderStyle.DOCK_PILL -> {
+            val isFrostedGlass = look.surfaceTreatment == SurfaceTreatment.FROSTED &&
+                LocalGlassEffectsEnabled.current
             ThemedSurface(
                 role = ThemedSurfaceRole.BADGE,
                 shape = look.badgeShape,
                 containerColor = look.headerBackground,
-                borderColor = look.headerDividerColor,
+                contentColor = if (isFrostedGlass) null else look.headerForeground,
+                borderColor = if (isFrostedGlass) null else look.headerDividerColor,
                 modifier = Modifier.testTag("login_header_polished"),
             ) {
                 Row(
@@ -1459,7 +1462,7 @@ private fun ColumnScope.LoginBrandHeader(
                         text = "${layout.localizedName()} · ${stringResource(R.string.shell_login_tab_sign_in)}",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
-                        color = look.headerForeground,
+                        color = LocalContentColor.current,
                     )
                 }
             }
@@ -1590,30 +1593,8 @@ private fun ColumnScope.LoginStatusBanners(
     onShowDisconnectChatSheetChange: (Boolean) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val queuedActionLabel: String? = when (val upload = pendingInboundUpload) {
-        is PendingInboundUpload.StagedImage ->
-            stringResource(R.string.inbound_share_login_ready_image, upload.displayName)
-
-        is PendingInboundUpload.StagedImageBatch ->
-            pluralStringResource(
-                R.plurals.inbound_share_login_ready_image_batch,
-                upload.items.size,
-                upload.items.size,
-            )
-
-        PendingInboundUpload.OpenTextureMode ->
-            stringResource(R.string.inbound_share_login_ready_texture_mode)
-
-        is PendingInboundUpload.SharedText ->
-            stringResource(R.string.inbound_share_login_ready_text)
-
-        is PendingInboundUpload.LocalTexturePromotion ->
-            stringResource(R.string.inbound_share_login_ready_image, upload.displayName)
-
-        is PendingInboundUpload.LocalPbrMaterialPromotion ->
-            stringResource(R.string.upload_pbr_pack_banner, upload.displayName)
-
-        null -> when (val textShare = pendingInboundTextShare) {
+    val queuedActionLabel: String? = pendingInboundUpload?.let { pendingInboundUploadBannerLabel(it) }
+        ?: when (val textShare = pendingInboundTextShare) {
             null -> when (val shortcut = pendingShortcutAction) {
                 PendingShortcutAction.TeleportHome ->
                     stringResource(R.string.inbound_share_login_ready_home)
@@ -1642,7 +1623,6 @@ private fun ColumnScope.LoginStatusBanners(
                 stringResource(R.string.inbound_share_login_ready_text_choose)
             }
         }
-    }
     if (queuedActionLabel != null) {
         ThemedSurface(
             role = ThemedSurfaceRole.CARD,

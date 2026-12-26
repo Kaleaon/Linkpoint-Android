@@ -89,6 +89,7 @@ import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -196,6 +197,9 @@ internal fun LocalTextureSketchpadDialog(
             pngBytes = png,
         )
     },
+    strokeEngine: StylusStrokeEngine = remember { StylusStrokeEngine(host.deviceTier) },
+    hotReloadThrottler: LocalTextureHotReloadThrottler = remember { LocalTextureHotReloadThrottler() },
+    copySnapshot: (Bitmap) -> Bitmap? = { bitmap -> bitmap.copy(Bitmap.Config.ARGB_8888, false) },
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -205,8 +209,6 @@ internal fun LocalTextureSketchpadDialog(
     val maxTierDim = host.session.localTextures.maxDimension
     val canvasDim = remember(maxTierDim) { resolveSketchpadCanvasDimension(maxTierDim) }
 
-    val strokeEngine = remember { StylusStrokeEngine() }
-    val hotReloadThrottler = remember { LocalTextureHotReloadThrottler() }
     val reloadMutex = remember { Mutex() }
 
     val initialBaseBitmap = remember(initialLocalTextureId, canvasDim) {
@@ -235,6 +237,8 @@ internal fun LocalTextureSketchpadDialog(
     var hotReloadCount by remember { mutableIntStateOf(0) }
     var activeFlushCount by remember { mutableIntStateOf(0) }
     val isFlushing = activeFlushCount > 0
+    var pendingHotReload by remember { mutableStateOf(false) }
+    var pendingHotReloadForceImmediate by remember { mutableStateOf(false) }
     var reloadError by remember { mutableStateOf<String?>(null) }
 
     var selectedColorArgb by remember { mutableIntStateOf(SKETCHPAD_SWATCHES.first().argb) }
@@ -285,8 +289,13 @@ internal fun LocalTextureSketchpadDialog(
         if (workingBitmap.isRecycled) return
         if (!forceImmediate && !hotReloadThrottler.shouldFlushMidStroke()) return
         if (forceImmediate && !hotReloadThrottler.shouldFlushOnStrokeEnd() && activeLocalTextureId != null) return
+        if (activeFlushCount > 0 || reloadMutex.isLocked) {
+            pendingHotReload = true
+            if (forceImmediate) pendingHotReloadForceImmediate = true
+            return
+        }
         val snapshot = try {
-            workingBitmap.copy(Bitmap.Config.ARGB_8888, false)
+            copySnapshot(workingBitmap)
         } catch (_: OutOfMemoryError) {
             null
         } catch (_: Exception) {
@@ -351,7 +360,28 @@ internal fun LocalTextureSketchpadDialog(
             } finally {
                 if (!snapshot.isRecycled) snapshot.recycle()
                 activeFlushCount = (activeFlushCount - 1).coerceAtLeast(0)
+                if (pendingHotReload && !workingBitmap.isRecycled) {
+                    val shouldForce = pendingHotReloadForceImmediate
+                    pendingHotReload = false
+                    pendingHotReloadForceImmediate = false
+                    scheduleHotReload(forceImmediate = shouldForce)
+                }
             }
+        }
+    }
+
+    LaunchedEffect(host, strokeEngine, hotReloadThrottler) {
+        host.creativeToolTrimEvent.drop(1).collect { event ->
+            strokeEngine.trimMemory(aggressive = event.tier.isAggressive)
+            val raisedInterval = if (event.tier.isAggressive) {
+                LocalTextureHotReloadThrottler.AGGRESSIVE_MEMORY_PRESSURE_MIN_INTERVAL_MS
+            } else {
+                LocalTextureHotReloadThrottler.MEMORY_PRESSURE_MIN_INTERVAL_MS
+            }
+            hotReloadThrottler.setMinIntervalMs(
+                maxOf(hotReloadThrottler.currentMinIntervalMs, raisedInterval),
+            )
+            syncHistoryFlags()
         }
     }
 
@@ -416,6 +446,12 @@ internal fun LocalTextureSketchpadDialog(
                     reloadError = reloadErrorMessage
                 } finally {
                     activeFlushCount = (activeFlushCount - 1).coerceAtLeast(0)
+                    if (pendingHotReload && !workingBitmap.isRecycled) {
+                        val shouldForce = pendingHotReloadForceImmediate
+                        pendingHotReload = false
+                        pendingHotReloadForceImmediate = false
+                        scheduleHotReload(forceImmediate = shouldForce)
+                    }
                 }
             } else {
                 hotReloadThrottler.markDirty()

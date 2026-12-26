@@ -44,6 +44,14 @@ class WorldToolHostSplitTest {
                 File(file.parentFile, "GlesSceneDiagnostics.kt"),
                 File(file.parentFile, "GlesPresentationPacingPolicy.kt"),
                 File(file.parentFile, "GlesSpotProjector.kt"),
+                File(file.parentFile, "GlesWorldRendererLifecycle.kt"),
+                File(file.parentFile, "GlesWorldRendererSceneSync.kt"),
+                File(file.parentFile, "GlesWorldRendererGeometry.kt"),
+                File(file.parentFile, "GlesWorldRendererFramePass.kt"),
+                File(file.parentFile, "GlesWorldRendererDrawItems.kt"),
+                File(file.parentFile, "GlesWorldRendererDrawBuckets.kt"),
+                File(file.parentFile, "GlesRendererColorAndLightingHelpers.kt"),
+                File(file.parentFile, "GlesRendererSkinningAndScalingHelpers.kt"),
             )
 
             else -> listOf(file)
@@ -64,6 +72,7 @@ class WorldToolHostSplitTest {
             ActiveWorldTool.PLACES,
             ActiveWorldTool.ANIMATION_EXPLORER,
             ActiveWorldTool.BUILD_STUDIO,
+            ActiveWorldTool.TERRAIN_SCULPT,
             ActiveWorldTool.SCRIPT_DEBUG,
         )
         val modalTools = setOf(
@@ -72,13 +81,17 @@ class WorldToolHostSplitTest {
             ActiveWorldTool.RLVA_AUDIT,
             ActiveWorldTool.LOVENSE_CONTROL,
             ActiveWorldTool.AVATAR_HEALTH,
+            ActiveWorldTool.PARCEL_BUDGET,
             ActiveWorldTool.GRIEF_GUARD_TRAY,
             ActiveWorldTool.GESTURES,
             ActiveWorldTool.TARGET_PICKER,
             ActiveWorldTool.COMMAND_PALETTE,
             ActiveWorldTool.LSL_BRIDGE,
+            ActiveWorldTool.PARCEL_BUDGET,
         )
 
+        assertEquals(ActiveWorldTool.entries.toSet(), dockedTools + modalTools + ActiveWorldTool.NONE)
+        assertTrue(dockedTools.intersect(modalTools).isEmpty())
         assertEquals(WorldToolPresentationMode.NONE, ActiveWorldTool.NONE.presentationMode)
         for (tool in dockedTools) {
             assertEquals(
@@ -232,11 +245,9 @@ class WorldToolHostSplitTest {
             assertTrue("Docked host must route ActiveWorldTool.$tool", dockedBlock.contains("ActiveWorldTool.$tool"))
         }
 
-        val modalGate =
-            "if (!showSnapshotPreview && activeTool.presentationMode == WorldToolPresentationMode.MODAL_SHEET)"
-        val modalBlock = worldSrc
-            .substringAfter(modalGate)
-            .substringBefore("// Persistent 3D local chat bar")
+        val modalBlock = readAppSource("app/linkpoint/viewer/ui/WorldOverlaySheetHost.kt")
+            .substringAfter("fun WorldScreenState.WorldModalToolSheetHost(", missingDelimiterValue = "")
+            .substringBefore("internal fun shouldShowLiveCaptionsOverlay(", missingDelimiterValue = "")
         assertFalse(
             "Modal tool host must not redundantly re-apply navigationBarsPadding()",
             modalBlock.contains(".navigationBarsPadding()"),
@@ -245,11 +256,17 @@ class WorldToolHostSplitTest {
             "Modal tool host must not redundantly re-apply imePadding()",
             modalBlock.contains(".imePadding()"),
         )
-        assertTrue(
-            "TOOLS_MENU must delegate titled chrome to ThemedBottomSheet with closeTestTag",
-            modalBlock.contains("world_tools_close_button") && modalBlock.contains("headerFocusRequester = activeDrawerFocusRequester"),
+        val requiredModalSnippets = listOf(
+            "world_tools_close_button",
+            "headerFocusRequester = activeDrawerFocusRequester",
+            "if (!showSnapshotPreview && activeTool == ActiveWorldTool.COMMAND_PALETTE)",
+            "WorldCommandPaletteSheet(",
+            "if (!showSnapshotPreview && activeTool.presentationMode == WorldToolPresentationMode.MODAL_SHEET)",
         )
-        for (tool in listOf("TOOLS_MENU", "VOICE_MIXER", "RLVA_AUDIT", "LOVENSE_CONTROL", "AVATAR_HEALTH", "GRIEF_GUARD_TRAY", "GESTURES", "TARGET_PICKER")) {
+        for (snippet in requiredModalSnippets) {
+            assertTrue("Modal sheet host must contain $snippet", modalBlock.contains(snippet))
+        }
+        for (tool in listOf("TOOLS_MENU", "VOICE_MIXER", "RLVA_AUDIT", "LOVENSE_CONTROL", "AVATAR_HEALTH", "GRIEF_GUARD_TRAY", "GESTURES", "TARGET_PICKER", "COMMAND_PALETTE", "LSL_BRIDGE")) {
             assertTrue("Modal host must route ActiveWorldTool.$tool", modalBlock.contains("ActiveWorldTool.$tool"))
         }
         for (dockedTool in listOf("QUICK_PREFS", "AO")) {

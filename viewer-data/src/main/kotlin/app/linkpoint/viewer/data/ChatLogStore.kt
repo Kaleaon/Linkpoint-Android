@@ -26,6 +26,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
@@ -88,6 +89,8 @@ class ChatLogStore(
 
     private val globalPruneRequested = AtomicBoolean(false)
     private val globalPruneRunning = AtomicBoolean(false)
+    private val globalPruneIdleLock = ReentrantLock()
+    private val globalPruneIdleCondition = globalPruneIdleLock.newCondition()
     private val lastProtectedAccountDirPath = AtomicReference<String?>(null)
     private val globalPruneExecutor =
         Executors.newSingleThreadExecutor { runnable ->
@@ -986,6 +989,17 @@ class ChatLogStore(
         }
     }
 
+    internal fun awaitGlobalPruneIdleForTesting(timeoutMs: Long = 5_000L): Boolean {
+        var remainingNanos = TimeUnit.MILLISECONDS.toNanos(timeoutMs.coerceAtLeast(0L))
+        globalPruneIdleLock.withLock {
+            while (globalPruneRunning.get() || globalPruneRequested.get()) {
+                if (remainingNanos <= 0L) return false
+                remainingNanos = globalPruneIdleCondition.awaitNanos(remainingNanos)
+            }
+            return true
+        }
+    }
+
     private fun runGlobalPruneLoop() {
         try {
             while (globalPruneRequested.getAndSet(false)) {
@@ -998,6 +1012,10 @@ class ChatLogStore(
             globalPruneRunning.set(false)
             if (globalPruneRequested.get() && globalPruneRunning.compareAndSet(false, true)) {
                 globalPruneExecutor.execute { runGlobalPruneLoop() }
+            } else {
+                globalPruneIdleLock.withLock {
+                    globalPruneIdleCondition.signalAll()
+                }
             }
         }
     }

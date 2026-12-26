@@ -1,9 +1,13 @@
 package app.linkpoint.viewer.ui.components
 
 import android.view.KeyEvent
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -15,6 +19,8 @@ import androidx.compose.ui.semantics.SemanticsModifier
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ChatEntry
@@ -31,6 +37,8 @@ import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.DEFAULT_FOCUS_HALO_WIDTH
+import app.linkpoint.viewer.theme.DEFAULT_FOCUS_RING_WIDTH
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
@@ -45,6 +53,7 @@ import app.linkpoint.viewer.ui.TouchJoystickState
 import app.linkpoint.viewer.ui.VirtualJoystickAccessibility
 import app.linkpoint.viewer.ui.VirtualJoystickActionLabels
 import app.linkpoint.viewer.ui.shouldUseDirectHoldToTalkPill
+import app.linkpoint.viewer.ui.shouldUseExpandedInlineRow
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -2076,9 +2085,12 @@ class AccessibleControlsTest {
             Regex("""(?<![A-Za-z0-9_])TabRow\s*\(""").containsMatchIn(source),
         )
         assertTrue(
-            "BuildStudioSheet should use BoxWithConstraints for responsive X/Y/Z fields",
-            source.contains("BoxWithConstraints(") && source.contains("maxWidth >= 360.dp"),
+            "BuildStudioSheet should use BoxWithConstraints and the shared responsive X/Y/Z row policy",
+            source.contains("BoxWithConstraints(") && source.contains("rememberShouldUseExpandedInlineRow(maxWidth)"),
         )
+        assertFalse("359dp must stack numeric axis rows", shouldUseExpandedInlineRow(359.dp, 1.0f))
+        assertTrue("360dp must allow expanded axis rows", shouldUseExpandedInlineRow(360.dp, 1.0f))
+        assertFalse("Large text must stack axis rows even with sufficient width", shouldUseExpandedInlineRow(360.dp, 1.5f))
         assertFalse(
             "BuildStudioSheet must not use raw onFocusChanged handlers for world input",
             source.contains(".onFocusChanged"),
@@ -3157,7 +3169,7 @@ class AccessibleControlsTest {
         val minimap = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/WorldMinimapOverlay.kt").readText()
         assertTrue(
             "WorldMinimapOverlay header must use linkpointFocusableHeader",
-            minimap.contains(".linkpointFocusableHeader(headerFocusRequester)"),
+            Regex("""\.linkpointFocusableHeader\([^)]*headerFocusRequester""").containsMatchIn(minimap),
         )
         assertTrue(
             "minimap_canvas must use linkpointFocusable or linkpointDpadCapture",
@@ -3992,6 +4004,83 @@ class AccessibleControlsTest {
             ),
             violations,
         )
+    }
+
+    @Test
+    fun linkpointFocusableHeaderDefaultsDelegateToLayoutFocusShapeAndClearInsetFocusRing() {
+        val headerSize = Size(width = 240f, height = 24f)
+        val density = Density(density = 1f)
+
+        // Brutalist look.tileShape resolves to sharp 0dp RectangleShape, which
+        // Modifier.linkpointFocusableHeader inherits via LocalFocusRingShape when shape == null.
+        val brutalistPalette = Palettes.ALL.first()
+        val brutalistLook = LookResolver.resolve(
+            layout = LayoutPacks.BRUTALIST,
+            colorScheme = buildLinkpointColorScheme(brutalistPalette, LayoutPacks.BRUTALIST),
+            extra = buildLinkpointExtraColors(brutalistPalette, LayoutPacks.BRUTALIST),
+        )
+        assertEquals(
+            "Brutalist tileShape delegated by linkpointFocusableHeader must be RectangleShape",
+            RectangleShape,
+            brutalistLook.tileShape,
+        )
+        val brutalistOutline = brutalistLook.tileShape.createOutline(headerSize, LayoutDirection.Ltr, density)
+        assertTrue(
+            "Brutalist focusable header outline must be sharp Outline.Rectangle",
+            brutalistOutline is Outline.Rectangle,
+        )
+
+        // Optional compact 4dp override remains available for callers that opt out of pill shapes.
+        val compactOverrideShape = AccessibleControlsDefaults.FOCUSABLE_HEADER_FOCUS_SHAPE
+        assertTrue(
+            "Optional compact header shape must be a RoundedCornerShape",
+            compactOverrideShape is RoundedCornerShape,
+        )
+        val compactOutline = compactOverrideShape.createOutline(headerSize, LayoutDirection.Ltr, density)
+        assertTrue(
+            "Optional compact header outline must be Outline.Rounded",
+            compactOutline is Outline.Rounded,
+        )
+        val compactRoundRect = (compactOutline as Outline.Rounded).roundRect
+        assertTrue(
+            "Optional compact header corner radius (${compactRoundRect.topLeftCornerRadius.x}px) must stay compact and non-pill (<= 6px)",
+            compactRoundRect.topLeftCornerRadius.x in 1f..6f,
+        )
+        assertTrue(
+            "Optional compact header corner radius must remain strictly smaller than single-line pill half-height (${headerSize.height / 2f}px)",
+            compactRoundRect.topLeftCornerRadius.x < headerSize.height / 2f,
+        )
+
+        val totalFocusStroke = DEFAULT_FOCUS_RING_WIDTH + DEFAULT_FOCUS_HALO_WIDTH * 2
+        assertTrue(
+            "Horizontal header padding must be at least 6.dp and clear the inset focus stroke ($totalFocusStroke)",
+            AccessibleControlsDefaults.FOCUSABLE_HEADER_HORIZONTAL_PADDING >= 6.dp &&
+                AccessibleControlsDefaults.FOCUSABLE_HEADER_HORIZONTAL_PADDING >= totalFocusStroke,
+        )
+        assertTrue(
+            "Vertical header padding must be between 2.dp and 4.dp and clear the inset focus ring",
+            AccessibleControlsDefaults.FOCUSABLE_HEADER_VERTICAL_PADDING in 2.dp..4.dp,
+        )
+
+        val padding = AccessibleControlsDefaults.FOCUSABLE_HEADER_CONTENT_PADDING
+        for (direction in listOf(LayoutDirection.Ltr, LayoutDirection.Rtl)) {
+            assertEquals(
+                AccessibleControlsDefaults.FOCUSABLE_HEADER_HORIZONTAL_PADDING,
+                padding.calculateLeftPadding(direction),
+            )
+            assertEquals(
+                AccessibleControlsDefaults.FOCUSABLE_HEADER_HORIZONTAL_PADDING,
+                padding.calculateRightPadding(direction),
+            )
+            assertEquals(
+                AccessibleControlsDefaults.FOCUSABLE_HEADER_VERTICAL_PADDING,
+                padding.calculateTopPadding(),
+            )
+            assertEquals(
+                AccessibleControlsDefaults.FOCUSABLE_HEADER_VERTICAL_PADDING,
+                padding.calculateBottomPadding(),
+            )
+        }
     }
 }
 

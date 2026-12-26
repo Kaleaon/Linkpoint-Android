@@ -1,6 +1,7 @@
 // Second Life prim and mesh faces. Unlit transparent shading in linear scene-referred space
 // (with optional sRGB OETF via uOutputLinear = 0.0 for the post-processing-off HUD view).
 // The face colour and optional texture come from the object's TextureEntry.
+//!define PBR_WATER_FOG_UNLIT
 material {
     name : prim_blend,
     shadingModel : unlit,

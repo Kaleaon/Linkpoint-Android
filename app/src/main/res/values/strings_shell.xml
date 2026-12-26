@@ -508,13 +508,20 @@
         <item quantity="one"> · %1$d warning</item>
         <item quantity="other"> · %1$d warnings</item>
     </plurals>
+    <plurals name="offline_build_delete_blocked_locked">
+        <item quantity="one">Cannot delete %1$d locked prim. Unlock it in the Permissions tab first.</item>
+        <item quantity="other">Cannot delete %1$d locked prims. Unlock them in the Permissions tab first.</item>
+    </plurals>
+    <plurals name="offline_build_delete_partial_locked">
+        <item quantity="one">Deleted %1$d prim · Protected %2$d locked</item>
+        <item quantity="other">Deleted %1$d prims · Protected %2$d locked</item>
+    </plurals>
     <plurals name="offline_build_delete_snackbar_message">
         <item quantity="one">Deleted %1$d prim</item>
         <item quantity="other">Deleted %1$d prims</item>
     </plurals>
     <string name="offline_build_edit_kind_create">Create prim</string>
     <string name="offline_build_edit_kind_delete">Delete prim</string>
-    <string name="offline_build_edit_kind_nudge">Nudge</string>
     <string name="offline_build_edit_kind_position">Position</string>
     <string name="offline_build_edit_kind_prim_params">Shape parameters</string>
     <string name="offline_build_edit_kind_rotation">Rotation</string>
@@ -1461,6 +1468,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_shortcut_cycle_side_pane">Cycle Windows &amp; Panes</string>
     <string name="shell_desktop_shortcut_cycle_windows_panes_reverse">Cycle Windows &amp; Panes (Reverse)</string>
     <string name="shell_desktop_shortcut_diagnostics_stats">Diagnostics &amp; Stats</string>
+    <string name="shell_desktop_shortcut_focus_menu_bar">Focus Menu Bar</string>
     <string name="shell_desktop_shortcut_friends">Friends</string>
     <string name="shell_desktop_shortcut_group_build_mode">Build Mode</string>
     <string name="shell_desktop_shortcut_group_desktop_menu">Desktop Menu</string>
