@@ -90,6 +90,7 @@ class OfflineStudioShadowAndShTest {
         assertTrue(highEnd.ssaoEnabled)
         assertEquals(1.0f, highEnd.ssaoResolution, 0.001f)
         assertEquals(FilamentQualityLevel.HIGH, highEnd.ssaoQuality)
+        assertTrue(highEnd.screenSpaceRefractionEnabled)
 
         val standard = resolveDressingRoomRenderProfile(
             deviceTier = DeviceTier.STANDARD,
@@ -100,6 +101,7 @@ class OfflineStudioShadowAndShTest {
         assertTrue(standard.ssaoEnabled)
         assertEquals(0.5f, standard.ssaoResolution, 0.001f)
         assertEquals(FilamentQualityLevel.MEDIUM, standard.ssaoQuality)
+        assertTrue(standard.screenSpaceRefractionEnabled)
 
         val highEndPreThrottle = resolveDressingRoomRenderProfile(
             deviceTier = DeviceTier.HIGH_END,
@@ -111,6 +113,7 @@ class OfflineStudioShadowAndShTest {
         assertTrue(highEndPreThrottle.ssaoEnabled)
         assertEquals(0.5f, highEndPreThrottle.ssaoResolution, 0.001f)
         assertEquals(FilamentQualityLevel.MEDIUM, highEndPreThrottle.ssaoQuality)
+        assertTrue(highEndPreThrottle.screenSpaceRefractionEnabled)
 
         val disabledProfiles = listOf(
             resolveDressingRoomRenderProfile(
@@ -142,6 +145,7 @@ class OfflineStudioShadowAndShTest {
             assertEquals(0, profile.shadowMapSize)
             assertFalse(profile.ssaoEnabled)
             assertEquals(FilamentQualityLevel.LOW, profile.ssaoQuality)
+            assertFalse(profile.screenSpaceRefractionEnabled)
         }
     }
 
@@ -156,6 +160,7 @@ class OfflineStudioShadowAndShTest {
         assertTrue(highEnd.ssaoEnabled)
         assertEquals(1.0f, highEnd.ssaoResolution, 0.001f)
         assertEquals(FilamentQualityLevel.HIGH, highEnd.ssaoQuality)
+        assertTrue(highEnd.screenSpaceRefractionEnabled)
 
         val standard = resolveBuildStudioRenderProfile(
             deviceTier = DeviceTier.STANDARD,
@@ -166,6 +171,7 @@ class OfflineStudioShadowAndShTest {
         assertTrue(standard.ssaoEnabled)
         assertEquals(0.5f, standard.ssaoResolution, 0.001f)
         assertEquals(FilamentQualityLevel.MEDIUM, standard.ssaoQuality)
+        assertTrue(standard.screenSpaceRefractionEnabled)
 
         val disabledProfiles = listOf(
             resolveBuildStudioRenderProfile(
@@ -197,6 +203,7 @@ class OfflineStudioShadowAndShTest {
             assertEquals(0, profile.shadowMapSize)
             assertFalse(profile.ssaoEnabled)
             assertEquals(FilamentQualityLevel.LOW, profile.ssaoQuality)
+            assertFalse(profile.screenSpaceRefractionEnabled)
         }
     }
 

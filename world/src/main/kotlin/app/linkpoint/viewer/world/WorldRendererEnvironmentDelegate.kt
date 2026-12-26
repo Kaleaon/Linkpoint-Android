@@ -1343,6 +1343,7 @@ internal class WorldRendererEnvironmentDelegate(
                 fxaaSupported = postProcessingSupported,
                 postProcessingSupported = postProcessingSupported,
                 directionalContactShadowsActive = directionalContactShadowsActive,
+                conserveMode = powerPolicy.conserveMode,
             )
             val resolvedDithering = WorldRenderOptimization.resolveViewDithering(
                 viewQualityDithering = viewQuality.dithering,
@@ -1365,11 +1366,20 @@ internal class WorldRendererEnvironmentDelegate(
                 }
                 return
             }
+            val previousQualityPostOptions = appliedQualityPostOptions
             qualityPostDirty = false
             appliedViewQualityPlan = viewQuality
             appliedQualityPostOptions = profile
             appliedViewDithering = resolvedDithering
             appliedUsesLowTierLitMaterials = materials.usesLowTierLitMaterials
+
+            view.isScreenSpaceRefractionEnabled = profile.screenSpaceRefractionEnabled
+            if (
+                previousQualityPostOptions != null &&
+                previousQualityPostOptions.screenSpaceRefractionEnabled != profile.screenSpaceRefractionEnabled
+            ) {
+                forceSync = true
+            }
 
             val renderQuality = View.RenderQuality()
             renderQuality.hdrColorBuffer = resolveWorldViewHdrColorBufferQuality(

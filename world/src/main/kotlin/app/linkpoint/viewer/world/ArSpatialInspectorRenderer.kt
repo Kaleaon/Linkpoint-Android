@@ -22,6 +22,7 @@ import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FilamentDithering
 import app.linkpoint.core.scene.FilamentEngineWorkload
 import app.linkpoint.core.scene.FilamentQualityLevel
+import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.PrimVolume
 import app.linkpoint.core.scene.Quat
@@ -188,9 +189,14 @@ internal fun resolveArSpatialInspectorRenderProfile(
     } else {
         FilamentDithering.NONE
     }
-    val screenSpaceRefractionEnabled = postProcessingSupported &&
-        tierPolicy.allowScreenSpaceRefraction &&
-        !reducedQuality
+    val screenSpaceRefractionEnabled = FilamentRenderPolicy.resolveScreenSpaceRefractionEnabled(
+        postProcessingSupported = postProcessingSupported,
+        deviceTier = deviceTier,
+        batterySaverEnabled = effectiveBatteryEco,
+        thermalThrottling = thermalThrottled,
+        conserveMode = false,
+        hasRefractiveMaterials = true,
+    )
     return ArSpatialInspectorRenderProfile(
         deviceTier = deviceTier,
         capTo30Fps = reducedQuality,

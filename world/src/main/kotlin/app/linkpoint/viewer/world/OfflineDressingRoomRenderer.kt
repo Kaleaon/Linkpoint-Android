@@ -35,7 +35,6 @@ import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.LlMesh
 import app.linkpoint.core.scene.PrimVolume
 import app.linkpoint.core.scene.Quat
-import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.ResolvedFaceAlpha
 import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.SceneStore
@@ -1587,7 +1586,7 @@ class OfflineDressingRoomRenderer(
             this.scene = this@OfflineDressingRoomRenderer.scene
             this.camera = this@OfflineDressingRoomRenderer.camera
             isPostProcessingEnabled = postProcessingSupported
-            isScreenSpaceRefractionEnabled = postProcessingSupported
+            isScreenSpaceRefractionEnabled = renderProfile.screenSpaceRefractionEnabled
             if (postProcessingSupported) {
                 colorGrading = ColorGrading.Builder()
                     .toneMapper(ToneMapper.ACES())
@@ -1848,12 +1847,14 @@ class OfflineDressingRoomRenderer(
             thermalTier = powerState.thermalTier,
             gameMode = powerState.gameMode,
         )
+        val previousProfile = appliedRenderProfile
         renderProfile = nextProfile
-        val profileChanged = appliedRenderProfile != nextProfile
+        val profileChanged = previousProfile != nextProfile
         if (!viewQualityDirty && !profileChanged) return false
         viewQualityDirty = false
         appliedRenderProfile = nextProfile
 
+        v.isScreenSpaceRefractionEnabled = nextProfile.screenSpaceRefractionEnabled
         v.antiAliasing = if (nextProfile.antiAliasingEnabled) {
             View.AntiAliasing.FXAA
         } else {
@@ -1884,6 +1885,12 @@ class OfflineDressingRoomRenderer(
             visible = nextProfile.shadowsEnabled,
         )
         val _ = materials?.setAnisotropy(nextProfile.anisotropyLevel)
+        if (
+            previousProfile != null &&
+            previousProfile.screenSpaceRefractionEnabled != nextProfile.screenSpaceRefractionEnabled
+        ) {
+            frameScheduler.markSceneDirty()
+        }
         return profileChanged
     }
 
@@ -2470,8 +2477,7 @@ class OfflineDressingRoomRenderer(
                     allowLit = litMaterialSupported,
                     bakedSlotTextures = snapshot.bakedSlotTextures,
                     legacyMaterial = legacyMat,
-                    allowLitRefraction = postProcessingSupported &&
-                        RenderTierPolicy.forTier(deviceTier).allowScreenSpaceRefraction &&
+                    allowLitRefraction = renderProfile.screenSpaceRefractionEnabled &&
                         mats.primLitRefract != null,
                 )
                 if (decision.isHidden) {

@@ -29,6 +29,7 @@ import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FilamentEngineWorkload
 import app.linkpoint.core.scene.FilamentLightSpec
 import app.linkpoint.core.scene.FilamentQualityLevel
+import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.LIGHT_FAR_CLIP
 import app.linkpoint.core.scene.LightCandidate
@@ -38,7 +39,6 @@ import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.PrimVolume
 import app.linkpoint.core.scene.Quat
-import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.ResolvedFaceAlpha
 import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.SceneStore
@@ -561,6 +561,7 @@ internal data class BuildStudioRenderProfile(
     val ssaoEnabled: Boolean = false,
     val ssaoResolution: Float = 0.5f,
     val ssaoQuality: FilamentQualityLevel = FilamentQualityLevel.LOW,
+    val screenSpaceRefractionEnabled: Boolean = false,
 )
 
 internal fun resolveBuildStudioRenderProfile(
@@ -619,6 +620,14 @@ internal fun resolveBuildStudioRenderProfile(
         deviceTier == DeviceTier.HIGH_END && thermalTier != ThermalHeadroomTier.PRE_THROTTLE -> FilamentQualityLevel.HIGH
         else -> FilamentQualityLevel.MEDIUM
     }
+    val screenSpaceRefractionEnabled = FilamentRenderPolicy.resolveScreenSpaceRefractionEnabled(
+        postProcessingSupported = postProcessingSupported,
+        deviceTier = deviceTier,
+        batterySaverEnabled = effectiveBatteryEco,
+        thermalThrottling = thermalThrottled,
+        conserveMode = false,
+        hasRefractiveMaterials = true,
+    )
     return BuildStudioRenderProfile(
         deviceTier = deviceTier,
         capTo30Fps = reducedQuality,
@@ -630,6 +639,7 @@ internal fun resolveBuildStudioRenderProfile(
         ssaoEnabled = ssaoEnabled,
         ssaoResolution = ssaoResolution,
         ssaoQuality = ssaoQuality,
+        screenSpaceRefractionEnabled = screenSpaceRefractionEnabled,
     )
 }
 
@@ -1857,7 +1867,7 @@ class OfflineBuildStudioRenderer(
             this.scene = this@OfflineBuildStudioRenderer.scene
             this.camera = this@OfflineBuildStudioRenderer.camera
             isPostProcessingEnabled = postProcessingSupported
-            isScreenSpaceRefractionEnabled = postProcessingSupported
+            isScreenSpaceRefractionEnabled = initialRenderProfile.screenSpaceRefractionEnabled
             if (postProcessingSupported) {
                 colorGrading = ColorGrading.Builder()
                     .toneMapper(ToneMapper.ACES())
@@ -2221,6 +2231,7 @@ class OfflineBuildStudioRenderer(
 
     private fun applyRenderProfileToView(profile: BuildStudioRenderProfile) {
         val activeView = view ?: return
+        activeView.isScreenSpaceRefractionEnabled = profile.screenSpaceRefractionEnabled
         activeView.antiAliasing = if (profile.antiAliasingEnabled) {
             View.AntiAliasing.FXAA
         } else {
@@ -2264,10 +2275,17 @@ class OfflineBuildStudioRenderer(
             thermalTier = powerState.thermalTier,
             gameMode = powerState.gameMode,
         )
-        if (!profileDirty && nextProfile == appliedRenderProfile) return
+        val previousProfile = appliedRenderProfile
+        if (!profileDirty && nextProfile == previousProfile) return
         profileDirty = false
         appliedRenderProfile = nextProfile
         applyRenderProfileToView(nextProfile)
+        if (
+            previousProfile != null &&
+            previousProfile.screenSpaceRefractionEnabled != nextProfile.screenSpaceRefractionEnabled
+        ) {
+            markSceneGeometryDirty()
+        }
     }
 
     private fun syncVSyncAndDisplayInfo() {
@@ -2704,8 +2722,7 @@ class OfflineBuildStudioRenderer(
                     pbrAlphaCutoff = pbr?.alphaCutoff ?: BUILD_STUDIO_ALPHA_MASK_CUTOFF,
                     pbrBaseColorAlpha = pbr?.baseColor?.getOrElse(3) { 1f } ?: 1f,
                     transmissionFactor = pbr?.transmissionFactor ?: 0f,
-                    allowLitRefraction = postProcessingSupported &&
-                        RenderTierPolicy.forTier(deviceTier).allowScreenSpaceRefraction &&
+                    allowLitRefraction = (appliedRenderProfile ?: initialRenderProfile).screenSpaceRefractionEnabled &&
                         mats.primLitRefract != null,
                     isUnlit = pbr?.unlit == true,
                 )

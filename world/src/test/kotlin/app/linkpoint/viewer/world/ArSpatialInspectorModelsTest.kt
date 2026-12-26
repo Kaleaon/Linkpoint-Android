@@ -416,4 +416,44 @@ class ArSpatialInspectorModelsTest {
         // Following 60 Hz VSync (~33.3ms later) should render
         assertTrue(coordinator.shouldRenderFrame(t0 + 33_333_333L))
     }
+
+    @Test
+    fun resolveArSpatialInspectorRenderProfileGatesScreenSpaceRefractionViaPolicy() {
+        for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+            val profile = resolveArSpatialInspectorRenderProfile(
+                deviceTier = tier,
+                postProcessingSupported = true,
+            )
+            assertTrue("Expected screenSpaceRefractionEnabled=true for unthrottled $tier", profile.screenSpaceRefractionEnabled)
+        }
+
+        val disabledProfiles = listOf(
+            resolveArSpatialInspectorRenderProfile(
+                deviceTier = DeviceTier.CONSTRAINED,
+                postProcessingSupported = true,
+            ),
+            resolveArSpatialInspectorRenderProfile(
+                deviceTier = DeviceTier.HIGH_END,
+                postProcessingSupported = true,
+                batterySaverEnabled = true,
+            ),
+            resolveArSpatialInspectorRenderProfile(
+                deviceTier = DeviceTier.HIGH_END,
+                postProcessingSupported = true,
+                gameMode = AndroidGameMode.BATTERY,
+            ),
+            resolveArSpatialInspectorRenderProfile(
+                deviceTier = DeviceTier.HIGH_END,
+                postProcessingSupported = true,
+                thermalTier = ThermalHeadroomTier.THROTTLED,
+            ),
+            resolveArSpatialInspectorRenderProfile(
+                deviceTier = DeviceTier.HIGH_END,
+                postProcessingSupported = false,
+            ),
+        )
+        for (profile in disabledProfiles) {
+            assertFalse("Expected screenSpaceRefractionEnabled=false for $profile", profile.screenSpaceRefractionEnabled)
+        }
+    }
 }

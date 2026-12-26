@@ -2182,6 +2182,7 @@ internal class WorldRendererSceneSyncDelegate(
             budgetTier = currentBudget.tier,
             tierPolicy = RenderTierPolicy.forTier(deviceTier),
             primLitRefractReady = materials.primLitRefract != null,
+            thermalThrottling = currentPowerLoadPolicy().thermalThrottling,
         )
     }
 
