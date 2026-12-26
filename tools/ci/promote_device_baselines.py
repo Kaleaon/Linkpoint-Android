@@ -117,7 +117,7 @@ REFRESH_WORKFLOW_REL_PATHS: dict[str, str] = {
     "physical_pss_soak": ".github/workflows/physical-device-lab.yml",
     "physical_thermal_stability": ".github/workflows/physical-device-lab.yml",
     "opensim_live_latency": ".github/workflows/opensim-live-latency-baseline-refresh.yml",
-    "opensim_workload": ".github/workflows/benchmark-baseline-refresh.yml",
+    "opensim_workload": ".github/workflows/opensim-workload-baseline-refresh.yml",
 }
 
 _ART_RULE_RE = re.compile(r"^[HSP]*L")
