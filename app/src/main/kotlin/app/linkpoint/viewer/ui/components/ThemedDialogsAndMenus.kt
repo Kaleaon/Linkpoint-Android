@@ -270,7 +270,7 @@ internal fun resolveThemedDropdownContainerStyle(look: ResolvedLook): ThemedDrop
                 val contrastBorderColor = ColorContrast.ensureMinContrast(
                     rawBorderColor,
                     look.viewportOverlaySurface,
-                    ColorContrast.WCAG_AA_CHROME,
+                    look.chromeFloor,
                 )
                 look.borderStroke(color = contrastBorderColor, width = look.lcars.hudSurfaceBorderWidth)
             } else {

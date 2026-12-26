@@ -18,6 +18,7 @@ import app.linkpoint.viewer.data.compactGroupsSlot
 import app.linkpoint.viewer.data.musicBeatHapticsEnabled
 import app.linkpoint.viewer.data.musicBeatHapticsIntensity
 import app.linkpoint.viewer.data.navigationLayoutSettings
+import app.linkpoint.viewer.data.quickPrefsLayoutSettings
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.locale.AppLocaleController
@@ -201,6 +202,7 @@ class ViewerHostSettingsBackupController(
         val reloadedHudLayout = prefs.hudOverlayLayoutSettings
         host.hudOverlayLayoutSettings.value = reloadedHudLayout
         host.navigationLayoutSettings.value = prefs.navigationLayoutSettings
+        host.quickPrefsLayoutSettings.value = prefs.quickPrefsLayoutSettings
         val _ = host.multiHudState.setGlobalLayout(
             globalScale = reloadedHudLayout.globalScale,
             paddingH = reloadedHudLayout.horizontalPadding,

@@ -536,7 +536,7 @@ internal fun panelChromeStyle(
         look.card == CardStyle.CAP -> ColorContrast.ensureMinContrast(
             colorScheme.secondary,
             effectivePanelSurface,
-            ColorContrast.WCAG_AA_TEXT,
+            resolved.textFloor,
         )
 
         look.card == CardStyle.FLAT -> ColorContrast.ensureMinContrast(
@@ -563,7 +563,7 @@ internal fun panelChromeStyle(
         look.card == CardStyle.CAP -> ColorContrast.ensureMinContrast(
             headerFg,
             effectiveHeaderBackground,
-            ColorContrast.WCAG_AA_TEXT,
+            resolved.textFloor,
         )
 
         chromeProfile == ChromeProfile.TERMINAL_CRT || look.card == CardStyle.CHAMFER -> ColorContrast.ensureMinContrast(
@@ -1019,6 +1019,8 @@ fun ThemedToolPanel(
         glassAlpha = 0.82f,
         drawRim = effectiveBorder == null,
         glassEnabled = glassEnabled,
+        topSurfaceColor = style.headerBackground.takeIf { it != Color.Unspecified && it != Color.Transparent },
+        frameContainerColor = resolvedLook.panelSurface,
     )
 
     val panelColumn: @Composable (Modifier) -> Unit = { colModifier ->

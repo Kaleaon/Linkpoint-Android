@@ -31,7 +31,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.scene.AvatarComplexity
 import app.linkpoint.core.scene.AvatarComplexityReport
@@ -50,7 +49,6 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
@@ -581,7 +579,7 @@ internal fun AvatarComplexityTriageSection(
                             .testTag("avatar_override_${ov.name.lowercase()}"),
                     )
                 }
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(R.string.world_action_derender_temp),
                     icon = LinkpointIcons.Action.VisibilityOff,
                     onClick = onTempDerender,
@@ -613,31 +611,6 @@ internal fun resolveXRayAvatarPickHit(
         fullId = avatarObj.fullId ?: label.avatarFullId,
         screenX = label.screenX,
         screenY = label.screenY,
-    )
-}
-
-@Composable
-internal fun WorldComplexityXRayHudChip(
-    checked: Boolean,
-    minHeight: Dp,
-    onToggle: () -> Unit,
-) {
-    val cs = MaterialTheme.colorScheme
-    val xrayCd = stringResource(R.string.world_hud_complexity_xray_cd)
-    ThemedHudChip(
-        label = stringResource(R.string.world_hud_complexity_xray_chip),
-        icon = LinkpointIcons.System.PerformanceFps,
-        checked = checked,
-        accent = cs.tertiary,
-        playInteractionSound = false,
-        onClick = onToggle,
-        modifier = Modifier
-            .defaultMinSize(
-                minWidth = HUD_MIN_TOUCH_TARGET,
-                minHeight = minHeight.coerceAtLeast(HUD_MIN_TOUCH_TARGET),
-            )
-            .semantics { contentDescription = xrayCd }
-            .testTag("world_complexity_xray_chip"),
     )
 }
 

@@ -64,7 +64,6 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -576,7 +575,7 @@ fun EepEditorDialog(
             modifier = Modifier.selectableGroup(),
         ) {
             EepTab.entries.forEach { tab ->
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(tab.labelRes),
                     icon = when (tab) {
                         EepTab.SKY -> LinkpointIcons.World.EnvironmentSun
@@ -834,7 +833,7 @@ private fun EepSkyTabContent(
         horizontalSpacing = 6.dp,
         verticalSpacing = 6.dp,
     ) {
-        ThemedHudChip(
+        ThemedChip(
             label = stringResource(R.string.world_eep_match_from_photo),
             icon = Icons.Filled.PhotoLibrary,
             enabled = !working && !envLockedByRlva,
@@ -843,7 +842,7 @@ private fun EepSkyTabContent(
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("eep_match_photo"),
         )
-        ThemedHudChip(
+        ThemedChip(
             label = stringResource(R.string.world_eep_match_from_camera),
             icon = LinkpointIcons.Media.CameraSnapshot,
             enabled = !working && !envLockedByRlva,
