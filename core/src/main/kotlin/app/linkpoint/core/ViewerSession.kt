@@ -39,6 +39,7 @@ import app.linkpoint.core.lsl.LslPreprocessorResult
 import app.linkpoint.core.model.*
 import app.linkpoint.core.net.*
 import app.linkpoint.core.parcel.ParcelOverlaySnapshot
+import app.linkpoint.core.scene.AnimFetcher
 import app.linkpoint.core.scene.FlexibleParams
 import app.linkpoint.core.scene.FollowCamParams
 import app.linkpoint.core.scene.FollowCamSourceStack
@@ -158,6 +159,7 @@ class ViewerSession(
     internal val mapStateFlushWindowMs: Long = MAP_STATE_FLUSH_WINDOW_MS,
     internal val settleDelay: suspend (Long) -> Unit = { delay(it) },
     internal val backgroundPauseDelay: suspend (Long) -> Unit = { delay(it) },
+    internal val oneShotAnimationDelay: suspend (Long) -> Unit = { delay(it) },
     internal val udpUploadTimeoutMs: Long = UdpAssetUploader.DEFAULT_UPLOAD_TIMEOUT_MS,
     internal val udpXferRetryIntervalMs: Long = UdpAssetUploader.DEFAULT_XFER_RETRY_INTERVAL_MS,
     internal val udpXferMaxRetries: Int = UdpAssetUploader.DEFAULT_XFER_MAX_RETRIES,
@@ -1289,6 +1291,22 @@ class ViewerSession(
      * built-in `ANIM_AGENT_TYPE` animation.
      */
     @Volatile var typingAnimationOverrideProvider: (() -> UUID?)? = null
+
+    /**
+     * Shared [AnimFetcher] provided by the host (e.g. `ViewerHost.animations`) so the session's
+     * one-shot animation lifecycle coordinator resolves clip durations without extra downloads.
+     */
+    @Volatile var animFetcher: AnimFetcher? = null
+
+    internal val localOneShotAnimationCoordinator = LocalOneShotAnimationCoordinator(
+        scope = scope,
+        resolveAnim = { animId ->
+            val fetcher = animFetcher
+            fetcher?.peek(animId) ?: fetcher?.request(animId)?.await()?.getOrNull()
+        },
+        onStopAnimation = { animId -> sendAnimations(listOf(animId to false)) },
+        delayFn = oneShotAnimationDelay,
+    )
 
     internal val _selfAnimationSources = MutableStateFlow<List<UUID>>(emptyList())
 

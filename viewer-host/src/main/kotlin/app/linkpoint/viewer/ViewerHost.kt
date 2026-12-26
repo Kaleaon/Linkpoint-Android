@@ -6966,6 +6966,7 @@ class ViewerHost(
             ),
         )
         session.setVipFriendIds(vipFriendIds.value)
+        session.animFetcher = animations
         // Delegate local chat typing animation to client AO TYPING slot when enabled and active.
         syncTypingSettingsToSession()
         session.typingAnimationOverrideProvider = {
