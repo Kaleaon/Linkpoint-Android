@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -2814,8 +2815,14 @@ internal fun ScrollableShellRail(
                         ): Modifier {
                             val bringIntoViewRequester = remember { BringIntoViewRequester() }
                             val isScrollable = scrollState.maxValue in 1 until Int.MAX_VALUE
+                            // Do not scroll on initial composition: bringing the initially
+                            // selected tab into view pushed merged rail headers/wordmarks
+                            // above the viewport. Only follow later selection changes.
+                            val previousSelected = remember { mutableStateOf<Boolean?>(null) }
                             LaunchedEffect(selected, isScrollable) {
-                                if (selected && isScrollable) {
+                                val wasSelected = previousSelected.value
+                                previousSelected.value = selected
+                                if (wasSelected == false && selected && isScrollable) {
                                     bringIntoViewRequester.bringIntoView()
                                 }
                             }
@@ -3132,7 +3139,13 @@ internal fun ShellVerticalRailItemContent(
                 destination = destination,
                 badgeCount = badgeCount,
                 tint = iconTint,
-                modifier = iconModifier,
+                // Badge sits at the icon's top-end; shift badged icons start-ward so
+                // the badge clears the centered label below at enlarged font scales.
+                modifier = if (badgeCount > 0) {
+                    iconModifier.offset(x = (-17).dp)
+                } else {
+                    iconModifier
+                },
                 iconSize = iconSize,
                 active = active,
                 activeTabContainerColor = activeTabContainerColor,

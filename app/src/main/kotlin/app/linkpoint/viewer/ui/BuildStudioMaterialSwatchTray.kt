@@ -45,6 +45,7 @@ import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -108,9 +109,11 @@ internal fun BuildStudioMaterialSwatchTray(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
                 )
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                ThemedFlowActionRow(
+                    horizontalSpacing = 8.dp,
+                    verticalSpacing = 8.dp,
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                    fillMaxWidth = false,
                 ) {
                     if (canPickFace) {
                         ThemedButton(
@@ -301,6 +304,7 @@ private fun SwatchChannelFilterChip(
                     text = label,
                     style = MaterialTheme.typography.labelMedium,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         },
@@ -421,6 +425,7 @@ private fun MaterialSwatchTile(
                         fontWeight = FontWeight.Medium,
                         color = if (swatch.hasPbr) cs.primary else cs.onSurfaceVariant,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
                     )
                 }
