@@ -742,11 +742,15 @@ class LocalUiSoundsTest {
         assertEquals(queriesAfterFirst, bridgeQueries.get())
         assertEquals(1, pool.playCalls.size)
 
-        // After 35 ms window elapses, tick queries policy once and plays.
+        // After the 35 ms window elapses, dispatch checks policy before queueing playback.
         now = 1_035L
         sounds.playInteraction(UiInteractionSound.SLIDER_DETENT, NavChrome.PIP_BOY)
-        scope.runCurrent()
         assertEquals(queriesAfterFirst + 1, bridgeQueries.get())
+        assertEquals(1, pool.playCalls.size)
+
+        // Queued playback rechecks policy before emitting the second cue.
+        scope.runCurrent()
+        assertEquals(queriesAfterFirst + 2, bridgeQueries.get())
         assertEquals(2, pool.playCalls.size)
         sounds.release()
     }
