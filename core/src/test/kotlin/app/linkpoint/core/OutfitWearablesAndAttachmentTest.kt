@@ -42,8 +42,10 @@ import app.linkpoint.core.tools.GestureAsset
 import app.linkpoint.core.tools.GestureEngine
 import app.linkpoint.core.tools.GestureStep
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
@@ -52,6 +54,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -63,8 +66,11 @@ import java.nio.ByteBuffer
 import java.util.Collections
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.zip.Deflater
+import kotlin.coroutines.ContinuationInterceptor
+import kotlin.coroutines.CoroutineContext
 import kotlin.math.sqrt
 
 private class LlsdBinBuilder {
@@ -4205,6 +4211,109 @@ class OutfitWearablesAndAttachmentTest {
                     assertEquals("Expected asset $assetId to be fetched once, got ${count.get()}", 1, count.get())
                 }
             } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun queuedGestureBatchRechecksLoadedAssetAfterEarlierBatchReleasesClaim(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val delegate = coroutineContext[ContinuationInterceptor] as CoroutineDispatcher
+            val holdTrackedBatch = AtomicBoolean(false)
+            val heldBatch = CompletableDeferred<Pair<CoroutineContext, Runnable>>()
+            lateinit var session: ViewerSession
+            val dispatcher = object : CoroutineDispatcher() {
+                override fun dispatch(context: CoroutineContext, block: Runnable) {
+                    val job = context[Job]
+                    if (holdTrackedBatch.get() && job != null && job in session.gestureFetchJobs &&
+                        heldBatch.complete(context to block)
+                    ) {
+                        return
+                    }
+                    delegate.dispatch(context, block)
+                }
+            }
+            val scope = CoroutineScope(coroutineContext + SupervisorJob() + dispatcher)
+            val releaseFirstFetch = CompletableDeferred<Unit>()
+            val firstFetchStarted = CompletableDeferred<Unit>()
+            val requestCount = AtomicInteger(0)
+            val item = InventoryItem(
+                id = UUID(0x6500L, 1L),
+                parentId = rootId,
+                name = "Overlapping gesture",
+                assetType = ViewerSession.AT_GESTURE,
+                invType = 20,
+                description = "",
+                assetId = UUID(0x6600L, 1L),
+            )
+            val http = object : Http {
+                override suspend fun get(
+                    url: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = when {
+                    url == "https://sim.test/asset?gesture_id=${item.assetId}" -> {
+                        val request = requestCount.incrementAndGet()
+                        if (request == 1) {
+                            val _ = firstFetchStarted.complete(Unit)
+                            releaseFirstFetch.await()
+                        }
+                        HttpResponse(200, gestureAssetPayload("/overlap"))
+                    }
+
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = if (url == "https://sim.test/seed") {
+                    HttpResponse(200, Llsd.toXml(mapOf("ViewerAsset" to "https://sim.test/asset")).toByteArray())
+                } else {
+                    HttpResponse(404, ByteArray(0))
+                }
+            }
+            try {
+                session = createTestViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                session.connect(buildLogin(sim).copy(inventorySkeleton = skeletonFolders()))
+                val _ = sim.awaitPacket(Msg.CompleteAgentMovement)
+                val _ = session.capabilities.awaitState(what = "gesture ViewerAsset capability") {
+                    it["ViewerAsset"] == "https://sim.test/asset"
+                }
+                val _ = session.capabilitiesSettled.awaitState(what = "initial capabilities settled") { it }
+                // Let the login's empty pending-gesture pass run before adding test gestures.
+                yield()
+
+                val _ = session.activateGesturesBatch(listOf(item), syncCof = false)
+                withTimeout(5_000L) { firstFetchStarted.await() }
+                val firstJob = session.gestureFetchJobs.single()
+                holdTrackedBatch.set(true)
+                val _ = session.activateGesturesBatch(listOf(item), syncCof = false)
+                val (secondContext, secondBlock) = withTimeout(5_000L) { heldBatch.await() }
+                val secondJob = checkNotNull(secondContext[Job])
+
+                // Let the first batch publish and release its item claim before running the
+                // second batch, which captured the unloaded entry while the first was active.
+                val _ = releaseFirstFetch.complete(Unit)
+                withTimeout(5_000L) { firstJob.join() }
+                assertTrue(session.activeGestures.value.single().loaded)
+                assertFalse(item.id in session.gestureFetchInFlight)
+
+                holdTrackedBatch.set(false)
+                delegate.dispatch(secondContext, secondBlock)
+                withTimeout(5_000L) { secondJob.join() }
+                assertEquals("Queued stale batch must not refetch the loaded asset", 1, requestCount.get())
+                assertTrue(session.activeGestures.value.single().loaded)
+                assertFalse(item.id in session.gestureFetchInFlight)
+            } finally {
+                holdTrackedBatch.set(false)
+                val _ = releaseFirstFetch.complete(Unit)
                 scope.cancel()
             }
         }
