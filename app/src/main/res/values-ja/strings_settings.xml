@@ -721,9 +721,11 @@
     <string name="settings_cache_shared_offline_outbox_label">オフライン送信キュー</string>
     <string name="settings_cache_shared_offline_studio_project_label">オフラインスタジオプロジェクト</string>
     <string name="settings_cache_shared_outfit_lookbook_label">アウトフィットルックブックサムネイル</string>
+    <string name="settings_cache_shared_performance_deck_label">パフォーマンスデッキ</string>
     <string name="settings_cache_shared_rent_leases_label">レンタル契約</string>
     <string name="settings_cache_shared_snapshot_journal_index_label">旅行ジャーナル索引</string>
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">旅行ジャーナルのサムネイル</string>
+    <string name="settings_cache_shared_spatial_pins_label">空間ピン</string>
     <string name="settings_cache_shared_storage_subtitle">すべてのグリッドで %1$s を共有</string>
     <string name="settings_cache_shared_storage_title">共有アプリストレージ</string>
     <string name="settings_cache_shared_studio_build_sync_label">ビルドスタジオ同期マニフェスト</string>
@@ -2420,6 +2422,9 @@
     <string name="settings_theme_combo_metro_zune_hd_label">Zune メトロ</string>
     <string name="settings_theme_combo_mojave_amber_label">モハビアンバー</string>
     <string name="settings_theme_combo_pipboy_3000_label">Pip-Boy 3000</string>
+    <string name="settings_theme_combo_pipboy_field_manual_label">フィールドマニュアル</string>
+    <string name="settings_theme_combo_pipboy_monochrome_label">モノクロ</string>
+    <string name="settings_theme_combo_pipboy_vault_blue_label">ボルトブルー</string>
     <string name="settings_theme_combo_psp_xmb_wave_label">PSP XMB</string>
     <string name="settings_theme_combo_skeuomorph_cassette_label">スキューモーフィズム</string>
     <string name="settings_theme_combo_stargate_atlantis_label">アトランティス</string>

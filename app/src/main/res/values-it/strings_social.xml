@@ -41,6 +41,8 @@
         <item quantity="other">%1$d non letti</item>
     </plurals>
     <string name="alt_monitor_you_label">Tu</string>
+    <string name="camera_permission_recovery_ar_inspector_body">L\'autorizzazione della fotocamera è disattivata. Apri le impostazioni di Android per consentire l\'accesso alla fotocamera e posizionare e ispezionare oggetti in AR.</string>
+    <string name="camera_permission_recovery_ar_inspector_title">Accesso alla fotocamera per l\'ispettore spaziale AR</string>
     <string name="camera_permission_recovery_color_eyedropper_body">L\'autorizzazione della fotocamera è disattivata. Apri le impostazioni di Android per consentire l\'accesso alla fotocamera e campionare colori dal vivo con il contagocce fotocamera.</string>
     <string name="camera_permission_recovery_color_eyedropper_title">Accesso alla fotocamera per contagocce colore</string>
     <string name="camera_permission_recovery_eep_lighting_body">L\'autorizzazione fotocamera è disattivata. Apri le impostazioni di Android per consentire l\'accesso alla fotocamera e campionare la luce reale per il cielo EEP.</string>

@@ -759,9 +759,11 @@
     <string name="settings_cache_shared_offline_outbox_label">File d\'envoi hors ligne</string>
     <string name="settings_cache_shared_offline_studio_project_label">Projet de studio hors ligne</string>
     <string name="settings_cache_shared_outfit_lookbook_label">Miniatures du catalogue de tenues</string>
+    <string name="settings_cache_shared_performance_deck_label">Pupitre de performance</string>
     <string name="settings_cache_shared_rent_leases_label">Baux de location</string>
     <string name="settings_cache_shared_snapshot_journal_index_label">Index du carnet de voyage</string>
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">Miniatures du carnet de voyage</string>
+    <string name="settings_cache_shared_spatial_pins_label">Épingles spatiales</string>
     <string name="settings_cache_shared_storage_subtitle">%1$s partagés sur toutes les grilles</string>
     <string name="settings_cache_shared_storage_title">Stockage partagé de l\'application</string>
     <string name="settings_cache_shared_studio_build_sync_label">Manifestes de synchronisation Build Studio</string>
@@ -2538,6 +2540,9 @@
     <string name="settings_theme_combo_metro_zune_hd_label">Zune Metro</string>
     <string name="settings_theme_combo_mojave_amber_label">Ambre Mojave</string>
     <string name="settings_theme_combo_pipboy_3000_label">Pip-Boy 3000</string>
+    <string name="settings_theme_combo_pipboy_field_manual_label">Manuel de terrain</string>
+    <string name="settings_theme_combo_pipboy_monochrome_label">Monochrome</string>
+    <string name="settings_theme_combo_pipboy_vault_blue_label">Bleu Abri</string>
     <string name="settings_theme_combo_psp_xmb_wave_label">PSP XMB</string>
     <string name="settings_theme_combo_skeuomorph_cassette_label">Skeuomorphe</string>
     <string name="settings_theme_combo_stargate_atlantis_label">Stargate Atlantis</string>

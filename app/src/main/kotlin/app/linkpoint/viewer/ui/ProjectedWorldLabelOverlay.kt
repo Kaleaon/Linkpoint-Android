@@ -1527,6 +1527,18 @@ private fun DrawScope.drawProjectedLabelFrame(
     alphaScale: Float = 1f,
 ) {
     when (frameStyle.cornerStyle) {
+        HudOverlayCornerStyle.SHARP -> {
+            val topLeft = Offset(left, top)
+            val frameSize = Size(width, height)
+            drawRect(color = fillColor, topLeft = topLeft, size = frameSize)
+            drawRect(
+                color = borderColor,
+                topLeft = topLeft,
+                size = frameSize,
+                style = Stroke(width = borderWidthPx),
+            )
+        }
+
         HudOverlayCornerStyle.CHAMFER -> {
             buildChamferedRectPath(
                 path = framePath,
@@ -1544,48 +1556,10 @@ private fun DrawScope.drawProjectedLabelFrame(
             )
         }
 
-        HudOverlayCornerStyle.SHARP -> {
-            val topLeft = Offset(left, top)
-            val frameSize = Size(width, height)
-            drawRect(color = fillColor, topLeft = topLeft, size = frameSize)
-            drawRect(
-                color = borderColor,
-                topLeft = topLeft,
-                size = frameSize,
-                style = Stroke(width = borderWidthPx),
-            )
-        }
-
         HudOverlayCornerStyle.ROUNDED -> {
             val topLeft = Offset(left, top)
             val frameSize = Size(width, height)
-            if (useAeroGloss) {
-                drawFrutigerAeroCanvasGloss(
-                    topLeft = topLeft,
-                    size = frameSize,
-                    cornerRadiusPx = cornerRadiusPx,
-                    base = aeroBaseColor,
-                    accent = frameStyle.aeroAccent,
-                    highlight = frameStyle.aeroHighlight,
-                    glassEnabled = glassEnabled,
-                    borderColor = aeroBorderColor,
-                    borderWidthPx = borderWidthPx,
-                    alphaScale = alphaScale,
-                )
-            } else if (useFrostedGlass) {
-                drawLiquidGlassCanvasFrame(
-                    topLeft = topLeft,
-                    size = frameSize,
-                    cornerRadiusPx = cornerRadiusPx,
-                    fillTint = aeroBaseColor,
-                    highlight = frameStyle.frostedHighlight,
-                    borderColor = aeroBorderColor,
-                    isLight = frameStyle.frostedIsLight,
-                    glassEnabled = glassEnabled,
-                    borderWidthPx = borderWidthPx,
-                    alphaScale = alphaScale,
-                )
-            } else {
+            if (!useAeroGloss && !useFrostedGlass) {
                 val corner = CornerRadius(cornerRadiusPx, cornerRadiusPx)
                 drawRoundRect(
                     color = fillColor,
@@ -1599,6 +1573,32 @@ private fun DrawScope.drawProjectedLabelFrame(
                     size = frameSize,
                     cornerRadius = corner,
                     style = Stroke(width = borderWidthPx),
+                )
+            } else if (useAeroGloss) {
+                drawFrutigerAeroCanvasGloss(
+                    topLeft = topLeft,
+                    size = frameSize,
+                    cornerRadiusPx = cornerRadiusPx,
+                    base = aeroBaseColor,
+                    accent = frameStyle.aeroAccent,
+                    highlight = frameStyle.aeroHighlight,
+                    glassEnabled = glassEnabled,
+                    borderColor = aeroBorderColor,
+                    borderWidthPx = borderWidthPx,
+                    alphaScale = alphaScale,
+                )
+            } else {
+                drawLiquidGlassCanvasFrame(
+                    topLeft = topLeft,
+                    size = frameSize,
+                    cornerRadiusPx = cornerRadiusPx,
+                    fillTint = aeroBaseColor,
+                    highlight = frameStyle.frostedHighlight,
+                    borderColor = aeroBorderColor,
+                    isLight = frameStyle.frostedIsLight,
+                    glassEnabled = glassEnabled,
+                    borderWidthPx = borderWidthPx,
+                    alphaScale = alphaScale,
                 )
             }
         }

@@ -743,9 +743,11 @@
     <string name="settings_cache_shared_offline_outbox_label">Offline Outbox Queue</string>
     <string name="settings_cache_shared_offline_studio_project_label">Offline Studio Project</string>
     <string name="settings_cache_shared_outfit_lookbook_label">Outfit Lookbook Thumbnails</string>
+    <string name="settings_cache_shared_performance_deck_label">Performance Deck</string>
     <string name="settings_cache_shared_rent_leases_label">Rent Leases</string>
     <string name="settings_cache_shared_snapshot_journal_index_label">Travel Journal Index</string>
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">Travel Journal Thumbnails</string>
+    <string name="settings_cache_shared_spatial_pins_label">Spatial Pins</string>
     <string name="settings_cache_shared_storage_subtitle">%1$s shared across all grids</string>
     <string name="settings_cache_shared_storage_title">Shared App Storage</string>
     <string name="settings_cache_shared_studio_build_sync_label">Build Studio Sync Manifests</string>
@@ -2484,6 +2486,9 @@
     <string name="settings_theme_combo_metro_zune_hd_label">Zune Metro</string>
     <string name="settings_theme_combo_mojave_amber_label">Mojave Amber</string>
     <string name="settings_theme_combo_pipboy_3000_label">Pip-Boy 3000</string>
+    <string name="settings_theme_combo_pipboy_field_manual_label">Field Manual</string>
+    <string name="settings_theme_combo_pipboy_monochrome_label">Monochrome</string>
+    <string name="settings_theme_combo_pipboy_vault_blue_label">Vault Blue</string>
     <string name="settings_theme_combo_psp_xmb_wave_label">PSP XMB</string>
     <string name="settings_theme_combo_skeuomorph_cassette_label">Skeuomorph</string>
     <string name="settings_theme_combo_stargate_atlantis_label">Stargate Atlantis</string>
