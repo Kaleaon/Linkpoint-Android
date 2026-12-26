@@ -97,6 +97,7 @@ private val SECONDARY_WORLD_TOOLS: Set<ActiveWorldTool> = setOf(
     ActiveWorldTool.PARCEL_BUDGET,
     ActiveWorldTool.GESTURES,
     ActiveWorldTool.ANIMATION_EXPLORER,
+    ActiveWorldTool.TERRAIN_SCULPT,
     ActiveWorldTool.SCRIPT_DEBUG,
 )
 

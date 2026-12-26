@@ -40,6 +40,24 @@ internal class ViewerSessionMapLandmarkHandler(
     }
 
     /**
+     * Returns true when the current agent is allowed to terraform [parcel] in [region].
+     * Blocks edits when [RegionInfo.blockTerraform] is true and permits edits when
+     * [canManageParcel] or [ParcelFlags.ALLOW_TERRAFORM] is true.
+     */
+    fun canTerraformCurrentParcel(
+        parcel: ParcelInfo? = session._parcel.value,
+        region: RegionInfo? = session._region.value,
+    ): Boolean = with(session) {
+        app.linkpoint.core.model.canTerraformParcel(
+            region = region,
+            parcel = parcel,
+            selfId = selfId,
+            groups = _groups.value,
+            estateOwnerId = _estateCovenant.value?.estateOwnerId,
+        )
+    }
+
+    /**
      * Returns true when the current agent is authorized to list, edit, or cancel a sale on [parcel]
      * (direct owner or owning-group member with `GP_LAND_SET_SALE_INFO`).
      */
@@ -268,15 +286,31 @@ internal class ViewerSessionMapLandmarkHandler(
         }
     }
 
-    /** Apply a terraform brush centered on our avatar's current region position. */
-    fun terraformLand(action: TerraformAction, brushSize: Int = 1, seconds: Float = 0.25f, radiusMeters: Float = 4f) {
+    /**
+     * Apply a terraform brush centered on [target] (or our avatar's current region position when
+     * [target] is null). Uses [height] when provided (e.g. locked Flatten elevation), clamps
+     * bounds to the active region size (256m standard or OpenSim varregion), and checks
+     * [canTerraformCurrentParcel] before sending `ModifyLand`.
+     *
+     * Returns `true` if a `ModifyLand` packet was sent, or `false` if terraforming is blocked.
+     */
+    fun terraformLand(
+        action: TerraformAction,
+        brushSize: Int = 1,
+        seconds: Float = 0.25f,
+        radiusMeters: Float = 4f,
+        target: Vec3? = null,
+        height: Float? = null,
+    ): Boolean {
         with(session) {
+            if (!canTerraformCurrentParcel()) return false
             requireConnected()
             val localId = _parcel.value?.localId ?: -1
-            val pos = _agentPosition.value
-            val x = pos?.x ?: 128f
-            val y = pos?.y ?: 128f
-            val z = pos?.z ?: 25f
+            val pos = target ?: _agentPosition.value
+            val (regionMaxX, regionMaxY) = activeRegionBounds()
+            val x = (pos?.x ?: 128f).coerceIn(0f, regionMaxX)
+            val y = (pos?.y ?: 128f).coerceIn(0f, regionMaxY)
+            val z = (height ?: pos?.z ?: 25f).takeIf { it.isFinite() } ?: 25f
             val r = radiusMeters.coerceIn(1f, 16f)
             circuit!!.send(
                 Messages.modifyLand(
@@ -287,13 +321,14 @@ internal class ViewerSessionMapLandmarkHandler(
                     brushSize = brushSize.coerceIn(0, 2),
                     seconds = seconds.coerceIn(0.05f, 2.0f),
                     height = z,
-                    west = (x - r).coerceIn(0f, 256f),
-                    south = (y - r).coerceIn(0f, 256f),
-                    east = (x + r).coerceIn(0f, 256f),
-                    north = (y + r).coerceIn(0f, 256f),
+                    west = (x - r).coerceIn(0f, regionMaxX),
+                    south = (y - r).coerceIn(0f, regionMaxY),
+                    east = (x + r).coerceIn(0f, regionMaxX),
+                    north = (y + r).coerceIn(0f, regionMaxY),
                 ),
             )
             system("Terraformed land (${action.label})")
+            return true
         }
     }
 

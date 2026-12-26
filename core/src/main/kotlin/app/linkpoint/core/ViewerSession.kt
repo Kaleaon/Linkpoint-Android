@@ -3015,6 +3015,16 @@ class ViewerSession(
     fun canManageParcel(parcel: ParcelInfo? = _parcel.value): Boolean = mapLandmarkHandler.canManageParcel(parcel)
 
     /**
+     * Returns true when the current agent is allowed to terraform [parcel] in [region].
+     * Blocks edits when [RegionInfo.blockTerraform] is true and permits edits when
+     * [canManageParcel] or [ParcelFlags.ALLOW_TERRAFORM] is true.
+     */
+    fun canTerraformCurrentParcel(
+        parcel: ParcelInfo? = _parcel.value,
+        region: RegionInfo? = _region.value,
+    ): Boolean = mapLandmarkHandler.canTerraformCurrentParcel(parcel, region)
+
+    /**
      * Returns true when the current agent is an estate manager or region owner in [region],
      * matching `VoiceModeration.canManageEstate`.
      */
@@ -3180,7 +3190,21 @@ class ViewerSession(
     /** Unit forward look direction derived from the avatar's current body yaw. */
     fun currentAvatarLookAt(): Vec3 = Vec3(kotlin.math.cos(bodyYaw), kotlin.math.sin(bodyYaw), 0f)
 
-    fun terraformLand(action: TerraformAction, brushSize: Int = 1, seconds: Float = 0.25f, radiusMeters: Float = 4f) = mapLandmarkHandler.terraformLand(action, brushSize, seconds, radiusMeters)
+    fun terraformLand(
+        action: TerraformAction,
+        brushSize: Int = 1,
+        seconds: Float = 0.25f,
+        radiusMeters: Float = 4f,
+        target: Vec3? = null,
+        height: Float? = null,
+    ): Boolean = mapLandmarkHandler.terraformLand(
+        action = action,
+        brushSize = brushSize,
+        seconds = seconds,
+        radiusMeters = radiusMeters,
+        target = target,
+        height = height,
+    )
 
     /** Request the simulator to undo the agent's last terrain brush stroke (`UndoLand`, Low 77). */
     fun undoTerraform() = mapLandmarkHandler.undoTerraform()

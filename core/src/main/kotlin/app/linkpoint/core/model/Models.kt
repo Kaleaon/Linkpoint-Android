@@ -4759,6 +4759,32 @@ fun canManageParcel(
 }
 
 /**
+ * Returns true when the resident identified by [selfId] is allowed to terraform [parcel] in [region].
+ *
+ * - Blocks edits whenever [RegionInfo.blockTerraform] is true.
+ * - Permits edits when [canManageParcel] is true or the parcel sets [ParcelFlags.ALLOW_TERRAFORM].
+ */
+fun canTerraformParcel(
+    region: RegionInfo?,
+    parcel: ParcelInfo?,
+    selfId: UUID?,
+    groups: List<GroupInfo>,
+    estateOwnerId: UUID? = null,
+    isGodlike: Boolean = false,
+): Boolean {
+    if (region?.blockTerraform == true) return false
+    if (parcel == null || parcel.localId < 0) return false
+    if ((parcel.parcelFlags and ParcelFlags.ALLOW_TERRAFORM) != 0L) return true
+    return canManageParcel(
+        parcel = parcel,
+        selfId = selfId,
+        groups = groups,
+        estateOwnerId = estateOwnerId,
+        isGodlike = isGodlike,
+    )
+}
+
+/**
  * Returns true when the resident identified by [selfId] is authorized to freeze, unfreeze,
  * eject, or eject-and-ban avatars on [parcel]:
  * - Godlike agents
