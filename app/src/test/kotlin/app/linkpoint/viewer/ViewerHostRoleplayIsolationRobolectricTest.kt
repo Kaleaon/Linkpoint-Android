@@ -2,6 +2,7 @@ package app.linkpoint.viewer
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.chat.OocBracketStyle
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
@@ -12,9 +13,14 @@ import app.linkpoint.viewer.data.RoleplayPersona
 import app.linkpoint.viewer.data.RoleplayPersonaStoreState
 import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.ui.LocalChatRange
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -209,22 +215,33 @@ class ViewerHostRoleplayIsolationRobolectricTest {
         assertEquals(OocBracketStyle.DOUBLE_PAREN, host.session.chatOutboundOptions.oocBracketStyle)
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
-    fun initialDisconnectedStartupDoesNotWipePreConnectRoleplayPersonas() {
+    fun initialDisconnectedStartupDoesNotWipePreConnectRoleplayPersonas() = runTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val host = app.host
-        val persona = RoleplayPersona(
-            id = "pre-connect-rp",
-            displayName = "Pre-Connect Persona",
-            defaultChatRange = PersonaChatRange.SAY,
-            oocBracketStyle = OocBracketStyle.DOUBLE_PAREN,
+        val sp = app.getSharedPreferences("roleplay_startup_${UUID.randomUUID()}", Context.MODE_PRIVATE)
+        val _ = sp.edit().clear().commit()
+        val prefs = Prefs(sp, DeviceTierDefaults.STANDARD)
+        val host = ViewerHost(
+            app = app,
+            prefs = prefs,
+            scopeDispatcher = StandardTestDispatcher(testScheduler),
         )
-        host.saveRoleplayPersona(persona)
+        try {
+            val persona = RoleplayPersona(
+                id = "pre-connect-rp",
+                displayName = "Pre-Connect Persona",
+                defaultChatRange = PersonaChatRange.SAY,
+                oocBracketStyle = OocBracketStyle.DOUBLE_PAREN,
+            )
+            host.saveRoleplayPersona(persona)
 
-        // Allow the background session.state collector to process the initial DISCONNECTED emission.
-        awaitGridCacheIdleBlocking(host)
-        Thread.sleep(100L)
+            // Deterministically run the background session.state collector's initial DISCONNECTED emission.
+            runCurrent()
 
-        assertEquals(listOf(persona), host.roleplayPersonas.value)
+            assertEquals(listOf(persona), host.roleplayPersonas.value)
+        } finally {
+            host.scope.cancel()
+        }
     }
 }

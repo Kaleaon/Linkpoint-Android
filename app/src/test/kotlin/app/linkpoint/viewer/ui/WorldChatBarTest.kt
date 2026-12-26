@@ -2878,10 +2878,12 @@ class WorldChatBarTest {
         assertTrue(absentTarget.isTrackedEntity)
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun lookAtSlashCommandPassesResolvedWorldTransformAndEntityIdsForSeatedAndAbsentResidents() = runBlocking {
         val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scheduler = TestCoroutineScheduler()
+        val scope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(scheduler))
         val grid = MockGrid().start()
         val session = ViewerSession(
             http = http,

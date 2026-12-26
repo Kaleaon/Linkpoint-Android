@@ -490,7 +490,10 @@ internal fun LocalMeshManagerSheet(
                         if (read == null) {
                             isBusy = false
                             pendingReloadEntry = entry
-                            reloadFilePicker.launch(arrayOf("*/*"))
+                            val _ = reloadFilePicker.safeLaunch(arrayOf("*/*")) {
+                                pendingReloadEntry = null
+                                statusError = ctx.getString(R.string.picker_file_unavailable)
+                            }
                             return@launch
                         }
                         val (pickedName, bytes) = read
@@ -517,7 +520,10 @@ internal fun LocalMeshManagerSheet(
             }
         }
         pendingReloadEntry = entry
-        reloadFilePicker.launch(arrayOf("*/*"))
+        val _ = reloadFilePicker.safeLaunch(arrayOf("*/*")) {
+            pendingReloadEntry = null
+            statusError = ctx.getString(R.string.picker_file_unavailable)
+        }
     }
 
     fun handleRemove(entry: LocalMeshEntry) {
@@ -697,7 +703,9 @@ internal fun LocalMeshManagerSheet(
                         if (onRequestAddMeshOverride != null) {
                             onRequestAddMeshOverride()
                         } else {
-                            addMeshPicker.launch(arrayOf("*/*"))
+                            val _ = addMeshPicker.safeLaunch(arrayOf("*/*")) {
+                                statusError = ctx.getString(R.string.picker_file_unavailable)
+                            }
                         }
                     },
                     enabled = !isBusy,
@@ -859,7 +867,10 @@ internal fun LocalMeshManagerSheet(
                                     onRequestLodPickOverride(entry.id, tier)
                                 } else {
                                     pendingLodPick = PendingLodPickRequest(entry.id, tier)
-                                    lodSlotPicker.launch(arrayOf("*/*"))
+                                    val _ = lodSlotPicker.safeLaunch(arrayOf("*/*")) {
+                                        pendingLodPick = null
+                                        statusError = ctx.getString(R.string.picker_file_unavailable)
+                                    }
                                 }
                             },
                             onApply = {
