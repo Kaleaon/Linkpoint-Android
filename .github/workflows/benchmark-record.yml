@@ -2,12 +2,27 @@ name: Benchmark Record
 
 on:
   workflow_dispatch:
+    inputs:
+      gradle_task:
+        description: 'Gradle benchmark task to run (e.g. :app:benchmarkTest)'
+        required: false
+        default: ':app:benchmarkTest'
+        type: string
+      test_filter:
+        description: 'Optional Gradle --tests filter pattern (leave empty to run all tests in the task)'
+        required: false
+        default: '*ChatTailScanDeltaBenchmarkTest'
+        type: string
 
 permissions:
   contents: read
 
+concurrency:
+  group: benchmark-record-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  apply:
+  record-benchmark:
     name: Benchmark Record
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -38,24 +53,53 @@ jobs:
           cache-read-only: true
           gradle-home-cache-excludes: caches/build-cache-1
 
-      - name: Run ChatTailScanDelta benchmark
+      - name: Run benchmark task
+        env:
+          BENCHMARK_GRADLE_TASK: ${{ inputs.gradle_task }}
+          BENCHMARK_TEST_FILTER: ${{ inputs.test_filter }}
         run: |
           set -euo pipefail
-          ./gradlew \
-            --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
-            :app:benchmarkTest \
-            --tests '*ChatTailScanDeltaBenchmarkTest' \
-            -Plinkpoint.enableSpotless=false \
-            -Plinkpoint.skipNativeBuild=true \
-            --dependency-verification=strict \
-            --no-build-cache \
-            --no-daemon \
+          gradle_task="${BENCHMARK_GRADLE_TASK:-}"
+          if [ -z "${gradle_task//[[:space:]]/}" ]; then
+            gradle_task=":app:benchmarkTest"
+          fi
+          test_filter="${BENCHMARK_TEST_FILTER:-}"
+          gradle_args=(
+            --init-script tools/ci/gradle-cache-retention.init.gradle.kts
+            "${gradle_task}"
+          )
+          if [ -n "${test_filter//[[:space:]]/}" ]; then
+            gradle_args+=(--tests "${test_filter}")
+          fi
+          gradle_args+=(
+            -Plinkpoint.enableSpotless=false
+            -Plinkpoint.skipNativeBuild=true
+            --dependency-verification=strict
+            --no-build-cache
+            --no-daemon
             --stacktrace
+          )
+          ./gradlew "${gradle_args[@]}"
 
       - name: Upload benchmark reports
-        if: ${{ !cancelled() }}
+        if: success()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: benchmark-reports-${{ github.run_attempt }}
-          path: app/build/reports/benchmarks/**
+          path: |
+            app/build/reports/benchmarks/**
+            core/build/reports/benchmarks/**
+            world/build/reports/benchmarks/**
+            viewer-data/build/reports/benchmarks/**
+            media-audio/build/reports/benchmarks/**
           if-no-files-found: error
+
+      - name: Upload benchmark failure reports
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: benchmark-record-failure-reports-${{ github.run_attempt }}
+          path: |
+            */build/test-results/**/*.xml
+            */build/reports/tests/**
+          if-no-files-found: ignore

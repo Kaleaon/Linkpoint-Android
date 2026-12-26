@@ -49,6 +49,7 @@ import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -460,8 +461,11 @@ fun InventoryScreen(
 
                     isLibraryTab && libraryPath.isNotEmpty() -> {
                         clearActiveSelection()
-                        host.inventoryNavigation.navigateToLibraryPath(
-                            newPath = libraryPath.dropLast(1),
+                        navigateToLocation(
+                            target = InventoryNavigationLocation(
+                                tab = InventoryTab.LIBRARY,
+                                path = libraryPath.dropLast(1),
+                            ),
                             recordHistory = false,
                         )
                     }
@@ -474,8 +478,11 @@ fun InventoryScreen(
 
                     else -> {
                         clearActiveSelection()
-                        host.inventoryNavigation.navigateToAllPath(
-                            newPath = path.dropLast(1),
+                        navigateToLocation(
+                            target = InventoryNavigationLocation(
+                                tab = InventoryTab.ALL,
+                                path = path.dropLast(1),
+                            ),
                             recordHistory = false,
                         )
                     }
@@ -1202,13 +1209,11 @@ fun InventoryScreen(
             activeSplit.consumeInventoryOpenRequest(request)
             if (targetItem != null) {
                 handleInventoryPrimaryItemTap(
-                    host = host,
                     inv = inv,
                     uiState = uiState,
                     item = targetItem,
                     clearSearchAndFilters = ::clearSearchAndFilters,
-                    onPathChange = ::navigateToPath,
-                    onLibraryPathChange = ::navigateToLibraryPath,
+                    onNavigateToLocation = ::navigateToLocation,
                 )
             }
         }
@@ -1229,13 +1234,11 @@ fun InventoryScreen(
                 }
                 if (splitSelection.selectedInventoryItemId == item.id) {
                     handleInventoryPrimaryItemTap(
-                        host = host,
                         inv = inv,
                         uiState = uiState,
                         item = item,
                         clearSearchAndFilters = ::clearSearchAndFilters,
-                        onPathChange = ::navigateToPath,
-                        onLibraryPathChange = ::navigateToLibraryPath,
+                        onNavigateToLocation = ::navigateToLocation,
                     )
                     return
                 }
@@ -1243,20 +1246,12 @@ fun InventoryScreen(
                 return
             }
             handleInventoryPrimaryItemTap(
-                host = host,
                 inv = inv,
                 uiState = uiState,
                 item = item,
                 clearSearchAndFilters = ::clearSearchAndFilters,
-                onPathChange = ::navigateToPath,
-                onLibraryPathChange = ::navigateToLibraryPath,
+                onNavigateToLocation = ::navigateToLocation,
             )
-        }
-
-        DisposableEffect(host.worldInput) {
-            onDispose {
-                host.worldInput.textInputFocused = false
-            }
         }
 
         val isPipBoyTerminal = LocalLinkpointLayout.current.navChrome == NavChrome.PIP_BOY
@@ -1269,17 +1264,13 @@ fun InventoryScreen(
         val unpackProgressState by host.unpackProgress.collectAsStateWithLifecycle()
         val activeGridCacheKey by host.activeGridCacheKey.collectAsStateWithLifecycle()
         val quickRecentsCutoffSec = uiState.recentWindow.cutoffEpochSec(nowEpochSec, host.session.loginTimestampSec)
-        val quickRecentItems = remember(inv, knownNames, filterState.tab, visible.isGlobalSearch, quickRecentsCutoffSec) {
-            if (filterState.tab == InventoryTab.ALL && !visible.isGlobalSearch) {
-                inv.recentItems(
-                    minCreationDateSec = quickRecentsCutoffSec,
-                    sortOrder = InventorySortOrder.NEWEST_FIRST,
-                    knownNames = knownNames,
-                ).take(INVENTORY_QUICK_RECENTS_LIMIT)
-            } else {
-                emptyList()
-            }
-        }
+        val shouldShowQuickRecents = filterState.tab == InventoryTab.ALL && !visible.isGlobalSearch
+        val quickRecentItems = rememberQuickRecentItems(
+            inv = inv,
+            cutoffSec = quickRecentsCutoffSec,
+            shouldShow = shouldShowQuickRecents,
+            isCrawling = crawlProgress.isCrawling,
+        )
         val hasStatusBanners = remember(
             visible.unloadedFolderCount,
             visible.isRecentView,
@@ -1415,12 +1406,14 @@ fun InventoryScreen(
                         wornAttachmentIds = wornAttachmentIds,
                         path = path,
                         libraryPath = libraryPath,
-                        onPathChange = ::navigateToPath,
-                        onLibraryPathChange = ::navigateToLibraryPath,
+                        onPathChange = { navigateToPath(it) },
+                        onLibraryPathChange = { navigateToLibraryPath(it) },
+                        onSelectSubView = { key, recordHistory -> selectSubView(key, recordHistory) },
+                        onNavigateToLocation = { navigateToLocation(it) },
                         canGoBack = navHistory.canGoBack,
                         canGoForward = navHistory.canGoForward,
-                        onNavigateBack = ::stepNavigationBack,
-                        onNavigateForward = ::stepNavigationForward,
+                        onNavigateBack = { stepNavigationBack() },
+                        onNavigateForward = { stepNavigationForward() },
                         canUndo = undoState.canUndo,
                         canRedo = undoState.canRedo,
                         onUndo = ::performUndo,
@@ -1482,12 +1475,13 @@ fun InventoryScreen(
                         wornAttachmentIds = wornAttachmentIds,
                         path = path,
                         libraryPath = libraryPath,
-                        onPathChange = ::navigateToPath,
-                        onLibraryPathChange = ::navigateToLibraryPath,
+                        onPathChange = { navigateToPath(it) },
+                        onLibraryPathChange = { navigateToLibraryPath(it) },
+                        onNavigateToLocation = { navigateToLocation(it) },
                         canGoBack = navHistory.canGoBack,
                         canGoForward = navHistory.canGoForward,
-                        onNavigateBack = ::stepNavigationBack,
-                        onNavigateForward = ::stepNavigationForward,
+                        onNavigateBack = { stepNavigationBack() },
+                        onNavigateForward = { stepNavigationForward() },
                         canUndo = undoState.canUndo,
                         canRedo = undoState.canRedo,
                         onUndo = ::performUndo,
@@ -1582,6 +1576,40 @@ fun InventoryScreen(
     }
 }
 
+@Composable
+internal fun rememberQuickRecentItems(
+    inv: InventoryState,
+    cutoffSec: Int,
+    shouldShow: Boolean,
+    isCrawling: Boolean,
+    dispatcher: CoroutineDispatcher = Dispatchers.Default,
+    resolver: suspend (
+        state: InventoryState,
+        minCreationDateSec: Int,
+        limit: Int,
+        isCrawling: Boolean,
+        hasPreviousResult: Boolean,
+        dispatcher: CoroutineDispatcher,
+    ) -> List<InventoryItem> = InventoryActionLogic::resolveQuickRecentItemsOffMainThread,
+): List<InventoryItem> {
+    var asyncQuickRecentItems by remember { mutableStateOf<List<InventoryItem>?>(null) }
+    LaunchedEffect(inv, cutoffSec, shouldShow) {
+        if (!shouldShow) {
+            asyncQuickRecentItems = null
+            return@LaunchedEffect
+        }
+        asyncQuickRecentItems = resolver(
+            inv,
+            cutoffSec,
+            INVENTORY_QUICK_RECENTS_LIMIT,
+            isCrawling,
+            asyncQuickRecentItems != null,
+            dispatcher,
+        )
+    }
+    return if (shouldShow) asyncQuickRecentItems.orEmpty() else emptyList()
+}
+
 internal fun classicInventoryLeadingHeaderItemCount(
     hasStatusBanners: Boolean,
     hasQuickRecents: Boolean,
@@ -1616,6 +1644,7 @@ private fun ClassicInventoryBody(
     libraryPath: List<UUID>,
     onPathChange: (List<UUID>) -> Unit,
     onLibraryPathChange: (List<UUID>) -> Unit,
+    onNavigateToLocation: (InventoryNavigationLocation) -> Unit,
     canGoBack: Boolean = false,
     canGoForward: Boolean = false,
     onNavigateBack: () -> Unit = {},
@@ -1870,6 +1899,7 @@ private fun ClassicInventoryBody(
                         libraryPath = libraryPath,
                         onPathChange = onPathChange,
                         onLibraryPathChange = onLibraryPathChange,
+                        onNavigateToLocation = onNavigateToLocation,
                         filterQuery = filterQuery,
                         onFilterQueryChange = onFilterQueryChange,
                         nowEpochSec = nowEpochSec,
@@ -1933,13 +1963,11 @@ private fun launchInventoryMutation(
 }
 
 private fun handleInventoryPrimaryItemTap(
-    host: ViewerHost,
     inv: InventoryState,
     uiState: InventoryUiState,
     item: InventoryItem,
     clearSearchAndFilters: () -> Unit,
-    onPathChange: (List<UUID>) -> Unit,
-    onLibraryPathChange: (List<UUID>) -> Unit,
+    onNavigateToLocation: (InventoryNavigationLocation) -> Unit,
 ) {
     val resolved = inv.resolveItem(item)
     when (InventoryActionLogic.primaryTapDecision(inv, item)) {
@@ -1956,19 +1984,12 @@ private fun handleInventoryPrimaryItemTap(
             val targetFolderId = inv.resolveLinkedFolderId(item)
             if (targetFolderId != null) {
                 clearSearchAndFilters()
-                if (inv.isLibraryFolder(targetFolderId)) {
-                    val targetPath = inv.navigationPathTo(targetFolderId)
-                    host.inventoryNavigation.navigateToLocation(
-                        InventoryNavigationLocation(tab = InventoryTab.LIBRARY, path = targetPath),
-                    )
-                    onLibraryPathChange(targetPath)
-                } else {
-                    val targetPath = inv.navigationPathTo(targetFolderId)
-                    host.inventoryNavigation.navigateToLocation(
-                        InventoryNavigationLocation(tab = InventoryTab.ALL, path = targetPath),
-                    )
-                    onPathChange(targetPath)
-                }
+                onNavigateToLocation(
+                    InventoryNavigationLocation(
+                        tab = if (inv.isLibraryFolder(targetFolderId)) InventoryTab.LIBRARY else InventoryTab.ALL,
+                        path = inv.navigationPathTo(targetFolderId),
+                    ),
+                )
             } else {
                 uiState.activeSheetTarget = InventoryTarget.Item(item)
             }

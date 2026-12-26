@@ -1055,10 +1055,13 @@ class ShellErgonomicsAndA11yContractTest {
         //     unreachable chromeBorder fallbacks, while DecoratedChromeSurface suppresses shader rim when border != null.
         val decoratedChromeBody = sliceFunction(primitivesSrc, "private fun DecoratedChromeSurface(")
         assertTrue(
-            "DecoratedChromeSurface must forward cornerRadius, clamp RectangleShape to 0.dp, and suppress shader rim when border != null or rectangular",
+            "DecoratedChromeSurface must forward cornerRadius, clamp RectangleShape to 0.dp, suppress shader rim when border != null or rectangular, and opt out of ThemedSurface default borders and surface treatment",
             "val resolvedCornerRadius = if (isRectangularEdgeChrome) 0.dp else cornerRadius" in decoratedChromeBody &&
                 "cornerRadius = resolvedCornerRadius" in decoratedChromeBody &&
-                "drawRim = border == null && !isRectangularEdgeChrome" in decoratedChromeBody,
+                "drawRim = border == null && !isRectangularEdgeChrome" in decoratedChromeBody &&
+                "useDefaultBorder = false" in decoratedChromeBody &&
+                "applySurfaceTreatment = false" in decoratedChromeBody &&
+                "allowSurfaceTreatment = false" in decoratedChromeBody,
         )
         val audioBarAeroGlossCall =
             Regex("""Modifier\.frutigerAeroGloss\s*\([^)]*\)""").find(audioBarSrc)?.value.orEmpty()
@@ -1068,8 +1071,9 @@ class ShellErgonomicsAndA11yContractTest {
                 "drawRim = false" in audioBarAeroGlossCall,
         )
         assertTrue(
-            "OrbitalHudShell must pass capsule cornerRadius and unified WCAG primary accent border",
-            "cornerRadius = state.layout.navIndicatorRadius.topStart" in orbitalBody &&
+            "OrbitalHudShell must pass cornerLarge for canopy, navIndicatorRadius.topStart for dock, and unified WCAG primary accent border",
+            "cornerRadius = state.layout.cornerLarge" in orbitalBody &&
+                "cornerRadius = state.layout.navIndicatorRadius.topStart" in orbitalBody &&
                 "resolveOrbitalCapsuleBorderColor(cs)" in orbitalBody &&
                 "look.borderStroke(accentBorderColor, width = chromeRuleWidth)" in orbitalBody &&
                 "chromeBorder ?:" !in orbitalBody,

@@ -458,6 +458,10 @@ internal fun InventoryContextualActionSheetHost(
                     newFolderName = ""
                     createFolderParentId = parentId
                 },
+                onUngroupFolder = { folder ->
+                    activeSheetTarget = null
+                    confirmUngroupFolder = folder
+                },
                 onRename = { t ->
                     activeSheetTarget = null
                     renameText = t.name
