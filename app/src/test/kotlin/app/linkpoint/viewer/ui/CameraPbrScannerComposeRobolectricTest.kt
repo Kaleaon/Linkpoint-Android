@@ -537,4 +537,59 @@ class CameraPbrScannerComposeRobolectricTest {
             if (!sampleBmp.isRecycled) sampleBmp.recycle()
         }
     }
+
+    @Test
+    fun `NORMAL trim during first synthesis retains captured scan and permits recovery`() {
+        val sampleBmp = testSquareBitmap(32)
+        val trimEvents = MutableStateFlow(ViewerHost.MemoryTrimEvent())
+        val firstPreviewStarted = CountDownLatch(1)
+        val allowFirstPreviewFinish = CountDownLatch(1)
+        val latestBuffers = AtomicReference<PbrPreviewBufferSnapshot?>(null)
+        val synthesisCalls = java.util.concurrent.atomic.AtomicInteger()
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    CameraTextureCaptureDialog(
+                        mode = CameraCaptureMode.PBR_MATERIAL,
+                        maxDimension = 32,
+                        initialCapturedBitmap = sampleBmp,
+                        memoryTrimEvents = trimEvents,
+                        onPbrBufferStateChanged = { latestBuffers.set(it) },
+                        onCaptured = { _, _ -> },
+                        onPbrCaptured = { _, _ -> },
+                        onDismiss = {},
+                        pbrSynthesizer = { size, rgba, params ->
+                            if (synthesisCalls.incrementAndGet() == 1) {
+                                firstPreviewStarted.countDown()
+                                assertTrue(allowFirstPreviewFinish.await(10L, TimeUnit.SECONDS))
+                            }
+                            PbrMaterialSynthesizer.synthesize(size, rgba, params)
+                        },
+                    )
+                }
+            }
+            composeRule.waitUntil(timeoutMillis = 5_000L) { firstPreviewStarted.count == 0L }
+            trimEvents.value = ViewerHost.MemoryTrimEvent(sequence = 1L, tier = MemoryTrimTier.NORMAL)
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                runCatching {
+                    val _ = composeRule.onNodeWithTag("camera_capture_use_btn").assertIsEnabled()
+                    true
+                }.getOrDefault(false)
+            }
+            assertFalse(sampleBmp.isRecycled)
+            assertTrue(requireNotNull(latestBuffers.get()).hasCapturedBitmap)
+            assertFalse(requireNotNull(latestBuffers.get()).hasSynthesizedMaps)
+
+            allowFirstPreviewFinish.countDown()
+            val _ = composeRule.onNodeWithTag("camera_pbr_channel_normal").performScrollTo().performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                latestBuffers.get()?.hasSynthesizedMaps == true && latestBuffers.get()?.hasChannelBitmap == true
+            }
+            assertTrue(synthesisCalls.get() >= 2)
+        } finally {
+            allowFirstPreviewFinish.countDown()
+            if (!sampleBmp.isRecycled) sampleBmp.recycle()
+        }
+    }
 }
