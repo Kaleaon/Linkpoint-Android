@@ -13,14 +13,18 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
@@ -28,6 +32,8 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.chat.AutoReplaceList
 import app.linkpoint.viewer.ChatDraftKey
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -195,6 +201,34 @@ class ChatEmojiComposeRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("chat_emoji_recent_header").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("chat_emoji_cell_dragon").assertIsDisplayed()
+    }
+
+    @Test
+    fun pickerScrollsLastCategoryIntoCompactViewportForKeyboardFocus() {
+        RuntimeEnvironment.setQualifiers("w320dp-h640dp")
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ChatEmojiPickerSheet(
+                    recentShortcodes = emptyList(),
+                    onSelectEmoji = {},
+                    onDismiss = {},
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        val lastTab = composeRule.onNodeWithTag("chat_emoji_tab_objects")
+        val _ = lastTab.requestFocus()
+        composeRule.waitForIdle()
+        val _ = lastTab.assertIsFocused()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+        val stripBounds = composeRule.onNodeWithTag("chat_emoji_picker_tabs").getUnclippedBoundsInRoot()
+        val tabBounds = lastTab.getUnclippedBoundsInRoot()
+        assertTrue("Focused category must be visible within strip", tabBounds.right <= stripBounds.right + 1.dp)
+        val _ = lastTab.performKeyInput { pressKey(Key.DirectionCenter) }
+        composeRule.waitForIdle()
+        val _ = lastTab.assertIsSelected()
     }
 
     @Test
