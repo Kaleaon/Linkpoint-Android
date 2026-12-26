@@ -1309,6 +1309,8 @@ internal fun GlesWorldRenderer.createTouchController(): ViewportTouchController 
         onGizmoGrabMove = { _, x, y -> gizmoController.onGizmoGrabMove(x, y) },
         onGizmoGrabUp = { _, x, y -> gizmoController.onGizmoGrabUp(x, y) },
         onGizmoGrabCancel = gizmoController::onGizmoGrabCancel,
+        onGizmoPressureUpdate = gizmoController::updatePointerPressure,
+        canHandoffGizmoToTwoFingerCamera = { gizmoController.isTerrainSculptActive },
         onWorldGrabHold = worldTouchGrab::onWorldGrabHold,
         onWorldGrabMove = worldTouchGrab::onWorldGrabMove,
         onWorldGrabUp = worldTouchGrab::onWorldGrabUp,

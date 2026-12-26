@@ -1151,6 +1151,12 @@ class MaterialFetcher(
     /** Update the in-memory material cache ceiling and immediately evict oldest completed entries. */
     fun updateCacheLimits(maxCachedBytes: Long) = cache.updateMaxCachedBytes(maxCachedBytes)
 
+    /** Evict any cached material or failure tombstone for [id] so the next fetch reloads from ViewerAsset. */
+    fun invalidate(id: UUID) {
+        if (isSentinelMaterialId(id)) return
+        cache.invalidate(id)
+    }
+
     /**
      * Evict a single server PBR material [id] from RAM, failure caches, and glTF disk cache.
      * Skips [FaceAppearance.NULL_ID], [FaceAppearance.BLANK_ID], and synthetic local preview IDs.

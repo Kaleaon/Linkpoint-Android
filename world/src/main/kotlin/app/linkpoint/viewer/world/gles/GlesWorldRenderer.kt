@@ -98,6 +98,7 @@ import app.linkpoint.viewer.world.shared.FlexiScratchBuffers
 import app.linkpoint.viewer.world.shared.FramePacingTelemetry
 import app.linkpoint.viewer.world.shared.FreezeFrameClock
 import app.linkpoint.viewer.world.shared.GizmoHandleId
+import app.linkpoint.viewer.world.shared.MainThreadMarshal
 import app.linkpoint.viewer.world.shared.ProjectedGizmoState
 import app.linkpoint.viewer.world.shared.ProjectedLookAtCrosshair
 import app.linkpoint.viewer.world.shared.ProjectedScriptErrorBadge
@@ -640,6 +641,7 @@ class GlesWorldRenderer(
         scene = session.scene,
         ownLocalIdProvider = { lastSelfAvatarLocalId },
         avatarPoseProvider = { avatarTracker.poseFor(it) },
+        heightmapProvider = { session.heightmap },
     )
     override val projectedGizmoState: StateFlow<ProjectedGizmoState> get() = gizmoController.gizmoState
 
@@ -676,6 +678,20 @@ class GlesWorldRenderer(
         set(value) {
             projectedLabels.showComplexityXRay = value
         }
+
+    override var showObjectBudgetXRay: Boolean
+        get() = projectedLabels.showObjectBudgetXRay
+        set(value) {
+            projectedLabels.showObjectBudgetXRay = value
+        }
+
+    override var objectBudgetBadges: Map<Long, app.linkpoint.viewer.world.shared.ObjectBudgetBadgeData>
+        get() = projectedLabels.objectBudgetBadges
+        set(value) {
+            projectedLabels.objectBudgetBadges = value
+        }
+
+    override fun residentBytesForTexture(id: UUID): Long? = textures?.residentBytesForTexture(id)
 
     override var showLookAtCrosshairs: Boolean
         get() = projectedLabels.showLookAtCrosshairs
@@ -1307,10 +1323,13 @@ class GlesWorldRenderer(
     override fun captureSceneDiagnostics(
         includeMeshIntegrityCheck: Boolean,
         includeAllRegionObjects: Boolean,
-    ): SceneDiagnosticsSnapshot {
+    ): SceneDiagnosticsSnapshot = MainThreadMarshal.runOnMainThreadBounded(
+        mainHandler = mainHandler,
+        operationName = "GlesWorldRenderer.captureSceneDiagnostics",
+    ) {
         val env = envPasses
         val pacingSnapshot = frameTelemetry.snapshot()
-        return GlesSceneDiagnostics.captureSnapshot(
+        GlesSceneDiagnostics.captureSnapshot(
             session = session,
             drawn = drawn,
             avatarTracker = avatarTracker,
@@ -1703,6 +1722,8 @@ class GlesWorldRenderer(
     }
 
     internal val particleBatches = ParticleBatchSet()
+    internal var cachedMuteEntries: List<app.linkpoint.core.model.MuteEntry>? = null
+    internal var cachedMutedParticleIds: Set<UUID> = emptySet()
 
     internal fun updateWornHuds() = hudControls.updateWornHuds(ownLocalId)
 

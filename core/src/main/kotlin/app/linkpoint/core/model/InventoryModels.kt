@@ -9,6 +9,7 @@ enum class InventoryCreationKind {
     SCRIPT,
     WEARABLE,
     GESTURE,
+    MATERIAL,
     UPLOAD,
     LANDMARK,
 }
@@ -35,11 +36,12 @@ enum class CurrentOutfitItemAction {
     DELETE,
 }
 
-/** Pure-JVM editable inventory item kind for notecard/script/gesture edit checks. */
+/** Pure-JVM editable inventory item kind for notecard/script/gesture/material edit checks. */
 enum class EditableInventoryItemKind {
     NOTECARD,
     SCRIPT,
     GESTURE,
+    MATERIAL,
 }
 
 /** Pure-JVM issue preventing editing an inventory item. */

@@ -1327,6 +1327,14 @@ internal fun GlesWorldRenderer.syncWaterPrims(nowMs: Long) {
     }
 }
 
+private fun GlesWorldRenderer.resolveMutedParticleIds(entries: List<app.linkpoint.core.model.MuteEntry>): Set<UUID> {
+    if (entries === cachedMuteEntries) return cachedMutedParticleIds
+    val resolved = SharedParticleStepCoordinator.resolveMutedParticleIds(entries)
+    cachedMuteEntries = entries
+    cachedMutedParticleIds = resolved
+    return resolved
+}
+
 internal fun GlesWorldRenderer.stepParticles(dt: Float) {
     val effectsBudget = resolveEffectsBudget()
     val effectiveMaxParticles = if (griefPanicShieldActive || safeArrivalOverrideActive) 0 else effectsBudget.maxParticles
@@ -1383,6 +1391,7 @@ internal fun GlesWorldRenderer.stepParticles(dt: Float) {
         },
         griefGuard = griefGuard,
         wind = SharedParticleStepCoordinator.resolveParticleWind(latestWeatherFrame),
+        mutedParticleIds = resolveMutedParticleIds(session.muteList.value),
     )
     if (particleBatches.isNotEmpty) {
         sharedPool.pumpAsyncStreams(textureFetcher)

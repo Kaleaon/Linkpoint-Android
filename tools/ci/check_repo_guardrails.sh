@@ -781,6 +781,35 @@ python3 ./tools/ci/report_benchmarks.py \
   --require-static-benchmark-metrics \
   "${JVM_BENCHMARK_ARGS[@]}"
 
+if [ -f ".github/workflows/benchmark-record.yml" ]; then
+  python3 - ".github/workflows/benchmark-record.yml" <<'PY'
+import re
+import sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+text = path.read_text(encoding="utf-8")
+errors = []
+
+if re.search(r"^\s*contents\s*:\s*write\b", text, re.MULTILINE):
+    errors.append(f"{path}: diagnostic benchmark-record workflow must not request contents: write")
+if not re.search(r"^\s*contents\s*:\s*read\b", text, re.MULTILINE):
+    errors.append(f"{path}: diagnostic benchmark-record workflow must declare permissions: contents: read")
+if "--dependency-verification=strict" not in text:
+    errors.append(f"{path}: must pass --dependency-verification=strict to ./gradlew")
+if re.search(r"--write-baseline\b", text):
+    errors.append(
+        f"{path}: diagnostic benchmark-record workflow must not pass --write-baseline "
+        f"(only .github/workflows/benchmark-baseline-refresh.yml may generate candidate baselines)"
+    )
+
+if errors:
+    for err in errors:
+        print(f"ERROR: {err}", file=sys.stderr)
+    sys.exit(1)
+PY
+fi
+
 OPENSIM_WORKLOAD_ARGS=()
 if [ "$OPENSIM_WORKLOAD_STRICT" = "1" ] || baseline_has_calibrated_metadata tools/ci/opensim_workload_baseline.json commit_provenance; then
     OPENSIM_WORKLOAD_ARGS+=(--require-run-provenance)

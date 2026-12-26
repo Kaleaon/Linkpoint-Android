@@ -250,12 +250,17 @@ class MeshUploadStudioEncoderTest {
         assertNotNull("Decoded face must carry skinJoints", decoded.faces.first().skinJoints)
         assertNotNull("Decoded face must carry skinWeights", decoded.faces.first().skinWeights)
 
-        val fakeTex = byteArrayOf(0x01, 0x02, 0x03, 0x04)
+        val validJ2cTex = app.linkpoint.core.image.J2kEncoder.encode(
+            width = 4,
+            height = 4,
+            components = 3,
+            pixels = ByteArray(4 * 4 * 3) { 0x7F },
+        ).bytes
         val resourcesIncluded = MeshUploadEncoder.buildAssetResources(
             model = model,
             llMeshBytes = pkg.llMeshBytes,
             boundsSize = floatArrayOf(2f, 4f, 6f),
-            embeddedTextures = listOf(fakeTex),
+            embeddedTextures = listOf(validJ2cTex),
             options = rigOptions,
         )
         val inst = resourcesIncluded["instance_list"].asLlsdList()!!.first().asLlsdMap()!!
@@ -271,12 +276,51 @@ class MeshUploadStudioEncoderTest {
             model = model,
             llMeshBytes = pkg.llMeshBytes,
             boundsSize = floatArrayOf(2f, 4f, 6f),
-            embeddedTextures = listOf(fakeTex),
+            embeddedTextures = listOf(byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47)),
             options = rigOptions.copy(includeTextures = false),
         )
         assertTrue(resourcesExcluded["texture_list"].asLlsdList()!!.isEmpty())
         val faceExcluded = resourcesExcluded["instance_list"].asLlsdList()!!.first().asLlsdMap()!!["face_list"].asLlsdList()!!.first().asLlsdMap()!!
         assertEquals(-1, (faceExcluded["image"] as Number).toInt())
+    }
+
+    @Test
+    fun buildAssetResourcesRejectsRawPngJpegAndNonJ2kTexturesWhenIncluded() {
+        val model = buildGridMesh(cells = 2)
+        val pkg = MeshUploadEncoder.encodeMultiLodPackage(model)
+        val includeOpts = MeshUploadOptions(includeTextures = true)
+
+        val rawPng = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
+        val pngErr = assertThrows(IllegalArgumentException::class.java) {
+            val _ = MeshUploadEncoder.buildAssetResources(
+                model = model,
+                llMeshBytes = pkg.llMeshBytes,
+                embeddedTextures = listOf(rawPng),
+                options = includeOpts,
+            )
+        }
+        assertTrue("Error should mention PNG or JPEG 2000: ${pngErr.message}", pngErr.message.orEmpty().contains("PNG"))
+
+        val rawJpeg = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte())
+        val jpegErr = assertThrows(IllegalArgumentException::class.java) {
+            val _ = MeshUploadEncoder.buildAssetResources(
+                model = model,
+                llMeshBytes = pkg.llMeshBytes,
+                embeddedTextures = listOf(rawJpeg),
+                options = includeOpts,
+            )
+        }
+        assertTrue("Error should mention JPEG: ${jpegErr.message}", jpegErr.message.orEmpty().contains("JPEG"))
+
+        val arbitrary = byteArrayOf(0x01, 0x02, 0x03, 0x04)
+        val _ = assertThrows(IllegalArgumentException::class.java) {
+            val _ = MeshUploadEncoder.buildAssetResources(
+                model = model,
+                llMeshBytes = pkg.llMeshBytes,
+                embeddedTextures = listOf(arbitrary),
+                options = includeOpts,
+            )
+        }
     }
 
     @Test

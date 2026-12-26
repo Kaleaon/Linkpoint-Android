@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -41,7 +40,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -89,13 +87,13 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInitialsBadge
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointExpandableState
-import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.delay
 import java.util.Locale
@@ -670,22 +668,15 @@ private fun RecentPersonRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(badgeShape)
-                    .background(avatarBg)
-                    .themedBorder(border = LocalLinkpointLook.current.borderStroke(color = avatarBorder), shape = badgeShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = RecentPeopleFilterSortLogic.initialsFor(displayName),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = avatarTextColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+            ThemedInitialsBadge(
+                text = RecentPeopleFilterSortLogic.initialsFor(displayName),
+                baseSize = 40.dp,
+                containerColor = avatarBg,
+                contentColor = avatarTextColor,
+                shape = badgeShape,
+                textStyle = MaterialTheme.typography.titleSmall,
+                border = LocalLinkpointLook.current.borderStroke(color = avatarBorder),
+            )
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
@@ -1025,31 +1016,23 @@ internal fun PeopleSearchResultRow(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(look.badgeShape)
-                        .background(cs.primaryContainer)
-                        .testTagForPersonId("grid_search_people_avatar", person.agentId),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (monogram.isNotEmpty()) {
-                        Text(
-                            text = monogram,
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                            color = cs.onPrimaryContainer,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    } else {
+                ThemedInitialsBadge(
+                    text = monogram,
+                    baseSize = 40.dp,
+                    containerColor = cs.primaryContainer,
+                    contentColor = cs.onPrimaryContainer,
+                    modifier = Modifier.testTagForPersonId("grid_search_people_avatar", person.agentId),
+                    shape = look.badgeShape,
+                    textStyle = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                    fallbackContent = {
                         Icon(
                             imageVector = LinkpointIcons.Avatar.ResidentRound,
                             contentDescription = null,
                             tint = cs.onPrimaryContainer,
                             modifier = Modifier.size(20.dp),
                         )
-                    }
-                }
+                    },
+                )
                 Column(Modifier.weight(1f)) {
                     Text(
                         text = person.fullName,
