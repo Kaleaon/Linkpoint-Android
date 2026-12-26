@@ -690,6 +690,7 @@ internal fun ParcelBudgetInspectorContent(
                 ThemedButton(
                     onClick = { onToggleXRay(!xrayEnabled) },
                     variant = if (xrayEnabled) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.OUTLINED,
+                    checked = xrayEnabled,
                     modifier = buttonModifier.testTag("parcel_budget_xray_toggle"),
                 ) {
                     Text(stringResource(R.string.world_parcel_budget_xray_toggle))
@@ -874,6 +875,7 @@ private fun ParcelBudgetObjectRowCard(
                     onClick = onToggleBeacon,
                     enabled = row.worldPos != null || hasActiveBeacon,
                     variant = if (hasActiveBeacon) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.OUTLINED,
+                    checked = hasActiveBeacon,
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("parcel_budget_beacon_${row.localId}"),
