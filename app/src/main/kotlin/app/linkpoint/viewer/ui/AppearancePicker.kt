@@ -69,6 +69,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.AdaptiveSheetPresentation
 import app.linkpoint.viewer.ui.components.AdaptiveTwoColumnGrid
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.HapticEffect
@@ -460,11 +461,19 @@ fun AppearanceBottomSheet(
         } else {
             640.dp
         }
+        val bodyHeightModifier = when (adaptiveSpec.presentation) {
+            AdaptiveSheetPresentation.TRAILING_SIDE_SHEET,
+            AdaptiveSheetPresentation.CENTERED_MODAL,
+            -> Modifier.fillMaxHeight()
+
+            AdaptiveSheetPresentation.BOTTOM_SHEET -> Modifier.fillMaxHeight(0.88f)
+        }
         Box(
             modifier = Modifier
                 .widthIn(max = sheetMaxWidth)
                 .fillMaxWidth()
-                .fillMaxHeight(0.88f),
+                .then(bodyHeightModifier)
+                .testTag("appearance_sheet_body"),
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
                 val sheetPad = activeLayout.spacingUnit.coerceIn(10.dp, 18.dp)
