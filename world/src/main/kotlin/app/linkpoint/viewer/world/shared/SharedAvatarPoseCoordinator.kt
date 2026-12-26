@@ -1000,7 +1000,9 @@ class SharedAvatarPoseCoordinator(
             // Only avatars with non-neutral vertex morphs compete for dedicated morph slots.
             val hasNonNeutralMorph = if (existing != null) {
                 val vpBytes = scene.avatarAppearance(av.fullId)?.visualParams ?: EMPTY_BYTES
-                if (vpBytes !== existing.cachedVisualParams && vpBytes.contentHashCode() != existing.cachedParamsHash) {
+                if (vpBytes !== existing.cachedVisualParams &&
+                    (vpBytes.contentHashCode() != existing.cachedParamsHash || !vpBytes.contentEquals(existing.cachedVisualParams))
+                ) {
                     !VisualParams.decode(vpBytes).vertexMorphs.isNeutral
                 } else {
                     !existing.shapeMorph.vertexMorphs.isNeutral
@@ -1587,9 +1589,10 @@ class SharedAvatarPoseCoordinator(
             val vpBytes = appState?.visualParams ?: EMPTY_BYTES
             var morphChanged = false
             if (vpBytes !== existing.cachedVisualParams) {
+                val previousVp = existing.cachedVisualParams
                 existing.cachedVisualParams = vpBytes
                 val vpHash = vpBytes.contentHashCode()
-                if (vpHash != existing.cachedParamsHash) {
+                if (vpHash != existing.cachedParamsHash || !vpBytes.contentEquals(previousVp)) {
                     existing.cachedParamsHash = vpHash
                     existing.shapeMorph = VisualParams.decode(vpBytes)
                     existing.physicsSolver.reset()
