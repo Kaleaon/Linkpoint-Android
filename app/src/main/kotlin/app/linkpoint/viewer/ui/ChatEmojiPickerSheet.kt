@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -123,205 +122,211 @@ internal fun ChatEmojiPickerSheet(
         archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
         modifier = Modifier.testTag("chat_emoji_picker_sheet"),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = density.cardPadding, vertical = density.compactSpacing),
-            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
-        ) {
-            // Search input
-            ThemedTextField(
-                value = searchQuery,
-                onValueChange = { searchQuery = it },
-                singleLine = true,
-                shape = MaterialTheme.shapes.extraLarge,
-                leadingIcon = {
-                    Icon(
-                        imageVector = LinkpointIcons.Action.Search,
-                        contentDescription = null,
-                        tint = cs.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp),
-                    )
-                },
-                trailingIcon = if (searchQuery.isNotEmpty()) {
-                    {
-                        ThemedIconButton(
-                            onClick = { searchQuery = "" },
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("chat_emoji_picker_search_clear"),
-                        ) {
-                            Icon(
-                                imageVector = LinkpointIcons.Action.Close,
-                                contentDescription = stringResource(R.string.social_chat_emoji_search_clear_cd),
-                                tint = cs.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp),
-                            )
+        ViewportBoundedSheetBody(
+            modifier = Modifier.padding(vertical = density.compactSpacing),
+            horizontalPadding = density.cardPadding,
+            verticalSpacing = density.listSpacing,
+            header = {
+                // Search input
+                ThemedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    singleLine = true,
+                    shape = MaterialTheme.shapes.extraLarge,
+                    leadingIcon = {
+                        Icon(
+                            imageVector = LinkpointIcons.Action.Search,
+                            contentDescription = null,
+                            tint = cs.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    },
+                    trailingIcon = if (searchQuery.isNotEmpty()) {
+                        {
+                            ThemedIconButton(
+                                onClick = { searchQuery = "" },
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("chat_emoji_picker_search_clear"),
+                            ) {
+                                Icon(
+                                    imageVector = LinkpointIcons.Action.Close,
+                                    contentDescription = stringResource(R.string.social_chat_emoji_search_clear_cd),
+                                    tint = cs.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
                         }
-                    }
-                } else {
-                    null
-                },
-                placeholder = {
-                    Text(
-                        text = stringResource(R.string.social_chat_emoji_search_placeholder),
-                        style = MaterialTheme.typography.bodyMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-                accessibilityLabel = stringResource(R.string.social_chat_emoji_search_placeholder),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("chat_emoji_picker_search"),
-            )
-
-            // Category tabs (hidden while actively filtering by search query)
-            if (searchQuery.isBlank()) {
-                Row(
+                    } else {
+                        null
+                    },
+                    placeholder = {
+                        Text(
+                            text = stringResource(R.string.social_chat_emoji_search_placeholder),
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    accessibilityLabel = stringResource(R.string.social_chat_emoji_search_placeholder),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .testTag("chat_emoji_picker_tabs"),
-                    horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    EmojiPickerTab.entries.forEach { tab ->
-                        val isSelected = tab == selectedTab
-                        val tabLabel = stringResource(tab.labelRes)
-                        Column(
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .clip(MaterialTheme.shapes.small)
-                                .audioClickable(role = Role.Tab) {
-                                    performHaptic(HapticEffect.CHIP_TAP)
-                                    selectedTab = tab
-                                }
-                                .semantics {
-                                    selected = isSelected
-                                }
-                                .padding(horizontal = 8.dp, vertical = 6.dp)
-                                .testTag("chat_emoji_tab_${tab.id}"),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center,
-                        ) {
-                            Text(
-                                text = tabLabel,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                                color = if (isSelected) cs.primary else cs.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .padding(top = 4.dp)
-                                    .width(36.dp)
-                                    .height(2.dp)
-                                    .background(if (isSelected) cs.primary else cs.surface.copy(alpha = 0f)),
-                            )
-                        }
-                    }
-                }
-            }
+                        .testTag("chat_emoji_picker_search"),
+                )
 
-            // Adaptive emoji grid (up to 7 columns on standard phones, >= 48dp cells on compact screens)
-            LazyVerticalGrid(
-                columns = GridCells.Adaptive(minSize = EMOJI_GRID_CELL_MIN_SIZE),
-                contentPadding = PaddingValues(bottom = density.listSpacing),
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 200.dp, max = 280.dp)
-                    .testTag("chat_emoji_picker_grid"),
-            ) {
-                if (searchQuery.isNotBlank()) {
-                    if (searchResults.isEmpty()) {
-                        item(span = { GridItemSpan(maxLineSpan) }) {
-                            Text(
-                                text = stringResource(R.string.social_chat_emoji_no_results),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = cs.onSurfaceVariant,
+                // Category tabs (hidden while actively filtering by search query)
+                if (searchQuery.isBlank()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .testTag("chat_emoji_picker_tabs"),
+                        horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        EmojiPickerTab.entries.forEach { tab ->
+                            val isSelected = tab == selectedTab
+                            val tabLabel = stringResource(tab.labelRes)
+                            Column(
                                 modifier = Modifier
-                                    .padding(vertical = 16.dp)
-                                    .testTag("chat_emoji_picker_empty"),
-                            )
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .clip(MaterialTheme.shapes.small)
+                                    .audioClickable(role = Role.Tab) {
+                                        performHaptic(HapticEffect.CHIP_TAP)
+                                        selectedTab = tab
+                                    }
+                                    .semantics {
+                                        selected = isSelected
+                                    }
+                                    .padding(horizontal = 8.dp, vertical = 6.dp)
+                                    .testTag("chat_emoji_tab_${tab.id}"),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center,
+                            ) {
+                                Text(
+                                    text = tabLabel,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                    color = if (isSelected) cs.primary else cs.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .padding(top = 4.dp)
+                                        .width(36.dp)
+                                        .height(2.dp)
+                                        .background(if (isSelected) cs.primary else cs.surface.copy(alpha = 0f)),
+                                )
+                            }
                         }
-                    } else {
-                        items(searchResults, key = { "search_${it.shortcode}" }) { entry ->
-                            EmojiGridCell(
-                                entry = entry,
-                                onClick = {
-                                    performHaptic(HapticEffect.CHIP_TAP)
-                                    onSelectEmoji(entry)
-                                },
-                            )
-                        }
-                    }
-                } else if (selectedTab == EmojiPickerTab.RECENT) {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        Text(
-                            text = stringResource(R.string.social_chat_emoji_category_recent),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = cs.onSurfaceVariant,
-                            modifier = Modifier
-                                .padding(vertical = 4.dp)
-                                .testTag("chat_emoji_recent_header"),
-                        )
-                    }
-                    if (recentEntries.isEmpty()) {
-                        item(span = { GridItemSpan(maxLineSpan) }) {
-                            Text(
-                                text = stringResource(R.string.social_chat_emoji_recent_empty),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurfaceVariant,
-                                modifier = Modifier
-                                    .padding(vertical = 8.dp)
-                                    .testTag("chat_emoji_recent_empty"),
-                            )
-                        }
-                    } else {
-                        items(recentEntries, key = { "recent_${it.shortcode}" }) { entry ->
-                            EmojiGridCell(
-                                entry = entry,
-                                onClick = {
-                                    performHaptic(HapticEffect.CHIP_TAP)
-                                    onSelectEmoji(entry)
-                                },
-                            )
-                        }
-                    }
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        Text(
-                            text = stringResource(R.string.social_chat_emoji_category_smileys),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = cs.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
-                        )
-                    }
-                    items(activeCategoryEntries, key = { "recent_all_${it.shortcode}" }) { entry ->
-                        EmojiGridCell(
-                            entry = entry,
-                            onClick = {
-                                performHaptic(HapticEffect.CHIP_TAP)
-                                onSelectEmoji(entry)
-                            },
-                        )
-                    }
-                } else {
-                    items(activeCategoryEntries, key = { "cat_${it.shortcode}" }) { entry ->
-                        EmojiGridCell(
-                            entry = entry,
-                            onClick = {
-                                performHaptic(HapticEffect.CHIP_TAP)
-                                onSelectEmoji(entry)
-                            },
-                        )
                     }
                 }
-            }
-        }
+            },
+            body = { _ ->
+                // Adaptive emoji grid (up to 7 columns on standard phones, >= 48dp cells on compact screens)
+                LazyVerticalGrid(
+                    columns = GridCells.Adaptive(minSize = EMOJI_GRID_CELL_MIN_SIZE),
+                    contentPadding = PaddingValues(bottom = density.listSpacing),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .adaptiveSheetListHeight(
+                            columnScope = this,
+                            phoneMaxHeight = 280.dp,
+                            phoneMinHeight = 200.dp,
+                            useWeightOnBottomSheet = true,
+                        )
+                        .testTag("chat_emoji_picker_grid"),
+                ) {
+                    if (searchQuery.isNotBlank()) {
+                        if (searchResults.isEmpty()) {
+                            item(span = { GridItemSpan(maxLineSpan) }) {
+                                Text(
+                                    text = stringResource(R.string.social_chat_emoji_no_results),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = cs.onSurfaceVariant,
+                                    modifier = Modifier
+                                        .padding(vertical = 16.dp)
+                                        .testTag("chat_emoji_picker_empty"),
+                                )
+                            }
+                        } else {
+                            items(searchResults, key = { "search_${it.shortcode}" }) { entry ->
+                                EmojiGridCell(
+                                    entry = entry,
+                                    onClick = {
+                                        performHaptic(HapticEffect.CHIP_TAP)
+                                        onSelectEmoji(entry)
+                                    },
+                                )
+                            }
+                        }
+                    } else if (selectedTab == EmojiPickerTab.RECENT) {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            Text(
+                                text = stringResource(R.string.social_chat_emoji_category_recent),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.onSurfaceVariant,
+                                modifier = Modifier
+                                    .padding(vertical = 4.dp)
+                                    .testTag("chat_emoji_recent_header"),
+                            )
+                        }
+                        if (recentEntries.isEmpty()) {
+                            item(span = { GridItemSpan(maxLineSpan) }) {
+                                Text(
+                                    text = stringResource(R.string.social_chat_emoji_recent_empty),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.onSurfaceVariant,
+                                    modifier = Modifier
+                                        .padding(vertical = 8.dp)
+                                        .testTag("chat_emoji_recent_empty"),
+                                )
+                            }
+                        } else {
+                            items(recentEntries, key = { "recent_${it.shortcode}" }) { entry ->
+                                EmojiGridCell(
+                                    entry = entry,
+                                    onClick = {
+                                        performHaptic(HapticEffect.CHIP_TAP)
+                                        onSelectEmoji(entry)
+                                    },
+                                )
+                            }
+                        }
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            Text(
+                                text = stringResource(R.string.social_chat_emoji_category_smileys),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
+                            )
+                        }
+                        items(activeCategoryEntries, key = { "recent_all_${it.shortcode}" }) { entry ->
+                            EmojiGridCell(
+                                entry = entry,
+                                onClick = {
+                                    performHaptic(HapticEffect.CHIP_TAP)
+                                    onSelectEmoji(entry)
+                                },
+                            )
+                        }
+                    } else {
+                        items(activeCategoryEntries, key = { "cat_${it.shortcode}" }) { entry ->
+                            EmojiGridCell(
+                                entry = entry,
+                                onClick = {
+                                    performHaptic(HapticEffect.CHIP_TAP)
+                                    onSelectEmoji(entry)
+                                },
+                            )
+                        }
+                    }
+                }
+            },
+        )
     }
 }
 

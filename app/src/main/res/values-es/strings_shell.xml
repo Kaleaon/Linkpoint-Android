@@ -539,7 +539,6 @@
     </plurals>
     <string name="offline_build_edit_kind_create">Crear prim</string>
     <string name="offline_build_edit_kind_delete">Eliminar prim</string>
-    <string name="offline_build_edit_kind_nudge">Ajuste fino</string>
     <string name="offline_build_edit_kind_position">Posición</string>
     <string name="offline_build_edit_kind_prim_params">Parámetros de forma</string>
     <string name="offline_build_edit_kind_rotation">Rotación</string>
@@ -1521,6 +1520,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_shortcut_cycle_side_pane">Cambiar ventanas y paneles</string>
     <string name="shell_desktop_shortcut_cycle_windows_panes_reverse">Cambiar ventanas y paneles (inverso)</string>
     <string name="shell_desktop_shortcut_diagnostics_stats">Diagnósticos y estadísticas</string>
+    <string name="shell_desktop_shortcut_focus_menu_bar">Enfocar barra de menús</string>
     <string name="shell_desktop_shortcut_friends">Amigos</string>
     <string name="shell_desktop_shortcut_group_build_mode">Modo de construcción</string>
     <string name="shell_desktop_shortcut_group_desktop_menu">Menú de escritorio</string>
