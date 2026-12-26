@@ -36,7 +36,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -65,6 +64,7 @@ import app.linkpoint.viewer.ui.components.ThemedSlider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -329,6 +329,8 @@ internal fun TerrainSculptTopStatusPill(
                             interactionSource = closeInteractionSource,
                             indication = LocalIndication.current,
                             role = Role.Button,
+                            // activeTool's transition owns DRAWER_CLOSE, so don't add a second cue.
+                            sound = null,
                             onClick = onClose,
                         )
                         .semantics { contentDescription = closeCd }
@@ -830,7 +832,8 @@ internal fun TerrainSculptDockedPanel(
                                         shape = look.segShape,
                                     )
                                     .linkpointBringIntoViewOnFocus()
-                                    .audioClickable(
+                                    .audioSelectable(
+                                        selected = isSelected,
                                         interactionSource = sizeInteractionSource,
                                         indication = LocalIndication.current,
                                         role = Role.Tab,
@@ -839,7 +842,6 @@ internal fun TerrainSculptDockedPanel(
                                             onHaptic(HapticEffect.CHIP_TAP)
                                         },
                                     )
-                                    .semantics { selected = isSelected }
                                     .testTag("terrain_sculpt_size_$sizeCode"),
                             ) {
                                 Text(
@@ -1019,14 +1021,14 @@ private fun TerrainSegmentButton(
                     shape = look.segShape,
                 )
                 .linkpointBringIntoViewOnFocus()
-                .audioClickable(
+                .audioSelectable(
+                    selected = selected,
                     interactionSource = interactionSource,
                     indication = LocalIndication.current,
                     role = Role.Tab,
                     onClick = onClick,
                 )
                 .padding(horizontal = densitySpacing.listSpacing)
-                .semantics { this.selected = selected }
                 .testTag(testTag),
         ) {
             Text(
