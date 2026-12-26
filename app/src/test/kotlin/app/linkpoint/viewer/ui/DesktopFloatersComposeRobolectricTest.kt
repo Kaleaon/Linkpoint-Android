@@ -363,6 +363,9 @@ class DesktopFloatersComposeRobolectricTest {
     fun rightDockedFloaterRegistersSystemGestureExclusionScopedToResizeHandle() {
         for (panelId in host.layoutState.value.panels.keys) {
             host.closeLayoutPanel(panelId)
+            if (host.layoutState.value.panels[panelId]?.open == true) {
+                host.minimiseLayoutPanel(panelId)
+            }
         }
         // Dock inventory flush against the right edge of the 1440x900 viewport.
         host.floatLayoutPanel("inventory", LpRect(xDp = 1094, yDp = 48, widthDp = 346, heightDp = 400))

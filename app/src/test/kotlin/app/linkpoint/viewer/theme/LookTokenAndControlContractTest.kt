@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -6627,11 +6628,27 @@ class LookTokenAndControlContractTest {
                     border = solidBorder,
                     useDefaultBorder = true,
                 )
-                val expectedTintedStroke = look.borderStroke(
+                val preClampedTintedStroke = look.borderStroke(
                     color = tintedBorderColor,
                     containerColor = colorStyle.containerColor,
                     clampOpaque = false,
                 )
+                val expectedContrastBg = when {
+                    colorStyle.containerColor == Color.Transparent -> cs.surface
+                    colorStyle.containerColor.alpha < 1f -> colorStyle.containerColor.compositeOver(cs.surface)
+                    else -> colorStyle.containerColor
+                }
+                val preClampedColor = (preClampedTintedStroke.brush as SolidColor).value
+                val finalClampedColor = look.resolveInteractiveBorderColor(
+                    color = preClampedColor,
+                    containerColor = expectedContrastBg,
+                    clampOpaque = true,
+                )
+                val expectedTintedStroke = if (finalClampedColor != preClampedColor) {
+                    BorderStroke(preClampedTintedStroke.width, finalClampedColor)
+                } else {
+                    preClampedTintedStroke
+                }
                 assertEquals("$tag Metro $preservedRole preserves borderColor style", expectedTintedStroke, colorStyle.border)
                 assertEquals("$tag Metro $preservedRole preserves borderColor surfaceBorder", expectedTintedStroke, colorPolicy.surfaceBorder)
                 assertEquals("$tag Metro $preservedRole preserves SolidColor style", solidBorder, solidStyle.border)
