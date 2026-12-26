@@ -1645,7 +1645,7 @@
     <string name="shell_login_mode_offline">离线</string>
     <string name="shell_login_need_help_logging_in">需要帮忙吗?</string>
     <string name="shell_login_offline_build_studio">离线建造工作室</string>
-    <string name="shell_login_orbital_cockpit_link">有机锁链</string>
+    <string name="shell_login_orbital_cockpit_link">轨道驾驶舱链路</string>
     <string name="shell_login_overlay_controls">控制与按键绑定</string>
     <string name="shell_login_overlay_developer_settings">开发者设置</string>
     <string name="shell_login_overlay_diagnostics">诊断与错误报告</string>
