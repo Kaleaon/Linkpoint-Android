@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -70,18 +71,15 @@ internal fun SharedCachePurgeActionRow(
         color = if (enabled) cs.error else stateTokens.buttonOutlinedDisabledBorderColor,
         width = look.controlBorderWidth,
     )
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-    ) {
+    val stackVertically = LocalDensity.current.fontScale >= 1.5f
+    val clearCurrentButton: @Composable (Modifier) -> Unit = { buttonModifier ->
         ThemedButton(
             onClick = onClearCurrentGrid,
             enabled = enabled,
             colors = destructiveColors,
             border = destructiveBorder,
             modifier =
-            Modifier
-                .weight(1f)
+            buttonModifier
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag(clearCurrentGridTestTag),
             variant = ThemedButtonVariant.OUTLINED,
@@ -90,14 +88,15 @@ internal fun SharedCachePurgeActionRow(
             Spacer(Modifier.width(6.dp))
             Text(stringResource(R.string.settings_cache_settings_clear_current_grid))
         }
+    }
+    val clearAllButton: @Composable (Modifier) -> Unit = { buttonModifier ->
         ThemedButton(
             onClick = onClearAllGrids,
             enabled = enabled,
             colors = destructiveColors,
             border = destructiveBorder,
             modifier =
-            Modifier
-                .weight(1f)
+            buttonModifier
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag(clearAllGridsTestTag),
             variant = ThemedButtonVariant.OUTLINED,
@@ -105,6 +104,23 @@ internal fun SharedCachePurgeActionRow(
             Icon(Icons.Filled.DeleteSweep, contentDescription = null)
             Spacer(Modifier.width(6.dp))
             Text(stringResource(R.string.settings_cache_settings_clear_all_grids))
+        }
+    }
+    if (stackVertically) {
+        Column(
+            modifier = modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+        ) {
+            clearCurrentButton(Modifier.fillMaxWidth())
+            clearAllButton(Modifier.fillMaxWidth())
+        }
+    } else {
+        Row(
+            modifier = modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+        ) {
+            clearCurrentButton(Modifier.weight(1f))
+            clearAllButton(Modifier.weight(1f))
         }
     }
 }

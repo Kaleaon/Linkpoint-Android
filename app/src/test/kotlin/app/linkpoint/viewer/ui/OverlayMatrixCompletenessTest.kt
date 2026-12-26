@@ -147,16 +147,26 @@ class OverlayMatrixCompletenessTest {
             discoveredFiles.isNotEmpty(),
         )
 
-        val standaloneEntries = OverlayRegistry.CONCRETE_ENTRIES.filter { it.composableSymbol == null }
-        val registeredPaths = standaloneEntries.map { it.relativeFilePath }
+        val concreteFileEntries = OverlayRegistry.CONCRETE_ENTRIES.filterNot {
+            it.relativeFilePath.endsWith("Ui.kt")
+        }
+        val concreteRegistryKeys = concreteFileEntries.map { it.registryKey }
         assertEquals(
-            "Duplicate relativeFilePath entries detected among standalone entries in OverlayRegistry.CONCRETE_ENTRIES",
-            registeredPaths.size,
-            registeredPaths.toSet().size,
+            "Duplicate registryKey entries detected among concrete overlay entries in OverlayRegistry.CONCRETE_ENTRIES",
+            concreteRegistryKeys.size,
+            concreteRegistryKeys.toSet().size,
+        )
+        val standaloneEntries = concreteFileEntries.filter { it.composableSymbol == null }
+        val standalonePaths = standaloneEntries.map { it.relativeFilePath }
+        assertEquals(
+            "Duplicate relativeFilePath entries without composableSymbol detected in OverlayRegistry.CONCRETE_ENTRIES",
+            standalonePaths.size,
+            standalonePaths.toSet().size,
         )
 
-        val missingFiles = discoveredFiles.toSet() - registeredPaths.toSet()
-        val staleEntries = registeredPaths.toSet() - discoveredFiles.toSet()
+        val registeredPaths = concreteFileEntries.map { it.relativeFilePath }.toSet()
+        val missingFiles = discoveredFiles.toSet() - registeredPaths
+        val staleEntries = registeredPaths - discoveredFiles.toSet()
         assertTrue(
             "Concrete overlay files missing from OverlayRegistry.CONCRETE_ENTRIES (${missingFiles.size}): " +
                 "$missingFiles\nStale entries no longer on disk (${staleEntries.size}): $staleEntries",
@@ -203,7 +213,9 @@ class OverlayMatrixCompletenessTest {
             discovered.isNotEmpty(),
         )
 
-        val registeredEmbedded = OverlayRegistry.CONCRETE_ENTRIES.filter { it.composableSymbol != null }
+        val registeredEmbedded = OverlayRegistry.CONCRETE_ENTRIES.filter {
+            it.composableSymbol != null && it.relativeFilePath.endsWith("Ui.kt")
+        }
         val registeredKeys = registeredEmbedded.map { it.registryKey }
         assertEquals(
             "Duplicate embedded overlay entries detected in OverlayRegistry.CONCRETE_ENTRIES",
@@ -405,6 +417,8 @@ class OverlayMatrixCompletenessTest {
                 "Internal sheet body helper rendered inside ContactSetsManagerSheet with a create/edit ThemedDialog.",
             "ContactSetsUi.kt#HostTeleportMessageDialog" to
                 "Thin ViewerHost state adapter delegating directly to TeleportMessageDialog.",
+            "RoleplayStudioUi.kt#PersonaPickerSelectorRow" to
+                "Private selector-row helper inside PersonaStudioSheet that opens an inline picker dialog.",
         )
     }
 }

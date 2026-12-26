@@ -47,7 +47,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.linkpoint.core.ViewerIdentity
 import app.linkpoint.core.diagnostics.BugReport
 import app.linkpoint.core.diagnostics.BugReportSeverity
 import app.linkpoint.core.login.DestinationKind
@@ -58,7 +57,6 @@ import app.linkpoint.core.net.AutoReconnectState
 import app.linkpoint.core.tools.PairingPayload
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.core.tools.SlurlParser
-import app.linkpoint.viewer.AppVersion
 import app.linkpoint.viewer.DisconnectNotice
 import app.linkpoint.viewer.LocalGridRuntime
 import app.linkpoint.viewer.LocalGridStatus
@@ -151,7 +149,6 @@ import app.linkpoint.viewer.ui.components.stargateTacticalFrame
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
-import app.linkpoint.viewer.ui.logo.LinkpointLogo
 import app.linkpoint.viewer.ui.qr.ScannedLocalRegionConfirmDialog
 import app.linkpoint.viewer.ui.qr.rememberQrScannerLauncher
 import kotlinx.coroutines.Dispatchers
@@ -1534,38 +1531,7 @@ internal fun ColumnScope.LoginBrandHeader(
         LoginHeaderStyle.NONE -> Unit
     }
 
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
-    ) {
-        LinkpointLogo(modifier = Modifier.size(78.dp))
-        Column(Modifier.weight(1f)) {
-            val context = LocalContext.current
-            val appVersion = remember(context) { AppVersion.read(context) }
-            val typography = MaterialTheme.typography
-            val isEditorialHeader = look.loginHeaderStyle == LoginHeaderStyle.EDITORIAL_RULES
-            Text(
-                text = brandHeader,
-                style = if (isEditorialHeader) {
-                    LayoutPacks.editorialMastheadTitleStyle(layout, typography)
-                } else {
-                    typography.headlineMedium
-                },
-                color = cs.primary,
-                modifier = Modifier.linkpointHeading(),
-            )
-            Text(
-                text = "${ViewerIdentity.CHANNEL} ${appVersion.versionName}",
-                style = if (isEditorialHeader) {
-                    LayoutPacks.editorialMastheadSubtitleStyle(layout, typography)
-                } else {
-                    typography.labelMedium
-                },
-                color = cs.onSurfaceVariant,
-            )
-        }
-    }
+    LoginBrandLockup(brandHeader = brandHeader)
 
     Spacer(Modifier.height(LocalLinkpointDensity.current.microSpacing))
 }

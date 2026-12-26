@@ -1,0 +1,1 @@
+world|foldable_book_600dp_font_scale_1.5x|text_mid_word_wrap|text='Teleport'

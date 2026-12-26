@@ -1,28 +1,115 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.media.CastMediaSource
 import app.linkpoint.viewer.media.CastRouteState
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
+import org.junit.After
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 class CastControlsComposeRobolectricTest {
 
     @get:Rule
     val composeRule = createComposeRule()
+
+    @After
+    fun resetFontScale() {
+        RuntimeEnvironment.setFontScale(1.0f)
+    }
+
+    private fun assertPhoneStressInvariants(
+        configName: String,
+        viewportWidthDp: Float,
+        viewportHeightDp: Float,
+        fontScale: Float,
+    ) {
+        RuntimeEnvironment.setFontScale(fontScale)
+        val castState = CastRouteState(
+            isPlayServicesAvailable = true,
+            isCastAvailable = true,
+            isConnected = true,
+            deviceName = "Living Room Speaker",
+            activeSource = CastMediaSource.PARCEL_MUSIC,
+            activeMediaTitle = "Lofi Chill Radio",
+            isRemotePlaying = true,
+            remoteVolume = 0.72f,
+        )
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalReduceMotionPreference provides true,
+                LocalDensity provides Density(baseDensity.density, fontScale),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Surface(modifier = Modifier.fillMaxSize()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            CastRouteButton(
+                                castState = castState,
+                                onClick = {},
+                                testTag = "cast_stress_button",
+                            )
+                            ActiveCastRouteStrip(
+                                castState = castState,
+                                onTogglePlayPause = {},
+                                onStop = {},
+                                onVolumeChange = {},
+                                onDisconnect = {},
+                                testTagPrefix = "cast_stress_strip",
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val violations = LayoutInvariantChecker.collectSurfaceViolations(
+            composeRule = composeRule,
+            surfaceId = "cast_controls",
+            surfaceDisplayName = "Cast Controls",
+            configName = configName,
+            viewportWidthDp = viewportWidthDp,
+            viewportHeightDp = viewportHeightDp,
+            fontScale = fontScale,
+        )
+        assertTrue(
+            "Expected zero layout invariant violations for $configName, got:\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
 
     @Test
     fun castRouteButtonHidesWhenCastUnavailableAndShowsWhenAvailable() {
@@ -114,5 +201,38 @@ class CastControlsComposeRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("sound_music_cast_button").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("sound_music_cast_strip").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h533dp")
+    fun castControlsPassPhone320dpInvariants() {
+        assertPhoneStressInvariants(
+            configName = "cast_controls_phone_320dp",
+            viewportWidthDp = 320f,
+            viewportHeightDp = 533f,
+            fontScale = 1.0f,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun castControlsPassPhone360dpFontScale1_5xInvariants() {
+        assertPhoneStressInvariants(
+            configName = "cast_controls_phone_360dp_1.5x",
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+            fontScale = 1.5f,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun castControlsPassPhone360dpFontScale2_0xInvariants() {
+        assertPhoneStressInvariants(
+            configName = "cast_controls_phone_360dp_2.0x",
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+            fontScale = 2.0f,
+        )
     }
 }

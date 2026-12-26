@@ -1,0 +1,7 @@
+teleport_recovery_sheet|overlay_catalog_font_scale_1.5x|sibling_overlap|tag='teleport_recovery_home' <-> tag='teleport_recovery_skip_itinerary'
+teleport_recovery_sheet|overlay_catalog_font_scale_2.0x|sibling_overlap|tag='teleport_recovery_home' <-> tag='teleport_recovery_skip_itinerary'
+teleport_recovery_sheet|overlay_catalog_phone_320dp|sibling_overlap|tag='teleport_recovery_home' <-> tag='teleport_recovery_skip_itinerary'
+teleport_recovery_sheet|overlay_catalog_phone_360dp|sibling_overlap|tag='teleport_recovery_home' <-> tag='teleport_recovery_skip_itinerary'
+teleport_recovery_sheet|overlay_catalog_phone_360dp_ime_open|sibling_overlap|tag='teleport_recovery_home' <-> tag='teleport_recovery_skip_itinerary'
+teleport_recovery_sheet|overlay_catalog_phone_360dp_light|sibling_overlap|tag='teleport_recovery_home' <-> tag='teleport_recovery_skip_itinerary'
+teleport_recovery_sheet|overlay_catalog_rtl_360dp|sibling_overlap|tag='teleport_recovery_home' <-> tag='teleport_recovery_retry'

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -61,6 +62,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleAutoDismissEffect
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -246,6 +248,7 @@ fun RegionDebugConsoleSheet(
         onClose = onDismiss,
         closeTestTag = "region_debug_console_close_button",
         scrollableBody = false,
+        compactMinBodyHeight = 260.dp,
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
         modifier = modifier.testTag("region_debug_console_sheet"),
         headerActions = {
@@ -372,10 +375,11 @@ fun RegionDebugConsoleSheet(
             }
         },
     ) {
+        val unifiedScroll = LocalCompactChromeUnifiedScroll.current
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f, fill = true),
+                .then(if (unifiedScroll) Modifier else Modifier.weight(1f, fill = true)),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             if (unavailableReason != null) {
@@ -441,14 +445,18 @@ fun RegionDebugConsoleSheet(
                 shape = MaterialTheme.shapes.medium,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f, fill = true)
-                    .heightIn(min = 220.dp)
+                    .adaptiveSheetListHeight(
+                        columnScope = this,
+                        phoneMaxHeight = 360.dp,
+                        phoneMinHeight = 160.dp,
+                        useWeightOnBottomSheet = true,
+                    )
                     .testTag("region_debug_console_transcript"),
             ) {
                 SelectionContainer {
                     LazyColumn(
                         state = listState,
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(density.cardPadding),
                         verticalArrangement = Arrangement.spacedBy(density.microSpacing),
                     ) {

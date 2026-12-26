@@ -171,6 +171,7 @@ internal fun SpatialPinDetailSheet(
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
         paneTitleText = pin.title,
+        compactHeightScrollAdaptive = false,
         archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
         modifier = Modifier.testTag("spatial_pin_detail_sheet"),
     ) {
@@ -374,6 +375,7 @@ internal fun SpatialPinEditorSheet(
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
         paneTitleText = editorPaneTitle,
+        compactHeightScrollAdaptive = false,
         archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
         modifier = Modifier.testTag("spatial_pin_editor_sheet"),
     ) {
@@ -596,6 +598,7 @@ internal fun UriSpatialPinImportSheet(
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
         paneTitleText = heading,
+        compactHeightScrollAdaptive = false,
         archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
         modifier = Modifier.testTag("uri_spatial_pin_import_sheet"),
     ) {

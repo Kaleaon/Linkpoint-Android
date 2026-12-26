@@ -35,6 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -229,10 +230,16 @@ internal fun ExperiencesScreen(
                     verticalArrangement = Arrangement.Center,
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
+                    val rawUnsupportedBody = stringResource(R.string.experiences_unsupported_body)
+                    val unsupportedBody = if (LocalDensity.current.fontScale >= 1.5f) {
+                        rawUnsupportedBody.replace("ExperiencePreferences", "Experience\u200BPreferences")
+                    } else {
+                        rawUnsupportedBody
+                    }
                     LinkpointStateBlock(
                         kind = StateBlockKind.EMPTY,
                         title = stringResource(R.string.experiences_unsupported_title),
-                        message = stringResource(R.string.experiences_unsupported_body),
+                        message = unsupportedBody,
                         icon = Icons.Filled.Security,
                         modifier = Modifier.fillMaxWidth(),
                     )
