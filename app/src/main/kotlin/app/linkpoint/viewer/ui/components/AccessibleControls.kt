@@ -3275,6 +3275,7 @@ fun ThemedLabeledSlider(
     var draftText by remember { mutableStateOf("") }
     var hadFocus by remember { mutableStateOf(false) }
     val focusRequester = remember { FocusRequester() }
+    val valueChipFocusRequester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
 
     LaunchedEffect(editing) {
@@ -3283,10 +3284,15 @@ fun ThemedLabeledSlider(
         } else if (hadFocus) {
             // Removing the focused field from composition can transfer focus to
             // another text field (e.g. the studio search field), which would keep
-            // worldInput.textInputFocused stuck true after IME Done. Clear focus
-            // again once the field is gone.
+            // worldInput.textInputFocused stuck true after IME Done; clearFocus
+            // alone did not reliably prevent that transfer. Return focus to the
+            // (non-text) value chip instead, which deterministically blurs any
+            // text field that grabbed focus and releases its focus lease.
             hadFocus = false
-            focusManager.clearFocus(force = true)
+            val chipFocused = runCatching { valueChipFocusRequester.requestFocus() }.isSuccess
+            if (!chipFocused) {
+                focusManager.clearFocus(force = true)
+            }
         }
     }
 
@@ -3294,10 +3300,10 @@ fun ThemedLabeledSlider(
         if (!editing) return
         val config = numericInputConfig ?: return
         val parsed = AccessibleControlsDefaults.parseSliderNumericInput(draftText, config.mode)
-        // Clear focus explicitly: removing the field from composition does not
-        // reliably blur it, which left worldInput.textInputFocused stuck true.
-        focusManager.clearFocus(force = true)
+        // Close the editor before clearing focus so the resulting blur cannot
+        // re-enter commitNumericDraft through onFocusChanged.
         editing = false
+        focusManager.clearFocus(force = true)
         if (parsed != null) {
             config.onNumericCommit(parsed)
         }
@@ -3442,6 +3448,7 @@ fun ThemedLabeledSlider(
                         editing = true
                     },
                     onResetToDefault = ::resetToDefault,
+                    modifier = Modifier.focusRequester(valueChipFocusRequester),
                 )
             }
         }
@@ -3680,6 +3687,7 @@ private fun SliderNumericValueChip(
     valueChipTestTag: String?,
     onEdit: () -> Unit,
     onResetToDefault: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
     val performUiAudio = rememberUiAudioPerformer()
@@ -3708,7 +3716,7 @@ private fun SliderNumericValueChip(
         ) {
             Box(
                 contentAlignment = Alignment.Center,
-                modifier = Modifier
+                modifier = modifier
                     .defaultMinSize(
                         minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
                         minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
@@ -3766,7 +3774,7 @@ private fun SliderNumericValueChip(
             shape = MaterialTheme.shapes.medium,
             color = cs.surfaceContainerHigh,
             border = chipBorder,
-            modifier = Modifier
+            modifier = modifier
                 .defaultMinSize(
                     minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
                     minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
