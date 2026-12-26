@@ -900,11 +900,11 @@ class AppearanceBottomSheetThemeStudioRobolectricTest {
 
         composeRule.setContent {
             val paletteKey by app.host.palette.collectAsState()
-            val layoutPack by app.host.activeLayoutPack.collectAsState()
+            val layoutKey by app.host.layout.collectAsState()
             val customTheme by app.host.customTheme.collectAsState()
             LinkpointTheme(
                 palette = Palettes.byKey(paletteKey),
-                layout = layoutPack,
+                layout = LayoutPacks.byKey(layoutKey),
                 customTheme = customTheme,
             ) {
                 AppearanceBottomSheet(host = app.host, onDismiss = {})

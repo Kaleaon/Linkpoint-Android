@@ -27,7 +27,7 @@ import java.util.Locale
  */
 class AppLanguageAndPickerContractTest {
 
-    private fun readAppFile(relPath: String): String = listOf(File(relPath), File("app", relPath)).first { it.exists() }.readText()
+    private fun readAppFile(relPath: String): String = listOf(File(relPath), File("app", relPath), File("../viewer-host", relPath), File("viewer-host", relPath)).first { it.exists() }.readText()
 
     @Test
     fun normalizeTagAndLookupHandleCanonicalAndRegionalTags() {
