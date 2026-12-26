@@ -1681,53 +1681,56 @@ internal fun StargateChevronStrip(
     }
     val chevronPath = remember { Path() }
     val segmentCache = remember { StargateChevronSegmentCache() }
-    Canvas(
+    Box(
         modifier = modifier
+            .defaultMinSize(minHeight = 10.dp)
             .clipToBounds()
             .testTag("stargate_chevron_strip")
             .semantics {
                 stateDescription = stripStateDescription
             },
     ) {
-        val count = StargateChevronSector.CHEVRON_COUNT
-        if (count <= 0 || size.width <= 0f || size.height <= 0f) return@Canvas
-        val segments = segmentCache.getOrCompute(
-            totalWidth = size.width,
-            count = count,
-            preferredGapPx = 6.dp.toPx(),
-            isRtl = layoutDirection == LayoutDirection.Rtl,
-        )
-        if (segments.isEmpty()) return@Canvas
-        for (segment in segments) {
-            val i = segment.logicalIndex
-            val left = segment.left
-            val segWidth = segment.width
-            val color = chevronColors[i]
-            val progress = chevronProgress[i].coerceIn(0f, 1f)
-            val tip = 4.dp.toPx().coerceAtMost(segWidth * 0.25f)
-            chevronPath.rewind()
-            chevronPath.moveTo(left + tip, 0f)
-            chevronPath.lineTo(left + segWidth - tip, 0f)
-            chevronPath.lineTo(left + segWidth, size.height)
-            chevronPath.lineTo(left, size.height)
-            chevronPath.close()
-            drawPath(path = chevronPath, color = color)
-            if (progress > 0.01f) {
-                val availableSpan = (segWidth - tip * 2f).coerceAtLeast(0f)
-                val insetSpan = availableSpan * progress
-                val highlightLeft = left + tip + (availableSpan - insetSpan) * 0.5f
-                val highlightHeight = (size.height * 0.28f).coerceIn(0f, size.height)
-                if (insetSpan > 0f && highlightHeight > 0f) {
-                    val highlightBase = if (i == activeChevron) {
-                        stripColors.activeHighlight
-                    } else {
-                        stripColors.engagedHighlight
+        Canvas(modifier = Modifier.matchParentSize()) {
+            val count = StargateChevronSector.CHEVRON_COUNT
+            if (count <= 0 || size.width <= 0f || size.height <= 0f) return@Canvas
+            val segments = segmentCache.getOrCompute(
+                totalWidth = size.width,
+                count = count,
+                preferredGapPx = 6.dp.toPx(),
+                isRtl = layoutDirection == LayoutDirection.Rtl,
+            )
+            if (segments.isEmpty()) return@Canvas
+            for (segment in segments) {
+                val i = segment.logicalIndex
+                val left = segment.left
+                val segWidth = segment.width
+                val color = chevronColors[i]
+                val progress = chevronProgress[i].coerceIn(0f, 1f)
+                val tip = 4.dp.toPx().coerceAtMost(segWidth * 0.25f)
+                chevronPath.rewind()
+                chevronPath.moveTo(left + tip, 0f)
+                chevronPath.lineTo(left + segWidth - tip, 0f)
+                chevronPath.lineTo(left + segWidth, size.height)
+                chevronPath.lineTo(left, size.height)
+                chevronPath.close()
+                drawPath(path = chevronPath, color = color)
+                if (progress > 0.01f) {
+                    val availableSpan = (segWidth - tip * 2f).coerceAtLeast(0f)
+                    val insetSpan = availableSpan * progress
+                    val highlightLeft = left + tip + (availableSpan - insetSpan) * 0.5f
+                    val highlightHeight = (size.height * 0.28f).coerceIn(0f, size.height)
+                    if (insetSpan > 0f && highlightHeight > 0f) {
+                        val highlightBase = if (i == activeChevron) {
+                            stripColors.activeHighlight
+                        } else {
+                            stripColors.engagedHighlight
+                        }
+                        drawRect(
+                            color = highlightBase.copy(alpha = 0.35f * progress),
+                            topLeft = Offset(highlightLeft, 0f),
+                            size = Size(insetSpan, highlightHeight),
+                        )
                     }
-                    drawRect(
-                        color = highlightBase.copy(alpha = 0.35f * progress),
-                        topLeft = Offset(highlightLeft, 0f),
-                        size = Size(insetSpan, highlightHeight),
-                    )
                 }
             }
         }
