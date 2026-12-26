@@ -4,7 +4,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Point
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
@@ -17,6 +16,7 @@ import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
 import app.linkpoint.core.DeviceTierThresholds
+import java.net.URLEncoder
 
 internal enum class BenchmarkBackend(
     val argValue: String,
@@ -816,7 +816,11 @@ internal object BenchmarkConfig {
     }
 
     internal fun buildBenchmarkTeleportCommand(regionName: String): String {
-        val encodedRegion = Uri.encode(regionName)
+        // Uri.encode retains shell metacharacters such as apostrophes, parentheses and '*'.
+        // Form encoding plus these two replacements leaves only shell-safe URI component bytes.
+        val encodedRegion = URLEncoder.encode(regionName, Charsets.UTF_8.name())
+            .replace("+", "%20")
+            .replace("*", "%2A")
         return "am start -n $TARGET_PACKAGE/$TARGET_ACTIVITY " +
             "-f 0x20000000 " +
             "--es $EXTRA_BENCHMARK_TELEPORT_REGION_ENCODED $encodedRegion"
