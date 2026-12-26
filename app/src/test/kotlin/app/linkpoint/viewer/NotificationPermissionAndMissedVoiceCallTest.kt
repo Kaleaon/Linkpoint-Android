@@ -17,7 +17,19 @@ import java.util.UUID
 
 class NotificationPermissionAndMissedVoiceCallTest {
 
-    private fun readAppSource(relPath: String): String = listOf(File(relPath), File("app", relPath), File("../viewer-host", relPath), File("viewer-host", relPath)).first { it.exists() }.readText()
+    private fun readAppSource(relPath: String): String {
+        val file = listOf(File(relPath), File("app", relPath), File("../viewer-host", relPath), File("viewer-host", relPath)).first { it.exists() }
+        val files = when (file.name) {
+            "ViewerHost.kt" -> listOf(
+                file,
+                File(file.parentFile, "ViewerHostAudioVoiceCollectors.kt"),
+                File(file.parentFile, "ViewerHostVoiceExtensions.kt"),
+            )
+
+            else -> listOf(file)
+        }
+        return files.joinToString("\n") { it.readText() }
+    }
 
     @Test
     fun `shouldAutoRequestNotificationPermission prompts only once on Android 13+ when not granted`() {

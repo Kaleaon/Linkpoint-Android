@@ -61,7 +61,10 @@ class ForegroundLifecycleWiringTest {
     @Test
     fun mainActivityAndViewerHostWireForegroundTransitionsAndElapsedRealtimeClock() {
         val mainActivitySrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/MainActivity.kt").readText()
-        val viewerHostSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt").readText()
+        val viewerHostSrc = listOf(
+            "src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ViewerHostSessionRegionCollectors.kt",
+        ).joinToString("\n") { resolveAppFile(it).readText() }
 
         assertTrue(
             "MainActivity.onStart must propagate foreground start through ViewerHost",

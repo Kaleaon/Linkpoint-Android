@@ -138,7 +138,11 @@ class MobileNetworkHandoverAndDisconnectUiTest {
             listOf(File("."), File("..")).first {
                 File(it, "viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt").exists()
             }
-        val hostSrc = File(rootDir, "viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt").readText()
+        val hostSrc = listOf(
+            "viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt",
+            "viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHostSessionRegionCollectors.kt",
+            "viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHostReconnectExtensions.kt",
+        ).joinToString("\n") { File(rootDir, it).readText() }
         val rootSrc = File(rootDir, "app/src/main/kotlin/app/linkpoint/viewer/ui/Root.kt").readText()
         val designPackSrc = File(rootDir, "app/src/main/kotlin/app/linkpoint/viewer/ui/DesignPackShells.kt").readText()
         val recoverySrc =

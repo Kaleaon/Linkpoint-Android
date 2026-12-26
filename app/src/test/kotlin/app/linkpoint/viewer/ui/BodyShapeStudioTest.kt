@@ -118,6 +118,11 @@ class BodyShapeStudioTest {
         ).firstOrNull { it.exists() } ?: File("app/$relativePath")
         assertTrue("Expected source file to exist: ${file.path}", file.exists())
         val files = when (file.name) {
+            "ViewerHost.kt" -> listOf(
+                file,
+                File(file.parentFile, "ViewerHostSessionRegionCollectors.kt"),
+            )
+
             "WorldScreen.kt" -> listOf(
                 file,
                 File(file.parentFile, "WorldScreenStateHost.kt"),

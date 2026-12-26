@@ -39,7 +39,15 @@ class OutboundChatQueueIntegrationTest {
         )
         val file = candidates.firstOrNull { it.exists() }
             ?: error("Could not locate $relativePath from ${File(".").absolutePath}")
-        return file.readText()
+        val files = when (file.name) {
+            "ViewerHost.kt" -> listOf(
+                file,
+                File(file.parentFile, "ViewerHostSessionRegionCollectors.kt"),
+            )
+
+            else -> listOf(file)
+        }
+        return files.joinToString("\n") { it.readText() }
     }
 
     @Test

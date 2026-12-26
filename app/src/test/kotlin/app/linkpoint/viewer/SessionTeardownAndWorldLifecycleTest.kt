@@ -37,6 +37,13 @@ class SessionTeardownAndWorldLifecycleTest {
                 File(file.parentFile, "WorldToolAndSessionEffects.kt"),
             )
 
+            "ViewerHost.kt" -> listOf(
+                file,
+                File(file.parentFile, "ViewerHostSessionRegionCollectors.kt"),
+                File(file.parentFile, "ViewerHostCacheTopologyExtensions.kt"),
+                File(file.parentFile, "ViewerHostAccountSwitcherExtensions.kt"),
+            )
+
             else -> listOf(file)
         }
         return files.joinToString("\n") { it.readText() }
@@ -406,8 +413,8 @@ class SessionTeardownAndWorldLifecycleTest {
         val blocks = listOf(
             "clearInMemoryAssetCaches" to sliceBetween(
                 hostSrc,
-                "private fun clearInMemoryAssetCaches(",
-                "fun setCacheLocationExternal(",
+                "internal fun ViewerHost.clearInMemoryAssetCaches(",
+                "internal fun ViewerHost.setCacheLocationExternalImpl(",
             ),
             "clearCacheBucket(CacheBucket.MESHES_ASSETS)" to sliceBetween(
                 hostSrc,

@@ -2230,7 +2230,10 @@ class ViewerServiceLifecycleTest {
     @Test
     fun `ViewerService and ViewerHost sources uphold START_NOT_STICKY, reconnect continuity, and guarded starts`() {
         val serviceSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ViewerService.kt").readText()
-        val hostSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt").readText()
+        val hostSrc = listOf(
+            "src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ViewerHostSessionRegionCollectors.kt",
+        ).joinToString("\n") { resolveAppFile(it).readText() }
 
         assertFalse("ViewerService must never return START_STICKY", serviceSrc.contains("return START_STICKY"))
         assertFalse("ViewerService must not reference FOREGROUND_SERVICE_TYPE_DATA_SYNC", serviceSrc.contains("FOREGROUND_SERVICE_TYPE_DATA_SYNC"))

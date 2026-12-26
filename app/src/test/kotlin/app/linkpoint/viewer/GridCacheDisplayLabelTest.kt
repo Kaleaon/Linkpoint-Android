@@ -13,7 +13,15 @@ class GridCacheDisplayLabelTest {
         val candidates = listOf(File(relPath), File("app", relPath), File("../viewer-host", relPath), File("viewer-host", relPath))
         val file = candidates.firstOrNull { it.exists() }
             ?: error("Could not locate $relPath from ${File(".").absolutePath}")
-        return file.readText()
+        val files = when (file.name) {
+            "ViewerHost.kt" -> listOf(
+                file,
+                File(file.parentFile, "ViewerHostCacheTopologyExtensions.kt"),
+            )
+
+            else -> listOf(file)
+        }
+        return files.joinToString("\n") { it.readText() }
     }
 
     @Test
@@ -80,10 +88,10 @@ class GridCacheDisplayLabelTest {
     @Test
     fun clearGridCacheChecksActiveGridKeyOffMainThread() {
         val viewerHost = readAppSource("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt")
-        val fnStart = viewerHost.indexOf("fun clearGridCache(gridKey: String)")
-        assertTrue("ViewerHost must define clearGridCache(gridKey: String)", fnStart >= 0)
-        val fnEnd = viewerHost.indexOf("fun resolveGridDisplayLabel", startIndex = fnStart)
-        assertTrue("Expected resolveGridDisplayLabel after clearGridCache", fnEnd > fnStart)
+        val fnStart = viewerHost.indexOf("internal fun ViewerHost.clearGridCacheImpl(gridKey: String)")
+        assertTrue("ViewerHost must define clearGridCacheImpl(gridKey: String)", fnStart >= 0)
+        val fnEnd = viewerHost.indexOf("internal suspend fun ViewerHost.clearGridCacheLocked(", startIndex = fnStart)
+        assertTrue("Expected clearGridCacheLocked after clearGridCacheImpl", fnEnd > fnStart)
         val body = viewerHost.substring(fnStart, fnEnd)
         val launchIdx = body.indexOf("scope.launch(Dispatchers.IO)")
         val activeCheckIdx = body.indexOf("caches.activeGridKey()")

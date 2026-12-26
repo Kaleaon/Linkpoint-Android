@@ -926,7 +926,10 @@ class BackgroundNotificationManagerTest {
         assertFalse(mainActivity.contains("ChatNotificationDeepLink"))
         assertFalse(mainActivity.contains("handleChatNotificationDeepLink"))
 
-        val viewerHost = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt").readText()
+        val viewerHost = listOf(
+            "src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ViewerHostSessionRegionCollectors.kt",
+        ).joinToString("\n") { resolveAppFile(it).readText() }
         assertTrue(viewerHost.contains("val backgroundNotifications = BackgroundNotificationManager("))
         assertTrue(viewerHost.contains("backgroundNotifications.start()"))
         assertTrue(viewerHost.contains("backgroundNotifications.onAppForegrounded()"))
@@ -1265,7 +1268,10 @@ class BackgroundNotificationManagerTest {
         assertTrue(mainActivity.contains("host.handleNotificationDeepLink"))
         assertFalse(mainActivity.contains("viewer.notifications"))
 
-        val viewerHost = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt").readText()
+        val viewerHost = listOf(
+            "src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ViewerHostSessionRegionCollectors.kt",
+        ).joinToString("\n") { resolveAppFile(it).readText() }
         assertTrue(viewerHost.contains("backgroundNotifications.start()"))
         assertTrue(viewerHost.contains("backgroundNotifications.onIncomingGroupNotice(notice)"))
         assertTrue(viewerHost.contains("backgroundNotifications.cancelPrimaryBackgroundNotifications()"))

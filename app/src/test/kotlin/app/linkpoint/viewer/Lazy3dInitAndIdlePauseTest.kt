@@ -299,7 +299,10 @@ class Lazy3dInitAndIdlePauseTest {
         val linkpointApp = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/LinkpointApp.kt").readText()
         val worldScreen = listOf("WorldScreen.kt", "WorldScreenStateHost.kt", "WorldOverlaySheetHost.kt").joinToString("\n") { resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/$it").readText() }
         val planetScreen = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/PlanetScreen.kt").readText()
-        val viewerHost = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt").readText()
+        val viewerHost = listOf(
+            "src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ViewerHostSessionRegionCollectors.kt",
+        ).joinToString("\n") { resolveAppFile(it).readText() }
         val root = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt").readText()
 
         // LinkpointApp.onCreate must not eagerly initialize Filament or MobileMaterialCompiler.

@@ -247,7 +247,11 @@ class ChatLogStoreSegmentedTest {
 
     @Test
     fun `ViewerHost and PresenceAndLogsUi wire IO notice logging, debounced background search, and FileProvider URI share`() {
-        val viewerHost = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt").readText()
+        val viewerHost = listOf(
+            "src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ViewerHostPresenceChatExtensions.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ViewerHostPresenceNotificationCollectors.kt",
+        ).joinToString("\n") { resolveAppFile(it).readText() }
         val noticeFnStart = viewerHost.indexOf("private fun startGroupNoticeChatLogging()")
         assertTrue("startGroupNoticeChatLogging must exist", noticeFnStart >= 0)
         val noticeFnSnippet = viewerHost.substring(noticeFnStart, (noticeFnStart + 180).coerceAtMost(viewerHost.length))

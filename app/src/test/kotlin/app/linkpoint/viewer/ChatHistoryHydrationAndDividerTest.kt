@@ -252,7 +252,12 @@ class ChatHistoryHydrationAndDividerTest {
 
     @Test
     fun `ViewerHost, BackgroundNotificationManager, ChatScreen, and PresenceAndLogsUi wire hydration and duplicate suppression`() {
-        val viewerHost = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt").readText()
+        val viewerHost = listOf(
+            "src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ViewerHostPresenceChatExtensions.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ViewerHostPresenceNotificationCollectors.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ViewerHostSessionRegionCollectors.kt",
+        ).joinToString("\n") { resolveAppFile(it).readText() }
         assertTrue(
             "ViewerHost must hydrate chat history on Dispatchers.IO on CONNECTED",
             viewerHost.contains("chatLogStore.loadRecentByChannel(accountKey)") &&

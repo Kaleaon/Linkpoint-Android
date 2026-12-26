@@ -796,7 +796,10 @@ class VoiceAudioFocusControllerTest {
         val rootDir = listOf(File("."), File("..")).first {
             File(it, "viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt").exists()
         }
-        val hostSrc = File(rootDir, "viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt").readText()
+        val hostSrc = listOf(
+            "viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt",
+            "viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHostSessionRegionCollectors.kt",
+        ).joinToString("\n") { File(rootDir, it).readText() }
         assertTrue(hostSrc.contains("session.probeOrReconnectAfterHandover()"))
         // Two wiring sites: DozeExitRecoveryCoordinator and NetworkHandoverCoordinator.
         assertEquals(

@@ -49,7 +49,15 @@ class ReconnectingSimulatorGateTest {
         )
         val file = candidates.firstOrNull { it.exists() }
             ?: error("Could not locate $relativePath from ${File(".").absolutePath}")
-        return file.readText()
+        val files = when (file.name) {
+            "ViewerHost.kt" -> listOf(
+                file,
+                File(file.parentFile, "ViewerHostBoxUnpackExtensions.kt"),
+            )
+
+            else -> listOf(file)
+        }
+        return files.joinToString("\n") { it.readText() }
     }
 
     @Test
@@ -738,7 +746,7 @@ class ReconnectingSimulatorGateTest {
         )
 
         val viewerHost = readAppSource("app/linkpoint/viewer/ViewerHost.kt")
-        val copyFn = viewerHost.substringAfter("suspend fun copyTaskItemToInventory(").substringBefore("fun recordInventoryDelivery(")
+        val copyFn = viewerHost.substringAfter("internal suspend fun ViewerHost.copyTaskItemToInventoryImpl(").substringBefore("internal fun ViewerHost.recordInventoryDeliveryImpl(")
         assertTrue(
             "ViewerHost.copyTaskItemToInventory must route via session.defaultFolderForAssetType(item.assetType)",
             copyFn.contains("session.defaultFolderForAssetType(item.assetType)"),

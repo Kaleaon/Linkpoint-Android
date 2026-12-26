@@ -19,6 +19,11 @@ class WorldMovementAndMinimapStateTest {
         val file = candidates.firstOrNull { it.exists() }
             ?: error("Could not locate $relPath from ${File(".").absolutePath}")
         val files = when (file.name) {
+            "ViewerHost.kt" -> listOf(
+                file,
+                File(file.parentFile, "ViewerHostSessionRegionCollectors.kt"),
+            )
+
             "WorldScreen.kt" -> listOf(
                 File(file.parentFile, "WorldScreenStateHost.kt"),
                 file,
