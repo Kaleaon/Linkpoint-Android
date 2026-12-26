@@ -42,6 +42,8 @@
         <item quantity="other">%1$d непрочитанных</item>
     </plurals>
     <string name="alt_monitor_you_label">Вы</string>
+    <string name="camera_permission_recovery_ar_inspector_body">Разрешение на использование камеры отключено. Откройте настройки Android и разрешите доступ к камере, чтобы размещать и осматривать объекты в AR.</string>
+    <string name="camera_permission_recovery_ar_inspector_title">Доступ к камере для пространственного AR-инспектора</string>
     <string name="camera_permission_recovery_color_eyedropper_body">Разрешение на использование камеры отключено. Откройте настройки Android и разрешите доступ к камере, чтобы выбирать цвета в реальном времени пипеткой камеры.</string>
     <string name="camera_permission_recovery_color_eyedropper_title">Доступ к камере для пипетки цвета</string>
     <string name="camera_permission_recovery_eep_lighting_body">Доступ к камере отключён. Откройте настройки Android и разрешите доступ к камере, чтобы сэмплировать реальное освещение для неба EEP.</string>
