@@ -4693,6 +4693,12 @@ class ViewerSession(
         enabled: Boolean = true,
     ) = buildStudioHandler.createTaskScript(localId, name, enabled)
     fun copyInventoryToTask(localId: Long, item: InventoryItem) = buildStudioHandler.copyInventoryToTask(localId, item)
+    fun updateTaskInventoryItemPermissions(
+        localId: Long,
+        objectId: UUID,
+        item: TaskInventoryItem,
+        desiredNextOwnerMask: Long,
+    ) = buildStudioHandler.updateTaskInventoryItemPermissions(localId, objectId, item, desiredNextOwnerMask)
     fun removeTaskInventoryItem(localId: Long, objectId: UUID, itemId: UUID) = buildStudioHandler.removeTaskInventoryItem(localId, objectId, itemId)
     fun queryScriptRunning(objectId: UUID, itemId: UUID) = buildStudioHandler.queryScriptRunning(objectId, itemId)
     fun setScriptRunning(objectId: UUID, itemId: UUID, running: Boolean) = buildStudioHandler.setScriptRunning(objectId, itemId, running)

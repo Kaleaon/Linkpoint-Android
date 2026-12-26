@@ -2109,6 +2109,38 @@
     <string name="world_build_studio_position_local_section">위치 (로컬)</string>
     <string name="world_build_studio_position_pasted">위치가 붙여넣기되었습니다</string>
     <string name="world_build_studio_position_reference_section">위치 (참조)</string>
+    <string name="world_build_studio_preflight_collapse_cd">사전 권한 감사 접기</string>
+    <string name="world_build_studio_preflight_expand_cd">사전 권한 감사 펼치기</string>
+    <string name="world_build_studio_preflight_fix_all">적용 가능한 항목 모두 수정</string>
+    <plurals name="world_build_studio_preflight_fix_all_confirm_message">
+        <item quantity="other">\"%2$s\"의 수정 가능한 항목 %1$d개의 다음 소유자 권한을 %3$s에 맞게 업데이트할까요?</item>
+    </plurals>
+    <string name="world_build_studio_preflight_fix_all_confirm_title">수정 가능한 항목 권한을 업데이트할까요?</string>
+    <plurals name="world_build_studio_preflight_fix_all_status">
+        <item quantity="other">%2$s의 항목 %1$d개에 대한 다음 소유자 권한을 업데이트했습니다</item>
+    </plurals>
+    <string name="world_build_studio_preflight_fix_item">수정</string>
+    <string name="world_build_studio_preflight_fix_item_status">%1$s의 다음 소유자 권한을 업데이트했습니다</string>
+    <string name="world_build_studio_preflight_item_leak_tag">복사+양도 누출</string>
+    <string name="world_build_studio_preflight_item_mismatch_tag">프리셋 불일치</string>
+    <string name="world_build_studio_preflight_item_read_only_tag">읽기 전용</string>
+    <plurals name="world_build_studio_preflight_leak_alert">
+        <item quantity="other">항목 %1$d개에서 복사+양도 누출이 감지되었습니다. 구매자가 복사 및 재판매할 수 있습니다.</item>
+    </plurals>
+    <string name="world_build_studio_preflight_next_owner_cd">다음 소유자 권한: %1$s</string>
+    <string name="world_build_studio_preflight_preset_copy_no_trans">복사 / 양도 불가</string>
+    <string name="world_build_studio_preflight_preset_full_perm">전체 권한</string>
+    <string name="world_build_studio_preflight_preset_label">제작자 정책 프리셋</string>
+    <string name="world_build_studio_preflight_preset_mod_copy_no_trans">수정 / 복사 / 양도 불가</string>
+    <string name="world_build_studio_preflight_preset_mod_no_copy_trans">수정 / 복사 불가 / 양도</string>
+    <string name="world_build_studio_preflight_preset_no_copy_trans">복사 불가 / 양도</string>
+    <string name="world_build_studio_preflight_status_attention">검토 필요</string>
+    <string name="world_build_studio_preflight_status_ready">준비됨</string>
+    <string name="world_build_studio_preflight_title">사전 권한 감사</string>
+    <string name="world_build_studio_preflight_warning_default_name">컨테이너 프림 이름이 비어 있거나 기본값 \"Object\"입니다.</string>
+    <string name="world_build_studio_preflight_warning_missing_landmark">콘텐츠에 랜드마크가 없습니다.</string>
+    <string name="world_build_studio_preflight_warning_missing_notecard">콘텐츠에 안내 노트카드가 없습니다.</string>
+    <string name="world_build_studio_preflight_warning_missing_script">콘텐츠에 언팩 스크립트가 없습니다.</string>
     <string name="world_build_studio_prev_part">이전 파트</string>
     <string name="world_build_studio_price_l">가격 (L$)</string>
     <string name="world_build_studio_prim_number">프림 #%1$d</string>
