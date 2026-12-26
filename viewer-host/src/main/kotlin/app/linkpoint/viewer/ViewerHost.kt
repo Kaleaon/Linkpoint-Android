@@ -18565,7 +18565,7 @@ class ViewerHost(
         isBlocked = isBlocked,
     )
 
-    private fun updateContactSetsState(transform: (ContactSetState) -> ContactSetState) {
+    internal fun updateContactSetsState(transform: (ContactSetState) -> ContactSetState) {
         val current = contactSetState.value
         val updated = transform(current)
         if (updated == current) return
