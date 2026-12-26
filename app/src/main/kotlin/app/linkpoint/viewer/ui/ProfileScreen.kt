@@ -6,6 +6,7 @@ import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -71,6 +72,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
 import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
@@ -958,21 +960,7 @@ private fun ProfileActionBar(
         )
     }
 
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("profile_action_bar"),
-        horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-        verticalAlignment = Alignment.Top,
-    ) {
-        AdaptiveCardActionBar(
-            actions = primaryActions,
-            strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
-            horizontalSpacing = densityTokens.listSpacing,
-            verticalSpacing = densityTokens.listSpacing,
-            modifier = Modifier.weight(1f),
-        )
-
+    val overflowControl: @Composable () -> Unit = {
         Box {
             ThemedIconButton(
                 onClick = onToggleOverflow,
@@ -1169,6 +1157,51 @@ private fun ProfileActionBar(
                             .testTag("profile_menu_report"),
                     )
                 }
+            }
+        }
+    }
+
+    val fontScale = currentEffectiveFontScale()
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("profile_action_bar"),
+    ) {
+        val stackOverflowBelow = maxWidth < SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT &&
+            fontScale >= COMPACT_FONT_SCALE_BREAKPOINT
+        if (stackOverflowBelow) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+            ) {
+                AdaptiveCardActionBar(
+                    actions = primaryActions,
+                    strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+                    horizontalSpacing = densityTokens.listSpacing,
+                    verticalSpacing = densityTokens.listSpacing,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    overflowControl()
+                }
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                verticalAlignment = Alignment.Top,
+            ) {
+                AdaptiveCardActionBar(
+                    actions = primaryActions,
+                    strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+                    horizontalSpacing = densityTokens.listSpacing,
+                    verticalSpacing = densityTokens.listSpacing,
+                    modifier = Modifier.weight(1f),
+                )
+                overflowControl()
             }
         }
     }

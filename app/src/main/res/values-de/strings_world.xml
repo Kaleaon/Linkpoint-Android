@@ -1753,6 +1753,18 @@
     <string name="world_build_rez_studio_plan_title">Studio-Plan hier rezzen</string>
     <string name="world_build_rez_studio_plan_upload_toggle">Referenzierte lokale Texturen hochladen</string>
     <string name="world_build_rez_studio_plan_upload_toggle_summary">Lokale Texturen vor dem Rezzen als Grid-Assets hochladen; sonst werden synthetische lokale UUIDs entfernt.</string>
+    <plurals name="world_build_rez_studio_plan_warning_skipped_linksets">
+        <item quantity="one">%1$d Linkset wurde übersprungen, da ein Prim noch mit einem anderen Stamm verknüpft ist.</item>
+        <item quantity="other">%1$d Linksets wurden übersprungen, da ein Prim noch mit einem anderen Stamm verknüpft ist.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_warning_unconfirmed_delinks">
+        <item quantity="one">Für %1$d Prim konnte die Aufhebung der Verknüpfung nicht bestätigt werden.</item>
+        <item quantity="other">Für %1$d Prims konnte die Aufhebung der Verknüpfung nicht bestätigt werden.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_warning_unconfirmed_linksets">
+        <item quantity="one">%1$d Linkset wurde vom Simulator nicht als verknüpft bestätigt.</item>
+        <item quantity="other">%1$d Linksets wurden vom Simulator nicht als verknüpft bestätigt.</item>
+    </plurals>
     <string name="world_build_section_multiselect_linking">Mehrfachauswahl &amp; Verknüpfen</string>
     <string name="world_build_section_prim_flags">Prim-Eigenschaften</string>
     <string name="world_build_section_prim_type_preset">Prim-Typ-Vorlage</string>
@@ -3834,6 +3846,40 @@
     <string name="world_oxp_import_subtitle">Firestorm .oxp v2-Sicherung mit Assets und Inhalten wiederherstellen</string>
     <string name="world_oxp_import_title">Linkset importieren (.oxp)</string>
     <string name="world_oxp_import_upload_assets_toggle">Gebündelte Assets &amp; Inhalte hochladen</string>
+    <string name="world_parcel_budget_action_beacon">Bake</string>
+    <string name="world_parcel_budget_action_beacon_clear">Bake entfernen</string>
+    <string name="world_parcel_budget_action_focus">Fokussieren</string>
+    <string name="world_parcel_budget_action_inspect">Prüfen</string>
+    <string name="world_parcel_budget_action_return">Zurückgeben</string>
+    <string name="world_parcel_budget_badge_cd">%1$s, %2$s, Schweregrad %3$s, tippen zum Prüfen im Parzellenbudget</string>
+    <string name="world_parcel_budget_cap_land_resources_unavailable">LandResources in dieser Region nicht verfügbar — es werden Prim-Anzahlen und Schätzungen des residenten GPU-VRAM angezeigt.</string>
+    <string name="world_parcel_budget_cap_object_cost_unavailable">GetObjectCost in dieser Region nicht verfügbar — es werden Prim-Anzahlen und Schätzungen des residenten GPU-VRAM angezeigt.</string>
+    <string name="world_parcel_budget_empty">Auf dieser Parzelle wurden noch keine gerezzten Objekte gefunden.</string>
+    <string name="world_parcel_budget_metric_combined">Kombiniert</string>
+    <string name="world_parcel_budget_metric_land_impact">Land-Impact</string>
+    <string name="world_parcel_budget_metric_script_kb">Skript-KB</string>
+    <string name="world_parcel_budget_metric_texture_vram">Textur-VRAM</string>
+    <string name="world_parcel_budget_offline">Erneut verbinden, um Live-Objektbudgets der Parzelle zu prüfen.</string>
+    <string name="world_parcel_budget_open_button">Parzellenbudget-Inspektor</string>
+    <string name="world_parcel_budget_refresh">Aktualisieren</string>
+    <string name="world_parcel_budget_return_confirm_message">„%1$s“ in den Fundsachen-Ordner des Eigentümers zurückgeben?</string>
+    <string name="world_parcel_budget_return_confirm_title">Objekt zurückgeben?</string>
+    <string name="world_parcel_budget_row_li_prims">Land-Impact %1$s · %2$d Prims</string>
+    <string name="world_parcel_budget_row_scripts">Skripte %1$s · URLs %2$s</string>
+    <string name="world_parcel_budget_row_vram">VRAM %1$s (residenter GPU-Schätzwert)</string>
+    <string name="world_parcel_budget_scan_progress">Objektkosten werden gescannt… %1$d/%2$d</string>
+    <string name="world_parcel_budget_scan_progress_cd">Fortschritt des Parzellen-Objektkostenscans</string>
+    <string name="world_parcel_budget_subtitle_vram_note">VRAM umfasst nur deduplizierte residente GPU-Texturen (residenter GPU-Schätzwert).</string>
+    <string name="world_parcel_budget_summary_li">Land-Impact %1$s / %2$s</string>
+    <string name="world_parcel_budget_summary_objects">%1$d Objektverbünde</string>
+    <string name="world_parcel_budget_summary_scripts">Skripte %1$s · %2$s URLs</string>
+    <string name="world_parcel_budget_summary_vram">Residenter GPU-Schätzwert %1$s</string>
+    <string name="world_parcel_budget_title">Parzellenbudget-Inspektor</string>
+    <string name="world_parcel_budget_unnamed_object">Unbenanntes Objekt</string>
+    <string name="world_parcel_budget_xray_chip_cd">Budget-Röntgen-Metrik %1$s, tippen zum Wechseln der Metrik</string>
+    <string name="world_parcel_budget_xray_chip_label">Kontingent: %1$s</string>
+    <string name="world_parcel_budget_xray_off_cd">Budget-Röntgen deaktivieren</string>
+    <string name="world_parcel_budget_xray_toggle">3D-Budget-Röntgen</string>
     <string name="world_parcel_flag_allow_all_object_entry">Objekteintritt erlauben</string>
     <string name="world_parcel_flag_allow_damage">Schaden erlauben (Kampf)</string>
     <string name="world_parcel_flag_allow_fly">Fliegen erlauben</string>
@@ -4708,6 +4754,7 @@
     <string name="world_tools_more_diagnostics">Diagnose</string>
     <string name="world_tools_more_mcp_agent">MCP-Agent</string>
     <string name="world_tools_panic_stop">Panikstopp</string>
+    <string name="world_tools_parcel_budget">Parzellenbudget</string>
     <string name="world_tools_photo">Foto</string>
     <string name="world_tools_pip">Bild-in-Bild</string>
     <string name="world_tools_pip_on">Bild-in-Bild · EIN</string>

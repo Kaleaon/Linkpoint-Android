@@ -57,6 +57,8 @@ internal fun InventoryCreateMenuBottomSheet(
     onUploadLocalAsset: (UUID) -> Unit,
     onBulkUploadAssets: (UUID) -> Unit = {},
     onNewGesture: (UUID) -> Unit = {},
+    canCreateMaterial: Boolean = false,
+    onNewMaterial: (UUID) -> Unit = {},
     onCreateSettings: (UUID, InventorySettingsKind) -> Unit = { _, _ -> },
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -156,6 +158,16 @@ internal fun InventoryCreateMenuBottomSheet(
                                 .audioClickable(role = Role.Button) { onNewGesture(folderId) }
                                 .testTag("inventory_new_gesture"),
                         )
+                        if (canCreateMaterial) {
+                            SafeListItem(
+                                headlineContent = { Text(stringResource(R.string.inventory_create_new_material)) },
+                                leadingContent = { Icon(LinkpointIcons.Layout.Layers, contentDescription = null) },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .audioClickable(role = Role.Button) { onNewMaterial(folderId) }
+                                    .testTag("inventory_new_material"),
+                            )
+                        }
                         SafeListItem(
                             headlineContent = { Text(stringResource(R.string.inventory_create_new_clothes)) },
                             leadingContent = { Icon(LinkpointIcons.Avatar.Outfit, contentDescription = null) },

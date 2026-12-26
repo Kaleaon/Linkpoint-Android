@@ -1269,4 +1269,149 @@ class SystemDialogAndCsubTest {
             assertFalse("Block CD in $locale must be localized", block == enBlock)
         }
     }
+
+    private fun uiSourceRootDir(): File = listOf(
+        File("src/main/kotlin/app/linkpoint/viewer/ui"),
+        File("app/src/main/kotlin/app/linkpoint/viewer/ui"),
+    ).firstOrNull { it.isDirectory }
+        ?: error("Could not locate ui source directory from ${File(".").absolutePath}")
+
+    private fun hasCustomRoleTabCall(source: String): Boolean {
+        val callRegex = Regex("""\b(?:ThemedHudChip|ThemedSurface)\s*\(""")
+        return generateSequence(callRegex.find(source)) { it.next() }.any { match ->
+            var depth = 0
+            var idx = match.range.last
+            while (idx < source.length) {
+                when (source[idx]) {
+                    '(' -> depth++
+
+                    ')' -> {
+                        depth--
+                        if (depth == 0) break
+                    }
+                }
+                idx++
+            }
+            val end = idx.coerceAtMost(source.length - 1)
+            "Role.Tab" in source.slice(match.range.first..end)
+        }
+    }
+
+    private fun findUnapprovedCustomTabStripFiles(
+        uiSources: Map<String, String>,
+        allowlist: Set<String> = CUSTOM_ROLE_TAB_ALLOWLIST,
+    ): List<String> = uiSources.entries
+        .sortedBy { it.key }
+        .filter { (relPath, source) ->
+            relPath !in CUSTOM_ROLE_TAB_COMPONENT_FILES &&
+                relPath !in allowlist &&
+                hasCustomRoleTabCall(source)
+        }
+        .map { it.key }
+
+    @Test
+    fun `migrated dialogs and sheets use ThemedSegmentedSelector and reject unapproved custom Role Tab strips`() {
+        val migratedFiles = listOf(
+            "DefaultCreationPermissionsDialog.kt",
+            "InventoryLinkManagerSheet.kt",
+            "BuildStudioAlignUi.kt",
+            "WorldTouchCockpit.kt",
+            "GridSplashPanel.kt",
+            "ProfileExtrasDialog.kt",
+        )
+        for (file in migratedFiles) {
+            assertFalse(
+                "$file was migrated to ThemedSegmentedSelector and must not be on the custom Role.Tab allowlist",
+                file in CUSTOM_ROLE_TAB_ALLOWLIST,
+            )
+            val src = readAppSource("app/linkpoint/viewer/ui/$file")
+            assertTrue(
+                "$file must use ThemedSegmentedSelector",
+                "ThemedSegmentedSelector(" in src,
+            )
+            assertFalse(
+                "$file must not declare Role.Tab on ThemedHudChip or custom ThemedSurface",
+                hasCustomRoleTabCall(src),
+            )
+        }
+        val linkManagerSrc = readAppSource("app/linkpoint/viewer/ui/InventoryLinkManagerSheet.kt")
+        assertFalse(
+            "InventoryLinkManagerSheet must remove custom SegmentedTabButton composable",
+            "fun SegmentedTabButton(" in linkManagerSrc,
+        )
+        val alignSrc = readAppSource("app/linkpoint/viewer/ui/BuildStudioAlignUi.kt")
+        assertFalse(
+            "BuildStudioAlignUi must remove custom AlignModeChip composable",
+            "fun AlignModeChip(" in alignSrc,
+        )
+
+        val uiRoot = uiSourceRootDir()
+        val uiSources = uiRoot.walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .associate { file ->
+                val relPath = file.relativeTo(uiRoot).invariantSeparatorsPath
+                relPath to readAppSource("app/linkpoint/viewer/ui/$relPath")
+            }
+
+        val violations = findUnapprovedCustomTabStripFiles(uiSources)
+        assertTrue(
+            "Unapproved custom Role.Tab strips on ThemedHudChip/ThemedSurface found (use ThemedSegmentedSelector or ThemedSegmentedSubViewBar): $violations",
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun `custom Role Tab scanner flags unallowlisted ThemedHudChip and ThemedSurface fixtures`() {
+        val fixtureSources = mapOf(
+            "AltMonitorSheet.kt" to "ThemedSurface(modifier = Modifier.audioClickable(role = Role.Tab)) {}",
+            "OfflineInventoryTab.kt" to "ThemedHudChip(label = \"All\", role = Role.Tab, onClick = {})",
+            "CommandPaletteSheet.kt" to "ThemedSegmentedSelector(options = emptyList(), selectedValue = 0, onSelect = {}, role = Role.Tab)",
+            "NewExampleDialog.kt" to "ThemedHudChip(label = \"Tab\", selected = true, role = Role.Tab, onClick = {})",
+            "AnotherCustomSheet.kt" to "ThemedSurface(modifier = Modifier.audioSelectable(selected = true, role = Role.Tab, onClick = {})) {}",
+        )
+        val violations = findUnapprovedCustomTabStripFiles(fixtureSources)
+        assertEquals(
+            listOf("AnotherCustomSheet.kt", "NewExampleDialog.kt"),
+            violations,
+        )
+    }
+
+    companion object {
+        private val CUSTOM_ROLE_TAB_COMPONENT_FILES = setOf(
+            "components/ThemedSegmentedSubViewBar.kt",
+            "components/ThemedToolChrome.kt",
+        )
+
+        /**
+         * Explicit documented allowlist for UI files declaring [androidx.compose.ui.semantics.Role.Tab]
+         * on `ThemedHudChip` or custom `ThemedSurface` blocks:
+         * - Rich multi-line cards: `AltMonitorSheet.kt`
+         * - Single-list filters: `OfflineInventoryTab.kt`, `CommandPaletteSheet.kt`
+         * - Pre-existing legacy call sites frozen for future migration (do not add new files here;
+         *   new multi-tab strips must use `ThemedSegmentedSelector` or `ThemedSegmentedSubViewBar`).
+         */
+        private val CUSTOM_ROLE_TAB_ALLOWLIST = setOf(
+            // Rich multi-line status cards
+            "AltMonitorSheet.kt",
+            // Single-list filters
+            "OfflineInventoryTab.kt",
+            "CommandPaletteSheet.kt",
+            // Frozen legacy call sites tracked for future migration
+            "ChatScreen.kt",
+            "EepEditorDialog.kt",
+            "GraphicsSettingsSection.kt",
+            "GroupChatPanels.kt",
+            "LoginModeAndProfileSections.kt",
+            "LoginScreen.kt",
+            "MeshUploadDialog.kt",
+            "OfflineBuildStudioScreen.kt",
+            "OfflineCompanionHubScreen.kt",
+            "PipBoyInventoryTerminal.kt",
+            "PostDisconnectChatSheet.kt",
+            "PresenceAndLogsUi.kt",
+            "VoiceUi.kt",
+            "WorldInlineSubViewOverlay.kt",
+            "WorldMapPhotoMemorySheet.kt",
+        )
+    }
 }
