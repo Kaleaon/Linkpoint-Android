@@ -29,6 +29,7 @@ import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.PrimVolume
 import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SculptInfo
@@ -4011,5 +4012,466 @@ class OfflineBuildStudioRendererTest {
         assertFalse(fallbackResolved.legacyNormalUv)
         assertNull(fallbackResolved.legacyAlphaMode)
         assertEquals(0f, fallbackResolved.legacyAlphaCutoff, 1e-6f)
+        assertFalse(fallbackResolved.extendedPbr.hasAnyId)
+    }
+
+    @Test
+    fun buildStudioColorSpaceForPbrSlotGatesExtendedSlotsByDeviceTier() {
+        val extendedLinearSlots = listOf(
+            TextureSlot.CLEARCOAT,
+            TextureSlot.CLEARCOAT_ROUGHNESS,
+            TextureSlot.CLEARCOAT_NORMAL,
+            TextureSlot.SHEEN_ROUGHNESS,
+            TextureSlot.ANISOTROPY,
+        )
+
+        for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+            assertEquals(TextureColorSpace.SRGB, buildStudioColorSpaceForPbrSlot(TextureSlot.BASE_COLOR, tier))
+            assertEquals(TextureColorSpace.SRGB, buildStudioColorSpaceForPbrSlot(TextureSlot.EMISSIVE, tier))
+            assertEquals(TextureColorSpace.SRGB, buildStudioColorSpaceForPbrSlot(TextureSlot.SHEEN_COLOR, tier))
+            assertEquals(TextureColorSpace.LINEAR, buildStudioColorSpaceForPbrSlot(TextureSlot.NORMAL, tier))
+            assertEquals(TextureColorSpace.LINEAR, buildStudioColorSpaceForPbrSlot(TextureSlot.METALLIC_ROUGHNESS, tier))
+            assertEquals(TextureColorSpace.LINEAR, buildStudioColorSpaceForPbrSlot(TextureSlot.OCCLUSION, tier))
+            for (slot in extendedLinearSlots) {
+                assertEquals(TextureColorSpace.LINEAR, buildStudioColorSpaceForPbrSlot(slot, tier))
+            }
+            assertNull(buildStudioColorSpaceForPbrSlot(TextureSlot.SPECULAR, tier))
+        }
+
+        assertEquals(TextureColorSpace.SRGB, buildStudioColorSpaceForPbrSlot(TextureSlot.BASE_COLOR, DeviceTier.CONSTRAINED))
+        assertEquals(TextureColorSpace.SRGB, buildStudioColorSpaceForPbrSlot(TextureSlot.EMISSIVE, DeviceTier.CONSTRAINED))
+        assertEquals(TextureColorSpace.LINEAR, buildStudioColorSpaceForPbrSlot(TextureSlot.NORMAL, DeviceTier.CONSTRAINED))
+        assertEquals(TextureColorSpace.LINEAR, buildStudioColorSpaceForPbrSlot(TextureSlot.METALLIC_ROUGHNESS, DeviceTier.CONSTRAINED))
+        assertEquals(TextureColorSpace.LINEAR, buildStudioColorSpaceForPbrSlot(TextureSlot.OCCLUSION, DeviceTier.CONSTRAINED))
+        assertNull(buildStudioColorSpaceForPbrSlot(TextureSlot.SHEEN_COLOR, DeviceTier.CONSTRAINED))
+        for (slot in extendedLinearSlots) {
+            assertNull(buildStudioColorSpaceForPbrSlot(slot, DeviceTier.CONSTRAINED))
+        }
+        assertNull(buildStudioColorSpaceForPbrSlot(TextureSlot.SPECULAR, DeviceTier.CONSTRAINED))
+    }
+
+    @Test
+    fun selectBuildStudioExtendedPbrMaterialNamesRespectsTierAllowLitAndLoadedSet() {
+        assertTrue(selectBuildStudioExtendedPbrMaterialNames(DeviceTier.CONSTRAINED).isEmpty())
+        assertFalse(isBuildStudioExtendedPbrEnabled(DeviceTier.CONSTRAINED))
+        assertTrue(selectBuildStudioExtendedPbrMaterialNames(DeviceTier.STANDARD, allowLit = false).isEmpty())
+        assertFalse(isBuildStudioExtendedPbrEnabled(DeviceTier.STANDARD, allowLit = false))
+
+        val expectedAll = listOf(
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND,
+        )
+        assertEquals(expectedAll, selectBuildStudioExtendedPbrMaterialNames(DeviceTier.STANDARD))
+        assertEquals(expectedAll, selectBuildStudioExtendedPbrMaterialNames(DeviceTier.HIGH_END))
+        assertTrue(isBuildStudioExtendedPbrEnabled(DeviceTier.STANDARD))
+        assertTrue(isBuildStudioExtendedPbrEnabled(DeviceTier.HIGH_END))
+
+        assertEquals(
+            listOf(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND),
+            selectBuildStudioExtendedPbrMaterialNames(
+                deviceTier = DeviceTier.HIGH_END,
+                loadedMaterialNames = setOf(
+                    RenderTierPolicy.MATERIAL_PRIM_LIT_EXT,
+                    RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK,
+                ),
+            ),
+        )
+    }
+
+    @Test
+    fun collectActiveBuildStudioTextureColorSpacesGatesExtendedSlotsByTierShaderAndPacking() {
+        val baseColorTex = UUID.randomUUID()
+        val clearcoatPackedTex = UUID.randomUUID()
+        val clearcoatNormalTex = UUID.randomUUID()
+        val sheenPackedTex = UUID.randomUUID()
+        val sheenRoughnessOnlyTex = UUID.randomUUID()
+        val splitClearcoatTex = UUID.randomUUID()
+        val splitClearcoatRoughTex = UUID.randomUUID()
+        val anisotropyTex = UUID.randomUUID()
+        val specularTex = UUID.randomUUID()
+
+        val packedMatId = UUID.randomUUID()
+        val sheenRoughOnlyMatId = UUID.randomUUID()
+        val splitMatId = UUID.randomUUID()
+        val unlitMatId = UUID.randomUUID()
+        val refractiveMatId = UUID.randomUUID()
+
+        val sharedTransform = TextureTransform(scaleU = 2f, scaleV = 2f)
+        val baseMaterials = mapOf(
+            packedMatId to GltfMaterial(
+                textures = mapOf(
+                    TextureSlot.BASE_COLOR to baseColorTex,
+                    TextureSlot.CLEARCOAT to clearcoatPackedTex,
+                    TextureSlot.CLEARCOAT_ROUGHNESS to clearcoatPackedTex,
+                    TextureSlot.CLEARCOAT_NORMAL to clearcoatNormalTex,
+                    TextureSlot.SHEEN_COLOR to sheenPackedTex,
+                    TextureSlot.SHEEN_ROUGHNESS to sheenPackedTex,
+                    TextureSlot.ANISOTROPY to anisotropyTex,
+                    TextureSlot.SPECULAR to specularTex,
+                ),
+                transforms = mapOf(
+                    TextureSlot.CLEARCOAT to sharedTransform,
+                    TextureSlot.CLEARCOAT_ROUGHNESS to sharedTransform,
+                    TextureSlot.SHEEN_COLOR to sharedTransform,
+                    TextureSlot.SHEEN_ROUGHNESS to sharedTransform,
+                ),
+            ),
+            sheenRoughOnlyMatId to GltfMaterial(
+                textures = mapOf(
+                    TextureSlot.SHEEN_ROUGHNESS to sheenRoughnessOnlyTex,
+                ),
+            ),
+            splitMatId to GltfMaterial(
+                textures = mapOf(
+                    TextureSlot.CLEARCOAT to splitClearcoatTex,
+                    TextureSlot.CLEARCOAT_ROUGHNESS to splitClearcoatRoughTex,
+                ),
+            ),
+            unlitMatId to GltfMaterial(
+                unlit = true,
+                textures = mapOf(
+                    TextureSlot.BASE_COLOR to baseColorTex,
+                    TextureSlot.CLEARCOAT to clearcoatPackedTex,
+                    TextureSlot.SHEEN_COLOR to sheenPackedTex,
+                    TextureSlot.ANISOTROPY to anisotropyTex,
+                ),
+            ),
+            refractiveMatId to GltfMaterial(
+                transmissionFactor = 0.85f,
+                textures = mapOf(
+                    TextureSlot.BASE_COLOR to baseColorTex,
+                    TextureSlot.CLEARCOAT to clearcoatPackedTex,
+                    TextureSlot.SHEEN_COLOR to sheenPackedTex,
+                    TextureSlot.ANISOTROPY to anisotropyTex,
+                ),
+            ),
+        )
+
+        val prim = SimObject(
+            localId = 801L,
+            fullId = UUID.randomUUID(),
+            pcode = PCode.PRIM,
+            position = Vec3.ZERO,
+            rotation = Quat.IDENTITY,
+            scale = Vec3(1f, 1f, 1f),
+            params = PrimParams(),
+            materialIds = listOf(packedMatId, sheenRoughOnlyMatId, splitMatId),
+        )
+
+        // CONSTRAINED excludes all six extended PBR slots and SPECULAR.
+        val constrainedSpaces = collectActiveBuildStudioTextureColorSpaces(
+            objects = listOf(prim),
+            baseMaterialLookup = baseMaterials::get,
+            deviceTier = DeviceTier.CONSTRAINED,
+        )
+        assertEquals(mapOf(baseColorTex to setOf(TextureColorSpace.SRGB)), constrainedSpaces)
+
+        // STANDARD / HIGH_END collect bound extended slots with exact SRGB vs LINEAR spaces
+        // and omit unbound split clearcoat-roughness and redundant linear copy of packed sheen.
+        for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+            val spaces = collectActiveBuildStudioTextureColorSpaces(
+                objects = listOf(prim),
+                baseMaterialLookup = baseMaterials::get,
+                deviceTier = tier,
+            )
+            assertEquals(setOf(TextureColorSpace.SRGB), spaces[baseColorTex])
+            assertEquals(setOf(TextureColorSpace.LINEAR), spaces[clearcoatPackedTex])
+            assertEquals(setOf(TextureColorSpace.LINEAR), spaces[clearcoatNormalTex])
+            assertEquals(setOf(TextureColorSpace.SRGB), spaces[sheenPackedTex])
+            assertEquals(setOf(TextureColorSpace.LINEAR), spaces[sheenRoughnessOnlyTex])
+            assertEquals(setOf(TextureColorSpace.LINEAR), spaces[splitClearcoatTex])
+            assertEquals(setOf(TextureColorSpace.LINEAR), spaces[anisotropyTex])
+            assertFalse("Unbound split clearcoat roughness must not be queued", splitClearcoatRoughTex in spaces)
+            assertFalse("Unbound SPECULAR must not be queued", specularTex in spaces)
+        }
+
+        // UNLIT_*, fullbright, allowLit = false, and REFRACTIVE_LIT faces exclude extended PBR slots.
+        val unlitPrim = prim.copy(localId = 802L, materialIds = listOf(unlitMatId))
+        val unlitSpaces = collectActiveBuildStudioTextureColorSpaces(
+            objects = listOf(unlitPrim),
+            baseMaterialLookup = baseMaterials::get,
+            deviceTier = DeviceTier.HIGH_END,
+        )
+        assertEquals(mapOf(baseColorTex to setOf(TextureColorSpace.SRGB)), unlitSpaces)
+
+        val fullbrightPrim = prim.copy(
+            localId = 803L,
+            textures = TextureEntry(
+                default = FaceAppearance(
+                    textureId = FaceAppearance.NULL_ID,
+                    color = floatArrayOf(1f, 1f, 1f, 1f),
+                    repeatU = 1f,
+                    repeatV = 1f,
+                    glow = 0f,
+                    fullbright = true,
+                ),
+                faces = emptyMap(),
+            ),
+            materialIds = listOf(packedMatId),
+        )
+        val fullbrightSpaces = collectActiveBuildStudioTextureColorSpaces(
+            objects = listOf(fullbrightPrim),
+            baseMaterialLookup = baseMaterials::get,
+            deviceTier = DeviceTier.HIGH_END,
+        )
+        assertEquals(mapOf(baseColorTex to setOf(TextureColorSpace.SRGB)), fullbrightSpaces)
+
+        val allowLitFalseSpaces = collectActiveBuildStudioTextureColorSpaces(
+            objects = listOf(prim),
+            baseMaterialLookup = baseMaterials::get,
+            deviceTier = DeviceTier.HIGH_END,
+            allowLit = false,
+        )
+        assertEquals(mapOf(baseColorTex to setOf(TextureColorSpace.SRGB)), allowLitFalseSpaces)
+
+        val refractivePrim = prim.copy(localId = 804L, materialIds = listOf(refractiveMatId))
+        val refractiveSpaces = collectActiveBuildStudioTextureColorSpaces(
+            objects = listOf(refractivePrim),
+            baseMaterialLookup = baseMaterials::get,
+            deviceTier = DeviceTier.HIGH_END,
+            allowLit = true,
+            allowLitRefraction = true,
+        )
+        assertEquals(mapOf(baseColorTex to setOf(TextureColorSpace.SRGB)), refractiveSpaces)
+    }
+
+    @Test
+    fun resolveBuildStudioFaceMaterialPacksExtendedPbrChannelMasksAndSheenColorSpace() {
+        val faceApp = FaceAppearance(
+            textureId = FaceAppearance.NULL_ID,
+            color = floatArrayOf(1f, 1f, 1f, 1f),
+            repeatU = 1f,
+            repeatV = 1f,
+            glow = 0f,
+        )
+        val ccTex = UUID.randomUUID()
+        val ccRoughTex = UUID.randomUUID()
+        val ccNormTex = UUID.randomUUID()
+        val sheenTex = UUID.randomUUID()
+        val sheenRoughTex = UUID.randomUUID()
+        val anisoTex = UUID.randomUUID()
+        val transformA = TextureTransform(offsetU = 0.1f, scaleU = 2f, scaleV = 3f)
+        val transformB = TextureTransform(offsetU = 0.5f, scaleU = 4f, scaleV = 4f)
+
+        // 1. Packed clearcoat (mask 3f) + packed sheen (mask 3f, sRGB) + clearcoat normal + anisotropy.
+        val packedPbr = ResolvedPbr(
+            baseColor = floatArrayOf(1f, 1f, 1f, 1f),
+            metallic = 0f,
+            roughness = 0.5f,
+            emissive = floatArrayOf(0f, 0f, 0f),
+            alphaMode = AlphaMode.OPAQUE,
+            alphaCutoff = 0.5f,
+            doubleSided = false,
+            textures = mapOf(
+                TextureSlot.CLEARCOAT to ccTex,
+                TextureSlot.CLEARCOAT_ROUGHNESS to ccTex,
+                TextureSlot.CLEARCOAT_NORMAL to ccNormTex,
+                TextureSlot.SHEEN_COLOR to sheenTex,
+                TextureSlot.SHEEN_ROUGHNESS to sheenTex,
+                TextureSlot.ANISOTROPY to anisoTex,
+            ),
+            transforms = mapOf(
+                TextureSlot.CLEARCOAT to transformA,
+                TextureSlot.CLEARCOAT_ROUGHNESS to transformA,
+                TextureSlot.CLEARCOAT_NORMAL to transformB,
+                TextureSlot.SHEEN_COLOR to transformA,
+                TextureSlot.SHEEN_ROUGHNESS to transformA,
+                TextureSlot.ANISOTROPY to transformB,
+            ),
+        )
+        val packedPlan = resolveBuildStudioFaceMaterial(faceApp, packedPbr, legacyMaterial = null).extendedPbr
+        assertEquals(ccTex, packedPlan.clearcoatId)
+        assertEquals(transformA, packedPlan.clearcoatKhr)
+        assertEquals(3f, packedPlan.clearcoatChannelMask, 1e-6f)
+        assertEquals(ccNormTex, packedPlan.clearcoatNormalId)
+        assertEquals(transformB, packedPlan.clearcoatNormalKhr)
+        assertEquals(sheenTex, packedPlan.sheenId)
+        assertEquals(transformA, packedPlan.sheenKhr)
+        assertEquals(3f, packedPlan.sheenChannelMask, 1e-6f)
+        assertTrue(packedPlan.sheenUsesSrgb)
+        assertEquals(anisoTex, packedPlan.anisotropyId)
+        assertEquals(transformB, packedPlan.anisotropyKhr)
+
+        // 2. Roughness-only clearcoat (mask 2f) and roughness-only sheen (mask 2f, linear).
+        val roughnessOnlyPbr = ResolvedPbr(
+            baseColor = floatArrayOf(1f, 1f, 1f, 1f),
+            metallic = 0f,
+            roughness = 0.5f,
+            emissive = floatArrayOf(0f, 0f, 0f),
+            alphaMode = AlphaMode.OPAQUE,
+            alphaCutoff = 0.5f,
+            doubleSided = false,
+            textures = mapOf(
+                TextureSlot.CLEARCOAT_ROUGHNESS to ccRoughTex,
+                TextureSlot.SHEEN_ROUGHNESS to sheenRoughTex,
+            ),
+            transforms = mapOf(
+                TextureSlot.CLEARCOAT_ROUGHNESS to transformB,
+                TextureSlot.SHEEN_ROUGHNESS to transformA,
+            ),
+        )
+        val roughnessOnlyPlan = resolveBuildStudioFaceMaterial(faceApp, roughnessOnlyPbr, legacyMaterial = null).extendedPbr
+        assertEquals(ccRoughTex, roughnessOnlyPlan.clearcoatId)
+        assertEquals(transformB, roughnessOnlyPlan.clearcoatKhr)
+        assertEquals(2f, roughnessOnlyPlan.clearcoatChannelMask, 1e-6f)
+        assertEquals(sheenRoughTex, roughnessOnlyPlan.sheenId)
+        assertEquals(transformA, roughnessOnlyPlan.sheenKhr)
+        assertEquals(2f, roughnessOnlyPlan.sheenChannelMask, 1e-6f)
+        assertFalse(roughnessOnlyPlan.sheenUsesSrgb)
+
+        // 3. Mismatched transforms fall back to primary clearcoat/sheen color (mask 1f).
+        val mismatchedTransformPbr = ResolvedPbr(
+            baseColor = floatArrayOf(1f, 1f, 1f, 1f),
+            metallic = 0f,
+            roughness = 0.5f,
+            emissive = floatArrayOf(0f, 0f, 0f),
+            alphaMode = AlphaMode.OPAQUE,
+            alphaCutoff = 0.5f,
+            doubleSided = false,
+            textures = mapOf(
+                TextureSlot.CLEARCOAT to ccTex,
+                TextureSlot.CLEARCOAT_ROUGHNESS to ccTex,
+                TextureSlot.SHEEN_COLOR to sheenTex,
+                TextureSlot.SHEEN_ROUGHNESS to sheenTex,
+            ),
+            transforms = mapOf(
+                TextureSlot.CLEARCOAT to transformA,
+                TextureSlot.CLEARCOAT_ROUGHNESS to transformB,
+                TextureSlot.SHEEN_COLOR to transformA,
+                TextureSlot.SHEEN_ROUGHNESS to transformB,
+            ),
+        )
+        val mismatchedPlan = resolveBuildStudioFaceMaterial(faceApp, mismatchedTransformPbr, legacyMaterial = null).extendedPbr
+        assertEquals(1f, mismatchedPlan.clearcoatChannelMask, 1e-6f)
+        assertEquals(1f, mismatchedPlan.sheenChannelMask, 1e-6f)
+        assertTrue(mismatchedPlan.sheenUsesSrgb)
+
+        // 4. Disabled when allowExtendedPbr = false.
+        val disabledPlan = resolveBuildStudioFaceMaterial(
+            faceApp = faceApp,
+            pbr = packedPbr,
+            legacyMaterial = null,
+            allowExtendedPbr = false,
+        ).extendedPbr
+        assertFalse(disabledPlan.hasAnyId)
+    }
+
+    @Test
+    fun resolveBuildStudioExtendedPbrBindingSelectsSheenColorSpaceAndGatesShadersAndTiers() {
+        val ccTex = UUID.randomUUID()
+        val ccNormTex = UUID.randomUUID()
+        val sheenColorTex = UUID.randomUUID()
+        val sheenRoughTex = UUID.randomUUID()
+        val anisoTex = UUID.randomUUID()
+        val khr = TextureTransform(scaleU = 3f, scaleV = 3f)
+
+        val colorMap = mapOf(sheenColorTex to "srgb:sheenColor")
+        val linearMap = mapOf(
+            ccTex to "linear:clearcoat",
+            ccNormTex to "linear:clearcoatNormal",
+            sheenRoughTex to "linear:sheenRough",
+            anisoTex to "linear:aniso",
+        )
+
+        val srgbSheenPlan = ExtendedPbrPlan(
+            clearcoatId = ccTex,
+            clearcoatKhr = khr,
+            clearcoatChannelMask = 3f,
+            clearcoatNormalId = ccNormTex,
+            clearcoatNormalKhr = khr,
+            sheenId = sheenColorTex,
+            sheenKhr = khr,
+            sheenChannelMask = 3f,
+            sheenUsesSrgb = true,
+            anisotropyId = anisoTex,
+            anisotropyKhr = khr,
+        )
+
+        // OPAQUE_LIT, MASKED_LIT, BLEND_LIT on STANDARD / HIGH_END bind all extended slots.
+        for (shader in listOf(
+            WorldRenderOptimization.FilamentFaceShader.OPAQUE_LIT,
+            WorldRenderOptimization.FilamentFaceShader.MASKED_LIT,
+            WorldRenderOptimization.FilamentFaceShader.BLEND_LIT,
+        )) {
+            val binding = resolveBuildStudioExtendedPbrBinding(
+                plan = srgbSheenPlan,
+                shader = shader,
+                deviceTier = DeviceTier.STANDARD,
+                colorRequiresShaderSrgbDecode = true,
+                colorTexture = colorMap::get,
+                linearTexture = linearMap::get,
+            )
+            assertEquals("linear:clearcoat", binding.clearcoatTexture)
+            assertEquals(khr, binding.clearcoatKhr)
+            assertEquals(3f, binding.clearcoatChannelMask, 1e-6f)
+            assertEquals("linear:clearcoatNormal", binding.clearcoatNormalTexture)
+            assertEquals(khr, binding.clearcoatNormalKhr)
+            assertEquals("srgb:sheenColor", binding.sheenTexture)
+            assertEquals(khr, binding.sheenKhr)
+            assertEquals(3f, binding.sheenChannelMask, 1e-6f)
+            assertTrue(binding.sheenTextureRequiresShaderSrgbDecode)
+            assertEquals("linear:aniso", binding.anisotropyTexture)
+            assertEquals(khr, binding.anisotropyKhr)
+        }
+
+        // Sheen roughness-only uses linearTexture and never requests shader sRGB decode.
+        val linearSheenPlan = ExtendedPbrPlan(
+            sheenId = sheenRoughTex,
+            sheenKhr = khr,
+            sheenChannelMask = 2f,
+            sheenUsesSrgb = false,
+        )
+        val linearSheenBinding = resolveBuildStudioExtendedPbrBinding(
+            plan = linearSheenPlan,
+            shader = WorldRenderOptimization.FilamentFaceShader.OPAQUE_LIT,
+            deviceTier = DeviceTier.HIGH_END,
+            colorRequiresShaderSrgbDecode = true,
+            colorTexture = colorMap::get,
+            linearTexture = linearMap::get,
+        )
+        assertEquals("linear:sheenRough", linearSheenBinding.sheenTexture)
+        assertEquals(2f, linearSheenBinding.sheenChannelMask, 1e-6f)
+        assertFalse(linearSheenBinding.sheenTextureRequiresShaderSrgbDecode)
+
+        // CONSTRAINED, REFRACTIVE_LIT, and UNLIT_* never bind extended PBR textures.
+        val constrainedBinding = resolveBuildStudioExtendedPbrBinding(
+            plan = srgbSheenPlan,
+            shader = WorldRenderOptimization.FilamentFaceShader.OPAQUE_LIT,
+            deviceTier = DeviceTier.CONSTRAINED,
+            colorRequiresShaderSrgbDecode = true,
+            colorTexture = colorMap::get,
+            linearTexture = linearMap::get,
+        )
+        assertEquals(BuildStudioExtendedPbrBinding<String>(), constrainedBinding)
+
+        for (shader in listOf(
+            WorldRenderOptimization.FilamentFaceShader.REFRACTIVE_LIT,
+            WorldRenderOptimization.FilamentFaceShader.UNLIT_OPAQUE,
+            WorldRenderOptimization.FilamentFaceShader.UNLIT_MASK,
+            WorldRenderOptimization.FilamentFaceShader.UNLIT_BLEND,
+            WorldRenderOptimization.FilamentFaceShader.HIDDEN,
+        )) {
+            val unsupportedBinding = resolveBuildStudioExtendedPbrBinding(
+                plan = srgbSheenPlan,
+                shader = shader,
+                deviceTier = DeviceTier.HIGH_END,
+                colorRequiresShaderSrgbDecode = true,
+                colorTexture = colorMap::get,
+                linearTexture = linearMap::get,
+            )
+            assertEquals(BuildStudioExtendedPbrBinding<String>(), unsupportedBinding)
+        }
+
+        // Non-resident textures zero out masks and transforms cleanly.
+        val missingTexBinding = resolveBuildStudioExtendedPbrBinding(
+            plan = srgbSheenPlan,
+            shader = WorldRenderOptimization.FilamentFaceShader.OPAQUE_LIT,
+            deviceTier = DeviceTier.STANDARD,
+            colorRequiresShaderSrgbDecode = true,
+            colorTexture = { null },
+            linearTexture = { null },
+        )
+        assertEquals(BuildStudioExtendedPbrBinding<String>(), missingTexBinding)
     }
 }
