@@ -90,9 +90,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
-import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isShiftPressed
@@ -1187,6 +1185,7 @@ internal fun Main(
             floaters = buildDesktopFloatersFromLayout(host.layoutState.value),
             isDesktopFloatersMode = isDesktopFloatersMode(),
             isDesktopModeEnabled = isDesktopMenuBarActive(),
+            repeatCount = keyEvent.nativeKeyEvent.repeatCount,
             performUiAudio = currentPerformUiAudio,
             onCyclePersistentPane = { cyclePersistentSidePane(destination, false) },
             onDispatchDesktopMenuAction = dispatchDesktopMenuAction,
@@ -8367,64 +8366,5 @@ internal fun resolveSubViewKey(
         "OFFLINE_GRID" -> ScreenSubViewRegistry.SCREEN_OFFLINE_GRID
         "GRID_CONSOLE" -> ScreenSubViewRegistry.SCREEN_GRID_CONSOLE
         else -> null
-    }
-}
-
-/**
- * Pure dispatcher for [Root]'s preview key handler covering `Ctrl+K` side-pane cycling and
- * global desktop shortcuts, emitting semantic [UiInteractionSound] cues without double-firing
- * on destination-backed actions routed through `handleSelectDestination`.
- */
-internal fun dispatchRootPreviewKeyEvent(
-    key: Key,
-    type: KeyEventType,
-    isCtrlPressed: Boolean,
-    isShiftPressed: Boolean,
-    isAltPressed: Boolean,
-    textInputFocused: Boolean,
-    hasOpenModal: Boolean,
-    isPersistentRadarMapVisible: Boolean,
-    floaters: List<DesktopFloaterEntry>,
-    isDesktopFloatersMode: Boolean,
-    performUiAudio: (UiInteractionSound) -> Unit,
-    onCyclePersistentPane: () -> Unit,
-    onDispatchDesktopMenuAction: (DesktopMenuAction) -> Unit,
-    hasOpenWorldOverlay: Boolean = false,
-    isDesktopModeEnabled: Boolean = isDesktopFloatersMode,
-): Boolean {
-    val gating = DesktopShortcutGatingState(
-        textInputFocused = textInputFocused,
-        hasOpenShellModal = hasOpenModal,
-        hasOpenWorldOverlay = hasOpenWorldOverlay,
-    )
-    return when (
-        val outcome = resolveShellPreviewShortcut(
-            key = key,
-            type = type,
-            isCtrlPressed = isCtrlPressed,
-            isShiftPressed = isShiftPressed,
-            isAltPressed = isAltPressed,
-            gating = gating,
-            isPersistentRadarMapVisible = isPersistentRadarMapVisible,
-            isDesktopModeEnabled = isDesktopModeEnabled,
-        )
-    ) {
-        ShellPreviewShortcutOutcome.CyclePersistentSidePane -> {
-            performUiAudio(UiInteractionSound.TAB_SWITCH)
-            onCyclePersistentPane()
-            true
-        }
-
-        is ShellPreviewShortcutOutcome.DispatchDesktopAction -> {
-            resolveDesktopMenuActionSound(
-                action = outcome.action,
-                floaters = floaters,
-                isDesktopFloatersMode = isDesktopFloatersMode,
-            )?.let(performUiAudio)
-            onDispatchDesktopMenuAction(outcome.action)
-            true
-        }
-
-        null -> false
     }
 }
