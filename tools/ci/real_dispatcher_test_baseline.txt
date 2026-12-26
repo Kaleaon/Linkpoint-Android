@@ -20,7 +20,7 @@ app/src/test/kotlin/app/linkpoint/viewer/McpSessionBridgeWireStatusTest.kt 1
 app/src/test/kotlin/app/linkpoint/viewer/MemoryBudgetProfileTest.kt 1
 app/src/test/kotlin/app/linkpoint/viewer/MemoryTrimPipelineTest.kt 1
 app/src/test/kotlin/app/linkpoint/viewer/MobileNetworkHandoverAndDisconnectUiTest.kt 2
-app/src/test/kotlin/app/linkpoint/viewer/ViewerHostAoLifecycleTest.kt 7
+app/src/test/kotlin/app/linkpoint/viewer/ViewerHostAoLifecycleTest.kt 1
 app/src/test/kotlin/app/linkpoint/viewer/ViewerHostAppSearchGridPurgeRobolectricTest.kt 7
 app/src/test/kotlin/app/linkpoint/viewer/ViewerHostCacheSerializationRobolectricTest.kt 10
 app/src/test/kotlin/app/linkpoint/viewer/ViewerHostGridActivationAndBackupRobolectricTest.kt 1
@@ -32,7 +32,6 @@ app/src/test/kotlin/app/linkpoint/viewer/audio/AudioBusDecouplingTest.kt 4
 app/src/test/kotlin/app/linkpoint/viewer/audio/LocalUiSoundsTest.kt 2
 app/src/test/kotlin/app/linkpoint/viewer/data/GridWebViewStorageRobolectricTest.kt 4
 app/src/test/kotlin/app/linkpoint/viewer/net/AndroidConnectivityObserverAndHandoverTest.kt 4
-app/src/test/kotlin/app/linkpoint/viewer/net/OkHttpViewerHttpDeadlineTest.kt 6
 app/src/test/kotlin/app/linkpoint/viewer/net/OkHttpViewerHttpSecurityTest.kt 1
 app/src/test/kotlin/app/linkpoint/viewer/notifications/StartupChannelOffloadAndReminderGoAsyncRobolectricTest.kt 1
 app/src/test/kotlin/app/linkpoint/viewer/search/AppSearchIndexManagerRobolectricTest.kt 9

@@ -476,9 +476,14 @@ fun GridSearchScreen(host: ViewerHost) {
         val shellOverlayBottomPadding = LocalShellOverlayInsets.current.calculateBottomPadding()
         val hasShellOverlayBottom = shellOverlayBottomPadding > 0.dp
         val screenPadding = LocalLinkpointLook.current.densityTokens.screenPadding
+        val contentWidthPolicy = if (isDestinationsSubView && destinationsUrl.isNotBlank()) {
+            PanelContentWidthPolicy.FULL_WORKSPACE
+        } else {
+            PanelContentWidthPolicy.READING
+        }
         ResponsiveScreenContainer(
             modifier = Modifier.fillMaxSize(),
-            widthPolicy = PanelContentWidthPolicy.FULL_WORKSPACE,
+            widthPolicy = contentWidthPolicy,
             contentPadding = if (hasShellOverlayBottom) {
                 PaddingValues(start = screenPadding, top = screenPadding, end = screenPadding)
             } else {
@@ -488,7 +493,7 @@ fun GridSearchScreen(host: ViewerHost) {
             ThemedToolPanel(
                 title = stringResource(R.string.commerce_grid_search_title),
                 subtitle = stringResource(R.string.commerce_grid_search_subtitle),
-                widthPolicy = PanelContentWidthPolicy.FULL_WORKSPACE,
+                widthPolicy = contentWidthPolicy,
                 modifier = Modifier.fillMaxSize().testTag("grid_search_screen"),
             ) {
                 if (isDestinationsSubView) {

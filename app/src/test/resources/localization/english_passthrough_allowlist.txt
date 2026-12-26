@@ -789,6 +789,7 @@ string:world_minimap_rotate_cam_short
 string:world_object_detail_description
 string:world_object_detail_distance
 string:world_object_detail_position
+string:world_object_detail_rotation
 string:world_object_detail_traits
 string:world_object_kind_prim
 string:world_object_trait_animesh
