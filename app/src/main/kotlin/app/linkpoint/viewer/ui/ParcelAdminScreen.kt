@@ -312,6 +312,7 @@ private class ParcelAdminScreenState(
     var pendingReturnSelectedIds by mutableStateOf<List<UUID>?>(null)
     var pendingBanTarget by mutableStateOf<PendingParcelBanTarget?>(null)
     var activeTexturePickerTarget by mutableStateOf<ParcelTexturePickerTarget?>(null)
+    var showBudgetInspector by mutableStateOf(false)
     var showEditDetails by mutableStateOf(true)
 
     var landToolMode by mutableStateOf(ParcelLandToolMode.PARCEL_BOUNDS)
@@ -2105,6 +2106,7 @@ private fun ParcelAdminScreenState.ObjectsTabContent(
         onToggleScriptInfo = landResourcesController::toggleScriptInfo,
         landResourcesState = landResourcesController.state,
         onRefreshScriptInfo = landResourcesController.refresh,
+        onOpenBudgetInspector = { showBudgetInspector = true },
     )
 }
 
@@ -2687,6 +2689,7 @@ private fun ParcelAdminScreenState.TerraformTabContent(
     }
 }
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 private fun ParcelAdminScreenState.ConfirmationDialogs(
     p: ParcelInfo?,
@@ -2732,6 +2735,23 @@ private fun ParcelAdminScreenState.ConfirmationDialogs(
                 }
             },
         )
+    }
+
+    if (showBudgetInspector) {
+        app.linkpoint.viewer.ui.components.ThemedBottomSheet(
+            onDismissRequest = { showBudgetInspector = false },
+            title = stringResource(R.string.world_parcel_budget_title),
+            closeTestTag = "parcel_budget_inspector_close_btn",
+            scrollableBody = false,
+            archetype = app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype.CONTENT_READER,
+            modifier = Modifier.testTag("parcel_budget_inspector_sheet"),
+        ) {
+            ParcelBudgetInspectorSheet(
+                host = host,
+                onClose = { showBudgetInspector = false },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
     }
 
     val returnTypeToConfirm = pendingReturnType
