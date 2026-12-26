@@ -71,10 +71,12 @@ dependencies {
 }
 
 if (hasViewerDataBenchmarkTestSources) {
+    // Capture the Directory, not the Kotlin build-script instance, in this retained provider.
+    val reportRootDir = rootProjectDir
     val viewerDataBenchmarkReportDir =
         providers
             .gradleProperty("linkpoint.benchmark.reportDir")
-            .map { rootProjectDir.dir(it) }
+            .map { reportRootDir.dir(it) }
             .orElse(layout.buildDirectory.dir("reports/benchmarks"))
     val sharedRobolectricDependencies =
         if (hasAnyViewerDataUnitTestSources) {
