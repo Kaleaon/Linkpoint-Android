@@ -706,6 +706,7 @@ internal fun FloaterWindowFrame(
                                     fallbackAccent = artDecoAccentColor,
                                     outerStrokeWidth = chrome.borderWidth,
                                     isFocused = isFocused,
+                                    surfaceBackground = if (shaded) titleBarBackground else chrome.windowSurface,
                                 )
                                 .testTag("floater_art_deco_frame_$panelId")
                         }
@@ -1219,6 +1220,7 @@ internal fun FloaterWindowFrame(
                             modifier = Modifier.testTag("floater_art_deco_divider_$panelId"),
                             fallbackAccent = artDecoAccentColor,
                             isFocused = isFocused,
+                            surfaceBackground = chrome.windowSurface,
                         )
                     } else if (chrome.headerStyle != DesktopHeaderStyle.FLAT &&
                         chrome.headerStyle != DesktopHeaderStyle.RULE &&

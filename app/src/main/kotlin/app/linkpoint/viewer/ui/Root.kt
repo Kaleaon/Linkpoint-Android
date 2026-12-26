@@ -6326,6 +6326,7 @@ private fun RuleAndRailShell(
                             metallic = LocalLinkpoint.current.metallic,
                             fallbackAccent = cs.primary,
                             showSteppedTicks = true,
+                            surfaceBackground = cs.surface,
                         )
                     }
                     ShellHeaderWithBottomRule(
