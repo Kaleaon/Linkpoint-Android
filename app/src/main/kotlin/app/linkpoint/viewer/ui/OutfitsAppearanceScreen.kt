@@ -2289,12 +2289,14 @@ internal fun launchAppearanceTabShapeSync(
                     itemId = itemIdToSave,
                     newItemId = syncedShapeItemId,
                 )
-                if (!outcome.baked && outcome.errorMessage != null) {
-                    onError(outcome.errorMessage)
+                val errMsg = outcome.errorMessage
+                if (!outcome.baked && errMsg != null) {
+                    onError(errMsg)
                 }
             } else {
-                if (outcome.errorMessage != null) {
-                    onError(outcome.errorMessage)
+                val errMsg = outcome.errorMessage
+                if (errMsg != null) {
+                    onError(errMsg)
                 }
                 host.appearanceDraft.onSyncFinishedWithError()
             }
@@ -2351,8 +2353,9 @@ internal fun launchAppearanceTabWearableInPlaceSave(
             } else {
                 onFailedIntent(FailedWearableSaveIntent.InPlace(slot = slotToSave, itemId = itemIdToSave))
             }
-            if (outcome.errorMessage != null) {
-                onError(outcome.errorMessage)
+            val errMsg = outcome.errorMessage
+            if (errMsg != null) {
+                onError(errMsg)
             } else if (outcome.saved) {
                 onStatus(context.getString(R.string.social_outfits_status_saved, displayNameToSave))
             } else {
@@ -2425,8 +2428,9 @@ internal fun launchAppearanceTabWearableCopySave(
                     ),
                 )
             }
-            if (outcome.errorMessage != null) {
-                onError(outcome.errorMessage)
+            val errMsg = outcome.errorMessage
+            if (errMsg != null) {
+                onError(errMsg)
             } else if (newWorn != null) {
                 onStatus(context.getString(R.string.social_outfits_status_saved_and_wearing, newWorn.name))
             } else {
