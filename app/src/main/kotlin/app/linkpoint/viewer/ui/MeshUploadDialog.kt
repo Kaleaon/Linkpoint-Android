@@ -1428,6 +1428,78 @@ fun AssetUploadScreen(
                 applyStagedPbrPack(encodedPack)
             }
 
+            is PendingInboundUpload.LocalMeshPromotion -> {
+                clearBulkQueue()
+                kind = UploadAssetKind.MESH
+                sharedBannerKind = null
+                sharedSourceLabel = null
+                promotingLocalTextureId = null
+                promotingLocalTextureName = null
+                val entry = host.session.localMeshes.get(pending.localMeshId)
+                if (entry == null || entry.sourceBytes.isEmpty()) {
+                    parseError = ctx.getString(R.string.world_local_mesh_load_failed)
+                } else {
+                    val pickedName = entry.sourceFileName.ifBlank { "${entry.displayName}.dae" }
+                    val bytes = entry.sourceBytes
+                    fileName = pickedName
+                    assetName = entry.displayName.ifBlank {
+                        pickedName.substringBeforeLast('.').ifBlank { pickedName }
+                    }.take(63)
+                    rawBytes = bytes
+                    imagePreviewBitmap = null
+                    parseError = null
+                    uploadError = null
+                    statusNotice = null
+                    invalidateQuote()
+
+                    val promotedOptions = entry.uploadOptions.copy(
+                        includeSkinWeights = entry.isRigged || entry.uploadOptions.includeSkinWeights,
+                    )
+                    meshUploadOptions = promotedOptions
+
+                    if (AssetUploadLogic.isColladaSource(pickedName, bytes)) {
+                        runColladaConversion(bytes, pickedName, colladaOptions, promotedOptions)
+                    } else {
+                        meshStage = MeshConversionStage.CONVERTING_COLLADA_TO_GLTF
+                        val result = withContext(Dispatchers.Default) {
+                            try {
+                                Result.success(
+                                    AssetUploadLogic.prepareDirectGltfMesh(
+                                        bytes = bytes,
+                                        fileName = pickedName,
+                                        meshUploadOptions = promotedOptions,
+                                    ),
+                                )
+                            } catch (ce: CancellationException) {
+                                throw ce
+                            } catch (err: Exception) {
+                                Result.failure(err)
+                            }
+                        }
+                        result.onSuccess { mesh ->
+                            inspection = mesh
+                            rawBytes = null
+                            meshStage = MeshConversionStage.DIRECT_GLTF_READY
+                            statusNotice = ctx.resources.getQuantityString(
+                                R.plurals.commerce_upload_notice_packaged_mesh,
+                                mesh.lodPackage.highTriangles,
+                                mesh.lodPackage.highTriangles,
+                                mesh.lodPackage.physicsHullVertices,
+                            )
+                        }.onFailure { err ->
+                            inspection = null
+                            rawBytes = null
+                            meshStage = MeshConversionStage.CONVERSION_FAILED
+                            parseError = err.toUserFacingError(
+                                context = ctx,
+                                fallbackResId = R.string.commerce_upload_error_parse_gltf,
+                                logTag = "MeshUploadDialog",
+                            )
+                        }
+                    }
+                }
+            }
+
             is PendingInboundUpload.SharedText -> {
                 clearBulkQueue()
                 kind = UploadAssetKind.TEXT

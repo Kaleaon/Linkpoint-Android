@@ -9587,6 +9587,8 @@ class GlesWorldRenderer(
 
     private val pendingTextureEvictions = java.util.concurrent.ConcurrentLinkedQueue<UUID>()
     private val pendingLocalTextureEviction = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val pendingMeshEvictions = java.util.concurrent.ConcurrentLinkedQueue<UUID>()
+    private val pendingLocalMeshEviction = java.util.concurrent.atomic.AtomicBoolean(false)
 
     override fun evictTextures(ids: Collection<UUID>) {
         if (destroyed || ids.isEmpty()) return
@@ -9600,6 +9602,18 @@ class GlesWorldRenderer(
         pendingLocalTextureEviction.set(true)
     }
 
+    override fun evictMeshes(ids: Collection<UUID>) {
+        if (destroyed || ids.isEmpty()) return
+        for (id in ids) {
+            val _ = pendingMeshEvictions.add(id)
+        }
+    }
+
+    override fun evictLocalMeshes() {
+        if (destroyed) return
+        pendingLocalMeshEviction.set(true)
+    }
+
     private fun drainPendingGpuCacheFlush() {
         if (pendingLocalTextureEviction.getAndSet(false)) {
             val _ = textures?.evictLocalTextures()
@@ -9607,6 +9621,55 @@ class GlesWorldRenderer(
         while (true) {
             val id = pendingTextureEvictions.poll() ?: break
             val _ = textures?.evictTexture(id)
+        }
+        val evictAllLocalMeshes = pendingLocalMeshEviction.getAndSet(false)
+        val evictedMeshIds = if (pendingMeshEvictions.isEmpty()) {
+            emptySet()
+        } else {
+            HashSet<UUID>().apply {
+                while (true) {
+                    val id = pendingMeshEvictions.poll() ?: break
+                    val _ = add(id)
+                }
+            }
+        }
+        if (evictAllLocalMeshes || evictedMeshIds.isNotEmpty()) {
+            val evictedStrings = if (evictedMeshIds.isEmpty()) {
+                emptySet()
+            } else {
+                evictedMeshIds.mapTo(HashSet(evictedMeshIds.size)) { it.toString() }
+            }
+            fun matchesEvictedMesh(assetId: UUID): Boolean = (evictAllLocalMeshes && app.linkpoint.core.scene.LocalMeshRegistry.isLocalMeshId(assetId)) || assetId in evictedMeshIds
+            fun matchesEvictedMeshString(assetIdStr: String?): Boolean {
+                if (assetIdStr == null) return false
+                if (assetIdStr in evictedStrings) return true
+                if (!evictAllLocalMeshes) return false
+                val parsed = runCatching { UUID.fromString(assetIdStr) }.getOrNull() ?: return false
+                return app.linkpoint.core.scene.LocalMeshRegistry.isLocalMeshId(parsed)
+            }
+            var anyDrawnRemoved = false
+            val it = drawn.entries.iterator()
+            while (it.hasNext()) {
+                val entry = it.next()
+                val d = entry.value
+                if (matchesEvictedMeshString(d.meshAssetId)) {
+                    ownedDrawnGeometryTracker.onRemove(d)
+                    d.destroy()
+                    it.remove()
+                    dynamicDrawnIndex.remove(entry.key)
+                    readyAttachmentsVersion++
+                    anyDrawnRemoved = true
+                }
+            }
+            val evictedStatic = meshCache.evictMatching { matchesEvictedMesh(it.assetId) }
+            val evictedRigged = riggedMeshCache.evictMatching { matchesEvictedMesh(it.assetId) }
+            if (anyDrawnRemoved || evictedStatic > 0 || evictedRigged > 0) {
+                val activeBuffers = collectActiveMeshBuffers()
+                val _ = meshCache.sweepPending(activeBuffers) { it.destroy() }
+                val _ = riggedMeshCache.sweepPending(activeBuffers) { it.destroy() }
+                retainedDrawCache.invalidate()
+                forceSync = true
+            }
         }
         val request = pendingGpuCacheFlush.consume() ?: return
         if (request.flushTextures) {

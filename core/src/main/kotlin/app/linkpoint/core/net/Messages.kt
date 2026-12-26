@@ -1418,6 +1418,9 @@ object Messages {
      * [paramInUse] false clears the parameter.
      */
     fun objectExtraParams(agentId: UUID, sessionId: UUID, localId: Long, paramType: Int, paramInUse: Boolean, paramData: ByteArray): Outgoing {
+        require(!app.linkpoint.core.scene.LocalMeshRegistry.containsSyntheticUuidInExtraParam(paramType, paramData)) {
+            "Refusing to transmit synthetic local mesh UUID in ObjectExtraParams"
+        }
         val w = agentData(agentId, sessionId)
             .u8(1).u32(localId).u16(paramType).bool(paramInUse).u32(paramData.size.toLong()).bin1(paramData)
         return Outgoing(Msg.ObjectExtraParams, w.toByteArray(), true)
