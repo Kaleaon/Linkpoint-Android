@@ -3493,6 +3493,15 @@ class ViewerSession(
     internal fun resolveWorldObjectTarget(localId: Long, actionLabel: String): ResolvedWorldObjectTarget? = inventoryRlvaHandler.resolveWorldObjectTarget(localId, actionLabel)
     fun deleteObject(localId: Long) = inventoryRlvaHandler.deleteObject(localId)
     fun takeObject(localId: Long) = inventoryRlvaHandler.takeObject(localId)
+
+    /** Requests a non-destructive take only for the exact in-world box still bound to this session/region. */
+    fun takeObjectIfCurrent(
+        localId: Long,
+        expectedFullId: UUID,
+        expectedAgentId: UUID,
+        expectedSessionId: UUID,
+        expectedRegionHandle: Long,
+    ): Boolean = inventoryRlvaHandler.takeObjectIfCurrent(localId, expectedFullId, expectedAgentId, expectedSessionId, expectedRegionHandle)
     fun takeCopyObject(localId: Long) = inventoryRlvaHandler.takeCopyObject(localId)
     fun returnObject(localId: Long) = inventoryRlvaHandler.returnObject(localId)
     fun trashObject(localId: Long) = inventoryRlvaHandler.trashObject(localId)
