@@ -6,7 +6,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.LabelOff
 import androidx.compose.material.icons.filled.Badge
-import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -479,7 +478,7 @@ internal fun GroupDetailView(
                             .testTag("group_scan_pass_btn"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.QrCodeScanner,
+                            imageVector = LinkpointIcons.Action.QrScan,
                             contentDescription = stringResource(R.string.qr_action_scan_pass),
                         )
                     }
@@ -527,7 +526,7 @@ internal fun GroupDetailView(
 
                 LazyColumn(
                     modifier = Modifier.weight(1f).fillMaxWidth(),
-                    contentPadding = LocalLinkpointLook.current.densityTokens.screenContentPadding.withShellOverlayBottom(),
+                    contentPadding = LocalLinkpointLook.current.densityTokens.screenContentPadding,
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     when (activeTab) {
@@ -621,6 +620,7 @@ internal fun GroupDetailView(
                 val footerModifier = Modifier
                     .fillMaxWidth()
                     .background(cs.surfaceContainer)
+                    .shellOverlayBottomPadding()
                     .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding)
                 val footerSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
                 val groupChatButton: @Composable (Modifier) -> Unit = { buttonModifier ->
@@ -664,16 +664,20 @@ internal fun GroupDetailView(
                             modifier = footerModifier,
                             verticalArrangement = Arrangement.spacedBy(footerSpacing),
                         ) {
-                            groupChatButton(Modifier.fillMaxWidth())
-                            activateTagButton(Modifier.fillMaxWidth())
+                            CompositionLocalProvider(LocalShellOverlayInsets provides PaddingValues(0.dp)) {
+                                groupChatButton(Modifier.fillMaxWidth())
+                                activateTagButton(Modifier.fillMaxWidth())
+                            }
                         }
                     } else {
                         Row(
                             modifier = footerModifier,
                             horizontalArrangement = Arrangement.spacedBy(footerSpacing),
                         ) {
-                            groupChatButton(Modifier.weight(1f))
-                            activateTagButton(Modifier.weight(1f))
+                            CompositionLocalProvider(LocalShellOverlayInsets provides PaddingValues(0.dp)) {
+                                groupChatButton(Modifier.weight(1f))
+                                activateTagButton(Modifier.weight(1f))
+                            }
                         }
                     }
                 }

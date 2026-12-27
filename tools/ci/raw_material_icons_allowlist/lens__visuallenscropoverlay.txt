@@ -1,1 +1,1 @@
-app/src/main/kotlin/app/linkpoint/viewer/ui/lens/VisualLensCropOverlay.kt 2
+app/src/main/kotlin/app/linkpoint/viewer/ui/lens/VisualLensCropOverlay.kt 1
