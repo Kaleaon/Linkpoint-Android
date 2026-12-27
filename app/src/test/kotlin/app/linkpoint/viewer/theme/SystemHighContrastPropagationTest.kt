@@ -452,6 +452,10 @@ class SystemHighContrastPropagationTest {
                     highContrast = false,
                 )
                 assertEquals("$id highContrast=false must match default resolveFloaterChrome", defaultChrome, explicitFalseChrome)
+                if (layout == LayoutPacks.COMPACT) {
+                    assertEquals("$id COMPACT standard-contrast floater borderWidth must be 1.dp", 1.dp, defaultChrome.borderWidth)
+                    assertEquals("$id COMPACT standard-contrast floater border.width must be 1.dp", 1.dp, defaultChrome.border?.width)
+                }
 
                 val hcScheme = buildLinkpointColorScheme(palette, layout, highContrast = true)
                 val hcExtra = buildLinkpointExtraColors(palette, layout, hcScheme, highContrast = true)
@@ -472,6 +476,10 @@ class SystemHighContrastPropagationTest {
                 )
                 for ((stateName, chrome) in states) {
                     val ctx = "$id[$stateName]"
+                    if (layout == LayoutPacks.COMPACT) {
+                        assertEquals("$ctx COMPACT high-contrast floater borderWidth must be 2.dp", 2.dp, chrome.borderWidth)
+                        assertEquals("$ctx COMPACT high-contrast floater border.width must be 2.dp", 2.dp, chrome.border?.width)
+                    }
                     val opaqueTitleBarBg = ColorContrast.compositeOver(chrome.titleBarBackground, chrome.windowSurface)
 
                     val borderColor = (chrome.border?.brush as? SolidColor)?.value
