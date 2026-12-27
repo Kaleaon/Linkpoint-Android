@@ -6158,6 +6158,8 @@ class ViewerHost(
         releaseResources()
     }
 
+    private val pendingGridCacheJobs = java.util.concurrent.CopyOnWriteArrayList<Job>()
+
     init {
         wireSessionAndRegionCollectors()
         wirePresenceAndNotificationCollectors()
@@ -6716,14 +6718,12 @@ class ViewerHost(
     /** Runs [action] while holding [gridCacheMutex] to serialize cache configuration and transitions. */
     suspend fun <T> withGridCacheLock(action: suspend () -> T): T = gridCacheMutex.withLock { action() }
 
-    /** Suspends until any in-flight serialized grid cache operation releases [gridCacheMutex]. */
-    private val pendingGridCacheJobs = java.util.concurrent.CopyOnWriteArrayList<Job>()
-
     fun trackGridCacheJob(job: Job) {
         val _ = pendingGridCacheJobs.add(job)
         val _ = job.invokeOnCompletion { val _ = pendingGridCacheJobs.remove(job) }
     }
 
+    /** Suspends until any in-flight serialized grid cache operation releases [gridCacheMutex]. */
     suspend fun awaitGridCacheIdle() {
         while (true) {
             val jobs = pendingGridCacheJobs.toList()
