@@ -299,52 +299,28 @@ fun ProjectedWorldLabelOverlay(
                 for (j in labels.indices) {
                     val candidate = labels[j]
                     if (candidate.kind != ProjectedWorldLabelKind.AVATAR_NAMEPLATE) continue
-                    val titleLayout = if (candidate.text.isNotEmpty()) {
-                        textMeasurer.measure(
-                            text = AnnotatedString(candidate.text),
-                            style = nameplateTitleStyle,
-                            overflow = TextOverflow.Ellipsis,
-                            maxLines = 1,
-                            constraints = Constraints(maxWidth = maxTextWidthPx),
-                        )
-                    } else {
-                        null
-                    }
-                    val distText = formatAvatarNameplateSubtitle(
-                        secondaryText = candidate.secondaryText,
-                        isTyping = candidate.isTyping,
-                        distanceTypingFormat = nameplateDistanceTypingFormat,
+                    if (candidate.alpha.coerceIn(0f, 1f) <= 0.01f) continue
+                    val measured = measureAvatarNameplateLayout(
+                        label = candidate,
+                        allowAvatarNames = allowAvatarNames,
+                        complexityXRayEnabled = complexityXRayEnabled,
+                        hasArcColors = candidate.complexitySeverity != null,
+                        textMeasurer = textMeasurer,
+                        groupTitleStyle = nameplateSubStyle,
+                        nameplateTitleStyle = nameplateTitleStyle,
+                        nameplateSubStyle = nameplateSubStyle,
+                        arcBadgeTextStyle = arcBadgeTextStyle,
+                        nameplateDistanceTypingFormat = nameplateDistanceTypingFormat,
+                        arcPillFormat = arcPillFormat,
+                        arcPillJellyDollFormat = arcPillJellyDollFormat,
+                        maxTextWidthPx = maxTextWidthPx,
+                        lineGap = lineGap,
+                        arcGap = arcGap,
+                        arcPadH = arcPadH,
+                        arcPadV = arcPadV,
                     )
-                    val subHeight = if (!distText.isNullOrEmpty()) {
-                        lineGap + textMeasurer.measure(
-                            text = AnnotatedString(distText),
-                            style = nameplateSubStyle,
-                            overflow = TextOverflow.Ellipsis,
-                            maxLines = 1,
-                            constraints = Constraints(maxWidth = maxTextWidthPx),
-                        ).size.height.toFloat()
-                    } else {
-                        0f
-                    }
-                    val candidateArcScore = candidate.arcScore
-                    val arcHeight = if (complexityXRayEnabled && candidateArcScore != null && candidate.complexitySeverity != null) {
-                        val compact = formatCompactArcScore(candidateArcScore)
-                        val arcText = if (candidate.isJellyDoll) {
-                            arcPillJellyDollFormat.format(compact)
-                        } else {
-                            arcPillFormat.format(compact)
-                        }
-                        arcGap + textMeasurer.measure(
-                            text = AnnotatedString(arcText),
-                            style = arcBadgeTextStyle,
-                            overflow = TextOverflow.Ellipsis,
-                            maxLines = 1,
-                            constraints = Constraints(maxWidth = maxTextWidthPx),
-                        ).size.height.toFloat() + arcPadV * 2f
-                    } else {
-                        0f
-                    }
-                    val pillH = (titleLayout?.size?.height?.toFloat() ?: 0f) + subHeight + arcHeight + padV * 2f
+                    if (measured.contentW <= 0f || measured.contentH <= 0f) continue
+                    val pillH = measured.contentH + padV * 2f
                     val top = (candidate.screenY - pillH)
                         .coerceIn(minTopBound, (size.height - effectiveBottomInsetPx - edgeInset - pillH).coerceAtLeast(minTopBound))
                     val map = nameplateTopByLocalId ?: HashMap<Long, Float>().also { nameplateTopByLocalId = it }
@@ -662,84 +638,58 @@ fun ProjectedWorldLabelOverlay(
                         ),
                     )
                 } else if (label.kind == ProjectedWorldLabelKind.AVATAR_NAMEPLATE) {
-                    val showName = allowAvatarNames && label.text.isNotEmpty()
-                    val titleLayout = if (showName) {
-                        textMeasurer.measure(
-                            text = AnnotatedString(label.text),
-                            style = nameplateTitleStyle,
-                            overflow = TextOverflow.Ellipsis,
-                            maxLines = 1,
-                            constraints = Constraints(maxWidth = maxTextWidthPx),
-                        )
-                    } else {
-                        null
-                    }
-                    val distText = formatAvatarNameplateSubtitle(
-                        secondaryText = label.secondaryText,
-                        isTyping = allowAvatarNames && label.isTyping,
-                        distanceTypingFormat = nameplateDistanceTypingFormat,
-                    )
-                    val subLayout = if (!distText.isNullOrEmpty()) {
-                        textMeasurer.measure(
-                            text = AnnotatedString(distText),
-                            style = nameplateSubStyle,
-                            overflow = TextOverflow.Ellipsis,
-                            maxLines = 1,
-                            constraints = Constraints(maxWidth = maxTextWidthPx),
-                        )
-                    } else {
-                        null
-                    }
+                    val labelAlpha = label.alpha.coerceIn(0f, 1f)
+                    if (labelAlpha <= 0.01f) continue
                     val severity = if (complexityXRayEnabled) label.complexitySeverity else null
                     val arcColors = severity?.let { xraySeverityColors[it] }
-                    val labelArcScore = label.arcScore
-                    val arcLayout = if (complexityXRayEnabled && labelArcScore != null && arcColors != null) {
-                        val compact = formatCompactArcScore(labelArcScore)
-                        val arcText = if (label.isJellyDoll) {
-                            arcPillJellyDollFormat.format(compact)
-                        } else {
-                            arcPillFormat.format(compact)
-                        }
-                        textMeasurer.measure(
-                            text = AnnotatedString(arcText),
-                            style = arcBadgeTextStyle,
-                            overflow = TextOverflow.Ellipsis,
-                            maxLines = 1,
-                            constraints = Constraints(maxWidth = (maxTextWidthPx - arcPadH * 2f).roundToInt().coerceAtLeast(16)),
-                        )
-                    } else {
-                        null
-                    }
-                    val arcBadgeW = arcLayout?.let { it.size.width.toFloat() + arcPadH * 2f } ?: 0f
-                    val arcBadgeH = arcLayout?.let { it.size.height.toFloat() + arcPadV * 2f } ?: 0f
-
-                    val contentW = maxOf(
-                        titleLayout?.size?.width?.toFloat() ?: 0f,
-                        subLayout?.size?.width?.toFloat() ?: 0f,
-                        arcBadgeW,
+                    val measured = measureAvatarNameplateLayout(
+                        label = label,
+                        allowAvatarNames = allowAvatarNames,
+                        complexityXRayEnabled = complexityXRayEnabled,
+                        hasArcColors = arcColors != null,
+                        textMeasurer = textMeasurer,
+                        groupTitleStyle = nameplateSubStyle,
+                        nameplateTitleStyle = nameplateTitleStyle,
+                        nameplateSubStyle = nameplateSubStyle,
+                        arcBadgeTextStyle = arcBadgeTextStyle,
+                        nameplateDistanceTypingFormat = nameplateDistanceTypingFormat,
+                        arcPillFormat = arcPillFormat,
+                        arcPillJellyDollFormat = arcPillJellyDollFormat,
+                        maxTextWidthPx = maxTextWidthPx,
+                        lineGap = lineGap,
+                        arcGap = arcGap,
+                        arcPadH = arcPadH,
+                        arcPadV = arcPadV,
                     )
-                    var contentH = 0f
-                    if (titleLayout != null) {
-                        contentH += titleLayout.size.height.toFloat()
-                    }
-                    if (subLayout != null) {
-                        if (contentH > 0f) contentH += lineGap
-                        contentH += subLayout.size.height.toFloat()
-                    }
-                    if (arcLayout != null) {
-                        if (contentH > 0f) contentH += arcGap
-                        contentH += arcBadgeH
-                    }
-                    if (contentW <= 0f || contentH <= 0f) continue
+                    if (measured.contentW <= 0f || measured.contentH <= 0f) continue
+                    val groupTitleLayout = measured.groupTitleLayout
+                    val titleLayout = measured.titleLayout
+                    val subLayout = measured.subLayout
+                    val arcLayout = measured.arcLayout
+                    val arcBadgeW = measured.arcBadgeW
+                    val arcBadgeH = measured.arcBadgeH
 
-                    val pillW = contentW + padH * 2f
-                    val pillH = contentH + padV * 2f
+                    val pillW = measured.contentW + padH * 2f
+                    val pillH = measured.contentH + padV * 2f
                     val left = (label.screenX - pillW * 0.5f)
                         .coerceIn(minLeftBound, (size.width - safeRightPx - edgeInset - pillW).coerceAtLeast(minLeftBound))
                     val top = (label.screenY - pillH)
                         .coerceIn(minTopBound, (size.height - safeBottomPx - edgeInset - pillH).coerceAtLeast(minTopBound))
-                    val activeBorderColor = arcColors?.badgeBorderColor ?: pillBorderColor
+                    val accent = resolveAvatarNameplateAccentColors(
+                        accentKind = label.nameplateAccentKind,
+                        accentColorArgb = label.nameplateAccentColorArgb,
+                        defaultTextColor = nameplateTextColor,
+                        defaultBorderColor = pillBorderColor,
+                        colorScheme = cs,
+                        pillFill = nameplateFill,
+                        aeroHighlight = aeroHighlightOrNull,
+                        frostedEnvelope = frameStyle.nameplateEnvelope,
+                    )
+                    val activeBorderColor = (arcColors?.badgeBorderColor ?: accent.borderColor).let {
+                        it.copy(alpha = it.alpha * labelAlpha)
+                    }
                     val activeBorderWidth = if (arcColors != null) maxOf(xrayBorderWidth, labelBorderWidth) else labelBorderWidth
+                    val activeFillColor = nameplateFill.copy(alpha = nameplateFill.alpha * labelAlpha)
 
                     drawProjectedLabelFrame(
                         frameStyle = frameStyle,
@@ -750,7 +700,7 @@ fun ProjectedWorldLabelOverlay(
                         height = pillH,
                         chamferCutPx = chamferCutPx,
                         cornerRadiusPx = minOf(pillH * 0.5f, maxNameplateCornerPx),
-                        fillColor = nameplateFill,
+                        fillColor = activeFillColor,
                         borderColor = activeBorderColor,
                         borderWidthPx = activeBorderWidth,
                         useAeroGloss = frameStyle.useAeroGloss,
@@ -759,10 +709,22 @@ fun ProjectedWorldLabelOverlay(
                         glassEnabled = glassEnabled,
                     )
                     var cursorY = top + padV
+                    if (groupTitleLayout != null) {
+                        drawText(
+                            textLayoutResult = groupTitleLayout,
+                            color = nameplateDistanceColor.copy(alpha = nameplateDistanceColor.alpha * labelAlpha),
+                            topLeft = Offset(
+                                x = left + (pillW - groupTitleLayout.size.width) * 0.5f,
+                                y = cursorY,
+                            ),
+                        )
+                        cursorY += groupTitleLayout.size.height.toFloat()
+                    }
                     if (titleLayout != null) {
+                        if (groupTitleLayout != null) cursorY += lineGap
                         drawText(
                             textLayoutResult = titleLayout,
-                            color = nameplateTextColor,
+                            color = accent.nameTextColor.copy(alpha = accent.nameTextColor.alpha * labelAlpha),
                             topLeft = Offset(
                                 x = left + (pillW - titleLayout.size.width) * 0.5f,
                                 y = cursorY,
@@ -771,10 +733,10 @@ fun ProjectedWorldLabelOverlay(
                         cursorY += titleLayout.size.height.toFloat()
                     }
                     if (subLayout != null) {
-                        if (titleLayout != null) cursorY += lineGap
+                        if (groupTitleLayout != null || titleLayout != null) cursorY += lineGap
                         drawText(
                             textLayoutResult = subLayout,
-                            color = nameplateDistanceColor,
+                            color = nameplateDistanceColor.copy(alpha = nameplateDistanceColor.alpha * labelAlpha),
                             topLeft = Offset(
                                 x = left + (pillW - subLayout.size.width) * 0.5f,
                                 y = cursorY,
@@ -783,7 +745,7 @@ fun ProjectedWorldLabelOverlay(
                         cursorY += subLayout.size.height.toFloat()
                     }
                     if (arcLayout != null && arcColors != null) {
-                        if (titleLayout != null || subLayout != null) cursorY += arcGap
+                        if (groupTitleLayout != null || titleLayout != null || subLayout != null) cursorY += arcGap
                         val badgeLeft = left + (pillW - arcBadgeW) * 0.5f
                         drawProjectedLabelFrame(
                             frameStyle = frameStyle,

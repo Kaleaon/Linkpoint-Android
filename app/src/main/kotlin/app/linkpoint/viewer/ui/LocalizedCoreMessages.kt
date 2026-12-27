@@ -320,11 +320,11 @@ private fun SessionNoticeReason.toSpec(locale: Locale = Locale.getDefault()): Lo
     SessionNoticeReason.RlvaShapeRestricted ->
         LocalizedStringSpec(R.string.core_notice_rlva_shape_restricted)
 
-    is SessionNoticeReason.RlvaTouchDistanceExceeded ->
-        LocalizedStringSpec(
-            R.string.core_notice_rlva_touch_distance_exceeded,
-            listOf(LocaleFormatters.formatMeters(maxMeters, locale = locale)),
-        )
+    is SessionNoticeReason.RlvaTouchDistanceExceeded -> LocalizedStringSpec(R.string.core_notice_rlva_touch_distance_exceeded, listOf(LocaleFormatters.formatMeters(maxMeters, locale = locale)))
+
+    SessionNoticeReason.RlvaTouchRestricted -> LocalizedStringSpec(R.string.core_notice_rlva_touch_restricted)
+
+    SessionNoticeReason.RlvaEditRestricted -> LocalizedStringSpec(R.string.core_notice_rlva_edit_restricted)
 
     is SessionNoticeReason.RlvaSitDistanceExceeded ->
         LocalizedStringSpec(

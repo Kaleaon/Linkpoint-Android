@@ -1273,7 +1273,7 @@ class LocalTextureRegistry(
         }
 
         /** True when [material] references any synthetic local texture UUID in any slot. */
-        fun containsSyntheticUuid(material: GltfMaterial): Boolean = material.textures.values.any { isLocalTextureId(it) }
+        fun containsSyntheticUuid(material: GltfMaterial): Boolean = material.referencedTextureIds().any { isLocalTextureId(it) }
 
         /** True when [material] references any synthetic local texture UUID in `normMap` or `specMap`. */
         fun containsSyntheticUuid(material: LegacyMaterial): Boolean = (material.normMap?.let(::isLocalTextureId) == true) ||
@@ -1318,6 +1318,10 @@ class LocalTextureRegistry(
                 } else {
                     0f
                 },
+                specularTextureId = material.specularTextureId?.takeUnless(::isLocalTextureId),
+                specularColorTextureId = material.specularColorTextureId?.takeUnless(::isLocalTextureId),
+                transmissionTextureId = material.transmissionTextureId?.takeUnless(::isLocalTextureId),
+                thicknessTextureId = material.thicknessTextureId?.takeUnless(::isLocalTextureId),
             )
         }
 

@@ -140,3 +140,88 @@ internal fun computeTopBannerSlotLayout(
     }
     return TopBannerSlotLayout(maxWidthDp = defaultMax, endPaddingDp = edgeMargin, startPaddingDp = edgeMargin)
 }
+
+internal fun solveDefaultHopItineraryBounds(
+    viewportWidthDp: Float,
+    viewportHeightDp: Float,
+    hudTopClearance: Float,
+    extraHorizontalInset: Float,
+    trailingOcclusionWidthDp: Float,
+    bannerActive: Boolean,
+    bannerHeightDp: Float,
+    bannerLayout: TopBannerSlotLayout,
+    hopItineraryScale: Float,
+    hopItineraryWidthDp: Float?,
+    hopItineraryHeightDp: Float,
+): HudRect {
+    val hopTop = computeHopItineraryTopClearance(
+        hudTopClearance = hudTopClearance.dp,
+        bannerActive = bannerActive,
+        measuredBannerHeight = if (bannerActive) bannerHeightDp.dp else 0.dp,
+    ).value
+    val hopBaseStart = HUD_BOTTOM_CLUSTER_EDGE_PADDING.value + extraHorizontalInset
+    val hopStart = maxOf(hopBaseStart, bannerLayout.startPaddingDp.value)
+    val hopEnd = maxOf(hopBaseStart, bannerLayout.endPaddingDp.value, trailingOcclusionWidthDp)
+    val hopClearSpan = (viewportWidthDp - hopStart - hopEnd).coerceAtLeast(0f)
+    val hopMaxWidth = computeHopItineraryPillMaxWidth(
+        maxWidth = bannerLayout.maxWidthDp,
+        scale = hopItineraryScale,
+    ).value
+    val hopWidth = (hopItineraryWidthDp ?: hopMaxWidth).coerceIn(0f, minOf(hopClearSpan, hopMaxWidth))
+    val hopLeft = hopStart + ((hopClearSpan - hopWidth).coerceAtLeast(0f) * 0.5f)
+    val hopHeight = hopItineraryHeightDp.coerceAtLeast(HUD_MIN_TOP_BANNER_HEIGHT.value)
+    return HudRect(
+        left = hopLeft,
+        top = hopTop,
+        right = (hopLeft + hopWidth).coerceAtMost(viewportWidthDp),
+        bottom = (hopTop + hopHeight).coerceAtMost(viewportHeightDp),
+    )
+}
+
+internal fun solveDefaultPerfLagBounds(
+    viewportWidthDp: Float,
+    viewportHeightDp: Float,
+    zenMode: Boolean,
+    measuredTopHudHeight: Dp,
+    topEndBottomDp: Float,
+    topStartEndPadding: Float,
+    perfLagStartPad: Float,
+    perfLagAvailableWidth: Float,
+    extraTop: Float,
+    hudTopClearance: Float,
+    bannerActive: Boolean,
+    bannerHeightDp: Float,
+    bannerLayout: TopBannerSlotLayout,
+    hopItineraryActive: Boolean,
+    hopItineraryHeightDp: Float,
+    resolvedBottomReserved: Float,
+    perfLagHeightDp: Float?,
+): HudRect {
+    val perfLagTop = computePerfLagTopOffsetDp(
+        showTopEssentialsBar = !zenMode,
+        measuredTopEssentialsHeightDp = measuredTopHudHeight,
+        measuredTopEndHeightDp = topEndBottomDp.dp,
+        viewportWidthDp = viewportWidthDp.dp,
+        topStartEndPadding = topStartEndPadding.dp,
+        startPadding = perfLagStartPad.dp,
+        extraHudPadTop = extraTop.dp,
+        clearTopCenterStack = !bannerLayout.leadingClearedHorizontally,
+        hudTopClearanceDp = hudTopClearance.dp,
+        bannerActive = bannerActive,
+        measuredBannerHeightDp = if (bannerActive) bannerHeightDp.dp else 0.dp,
+        hopItineraryActive = hopItineraryActive,
+        measuredHopItineraryHeightDp = if (hopItineraryActive) hopItineraryHeightDp.dp else 0.dp,
+    ).value
+    val maxPerfHeight = computePerfOverlayMaxHeightDp(
+        viewportHeightDp = viewportHeightDp.dp,
+        topOffsetDp = perfLagTop.dp,
+        bottomClearanceDp = resolvedBottomReserved.dp,
+    ).value
+    val resolvedPerfHeight = (perfLagHeightDp ?: maxPerfHeight).coerceIn(HUD_MIN_TOUCH_TARGET.value, maxPerfHeight)
+    return HudRect(
+        left = perfLagStartPad,
+        top = perfLagTop,
+        right = (perfLagStartPad + perfLagAvailableWidth).coerceAtMost(viewportWidthDp),
+        bottom = (perfLagTop + resolvedPerfHeight).coerceAtMost(viewportHeightDp),
+    )
+}

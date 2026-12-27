@@ -262,4 +262,71 @@ class SoundRadarTest {
         assertEquals(soundId2, blips[1].mixerSourceKey)
         assertFalse(blips[1].looping)
     }
+
+    @Test
+    fun voiceSpeakerProjectionUsesInjectedFallbackFormatterAndPreservesPrivacyRedaction() {
+        val scene = SceneStore()
+        val selfId = UUID.fromString("11111111-0000-4000-8000-000000000001")
+        val speakerId = UUID.fromString("22222222-0000-4000-8000-000000000002")
+
+        scene.process(
+            Received(
+                Msg.ObjectUpdate,
+                ObjectPackets.full(
+                    ObjectSpec(
+                        localId = 20L,
+                        fullId = speakerId,
+                        position = Vec3(105f, 100f, 30f),
+                    ),
+                ),
+            ),
+        )
+
+        val participants = mapOf(
+            speakerId to VoiceParticipant(agentId = speakerId, level = 0.75f, speaking = true),
+        )
+
+        val localizedBlips = SoundRadarTracker.projectVoiceParticipants(
+            listener = listener,
+            participants = participants,
+            scene = scene,
+            selfId = selfId,
+            mutedIds = emptySet(),
+            resolveSpeakerName = { null },
+            allowSpeakerNames = true,
+            formatFallbackSpeakerLabel = { id -> "アバター ${id.toString().take(8)}" },
+        )
+        assertEquals(1, localizedBlips.size)
+        assertEquals("アバター 22222222", localizedBlips.single().label)
+
+        val tracker = SoundRadarTracker()
+        val trackerBlips = tracker.update(
+            nowMs = 1_000L,
+            listener = listener,
+            activeSources = emptyList(),
+            voiceParticipants = participants,
+            scene = scene,
+            selfId = selfId,
+            mutedIds = emptySet(),
+            enabled = true,
+            resolveSpeakerName = { null },
+            allowSpeakerNames = true,
+            formatFallbackSpeakerLabel = { id -> "Аватар ${id.toString().take(8)}" },
+        )
+        assertEquals(1, trackerBlips.size)
+        assertEquals("Аватар 22222222", trackerBlips.single().label)
+
+        val redactedBlips = SoundRadarTracker.projectVoiceParticipants(
+            listener = listener,
+            participants = participants,
+            scene = scene,
+            selfId = selfId,
+            mutedIds = emptySet(),
+            resolveSpeakerName = { null },
+            allowSpeakerNames = false,
+            formatFallbackSpeakerLabel = { id -> "アバター ${id.toString().take(8)}" },
+        )
+        assertEquals(1, redactedBlips.size)
+        assertEquals("", redactedBlips.single().label)
+    }
 }
