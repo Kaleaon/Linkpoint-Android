@@ -761,6 +761,7 @@
     <string name="settings_cache_shared_collada_export_stage_label">COLLADA 내보내기 임시 저장소</string>
     <string name="settings_cache_shared_exports_label">공유 내보내기</string>
     <string name="settings_cache_shared_filamat_cache_label">컴파일된 셰이더 머티리얼</string>
+    <string name="settings_cache_shared_gesture_soundboard_label">제스처 사운드보드</string>
     <string name="settings_cache_shared_hop_itineraries_label">홉 일정</string>
     <string name="settings_cache_shared_inbound_shares_label">수신된 공유 이미지</string>
     <string name="settings_cache_shared_linden_ledger_label">L$ 거래 원장</string>
