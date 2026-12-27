@@ -73,11 +73,11 @@ import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -911,7 +911,7 @@ fun InventoryTexturePreviewDialog(
                         fillMaxWidth = false,
                     ) {
                         for (preset in listOf(1f, 2f, 4f)) {
-                            ThemedHudChip(
+                            ThemedChip(
                                 label = "${preset.toInt()}x",
                                 selected = kotlin.math.abs(zoom - preset) < 0.25f,
                                 role = Role.RadioButton,
@@ -923,7 +923,7 @@ fun InventoryTexturePreviewDialog(
                             )
                         }
                     }
-                    ThemedHudChip(
+                    ThemedChip(
                         label = stringResource(R.string.commerce_inv_alpha_chip),
                         icon = LinkpointIcons.World.GridNetwork,
                         checked = showCheckerboard,
@@ -1054,7 +1054,7 @@ fun InventoryTexturePreviewDialog(
                             fillMaxWidth = false,
                         ) {
                             for (format in TextureExportFormat.entries) {
-                                ThemedHudChip(
+                                ThemedChip(
                                     label = format.displayLabel,
                                     selected = selectedFormat == format,
                                     role = Role.RadioButton,

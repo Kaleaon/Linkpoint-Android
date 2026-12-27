@@ -65,9 +65,9 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -459,7 +459,7 @@ fun OutfitLookbookSheet(
         showBody = expanded,
         scrollableBody = visibleOutfits.isEmpty(),
         headerActions = {
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.outfits_save_as),
                 icon = LinkpointIcons.Media.Camera,
                 enabled = isConnected && !isOutfitMutationBusy,
@@ -493,7 +493,7 @@ fun OutfitLookbookSheet(
             } else {
                 stringResource(R.string.outfits_hygiene_button)
             }
-            ThemedHudChip(
+            ThemedChip(
                 label = hygieneChipLabel,
                 checked = hygieneOpen,
                 accessibilityLabel = stringResource(R.string.outfits_hygiene_button_cd),
@@ -611,7 +611,7 @@ fun OutfitLookbookSheet(
             verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.world_outfit_lookbook_filter_all, outfitFolders.size),
                 checked = !pinnedOnly,
                 onClick = { pinnedOnly = false },
@@ -619,7 +619,7 @@ fun OutfitLookbookSheet(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("outfit_lookbook_filter_all"),
             )
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.world_outfit_lookbook_filter_pinned, pinnedCount),
                 checked = pinnedOnly,
                 onClick = { pinnedOnly = true },

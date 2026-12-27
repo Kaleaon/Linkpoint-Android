@@ -1,8 +1,6 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -24,39 +22,33 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.scene.TransformAxis
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.UiInteractionSound
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
-import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.UUID
 
@@ -554,59 +546,31 @@ internal fun TextureModeToggle(
     mode: TextureEditMode,
     onModeChange: (TextureEditMode) -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
-    ThemedSurface(
-        role = ThemedSurfaceRole.TILE,
-        containerColor = cs.surfaceContainerLow,
-        shape = MaterialTheme.shapes.medium,
-        borderColor = cs.outlineVariant,
-        modifier = Modifier.fillMaxWidth().testTag("build_texture_mode_toggle"),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-        ) {
-            val modes =
-                listOf(
-                    Triple(TextureEditMode.LEGACY, R.string.world_build_studio_mode_legacy, "build_texture_mode_legacy"),
-                    Triple(TextureEditMode.PBR, R.string.world_build_studio_mode_pbr, "build_texture_mode_pbr"),
-                    Triple(TextureEditMode.MEDIA, R.string.world_build_studio_mode_media, "build_texture_mode_media"),
-                )
-            modes.forEach { (entry, labelRes, tag) ->
-                val active = mode == entry
-                val shape = MaterialTheme.shapes.small
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier =
-                    Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
-                        .clip(shape)
-                        .background(if (active) cs.themedSubtleContainerTint(ContainerTone.PRIMARY) else Color.Transparent)
-                        .then(
-                            if (active) {
-                                Modifier.themedBorder(color = cs.primaryContainer.copy(alpha = 0.65f), shape = shape)
-                            } else {
-                                Modifier
-                            },
-                        ).semantics { selected = active }
-                        .audioClickable(
-                            role = Role.Tab,
-                            sound = if (active) null else UiInteractionSound.TAB_SWITCH,
-                        ) { onModeChange(entry) }
-                        .testTag(tag),
-                ) {
-                    Text(
-                        text = stringResource(labelRes),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = if (active) cs.primary else cs.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        }
-    }
+    ThemedSegmentedSelector(
+        options = listOf(
+            ThemedSegmentedOption(
+                value = TextureEditMode.LEGACY,
+                label = stringResource(R.string.world_build_studio_mode_legacy),
+                testTag = "build_texture_mode_legacy",
+            ),
+            ThemedSegmentedOption(
+                value = TextureEditMode.PBR,
+                label = stringResource(R.string.world_build_studio_mode_pbr),
+                testTag = "build_texture_mode_pbr",
+            ),
+            ThemedSegmentedOption(
+                value = TextureEditMode.MEDIA,
+                label = stringResource(R.string.world_build_studio_mode_media),
+                testTag = "build_texture_mode_media",
+            ),
+        ),
+        selectedValue = mode,
+        onSelect = onModeChange,
+        role = Role.Tab,
+        fillMaxWidth = true,
+        compact = true,
+        containerTestTag = "build_texture_mode_toggle",
+    )
 }
 
 internal data class AssetPickerRequest(

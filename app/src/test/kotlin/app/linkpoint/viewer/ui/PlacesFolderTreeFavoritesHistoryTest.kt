@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
@@ -24,6 +23,7 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.login.Grid
@@ -192,7 +192,7 @@ class PlacesFolderTreeFavoritesHistoryTest {
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 Box(Modifier.fillMaxSize()) {
-                    val open by host.placesDrawerOpen.collectAsState()
+                    val open by host.placesDrawerOpen.collectAsStateWithLifecycle()
                     if (open) {
                         PlacesDrawer(host = host, onDismiss = host::closePlacesDrawer)
                     }
@@ -278,7 +278,7 @@ class PlacesFolderTreeFavoritesHistoryTest {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 Column(Modifier.fillMaxSize()) {
                     FavoritesBar(host = host)
-                    val open by host.placesDrawerOpen.collectAsState()
+                    val open by host.placesDrawerOpen.collectAsStateWithLifecycle()
                     if (open) {
                         PlacesDrawer(host = host, onDismiss = host::closePlacesDrawer)
                     }
@@ -336,7 +336,7 @@ class PlacesFolderTreeFavoritesHistoryTest {
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 Box(Modifier.fillMaxSize()) {
-                    val open by host.placesDrawerOpen.collectAsState()
+                    val open by host.placesDrawerOpen.collectAsStateWithLifecycle()
                     if (open) {
                         PlacesDrawer(host = host, onDismiss = host::closePlacesDrawer)
                     }
@@ -399,7 +399,7 @@ class PlacesFolderTreeFavoritesHistoryTest {
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 Box(Modifier.fillMaxSize()) {
-                    val open by host.placesDrawerOpen.collectAsState()
+                    val open by host.placesDrawerOpen.collectAsStateWithLifecycle()
                     if (open) {
                         PlacesDrawer(host = host, onDismiss = host::closePlacesDrawer)
                     }
@@ -470,7 +470,7 @@ class PlacesFolderTreeFavoritesHistoryTest {
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 Box(Modifier.fillMaxSize()) {
-                    val open by host.placesDrawerOpen.collectAsState()
+                    val open by host.placesDrawerOpen.collectAsStateWithLifecycle()
                     if (open) {
                         PlacesDrawer(host = host, onDismiss = host::closePlacesDrawer)
                     }

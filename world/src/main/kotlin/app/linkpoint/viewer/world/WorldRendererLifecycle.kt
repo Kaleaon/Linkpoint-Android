@@ -33,11 +33,13 @@ internal fun createWorldFilamentEngineInitResult(
     requestedFilamentApi: FilamentBackendApi,
     deviceTier: DeviceTier,
     memoryBudgetProfile: MemoryBudgetProfile,
+    onResolvedSoftwareOpenGlEs: (Boolean) -> Unit = {},
 ): FilamentEngineInitResult<Engine> = createFilamentEngineWithFallback(
     requestedApi = requestedFilamentApi,
     createEngine = { api ->
         val isSoftwareGles = api == FilamentBackendApi.OPENGL_ES &&
             !RenderBackendProbe.isPostProcessingSupportedOnOpenGlEs(context)
+        onResolvedSoftwareOpenGlEs(isSoftwareGles)
         FilamentEngineConfigFactory.createEngine(
             api = api,
             deviceTier = deviceTier,

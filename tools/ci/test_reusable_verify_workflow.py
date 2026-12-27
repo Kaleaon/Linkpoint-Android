@@ -1389,7 +1389,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                 isinstance(s, dict) and "-Dorg.gradle.unsafe.isolated-projects=true" in str(s.get("run") or "")
                 for s in compile_steps
             ),
-            "app-compile-debug must not block Stage 2 with the Project Isolation dry-run step",
+            "app-compile-debug must not block Stage 2 with the Project Isolation and Android Spotless step",
         )
 
         prune_steps = [
@@ -1461,12 +1461,12 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             for idx, s in enumerate(checks_steps)
             if isinstance(s, dict) and "-Dorg.gradle.unsafe.isolated-projects=true" in str(s.get("run") or "")
         ]
-        self.assertEqual(len(isolated_steps), 1, "Expected Project Isolation dry-run step in app-checks")
+        self.assertEqual(len(isolated_steps), 1, "Expected Project Isolation and Android Spotless step in app-checks")
         isolated_idx, isolated_step = isolated_steps[0]
         self.assertGreater(
             isolated_idx,
             save_config_idx,
-            "Project Isolation dry-run step must run after saving app-checks Gradle configuration cache",
+            "Project Isolation and Android Spotless step must run after saving app-checks Gradle configuration cache",
         )
         self.assertEqual(isolated_step.get("if"), "needs.detect-changes.outputs.app == 'true'")
         self.assertNotIn(":app:verifyRoborazziDebug", checks_run)
@@ -1731,7 +1731,6 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         ]
         for expected_job in (
             ("reusable-verify.yml", "app-compile-debug"),
-            ("reusable-verify.yml", "app-checks"),
             ("reusable-verify.yml", "app-unit-tests"),
             ("reusable-verify.yml", "app-roborazzi"),
             ("reusable-verify.yml", "app-lint-debug"),
@@ -1751,7 +1750,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
 
         native_ndk_jobs = [
             ("reusable-verify.yml", job_id, self._jobs[job_id])
-            for job_id in ("app-build", "app-instrumentation", "app-macrobenchmark", "import-build-compile")
+            for job_id in ("app-checks", "app-build", "app-instrumentation", "app-macrobenchmark", "import-build-compile")
         ] + [
             ("publish.yml", "build", all_workflows["publish.yml"]["jobs"]["build"]),
         ]
@@ -3272,7 +3271,7 @@ fi
                     for idx, s in enumerate(steps)
                     if isinstance(s, dict) and "./gradlew" in str(s.get("run") or "")
                 ]
-                expected_gradle_steps = 2 if job_id == "app-macrobenchmark" else 1
+                expected_gradle_steps = 2 if job_id in {"app-build", "app-macrobenchmark"} else 1
                 self.assertEqual(len(gradle_steps), expected_gradle_steps)
                 if job_id == "app-macrobenchmark":
                     self.assertEqual(
@@ -4413,7 +4412,6 @@ fi
     def test_non_spotless_jobs_disable_spotless_while_core_and_mockgrid_enforces_spotless(self) -> None:
         non_spotless_jobs = (
             "app-compile-debug",
-            "app-checks",
             "app-unit-tests",
             "app-roborazzi",
             "app-lint-debug",
@@ -4421,7 +4419,6 @@ fi
             "app-build",
             "app-instrumentation",
             "app-macrobenchmark",
-            "wear-test-and-lint",
             "benchmarks",
         )
         for job_id in non_spotless_jobs:
@@ -4449,6 +4446,45 @@ fi
                             invocation,
                             f"{job_id}: non-Spotless Gradle invocation must pass -Plinkpoint.enableSpotless=false: {invocation}",
                         )
+
+        checks_step = next(
+            step
+            for step in self._jobs["app-checks"]["steps"]
+            if isinstance(step, dict) and step.get("id") == "app-checks"
+        )
+        self.assertIn("-Plinkpoint.enableSpotless=false", str(checks_step.get("run") or ""))
+
+        isolation_step = next(
+            step
+            for step in self._jobs["app-checks"]["steps"]
+            if isinstance(step, dict) and step.get("name") == "Verify Gradle Project Isolation and Android Spotless"
+        )
+        isolation_run = str(isolation_step.get("run") or "")
+        for task in (
+            ":viewer-contracts:spotlessCheck",
+            ":world:spotlessCheck",
+            ":viewer-data:spotlessCheck",
+            ":media-audio:spotlessCheck",
+            ":viewer-host:spotlessCheck",
+            ":app:spotlessCheck",
+            ":wear:spotlessCheck",
+            ":macrobenchmark:spotlessCheck",
+            ":app:compileDebugKotlin",
+            ":core:compileKotlin",
+        ):
+            self.assertIn(task, isolation_run)
+        self.assertNotIn("--dry-run", isolation_run)
+        self.assertNotIn("-Plinkpoint.enableSpotless=false", isolation_run)
+        self.assertNotIn("-Plinkpoint.skipNativeBuild=true", isolation_run)
+
+        wear_step = next(
+            step
+            for step in self._jobs["wear-test-and-lint"]["steps"]
+            if isinstance(step, dict) and step.get("id") == "wear-tests"
+        )
+        wear_run = str(wear_step.get("run") or "")
+        self.assertIn('DEBUG_ARGS+=(:wear:spotlessCheck "-PspotlessRatchetFrom=${RATCHET_FROM}")', wear_run)
+        self.assertIn("DEBUG_ARGS+=(-Plinkpoint.enableSpotless=false)", wear_run)
 
         core_step = next(
             step
@@ -4616,6 +4652,38 @@ fi
         self.assertFalse(_eval_gh_bool_expr(ci_cancel_expr, event_name="push", ref="refs/heads/main"))
         self.assertFalse(_eval_gh_bool_expr(ci_cancel_expr, event_name="merge_group", ref="refs/heads/gh-readonly-queue/main/pr-42"))
         self.assertFalse(_eval_gh_bool_expr(ci_cancel_expr, event_name="workflow_dispatch", ref="refs/heads/main"))
+
+    def test_app_build_guards_arm64_instrumentation_and_benchmark_task_graphs_dry_run(
+        self,
+    ) -> None:
+        app_build_steps = self._jobs["app-build"]["steps"]
+        dry_run_steps = [
+            step
+            for step in app_build_steps
+            if isinstance(step, dict)
+            and "--dry-run" in str(step.get("run") or "")
+            and "arm64-v8a" in str(step.get("run") or "")
+        ]
+        self.assertEqual(
+            len(dry_run_steps),
+            1,
+            "Expected app-build to include a dedicated ARM64 instrumentation/benchmark --dry-run guard step",
+        )
+        run_script = str(dry_run_steps[0]["run"])
+        for expected in (
+            "--init-script tools/ci/gradle-cache-retention.init.gradle.kts",
+            ":app:assembleDebug",
+            ":app:assembleDebugAndroidTest",
+            "-Plinkpoint.debugAbis=arm64-v8a",
+            ":app:assembleBenchmark",
+            ":macrobenchmark:assembleBenchmark",
+            "-Plinkpoint.benchmarkAbis=arm64-v8a",
+            "--dependency-verification=strict",
+            "--no-configuration-cache",
+            "--dry-run",
+        ):
+            self.assertIn(expected, run_script)
+        self.assertNotIn("-Plinkpoint.ccachePath=", run_script)
 
     def test_macrobenchmark_ratchet_and_guardrails_visibility_wiring(self) -> None:
         guardrails_steps = self._jobs["repo-guardrails"]["steps"]

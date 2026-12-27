@@ -3,8 +3,6 @@ package app.linkpoint.viewer.ui.qr
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
@@ -16,14 +14,12 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.tools.PairingPayloadCodec
 import app.linkpoint.viewer.DefaultNfcAvailabilityChecker
@@ -32,10 +28,12 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.LindenPaymentModalDefaults
 import app.linkpoint.viewer.ui.buildAgentProfileUri
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
+import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.LocaleFormatters
-import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -177,52 +175,36 @@ fun ResidentPassSheet(
                             .fillMaxWidth()
                             .testTag("resident_pass_mode_switcher"),
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            ThemedButton(
-                                onClick = { mode = ResidentPassSheetMode.RESIDENT_PASS },
-                                variant = if (mode == ResidentPassSheetMode.RESIDENT_PASS) {
-                                    ThemedButtonVariant.PRIMARY
-                                } else {
-                                    ThemedButtonVariant.TEXT
-                                },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .semantics { selected = mode == ResidentPassSheetMode.RESIDENT_PASS }
-                                    .testTag("resident_pass_tab_pass"),
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.qr_pass_mode_resident),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            ThemedButton(
-                                onClick = { mode = ResidentPassSheetMode.REQUEST_LINDEN },
-                                variant = if (mode == ResidentPassSheetMode.REQUEST_LINDEN) {
-                                    ThemedButtonVariant.PRIMARY
-                                } else {
-                                    ThemedButtonVariant.TEXT
-                                },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .semantics { selected = mode == ResidentPassSheetMode.REQUEST_LINDEN }
-                                    .testTag("resident_pass_tab_request"),
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.qr_pass_mode_request_linden),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
+                        AdaptiveCardActionBar(
+                            actions = listOf(
+                                AdaptiveCardButtonAction(
+                                    label = stringResource(R.string.qr_pass_mode_resident),
+                                    onClick = { mode = ResidentPassSheetMode.RESIDENT_PASS },
+                                    variant = if (mode == ResidentPassSheetMode.RESIDENT_PASS) {
+                                        ThemedButtonVariant.PRIMARY
+                                    } else {
+                                        ThemedButtonVariant.TEXT
+                                    },
+                                    modifier = Modifier.semantics { selected = mode == ResidentPassSheetMode.RESIDENT_PASS },
+                                    testTag = "resident_pass_tab_pass",
+                                ),
+                                AdaptiveCardButtonAction(
+                                    label = stringResource(R.string.qr_pass_mode_request_linden),
+                                    onClick = { mode = ResidentPassSheetMode.REQUEST_LINDEN },
+                                    variant = if (mode == ResidentPassSheetMode.REQUEST_LINDEN) {
+                                        ThemedButtonVariant.PRIMARY
+                                    } else {
+                                        ThemedButtonVariant.TEXT
+                                    },
+                                    modifier = Modifier.semantics { selected = mode == ResidentPassSheetMode.REQUEST_LINDEN },
+                                    testTag = "resident_pass_tab_request",
+                                ),
+                            ),
+                            modifier = Modifier.padding(4.dp),
+                            strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+                            horizontalSpacing = densityTokens.listSpacing,
+                            verticalSpacing = densityTokens.listSpacing,
+                        )
                     }
                 }
 
@@ -235,7 +217,7 @@ fun ResidentPassSheet(
                         verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
                     ) {
                         REQUEST_LINDEN_PRESET_AMOUNTS.forEach { preset ->
-                            ThemedHudChip(
+                            ThemedChip(
                                 label = LocaleFormatters.formatLinden(preset),
                                 checked = !useCustomAmount && selectedPresetAmount == preset,
                                 onClick = {
@@ -245,7 +227,7 @@ fun ResidentPassSheet(
                                 modifier = Modifier.testTag("resident_pass_amount_$preset"),
                             )
                         }
-                        ThemedHudChip(
+                        ThemedChip(
                             label = stringResource(R.string.qr_pay_amount_custom),
                             checked = useCustomAmount,
                             onClick = { useCustomAmount = true },

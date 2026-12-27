@@ -63,7 +63,8 @@ import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
-import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -288,31 +289,25 @@ fun AttachmentPointPickerDialog(
             ) { Text(stringResource(R.string.settings_cache_settings_cancel)) }
         },
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            ThemedHudChip(
-                label = stringResource(R.string.world_outfit_lookbook_add),
-                selected = addMode,
-                role = Role.RadioButton,
-                onClick = { addMode = true },
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("attach_picker_mode_add"),
-            )
-            ThemedHudChip(
-                label = stringResource(R.string.world_outfit_replace_chip),
-                selected = !addMode,
-                role = Role.RadioButton,
-                onClick = { addMode = false },
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("attach_picker_mode_replace"),
-            )
-        }
+        ThemedSegmentedSelector(
+            options = listOf(
+                ThemedSegmentedOption(
+                    value = true,
+                    label = stringResource(R.string.world_outfit_lookbook_add),
+                    testTag = "attach_picker_mode_add",
+                ),
+                ThemedSegmentedOption(
+                    value = false,
+                    label = stringResource(R.string.world_outfit_replace_chip),
+                    testTag = "attach_picker_mode_replace",
+                ),
+            ),
+            selectedValue = addMode,
+            onSelect = { addMode = it },
+            role = Role.RadioButton,
+            compact = true,
+            minTouchTargetHeight = 48.dp,
+        )
         Text(
             text = stringResource(
                 if (addMode) {
