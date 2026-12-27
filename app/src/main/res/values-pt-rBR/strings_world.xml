@@ -498,6 +498,7 @@
     <string name="hud_layout_edit_2d_reset_undo">Posições do HUD 2D (%1$s) redefinidas para o padrão</string>
     <string name="hud_layout_global_scale_label">Escala global de HUD</string>
     <string name="hud_layout_global_scale_summary">Aplica-se a todas as sobreposições de HUD vestidas junto com qualquer escala por pinça individual.</string>
+    <string name="hud_layout_one_handed_custom_positions_paused">As posições personalizadas salvas no modo retrato ficam pausadas enquanto o modo com uma mão estiver ativo e são restauradas ao desativá-lo.</string>
     <string name="hud_layout_one_handed_label">Arco do polegar com uma mão</string>
     <string name="hud_layout_one_handed_left">Polegar esquerdo</string>
     <string name="hud_layout_one_handed_off">Desativado</string>
