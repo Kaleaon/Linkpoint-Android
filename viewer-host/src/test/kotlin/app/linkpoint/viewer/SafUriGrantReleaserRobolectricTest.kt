@@ -192,7 +192,8 @@ class SafUriGrantReleaserRobolectricTest {
         val _ = host.session.localMeshes.updateBudget(maxEntries = 2, maxTotalBytes = singleEntryBytes * 3L)
         val reloadedId = host.session.localMeshes.activeEntries.value.last().id
         val _ = host.session.localMeshes.updateBudget(maxEntries = 2, maxTotalBytes = e3.residentBytes + e1.residentBytes)
-        val largerDae = (String(minimalColladaBytes(), Charsets.UTF_8) + "\n<!-- " + "x".repeat(4096) + " -->").toByteArray(Charsets.UTF_8)
+        val extraBytes = (e3.residentBytes / 2L).coerceIn(64L, 512L).toInt()
+        val largerDae = (String(minimalColladaBytes(), Charsets.UTF_8) + "\n<!-- " + "x".repeat(extraBytes) + " -->").toByteArray(Charsets.UTF_8)
         val _ = host.localMeshController.reloadLocalMesh(reloadedId, sourceBytes = largerDae)
         assertFalse("Evicted entry URI must be released on reloadLocalMesh", hasPersistedReadGrant(uri3))
         assertTrue(hasPersistedReadGrant(uri1))

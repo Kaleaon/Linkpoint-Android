@@ -91,25 +91,22 @@ internal class GlesPhysicsOverlayRenderer(
         GLES20.glDisable(GLES20.GL_CULL_FACE)
 
         program.use()
-        val vpLoc = program.uniform("uViewProj")
-        if (vpLoc >= 0) GLES20.glUniformMatrix4fv(vpLoc, 1, false, viewProj, 0)
-        val toneLoc = program.uniform("uDirectToneMap")
-        if (toneLoc >= 0) GLES20.glUniform1f(toneLoc, if (directToneMap) 1f else 0f)
-        val useSkinLoc = program.uniform("uUseSkin")
-        if (useSkinLoc >= 0) GLES20.glUniform1f(useSkinLoc, 0f)
-        val uvLoc = program.uniform("uUvTransform")
-        if (uvLoc >= 0) GLES20.glUniform4f(uvLoc, 1f, 1f, 0f, 0f)
-        val uvRotLoc = program.uniform("uUvRot")
-        if (uvRotLoc >= 0) GLES20.glUniform1f(uvRotLoc, 0f)
-        val glowLoc = program.uniform("uGlow")
-        if (glowLoc >= 0) GLES20.glUniform1f(glowLoc, 0.15f)
-        val alphaCutLoc = program.uniform("uAlphaCutoff")
-        if (alphaCutLoc >= 0) GLES20.glUniform1f(alphaCutLoc, 0f)
-
-        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
-        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, whiteTextureId)
-        val texLoc = program.uniform("uBaseTex")
-        if (texLoc >= 0) GLES20.glUniform1i(texLoc, 0)
+        bindGlesPhysicsOverlayUniforms(
+            usesFrameUbo = program.usesFrameUbo,
+            viewProj = viewProj,
+            whiteTextureId = whiteTextureId,
+            directToneMap = directToneMap,
+            uniformLocation = program::uniform,
+            uploadMat4 = { loc, value -> GLES20.glUniformMatrix4fv(loc, 1, false, value, 0) },
+            uploadFloat = GLES20::glUniform1f,
+            uploadVec2 = GLES20::glUniform2f,
+            uploadVec4 = GLES20::glUniform4f,
+            uploadInt = GLES20::glUniform1i,
+            bindTextureUnit0 = { texId ->
+                GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texId)
+            },
+        )
 
         val modelLoc = program.uniform("uModel")
         val colorLoc = program.uniform("uColor")
@@ -179,7 +176,12 @@ internal class GlesPhysicsOverlayRenderer(
         if (decoded.isEmpty()) return listOf(fallbackBox)
 
         val uploaded = decoded.flatMap { face ->
-            GlesGeometryBuilder.uploadStaticFaces(face, dynamicUsage = false, isEs3 = isEs3)
+            GlesGeometryBuilder.uploadStaticFaces(
+                face,
+                dynamicUsage = false,
+                isEs3 = isEs3,
+                retainWireframeIndices = true,
+            )
         }
         if (uploaded.isEmpty()) return listOf(fallbackBox)
         meshPhysicsGpuCache[cacheKey] = uploaded
@@ -199,6 +201,7 @@ internal class GlesPhysicsOverlayRenderer(
             WireframeEdgeIndexBuilder.buildUnitBoxFace(),
             dynamicUsage = false,
             isEs3 = isEs3,
+            retainWireframeIndices = true,
         )?.also { unitBoxBuffer = it }
     }
 
@@ -227,4 +230,54 @@ internal class GlesPhysicsOverlayRenderer(
         private const val MAX_OVERLAY_OBJECTS: Int = 96
         private const val MAX_CACHED_PHYSICS_MESHES: Int = 64
     }
+}
+
+/**
+ * Binds `PRIM_UNLIT` pass-level uniforms for the physics shapes overlay.
+ *
+ * - Gates `uViewProj` and `uToneMapEnabled` on `!usesFrameUbo` because ES 3.0 supplies both via
+ *   `FrameUniforms`.
+ * - Uploads identity `vec2` rotation `(1, 0)` to `uUvRot` matching `uniform vec2 uUvRot`.
+ * - Resets inherited fragment flags (`uPremulAlpha`, `uTexFlipY`, and ES 3.0 `uColorTexLinear`)
+ *   so prior transparent or flipped draws on the shared `PRIM_UNLIT` program cannot darken or
+ *   corrupt straight-alpha collision overlays.
+ * - Binds `whiteTextureId` on texture unit 0 and assigns `uTex = 0`.
+ */
+internal fun bindGlesPhysicsOverlayUniforms(
+    usesFrameUbo: Boolean,
+    viewProj: FloatArray,
+    whiteTextureId: Int,
+    directToneMap: Boolean,
+    uniformLocation: (String) -> Int,
+    uploadMat4: (location: Int, value: FloatArray) -> Unit,
+    uploadFloat: (location: Int, value: Float) -> Unit,
+    uploadVec2: (location: Int, x: Float, y: Float) -> Unit,
+    uploadVec4: (location: Int, x: Float, y: Float, z: Float, w: Float) -> Unit,
+    uploadInt: (location: Int, value: Int) -> Unit,
+    bindTextureUnit0: (textureId: Int) -> Unit,
+) {
+    if (!usesFrameUbo) {
+        val vpLoc = uniformLocation("uViewProj")
+        if (vpLoc >= 0) uploadMat4(vpLoc, viewProj)
+        val toneLoc = uniformLocation("uToneMapEnabled")
+        if (toneLoc >= 0) uploadFloat(toneLoc, if (directToneMap) 1f else 0f)
+    }
+    val uvLoc = uniformLocation("uUvTransform")
+    if (uvLoc >= 0) uploadVec4(uvLoc, 1f, 1f, 0f, 0f)
+    val uvRotLoc = uniformLocation("uUvRot")
+    if (uvRotLoc >= 0) uploadVec2(uvRotLoc, 1f, 0f)
+    val glowLoc = uniformLocation("uGlow")
+    if (glowLoc >= 0) uploadFloat(glowLoc, 0.15f)
+    val alphaCutLoc = uniformLocation("uAlphaCutoff")
+    if (alphaCutLoc >= 0) uploadFloat(alphaCutLoc, 0f)
+    val premulAlphaLoc = uniformLocation("uPremulAlpha")
+    if (premulAlphaLoc >= 0) uploadFloat(premulAlphaLoc, 0f)
+    val texFlipYLoc = uniformLocation("uTexFlipY")
+    if (texFlipYLoc >= 0) uploadFloat(texFlipYLoc, 0f)
+    val colorTexLinearLoc = uniformLocation("uColorTexLinear")
+    if (colorTexLinearLoc >= 0) uploadVec2(colorTexLinearLoc, 0f, 0f)
+
+    bindTextureUnit0(whiteTextureId)
+    val texLoc = uniformLocation("uTex")
+    if (texLoc >= 0) uploadInt(texLoc, 0)
 }

@@ -611,18 +611,32 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                     hingeSafeVerticalAnchor = HingeSafeOverlayVerticalAnchor.BOTTOM,
                     hingePaneTestTag = "world_voice_captions_hinge_pane",
                     defaultModeModifierProvider = {
-                        val measuredChatChromeHeightDp = with(density) { chatInputBarHeightPxState.intValue.toDp() }
                         Modifier.padding(
-                            start = LocalLinkpointDensity.current.textButtonHorizontalPadding + extraHudPadH,
-                            end = LocalLinkpointDensity.current.textButtonHorizontalPadding + extraHudPadH,
-                            bottom = computeVoiceLiveCaptionBottomPadding(
-                                measuredChatChromeHeightDp = measuredChatChromeHeightDp,
-                                chatBarMinHeight = chatBarMinHeight,
-                                extraHudPadBottom = extraHudPadBottom,
-                            ),
+                            start = voiceCaptionsBottomLayout.startPaddingDp,
+                            end = voiceCaptionsBottomLayout.endPaddingDp,
+                            bottom = voiceCaptionsBottomLayout.bottomPaddingDp,
                         )
                     },
-                ) {
+                ) { overlayMetrics ->
+                    val isDefaultCaptionsSlot = !resolved2dClusterPlacements.containsKey(Hud2dClusterId.VOICE_CAPTIONS)
+                    val baseCaptionsMaxWidth = if (isDefaultCaptionsSlot) {
+                        voiceCaptionsBottomLayout.maxWidthDp
+                    } else {
+                        VOICE_CAPTIONS_DEFAULT_MAX_WIDTH *
+                            app.linkpoint.viewer.data.HudOverlayLayoutSettings.clampClusterScale(hudOverlayLayout.voiceCaptionsScale)
+                    }
+                    val effectiveCaptionsMaxWidth = if (
+                        overlayMetrics?.isConstrained == true &&
+                        overlayMetrics.postureKind == DevicePostureKind.BOOK
+                    ) {
+                        minOf(
+                            baseCaptionsMaxWidth,
+                            (overlayMetrics.paneWidthDp - voiceCaptionsBottomLayout.startPaddingDp - voiceCaptionsBottomLayout.endPaddingDp)
+                                .coerceAtLeast(0.dp),
+                        )
+                    } else {
+                        baseCaptionsMaxWidth
+                    }
                     if (showLiveCaptionsOverlay) {
                         DisposableEffect(Unit) {
                             onDispose {
@@ -664,6 +678,7 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                         VoiceLiveCaptionOverlay(
                             host = host,
                             scale = hudOverlayLayout.voiceCaptionsScale,
+                            maxWidth = effectiveCaptionsMaxWidth,
                             positionedSpeakerIds = positionedSpeakerIds,
                             onOffsetYPxChanged = { liveCaptionOffsetPxState.intValue = it },
                             recessed = hudEditLayoutMode,
@@ -1898,7 +1913,7 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                                     ActiveWorldTool.AVATAR_HEALTH -> AvatarHealthSheet(
                                         host = host,
                                         onResetSkeleton = {
-                                            host.resetAvatarPose()
+                                            host.avatarPoser.resetAvatarPose()
                                             renderer.resetAvatarSkeleton(host.session.selfId)
                                         },
                                         onClose = { activeTool = ActiveWorldTool.NONE },

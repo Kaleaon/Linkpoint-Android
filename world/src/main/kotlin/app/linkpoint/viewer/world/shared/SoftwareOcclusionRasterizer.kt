@@ -49,6 +49,10 @@ interface SoftwareOcclusionBackend {
         terrainGridDim: Int,
         terrainCellSize: Float,
         terrainSkirtDepth: Float,
+        camX: Float = Float.NaN,
+        camY: Float = Float.NaN,
+        camZ: Float = Float.NaN,
+        cameraClearance: Float = HeightmapSnapshot.OCCLUSION_CAMERA_MARGIN_M,
         hizPyramid: FloatArray,
     ): Int = rasterizeAndBuildHiZ(
         width = width,
@@ -121,6 +125,10 @@ object NativeSoftwareOcclusionRasterizer : SoftwareOcclusionBackend {
         terrainGridDim: Int,
         terrainCellSize: Float,
         terrainSkirtDepth: Float,
+        camX: Float,
+        camY: Float,
+        camZ: Float,
+        cameraClearance: Float,
         hizPyramid: FloatArray,
     ): Int {
         if (libraryLoaded) {
@@ -134,6 +142,10 @@ object NativeSoftwareOcclusionRasterizer : SoftwareOcclusionBackend {
                 terrainGridDim,
                 terrainCellSize,
                 terrainSkirtDepth,
+                camX,
+                camY,
+                camZ,
+                cameraClearance,
                 hizPyramid,
             )
         }
@@ -147,6 +159,10 @@ object NativeSoftwareOcclusionRasterizer : SoftwareOcclusionBackend {
             terrainGridDim = terrainGridDim,
             terrainCellSize = terrainCellSize,
             terrainSkirtDepth = terrainSkirtDepth,
+            camX = camX,
+            camY = camY,
+            camZ = camZ,
+            cameraClearance = cameraClearance,
             hizPyramid = hizPyramid,
         )
     }
@@ -206,6 +222,10 @@ object NativeSoftwareOcclusionRasterizer : SoftwareOcclusionBackend {
         terrainGridDim: Int,
         terrainCellSize: Float,
         terrainSkirtDepth: Float,
+        camX: Float,
+        camY: Float,
+        camZ: Float,
+        cameraClearance: Float,
         hizPyramid: FloatArray,
     ): Int
 
@@ -310,6 +330,10 @@ object KotlinSoftwareOcclusionRasterizer : SoftwareOcclusionBackend {
         terrainGridDim = 0,
         terrainCellSize = 0f,
         terrainSkirtDepth = 0f,
+        camX = Float.NaN,
+        camY = Float.NaN,
+        camZ = Float.NaN,
+        cameraClearance = 0f,
         hizPyramid = hizPyramid,
     )
 
@@ -323,6 +347,10 @@ object KotlinSoftwareOcclusionRasterizer : SoftwareOcclusionBackend {
         terrainGridDim: Int,
         terrainCellSize: Float,
         terrainSkirtDepth: Float,
+        camX: Float,
+        camY: Float,
+        camZ: Float,
+        cameraClearance: Float,
         hizPyramid: FloatArray,
     ): Int {
         if (viewProj.size < 16 || occluderCount < 0 || terrainGridDim < 0) return -1
@@ -363,54 +391,72 @@ object KotlinSoftwareOcclusionRasterizer : SoftwareOcclusionBackend {
 
         var rasterized = 0
 
-        // 1. Rasterize conservative terrain heightfield cells (skipping unloaded NaN cells).
+        // 1. Rasterize conservative terrain heightfield cells (skipping unloaded NaN cells and underground cameras).
         if (terrainGridDim > 0 && terrainMinHeights != null) {
-            for (gy in 0 until terrainGridDim) {
-                val y0 = gy * terrainCellSize
-                val y1 = y0 + terrainCellSize
-                val rowOff = gy * terrainGridDim
-                for (gx in 0 until terrainGridDim) {
-                    val minH = terrainMinHeights[rowOff + gx]
-                    if (!minH.isFinite()) continue
-                    val x0 = gx * terrainCellSize
-                    val x1 = x0 + terrainCellSize
-                    val z1 = minH
-                    val z0 = minH - terrainSkirtDepth
-
-                    var anyInFront = false
-                    var allPosW = true
-                    var allLeft = true
-                    var allRight = true
-                    var allBottom = true
-                    var allTop = true
-                    var allFar = true
-                    for (c in 0 until 8) {
-                        val px = if ((c and 1) != 0) x1 else x0
-                        val py = if ((c and 2) != 0) y1 else y0
-                        val pz = if ((c and 4) != 0) z1 else z0
-                        val cx = m0 * px + m4 * py + m8 * pz + m12
-                        val cy = m1 * px + m5 * py + m9 * pz + m13
-                        val cz = m2 * px + m6 * py + m10 * pz + m14
-                        val cw = m3 * px + m7 * py + m11 * pz + m15
-                        s.cornersX[c] = cx
-                        s.cornersY[c] = cy
-                        s.cornersZ[c] = cz
-                        s.cornersW[c] = cw
-                        if (cw >= NEAR_CLIP_W) anyInFront = true
-                        if (cw <= 0f) {
-                            allPosW = false
-                        } else if (allPosW) {
-                            if (cx >= -cw) allLeft = false
-                            if (cx <= cw) allRight = false
-                            if (cy >= -cw) allBottom = false
-                            if (cy <= cw) allTop = false
-                            if (cz <= cw) allFar = false
+            var skipTerrain = false
+            if (camX.isFinite() && camY.isFinite() && camZ.isFinite() && cameraClearance.isFinite()) {
+                val gxF = floor(camX / terrainCellSize)
+                val gyF = floor(camY / terrainCellSize)
+                val gridDimF = terrainGridDim.toFloat()
+                if (gxF >= 0f && gxF < gridDimF && gyF >= 0f && gyF < gridDimF) {
+                    val camGx = gxF.toInt()
+                    val camGy = gyF.toInt()
+                    if (camGx in 0 until terrainGridDim && camGy in 0 until terrainGridDim) {
+                        val camMinH = terrainMinHeights[camGy * terrainGridDim + camGx]
+                        if (camMinH.isFinite() && camZ <= camMinH + cameraClearance) {
+                            skipTerrain = true
                         }
                     }
-                    if (!anyInFront) continue
-                    if (allPosW && (allLeft || allRight || allBottom || allTop || allFar)) continue
-                    if (rasterizeCorners(s, width, height, halfW, halfH, hizPyramid)) {
-                        rasterized++
+                }
+            }
+            if (!skipTerrain) {
+                for (gy in 0 until terrainGridDim) {
+                    val y0 = gy * terrainCellSize
+                    val y1 = y0 + terrainCellSize
+                    val rowOff = gy * terrainGridDim
+                    for (gx in 0 until terrainGridDim) {
+                        val minH = terrainMinHeights[rowOff + gx]
+                        if (!minH.isFinite()) continue
+                        val x0 = gx * terrainCellSize
+                        val x1 = x0 + terrainCellSize
+                        val z1 = minH
+                        val z0 = minH - terrainSkirtDepth
+
+                        var anyInFront = false
+                        var allPosW = true
+                        var allLeft = true
+                        var allRight = true
+                        var allBottom = true
+                        var allTop = true
+                        var allFar = true
+                        for (c in 0 until 8) {
+                            val px = if ((c and 1) != 0) x1 else x0
+                            val py = if ((c and 2) != 0) y1 else y0
+                            val pz = if ((c and 4) != 0) z1 else z0
+                            val cx = m0 * px + m4 * py + m8 * pz + m12
+                            val cy = m1 * px + m5 * py + m9 * pz + m13
+                            val cz = m2 * px + m6 * py + m10 * pz + m14
+                            val cw = m3 * px + m7 * py + m11 * pz + m15
+                            s.cornersX[c] = cx
+                            s.cornersY[c] = cy
+                            s.cornersZ[c] = cz
+                            s.cornersW[c] = cw
+                            if (cw >= NEAR_CLIP_W) anyInFront = true
+                            if (cw <= 0f) {
+                                allPosW = false
+                            } else if (allPosW) {
+                                if (cx >= -cw) allLeft = false
+                                if (cx <= cw) allRight = false
+                                if (cy >= -cw) allBottom = false
+                                if (cy <= cw) allTop = false
+                                if (cz <= cw) allFar = false
+                            }
+                        }
+                        if (!anyInFront) continue
+                        if (allPosW && (allLeft || allRight || allBottom || allTop || allFar)) continue
+                        if (rasterizeCorners(s, width, height, halfW, halfH, hizPyramid)) {
+                            rasterized++
+                        }
                     }
                 }
             }

@@ -249,7 +249,7 @@ internal class FilamentPhysicsOverlayRenderer(
         }
         if (decoded.isEmpty()) return listOf(fallbackBox)
 
-        val uploaded = Geometry.uploadConsolidatedStatic(engine, decoded)
+        val uploaded = Geometry.uploadConsolidatedStatic(engine, decoded, retainWireframeIndices = true)
         if (uploaded.isEmpty()) return listOf(fallbackBox)
         meshPhysicsGpuCache[cacheKey] = uploaded
         meshPhysicsGpuCache.trimPhysicsOverlayGpuCache { faces ->
@@ -260,7 +260,7 @@ internal class FilamentPhysicsOverlayRenderer(
 
     private fun ensureUnitBoxFace(engine: Engine): GpuFace {
         unitBoxFace?.let { return it }
-        return Geometry.upload(engine, WireframeEdgeIndexBuilder.buildUnitBoxFace()).also {
+        return Geometry.upload(engine, WireframeEdgeIndexBuilder.buildUnitBoxFace(), retainWireframeIndices = true).also {
             unitBoxFace = it
         }
     }
