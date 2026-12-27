@@ -1740,6 +1740,7 @@ internal fun GlesWorldRenderer.renderWorldViewport(
             filter = effectiveFilter,
             cameraPos = Vec3(viewCamPos[0], viewCamPos[1], viewCamPos[2]),
             maxDrawDistanceMeters = effectiveDrawDistanceMeters(),
+            nowNanos = currentAnimNowNanos,
             isEs3 = es3Pipeline,
             directToneMap = directToneMap,
             counters = frameCounters,
