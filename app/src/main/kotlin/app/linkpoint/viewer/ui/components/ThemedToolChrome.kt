@@ -4031,6 +4031,7 @@ fun ThemedHudChip(
     playInteractionSound: Boolean = true,
     shape: Shape? = null,
     recessed: Boolean = false,
+    allowHairlineTab: Boolean = true,
     trailingContent: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val pack = LocalLinkpointLayout.current
@@ -4059,7 +4060,12 @@ fun ThemedHudChip(
     } else {
         Modifier
     }
-    if (!resolvedLook.chipsEnabled && !recessed && role == Role.Tab) {
+    val routeToHairlineTab = !resolvedLook.chipsEnabled &&
+        !recessed &&
+        allowHairlineTab &&
+        checked == null &&
+        (role == Role.Tab || role == Role.RadioButton || selected != null)
+    if (routeToHairlineTab) {
         val hairlineTokens = resolveHairlineChipTabTokens(
             selected = isActive,
             enabled = enabled,
@@ -4117,8 +4123,9 @@ fun ThemedHudChip(
             horizontalPadding = densityTokens.hudChipHorizontalPadding,
             verticalPadding = densityTokens.menuItemVerticalPadding,
             trailingContent = trailingContent,
-            sound = UiInteractionSound.TAB_SWITCH,
-            suppressSoundWhenSelected = true,
+            role = role,
+            sound = if (role == Role.Tab) UiInteractionSound.TAB_SWITCH else UiInteractionSound.SELECTION_TICK,
+            suppressSoundWhenSelected = role == Role.Tab,
             semanticsModifier = semanticsModifier,
         )
         return

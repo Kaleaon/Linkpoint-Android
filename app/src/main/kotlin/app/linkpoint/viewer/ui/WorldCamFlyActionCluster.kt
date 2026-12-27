@@ -314,6 +314,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                         contentDescription = lowerOffsetCd,
                         stateDescription = lowerOffsetState,
                         recessed = chatMiniFeedExpanded,
+                        allowHairlineTab = false,
                         modifier = Modifier
                             .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = resolvedActionChipMinHeight)
                             .testTag("world_hud_lower_offset_toggle"),
@@ -359,6 +360,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                         selected = hudEditLayoutMode,
                         enabled = inputEnabled,
                         recessed = chatMiniFeedExpanded,
+                        allowHairlineTab = false,
                         modifier = Modifier
                             .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = resolvedActionChipMinHeight)
                             .testTag("world_hud_adjust_toggle"),
@@ -377,6 +379,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                         selected = hudEditLayoutMode,
                         enabled = inputEnabled,
                         recessed = chatMiniFeedExpanded,
+                        allowHairlineTab = false,
                         modifier = Modifier
                             .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = resolvedActionChipMinHeight)
                             .testTag("world_hud_adjust_toggle"),
@@ -454,6 +457,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                 enabled = inputEnabled,
                 playInteractionSound = false,
                 recessed = chatMiniFeedExpanded,
+                allowHairlineTab = false,
                 modifier = Modifier
                     .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = actionChipMinHeight)
                     .then(
@@ -502,6 +506,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                 enabled = inputEnabled && sitEnabled,
                 stateDescription = if (sitRlvaLocked) sitLockedState else null,
                 recessed = chatMiniFeedExpanded,
+                allowHairlineTab = false,
                 modifier = Modifier
                     .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = actionChipMinHeight)
                     .testTag("world_sit_ground_chip"),
@@ -543,6 +548,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                     contentDescription = flyContentDescription,
                     stateDescription = if (flyRlvaLocked) flyLockedState else null,
                     recessed = chatMiniFeedExpanded,
+                    allowHairlineTab = false,
                     modifier = Modifier
                         .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = actionChipMinHeight)
                         .testTag("world_fly_chip"),
@@ -560,6 +566,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                 selected = visibleHudIds.isNotEmpty(),
                 enabled = inputEnabled,
                 recessed = chatMiniFeedExpanded,
+                allowHairlineTab = false,
                 modifier = Modifier
                     .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = resolvedActionChipMinHeight)
                     .testTag("world_hud_button"),

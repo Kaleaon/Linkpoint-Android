@@ -1995,15 +1995,9 @@ private fun ColumnScope.LoginGridSelectorField(
                     }
                 }
             }
-            ThemedHudChip(
-                label = stringResource(R.string.shell_login_add_custom_tile),
-                contentDescription = stringResource(R.string.shell_login_add_custom_grid),
-                icon = LinkpointIcons.Action.Add,
+            LoginAddCustomGridAction(
                 enabled = !working,
                 onClick = onRequestAddCustomGrid,
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .testTag("login_add_custom_grid"),
             )
         }
     }

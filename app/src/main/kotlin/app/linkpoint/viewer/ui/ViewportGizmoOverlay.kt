@@ -555,6 +555,7 @@ internal fun ViewportGizmoOverlay(
                         icon = LinkpointIcons.Action.MoveObject,
                         selected = state.mode == GizmoMode.TRANSLATE,
                         role = Role.RadioButton,
+                        allowHairlineTab = false,
                         onClick = { onModeChange(GizmoMode.TRANSLATE) },
                         modifier = Modifier.testTag("gizmo_mode_translate"),
                     )
@@ -563,6 +564,7 @@ internal fun ViewportGizmoOverlay(
                         icon = Icons.AutoMirrored.Filled.RotateRight,
                         selected = state.mode == GizmoMode.ROTATE,
                         role = Role.RadioButton,
+                        allowHairlineTab = false,
                         onClick = { onModeChange(GizmoMode.ROTATE) },
                         modifier = Modifier.testTag("gizmo_mode_rotate"),
                     )
@@ -571,6 +573,7 @@ internal fun ViewportGizmoOverlay(
                         icon = Icons.Filled.Straighten,
                         selected = state.mode == GizmoMode.SCALE,
                         role = Role.RadioButton,
+                        allowHairlineTab = false,
                         onClick = { onModeChange(GizmoMode.SCALE) },
                         modifier = Modifier.testTag("gizmo_mode_scale"),
                     )
@@ -579,6 +582,7 @@ internal fun ViewportGizmoOverlay(
                         icon = LinkpointIcons.Action.Pin,
                         selected = state.mode == GizmoMode.MEASURE,
                         role = Role.RadioButton,
+                        allowHairlineTab = false,
                         onClick = { onModeChange(GizmoMode.MEASURE) },
                         modifier = Modifier.testTag("gizmo_mode_measure"),
                     )

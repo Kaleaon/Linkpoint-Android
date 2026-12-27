@@ -2090,6 +2090,7 @@ fun ThemedChip(
     shape: Shape? = null,
     playInteractionSound: Boolean = true,
     respectLookChips: Boolean = false,
+    compactHairline: Boolean = false,
     interactionSource: MutableInteractionSource? = null,
 ) {
     val look = LocalLinkpointLook.current
@@ -2324,7 +2325,7 @@ fun ThemedChip(
         )
         ThemedHairlineChipTab(
             onClick = onClick,
-            label = densityPaddedLabel,
+            label = if (compactHairline) label else densityPaddedLabel,
             modifier = modifier.themedInteractiveState(
                 interactionSource = resolvedInteractionSource,
                 enabled = enabled,
@@ -2340,8 +2341,16 @@ fun ThemedChip(
             interactionSource = resolvedInteractionSource,
             tokens = hairlineTokens,
             minTouchTarget = densityTokens.minTouchTarget,
-            horizontalPadding = densityTokens.menuItemHorizontalPadding,
-            verticalPadding = densityTokens.controlVerticalPadding,
+            horizontalPadding = if (compactHairline) {
+                densityTokens.hudChipHorizontalPadding
+            } else {
+                densityTokens.menuItemHorizontalPadding
+            },
+            verticalPadding = if (compactHairline) {
+                densityTokens.menuItemVerticalPadding
+            } else {
+                densityTokens.controlVerticalPadding
+            },
         )
         return
     }
