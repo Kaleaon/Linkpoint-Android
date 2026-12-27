@@ -218,7 +218,7 @@ class SessionTeardownAndWorldLifecycleTest {
         val clearSnapshotBody = sliceBetween(
             worldSrc,
             "fun clearSnapshotPreview() {",
-            "var hideHudBeforeSnapshotCapture",
+            "var isHidingCaptureOverlaysForSnapshot",
         )
         for (snapshotReset in listOf(
             "showSnapshotPreview = false",

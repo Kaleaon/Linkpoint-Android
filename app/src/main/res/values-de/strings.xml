@@ -2122,6 +2122,10 @@
     <string name="phototools_offscreen_disabled_battery_saver">Farbgrading und Bokeh werden angehalten, während Battery Saver aktiviert ist. Studio-Hintergründe, Avatar-Isolation und dynamisches Wetter bleiben aktiv.</string>
     <string name="phototools_offscreen_disabled_es2">Farbgrading und Bokeh erfordern OpenGL ES 3.0+. Studio-Hintergründe, Avatar-Isolation und dynamisches Wetter bleiben aktiv.</string>
     <string name="phototools_offscreen_disabled_thermal">Farbgrading und Bokeh sind pausiert, solange der Überhitzungsschutz aktiv ist. Studio-Hintergründe, Avatar-Isolation und dynamisches Wetter bleiben aktiv.</string>
+    <string name="phototools_show_hud_label">HUDs anzeigen</string>
+    <string name="phototools_show_hud_summary">Getragene 3D-HUD-Anhänge in Schnappschüssen einschließen</string>
+    <string name="phototools_show_ui_label">Benutzeroberfläche anzeigen</string>
+    <string name="phototools_show_ui_summary">Viewer-Overlays und L$-Guthaben in 2D-Schnappschüssen einschließen</string>
     <string name="phototools_status_capturing_2d">2D-Snapshot aufnehmen…</string>
     <string name="phototools_status_saved_2d">Speicherte %1$s in Bilder / Linkpoint</string>
     <string name="phototools_status_snapshot_failed">Snapshot fehlgeschlagen</string>
@@ -2447,6 +2451,7 @@
     <string name="snapshot_preview_animated_webp_failed">Animierte WebP-Schleife konnte nicht exportiert werden</string>
     <string name="snapshot_preview_animated_webp_label">Animierte WebP-Schleife</string>
     <string name="snapshot_preview_animated_webp_summary">Endlos-WebP mit 15 fps (max. 3 s, 5 MB) für Discord und Messenger exportieren</string>
+    <string name="snapshot_preview_capture_layers_title">Aufnahmeebenen</string>
     <string name="snapshot_preview_capturing">Sichtport einfangen…</string>
     <string name="snapshot_preview_close_cd">Snapshot Preview schließen</string>
     <string name="snapshot_preview_confirm_upload_fee">Bestätigen Sie den Upload (L$%1$d)</string>
@@ -2511,8 +2516,6 @@
     <string name="snapshot_preview_flickr_verify_action">Anmeldung abschließen</string>
     <string name="snapshot_preview_freeze_frame_label">Standbild</string>
     <string name="snapshot_preview_freeze_frame_summary">Lokale Avatare, Partikel, Wasser und Wetter beim Einrichten des Bildausschnitts pausieren</string>
-    <string name="snapshot_preview_hide_hud_label">HUD vor dem Einfangen ausblenden</string>
-    <string name="snapshot_preview_hide_hud_summary">Versteckt vorübergehend Overlays beim Wiederholen eines Schusses</string>
     <string name="snapshot_preview_image_cd">Gefrorene 3D Viewport Snapshot Vorschau</string>
     <string name="snapshot_preview_include_location_label">Ort &amp; SLURL einschließen</string>
     <string name="snapshot_preview_include_location_summary">Region, Parzelle und SLURL in Fotometadaten und Text einbetten</string>
@@ -2555,6 +2558,11 @@
     <string name="snapshot_preview_share_chooser_title">Schnappschuss teilen</string>
     <string name="snapshot_preview_share_failed">Schnappschuss konnte nicht zum Teilen vorbereitet werden.</string>
     <string name="snapshot_preview_sharing">Wird geteilt…</string>
+    <string name="snapshot_preview_show_hud_label">Getragene HUDs anzeigen</string>
+    <string name="snapshot_preview_show_hud_summary">Getragene 3D-HUD-Anhänge in Schnappschüssen einschließen</string>
+    <string name="snapshot_preview_show_ui_360_summary">Für 360°-Panoramen deaktiviert</string>
+    <string name="snapshot_preview_show_ui_label">Viewer-Oberfläche anzeigen</string>
+    <string name="snapshot_preview_show_ui_summary">Viewer-Overlays und L$-Guthaben einschließen</string>
     <string name="snapshot_preview_sticker_webp_failed">Transparenter WebP-Sticker konnte nicht exportiert werden</string>
     <string name="snapshot_preview_sticker_webp_format">WebP-Sticker</string>
     <string name="snapshot_preview_sticker_webp_label">WebP-Sticker (512×512)</string>

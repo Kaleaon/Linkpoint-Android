@@ -293,8 +293,18 @@ fun PhototoolsDrawer(
     onToggleLiveLightMatch: () -> Unit = {},
     onResetArCoreAnchor: () -> Unit = {},
     onOpenPoser: () -> Unit = {},
+    showHudInSnapshot: Boolean? = null,
+    onShowHudInSnapshotChange: ((Boolean) -> Unit)? = null,
+    showUiInSnapshot: Boolean? = null,
+    onShowUiInSnapshotChange: ((Boolean) -> Unit)? = null,
 ) {
     val renderBackendStatus by host.renderBackendStatus.collectAsStateWithLifecycle()
+    val persistedShowHudInSnapshot by host.showHudInSnapshot.collectAsStateWithLifecycle()
+    val persistedShowUiInSnapshot by host.showUiInSnapshot.collectAsStateWithLifecycle()
+    val effectiveShowHudInSnapshot = showHudInSnapshot ?: persistedShowHudInSnapshot
+    val effectiveOnShowHudInSnapshotChange = onShowHudInSnapshotChange ?: host::setShowHudInSnapshot
+    val effectiveShowUiInSnapshot = showUiInSnapshot ?: persistedShowUiInSnapshot
+    val effectiveOnShowUiInSnapshotChange = onShowUiInSnapshotChange ?: host::setShowUiInSnapshot
     val multiAvatarPoseState by host.multiAvatarPoseState.collectAsStateWithLifecycle()
     val selfAvatarPoseState by host.avatarPoseState.collectAsStateWithLifecycle()
     val stagedAvatarCount = multiAvatarPoseState.stagedAvatarCountIncludingSelf(host.session.selfId, selfAvatarPoseState)
@@ -616,6 +626,10 @@ fun PhototoolsDrawer(
                         onToggleAspectFrameMask = onToggleAspectFrameMask,
                         customSnapshotSize = customSnapshotSize,
                         onCustomSnapshotSizeChange = onCustomSnapshotSizeChange,
+                        showHudInSnapshot = effectiveShowHudInSnapshot,
+                        onShowHudInSnapshotChange = effectiveOnShowHudInSnapshotChange,
+                        showUiInSnapshot = effectiveShowUiInSnapshot,
+                        onShowUiInSnapshotChange = effectiveOnShowUiInSnapshotChange,
                         videoRecordingSupported = videoRecordingSupported,
                         videoRecordingState = videoRecordingState,
                         videoRecordingStateFlow = videoRecordingStateFlow,
@@ -887,7 +901,7 @@ private fun PhototoolsVideoCaptureBarRow(
 }
 
 @Composable
-private fun PhototoolsVideoSettingsSection(
+internal fun PhototoolsVideoSettingsSection(
     videoRecordingSupported: Boolean,
     videoRecordingState: VideoRecordingSnapshot,
     videoRecordingStateFlow: StateFlow<VideoRecordingSnapshot>?,
@@ -1343,132 +1357,6 @@ internal fun formatSignedDegrees(value: Float): String {
     return if (rounded > 0) "+$rounded°" else "$rounded°"
 }
 
-@Composable
-internal fun PhototoolsCaptureModeSection(
-    host: ViewerHost,
-    deviceTier: DeviceTier,
-    captureMode: PhototoolsCaptureMode,
-    capturing: Boolean,
-    onSelectCaptureMode: (PhototoolsCaptureMode) -> Unit,
-    allowedSnapshotFormats: List<SnapshotFormat>,
-    effectiveSnapshotFormat: SnapshotFormat,
-    onSelectFormat: (SnapshotFormat) -> Unit,
-    allowedSnapshotResolutions: List<SnapshotResolution>,
-    effectiveSnapshotResolution: SnapshotResolution,
-    onSelectResolution: (SnapshotResolution) -> Unit,
-    compositionGuideMode: CompositionGuideMode,
-    onSelectCompositionGuideMode: (CompositionGuideMode) -> Unit,
-    showAspectFrameMask: Boolean,
-    onToggleAspectFrameMask: (Boolean) -> Unit,
-    customSnapshotSize: CustomSnapshotSize,
-    onCustomSnapshotSizeChange: (CustomSnapshotSize) -> Unit,
-    videoRecordingSupported: Boolean,
-    videoRecordingState: VideoRecordingSnapshot,
-    videoRecordingStateFlow: StateFlow<VideoRecordingSnapshot>?,
-    allowedVideoResolutions: List<VideoResolution>,
-    effectiveVideoResolution: VideoResolution,
-    onSelectVideoResolution: (VideoResolution) -> Unit,
-    selectedVideoAudioMode: VideoAudioMode,
-    onSelectVideoAudioMode: (VideoAudioMode) -> Unit,
-    selectedReplayWindowSeconds: Int,
-    onSelectReplayWindowSeconds: (Int) -> Unit,
-    onShareVideoClip: (SavedVideoClip) -> Unit,
-) {
-    val cs = MaterialTheme.colorScheme
-    val recordingOrBusy = rememberVideoRecordingBusyState(
-        videoRecordingState = videoRecordingState,
-        videoRecordingStateFlow = videoRecordingStateFlow,
-        includeReplayArmed = false,
-    )
-    val chipModifier = Modifier.defaultMinSize(minHeight = 48.dp)
-    ThemedFlowActionRow(
-        modifier = Modifier.selectableGroup(),
-        horizontalSpacing = 6.dp,
-        verticalSpacing = 6.dp,
-    ) {
-        ThemedChip(
-            selected = captureMode == PhototoolsCaptureMode.PHOTO,
-            enabled = !recordingOrBusy,
-            onClick = { onSelectCaptureMode(PhototoolsCaptureMode.PHOTO) },
-            label = { Text(stringResource(R.string.phototools_mode_photo)) },
-            modifier = chipModifier.testTag("phototools_mode_photo"),
-        )
-        ThemedChip(
-            selected = captureMode == PhototoolsCaptureMode.VIDEO,
-            enabled = !capturing,
-            onClick = { onSelectCaptureMode(PhototoolsCaptureMode.VIDEO) },
-            label = { Text(stringResource(R.string.phototools_mode_video)) },
-            modifier = chipModifier.testTag("phototools_mode_video"),
-        )
-        ThemedChip(
-            selected = captureMode == PhototoolsCaptureMode.LENS,
-            enabled = !capturing && !recordingOrBusy,
-            onClick = { onSelectCaptureMode(PhototoolsCaptureMode.LENS) },
-            label = { Text(stringResource(R.string.phototools_mode_lens)) },
-            modifier = chipModifier.testTag("phototools_mode_lens"),
-        )
-    }
-    when (captureMode) {
-        PhototoolsCaptureMode.PHOTO -> {
-            PhototoolsSnapshotFormatAndResolutionRow(
-                allowedSnapshotFormats = allowedSnapshotFormats,
-                effectiveSnapshotFormat = effectiveSnapshotFormat,
-                onSelectFormat = onSelectFormat,
-                allowedSnapshotResolutions = allowedSnapshotResolutions,
-                effectiveSnapshotResolution = effectiveSnapshotResolution,
-                onSelectResolution = onSelectResolution,
-            )
-            if (effectiveSnapshotResolution == SnapshotResolution.CUSTOM) {
-                CustomSnapshotDimensionsRow(
-                    customSize = customSnapshotSize,
-                    deviceTier = deviceTier,
-                    enabled = !capturing,
-                    onCustomSizeChange = onCustomSnapshotSizeChange,
-                    testTagPrefix = "phototools",
-                    host = host,
-                )
-            }
-            PhototoolsCompositionGuidesRow(
-                guideMode = compositionGuideMode,
-                onSelectGuideMode = onSelectCompositionGuideMode,
-                showAspectFrameMask = showAspectFrameMask,
-                onToggleAspectFrameMask = onToggleAspectFrameMask,
-            )
-        }
-
-        PhototoolsCaptureMode.LENS -> {
-            Text(
-                text = stringResource(R.string.phototools_lens_caption),
-                style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
-                modifier = Modifier.testTag("phototools_lens_caption"),
-            )
-        }
-
-        PhototoolsCaptureMode.VIDEO -> {
-            PhototoolsVideoSettingsSection(
-                videoRecordingSupported = videoRecordingSupported,
-                videoRecordingState = videoRecordingState,
-                videoRecordingStateFlow = videoRecordingStateFlow,
-                allowedVideoResolutions = allowedVideoResolutions,
-                effectiveVideoResolution = effectiveVideoResolution,
-                onSelectVideoResolution = onSelectVideoResolution,
-                selectedVideoAudioMode = selectedVideoAudioMode,
-                onSelectVideoAudioMode = onSelectVideoAudioMode,
-                selectedReplayWindowSeconds = selectedReplayWindowSeconds,
-                onSelectReplayWindowSeconds = onSelectReplayWindowSeconds,
-                onShareVideoClip = onShareVideoClip,
-            )
-            PhototoolsCompositionGuidesRow(
-                guideMode = compositionGuideMode,
-                onSelectGuideMode = onSelectCompositionGuideMode,
-                showAspectFrameMask = showAspectFrameMask,
-                onToggleAspectFrameMask = onToggleAspectFrameMask,
-            )
-        }
-    }
-}
-
 internal fun resolveCameraPresetName(
     rawInput: String,
     existingBookmarks: List<CameraBookmark>,
@@ -1831,7 +1719,7 @@ internal fun shouldShowStudioLightThermalCapNotice(
 ): Boolean = studioLightEnabled && thermalCapActive
 
 @Composable
-private fun PhototoolsSnapshotFormatAndResolutionRow(
+internal fun PhototoolsSnapshotFormatAndResolutionRow(
     allowedSnapshotFormats: List<SnapshotFormat>,
     effectiveSnapshotFormat: SnapshotFormat,
     onSelectFormat: (SnapshotFormat) -> Unit,
@@ -1873,7 +1761,7 @@ private fun PhototoolsSnapshotFormatAndResolutionRow(
 }
 
 @Composable
-private fun PhototoolsCompositionGuidesRow(
+internal fun PhototoolsCompositionGuidesRow(
     guideMode: CompositionGuideMode,
     onSelectGuideMode: (CompositionGuideMode) -> Unit,
     showAspectFrameMask: Boolean,

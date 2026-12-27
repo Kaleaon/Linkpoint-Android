@@ -1,6 +1,11 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -16,9 +21,12 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.PoseStandControlCard
+import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.world.CustomSnapshotSize
 import app.linkpoint.viewer.world.SavedVideoClip
@@ -51,6 +59,10 @@ internal fun PhototoolsCaptureTabContent(
     onToggleAspectFrameMask: (Boolean) -> Unit,
     customSnapshotSize: CustomSnapshotSize,
     onCustomSnapshotSizeChange: (CustomSnapshotSize) -> Unit,
+    showHudInSnapshot: Boolean = false,
+    onShowHudInSnapshotChange: (Boolean) -> Unit = {},
+    showUiInSnapshot: Boolean = false,
+    onShowUiInSnapshotChange: (Boolean) -> Unit = {},
     videoRecordingSupported: Boolean,
     videoRecordingState: VideoRecordingSnapshot,
     videoRecordingStateFlow: StateFlow<VideoRecordingSnapshot>?,
@@ -162,6 +174,10 @@ internal fun PhototoolsCaptureTabContent(
         onToggleAspectFrameMask = onToggleAspectFrameMask,
         customSnapshotSize = customSnapshotSize,
         onCustomSnapshotSizeChange = onCustomSnapshotSizeChange,
+        showHudInSnapshot = showHudInSnapshot,
+        onShowHudInSnapshotChange = onShowHudInSnapshotChange,
+        showUiInSnapshot = showUiInSnapshot,
+        onShowUiInSnapshotChange = onShowUiInSnapshotChange,
         videoRecordingSupported = videoRecordingSupported,
         videoRecordingState = videoRecordingState,
         videoRecordingStateFlow = videoRecordingStateFlow,
@@ -174,4 +190,155 @@ internal fun PhototoolsCaptureTabContent(
         onSelectReplayWindowSeconds = onSelectReplayWindowSeconds,
         onShareVideoClip = onShareVideoClip,
     )
+}
+
+@Composable
+internal fun PhototoolsCaptureModeSection(
+    host: ViewerHost,
+    deviceTier: DeviceTier,
+    captureMode: PhototoolsCaptureMode,
+    capturing: Boolean,
+    onSelectCaptureMode: (PhototoolsCaptureMode) -> Unit,
+    allowedSnapshotFormats: List<SnapshotFormat>,
+    effectiveSnapshotFormat: SnapshotFormat,
+    onSelectFormat: (SnapshotFormat) -> Unit,
+    allowedSnapshotResolutions: List<SnapshotResolution>,
+    effectiveSnapshotResolution: SnapshotResolution,
+    onSelectResolution: (SnapshotResolution) -> Unit,
+    compositionGuideMode: CompositionGuideMode,
+    onSelectCompositionGuideMode: (CompositionGuideMode) -> Unit,
+    showAspectFrameMask: Boolean,
+    onToggleAspectFrameMask: (Boolean) -> Unit,
+    customSnapshotSize: CustomSnapshotSize,
+    onCustomSnapshotSizeChange: (CustomSnapshotSize) -> Unit,
+    showHudInSnapshot: Boolean = false,
+    onShowHudInSnapshotChange: (Boolean) -> Unit = {},
+    showUiInSnapshot: Boolean = false,
+    onShowUiInSnapshotChange: (Boolean) -> Unit = {},
+    videoRecordingSupported: Boolean,
+    videoRecordingState: VideoRecordingSnapshot,
+    videoRecordingStateFlow: StateFlow<VideoRecordingSnapshot>?,
+    allowedVideoResolutions: List<VideoResolution>,
+    effectiveVideoResolution: VideoResolution,
+    onSelectVideoResolution: (VideoResolution) -> Unit,
+    selectedVideoAudioMode: VideoAudioMode,
+    onSelectVideoAudioMode: (VideoAudioMode) -> Unit,
+    selectedReplayWindowSeconds: Int,
+    onSelectReplayWindowSeconds: (Int) -> Unit,
+    onShareVideoClip: (SavedVideoClip) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val recordingOrBusy = rememberVideoRecordingBusyState(
+        videoRecordingState = videoRecordingState,
+        videoRecordingStateFlow = videoRecordingStateFlow,
+        includeReplayArmed = false,
+    )
+    val chipModifier = Modifier.defaultMinSize(minHeight = 48.dp)
+    ThemedFlowActionRow(
+        modifier = Modifier.selectableGroup(),
+        horizontalSpacing = 6.dp,
+        verticalSpacing = 6.dp,
+    ) {
+        ThemedChip(
+            selected = captureMode == PhototoolsCaptureMode.PHOTO,
+            enabled = !recordingOrBusy,
+            onClick = { onSelectCaptureMode(PhototoolsCaptureMode.PHOTO) },
+            label = { Text(stringResource(R.string.phototools_mode_photo)) },
+            modifier = chipModifier.testTag("phototools_mode_photo"),
+        )
+        ThemedChip(
+            selected = captureMode == PhototoolsCaptureMode.VIDEO,
+            enabled = !capturing,
+            onClick = { onSelectCaptureMode(PhototoolsCaptureMode.VIDEO) },
+            label = { Text(stringResource(R.string.phototools_mode_video)) },
+            modifier = chipModifier.testTag("phototools_mode_video"),
+        )
+        ThemedChip(
+            selected = captureMode == PhototoolsCaptureMode.LENS,
+            enabled = !capturing && !recordingOrBusy,
+            onClick = { onSelectCaptureMode(PhototoolsCaptureMode.LENS) },
+            label = { Text(stringResource(R.string.phototools_mode_lens)) },
+            modifier = chipModifier.testTag("phototools_mode_lens"),
+        )
+    }
+    when (captureMode) {
+        PhototoolsCaptureMode.PHOTO -> {
+            PhototoolsSnapshotFormatAndResolutionRow(
+                allowedSnapshotFormats = allowedSnapshotFormats,
+                effectiveSnapshotFormat = effectiveSnapshotFormat,
+                onSelectFormat = onSelectFormat,
+                allowedSnapshotResolutions = allowedSnapshotResolutions,
+                effectiveSnapshotResolution = effectiveSnapshotResolution,
+                onSelectResolution = onSelectResolution,
+            )
+            if (effectiveSnapshotResolution == SnapshotResolution.CUSTOM) {
+                CustomSnapshotDimensionsRow(
+                    customSize = customSnapshotSize,
+                    deviceTier = deviceTier,
+                    enabled = !capturing,
+                    onCustomSizeChange = onCustomSnapshotSizeChange,
+                    testTagPrefix = "phototools",
+                    host = host,
+                )
+            }
+            PhototoolsCompositionGuidesRow(
+                guideMode = compositionGuideMode,
+                onSelectGuideMode = onSelectCompositionGuideMode,
+                showAspectFrameMask = showAspectFrameMask,
+                onToggleAspectFrameMask = onToggleAspectFrameMask,
+            )
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+            ) {
+                ThemedSwitchRow(
+                    title = stringResource(R.string.phototools_show_hud_label),
+                    checked = showHudInSnapshot,
+                    onCheckedChange = onShowHudInSnapshotChange,
+                    modifier = Modifier.testTag("phototools_show_hud_switch"),
+                    summary = stringResource(R.string.phototools_show_hud_summary),
+                    enabled = !capturing,
+                )
+                ThemedSwitchRow(
+                    title = stringResource(R.string.phototools_show_ui_label),
+                    checked = showUiInSnapshot,
+                    onCheckedChange = onShowUiInSnapshotChange,
+                    modifier = Modifier.testTag("phototools_show_ui_switch"),
+                    summary = stringResource(R.string.phototools_show_ui_summary),
+                    enabled = !capturing,
+                )
+            }
+        }
+
+        PhototoolsCaptureMode.LENS -> {
+            Text(
+                text = stringResource(R.string.phototools_lens_caption),
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.testTag("phototools_lens_caption"),
+            )
+        }
+
+        PhototoolsCaptureMode.VIDEO -> {
+            PhototoolsVideoSettingsSection(
+                videoRecordingSupported = videoRecordingSupported,
+                videoRecordingState = videoRecordingState,
+                videoRecordingStateFlow = videoRecordingStateFlow,
+                allowedVideoResolutions = allowedVideoResolutions,
+                effectiveVideoResolution = effectiveVideoResolution,
+                onSelectVideoResolution = onSelectVideoResolution,
+                selectedVideoAudioMode = selectedVideoAudioMode,
+                onSelectVideoAudioMode = onSelectVideoAudioMode,
+                selectedReplayWindowSeconds = selectedReplayWindowSeconds,
+                onSelectReplayWindowSeconds = onSelectReplayWindowSeconds,
+                onShareVideoClip = onShareVideoClip,
+            )
+            PhototoolsCompositionGuidesRow(
+                guideMode = compositionGuideMode,
+                onSelectGuideMode = onSelectCompositionGuideMode,
+                showAspectFrameMask = showAspectFrameMask,
+                onToggleAspectFrameMask = onToggleAspectFrameMask,
+            )
+        }
+    }
 }

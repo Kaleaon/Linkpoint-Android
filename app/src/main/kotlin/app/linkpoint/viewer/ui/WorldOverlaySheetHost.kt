@@ -1520,6 +1520,8 @@ internal fun WorldScreenState.WorldPhototoolsDrawer(
     collapsedOverride: Boolean? = null,
     onToggleCollapsedOverride: (() -> Unit)? = null,
 ) {
+    val showHudInSnapshot by host.showHudInSnapshot.collectAsStateWithLifecycle()
+    val showUiInSnapshot by host.showUiInSnapshot.collectAsStateWithLifecycle()
     PhototoolsDrawer(
         host = host,
         cameraRig = renderer.cameraRig,
@@ -1535,6 +1537,10 @@ internal fun WorldScreenState.WorldPhototoolsDrawer(
         onToggleAspectFrameMask = { showAspectFrameMask = it },
         customSnapshotSize = customSnapshotSize,
         onCustomSnapshotSizeChange = { customSnapshotSize = it },
+        showHudInSnapshot = showHudInSnapshot,
+        onShowHudInSnapshotChange = host::setShowHudInSnapshot,
+        showUiInSnapshot = showUiInSnapshot,
+        onShowUiInSnapshotChange = host::setShowUiInSnapshot,
         onCapture2d = { trigger2dSnapshot() },
         onUploadSnapshotToSl = { triggerUploadSnapshotToSl() },
         onCapture360 = { trigger360Panorama() },
