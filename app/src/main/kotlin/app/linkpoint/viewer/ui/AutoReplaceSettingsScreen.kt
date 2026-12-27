@@ -55,7 +55,6 @@ import app.linkpoint.viewer.data.SafDocumentReader
 import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.LocalModalTransitionAudioActive
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
@@ -300,77 +299,62 @@ internal fun AutoReplaceSettingsScreen(
 
             // 2. Import List / Export List Action Row
             item(key = "import_export_row") {
-                val stackActions = currentEffectiveFontScale() >= 1.5f
-                val rowPadding = if (look.cardStackSpacing == 0.dp) {
-                    Modifier.padding(vertical = look.listSpacing)
-                } else {
-                    Modifier
-                }
-                val importButton: @Composable (Modifier) -> Unit = { buttonModifier ->
-                    ThemedButton(
-                        onClick = {
-                            val _ = importLauncher.safeLaunch(arrayOf("text/xml", "application/xml", "*/*")) {
-                                statusIsError = true
-                                statusBanner = ctx.getString(R.string.picker_file_unavailable)
-                            }
-                        },
-                        variant = ThemedButtonVariant.OUTLINED,
-                        modifier = buttonModifier
-                            .defaultMinSize(minHeight = densityTokens.minTouchTarget)
-                            .testTag("auto_replace_import_button"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Upload,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(densityTokens.itemSpacing))
-                        Text(stringResource(R.string.settings_auto_replace_import_list))
-                    }
-                }
-                val exportButton: @Composable (Modifier) -> Unit = { buttonModifier ->
-                    ThemedButton(
-                        onClick = {
-                            val _ = exportLauncher.safeLaunch(DEFAULT_EXPORT_FILENAME) {
-                                statusIsError = true
-                                statusBanner = ctx.getString(R.string.picker_file_unavailable)
-                            }
-                        },
-                        variant = ThemedButtonVariant.OUTLINED,
-                        modifier = buttonModifier
-                            .defaultMinSize(minHeight = densityTokens.minTouchTarget)
-                            .testTag("auto_replace_export_button"),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Action.Download,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(densityTokens.itemSpacing))
-                        Text(stringResource(R.string.settings_auto_replace_export_list))
-                    }
-                }
-                if (stackActions) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .then(rowPadding),
-                        verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-                    ) {
-                        importButton(Modifier.fillMaxWidth())
-                        exportButton(Modifier.fillMaxWidth())
-                    }
-                } else {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .then(rowPadding),
-                        horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-                    ) {
-                        importButton(Modifier.weight(1f))
-                        exportButton(Modifier.weight(1f))
-                    }
-                }
+                AdaptiveCompactActionRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(
+                            if (look.cardStackSpacing == 0.dp) {
+                                Modifier.padding(vertical = look.listSpacing)
+                            } else {
+                                Modifier
+                            },
+                        ),
+                    spacing = densityTokens.listSpacing,
+                    primaryAction = { actionModifier ->
+                        ThemedButton(
+                            onClick = {
+                                val _ = importLauncher.safeLaunch(arrayOf("text/xml", "application/xml", "*/*")) {
+                                    statusIsError = true
+                                    statusBanner = ctx.getString(R.string.picker_file_unavailable)
+                                }
+                            },
+                            variant = ThemedButtonVariant.OUTLINED,
+                            modifier = actionModifier
+                                .defaultMinSize(minHeight = densityTokens.minTouchTarget)
+                                .testTag("auto_replace_import_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Upload,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(densityTokens.itemSpacing))
+                            Text(stringResource(R.string.settings_auto_replace_import_list))
+                        }
+                    },
+                    secondaryAction = { actionModifier ->
+                        ThemedButton(
+                            onClick = {
+                                val _ = exportLauncher.safeLaunch(DEFAULT_EXPORT_FILENAME) {
+                                    statusIsError = true
+                                    statusBanner = ctx.getString(R.string.picker_file_unavailable)
+                                }
+                            },
+                            variant = ThemedButtonVariant.OUTLINED,
+                            modifier = actionModifier
+                                .defaultMinSize(minHeight = densityTokens.minTouchTarget)
+                                .testTag("auto_replace_export_button"),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Action.Download,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(densityTokens.itemSpacing))
+                            Text(stringResource(R.string.settings_auto_replace_export_list))
+                        }
+                    },
+                )
             }
 
             // Optional inline status / validation error banner
@@ -413,66 +397,43 @@ internal fun AutoReplaceSettingsScreen(
 
             // 3. Replacement Lists Section Header
             item(key = "lists_section_header") {
-                val stackHeader = currentEffectiveFontScale() >= 1.5f
-                val headerPadding = if (look.cardStackSpacing == 0.dp) {
-                    Modifier.padding(bottom = look.listSpacing)
-                } else {
-                    Modifier
-                }
-                val newListButton: @Composable () -> Unit = {
-                    ThemedButton(
-                        onClick = { showNewListDialog = true },
-                        variant = ThemedButtonVariant.TEXT,
-                        contentPadding = PaddingValues(horizontal = densityTokens.textButtonHorizontalPadding, vertical = 4.dp),
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("auto_replace_new_list_button"),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Action.Add,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text(stringResource(R.string.settings_auto_replace_new_list))
-                    }
-                }
-                if (stackHeader) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .then(headerPadding),
-                        verticalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
-                    ) {
+                AdaptiveCompactEntityHeader(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(
+                            if (look.cardStackSpacing == 0.dp) {
+                                Modifier.padding(bottom = look.listSpacing)
+                            } else {
+                                Modifier
+                            },
+                        ),
+                    title = {
                         Text(
                             text = stringResource(R.string.settings_auto_replace_lists_header),
                             style = MaterialTheme.typography.labelLarge,
                             color = cs.onSurfaceVariant,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .semantics { heading() },
+                            modifier = Modifier.semantics { heading() },
                         )
-                        newListButton()
-                    }
-                } else {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .then(headerPadding),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.settings_auto_replace_lists_header),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = cs.onSurfaceVariant,
+                    },
+                    trailing = {
+                        ThemedButton(
+                            onClick = { showNewListDialog = true },
+                            variant = ThemedButtonVariant.TEXT,
+                            contentPadding = PaddingValues(horizontal = densityTokens.textButtonHorizontalPadding, vertical = 4.dp),
                             modifier = Modifier
-                                .weight(1f)
-                                .semantics { heading() },
-                        )
-                        newListButton()
-                    }
-                }
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("auto_replace_new_list_button"),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Action.Add,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(stringResource(R.string.settings_auto_replace_new_list))
+                        }
+                    },
+                )
             }
 
             // 4. Stacked Priority List Cards
