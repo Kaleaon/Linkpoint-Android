@@ -1843,6 +1843,7 @@ internal fun ParcelVideoPlayerDialog(
         onDismissRequest = onDismiss,
         scrollableBody = false,
         maxWidth = 640.dp,
+        applyReadingMeasure = false,
         modifier = Modifier.testTag("parcel_video_dialog"),
         dismissButton = {
             CastRouteButton(
