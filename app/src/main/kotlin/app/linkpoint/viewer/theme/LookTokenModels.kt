@@ -739,6 +739,8 @@ data class FloaterElbowBadgeTokens(
     val elbowWidth: Dp = 30.dp,
     val titleCapRadius: Dp = 10.dp,
     val accentBand: DesktopAccentBand = DesktopAccentBand.PRIMARY,
+    val separatorColor: Color = Color.Unspecified,
+    val separatorWidth: Dp = 0.dp,
 )
 
 /**

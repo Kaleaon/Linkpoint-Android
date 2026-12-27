@@ -620,6 +620,7 @@
     <string name="settings_appearance_expand_all">توسيع الكل</string>
     <string name="settings_appearance_expand_group_action">توسيع %1$s</string>
     <string name="settings_appearance_featured_combos_title">توليفات التصميم المميزة</string>
+    <string name="settings_appearance_glass_high_contrast_paused_note">متوقف مؤقتاً أثناء تفعيل التباين العالي</string>
     <string name="settings_appearance_glass_summary">انكسار سائل بتقنية AGSL على Android 13+ مع بديل زجاجي لامع واضح</string>
     <string name="settings_appearance_glass_title">زجاج انكساري وتمويه لامع</string>
     <string name="settings_appearance_layout_pack_title">حزمة التخطيط (%1$d)</string>

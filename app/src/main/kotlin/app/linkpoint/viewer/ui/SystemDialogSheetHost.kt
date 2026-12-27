@@ -1129,11 +1129,11 @@ private fun OfferSheetContent(
         is PendingOffer.ConferenceInvitation -> stringResource(R.string.system_dialog_category_conference_invitation) to LinkpointIcons.Avatar.NearbyGroup
     }
 
-    val displaySender = if (hideNames && offer !is PendingOffer.InventoryOffer) {
-        stringResource(R.string.system_dialog_anonymous_resident)
-    } else {
-        offer.fromName.ifBlank { "—" }
-    }
+    val displaySender = resolveOfferDisplaySender(
+        offer = offer,
+        hideNames = hideNames,
+        anonymousResidentLabel = stringResource(R.string.system_dialog_anonymous_resident),
+    )
 
     SystemDialogSheetContainer(
         categoryLabel = categoryLabel,

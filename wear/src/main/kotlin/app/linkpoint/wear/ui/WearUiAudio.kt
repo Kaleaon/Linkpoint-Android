@@ -8,10 +8,17 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
+import androidx.wear.compose.foundation.lazy.ScalingLazyListScope
+import androidx.wear.compose.material3.AlertDialog
 import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.ButtonColors
 import androidx.wear.compose.material3.ButtonDefaults
@@ -20,6 +27,16 @@ import androidx.wear.compose.material3.CardDefaults
 import androidx.wear.compose.material3.CompactButton
 import androidx.wear.compose.material3.SurfaceTransformation
 import androidx.wear.compose.material3.TitleCard
+
+/**
+ * Distinct semantic UI interaction cues supported by the Wear OS companion app.
+ */
+enum class WearUiAudioCue {
+    CLICK,
+    MODAL_OPEN,
+    MODAL_DISMISS,
+    NAVIGATION,
+}
 
 /**
  * Semantic audio-haptic feedback cues emitted by Wear OS companion flows.
@@ -31,13 +48,13 @@ enum class WearFeedbackCue {
 }
 
 /**
- * Lightweight Wear OS UI click audio feedback provider.
+ * Lightweight Wear OS UI interaction audio feedback provider.
  *
- * Defaults to `null` so [rememberWearUiAudioFeedback] plays Android's system
- * [SoundEffectConstants.CLICK] via [LocalView] without pulling `:core` or native audio engines
- * into the `:wear` module. Tests may override this local to assert audio invocations.
+ * Defaults to `null` so [rememberWearUiAudioFeedback] falls back to Android system sound effects
+ * via [LocalView] without pulling `:core` or `:media-audio` into `:wear`. [WearMainActivity]
+ * provides a policy-gated dispatcher, and tests may override this local to assert invocations.
  */
-val LocalWearUiAudioFeedback = staticCompositionLocalOf<(() -> Unit)?> { null }
+val LocalWearUiAudioFeedback = staticCompositionLocalOf<((WearUiAudioCue) -> Unit)?> { null }
 
 /**
  * Lightweight Wear OS semantic audio-haptic feedback provider.
@@ -49,15 +66,44 @@ val LocalWearUiAudioFeedback = staticCompositionLocalOf<(() -> Unit)?> { null }
 val LocalWearFeedback = staticCompositionLocalOf<((WearFeedbackCue) -> Unit)?> { null }
 
 /**
- * Returns the active Wear UI click feedback callback, falling back to
- * `LocalView.current.playSoundEffect(SoundEffectConstants.CLICK)`.
+ * Plays the Android system sound effect corresponding to [cue] on [view].
+ */
+fun performWearUiAudioCue(view: View, cue: WearUiAudioCue) {
+    val effectConstant = when (cue) {
+        WearUiAudioCue.CLICK -> SoundEffectConstants.CLICK
+        WearUiAudioCue.MODAL_OPEN -> SoundEffectConstants.NAVIGATION_UP
+        WearUiAudioCue.MODAL_DISMISS -> SoundEffectConstants.NAVIGATION_DOWN
+        WearUiAudioCue.NAVIGATION -> SoundEffectConstants.NAVIGATION_RIGHT
+    }
+    view.playSoundEffect(effectConstant)
+}
+
+/**
+ * Performs a subtle tactile fallback corresponding to [cue] on [view] when audio is suppressed
+ * by policy and haptic feedback remains enabled.
+ */
+fun performWearUiHapticFallback(view: View, cue: WearUiAudioCue) {
+    val feedbackConstant = when (cue) {
+        WearUiAudioCue.CLICK -> HapticFeedbackConstants.CONTEXT_CLICK
+        WearUiAudioCue.MODAL_OPEN -> HapticFeedbackConstants.CONFIRM
+        WearUiAudioCue.MODAL_DISMISS -> HapticFeedbackConstants.CLOCK_TICK
+        WearUiAudioCue.NAVIGATION -> HapticFeedbackConstants.CLOCK_TICK
+    }
+    val _ = view.performHapticFeedback(feedbackConstant)
+}
+
+/**
+ * Returns the active Wear UI feedback callback, caching the fallback lambda on [LocalView]
+ * so recompositions do not allocate new closures.
  */
 @Composable
-fun rememberWearUiAudioFeedback(): () -> Unit {
+fun rememberWearUiAudioFeedback(): (WearUiAudioCue) -> Unit {
     val override = LocalWearUiAudioFeedback.current
     if (override != null) return override
     val view = LocalView.current
-    return { view.playSoundEffect(SoundEffectConstants.CLICK) }
+    return remember(view) {
+        { cue -> performWearUiAudioCue(view, cue) }
+    }
 }
 
 /**
@@ -114,8 +160,8 @@ internal fun performDefaultWearFeedback(
 }
 
 /**
- * Audio-aware Wear Material 3 [Button] wrapper that emits [LocalWearUiAudioFeedback]
- * (system [SoundEffectConstants.CLICK] by default) before invoking [onClick].
+ * Audio-aware Wear Material 3 [Button] wrapper that emits [WearUiAudioCue.CLICK] via
+ * [LocalWearUiAudioFeedback] before invoking [onClick].
  */
 @Composable
 fun WearAudioButton(
@@ -132,7 +178,7 @@ fun WearAudioButton(
     // ui-audio-primitive: WearAudioButton wraps Wear Material3 Button with click audio
     Button(
         onClick = {
-            performClickAudio()
+            performClickAudio(WearUiAudioCue.CLICK)
             onClick()
         },
         modifier = modifier,
@@ -146,8 +192,8 @@ fun WearAudioButton(
 }
 
 /**
- * Audio-aware Wear Material 3 [CompactButton] wrapper that emits [LocalWearUiAudioFeedback]
- * (system [SoundEffectConstants.CLICK] by default) before invoking [onClick].
+ * Audio-aware Wear Material 3 [CompactButton] wrapper that emits [WearUiAudioCue.CLICK] via
+ * [LocalWearUiAudioFeedback] before invoking [onClick].
  */
 @Composable
 fun WearAudioCompactButton(
@@ -163,7 +209,7 @@ fun WearAudioCompactButton(
     // ui-audio-primitive: WearAudioCompactButton wraps Wear Material3 CompactButton with click audio
     CompactButton(
         onClick = {
-            performClickAudio()
+            performClickAudio(WearUiAudioCue.CLICK)
             onClick()
         },
         modifier = modifier,
@@ -177,8 +223,7 @@ fun WearAudioCompactButton(
 
 /**
  * Audio-aware Wear Material 3 [TitleCard] wrapper for interactive cards that emits
- * [LocalWearUiAudioFeedback] (system [SoundEffectConstants.CLICK] by default) before invoking
- * [onClick].
+ * [WearUiAudioCue.CLICK] via [LocalWearUiAudioFeedback] before invoking [onClick].
  */
 @Composable
 fun WearAudioTitleCard(
@@ -196,7 +241,7 @@ fun WearAudioTitleCard(
     // ui-audio-primitive: WearAudioTitleCard wraps interactive Wear Material3 TitleCard with click audio
     TitleCard(
         onClick = {
-            performClickAudio()
+            performClickAudio(WearUiAudioCue.CLICK)
             onClick()
         },
         title = title,
@@ -206,6 +251,44 @@ fun WearAudioTitleCard(
         time = time,
         colors = colors,
         transformation = transformation,
+        content = content,
+    )
+}
+
+/**
+ * Audio-aware Wear Material 3 [AlertDialog] wrapper that emits [WearUiAudioCue.MODAL_OPEN]
+ * when [visible] transitions to `true` and [WearUiAudioCue.MODAL_DISMISS] when [visible]
+ * transitions back to `false`.
+ */
+@Composable
+fun WearAudioAlertDialog(
+    visible: Boolean,
+    onDismissRequest: () -> Unit,
+    title: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    text: (@Composable () -> Unit)? = null,
+    content: (ScalingLazyListScope.() -> Unit)? = null,
+) {
+    val performAudio = rememberWearUiAudioFeedback()
+    val latestPerformAudio by rememberUpdatedState(performAudio)
+    var wasVisible by remember { mutableStateOf(false) }
+
+    LaunchedEffect(visible) {
+        if (visible && !wasVisible) {
+            latestPerformAudio(WearUiAudioCue.MODAL_OPEN)
+        } else if (!visible && wasVisible) {
+            latestPerformAudio(WearUiAudioCue.MODAL_DISMISS)
+        }
+        wasVisible = visible
+    }
+
+    // ui-audio-primitive: WearAudioAlertDialog wraps Wear Material3 AlertDialog with modal open/dismiss audio
+    AlertDialog(
+        visible = visible,
+        onDismissRequest = onDismissRequest,
+        modifier = modifier,
+        title = title,
+        text = text,
         content = content,
     )
 }

@@ -140,15 +140,12 @@ data class LegacyMaterial(
      * Routes [normMap] and [normTransform] into [TextureSlot.NORMAL], preserves [specMap],
      * [specTransform], [specColorR]/[specColorG]/[specColorB], [specExp], and [envIntensity]
      * via [ResolvedPbr.legacySpecular] for per-texel shader evaluation, and derives bounded
-     * dielectric fallback roughness from [specExp], [envIntensity], and specular color peak.
+     * dielectric fallback roughness from [specExp] and [envIntensity].
      */
     fun toDielectricPbr(): ResolvedPbr {
         val roughness = deriveDielectricRoughness(
             specExp = specExp,
             envIntensity = envIntensity,
-            specColorR = specColorR,
-            specColorG = specColorG,
-            specColorB = specColorB,
         )
         val alphaMode = when (diffuseAlphaMode) {
             LegacyAlphaMode.MASK -> AlphaMode.MASK
@@ -218,17 +215,13 @@ data class LegacyMaterial(
 
         /**
          * Derive a bounded Filament dielectric roughness in `[MIN_DIELECTRIC_ROUGHNESS, 1.0f]`
-         * from legacy Blinn-Phong `SpecExp` (0..255), `EnvIntensity` (0..255), and `SpecColor` RGB.
+         * from legacy Blinn-Phong `SpecExp` (0..255) and `EnvIntensity` (0..255).
          */
         fun deriveDielectricRoughness(
             specExp: Int,
             envIntensity: Int,
-            specColorR: Float = 1f,
-            specColorG: Float = 1f,
-            specColorB: Float = 1f,
         ): Float {
-            val specPeak = maxOf(specColorR, specColorG, specColorB).coerceIn(0f, 1f)
-            val gloss = (specExp.coerceIn(0, 255) / 255f) * specPeak
+            val gloss = specExp.coerceIn(0, 255) / 255f
             val env = envIntensity.coerceIn(0, 255) / 255f
             val raw = (1f - gloss) * (1f - 0.5f * env)
             return raw.coerceIn(MIN_DIELECTRIC_ROUGHNESS, 1.0f)

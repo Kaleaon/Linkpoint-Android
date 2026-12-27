@@ -2,16 +2,11 @@ package app.linkpoint.viewer.audio
 
 import android.content.Context
 import android.media.AudioAttributes
-import android.media.Ringtone
-import android.media.RingtoneManager
 import android.media.SoundPool
-import android.net.Uri
 import android.os.SystemClock
 import android.util.Log
-import androidx.core.net.toUri
 import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.viewer.BackgroundNotificationChannel
-import app.linkpoint.viewer.data.NotificationToneUriValidator
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.uiPackAudioThemeEnabled
 import app.linkpoint.viewer.theme.NavChrome
@@ -609,6 +604,21 @@ class LocalUiSounds constructor(
 
             started = true
             player.start()
+            val detachedDuringStart = synchronized(lock) {
+                activeCustomTone !== active ||
+                    !isCustomToneCurrentLocked(toneId, expectedBgGen, bypassDnd, expectedNonBypassGen)
+            }
+            if (detachedDuringStart || active.cleanedUp.get()) {
+                finished.set(true)
+                val _ = detachActiveCustomTone(expectedId = toneId)
+                val alreadyCleaned = active.cleanedUp.get()
+                releaseCustomToneUnlocked(active)
+                if (alreadyCleaned) {
+                    val _ = runCatching { player.stop() }
+                    val _ = runCatching { player.release() }
+                }
+                return
+            }
         } catch (ce: CancellationException) {
             finished.set(true)
             if (!started) {
@@ -2175,74 +2185,6 @@ class LocalUiSounds constructor(
 
         override fun release() {
             delegate.release()
-        }
-    }
-
-    internal class AndroidUiCustomTonePlayer internal constructor(
-        private val context: Context,
-        private val isUriReadable: (Context, Uri) -> Boolean = NotificationToneUriValidator::isReadable,
-        private val ringtoneLookup: (Context, Uri) -> Ringtone? = { ctx, uri ->
-            RingtoneManager.getRingtone(ctx, uri)
-        },
-    ) : UiCustomTonePlayer {
-        private val appContext = context.applicationContext ?: context
-
-        @Volatile
-        private var ringtone: Ringtone? = null
-        private var volume: Float = 1f
-
-        override fun setVolume(leftVolume: Float, rightVolume: Float) {
-            val scalar = ((leftVolume + rightVolume) * 0.5f).coerceIn(0f, 1f)
-            volume = scalar
-            val _ = runCatching { ringtone?.volume = scalar }
-        }
-
-        override fun setOnCompletionListener(listener: () -> Unit) {
-            // Ringtone does not expose a completion callback; LocalUiSounds polls isPlaying().
-        }
-
-        override fun setOnErrorListener(listener: (what: Int, extra: Int) -> Boolean) {
-            // Ringtone surfaces resolution/playback errors synchronously via exceptions or null lookup.
-        }
-
-        override fun prepare(uri: String) {
-            val normalized = Prefs.normalizeNotificationToneUri(uri)
-            if (normalized == null || Prefs.isSilentNotificationTone(normalized)) {
-                throw IllegalArgumentException("Invalid or silent custom tone URI: $uri")
-            }
-            val parsedUri = normalized.toUri()
-            if (!isUriReadable(appContext, parsedUri)) {
-                throw SecurityException("Custom tone URI is not readable: $uri")
-            }
-            val resolved = ringtoneLookup(appContext, parsedUri)
-                ?: throw IllegalStateException("RingtoneManager returned null for URI: $uri")
-            resolved.audioAttributes = AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
-                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                .build()
-            resolved.isLooping = false
-            resolved.volume = volume
-            ringtone = resolved
-        }
-
-        override fun start() {
-            val active = ringtone ?: throw IllegalStateException("Ringtone not prepared")
-            active.play()
-        }
-
-        override fun isPlaying(): Boolean = runCatching { ringtone?.isPlaying == true }.getOrDefault(false)
-
-        override fun stop() {
-            val active = ringtone ?: return
-            val _ = runCatching { active.stop() }
-        }
-
-        override fun release() {
-            val active = ringtone
-            ringtone = null
-            if (active != null) {
-                val _ = runCatching { active.stop() }
-            }
         }
     }
 
