@@ -48,6 +48,7 @@ import java.net.SocketTimeoutException
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Unit tests for Lumiya-style persistent connection mechanics:
@@ -625,6 +626,51 @@ class PersistentConnectionTest {
             val _ = controller.state.awaitState(what = "Idle after abort") { it == AutoReconnectState.Idle }
             assertEquals(1, abortAttempts.get())
         } finally {
+            controller.cancel()
+            sc.cancel()
+        }
+    }
+
+    @Test
+    fun autoReconnectControllerRecordsMonotonicScheduledDeadlineAcrossAttempts(): Unit = runBlocking {
+        val sc = scope()
+        val monitor = BasicNetworkMonitor(initialOnline = true)
+        val clockMs = AtomicLong(100_000L)
+        val controller = AutoReconnectController(
+            scope = sc,
+            networkMonitor = monitor,
+            maxAttempts = 4,
+            baseDelayMs = 20L,
+            maxDelayMs = 60L,
+            monotonicClock = clockMs::get,
+        )
+        val scheduledStates = CopyOnWriteArrayList<AutoReconnectState.Scheduled>()
+        val stateJob = sc.launch(start = CoroutineStart.UNDISPATCHED) {
+            controller.state.collect { state ->
+                if (state is AutoReconnectState.Scheduled) {
+                    scheduledStates += state
+                }
+            }
+        }
+        try {
+            assertTrue(
+                controller.start(
+                    shouldContinue = { true },
+                    attemptReconnect = { attempt ->
+                        clockMs.set(200_000L + attempt * 10_000L)
+                        if (attempt < 3) ReconnectAttemptResult.RETRY else ReconnectAttemptResult.CONNECTED
+                    },
+                ),
+            )
+            val _ = controller.state.awaitState(what = "Idle after deadline test") { it == AutoReconnectState.Idle }
+            val first = scheduledStates.first { it.attempt == 1 }
+            val second = scheduledStates.first { it.attempt == 2 }
+            val third = scheduledStates.first { it.attempt == 3 }
+            assertEquals(100_020L, first.scheduledDeadlineElapsedMs)
+            assertEquals(210_040L, second.scheduledDeadlineElapsedMs)
+            assertEquals(220_060L, third.scheduledDeadlineElapsedMs)
+        } finally {
+            stateJob.cancel()
             controller.cancel()
             sc.cancel()
         }

@@ -46,7 +46,6 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInitialsBadge
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -416,7 +415,7 @@ internal fun AoDanceDeckPane(
                             DanceSyncParticipantPill(participant = participant)
                         }
                         if (syncedDance.role == DanceSyncRole.HOST) {
-                            ThemedHudChip(
+                            ThemedChip(
                                 label = stringResource(R.string.world_ao_dance_sync_invite_nearby),
                                 icon = LinkpointIcons.Avatar.NearbyGroup,
                                 onClick = onOpenInviteNearby,
@@ -443,7 +442,7 @@ internal fun AoDanceDeckPane(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.world_ao_dance_add_chip),
                 icon = LinkpointIcons.Action.Add,
                 onClick = onAddDance,
