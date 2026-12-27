@@ -41,7 +41,7 @@ import java.util.UUID
 class GesturePlaybackSessionTest {
     private val noHttp = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
 
-    private fun scope() = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private fun scope() = CoroutineScope(SupervisorJob())
 
     private fun login(port: Int, agent: UUID) = LoginResult(
         agentId = agent.toString(),

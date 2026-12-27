@@ -56,7 +56,7 @@ class CapabilityAssetRefreshRaceTest {
                     heldRemoval = block
                     holdNext = false
                 } else {
-                    Dispatchers.IO.dispatch(context, block)
+                    block.run()
                 }
             }
         }
@@ -148,7 +148,7 @@ class CapabilityAssetRefreshRaceTest {
     fun pendingWriteCannotResurrectEvictedBytesAfterFreshFetch() = runBlocking {
         val dir = Files.createTempDirectory("refresh-pending-race").toFile()
         val manager = AssetCacheManager(initialRootDir = dir, initialTotalLimitBytes = 32L * AssetCacheManager.BYTES_PER_MIB)
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = CoroutineScope(SupervisorJob())
         val engine = BackgroundAssetCacheEngine(cacheManager = manager, scope = scope, sweepIntervalMs = 60_000L)
         val enteredWrite = CountDownLatch(1)
         val releaseWrite = CountDownLatch(1)

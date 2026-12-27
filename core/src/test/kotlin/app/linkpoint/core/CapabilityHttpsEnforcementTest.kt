@@ -69,6 +69,12 @@ class CapabilityHttpsEnforcementTest {
         capsField.isAccessible = true
         @Suppress("UNCHECKED_CAST")
         (capsField.get(session) as MutableStateFlow<Map<String, String>>).value = capsMap
+
+        session.circuit = app.linkpoint.core.net.Circuit(
+            scope = session.scope,
+            remote = java.net.InetSocketAddress("127.0.0.1", 9),
+            endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+        )
     }
 
     private fun testInventoryItem(assetType: Int, invType: Int, name: String): InventoryItem = InventoryItem(

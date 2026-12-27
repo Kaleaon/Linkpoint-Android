@@ -22,7 +22,6 @@ import app.linkpoint.core.tools.RlvaEffect
 import app.linkpoint.core.tools.RlvaEngine
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
@@ -257,7 +256,7 @@ class RlvaImEnforcementTest {
     fun outgoingImPathsEnforceSendImAndAllowExemptionsLindenAndTypingStop() = runBlocking {
         FakeImSim().use { sim ->
             val http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = CoroutineScope(SupervisorJob())
             val session = createTestViewerSession(http, scope)
             try {
                 session.connect(sim.loginResult())

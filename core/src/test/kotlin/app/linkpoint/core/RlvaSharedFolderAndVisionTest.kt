@@ -469,7 +469,9 @@ class RlvaSharedFolderAndVisionTest {
 
                 // Exempt sender's lure IS allowed.
                 val exemptLureId = UUID.randomUUID()
-                session.acceptOffer(PendingOffer.Lure(id = exemptLureId, fromName = "Trusted", text = "Come here", fromAgentId = exemptSender))
+                val exemptLure = PendingOffer.Lure(id = exemptLureId, fromName = "Trusted", text = "Come here", fromAgentId = exemptSender)
+                session._offers.value = session._offers.value + exemptLure
+                session.acceptOffer(exemptLure)
                 grid.awaitCondition(timeoutMs = 3_000L, what = "exempt lure accepted") {
                     exemptLureId in it.lureAccepted
                 }
@@ -1451,14 +1453,14 @@ class RlvaSharedFolderAndVisionTest {
                     // Clear in-flight state from MockGrid's silent TeleportLocationRequest so acceptOffer(Lure) does not block in settleChildren().
                     session.cancelTeleportSession()
                     val allowedLureId = UUID.randomUUID()
-                    session.acceptOffer(
-                        PendingOffer.Lure(
-                            id = allowedLureId,
-                            fromName = "Friend",
-                            text = "Come here",
-                            fromAgentId = UUID.randomUUID(),
-                        ),
+                    val allowedLure = PendingOffer.Lure(
+                        id = allowedLureId,
+                        fromName = "Friend",
+                        text = "Come here",
+                        fromAgentId = UUID.randomUUID(),
                     )
+                    session._offers.value = session._offers.value + allowedLure
+                    session.acceptOffer(allowedLure)
                     grid.awaitCondition(timeoutMs = 3_000L, what = "unseated lure allowed under @unsit=n") {
                         allowedLureId in it.lureAccepted
                     }
@@ -3014,6 +3016,7 @@ class RlvaSharedFolderAndVisionTest {
                 )
                 val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(login)
+                val _ = session.agentPosition.awaitStateValue(timeoutMs = 5_000L, what = "agent position") { it }
                 grid.sendAgentWearablesUpdate(
                     listOf(WornWearable(WearableType.SHAPE, shapeId, shapeAssetId, "Base Shape")),
                 )

@@ -328,7 +328,7 @@ class RezAndDeRezTest {
             }
         }
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = CoroutineScope(SupervisorJob())
         val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
             session.connect(buildLogin(sim, "https://sim.test/seed"))
@@ -441,7 +441,7 @@ class RezAndDeRezTest {
             ) = HttpResponse(404, ByteArray(0))
         }
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = CoroutineScope(SupervisorJob())
         val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
             session.connect(buildLogin(sim, ""))
@@ -517,7 +517,7 @@ class RezAndDeRezTest {
             ) = HttpResponse(404, ByteArray(0))
         }
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = CoroutineScope(SupervisorJob())
         val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         val notices = CopyOnWriteArrayList<ViewerNotice>()
         val noticeJob = scope.launch(Dispatchers.Unconfined) {
@@ -645,7 +645,7 @@ class RezAndDeRezTest {
             ) = HttpResponse(404, ByteArray(0))
         }
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = CoroutineScope(SupervisorJob())
         val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         val errorNoticesDeferred = async(start = CoroutineStart.UNDISPATCHED) {
             session.notices.filterIsInstance<ViewerNotice.Error>().take(2).toList()
@@ -853,7 +853,7 @@ class RezAndDeRezTest {
             }
         }
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = CoroutineScope(SupervisorJob())
         val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
             val login = buildLogin(sim, "https://sim.test/seed")
@@ -990,7 +990,7 @@ class RezAndDeRezTest {
             }
         }
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = CoroutineScope(SupervisorJob())
         val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         session.noCopyRezReconcileDelayMs = 150L
         try {
@@ -1107,7 +1107,7 @@ class RezAndDeRezTest {
             }
         }
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = CoroutineScope(SupervisorJob())
         val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         session.noCopyRezReconcileDelayMs = 150L
         try {
@@ -1362,7 +1362,7 @@ class RezAndDeRezTest {
             }
         }
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = CoroutineScope(SupervisorJob())
         val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
             session.connect(buildLogin(sim, "https://sim.test/seed"))
@@ -1518,7 +1518,7 @@ class RezAndDeRezTest {
             }
         }
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = CoroutineScope(SupervisorJob())
         val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
             session.connect(buildLogin(sim, "https://sim.test/seed"))
@@ -1667,7 +1667,7 @@ class RezAndDeRezTest {
             }
         }
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = CoroutineScope(SupervisorJob())
         val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
             session.connect(buildLogin(sim, "https://sim.test/seed"))
@@ -1731,7 +1731,7 @@ class RezAndDeRezTest {
             }
         }
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = CoroutineScope(SupervisorJob())
         val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
             session.connect(buildLogin(sim, "https://sim.test/seed"))
@@ -2230,7 +2230,7 @@ class RezAndDeRezTest {
                 else -> HttpResponse(404, ByteArray(0))
             }
         }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = CoroutineScope(SupervisorJob())
         val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
             session.connect(buildLogin(sim, "https://sim.test/seed"))
@@ -2342,7 +2342,7 @@ class RezAndDeRezTest {
                 else -> HttpResponse(404, ByteArray(0))
             }
         }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = CoroutineScope(SupervisorJob())
         val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
             session.connect(buildLogin(sim, "https://sim.test/seed"))

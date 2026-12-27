@@ -53,9 +53,17 @@ class InventoryFolderReparentPruningTest {
 
     @Suppress("UNCHECKED_CAST")
     private fun <T> getPrivateField(target: Any, name: String): T {
-        val field = target.javaClass.getDeclaredField(name)
-        field.isAccessible = true
-        return field.get(target) as T
+        val candidates = if (target is ViewerSession) {
+            listOf(target, target.inventoryState, target.socialState)
+        } else {
+            listOf(target)
+        }
+        for (candidate in candidates) {
+            val field = runCatching { candidate.javaClass.getDeclaredField(name) }.getOrNull() ?: continue
+            field.isAccessible = true
+            return field.get(candidate) as T
+        }
+        throw NoSuchFieldException(name)
     }
 
     @Test

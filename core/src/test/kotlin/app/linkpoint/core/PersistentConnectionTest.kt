@@ -652,16 +652,23 @@ class PersistentConnectionTest {
                 }
             }
         }
+        val attemptsCompleted = CompletableDeferred<Unit>()
         try {
             assertTrue(
                 controller.start(
                     shouldContinue = { true },
                     attemptReconnect = { attempt ->
                         clockMs.set(200_000L + attempt * 10_000L)
-                        if (attempt < 3) ReconnectAttemptResult.RETRY else ReconnectAttemptResult.CONNECTED
+                        if (attempt < 3) {
+                            ReconnectAttemptResult.RETRY
+                        } else {
+                            attemptsCompleted.complete(Unit)
+                            ReconnectAttemptResult.CONNECTED
+                        }
                     },
                 ),
             )
+            withTimeout(5_000L) { attemptsCompleted.await() }
             val _ = controller.state.awaitState(what = "Idle after deadline test") { it == AutoReconnectState.Idle }
             val first = scheduledStates.first { it.attempt == 1 }
             val second = scheduledStates.first { it.attempt == 2 }

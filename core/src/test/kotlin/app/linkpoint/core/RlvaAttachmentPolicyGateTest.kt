@@ -40,7 +40,6 @@ import app.linkpoint.core.scene.VisualParams
 import app.linkpoint.core.tools.RlvaEngine
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
@@ -339,7 +338,7 @@ class RlvaAttachmentPolicyGateTest {
         val newHatItemId = UUID.randomUUID()
 
         MiniSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = CoroutineScope(SupervisorJob())
             val session = createTestViewerSession(noopHttp(), scope)
             try {
                 session.connect(
@@ -475,7 +474,7 @@ class RlvaAttachmentPolicyGateTest {
         val ringId = UUID.randomUUID()
 
         MiniSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = CoroutineScope(SupervisorJob())
             val session = createTestViewerSession(noopHttp(), scope)
             try {
                 session.connect(
@@ -577,7 +576,7 @@ class RlvaAttachmentPolicyGateTest {
         val hatItemId = UUID.randomUUID()
 
         MiniSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = CoroutineScope(SupervisorJob())
             val session = createTestViewerSession(noopHttp(), scope)
             try {
                 session.connect(buildLogin(sim, rootId, cofId))
@@ -664,7 +663,7 @@ class RlvaAttachmentPolicyGateTest {
 
         grid.start().use {
             val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = CoroutineScope(SupervisorJob())
             try {
                 val login = LoginClient.login(
                     http,
@@ -808,7 +807,7 @@ class RlvaAttachmentPolicyGateTest {
         val sceneOnlyAttachItemId = UUID.randomUUID()
 
         MiniSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = CoroutineScope(SupervisorJob())
             val session = createTestViewerSession(noopHttp(), scope)
             try {
                 session.connect(buildLogin(sim, rootId, cofId))
@@ -940,7 +939,7 @@ class RlvaAttachmentPolicyGateTest {
         val watchFullId = UUID.randomUUID()
 
         MiniSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = CoroutineScope(SupervisorJob())
             val session = createTestViewerSession(noopHttp(), scope)
             try {
                 session.connect(buildLogin(sim, rootId, cofId))
@@ -1237,7 +1236,7 @@ class RlvaAttachmentPolicyGateTest {
         val unknownHatItemId = UUID.randomUUID()
 
         MiniSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = CoroutineScope(SupervisorJob())
             val session = createTestViewerSession(noopHttp(), scope)
             try {
                 session.connect(buildLogin(sim, rootId, cofId))
@@ -1361,7 +1360,7 @@ class RlvaAttachmentPolicyGateTest {
         val unknownBadgeId = UUID.randomUUID()
 
         MiniSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = CoroutineScope(SupervisorJob())
             val session = createTestViewerSession(noopHttp(), scope)
             try {
                 session.connect(
@@ -1458,7 +1457,7 @@ class RlvaAttachmentPolicyGateTest {
         val unknownTwoId = UUID.randomUUID()
 
         MiniSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = CoroutineScope(SupervisorJob())
             val session = createTestViewerSession(noopHttp(), scope)
             try {
                 session.connect(
@@ -1860,7 +1859,7 @@ class RlvaAttachmentPolicyGateTest {
         val nullOwnerItemId = UUID.randomUUID()
 
         MiniSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = CoroutineScope(SupervisorJob())
             val session = createTestViewerSession(noopHttp(), scope)
             try {
                 session.connect(buildLogin(sim, rootId, cofId))
@@ -2460,7 +2459,7 @@ class RlvaAttachmentPolicyGateTest {
 
         grid.start().use {
             val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = CoroutineScope(SupervisorJob())
             try {
                 val login = LoginClient.login(
                     http,

@@ -340,7 +340,7 @@ class NavigationBoundsAndAreaSearchTest {
 
     @Test
     fun prefetchMissingObjectNamesRespectsMaxRequestsSelectsNearestFirstAndAvoidsSnapshot() = runBlocking<Unit> {
-        val prefetchBody = KotlinPackageSourceLookup.readDeclarationBlock("core", "app.linkpoint.core", "prefetchMissingObjectNames")
+        val prefetchBody = KotlinPackageSourceLookup.readDeclarationBlock("core", "app.linkpoint.core", "prefetchMissingObjectNamesInternal")
         assertTrue("prefetchMissingObjectNames must scan via scene.forEachObject", prefetchBody.contains("scene.forEachObject"))
         assertFalse("prefetchMissingObjectNames must not call scene.snapshot()", prefetchBody.contains("scene.snapshot()"))
 

@@ -177,6 +177,7 @@ class AvatarSystemTest {
             setOf(
                 id("1c7600d6-661f-b87b-efe2-d7421eb93c86"),
                 id("a2e76fcd-9360-4f6d-a924-000000000003"),
+                id("1a2bd58e-87ff-0df8-0b4c-53e047b0bb6e"),
             ),
             AvatarAnimations.SIT_GROUND_IDS,
         )
@@ -215,6 +216,10 @@ class AvatarSystemTest {
         assertEquals(AvatarMotionPose.CROUCH, AvatarAnimations.classify(listOf(AvatarAnimations.CROUCH_WALK_ID), 0f))
         assertEquals(
             AvatarMotionPose.RUN,
+            AvatarAnimations.classify(listOf(id("1ab1b236-cd08-21e6-0cbc-0d923fc6eca2")), 0f),
+        )
+        assertEquals(
+            AvatarMotionPose.WALK,
             AvatarAnimations.classify(listOf(id("33339176-7ddc-9397-94a4-bf3403cbc8f5")), 0f),
         )
         assertEquals(
@@ -223,7 +228,7 @@ class AvatarSystemTest {
         )
         assertEquals(
             AvatarMotionPose.WALK,
-            AvatarAnimations.classify(listOf(id("3147d815-6338-b932-f011-16b56d9ac18b")), 0f),
+            AvatarAnimations.classify(listOf(id("d60c41d2-7c24-7074-d3fa-6101cea22a51")), 0f),
         )
         // Stand variants have no pose branch: speed alone decides.
         for (stand in listOf(

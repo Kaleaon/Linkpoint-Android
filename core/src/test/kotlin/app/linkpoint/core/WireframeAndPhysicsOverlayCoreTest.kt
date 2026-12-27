@@ -12,7 +12,6 @@ import app.linkpoint.core.scene.MeshSliceDownloader
 import app.linkpoint.core.scene.ObjectPhysicsData
 import app.linkpoint.core.scene.PhysicsOverlayDataBatcher
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
@@ -371,7 +370,7 @@ class WireframeAndPhysicsOverlayCoreTest {
             ): HttpResponse = HttpResponse(404, ByteArray(0))
         }
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = CoroutineScope(SupervisorJob())
         try {
             val fetcher = MeshFetcher(
                 http = fakeHttp,
@@ -394,7 +393,7 @@ class WireframeAndPhysicsOverlayCoreTest {
             // Request physics geometry; its HTTP slice fetch completes, but decode must block on decodeGate.
             val physicsJob = fetcher.requestPhysicsGeometry(physId, preferMesh = true)!!
             assertTrue("Expected physics slice HTTP fetch to finish", physSliceFetched.await(5, TimeUnit.SECONDS))
-            Thread.sleep(60L)
+            assertFalse("releaseDecode should still be held", releaseDecode.await(60L, TimeUnit.MILLISECONDS))
             assertFalse("Physics decode must wait for decodeGate permit", physicsJob.isCompleted)
 
             // Release the decodeGate permit; physics decode should now complete cleanly.

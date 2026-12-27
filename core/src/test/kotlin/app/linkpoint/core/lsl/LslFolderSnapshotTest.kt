@@ -4,7 +4,6 @@ import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
@@ -20,7 +19,7 @@ class LslFolderSnapshotTest {
         val newFolder = "content://synthetic.saf/tree/replacement"
         var live = LslPreprocessorConfig(enabled = true, localIncludeFolderUri = oldFolder)
         val calls = mutableListOf<Pair<String, String>>()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = CoroutineScope(SupervisorJob())
         val http = object : Http {
             override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = error("Synthetic includes must not fetch network assets")
 
@@ -33,7 +32,7 @@ class LslFolderSnapshotTest {
                 maxResponseBytes: Int,
             ): HttpResponse = error("Synthetic includes must not perform network writes")
         }
-        val viewer = ViewerSession(http, scope)
+        val viewer = app.linkpoint.core.createTestViewerSession(http, scope)
         try {
             viewer.lslPreprocessorConfigProvider = { live }
             viewer.lslLocalIncludeReader = { folder, name ->
