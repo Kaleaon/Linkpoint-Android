@@ -26,12 +26,12 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 
 internal enum class OutfitFolderActionBarLayout {
     /**
@@ -134,7 +134,7 @@ internal fun OutfitFolderActionBar(
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                ThemedHudChip(
+                ThemedChip(
                     label = primaryLabel,
                     icon = primaryIcon,
                     active = true,
@@ -266,7 +266,7 @@ internal fun OutfitFolderActionBar(
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
-                ThemedHudChip(
+                ThemedChip(
                     label = primaryLabel,
                     icon = primaryIcon,
                     active = true,
@@ -278,7 +278,7 @@ internal fun OutfitFolderActionBar(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag(wearTestTag),
                 )
-                ThemedHudChip(
+                ThemedChip(
                     label = addLabel,
                     icon = LinkpointIcons.Layout.Layers,
                     enabled = enabled,
@@ -288,7 +288,7 @@ internal fun OutfitFolderActionBar(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag(addTestTag),
                 )
-                ThemedHudChip(
+                ThemedChip(
                     label = removeLabel,
                     icon = LinkpointIcons.Action.RemoveCircle,
                     enabled = enabled,
@@ -299,7 +299,7 @@ internal fun OutfitFolderActionBar(
                         .testTag(removeTestTag),
                 )
                 if (onRename != null) {
-                    ThemedHudChip(
+                    ThemedChip(
                         label = renameLabel,
                         icon = LinkpointIcons.Action.Edit,
                         enabled = enabled,

@@ -2,9 +2,6 @@ package app.linkpoint.viewer.world
 
 import app.linkpoint.core.diagnostics.*
 import app.linkpoint.core.scene.*
-import app.linkpoint.viewer.world.WorldRenderer.Drawn
-import app.linkpoint.viewer.world.WorldRenderer.HdrCaptureGpuResources
-import app.linkpoint.viewer.world.WorldRenderer.PendingHdrCaptureRequest
 import app.linkpoint.viewer.world.shared.ResolvedEffectsBudget
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
 import app.linkpoint.viewer.world.shared.SharedEffectsBudgetResolver
