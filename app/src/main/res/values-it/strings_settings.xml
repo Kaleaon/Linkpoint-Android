@@ -189,8 +189,16 @@
     <string name="debug_settings_error_invalid_translation_lang">Inserisci un codice lingua di traduzione supportato oppure lascia vuoto.</string>
     <string name="debug_settings_error_non_finite_float">I valori NaN e Infinity non sono consentiti.</string>
     <string name="debug_settings_error_type_mismatch">Il valore non corrisponde a questo tipo di preferenza.</string>
-    <string name="debug_settings_filtered_count">%1$d / %2$d chiavi</string>
-    <string name="debug_settings_key_count">%1$d chiavi</string>
+    <plurals name="debug_settings_filtered_count">
+        <item quantity="one">%1$d / %2$d chiave</item>
+        <item quantity="many">%1$d / %2$d chiavi</item>
+        <item quantity="other">%1$d / %2$d chiavi</item>
+    </plurals>
+    <plurals name="debug_settings_key_count">
+        <item quantity="one">%1$d chiave</item>
+        <item quantity="many">%1$d chiavi</item>
+        <item quantity="other">%1$d chiavi</item>
+    </plurals>
     <string name="debug_settings_modified_badge">Modificato</string>
     <string name="debug_settings_open_btn">Impostazioni di debug</string>
     <string name="debug_settings_open_cd">Apri ispettore ricercabile delle impostazioni di debug</string>
@@ -2180,7 +2188,11 @@
     <string name="settings_nav_layout_hide_cd">Nascondi %1$s</string>
     <string name="settings_nav_layout_move_down_cd">Sposta %1$s in basso</string>
     <string name="settings_nav_layout_move_up_cd">Sposta %1$s in alto</string>
-    <string name="settings_nav_layout_panel_subtitle">%1$d di %2$d visibili · %3$s</string>
+    <plurals name="settings_nav_layout_panel_subtitle">
+        <item quantity="one">%1$d di %2$d visibile · %3$s</item>
+        <item quantity="many">%1$d di %2$d visibili · %3$s</item>
+        <item quantity="other">%1$d di %2$d visibili · %3$s</item>
+    </plurals>
     <string name="settings_nav_layout_panel_title">Layout di navigazione</string>
     <string name="settings_nav_layout_preset_builder">Costruttore</string>
     <string name="settings_nav_layout_preset_custom">Personalizzato</string>
