@@ -5405,6 +5405,8 @@
     <string name="parcel_prim_usage_label">Prims %1$s / %2$s (英语).</string>
     <string name="parcel_prim_usage_meter_cd">地块图元使用量</string>
     <string name="parcel_shared_media_title">共享媒体</string>
+    <string name="parcel_traffic_label">流量：%1$s</string>
+    <string name="parcel_traffic_loading">流量：正在加载…</string>
     <string name="pay_price_load_failed">该区域没有报告该对象的支付选项。</string>
     <string name="payment_notices_empty">目前尚没有L$的付款通知。</string>
     <string name="performance_deck_announce_now">立即播报曲目</string>

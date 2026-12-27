@@ -5751,6 +5751,8 @@
     <string name="parcel_prim_usage_label">Prim %1$s / %2$s</string>
     <string name="parcel_prim_usage_meter_cd">Utilizzo prim della parcella</string>
     <string name="parcel_shared_media_title">Media condivisi</string>
+    <string name="parcel_traffic_label">Traffico: %1$s</string>
+    <string name="parcel_traffic_loading">Traffico: Caricamento…</string>
     <string name="pay_price_load_failed">La regione non ha fornito opzioni di pagamento per questo oggetto.</string>
     <string name="payment_notices_empty">Nessun avviso di pagamento L$ in questa sessione.</string>
     <string name="performance_deck_announce_now">Annuncia brano ora</string>

@@ -5924,6 +5924,8 @@
     <string name="parcel_prim_usage_label">Примы %1$s / %2$s</string>
     <string name="parcel_prim_usage_meter_cd">Использование примов участка</string>
     <string name="parcel_shared_media_title">Общие медиа</string>
+    <string name="parcel_traffic_label">Трафик: %1$s</string>
+    <string name="parcel_traffic_loading">Трафик: Загрузка…</string>
     <string name="pay_price_load_failed">Регион не сообщил варианты оплаты для этого объекта.</string>
     <string name="payment_notices_empty">В этом сеансе пока нет уведомлений о платежах L$.</string>
     <string name="performance_deck_announce_now">Объявить трек сейчас</string>

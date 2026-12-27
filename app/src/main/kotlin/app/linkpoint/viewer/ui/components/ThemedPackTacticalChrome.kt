@@ -22,13 +22,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -46,7 +43,6 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.MetallicEffect
-import app.linkpoint.viewer.theme.MetallicVariant
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.SurfaceCornerFrame
 
@@ -1288,129 +1284,6 @@ fun ThemedTelemetryCard(
         applySurfaceTreatment = false,
         allowSurfaceTreatment = false,
         content = content,
-    )
-}
-
-/**
- * Resolved metallic hairline and stepped corner styling for Art Deco chrome.
- *
- * When [useGradient] is `true`, [gradientStops] holds the specular stops derived from
- * [MetallicEffect.gradient]. When reduced motion or high-contrast accessibility mode is
- * active (or the palette has no enabled metallic effect), [useGradient] is `false` and
- * callers render with [solidColor] directly.
- */
-@Immutable
-data class ArtDecoMetallicStyle(
-    val useGradient: Boolean,
-    val solidColor: Color,
-    val subtleColor: Color,
-    val gradientStops: List<Color>,
-    val variant: MetallicVariant?,
-    val intensity: Float,
-) {
-    /** Builds a linear [Brush] across `(0, 0) -> (width, height)` or a [SolidColor] fallback. */
-    fun strokeBrush(size: Size): Brush = if (useGradient && gradientStops.size >= 2) {
-        Brush.linearGradient(
-            colors = gradientStops,
-            start = Offset.Zero,
-            end = Offset(size.width.coerceAtLeast(1f), size.height.coerceAtLeast(1f)),
-        )
-    } else {
-        SolidColor(solidColor)
-    }
-
-    /** Builds a horizontal [Brush] across `(0, 0) -> (width, 0)` or a [SolidColor] fallback. */
-    fun horizontalBrush(width: Float): Brush = if (useGradient && gradientStops.size >= 2) {
-        Brush.horizontalGradient(
-            colors = gradientStops,
-            startX = 0f,
-            endX = width.coerceAtLeast(1f),
-        )
-    } else {
-        SolidColor(solidColor)
-    }
-}
-
-/**
- * Pure, JVM-testable resolver translating a palette's [MetallicEffect] into Art Deco chrome
- * colors and gradient stops, degrading gracefully to solid accent gold when [reducedMotion]
- * or [highContrast] is enabled, or to solid [fallbackAccent] when [isFocused] is `false`.
- *
- * When [surfaceBackground] is non-null (and specified), `solidColor`, `subtleColor` (after
- * compositing its preferred alpha over [surfaceBackground]), and every stop in `gradientStops`
- * are calibrated to opaque colors meeting [ColorContrast.WCAG_AA_CHROME] (3.0:1) in standard
- * mode or [ColorContrast.WCAG_AA_TEXT] (4.5:1) when [highContrast] is `true`.
- */
-fun resolveArtDecoMetallicStyle(
-    metallic: MetallicEffect?,
-    fallbackAccent: Color,
-    reducedMotion: Boolean = false,
-    highContrast: Boolean = false,
-    isFocused: Boolean = true,
-    surfaceBackground: Color? = null,
-): ArtDecoMetallicStyle {
-    val calibrationSurface = surfaceBackground?.takeIf { it != Color.Unspecified }?.copy(alpha = 1f)
-    val contrastFloor = if (highContrast) ColorContrast.WCAG_AA_TEXT else ColorContrast.WCAG_AA_CHROME
-    fun calibrate(color: Color): Color = if (calibrationSurface != null) {
-        ColorContrast.ensureMinContrast(
-            fg = ColorContrast.compositeOver(color, calibrationSurface),
-            bg = calibrationSurface,
-            minRatio = contrastFloor,
-        )
-    } else {
-        color
-    }
-
-    val active = metallic?.takeIf { it.enabled && isFocused }
-    if (active == null) {
-        val solidColor = calibrate(fallbackAccent)
-        val rawSubtle = if (highContrast) {
-            fallbackAccent
-        } else {
-            fallbackAccent.copy(alpha = (fallbackAccent.alpha * 0.55f).coerceIn(0f, 1f))
-        }
-        val subtleColor = if (highContrast) solidColor else calibrate(rawSubtle)
-        return ArtDecoMetallicStyle(
-            useGradient = false,
-            solidColor = solidColor,
-            subtleColor = subtleColor,
-            gradientStops = listOf(solidColor),
-            variant = null,
-            intensity = 0f,
-        )
-    }
-
-    val clampedIntensity = active.intensity.coerceIn(0f, 1f)
-    val rawBaseColor = Color(active.gradient.base)
-    val baseColor = calibrate(rawBaseColor)
-    val useGradient = !reducedMotion && !highContrast && clampedIntensity > 0f
-    val stops = if (useGradient) {
-        listOf(
-            calibrate(Color(active.gradient.shadow)),
-            baseColor,
-            calibrate(Color(active.gradient.highlight)),
-            calibrate(Color(active.gradient.shimmer)),
-            baseColor,
-        )
-    } else {
-        listOf(baseColor)
-    }
-    val subtleColor = if (highContrast) {
-        baseColor
-    } else {
-        val preferredSubtle = rawBaseColor.copy(
-            alpha = (0.45f + 0.35f * clampedIntensity).coerceIn(0.45f, 0.85f),
-        )
-        calibrate(preferredSubtle)
-    }
-
-    return ArtDecoMetallicStyle(
-        useGradient = useGradient,
-        solidColor = baseColor,
-        subtleColor = subtleColor,
-        gradientStops = stops,
-        variant = active.variant,
-        intensity = clampedIntensity,
     )
 }
 

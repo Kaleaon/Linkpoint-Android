@@ -5578,6 +5578,8 @@
     <string name="parcel_prim_usage_label">Prims %1$s / %2$s</string>
     <string name="parcel_prim_usage_meter_cd">Parzellen-Prim-Nutzung</string>
     <string name="parcel_shared_media_title">Geteilte Medien</string>
+    <string name="parcel_traffic_label">Besucher: %1$s</string>
+    <string name="parcel_traffic_loading">Besucher: Wird geladen…</string>
     <string name="pay_price_load_failed">Die Region hat keine Zahlungsoptionen für dieses Objekt gemeldet.</string>
     <string name="payment_notices_empty">Keine L$ Zahlungsbenachrichtigungen in dieser Sitzung noch.</string>
     <string name="performance_deck_announce_now">Titel jetzt ansagen</string>

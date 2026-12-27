@@ -5405,6 +5405,8 @@
     <string name="parcel_prim_usage_label">형 %1$s / %2$s</string>
     <string name="parcel_prim_usage_meter_cd">파셀 프림 사용량</string>
     <string name="parcel_shared_media_title">공유 미디어</string>
+    <string name="parcel_traffic_label">트래픽: %1$s</string>
+    <string name="parcel_traffic_loading">트래픽: 불러오는 중…</string>
     <string name="pay_price_load_failed">지역은이 개체에 대한 지불 옵션을보고하지 않았다.</string>
     <string name="payment_notices_empty">이 세션에서 L$ 지불 통지가 없습니다.</string>
     <string name="performance_deck_announce_now">지금 트랙 알림</string>

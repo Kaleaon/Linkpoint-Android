@@ -676,7 +676,7 @@ class Prefs(
         const val APP_UPDATES_TONE_CHANNEL_ID = "app_updates"
         const val DEFAULT_APP_UPDATES_CHANNEL_REVISION = 1
         internal const val KEY_NOTIFY_CHAT_BUBBLES = "notify_chat_bubbles"
-        internal const val KEY_SHOW_CHAT_BUBBLES = "show_chat_bubbles"
+        const val KEY_SHOW_CHAT_BUBBLES = "show_chat_bubbles"
         internal const val KEY_CHAT_BUBBLE_OPACITY = "chat_bubble_opacity"
         internal const val KEY_CHAT_BUBBLE_FADE_SECONDS = "chat_bubble_fade_seconds"
         internal const val KEY_SHOW_OBJECT_CHAT_BUBBLES = "show_object_chat_bubbles"

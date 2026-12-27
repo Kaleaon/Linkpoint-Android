@@ -6270,6 +6270,8 @@
     <string name="parcel_prim_usage_label">العناصر الأولية %1$s / %2$s</string>
     <string name="parcel_prim_usage_meter_cd">استخدام المجسمات الأولية في القطعة</string>
     <string name="parcel_shared_media_title">الوسائط المشتركة</string>
+    <string name="parcel_traffic_label">الزيارات: %1$s</string>
+    <string name="parcel_traffic_loading">الزيارات: جارٍ التحميل…</string>
     <string name="pay_price_load_failed">ولم تبلغ المنطقة عن خيارات الأجور لهذا الغرض.</string>
     <string name="payment_notices_empty">ولم تصدر أي إشعارات بمدفوعات ⁦L$⁩ في هذه الدورة بعد.</string>
     <string name="performance_deck_announce_now">أعلن المقطع الآن</string>
