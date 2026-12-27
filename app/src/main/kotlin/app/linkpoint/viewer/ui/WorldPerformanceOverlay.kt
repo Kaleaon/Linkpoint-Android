@@ -214,12 +214,13 @@ internal fun WorldPerformanceMonitorOverlay(
     } else {
         null
     }
-    val pipBoyColors = remember(isPipBoy, cs, fpsColor, look.viewportOverlaySurface) {
+    val pipBoyColors = remember(isPipBoy, cs, fpsColor, look.viewportOverlaySurface, look.highContrast) {
         if (isPipBoy) {
             pipBoyTelemetryColors(
                 colorScheme = cs,
                 accentColor = fpsColor,
                 surfaceBackground = look.viewportOverlaySurface,
+                highContrast = look.highContrast,
             )
         } else {
             null
