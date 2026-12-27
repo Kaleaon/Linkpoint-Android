@@ -114,6 +114,12 @@ interface BuildMutationBackend {
         onError: (String) -> Unit = {},
     ): Boolean
 
+    fun rezFoliage(
+        pcode: Int,
+        speciesId: Int?,
+        onError: (String) -> Unit = {},
+    ): Boolean
+
     fun duplicateObject(
         localId: Long,
         onError: (String) -> Unit = {},

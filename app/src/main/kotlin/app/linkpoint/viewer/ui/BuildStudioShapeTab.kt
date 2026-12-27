@@ -25,7 +25,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.PrimPreset
+import app.linkpoint.core.scene.FoliageMeshGenerator
 import app.linkpoint.core.scene.LocalMeshRegistry
+import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SculptKind
@@ -225,7 +227,101 @@ internal fun BuildStudioShapeTab(
     }
 
     val isMeshObject = selectedObject.sculpt?.kind == SculptKind.MESH || sculptInfo?.kind == SculptKind.MESH
-    val canEdit = isConnected && canModifyObject && !isMeshObject
+    val isFoliageObject = PCode.isFoliage(selectedObject.pcode)
+    val canEdit = isConnected && canModifyObject && !isMeshObject && !isFoliageObject
+
+    if (isFoliageObject) {
+        val isGrass = PCode.isGrass(selectedObject.pcode)
+        val kindLabel = stringResource(
+            if (isGrass) {
+                R.string.world_build_studio_shape_foliage_kind_grass
+            } else {
+                R.string.world_build_studio_shape_foliage_kind_tree
+            },
+        )
+        val speciesName = if (isGrass) {
+            FoliageMeshGenerator.grassSpecies(selectedObject.treeSpecies).name
+        } else {
+            FoliageMeshGenerator.treeSpecies(selectedObject.treeSpecies).name
+        }
+        val canopyStyleLabel = if (isGrass) {
+            stringResource(R.string.world_build_studio_shape_foliage_canopy_ground_cover)
+        } else {
+            stringResource(FoliageMeshGenerator.treeSpecies(selectedObject.treeSpecies).canopyStyle.labelRes())
+        }
+        ThemedCard(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("build_shape_foliage_info_card"),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(density.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(density.itemSpacing),
+            ) {
+                Text(
+                    text = stringResource(R.string.world_build_studio_shape_foliage_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = cs.onSurface,
+                )
+                Text(
+                    text = stringResource(R.string.world_build_studio_shape_foliage_read_only),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = stringResource(R.string.world_build_studio_shape_foliage_kind_label),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cs.onSurfaceVariant,
+                    )
+                    Text(
+                        text = kindLabel,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cs.onSurface,
+                        modifier = Modifier.testTag("build_shape_foliage_kind"),
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = stringResource(R.string.world_build_foliage_species_label),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cs.onSurfaceVariant,
+                    )
+                    Text(
+                        text = speciesName,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cs.onSurface,
+                        modifier = Modifier.testTag("build_shape_foliage_species"),
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = stringResource(R.string.world_build_studio_shape_foliage_canopy_label),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cs.onSurfaceVariant,
+                    )
+                    Text(
+                        text = canopyStyleLabel,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cs.onSurface,
+                        modifier = Modifier.testTag("build_shape_foliage_canopy"),
+                    )
+                }
+            }
+        }
+        return
+    }
 
     val initialIsSculpt = !isMeshObject && sculptInfo?.kind == SculptKind.SCULPT
     var isSculptMode by remember(selectedObject.localId, initialIsSculpt, historyRevision) {

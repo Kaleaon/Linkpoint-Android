@@ -1754,6 +1754,14 @@
     <string name="world_build_edit_kind_shape">Forma</string>
     <string name="world_build_edit_kind_texture">Texture</string>
     <string name="world_build_edit_kind_transform">Trasformazione</string>
+    <string name="world_build_foliage_grass">Erba</string>
+    <string name="world_build_foliage_grass_catalog_hint">6 specie di erba o Casuale</string>
+    <string name="world_build_foliage_rez_grass">Crea erba (%1$s)</string>
+    <string name="world_build_foliage_rez_tree">Crea albero (%1$s)</string>
+    <string name="world_build_foliage_species_label">Specie</string>
+    <string name="world_build_foliage_species_random">Casuale</string>
+    <string name="world_build_foliage_tree">Albero</string>
+    <string name="world_build_foliage_tree_catalog_hint">21 specie di alberi o Casuale</string>
     <string name="world_build_import_oxp_linkset">Importa linkset (.oxp)</string>
     <string name="world_build_move_to_inventory_cd">Sposta elemento nell\'inventario</string>
     <string name="world_build_redo_kind_applied">Modifica %1$s ripristinata</string>
@@ -1994,6 +2002,7 @@
         <item quantity="many">Il collegamento di %1$d linkset non è stato confermato dal simulatore.</item>
         <item quantity="other">Il collegamento di %1$d linkset non è stato confermato dal simulatore.</item>
     </plurals>
+    <string name="world_build_section_linden_foliage">Vegetazione Linden (2 m avanti)</string>
     <string name="world_build_section_multiselect_linking">Selezione multipla e collegamento</string>
     <string name="world_build_section_prim_flags">Flag primitiva</string>
     <string name="world_build_section_prim_type_preset">Preset tipo primitiva</string>
@@ -2651,6 +2660,18 @@
     <string name="world_build_studio_shape_copied_status">Parametri di forma copiati</string>
     <string name="world_build_studio_shape_copy_invalid_sculpt">Inserisci un UUID valido della mappa di scultura prima di copiare la forma scolpita</string>
     <string name="world_build_studio_shape_copy_mesh_unsupported">Impossibile copiare i parametri di forma dagli oggetti mesh caricati</string>
+    <string name="world_build_studio_shape_foliage_canopy_aquatic">Acquatica</string>
+    <string name="world_build_studio_shape_foliage_canopy_bush">Cespuglio</string>
+    <string name="world_build_studio_shape_foliage_canopy_conifer">Conifera</string>
+    <string name="world_build_studio_shape_foliage_canopy_deciduous">Latifoglia</string>
+    <string name="world_build_studio_shape_foliage_canopy_ground_cover">Tappezzante</string>
+    <string name="world_build_studio_shape_foliage_canopy_label">Stile chioma</string>
+    <string name="world_build_studio_shape_foliage_canopy_palm">Palma</string>
+    <string name="world_build_studio_shape_foliage_kind_grass">Erba Linden</string>
+    <string name="world_build_studio_shape_foliage_kind_label">Tipo di oggetto</string>
+    <string name="world_build_studio_shape_foliage_kind_tree">Albero Linden</string>
+    <string name="world_build_studio_shape_foliage_read_only">La specie della vegetazione Linden viene impostata alla creazione. I parametri di forma geometrica non si applicano.</string>
+    <string name="world_build_studio_shape_foliage_title">Vegetazione Linden</string>
     <string name="world_build_studio_shape_mesh_read_only">Gli oggetti mesh caricati hanno una geometria di sola lettura e non possono essere modificati qui.</string>
     <string name="world_build_studio_shape_pasted_status">Parametri di forma incollati</string>
     <string name="world_build_studio_shininess">Lucentezza</string>
@@ -2703,7 +2724,10 @@
     <string name="world_build_studio_status_multi_select_on">Selezione multipla attiva: tocca i prim nella vista (l\'ultimo toccato è la radice)</string>
     <string name="world_build_studio_status_object_uuid_unavailable">UUID oggetto non disponibile</string>
     <string name="world_build_studio_status_removed_item">Rimosso %1$s</string>
+    <string name="world_build_studio_status_rezzed_foliage">%1$s creato</string>
     <string name="world_build_studio_status_rezzed_preset">%1$s materializzato 2 m avanti</string>
+    <string name="world_build_studio_status_rezzed_random_grass">Erba casuale creata</string>
+    <string name="world_build_studio_status_rezzed_random_tree">Albero casuale creato</string>
     <string name="world_build_studio_status_saved_object_info">Informazioni oggetto salvate</string>
     <string name="world_build_studio_status_sent_shape_update">Aggiornamento forma inviato</string>
     <string name="world_build_studio_status_updated_everyone_perms">Permessi per tutti aggiornati</string>

@@ -1949,6 +1949,14 @@
     <string name="world_build_edit_kind_shape">الشكل</string>
     <string name="world_build_edit_kind_texture">النسيج</string>
     <string name="world_build_edit_kind_transform">التحويل</string>
+    <string name="world_build_foliage_grass">عشب</string>
+    <string name="world_build_foliage_grass_catalog_hint">6 أنواع من العشب أو عشوائي</string>
+    <string name="world_build_foliage_rez_grass">إنشاء عشب (%1$s)</string>
+    <string name="world_build_foliage_rez_tree">إنشاء شجرة (%1$s)</string>
+    <string name="world_build_foliage_species_label">النوع</string>
+    <string name="world_build_foliage_species_random">عشوائي</string>
+    <string name="world_build_foliage_tree">شجرة</string>
+    <string name="world_build_foliage_tree_catalog_hint">21 نوعاً من الأشجار أو عشوائي</string>
     <string name="world_build_import_oxp_linkset">استيراد مجموعة (.oxp)</string>
     <string name="world_build_move_to_inventory_cd">نقل العنصر إلى المخزون</string>
     <string name="world_build_redo_kind_applied">تمت إعادة تعديل %1$s</string>
@@ -2282,6 +2290,7 @@
         <item quantity="many">لم يؤكد المحاكي ربط %1$d مجموعة مرتبطة.</item>
         <item quantity="other">لم يؤكد المحاكي ربط %1$d مجموعة مرتبطة.</item>
     </plurals>
+    <string name="world_build_section_linden_foliage">نباتات ليندن (على بعد مترين)</string>
     <string name="world_build_section_multiselect_linking">التحديد المتعدد والربط</string>
     <string name="world_build_section_prim_flags">خصائص العنصر الأولي</string>
     <string name="world_build_section_prim_type_preset">إعداد نوع العنصر الأولي</string>
@@ -2996,6 +3005,18 @@
     <string name="world_build_studio_shape_copied_status">تم نسخ معلمات الشكل</string>
     <string name="world_build_studio_shape_copy_invalid_sculpt">أدخل معرف خريطة نحت صالحًا قبل نسخ الشكل المنحوت</string>
     <string name="world_build_studio_shape_copy_mesh_unsupported">لا يمكن نسخ معلمات الشكل من كائنات الشبكة المرفوعة</string>
+    <string name="world_build_studio_shape_foliage_canopy_aquatic">مائي</string>
+    <string name="world_build_studio_shape_foliage_canopy_bush">شجيرة</string>
+    <string name="world_build_studio_shape_foliage_canopy_conifer">صنوبري</string>
+    <string name="world_build_studio_shape_foliage_canopy_deciduous">متساقط الأوراق</string>
+    <string name="world_build_studio_shape_foliage_canopy_ground_cover">غطاء أرضي</string>
+    <string name="world_build_studio_shape_foliage_canopy_label">نمط المظلة</string>
+    <string name="world_build_studio_shape_foliage_canopy_palm">نخيل</string>
+    <string name="world_build_studio_shape_foliage_kind_grass">عشب ليندن</string>
+    <string name="world_build_studio_shape_foliage_kind_label">فئة الكائن</string>
+    <string name="world_build_studio_shape_foliage_kind_tree">شجرة ليندن</string>
+    <string name="world_build_studio_shape_foliage_read_only">يتم تعيين نوع نباتات ليندن عند الإنشاء. لا تنطبق معلمات شكل العناصر الهندسية.</string>
+    <string name="world_build_studio_shape_foliage_title">نباتات ليندن</string>
     <string name="world_build_studio_shape_mesh_read_only">هندسة شكل الكائنات الشبكية المرفوعة للقراءة فقط ولا يمكن تعديلها هنا.</string>
     <string name="world_build_studio_shape_pasted_status">تم لصق معلمات الشكل</string>
     <string name="world_build_studio_shininess">اللمعان</string>
@@ -3048,7 +3069,10 @@
     <string name="world_build_studio_status_multi_select_on">التحديد المتعدد مفعّل: انقر على العناصر في منفذ العرض (آخر عنصر تنقر عليه هو الجذر)</string>
     <string name="world_build_studio_status_object_uuid_unavailable">معرّف UUID للكائن غير متاح</string>
     <string name="world_build_studio_status_removed_item">تمت إزالة %1$s</string>
+    <string name="world_build_studio_status_rezzed_foliage">تم إنشاء %1$s</string>
     <string name="world_build_studio_status_rezzed_preset">تم إظهار %1$s على بُعد 2 متر للأمام</string>
+    <string name="world_build_studio_status_rezzed_random_grass">تم إنشاء عشب عشوائي</string>
+    <string name="world_build_studio_status_rezzed_random_tree">تم إنشاء شجرة عشوائية</string>
     <string name="world_build_studio_status_saved_object_info">تم حفظ معلومات الكائن</string>
     <string name="world_build_studio_status_sent_shape_update">تم إرسال تحديث الشكل</string>
     <string name="world_build_studio_status_updated_everyone_perms">تم تحديث أذونات الجميع</string>

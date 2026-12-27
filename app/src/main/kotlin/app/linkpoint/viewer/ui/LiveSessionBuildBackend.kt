@@ -12,6 +12,7 @@ import app.linkpoint.core.model.PrimPreset
 import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.net.Caps
 import app.linkpoint.core.net.Messages
+import app.linkpoint.core.rezFoliage
 import app.linkpoint.core.scene.AlignAxis
 import app.linkpoint.core.scene.AlignEdge
 import app.linkpoint.core.scene.AlignMode
@@ -27,6 +28,7 @@ import app.linkpoint.core.scene.LightImageParams
 import app.linkpoint.core.scene.LightParams
 import app.linkpoint.core.scene.MediaEntry
 import app.linkpoint.core.scene.ObjectPhysicsData
+import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PlanarAlignResult
 import app.linkpoint.core.scene.PlanarTextureAlignSolver
 import app.linkpoint.core.scene.PrimAlignSolver
@@ -109,6 +111,22 @@ class LiveSessionBuildBackend(
             onDisconnected = onError,
         ) {
             rezzed = session.rezPrim(preset)
+        }
+        return executed && rezzed
+    }
+
+    override fun rezFoliage(
+        pcode: Int,
+        speciesId: Int?,
+        onError: (String) -> Unit,
+    ): Boolean {
+        var rezzed = false
+        val executed = runConnectedSessionAction(
+            session = session,
+            disconnectedMessage = disconnectedMessage,
+            onDisconnected = onError,
+        ) {
+            rezzed = session.rezFoliage(pcode = pcode, speciesId = speciesId)
         }
         return executed && rezzed
     }
@@ -269,7 +287,10 @@ class LiveSessionBuildBackend(
         params: PrimParams,
         onError: (String) -> Unit,
     ): Boolean {
-        if (session.scene.get(localId)?.sculpt?.kind == SculptKind.MESH) return false
+        val existing = session.scene.get(localId)
+        if (existing?.sculpt?.kind == SculptKind.MESH || (existing != null && PCode.isFoliage(existing.pcode))) {
+            return false
+        }
         return runConnectedSessionAction(
             session = session,
             disconnectedMessage = disconnectedMessage,
@@ -284,7 +305,8 @@ class LiveSessionBuildBackend(
         sculpt: SculptInfo?,
         onError: (String) -> Unit,
     ): Boolean {
-        if (sculpt?.kind == SculptKind.MESH || session.scene.get(localId)?.sculpt?.kind == SculptKind.MESH) {
+        val existing = session.scene.get(localId)
+        if (sculpt?.kind == SculptKind.MESH || existing?.sculpt?.kind == SculptKind.MESH || (existing != null && PCode.isFoliage(existing.pcode))) {
             return false
         }
         return runConnectedSessionAction(

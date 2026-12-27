@@ -1624,6 +1624,14 @@
     <string name="world_build_edit_kind_shape">모양</string>
     <string name="world_build_edit_kind_texture">텍스처</string>
     <string name="world_build_edit_kind_transform">변환</string>
+    <string name="world_build_foliage_grass">풀</string>
+    <string name="world_build_foliage_grass_catalog_hint">6종의 풀 또는 무작위</string>
+    <string name="world_build_foliage_rez_grass">풀 생성 (%1$s)</string>
+    <string name="world_build_foliage_rez_tree">나무 생성 (%1$s)</string>
+    <string name="world_build_foliage_species_label">종류</string>
+    <string name="world_build_foliage_species_random">무작위</string>
+    <string name="world_build_foliage_tree">나무</string>
+    <string name="world_build_foliage_tree_catalog_hint">21종의 나무 또는 무작위</string>
     <string name="world_build_import_oxp_linkset">링크셋 가져오기 (.oxp)</string>
     <string name="world_build_move_to_inventory_cd">아이템을 인벤토리로 이동</string>
     <string name="world_build_redo_kind_applied">%1$s 편집을 다시 실행함</string>
@@ -1802,6 +1810,7 @@
     <plurals name="world_build_rez_studio_plan_warning_unconfirmed_linksets">
         <item quantity="other">시뮬레이터에서 링크셋 %1$d개의 연결이 확인되지 않았습니다.</item>
     </plurals>
+    <string name="world_build_section_linden_foliage">린든 식물 (전방 2m)</string>
     <string name="world_build_section_multiselect_linking">다중 선택 및 연결</string>
     <string name="world_build_section_prim_flags">프림 플래그</string>
     <string name="world_build_section_prim_type_preset">프림 유형 프리셋</string>
@@ -2421,6 +2430,18 @@
     <string name="world_build_studio_shape_copied_status">모양 매개변수를 복사했습니다</string>
     <string name="world_build_studio_shape_copy_invalid_sculpt">스컬프 모양을 복사하기 전에 올바른 스컬프 맵 UUID를 입력하세요</string>
     <string name="world_build_studio_shape_copy_mesh_unsupported">업로드된 메시 오브젝트에서는 모양 매개변수를 복사할 수 없습니다</string>
+    <string name="world_build_studio_shape_foliage_canopy_aquatic">수생 식물</string>
+    <string name="world_build_studio_shape_foliage_canopy_bush">관목</string>
+    <string name="world_build_studio_shape_foliage_canopy_conifer">침엽수</string>
+    <string name="world_build_studio_shape_foliage_canopy_deciduous">활엽수</string>
+    <string name="world_build_studio_shape_foliage_canopy_ground_cover">지피 식물</string>
+    <string name="world_build_studio_shape_foliage_canopy_label">수관 스타일</string>
+    <string name="world_build_studio_shape_foliage_canopy_palm">야자수</string>
+    <string name="world_build_studio_shape_foliage_kind_grass">린든 풀</string>
+    <string name="world_build_studio_shape_foliage_kind_label">오브젝트 유형</string>
+    <string name="world_build_studio_shape_foliage_kind_tree">린든 나무</string>
+    <string name="world_build_studio_shape_foliage_read_only">린든 식물 종류는 생성 시 설정됩니다. 기하학적 프림 형태 매개변수는 적용되지 않습니다.</string>
+    <string name="world_build_studio_shape_foliage_title">린든 식물</string>
     <string name="world_build_studio_shape_mesh_read_only">업로드된 메시 객체의 형상 지오메트리는 읽기 전용이므로 여기에서 수정할 수 없습니다.</string>
     <string name="world_build_studio_shape_pasted_status">모양 매개변수를 붙여넣었습니다</string>
     <string name="world_build_studio_shininess">광택</string>
@@ -2473,7 +2494,10 @@
     <string name="world_build_studio_status_multi_select_on">다중 선택 켜짐: 뷰포트에서 프림을 탭하세요(마지막으로 탭한 것이 루트)</string>
     <string name="world_build_studio_status_object_uuid_unavailable">오브젝트 UUID를 사용할 수 없음</string>
     <string name="world_build_studio_status_removed_item">%1$s 제거됨</string>
+    <string name="world_build_studio_status_rezzed_foliage">%1$s 생성됨</string>
     <string name="world_build_studio_status_rezzed_preset">전방 2m에 %1$s 레즈됨</string>
+    <string name="world_build_studio_status_rezzed_random_grass">무작위 풀 생성됨</string>
+    <string name="world_build_studio_status_rezzed_random_tree">무작위 나무 생성됨</string>
     <string name="world_build_studio_status_saved_object_info">오브젝트 정보 저장됨</string>
     <string name="world_build_studio_status_sent_shape_update">모양 업데이트 전송됨</string>
     <string name="world_build_studio_status_updated_everyone_perms">모든 사용자 권한 업데이트됨</string>

@@ -1461,6 +1461,7 @@ fun BuildStudioSheet(
                 )
             }
             if (selectedObject != null && !rlvaAllowsEdit) BuildStudioRlvaEditBlockedBanner()
+            val foliageSelection = remember { FoliageRezzerSelectionState() }
             when (activeTab) {
                 BuildStudioTab.CREATE -> {
                     BuildStudioCreateTab(
@@ -1482,6 +1483,7 @@ fun BuildStudioSheet(
                         onUpdateGridSettings = host::updateBuildGridSettings,
                         defaultCreationPermissions = defaultCreationPermissions,
                         onUpdateDefaultCreationPermissions = host::updateDefaultCreationPermissions,
+                        foliageSelection = foliageSelection,
                         onStatus = ::setStatus,
                     )
                 }
