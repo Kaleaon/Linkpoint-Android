@@ -388,9 +388,15 @@ internal class AvatarRenderer(
         val maxIdx = (compacted.boneCount - 1).coerceIn(0, SharedBoneStagingBuffer.MAX_GPU_BONES)
         if (compacted !== AvatarBodyMesh.COMPACTED_MESH) {
             return if (sharedPool != null) {
-                Geometry.uploadConsolidatedRigged(engine, compacted.faces, maxIdx, sharedPool.geometryScratchPool)
+                Geometry.uploadConsolidatedRigged(
+                    engine,
+                    compacted.faces,
+                    maxIdx,
+                    sharedPool.geometryScratchPool,
+                    remapVertexFetch = false,
+                )
             } else {
-                Geometry.uploadConsolidatedRigged(engine, compacted.faces, maxIdx)
+                Geometry.uploadConsolidatedRigged(engine, compacted.faces, maxIdx, remapVertexFetch = false)
             }
         }
         if (sharedPool != null) {
@@ -413,17 +419,29 @@ internal class AvatarRenderer(
             if (sharedPool.isBackendSwapPinned) {
                 val layout = Geometry.selectConsolidatedVertexLayout(compacted.faces)
                 val packed = compacted.faces.map {
-                    Geometry.packRiggedFace(it, maxIdx, sharedPool.geometryScratchPool, vertexLayout = layout)
+                    Geometry.packRiggedFace(
+                        it,
+                        maxIdx,
+                        sharedPool.geometryScratchPool,
+                        vertexLayout = layout,
+                        remapVertexFetch = false,
+                    )
                 }
                 val uploaded = Geometry.uploadPacked(engine, packed, stagingPool = null)
                 sharedPool.attachFilamentPacked(key, compacted.faces, packed)
                 return uploaded
             }
-            val uploaded = Geometry.uploadConsolidatedRigged(engine, compacted.faces, maxIdx, sharedPool.geometryScratchPool)
+            val uploaded = Geometry.uploadConsolidatedRigged(
+                engine,
+                compacted.faces,
+                maxIdx,
+                sharedPool.geometryScratchPool,
+                remapVertexFetch = false,
+            )
             sharedPool.consumeGeometryAfterGpuUpload(key, keepCpuFacesForSkinning = false)
             return uploaded
         }
-        return Geometry.uploadConsolidatedRigged(engine, compacted.faces, maxIdx)
+        return Geometry.uploadConsolidatedRigged(engine, compacted.faces, maxIdx, remapVertexFetch = false)
     }
 
     /** Push initial GPU bone palette onto a freshly built GPU-skinned system avatar body. */
