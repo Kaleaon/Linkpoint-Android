@@ -47,6 +47,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
@@ -201,6 +202,8 @@ internal fun resolveOverlayArcBadgeColors(
     lpColors: LinkpointColors,
     severity: AvatarComplexitySeverity,
     pillFill: Color,
+    look: ResolvedLook? = null,
+    glassEnabled: Boolean = true,
 ): AvatarComplexityColors {
     val rawAccent = when (severity) {
         AvatarComplexitySeverity.LOW -> lpColors.ok
@@ -213,30 +216,43 @@ internal fun resolveOverlayArcBadgeColors(
     val pillOverBlack = ColorContrast.compositeOver(pillFill, darkBackdrop)
     val pillOverWhite = ColorContrast.compositeOver(pillFill, brightBackdrop)
 
+    val containerAlpha = if (look != null) {
+        resolveProjectedOverlaySurfaceAlpha(
+            look = look,
+            glassEnabled = glassEnabled,
+            translucentAlpha = 0.94f,
+        )
+    } else if (!glassEnabled) {
+        1f
+    } else {
+        0.94f
+    }
+    val textFloor = look?.textFloor ?: ColorContrast.WCAG_AA_TEXT
+    val chromeFloor = look?.chromeFloor ?: ColorContrast.WCAG_AA_CHROME
     val badgeContainerColor = ColorContrast.blend(
         a = colorScheme.surfaceContainer,
         b = rawAccent,
         fraction = COMPLEXITY_BADGE_TINT_ALPHA,
-    ).copy(alpha = 0.94f)
+    ).copy(alpha = containerAlpha)
     val bgOverBlack = ColorContrast.compositeOver(badgeContainerColor, pillOverBlack)
     val bgOverWhite = ColorContrast.compositeOver(badgeContainerColor, pillOverWhite)
     val badgeTextColor = ColorContrast.ensureMinContrastAgainstBoth(
         fg = rawAccent,
         bg1 = bgOverBlack,
         bg2 = bgOverWhite,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
+        minRatio = textFloor,
     )
     val badgeBorderColor = ColorContrast.ensureMinContrastAgainstBoth(
         fg = rawAccent,
         bg1 = pillOverBlack,
         bg2 = pillOverWhite,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
     val ceilingMarkerColor = ColorContrast.bestOnColor(
         container = rawAccent,
         preferred = colorScheme.onPrimary,
         alternate = colorScheme.surface,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
     return AvatarComplexityColors(
         badgeAccent = rawAccent,
