@@ -72,10 +72,10 @@ import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -1716,7 +1716,7 @@ private fun Messages(
                     for (entryIndex in partitioned.inline) {
                         if (entryIndex < sortedConferences.size) {
                             val conf = sortedConferences[entryIndex]
-                            ThemedHudChip(
+                            ThemedChip(
                                 label = conf.title,
                                 icon = LinkpointIcons.Avatar.NearbyGroup,
                                 selected = conf.sessionId == activeConfId,
@@ -1728,7 +1728,7 @@ private fun Messages(
                             val thread = threads[entryIndex - sortedConferences.size]
                             // Close is a chip sibling: nested clickable merges semantics and could close instead of switch.
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                ThemedHudChip(
+                                ThemedChip(
                                     label = if (thread.hasPendingLure) {
                                         stringResource(R.string.social_chat_im_chip_pending_tp, LocaleFormatters.isolateBidi(thread.peerName))
                                     } else {
@@ -2573,6 +2573,7 @@ private fun ImChatComposerSection(
             onDismiss = { showReplyLanguagePicker = false },
         )
     }
+    val rlvaImRestrictedMsg = stringResource(R.string.core_notice_rlva_im_restricted)
     Composer(
         host = host,
         text = text,
@@ -2641,26 +2642,18 @@ private fun ImChatComposerSection(
             null
         },
     ) { outgoingText ->
-        host.session.setImTyping(id, false)
         val payload = resolveTranslatedOutgoingPayload(outgoingText, text, replyTranslateEnabled, outgoingPreview)
-        if (host.canQueueOutboundChat()) {
-            val enqueued = host.enqueuePrivateIm(peerId = id, text = payload, peerName = openName)
-            if (enqueued != null) {
-                onImErrorChange(null)
-                recordSentAndClearDraft(host, imDraftKey, outgoingText)
-            } else {
-                onImErrorChange(queueFullMsg)
-            }
-        } else if (runConnectedSessionAction(
-                session = host.session,
-                disconnectedMessage = disconnectedMsg,
-                onDisconnected = onImErrorChange,
-            ) {
-                host.session.sendInstantMessage(id, payload, peerName = openName)
-            }
-        ) {
-            onImErrorChange(null)
-            recordSentAndClearDraft(host, imDraftKey, outgoingText)
-        }
+        val _ = dispatchPrivateImWithRlvaGuard(
+            host = host,
+            peerId = id,
+            peerName = openName,
+            outgoingText = outgoingText,
+            payload = payload,
+            draftKey = imDraftKey,
+            disconnectedMsg = disconnectedMsg,
+            queueFullMsg = queueFullMsg,
+            rlvaImRestrictedMsg = rlvaImRestrictedMsg,
+            onError = onImErrorChange,
+        )
     }
 }

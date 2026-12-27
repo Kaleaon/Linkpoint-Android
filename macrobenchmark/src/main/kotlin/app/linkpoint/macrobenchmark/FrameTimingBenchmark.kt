@@ -448,6 +448,8 @@ class FrameTimingBenchmark {
                 Log.i(
                     "FrameTimingBenchmark",
                     "Completed $backendLabel/${workload.argValue}: " +
+                        "manifestVersion=${server.manifestVersion}, tier=${server.tierSpec.id}, " +
+                        "executionMode=${server.executionMode}, " +
                         "rendererFrameCount=$rendererFrameCount, ${server.diagnosticSummary()}",
                 )
                 assertTrue(

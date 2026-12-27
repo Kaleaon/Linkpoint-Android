@@ -2091,12 +2091,22 @@ fun ThemedChip(
     playInteractionSound: Boolean = true,
     respectLookChips: Boolean = false,
     interactionSource: MutableInteractionSource? = null,
+    checked: Boolean? = null,
+    role: Role? = null,
+    accent: Color? = null,
+    contentDescription: String? = null,
+    stateDescription: String? = null,
+    accessibilityLabel: String? = null,
+    trailingContent: (@Composable RowScope.() -> Unit)? = null,
+    active: Boolean = false,
 ) {
-    val look = LocalLinkpointLook.current
+    val cs = MaterialTheme.colorScheme
+    val look = resolveThemedChipAccentLook(LocalLinkpointLook.current, cs, accent)
     if (respectLookChips && !look.chipsEnabled) return
+    val effectiveSelected = checked ?: selected
+    val isActiveVisual = effectiveSelected ?: active
     val layout = LocalLinkpointLayout.current
     val lp = LocalLinkpoint.current
-    val cs = MaterialTheme.colorScheme
     val glassEnabled = LocalGlassEffectsEnabled.current
     val isFrostedSurface = look.surfaceTreatment == SurfaceTreatment.FROSTED
     val useFrostedGlass = isFrostedSurface && glassEnabled
@@ -2119,16 +2129,16 @@ fun ThemedChip(
         !isRetroBevel &&
         look.surfaceTreatment == SurfaceTreatment.GLOSS &&
         look.chipsEnabled
-    val glossChipTint = if (selected == true) look.chipActiveContainer else look.chipInactiveContainer
+    val glossChipTint = if (isActiveVisual) look.chipActiveContainer else look.chipInactiveContainer
     val useAeroGloss = isGlossSurface &&
         enabled &&
         glossChipTint != Color.Transparent &&
         glossChipTint.alpha > 0f
     val applyAquaSelectedGel = isAquaSurface &&
         enabled &&
-        selected == true &&
+        isActiveVisual &&
         look.chipActiveContainer.alpha > 0f
-    val applyAquaUnselectedPorcelain = isAquaSurface && enabled && selected != true
+    val applyAquaUnselectedPorcelain = isAquaSurface && enabled && !isActiveVisual
     val aquaChipCornerRadius = resolveMacAquaControlCornerRadius(
         shape = shape,
         defaultShape = look.chipShape,
@@ -2154,22 +2164,22 @@ fun ThemedChip(
         null
     }
     val chipBevelRaised = resolveRetroChipBevelRaised(
-        selected = selected,
+        selected = effectiveSelected ?: if (active) true else null,
         isPressed = isPressed,
         tokens = retroBevel,
     )
     val chipBevelPolarity = resolveRetroBevelPolarity(
-        selectedOrChecked = selected == true,
+        selectedOrChecked = isActiveVisual,
         pressed = isPressed,
     )
     val frostedChipSurface = if (useFrostedGlass && look.chipsEnabled) {
         val baseChipContainer = when {
-            !enabled && selected == true -> stateTokens.chipDisabledSelectedContainerColor
+            !enabled && isActiveVisual -> stateTokens.chipDisabledSelectedContainerColor
             !enabled -> stateTokens.chipDisabledContainerColor
-            selected == true -> look.chipActiveContainer
+            isActiveVisual -> look.chipActiveContainer
             else -> look.chipInactiveContainer
         }
-        val frostedAlpha = if (selected == true) 0.88f else 0.76f
+        val frostedAlpha = if (isActiveVisual) 0.88f else 0.76f
         resolveFrostedControlSurface(
             baseContainer = baseChipContainer,
             alpha = frostedAlpha,
@@ -2182,43 +2192,23 @@ fun ThemedChip(
     } else {
         null
     }
-    val frostedChipModifier = if (frostedChipSurface != null) {
-        val chipRimColor = when {
-            !enabled && selected == true -> stateTokens.chipDisabledSelectedBorderColor
-            !enabled -> stateTokens.chipDisabledBorderColor
-            selected == true -> look.chipActiveContainer
-            else -> frostedChipSurface.rimBorderColor
-        }
-        val chipCornerRadii = resolveThemedSurfaceCornerRadii(resolvedShape)
-        val frostedCornerRadius = chipCornerRadii?.let { maxOf(it.topStart, it.topEnd) }
-            ?: resolveThemedSurfaceUniformCornerRadius(resolvedShape)
-            ?: layout.cornerSmall.coerceAtLeast(10.dp)
-        val frostedBottomCornerRadius = chipCornerRadii?.let { maxOf(it.bottomStart, it.bottomEnd) }
-            ?: frostedCornerRadius
-        Modifier
-            .clip(resolvedShape)
-            .liquidGlassSurface(
-                tint = frostedChipSurface.effectiveTint,
-                accent = cs.primary,
-                highlight = lp.specularHighlight,
-                cornerRadius = frostedCornerRadius,
-                isLight = frostedChipSurface.isLight,
-                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
-                glassEnabled = true,
-                borderColor = chipRimColor,
-                bottomCornerRadius = frostedBottomCornerRadius,
-                rimWidth = look.controlBorderWidth,
-                cornerRadii = chipCornerRadii,
-            )
-    } else {
-        Modifier
-    }
+    val frostedChipModifier = buildThemedChipFrostedModifier(
+        frostedChipSurface = frostedChipSurface,
+        enabled = enabled,
+        isActiveVisual = isActiveVisual,
+        look = look,
+        cs = cs,
+        lp = lp,
+        layout = layout,
+        stateTokens = stateTokens,
+        resolvedShape = resolvedShape,
+    )
     val applyRetroBevel = retroBevel.enabled || isRetroBevel
     val retroBevelChipContainerColor = if (applyRetroBevel) {
         when {
-            !enabled && selected == true -> stateTokens.chipDisabledSelectedContainerColor
+            !enabled && isActiveVisual -> stateTokens.chipDisabledSelectedContainerColor
             !enabled -> stateTokens.chipDisabledContainerColor
-            selected == true -> look.chipActiveContainer
+            isActiveVisual -> look.chipActiveContainer
             else -> look.chipInactiveContainer
         }
     } else {
@@ -2316,11 +2306,12 @@ fun ThemedChip(
 
     if (!look.chipsEnabled) {
         val hairlineTokens = resolveHairlineChipTabTokens(
-            selected = selected,
+            selected = effectiveSelected ?: if (active) true else null,
             enabled = enabled,
             look = look,
             colorScheme = cs,
             stateTokens = stateTokens,
+            accent = accent,
         )
         ThemedHairlineChipTab(
             onClick = onClick,
@@ -2342,29 +2333,36 @@ fun ThemedChip(
             minTouchTarget = densityTokens.minTouchTarget,
             horizontalPadding = densityTokens.menuItemHorizontalPadding,
             verticalPadding = densityTokens.controlVerticalPadding,
+            trailingContent = trailingContent,
+            semanticsModifier = resolveThemedChipSemanticsModifier(contentDescription, accessibilityLabel, stateDescription, role, checked, false),
+            checked = checked,
+            role = role,
         )
         return
     }
 
+    val chipSemanticsModifier = resolveThemedChipSemanticsModifier(contentDescription, accessibilityLabel, stateDescription, role, checked, true)
+    val chipTrailingIcon = wrapThemedChipTrailingContent(trailingContent)
     CompositionLocalProvider(LocalFocusRingShape provides resolvedShape) {
-        if (selected != null) {
+        if (effectiveSelected != null) {
             // ui-audio-primitive: ThemedFilterChip wraps Material3 FilterChip with UI audio
             FilterChip(
-                selected = selected,
+                selected = effectiveSelected,
                 onClick = {
                     if (playInteractionSound) {
-                        performUiAudio(UiInteractionSound.SELECTION_TICK)
+                        if (checked != null) LinkpointUiAudio.performToggle(performUiAudio, !checked) else performUiAudio(UiInteractionSound.SELECTION_TICK)
                     }
                     onClick()
                 },
                 label = densityPaddedLabel,
-                modifier = sizedModifier,
+                modifier = sizedModifier.then(chipSemanticsModifier),
                 enabled = enabled,
                 leadingIcon = leadingIcon,
+                trailingIcon = chipTrailingIcon,
                 shape = resolvedShape,
                 interactionSource = resolvedInteractionSource,
                 colors = resolveThemedFilterChipColors(
-                    selected = selected,
+                    selected = effectiveSelected,
                     look = look,
                     colorScheme = cs,
                     stateTokens = stateTokens,
@@ -2389,7 +2387,7 @@ fun ThemedChip(
                 } else {
                     resolveThemedFilterChipBorder(
                         enabled = enabled,
-                        selected = selected,
+                        selected = effectiveSelected,
                         look = look,
                         colorScheme = cs,
                         stateTokens = stateTokens,
@@ -2406,9 +2404,10 @@ fun ThemedChip(
                     onClick()
                 },
                 label = densityPaddedLabel,
-                modifier = sizedModifier,
+                modifier = sizedModifier.then(chipSemanticsModifier),
                 enabled = enabled,
                 leadingIcon = leadingIcon,
+                trailingIcon = chipTrailingIcon,
                 shape = resolvedShape,
                 interactionSource = resolvedInteractionSource,
                 colors = resolveThemedAssistChipColors(
@@ -3943,6 +3942,8 @@ internal fun FrostedBackdropScope(
         overlayBlendMode = look.paletteOverlayBlendMode,
         alpha = glassAlpha,
         refractionStrength = refractionStrength,
+        minTextContrast = look.textFloor,
+        minChromeContrast = look.chromeFloor,
     )
     FrostedSurfaceContentTheme(frostedSpec = frostedSpec, colorScheme = cs) {
         CompositionLocalProvider(
@@ -4119,6 +4120,8 @@ fun ThemedSurface(
             overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified,
             overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f,
             overlayBlendMode = look.paletteOverlayBlendMode,
+            minTextContrast = look.textFloor,
+            minChromeContrast = look.chromeFloor,
         )
     } else {
         null
@@ -4620,6 +4623,8 @@ fun ThemedCard(
             overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified,
             overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f,
             overlayBlendMode = look.paletteOverlayBlendMode,
+            minTextContrast = look.textFloor,
+            minChromeContrast = look.chromeFloor,
         )
     } else {
         null
@@ -5187,7 +5192,7 @@ internal fun resolveThemedDropdownContainerStyle(look: ResolvedLook): ThemedDrop
                 val contrastBorderColor = ColorContrast.ensureMinContrast(
                     rawBorderColor,
                     look.viewportOverlaySurface,
-                    ColorContrast.WCAG_AA_CHROME,
+                    look.chromeFloor,
                 )
                 look.borderStroke(color = contrastBorderColor, width = look.lcars.hudSurfaceBorderWidth)
             } else {
@@ -5232,6 +5237,8 @@ internal fun resolveThemedDropdownSurfacePolicy(
         tonalElevation = tonalElevation,
         shadowElevation = shadowElevation ?: style.shadowElevation,
         isSharpBevel = LookResolver.isSharpBevel(look),
+        minTextContrast = look.textFloor,
+        minChromeContrast = look.chromeFloor,
     )
     return style to policy
 }
@@ -5896,6 +5903,8 @@ fun ThemedClickableSurface(
             overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified,
             overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f,
             overlayBlendMode = look.paletteOverlayBlendMode,
+            minTextContrast = look.textFloor,
+            minChromeContrast = look.chromeFloor,
         )
     } else {
         null
