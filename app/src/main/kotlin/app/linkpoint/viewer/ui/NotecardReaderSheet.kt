@@ -61,9 +61,9 @@ import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import kotlinx.coroutines.CancellationException
@@ -619,7 +619,7 @@ internal fun NotecardReaderBottomSheet(
                                 ThemedHorizontalDivider()
                                 ThemedSectionTitle(stringResource(R.string.notecard_embedded_slurls_header))
                                 for (dest in embeddedSlurls) {
-                                    ThemedHudChip(
+                                    ThemedChip(
                                         label = stringResource(R.string.world_notecard_tp_chip, dest.toDisplayLabel()),
                                         icon = Icons.Filled.TravelExplore,
                                         active = true,

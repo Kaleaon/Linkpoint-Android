@@ -2429,24 +2429,24 @@ private fun GestureShortcutControls(
             style = MaterialTheme.typography.labelMedium,
             color = cs.onSurfaceVariant,
         )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        val hotkeySpacing = LocalLinkpointLook.current.densityTokens.listSpacing
+        ThemedFlowActionRow(
+            horizontalSpacing = hotkeySpacing,
+            verticalSpacing = hotkeySpacing,
+            itemVerticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(modifier = Modifier.weight(1f)) {
+            Box {
                 ThemedButton(
                     enabled = enabled,
                     onClick = { keyMenuExpanded = true },
                     variant = ThemedButtonVariant.OUTLINED,
                     modifier = Modifier
-                        .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("gesture_editor_hotkey_key"),
                 ) {
                     Text(
                         text = stringResource(R.string.world_gesture_editor_shortcut_key_label, keyDisplayValue),
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Spacer(Modifier.width(2.dp))
@@ -2484,19 +2484,18 @@ private fun GestureShortcutControls(
                 }
             }
 
-            Box(modifier = Modifier.weight(1f)) {
+            Box {
                 ThemedButton(
                     enabled = modifierEnabled,
                     onClick = { modMenuExpanded = true },
                     variant = ThemedButtonVariant.OUTLINED,
                     modifier = Modifier
-                        .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("gesture_editor_hotkey_modifier"),
                 ) {
                     Text(
                         text = stringResource(R.string.world_gesture_editor_shortcut_modifier_label, modDisplayValue),
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Spacer(Modifier.width(2.dp))

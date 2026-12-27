@@ -61,6 +61,9 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
+import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -73,7 +76,6 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -851,74 +853,52 @@ internal fun AppearanceEditorTab(
                                 }
                             },
                         )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
-                        ) {
-                            ThemedButton(
-                                enabled = canSaveInPlace,
-                                onClick = { launchWearableInPlaceSave() },
-                                modifier =
-                                Modifier
-                                    .weight(1f)
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("appearance_save"),
-                            ) {
-                                Text(stringResource(R.string.settings_outfits_appearance_save))
-                            }
-                            ThemedButton(
-                                enabled = canSaveAsCopy,
-                                variant =
-                                if (!canModify && !loadingWearable && wornEntry != null) {
-                                    ThemedButtonVariant.PRIMARY
-                                } else {
-                                    ThemedButtonVariant.OUTLINED
-                                },
-                                onClick = {
-                                    if (selectedSlot == WearableType.SHAPE) {
-                                        showSaveAsDialog = true
-                                    } else {
-                                        copyNameDraft =
-                                            ctx.getString(
-                                                R.string.settings_outfits_appearance_wearable_copy_name,
-                                                wearableDisplayName,
-                                            ).take(63)
-                                        showSaveCopyDialog = true
-                                    }
-                                },
-                                modifier =
-                                Modifier
-                                    .weight(1f)
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag(
-                                        if (selectedSlot ==
-                                            WearableType.SHAPE
-                                        ) {
-                                            "shape_save_as_new"
-                                        } else {
-                                            "appearance_save_as_copy"
-                                        },
-                                    ),
-                            ) {
-                                Icon(
-                                    LinkpointIcons.Action.Copy,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Text(
-                                    text =
-                                    if (selectedSlot == WearableType.SHAPE) {
+                        AdaptiveCardActionBar(
+                            actions = listOf(
+                                AdaptiveCardButtonAction(
+                                    label = stringResource(R.string.settings_outfits_appearance_save),
+                                    onClick = { launchWearableInPlaceSave() },
+                                    enabled = canSaveInPlace,
+                                    testTag = "appearance_save",
+                                ),
+                                AdaptiveCardButtonAction(
+                                    label = if (selectedSlot == WearableType.SHAPE) {
                                         stringResource(R.string.settings_outfits_appearance_save_as_new_shape)
                                     } else {
                                         stringResource(R.string.settings_outfits_appearance_save_as_copy)
                                     },
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
+                                    onClick = {
+                                        if (selectedSlot == WearableType.SHAPE) {
+                                            showSaveAsDialog = true
+                                        } else {
+                                            copyNameDraft =
+                                                ctx.getString(
+                                                    R.string.settings_outfits_appearance_wearable_copy_name,
+                                                    wearableDisplayName,
+                                                ).take(63)
+                                            showSaveCopyDialog = true
+                                        }
+                                    },
+                                    enabled = canSaveAsCopy,
+                                    variant = if (!canModify && !loadingWearable && wornEntry != null) {
+                                        ThemedButtonVariant.PRIMARY
+                                    } else {
+                                        ThemedButtonVariant.OUTLINED
+                                    },
+                                    icon = LinkpointIcons.Action.Copy,
+                                    testTag = if (selectedSlot == WearableType.SHAPE) {
+                                        "shape_save_as_new"
+                                    } else {
+                                        "appearance_save_as_copy"
+                                    },
+                                ),
+                            ),
+                            strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+                            horizontalSpacing = LocalLinkpointLook.current.densityTokens.sectionSpacing,
+                            verticalSpacing = LocalLinkpointLook.current.densityTokens.sectionSpacing,
+                        )
                         if (selectedSlot == WearableType.SHAPE || selectedSlot == WearableType.PHYSICS) {
-                            ThemedHudChip(
+                            ThemedChip(
                                 label = stringResource(R.string.settings_outfits_appearance_live_3d_preview),
                                 icon = LinkpointIcons.World.Object3d,
                                 active = true,

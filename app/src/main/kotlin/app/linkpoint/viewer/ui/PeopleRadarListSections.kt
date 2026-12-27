@@ -57,8 +57,8 @@ import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -383,7 +383,7 @@ internal fun ColumnScope.RadarObjectListSection(
                                         verticalSpacing = 6.dp,
                                     ) {
                                         val inspectLabel = stringResource(R.string.world_world_diagnostics_inspect)
-                                        ThemedHudChip(
+                                        ThemedChip(
                                             label = inspectLabel,
                                             icon = LinkpointIcons.Action.Search,
                                             enabled = isConnected,
@@ -400,7 +400,7 @@ internal fun ColumnScope.RadarObjectListSection(
                                             modifier = Modifier.testTag("radar_object_inspect_${obj.localId}"),
                                         )
                                         val touchLabel = stringResource(R.string.world_area_search_action_touch)
-                                        ThemedHudChip(
+                                        ThemedChip(
                                             label = touchLabel,
                                             icon = LinkpointIcons.Action.TouchInteract,
                                             enabled = isConnected,
@@ -423,7 +423,7 @@ internal fun ColumnScope.RadarObjectListSection(
                                             modifier = Modifier.testTag("radar_object_touch_${obj.localId}"),
                                         )
                                         val derenderLabel = stringResource(R.string.radar_action_derender)
-                                        ThemedHudChip(
+                                        ThemedChip(
                                             label = derenderLabel,
                                             icon = LinkpointIcons.Action.VisibilityOff,
                                             enabled = obj.fullId != null,
@@ -444,7 +444,7 @@ internal fun ColumnScope.RadarObjectListSection(
                                             modifier = Modifier.testTag("radar_object_derender_${obj.localId}"),
                                         )
                                         val trackLabel = stringResource(R.string.radar_object_beacon)
-                                        ThemedHudChip(
+                                        ThemedChip(
                                             label = trackLabel,
                                             icon = LinkpointIcons.World.LocationPlace,
                                             checked = isTrackingObj,
@@ -469,7 +469,7 @@ internal fun ColumnScope.RadarObjectListSection(
                                             modifier = Modifier.testTag("radar_object_track_${obj.localId}"),
                                         )
                                         val focusLabel = stringResource(R.string.radar_object_focus)
-                                        ThemedHudChip(
+                                        ThemedChip(
                                             label = focusLabel,
                                             icon = LinkpointIcons.World.FocusCamera,
                                             accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
@@ -488,7 +488,7 @@ internal fun ColumnScope.RadarObjectListSection(
                                             modifier = Modifier.testTag("radar_object_focus_${obj.localId}"),
                                         )
                                         val modToggleLabel = stringResource(R.string.radar_action_moderation)
-                                        ThemedHudChip(
+                                        ThemedChip(
                                             label = modToggleLabel,
                                             icon = LinkpointIcons.System.Moderation,
                                             checked = isObjModerationOpen,
@@ -515,7 +515,7 @@ internal fun ColumnScope.RadarObjectListSection(
                                             modifier = Modifier.testTag("radar_object_moderation_bar_${obj.localId}"),
                                         ) {
                                             val returnLabel = stringResource(R.string.world_confirm_return_action)
-                                            ThemedHudChip(
+                                            ThemedChip(
                                                 label = returnLabel,
                                                 icon = LinkpointIcons.Action.Undo,
                                                 accent = cs.error,
@@ -533,7 +533,7 @@ internal fun ColumnScope.RadarObjectListSection(
                                                 modifier = Modifier.testTag("radar_object_return_${obj.localId}"),
                                             )
                                             val muteOwnerLabel = stringResource(R.string.radar_action_mute_owner)
-                                            ThemedHudChip(
+                                            ThemedChip(
                                                 label = muteOwnerLabel,
                                                 icon = LinkpointIcons.Media.VolumeMuted,
                                                 accent = cs.error,
@@ -553,7 +553,7 @@ internal fun ColumnScope.RadarObjectListSection(
                                                 modifier = Modifier.testTag("radar_object_mute_owner_${obj.localId}"),
                                             )
                                             val blockObjLabel = stringResource(R.string.chat_action_block)
-                                            ThemedHudChip(
+                                            ThemedChip(
                                                 label = blockObjLabel,
                                                 icon = LinkpointIcons.Action.BlockBan,
                                                 accent = cs.error,
@@ -573,7 +573,7 @@ internal fun ColumnScope.RadarObjectListSection(
                                                 modifier = Modifier.testTag("radar_object_block_${obj.localId}"),
                                             )
                                             val reportObjLabel = stringResource(R.string.report_abuse_title)
-                                            ThemedHudChip(
+                                            ThemedChip(
                                                 label = reportObjLabel,
                                                 icon = LinkpointIcons.Status.ReportAbuse,
                                                 accent = cs.error,
@@ -1046,7 +1046,7 @@ private fun RadarAvatarCard(
                                 verticalSpacing = 6.dp,
                             ) {
                                 val profileRadarLabel = stringResource(R.string.social_people_profile)
-                                ThemedHudChip(
+                                ThemedChip(
                                     label = profileRadarLabel,
                                     icon = LinkpointIcons.Status.Info,
                                     accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
@@ -1058,7 +1058,7 @@ private fun RadarAvatarCard(
                                     modifier = Modifier.testTag("radar_action_profile"),
                                 )
                                 val imLabel = stringResource(R.string.login_disconnect_chat_tab_im)
-                                ThemedHudChip(
+                                ThemedChip(
                                     label = imLabel,
                                     icon = LinkpointIcons.Comms.ChatThread,
                                     accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
@@ -1070,7 +1070,7 @@ private fun RadarAvatarCard(
                                     modifier = Modifier.testTag("radar_action_im"),
                                 )
                                 val trackLabel = stringResource(R.string.radar_object_beacon)
-                                ThemedHudChip(
+                                ThemedChip(
                                     label = trackLabel,
                                     icon = LinkpointIcons.World.LocationPlace,
                                     checked = isTrackingThis,
@@ -1095,7 +1095,7 @@ private fun RadarAvatarCard(
                                     modifier = Modifier.testTag("radar_action_track"),
                                 )
                                 val teleportLabel = stringResource(R.string.social_info_teleport)
-                                ThemedHudChip(
+                                ThemedChip(
                                     label = teleportLabel,
                                     icon = LinkpointIcons.World.LocationPlace,
                                     enabled = isConnected,
@@ -1112,7 +1112,7 @@ private fun RadarAvatarCard(
                                     modifier = Modifier.testTag("radar_action_teleport"),
                                 )
                                 val offerLabel = stringResource(R.string.social_people_offer_teleport)
-                                ThemedHudChip(
+                                ThemedChip(
                                     label = offerLabel,
                                     icon = LinkpointIcons.Comms.Send,
                                     enabled = isConnected,
@@ -1132,7 +1132,7 @@ private fun RadarAvatarCard(
                                     modifier = Modifier.testTag("radar_action_offer"),
                                 )
                                 val moreActionsLabel = stringResource(R.string.tab_more)
-                                ThemedHudChip(
+                                ThemedChip(
                                     label = moreActionsLabel,
                                     icon = if (moreActionsExpanded) LinkpointIcons.Nav.ChevronUp else LinkpointIcons.Nav.ChevronDown,
                                     checked = moreActionsExpanded,
@@ -1150,7 +1150,7 @@ private fun RadarAvatarCard(
                                     modifier = Modifier.testTagForPersonId("radar_action_more", a.id),
                                 )
                                 val modToggleLabel = stringResource(R.string.radar_action_moderation)
-                                ThemedHudChip(
+                                ThemedChip(
                                     label = modToggleLabel,
                                     icon = LinkpointIcons.System.Moderation,
                                     checked = isModerationOpen,
@@ -1173,7 +1173,7 @@ private fun RadarAvatarCard(
                                     verticalSpacing = 6.dp,
                                 ) {
                                     val requestLabel = stringResource(R.string.social_people_request)
-                                    ThemedHudChip(
+                                    ThemedChip(
                                         label = requestLabel,
                                         icon = LinkpointIcons.Comms.Send,
                                         enabled = isConnected,
@@ -1200,7 +1200,7 @@ private fun RadarAvatarCard(
                                         }
                                     val stoppedFollowingMessage =
                                         stringResource(R.string.social_people_stopped_following)
-                                    ThemedHudChip(
+                                    ThemedChip(
                                         label = followLabel,
                                         icon = if (isFollowingThis) LinkpointIcons.Media.Stop else LinkpointIcons.Avatar.Walk,
                                         checked = isFollowingThis,
@@ -1223,7 +1223,7 @@ private fun RadarAvatarCard(
                                         modifier = Modifier.testTag("radar_action_follow"),
                                     )
                                     val lookAtLabel = stringResource(R.string.social_people_look_at)
-                                    ThemedHudChip(
+                                    ThemedChip(
                                         label = lookAtLabel,
                                         icon = LinkpointIcons.World.FocusCamera,
                                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
@@ -1244,7 +1244,7 @@ private fun RadarAvatarCard(
                                         modifier = Modifier.testTag("radar_action_lookat"),
                                     )
                                     val walkToLabel = stringResource(R.string.social_people_walk_to)
-                                    ThemedHudChip(
+                                    ThemedChip(
                                         label = walkToLabel,
                                         icon = LinkpointIcons.Avatar.Walk,
                                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
@@ -1267,7 +1267,7 @@ private fun RadarAvatarCard(
                                     } else {
                                         stringResource(R.string.social_profile_extras_add_friend)
                                     }
-                                    ThemedHudChip(
+                                    ThemedChip(
                                         label = friendActionLabel,
                                         icon = if (isFriend) LinkpointIcons.Avatar.RemoveBlock else LinkpointIcons.Avatar.AddFriend,
                                         enabled = isConnected,
@@ -1288,7 +1288,7 @@ private fun RadarAvatarCard(
                                         modifier = Modifier.testTag("radar_action_friend"),
                                     )
                                     val payRadarLabel = stringResource(R.string.social_people_pay_l)
-                                    ThemedHudChip(
+                                    ThemedChip(
                                         label = payRadarLabel,
                                         icon = LinkpointIcons.World.PayLinden,
                                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
@@ -1302,7 +1302,7 @@ private fun RadarAvatarCard(
                                         modifier = Modifier.testTag("radar_action_pay"),
                                     )
                                     val markLabel = stringResource(R.string.world_minimap_mark)
-                                    ThemedHudChip(
+                                    ThemedChip(
                                         label = markLabel,
                                         icon = LinkpointIcons.System.ThemeStudio,
                                         active = markPickerExpanded || activeMarkColor != null,
@@ -1376,7 +1376,7 @@ private fun RadarAvatarModerationPanel(
                 val muteLabel = stringResource(
                     if (blocked) R.string.chat_action_unblock else R.string.voice_action_mute,
                 )
-                ThemedHudChip(
+                ThemedChip(
                     label = muteLabel,
                     icon = LinkpointIcons.Media.VolumeMuted,
                     accent = if (blocked) cs.primary else cs.error,
@@ -1400,7 +1400,7 @@ private fun RadarAvatarModerationPanel(
                     modifier = Modifier.testTag("radar_action_block"),
                 )
                 val derenderLabel = stringResource(R.string.radar_action_derender)
-                ThemedHudChip(
+                ThemedChip(
                     label = derenderLabel,
                     icon = LinkpointIcons.Action.VisibilityOff,
                     accent = cs.error,
@@ -1419,7 +1419,7 @@ private fun RadarAvatarModerationPanel(
                     modifier = Modifier.testTag("radar_action_derender"),
                 )
                 val freezeLabel = stringResource(R.string.radar_action_freeze)
-                ThemedHudChip(
+                ThemedChip(
                     label = freezeLabel,
                     icon = LinkpointIcons.Action.ScrollFreeze,
                     accent = cs.error,
@@ -1435,7 +1435,7 @@ private fun RadarAvatarModerationPanel(
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("radar_action_freeze"),
                 )
                 val ejectLabel = stringResource(R.string.group_action_eject)
-                ThemedHudChip(
+                ThemedChip(
                     label = ejectLabel,
                     icon = LinkpointIcons.System.Logout,
                     accent = cs.error,
@@ -1451,7 +1451,7 @@ private fun RadarAvatarModerationPanel(
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("radar_action_eject"),
                 )
                 val banLabel = stringResource(R.string.group_action_ban)
-                ThemedHudChip(
+                ThemedChip(
                     label = banLabel,
                     icon = LinkpointIcons.Action.BlockBan,
                     accent = cs.error,
@@ -1472,7 +1472,7 @@ private fun RadarAvatarModerationPanel(
                 )
                 if (canManageEstate) {
                     val estateBanLabel = stringResource(R.string.radar_action_estate_ban)
-                    ThemedHudChip(
+                    ThemedChip(
                         label = estateBanLabel,
                         icon = LinkpointIcons.System.Moderation,
                         accent = cs.error,
@@ -1489,7 +1489,7 @@ private fun RadarAvatarModerationPanel(
                     )
                 }
                 val reportRadarLabel = stringResource(R.string.report_abuse_title)
-                ThemedHudChip(
+                ThemedChip(
                     label = reportRadarLabel,
                     icon = LinkpointIcons.Status.ReportAbuse,
                     accent = cs.error,

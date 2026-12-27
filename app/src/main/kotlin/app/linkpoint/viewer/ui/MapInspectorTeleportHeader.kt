@@ -28,6 +28,9 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
+import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SkeletonDetail
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -212,73 +215,70 @@ internal fun MapInspectorTeleportHeader(
                             modifier = Modifier.fillMaxWidth(),
                         )
                     } else if (friendLoc.status == TrackedFriendLocation.Status.LOCATED) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                        ) {
-                            ThemedButton(
-                                enabled = isConnected,
-                                onClick = {
-                                    val friendBlock = mapBlocks[friendLoc.gridX to friendLoc.gridY]
-                                    val tz = MapScreenAccessibility.resolveLandingAltitude(
-                                        isSameRegion = friendLoc.gridX == r.gridX && friendLoc.gridY == r.gridY,
-                                        agentZ = host.session.agentPosition.value?.z,
-                                        targetWaterHeight = friendBlock?.waterHeight,
-                                    )
-                                    val label = "$friendRegionName (${friendLoc.localX.toInt()}, ${friendLoc.localY.toInt()}, ${tz.toInt()})"
-                                    if (runConnectedSessionAction(
+                        val refreshLabel = stringResource(R.string.world_map_friend_refresh)
+                        val spacing = LocalLinkpointLook.current.densityTokens.listSpacing
+                        AdaptiveCardActionBar(
+                            strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+                            horizontalSpacing = spacing,
+                            verticalSpacing = spacing,
+                            actions = listOf(
+                                AdaptiveCardButtonAction(
+                                    label = stringResource(R.string.world_map_friend_teleport, friendDisplayName),
+                                    onClick = {
+                                        val friendBlock = mapBlocks[friendLoc.gridX to friendLoc.gridY]
+                                        val tz = MapScreenAccessibility.resolveLandingAltitude(
+                                            isSameRegion = friendLoc.gridX == r.gridX && friendLoc.gridY == r.gridY,
+                                            agentZ = host.session.agentPosition.value?.z,
+                                            targetWaterHeight = friendBlock?.waterHeight,
+                                        )
+                                        val label = "$friendRegionName (${friendLoc.localX.toInt()}, ${friendLoc.localY.toInt()}, ${tz.toInt()})"
+                                        if (runConnectedSessionAction(
+                                                session = host.session,
+                                                disconnectedMessage = disconnectedMsg,
+                                                onDisconnected = { msg -> scope.launch { snack.showSnackbar(msg) } },
+                                            ) {
+                                                host.session.teleportByRegionHandle(
+                                                    regionHandle = friendLoc.regionHandle,
+                                                    x = friendLoc.localX,
+                                                    y = friendLoc.localY,
+                                                    z = tz,
+                                                    destinationLabel = label,
+                                                )
+                                            }
+                                        ) {
+                                            scope.launch { snack.showSnackbar(context.getString(R.string.world_map_teleporting_to_friend, friendDisplayName, label)) }
+                                        }
+                                    },
+                                    icon = LinkpointIcons.World.TeleportZap,
+                                    enabled = isConnected,
+                                    testTag = "map_friend_teleport_button",
+                                ),
+                                AdaptiveCardButtonAction(
+                                    label = refreshLabel,
+                                    onClick = {
+                                        val _ = runConnectedSessionAction(
                                             session = host.session,
                                             disconnectedMessage = disconnectedMsg,
                                             onDisconnected = { msg -> scope.launch { snack.showSnackbar(msg) } },
                                         ) {
-                                            host.session.teleportByRegionHandle(
-                                                regionHandle = friendLoc.regionHandle,
-                                                x = friendLoc.localX,
-                                                y = friendLoc.localY,
-                                                z = tz,
-                                                destinationLabel = label,
-                                            )
+                                            host.session.findFriendOnMap(friendLoc.friendId)
                                         }
-                                    ) {
-                                        scope.launch { snack.showSnackbar(context.getString(R.string.world_map_teleporting_to_friend, friendDisplayName, label)) }
-                                    }
-                                },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("map_friend_teleport_button"),
-                            ) {
-                                Icon(LinkpointIcons.World.TeleportZap, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text(
-                                    text = stringResource(R.string.world_map_friend_teleport, friendDisplayName),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            ThemedButton(
-                                enabled = isConnected,
-                                onClick = {
-                                    val _ = runConnectedSessionAction(
-                                        session = host.session,
-                                        disconnectedMessage = disconnectedMsg,
-                                        onDisconnected = { msg -> scope.launch { snack.showSnackbar(msg) } },
-                                    ) {
-                                        host.session.findFriendOnMap(friendLoc.friendId)
-                                    }
-                                },
-                                variant = ThemedButtonVariant.TONAL,
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("map_friend_refresh_button"),
-                            ) {
-                                Icon(
-                                    LinkpointIcons.Action.Refresh,
-                                    contentDescription = stringResource(R.string.world_map_friend_refresh),
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                        }
+                                    },
+                                    icon = LinkpointIcons.Action.Refresh,
+                                    enabled = isConnected,
+                                    variant = ThemedButtonVariant.TONAL,
+                                    testTag = "map_friend_refresh_button",
+                                    weight = null,
+                                    customContent = {
+                                        Icon(
+                                            LinkpointIcons.Action.Refresh,
+                                            contentDescription = refreshLabel,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    },
+                                ),
+                            ),
+                        )
                     }
                 }
             }

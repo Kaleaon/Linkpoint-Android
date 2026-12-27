@@ -82,7 +82,6 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -1411,7 +1410,7 @@ fun VisualGamepadButtonPickerGrid(
                     }
                     val isCurrent = currentCode == code
                     val isPressed = code in pressedButtons
-                    ThemedHudChip(
+                    ThemedChip(
                         label = spec.shortGlyph,
                         onClick = { onPickButtonCode(code) },
                         selected = isCurrent || isPressed,

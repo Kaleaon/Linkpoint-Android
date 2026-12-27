@@ -568,7 +568,7 @@ class PhototoolsCameraAndGradingTest {
         assertEquals(5.2f, CinematicLook.computeAutoFocusDistanceMeters(focusPose), 1e-3f)
 
         // Camera Pan (FREE_PAN) mode tracks eye-to-pan-pivot distance.
-        rig.enterCameraOnlyPan()
+        rig.selectMode(CameraMode.FREE_PAN)
         rig.distance = 8.5f
         rig.pan(deltaRight = 2.0f, deltaUp = 1.0f)
         val panPose = rig.resolveMono(avatarPos)

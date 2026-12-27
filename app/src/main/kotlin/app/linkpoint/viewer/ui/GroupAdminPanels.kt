@@ -81,7 +81,6 @@ import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedExpandableRow
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -865,7 +864,7 @@ internal fun LazyListScope.groupBansTabContent(
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.group_action_ban_resident), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(R.string.group_action_refresh_bans),
                     icon = LinkpointIcons.Action.Refresh,
                     onClick = onRefresh,

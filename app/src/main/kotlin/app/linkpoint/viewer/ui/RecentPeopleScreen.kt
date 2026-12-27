@@ -858,7 +858,7 @@ private fun RecentPersonDetailPanel(
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 val messageLabel = stringResource(R.string.social_people_message)
-                ThemedHudChip(
+                ThemedChip(
                     label = messageLabel,
                     icon = LinkpointIcons.Comms.ChatThread,
                     active = true,
@@ -875,7 +875,7 @@ private fun RecentPersonDetailPanel(
                     modifier = Modifier.testTagForPersonId("recent_detail_im", person.id),
                 )
                 val profileLabel = stringResource(R.string.social_people_profile)
-                ThemedHudChip(
+                ThemedChip(
                     label = profileLabel,
                     icon = LinkpointIcons.Avatar.Profile,
                     accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
@@ -888,7 +888,7 @@ private fun RecentPersonDetailPanel(
                 )
                 if (!isFriend && person.id != host.session.selfId) {
                     val addFriendLabel = stringResource(R.string.social_profile_extras_add_friend)
-                    ThemedHudChip(
+                    ThemedChip(
                         label = addFriendLabel,
                         icon = LinkpointIcons.Avatar.AddFriend,
                         enabled = isConnected,
@@ -906,7 +906,7 @@ private fun RecentPersonDetailPanel(
                     )
                 }
                 val offerTpLabel = stringResource(R.string.social_people_offer_teleport)
-                ThemedHudChip(
+                ThemedChip(
                     label = offerTpLabel,
                     icon = LinkpointIcons.World.LocationPlace,
                     enabled = isConnected && person.id != host.session.selfId,
@@ -928,7 +928,7 @@ private fun RecentPersonDetailPanel(
                 val saveContactLabel = stringResource(
                     if (isSavedContact) R.string.social_people_saved_contact else R.string.social_people_save_contact,
                 )
-                ThemedHudChip(
+                ThemedChip(
                     label = saveContactLabel,
                     icon = LinkpointIcons.World.BookmarkAdd,
                     enabled = !isSavedContact && !rawName.isNullOrBlank(),
@@ -947,7 +947,7 @@ private fun RecentPersonDetailPanel(
                 val blockLabel = stringResource(
                     if (isBlocked) R.string.chat_action_unblock else R.string.chat_action_block,
                 )
-                ThemedHudChip(
+                ThemedChip(
                     label = blockLabel,
                     icon = LinkpointIcons.Action.BlockBan,
                     accent = if (isBlocked) cs.primary else cs.error,
@@ -971,7 +971,7 @@ private fun RecentPersonDetailPanel(
                     modifier = Modifier.testTagForPersonId("recent_detail_block", person.id),
                 )
                 val reportLabel = stringResource(R.string.report_abuse_title)
-                ThemedHudChip(
+                ThemedChip(
                     label = reportLabel,
                     icon = LinkpointIcons.Status.ReportAbuse,
                     accent = cs.error,

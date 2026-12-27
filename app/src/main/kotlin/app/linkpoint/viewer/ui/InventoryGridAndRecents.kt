@@ -49,6 +49,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
+import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.PipBoyTerminalPromptPrefix
 import app.linkpoint.viewer.ui.components.SkinCheckboxIndicator
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -265,6 +266,11 @@ internal fun FolderGridCard(
             value = isSelected,
             enabled = !busy,
             role = Role.Checkbox,
+            hapticEffect = if (isPipBoy) {
+                { next -> if (next) HapticEffect.TOGGLE_ON else HapticEffect.TOGGLE_OFF }
+            } else {
+                null
+            },
             onValueChange = { onToggleSelect() },
         )
     } else {
@@ -477,6 +483,11 @@ internal fun ItemGridCard(
             value = isSelected,
             enabled = !busy,
             role = Role.Checkbox,
+            hapticEffect = if (isPipBoy) {
+                { next -> if (next) HapticEffect.TOGGLE_ON else HapticEffect.TOGGLE_OFF }
+            } else {
+                null
+            },
             onValueChange = { onToggleSelect() },
         )
     } else {

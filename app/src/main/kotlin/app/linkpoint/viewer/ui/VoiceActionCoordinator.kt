@@ -62,7 +62,6 @@ import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -287,19 +286,19 @@ internal fun VoiceLiveCaptionsMixerSection(
                 verticalSpacing = 8.dp,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(R.string.social_voice_captions_copy_action),
                     icon = LinkpointIcons.Action.Copy,
                     onClick = onCopyTranscript,
                     modifier = Modifier.testTag("voice_mixer_captions_copy_button"),
                 )
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(R.string.social_voice_captions_save_action),
                     icon = LinkpointIcons.Action.Save,
                     onClick = onSaveTranscript,
                     modifier = Modifier.testTag("voice_mixer_captions_save_button"),
                 )
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(R.string.social_voice_captions_clear_action),
                     icon = LinkpointIcons.Action.ClearList,
                     onClick = { pendingClearConfirmation = true },
@@ -507,7 +506,7 @@ private fun VoiceCaptionModelDownloadBanner(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 if (!prompt.isLowStorage) {
-                    ThemedHudChip(
+                    ThemedChip(
                         label = stringResource(R.string.social_voice_captions_model_download_confirm),
                         icon = LinkpointIcons.Action.Download,
                         active = true,
@@ -517,7 +516,7 @@ private fun VoiceCaptionModelDownloadBanner(
                             .testTag("voice_captions_model_download_confirm"),
                     )
                 }
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(R.string.social_voice_captions_model_download_dismiss),
                     icon = LinkpointIcons.Action.Close,
                     onClick = onDismiss,

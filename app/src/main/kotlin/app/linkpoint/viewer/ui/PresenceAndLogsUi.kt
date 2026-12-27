@@ -101,6 +101,7 @@ import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
@@ -108,7 +109,6 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -649,7 +649,7 @@ fun PresenceSettingsDialog(
                     } else {
                         stringResource(R.string.social_presence_auto_away_minutes, seconds / 60)
                     }
-                    ThemedHudChip(
+                    ThemedChip(
                         label = label,
                         icon = LinkpointIcons.Status.PresenceAway,
                         selected = autoAwayTimeoutSeconds == seconds,
@@ -1101,7 +1101,7 @@ fun ChatLogHistorySheet(
                                         ChatLogTimeWindow.LAST_3_HOURS -> R.string.social_logs_range_3h
                                         ChatLogTimeWindow.LAST_24_HOURS -> R.string.social_logs_range_24h
                                     }
-                                    ThemedHudChip(
+                                    ThemedChip(
                                         label = stringResource(labelRes),
                                         selected = timeWindow == option,
                                         onClick = {
@@ -1146,7 +1146,7 @@ fun ChatLogHistorySheet(
                                     for (channelIndex in partitionedChannels.inline) {
                                         val (key, label) = channels[channelIndex]
                                         val chipLabel = if (key == ChatLogStore.CHANNEL_ALL) allChannelChipLabel else label
-                                        ThemedHudChip(
+                                        ThemedChip(
                                             label = chipLabel,
                                             selected = selectedChannel == key,
                                             role = Role.Tab,
@@ -1536,7 +1536,7 @@ fun AltAccountSwitcherDialog(
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                 ) {
                     PresenceStatus.entries.forEach { st ->
-                        ThemedHudChip(
+                        ThemedChip(
                             label = st.localizedLabel(),
                             icon = st.icon(),
                             selected = presence.status == st,

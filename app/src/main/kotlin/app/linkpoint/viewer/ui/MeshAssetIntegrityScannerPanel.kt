@@ -57,10 +57,10 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -241,7 +241,7 @@ internal fun MeshAssetIntegrityScannerPanelContent(
                     ),
                 )
             }
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(
                     if (includePrimsAndAvatar) R.string.shell_bug_report_prims_rig_on else R.string.shell_bug_report_meshes_only,
                 ),
@@ -312,7 +312,7 @@ internal fun MeshAssetIntegrityScannerPanelContent(
                         MeshScanFilter.INVERTED_UVS -> summary.invertedUvsCount
                         MeshScanFilter.NEGATIVE_SCALE -> summary.negativeScalingCount
                     }
-                    ThemedHudChip(
+                    ThemedChip(
                         label = "${stringResource(f.labelRes)} ($count)",
                         selected = filter == f,
                         role = Role.RadioButton,

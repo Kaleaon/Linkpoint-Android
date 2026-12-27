@@ -94,7 +94,6 @@ import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHoldActionButton
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedHudIconButton
 import app.linkpoint.viewer.ui.components.ThemedInitialsBadge
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
@@ -513,7 +512,7 @@ fun VoiceCockpitPill(
                     )
                 }
             } else {
-                ThemedHudChip(
+                ThemedChip(
                     label = label,
                     icon = icon,
                     enabled = pillEnabled,
@@ -527,7 +526,7 @@ fun VoiceCockpitPill(
             }
         }
         if (!iconOnly && (voiceState == VoiceSessionState.CONNECTED || voiceState == VoiceSessionState.FAILED)) {
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.social_voice_pill_mixer),
                 icon = LinkpointIcons.System.SlidersHorizontal,
                 onClick = onOpenControls,
@@ -926,7 +925,7 @@ private fun VoiceChannelSwitcherSection(
             horizontalSpacing = 8.dp,
             verticalSpacing = 8.dp,
         ) {
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.social_voice_channel_nearby_spatial),
                 icon = LinkpointIcons.Comms.VoiceSpeaking,
                 selected = state == VoiceSessionState.CONNECTED && isSpatialChannel,
@@ -936,7 +935,7 @@ private fun VoiceChannelSwitcherSection(
                 modifier = Modifier.testTag("voice_channel_spatial_chip"),
             )
             if (activeMultiagentCall != null) {
-                ThemedHudChip(
+                ThemedChip(
                     label = activeCallLabel?.takeIf { !isSpatialChannel } ?: activeMultiagentCall.label,
                     icon = LinkpointIcons.Comms.VoiceCall,
                     selected = state == VoiceSessionState.CONNECTED && !isSpatialChannel,
@@ -947,7 +946,7 @@ private fun VoiceChannelSwitcherSection(
                 )
             }
             if (state == VoiceSessionState.CONNECTED || state == VoiceSessionState.CONNECTING) {
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(R.string.social_voice_action_leave),
                     icon = Icons.Filled.CallEnd,
                     accent = cs.error,
@@ -958,7 +957,7 @@ private fun VoiceChannelSwitcherSection(
             }
         }
     } else {
-        ThemedHudChip(
+        ThemedChip(
             label = stringResource(R.string.social_voice_action_join_spatial),
             icon = LinkpointIcons.Comms.VoiceSpeaking,
             active = true,
@@ -988,7 +987,7 @@ internal fun VoiceSpatialModerationSection(
             .testTag("voice_spatial_moderation_bar"),
         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
-        ThemedHudChip(
+        ThemedChip(
             label = stringResource(R.string.social_voice_moderation_mute_all),
             icon = LinkpointIcons.Media.VoiceMicOff,
             accent = cs.error,
@@ -998,7 +997,7 @@ internal fun VoiceSpatialModerationSection(
                 .weight(1f)
                 .testTag("voice_moderate_mute_all"),
         )
-        ThemedHudChip(
+        ThemedChip(
             label = stringResource(R.string.social_voice_moderation_unmute_all),
             icon = LinkpointIcons.Media.VoiceMic,
             enabled = !busy,
@@ -2610,7 +2609,7 @@ internal fun VoiceAudioOutputAndHeadTrackingSection(
                     VoiceAudioRouteKind.USB_HEADSET,
                     -> Icons.Filled.Headset
                 }
-                ThemedHudChip(
+                ThemedChip(
                     label = label,
                     icon = icon,
                     selected = route.deviceType == activeDeviceType,
