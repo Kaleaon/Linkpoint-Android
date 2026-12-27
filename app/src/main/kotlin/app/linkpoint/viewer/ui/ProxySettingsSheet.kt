@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -19,7 +18,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -48,11 +46,11 @@ import app.linkpoint.core.net.Socks5AuthMode
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
-import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LocalModalTransitionCloseAudio
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -61,6 +59,7 @@ import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
@@ -110,7 +109,6 @@ internal fun ProxySettingsSheet(
     val savedConfig by host.proxyConfig.collectAsStateWithLifecycle()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val cs = MaterialTheme.colorScheme
-    val lp = LocalLinkpoint.current
     val ctx = LocalContext.current
     val density = LocalLinkpointDensity.current
     val densityTokens = LocalLinkpointLook.current.densityTokens
@@ -131,6 +129,7 @@ internal fun ProxySettingsSheet(
 
     var statusBanner by remember { mutableStateOf<ProxyStatusBanner?>(null) }
     var isTesting by remember { mutableStateOf(false) }
+    var isApplying by remember { mutableStateOf(false) }
 
     fun buildDraftConfig(): ProxyConfig {
         val parsedSocks5Port = socks5PortText.trim().toIntOrNull() ?: -1
@@ -151,7 +150,9 @@ internal fun ProxySettingsSheet(
 
     val sheetTitle = stringResource(R.string.settings_proxy_title)
     val testingLabel = stringResource(R.string.settings_proxy_test_running)
+    val applyingLabel = stringResource(R.string.settings_proxy_apply_running)
     val savedBannerLabel = stringResource(R.string.settings_proxy_saved_banner)
+    val rebindFailedBannerLabel = stringResource(R.string.settings_proxy_rebind_failed_banner)
 
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
@@ -175,7 +176,7 @@ internal fun ProxySettingsSheet(
                     .fillMaxWidth()
                     .padding(horizontal = density.sectionSpacing, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
             ) {
                 ThemedIconButton(
                     onClick = {
@@ -216,7 +217,7 @@ internal fun ProxySettingsSheet(
                     .weight(1f)
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = density.sectionSpacing, vertical = density.listSpacing),
-                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
             ) {
                 // Card 1: SOCKS5 UDP Proxy
                 ThemedCard(
@@ -225,9 +226,7 @@ internal fun ProxySettingsSheet(
                         .testTag("proxy_socks5_card"),
                 ) {
                     Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(density.cardPadding),
+                        modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                     ) {
                         Text(
@@ -340,7 +339,7 @@ internal fun ProxySettingsSheet(
                                 )
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
                                     modifier = Modifier.testTag("proxy_keystore_note"),
                                 ) {
                                     Icon(
@@ -367,9 +366,7 @@ internal fun ProxySettingsSheet(
                         .testTag("proxy_http_card"),
                 ) {
                     Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(density.cardPadding),
+                        modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                     ) {
                         Text(
@@ -433,9 +430,7 @@ internal fun ProxySettingsSheet(
                         .testTag("proxy_other_http_card"),
                 ) {
                     Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(density.cardPadding),
+                        modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                     ) {
                         Text(
@@ -485,58 +480,32 @@ internal fun ProxySettingsSheet(
 
                 // Inline status / validation banner
                 statusBanner?.let { banner ->
-                    val (bg, border, fg, icon) = when (banner) {
-                        is ProxyStatusBanner.Success -> Quad(
-                            lp.ok.copy(alpha = 0.14f),
-                            lp.ok.copy(alpha = 0.4f),
-                            lp.ok,
-                            LinkpointIcons.Nav.CheckCircle,
+                    val (tone, icon, text) = when (banner) {
+                        is ProxyStatusBanner.Success -> Triple(
+                            StatusBadgeTone.POSITIVE,
+                            LinkpointIcons.Status.CheckCircle,
+                            banner.text,
                         )
 
-                        is ProxyStatusBanner.Error -> Quad(
-                            cs.errorContainer.copy(alpha = 0.45f),
-                            cs.error.copy(alpha = 0.5f),
-                            cs.error,
-                            LinkpointIcons.Nav.ErrorOutline,
+                        is ProxyStatusBanner.Error -> Triple(
+                            StatusBadgeTone.ERROR,
+                            LinkpointIcons.Status.ErrorOutline,
+                            banner.text,
                         )
 
-                        is ProxyStatusBanner.Running -> Quad(
-                            cs.surfaceVariant.copy(alpha = 0.5f),
-                            cs.outlineVariant,
-                            cs.onSurfaceVariant,
-                            LinkpointIcons.System.GridNetwork,
+                        is ProxyStatusBanner.Running -> Triple(
+                            StatusBadgeTone.NEUTRAL,
+                            LinkpointIcons.World.GridNetwork,
+                            banner.text,
                         )
                     }
-                    Surface(
-                        color = bg,
-                        border = BorderStroke(1.dp, border),
-                        shape = MaterialTheme.shapes.medium,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("proxy_status_banner"),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            Icon(
-                                imageVector = icon,
-                                contentDescription = null,
-                                tint = fg,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Text(
-                                text = when (banner) {
-                                    is ProxyStatusBanner.Success -> banner.text
-                                    is ProxyStatusBanner.Error -> banner.text
-                                    is ProxyStatusBanner.Running -> banner.text
-                                },
-                                style = MaterialTheme.typography.labelMedium,
-                                color = fg,
-                            )
-                        }
-                    }
+                    ThemedInlineStatusBanner(
+                        message = text,
+                        tone = tone,
+                        icon = icon,
+                        textStyle = MaterialTheme.typography.labelMedium,
+                        modifier = Modifier.testTag("proxy_status_banner"),
+                    )
                 }
             }
 
@@ -582,7 +551,7 @@ internal fun ProxySettingsSheet(
                             }
                         }
                     },
-                    enabled = !isTesting,
+                    enabled = !isTesting && !isApplying,
                     variant = ThemedButtonVariant.OUTLINED,
                     modifier = Modifier
                         .weight(1f)
@@ -593,6 +562,7 @@ internal fun ProxySettingsSheet(
                 }
                 ThemedButton(
                     onClick = {
+                        if (isApplying) return@ThemedButton
                         val draft = buildDraftConfig()
                         when (val validation = draft.validate()) {
                             is ProxyValidationResult.Invalid -> {
@@ -600,13 +570,24 @@ internal fun ProxySettingsSheet(
                                 return@ThemedButton
                             }
 
-                            ProxyValidationResult.Valid -> {
-                                val _ = host.updateProxyConfig(draft)
-                                statusBanner = ProxyStatusBanner.Success(savedBannerLabel)
+                            ProxyValidationResult.Valid -> Unit
+                        }
+                        isApplying = true
+                        statusBanner = ProxyStatusBanner.Running(applyingLabel)
+                        coroutineScope.launch {
+                            try {
+                                val result = host.applyProxyConfig(draft)
+                                statusBanner = if (result.transportRebindSucceeded) {
+                                    ProxyStatusBanner.Success(savedBannerLabel)
+                                } else {
+                                    ProxyStatusBanner.Error(rebindFailedBannerLabel)
+                                }
+                            } finally {
+                                isApplying = false
                             }
                         }
                     },
-                    enabled = !isTesting,
+                    enabled = !isTesting && !isApplying,
                     variant = ThemedButtonVariant.PRIMARY,
                     modifier = Modifier
                         .weight(1f)
@@ -619,10 +600,3 @@ internal fun ProxySettingsSheet(
         }
     }
 }
-
-private data class Quad<A, B, C, D>(
-    val first: A,
-    val second: B,
-    val third: C,
-    val fourth: D,
-)

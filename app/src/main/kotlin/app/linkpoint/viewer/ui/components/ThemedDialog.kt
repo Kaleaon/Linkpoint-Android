@@ -141,7 +141,9 @@ internal fun modalChromeTokens(
         highContrast = resolved.highContrast,
     )
 
-    val surfaceTreatment = LookResolver.surfaceTreatmentFor(pack)
+    val surfaceTreatment = resolved.surfaceTreatment
+    val textFloor = resolved.textFloor
+    val chromeFloor = resolved.chromeFloor
     val isFrosted = surfaceTreatment == SurfaceTreatment.FROSTED
     val isFrostedGlass = isFrosted && glassEnabled
     val isGloss = surfaceTreatment == SurfaceTreatment.GLOSS
@@ -160,6 +162,7 @@ internal fun modalChromeTokens(
         pack = pack,
         fallbackContainerColor = opaqueSurfaceRef,
         glassEnabled = glassEnabled,
+        highContrast = resolved.highContrast,
     )
     val isLight = extra?.isLight ?: (ColorContrast.relativeLuminance(colorScheme.surface) > 0.35)
     val frostedBodyEnvelope: List<Color> = if (isFrostedGlass) {
@@ -179,6 +182,7 @@ internal fun modalChromeTokens(
             highlight = glossHighlight,
             isLight = isLight,
             refractionStrength = MODAL_FROSTED_GLASS_REFRACTION,
+            minTextContrast = textFloor,
         )
         listOf(opaqueSurfaceRef) + ColorContrast.liquidGlassCompositeEnvelope(
             tint = frostedTint,
@@ -199,7 +203,7 @@ internal fun modalChromeTokens(
         val headerAlpha = style.headerBackground.alpha
         val opaqueHeader = style.headerBackground.copy(alpha = 1f)
         fun isHeaderFeasible(candidate: Color): Boolean = frostedBodyEnvelope.all { bg ->
-            ColorContrast.contrastRatio(anchorInk, ColorContrast.compositeOver(candidate, bg)) >= ColorContrast.WCAG_AA_TEXT
+            ColorContrast.contrastRatio(anchorInk, ColorContrast.compositeOver(candidate, bg)) >= textFloor
         }
         when {
             isHeaderFeasible(style.headerBackground) -> style.headerBackground
@@ -248,7 +252,7 @@ internal fun modalChromeTokens(
         isFrostedGlass -> ColorContrast.ensureMinContrastAgainstAll(
             fg = colorScheme.onSurface,
             backgrounds = frostedBodyEnvelope,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
+            minRatio = textFloor,
         )
 
         isGloss -> ColorContrast.bestOnGlossedColor(
@@ -256,21 +260,21 @@ internal fun modalChromeTokens(
             highlight = glossHighlight,
             preferred = colorScheme.onSurface,
             alternate = colorScheme.onBackground,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
+            minRatio = textFloor,
         )
 
         else -> ColorContrast.bestOnColor(
             container = opaqueSurfaceRef,
             preferred = colorScheme.onSurface,
             alternate = colorScheme.onBackground,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
+            minRatio = textFloor,
         )
     }
     val headerForeground = if (isFrostedGlass) {
         ColorContrast.ensureMinContrastAgainstAll(
             fg = headerFg,
             backgrounds = frostedHeaderEnvelope,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
+            minRatio = textFloor,
         )
     } else {
         headerFg
@@ -290,20 +294,20 @@ internal fun modalChromeTokens(
         ColorContrast.ensureMinContrastAgainstAll(
             fg = style.subtitleColor,
             backgrounds = subtitleEnvelope,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
+            minRatio = textFloor,
         )
     } else {
         ColorContrast.ensureMinContrast(
             fg = style.subtitleColor,
             bg = subtitleBgRef,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
+            minRatio = textFloor,
         )
     }
     val headerSubtitleColor = if (isFrostedGlass) {
         ColorContrast.ensureMinContrastAgainstAll(
             fg = style.headerSubtitleColor,
             backgrounds = frostedHeaderEnvelope,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
+            minRatio = textFloor,
         )
     } else {
         style.headerSubtitleColor
@@ -320,25 +324,25 @@ internal fun modalChromeTokens(
         ColorContrast.ensureMinContrastAgainstAll(
             fg = rawBorderColor,
             backgrounds = frostedBodyEnvelope,
-            minRatio = resolved.chromeFloor,
+            minRatio = chromeFloor,
         )
     } else {
         ColorContrast.ensureMinContrast(
             fg = rawBorderColor,
             bg = opaqueSurfaceRef,
-            minRatio = resolved.chromeFloor,
+            minRatio = chromeFloor,
         )
     }
     val borderWidth = when (pack.look.card) {
-        CardStyle.CHAMFER -> 1.25.dp
+        CardStyle.CHAMFER -> 1.25.dp.coerceAtLeast(resolved.controlBorderWidth)
 
         CardStyle.BOX, CardStyle.CRT, CardStyle.FLAT, CardStyle.SOFT, CardStyle.BEVEL, CardStyle.GLOSS,
         CardStyle.FROSTED, CardStyle.RULE, CardStyle.QUIET, CardStyle.CAP, CardStyle.TONAL,
-        -> pack.borderWidth.coerceAtLeast(1.dp)
+        -> pack.borderWidth.coerceAtLeast(1.dp).coerceAtLeast(resolved.controlBorderWidth)
     }
     val border: BorderStroke? = when {
         isFrostedGlass ||
-            pack.look.card == CardStyle.GLOSS ||
+            isGloss ||
             resolved.toolPanelChrome.frameOwnsOuterBorder -> null
 
         pack.look.card == CardStyle.BEVEL -> resolved.panelBorder
@@ -359,13 +363,13 @@ internal fun modalChromeTokens(
         ColorContrast.ensureMinContrastAgainstAll(
             fg = rawDragHandleColor,
             backgrounds = frostedBodyEnvelope,
-            minRatio = resolved.chromeFloor,
+            minRatio = chromeFloor,
         )
     } else {
         ColorContrast.ensureMinContrast(
             fg = rawDragHandleColor,
             bg = opaqueSurfaceRef,
-            minRatio = resolved.chromeFloor,
+            minRatio = chromeFloor,
         )
     }
 
@@ -374,26 +378,26 @@ internal fun modalChromeTokens(
         container = destructiveContainer,
         preferred = colorScheme.onError,
         alternate = colorScheme.onSurface,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
+        minRatio = textFloor,
     )
     val dismissContent = if (isFrostedGlass) {
         ColorContrast.ensureMinContrastAgainstAll(
             fg = resolved.outlinedButtonContent,
             backgrounds = frostedBodyEnvelope,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
+            minRatio = textFloor,
         )
     } else {
         ColorContrast.ensureMinContrast(
             fg = resolved.outlinedButtonContent,
             bg = opaqueSurfaceRef,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
+            minRatio = textFloor,
         )
     }
     val closeIconTint = when {
         isFrostedGlass && style.closeStyle != PanelCloseStyle.BEVELED_SQUARE -> ColorContrast.ensureMinContrastAgainstAll(
             fg = style.closeIconTint,
             backgrounds = frostedHeaderEnvelope,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = chromeFloor,
         )
 
         style.headerBackground != Color.Transparent || style.closeStyle == PanelCloseStyle.BEVELED_SQUARE ->
@@ -402,7 +406,7 @@ internal fun modalChromeTokens(
         else -> ColorContrast.ensureMinContrast(
             fg = style.closeIconTint,
             bg = opaqueSurfaceRef,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = chromeFloor,
         )
     }
 
@@ -523,6 +527,7 @@ fun ThemedModalDialog(
                 val renderSoftKeyBar = showSoftKeyBar &&
                     LocalKeypadMode.current.isKeypadActive &&
                     !imeVisible
+                // ui-audio-primitive: modal dialog primitive dispatches transition close audio via handleDismiss
                 val keyDispatchModifier = Modifier.onPreviewKeyEvent { keyEvent ->
                     if (
                         softKeyRegistry?.dispatchComposeKeyEvent(
@@ -684,6 +689,36 @@ fun resolveAdaptiveDialogSpec(
     return baseSpec.copy(
         maxWidth = baseSpec.maxWidth.coerceAtMost(safePaneWidthDp),
     )
+}
+
+/**
+ * Pure, JVM-testable resolver computing the base maximum width for [ThemedDialog] after applying
+ * the archetype default or explicit [applyReadingMeasure] override against [lookMeasure].
+ *
+ * When [applyReadingMeasure] is `null`, falls back to [AdaptiveDialogSpec.applyReadingMeasure]
+ * (`true` for [AdaptiveDialogArchetype.STANDARD], `false` for
+ * [AdaptiveDialogArchetype.CREATIVE_STUDIO]) regardless of whether an explicit [maxWidth] exceeds
+ * [DEFAULT_DIALOG_MAX_WIDTH]. Callers requiring wider non-reading layouts under editorial layout
+ * packs (such as Press `520.dp`) opt out explicitly via `applyReadingMeasure = false` or
+ * [AdaptiveDialogArchetype.CREATIVE_STUDIO].
+ */
+internal fun resolveThemedDialogBaseMaxWidth(
+    adaptiveDialogSpec: AdaptiveDialogSpec,
+    maxWidth: Dp? = null,
+    applyReadingMeasure: Boolean? = null,
+    lookMeasure: Dp? = null,
+): Dp {
+    val effectiveMaxWidth = maxWidth ?: adaptiveDialogSpec.maxWidth
+    val effectiveApplyReadingMeasure = applyReadingMeasure ?: adaptiveDialogSpec.applyReadingMeasure
+    return if (effectiveMaxWidth != Dp.Unspecified) {
+        if (effectiveApplyReadingMeasure && lookMeasure != null && lookMeasure != Dp.Unspecified && lookMeasure > 0.dp) {
+            lookMeasure.coerceAtMost(effectiveMaxWidth)
+        } else {
+            effectiveMaxWidth
+        }
+    } else {
+        Dp.Unspecified
+    }
 }
 
 /**
@@ -960,22 +995,13 @@ internal fun ThemedDialog(
                         windowHeightDp = windowHeightDp,
                         safePaneWidthDp = if (safePane.isConstrained) safePane.paneWidthDp else Dp.Unspecified,
                     )
-                    val effectiveMaxWidth = maxWidth ?: adaptiveDialogSpec.maxWidth
                     val effectiveMaxHeight = maxHeight ?: adaptiveDialogSpec.maxHeight
-                    val effectiveApplyReadingMeasure = applyReadingMeasure ?: if (maxWidth != null) {
-                        maxWidth != Dp.Unspecified && maxWidth <= DEFAULT_DIALOG_MAX_WIDTH
-                    } else {
-                        adaptiveDialogSpec.applyReadingMeasure
-                    }
-                    val baseMaxWidth = if (effectiveMaxWidth != Dp.Unspecified) {
-                        if (effectiveApplyReadingMeasure) {
-                            resolvedLook.measure?.coerceAtMost(effectiveMaxWidth) ?: effectiveMaxWidth
-                        } else {
-                            effectiveMaxWidth
-                        }
-                    } else {
-                        Dp.Unspecified
-                    }
+                    val baseMaxWidth = resolveThemedDialogBaseMaxWidth(
+                        adaptiveDialogSpec = adaptiveDialogSpec,
+                        maxWidth = maxWidth,
+                        applyReadingMeasure = applyReadingMeasure,
+                        lookMeasure = resolvedLook.measure,
+                    )
                     val dialogMaxWidth = if (safePane.isConstrained && safePane.paneWidthDp > 0.dp) {
                         if (baseMaxWidth != Dp.Unspecified) {
                             baseMaxWidth.coerceAtMost(safePane.paneWidthDp)
@@ -1026,6 +1052,7 @@ internal fun ThemedDialog(
                             },
                         )
                         .accessibleOverlayPane(paneTitleText)
+                        // ui-audio-primitive: alert dialog primitive dispatches transition close audio via handleDismiss
                         .onPreviewKeyEvent { keyEvent ->
                             if (
                                 softKeyRegistry?.dispatchComposeKeyEvent(
@@ -1176,6 +1203,7 @@ internal fun ThemedDialog(
                             active = resolveChromeSurfaceDecorationKind(
                                 pack = pack,
                                 glassEnabled = glassEnabled,
+                                highContrast = resolvedLook.highContrast,
                             ) == ChromeSurfaceDecorationKind.FROSTED,
                             containerTint = cs.surfaceContainerHigh,
                             rawContentColor = resolvedContentColor,

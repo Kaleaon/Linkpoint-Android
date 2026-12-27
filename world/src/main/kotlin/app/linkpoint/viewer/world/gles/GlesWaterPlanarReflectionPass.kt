@@ -435,6 +435,7 @@ internal class GlesPlanarReflectionCullingState {
     val reflOpaqueScratch = ArrayList<GlesDrawItem<GlesMeshBuffer>>(256)
     val reflTransparentScratch = ArrayList<GlesDrawItem<GlesMeshBuffer>>(128)
     val planarMirrorOpaqueScratch = ArrayList<GlesDrawItem<GlesMeshBuffer>>(256)
+    val planarMirrorTransparentScratch = ArrayList<GlesDrawItem<GlesMeshBuffer>>(128)
     val localProbeOpaqueScratch = ArrayList<GlesDrawItem<GlesMeshBuffer>>(256)
 
     private var cacheValid = false
@@ -623,6 +624,14 @@ internal class GlesPlanarReflectionCullingState {
     fun filterPlanarMirrorOpaque(opaque: List<GlesDrawItem<GlesMeshBuffer>>): List<GlesDrawItem<GlesMeshBuffer>> = GlesPlanarMirrorPass.filterOpaqueDrawItemsForMirrorPass(
         opaqueItems = opaque,
         out = planarMirrorOpaqueScratch,
+        frustumCuller = planarMirrorFrustumCuller,
+        allReflectionOnlyLocalIds = reflectionOnlyLocalIds,
+        planarMirrorOnlyLocalIds = planarMirrorOnlyLocalIds,
+    )
+
+    fun filterPlanarMirrorTransparent(transparent: List<GlesDrawItem<GlesMeshBuffer>>): List<GlesDrawItem<GlesMeshBuffer>> = GlesPlanarMirrorPass.filterTransparentDrawItemsForMirrorPass(
+        transparentItems = transparent,
+        out = planarMirrorTransparentScratch,
         frustumCuller = planarMirrorFrustumCuller,
         allReflectionOnlyLocalIds = reflectionOnlyLocalIds,
         planarMirrorOnlyLocalIds = planarMirrorOnlyLocalIds,

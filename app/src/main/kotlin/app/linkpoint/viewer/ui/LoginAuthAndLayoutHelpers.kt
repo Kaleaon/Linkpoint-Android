@@ -45,6 +45,10 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SavedAccountProfile
+import app.linkpoint.viewer.data.hasSavedPassword
+import app.linkpoint.viewer.data.loadCachedFavoriteLandmarks
+import app.linkpoint.viewer.data.savedPassword
+import app.linkpoint.viewer.data.tosAccepted
 import app.linkpoint.viewer.security.BiometricAuthResult
 import app.linkpoint.viewer.security.BiometricGate
 import app.linkpoint.viewer.security.BiometricGatePolicy
@@ -592,97 +596,105 @@ internal fun LoginResponsiveLayout(
                 fallbackToSinglePaneInBookWithoutHinge = isBookFormOnly,
                 verticalHingeDividerColor = cs.outlineVariant,
                 primaryContent = { paneModifier ->
-                    when {
-                        isBookTwoPane || isBookFormOnly -> {
-                            val leadingPaneWidthDp =
-                                LocalFoldableLeadingPaneSpanDp.current ?: if (isBookFormOnly) maxWidth else (maxWidth * 0.5f)
-                            val bookWrapTopBar = effectiveScale >= 1.3f || leadingPaneWidthDp < 480.dp
-                            Column(
-                                modifier = paneModifier
-                                    .verticalScroll(primaryScrollState)
-                                    .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.menuItemHorizontalPadding)
-                                    .testTag("login_scroll_container"),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                            ) {
-                                LoginTopBar(
-                                    host = host,
-                                    maxWidth = compactContentMaxWidth,
-                                    wrapTopBar = bookWrapTopBar,
-                                    paletteKey = paletteKey,
-                                    layoutKey = layoutKey,
-                                    appLanguageTag = appLanguageTag,
-                                    onOpenLanguagePicker = onOpenLanguagePicker,
-                                    onOpenSound = onOpenSound,
-                                    onOpenAppearance = onOpenAppearance,
-                                    onOpenSettings = onOpenSettings,
-                                )
-                                Spacer(Modifier.height(LocalLinkpointDensity.current.listSpacing))
-                                PostCrashLoginBanner(
-                                    host = host,
-                                    modifier = Modifier
-                                        .widthIn(max = compactContentMaxWidth)
-                                        .fillMaxWidth()
-                                        .padding(bottom = LocalLinkpointDensity.current.cardPadding),
-                                )
-                                movableLoginFormCard(Modifier.widthIn(max = compactContentMaxWidth).fillMaxWidth())
-                                savedCrashButton(compactContentMaxWidth)
+                    if (isBookTwoPane || isBookFormOnly || isTabletopTwoPane || isTabletopFormOnly) {
+                        val fallbackBookLeadingPaneWidthDp = if (isBookFormOnly) maxWidth else (maxWidth * 0.5f)
+                        Box(modifier = paneModifier.testTag("login_split_primary_pane")) {
+                            when {
+                                isBookTwoPane || isBookFormOnly -> {
+                                    val leadingPaneWidthDp =
+                                        LocalFoldableLeadingPaneSpanDp.current ?: fallbackBookLeadingPaneWidthDp
+                                    val bookWrapTopBar = effectiveScale >= 1.3f || leadingPaneWidthDp < 480.dp
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .verticalScroll(primaryScrollState)
+                                            .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.menuItemHorizontalPadding)
+                                            .testTag("login_scroll_container"),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                    ) {
+                                        LoginTopBar(
+                                            host = host,
+                                            maxWidth = compactContentMaxWidth,
+                                            wrapTopBar = bookWrapTopBar,
+                                            paletteKey = paletteKey,
+                                            layoutKey = layoutKey,
+                                            appLanguageTag = appLanguageTag,
+                                            onOpenLanguagePicker = onOpenLanguagePicker,
+                                            onOpenSound = onOpenSound,
+                                            onOpenAppearance = onOpenAppearance,
+                                            onOpenSettings = onOpenSettings,
+                                        )
+                                        Spacer(Modifier.height(LocalLinkpointDensity.current.listSpacing))
+                                        PostCrashLoginBanner(
+                                            host = host,
+                                            modifier = Modifier
+                                                .widthIn(max = compactContentMaxWidth)
+                                                .fillMaxWidth()
+                                                .padding(bottom = LocalLinkpointDensity.current.cardPadding),
+                                        )
+                                        movableLoginFormCard(Modifier.widthIn(max = compactContentMaxWidth).fillMaxWidth())
+                                        savedCrashButton(compactContentMaxWidth)
+                                    }
+                                }
+
+                                isTabletopTwoPane -> {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .verticalScroll(primaryScrollState)
+                                            .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.cardPadding)
+                                            .testTag("login_scroll_container"),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                    ) {
+                                        PostCrashLoginBanner(
+                                            host = host,
+                                            modifier = Modifier
+                                                .widthIn(max = compactContentMaxWidth)
+                                                .fillMaxWidth()
+                                                .padding(bottom = LocalLinkpointDensity.current.cardPadding),
+                                        )
+                                        movableLoginFormCard(Modifier.widthIn(max = compactContentMaxWidth).fillMaxWidth())
+                                        savedCrashButton(compactContentMaxWidth)
+                                    }
+                                }
+
+                                else -> {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .verticalScroll(primaryScrollState)
+                                            .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.cardPadding)
+                                            .testTag("login_scroll_container"),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                    ) {
+                                        LoginTopBar(
+                                            host = host,
+                                            maxWidth = compactContentMaxWidth,
+                                            wrapTopBar = wrapTopBar,
+                                            paletteKey = paletteKey,
+                                            layoutKey = layoutKey,
+                                            appLanguageTag = appLanguageTag,
+                                            onOpenLanguagePicker = onOpenLanguagePicker,
+                                            onOpenSound = onOpenSound,
+                                            onOpenAppearance = onOpenAppearance,
+                                            onOpenSettings = onOpenSettings,
+                                        )
+                                        Spacer(Modifier.height(LocalLinkpointDensity.current.listSpacing))
+                                        PostCrashLoginBanner(
+                                            host = host,
+                                            modifier = Modifier
+                                                .widthIn(max = compactContentMaxWidth)
+                                                .fillMaxWidth()
+                                                .padding(bottom = LocalLinkpointDensity.current.cardPadding),
+                                        )
+                                        movableLoginFormCard(Modifier.widthIn(max = compactContentMaxWidth).fillMaxWidth())
+                                        savedCrashButton(compactContentMaxWidth)
+                                    }
+                                }
                             }
                         }
-
-                        isTabletopTwoPane -> {
-                            Column(
-                                modifier = paneModifier
-                                    .verticalScroll(primaryScrollState)
-                                    .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.cardPadding)
-                                    .testTag("login_scroll_container"),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                            ) {
-                                PostCrashLoginBanner(
-                                    host = host,
-                                    modifier = Modifier
-                                        .widthIn(max = compactContentMaxWidth)
-                                        .fillMaxWidth()
-                                        .padding(bottom = LocalLinkpointDensity.current.cardPadding),
-                                )
-                                movableLoginFormCard(Modifier.widthIn(max = compactContentMaxWidth).fillMaxWidth())
-                                savedCrashButton(compactContentMaxWidth)
-                            }
-                        }
-
-                        isTabletopFormOnly -> {
-                            Column(
-                                modifier = paneModifier
-                                    .verticalScroll(primaryScrollState)
-                                    .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.cardPadding)
-                                    .testTag("login_scroll_container"),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                            ) {
-                                LoginTopBar(
-                                    host = host,
-                                    maxWidth = compactContentMaxWidth,
-                                    wrapTopBar = wrapTopBar,
-                                    paletteKey = paletteKey,
-                                    layoutKey = layoutKey,
-                                    appLanguageTag = appLanguageTag,
-                                    onOpenLanguagePicker = onOpenLanguagePicker,
-                                    onOpenSound = onOpenSound,
-                                    onOpenAppearance = onOpenAppearance,
-                                    onOpenSettings = onOpenSettings,
-                                )
-                                Spacer(Modifier.height(LocalLinkpointDensity.current.listSpacing))
-                                PostCrashLoginBanner(
-                                    host = host,
-                                    modifier = Modifier
-                                        .widthIn(max = compactContentMaxWidth)
-                                        .fillMaxWidth()
-                                        .padding(bottom = LocalLinkpointDensity.current.cardPadding),
-                                )
-                                movableLoginFormCard(Modifier.widthIn(max = compactContentMaxWidth).fillMaxWidth())
-                                savedCrashButton(compactContentMaxWidth)
-                            }
-                        }
-
-                        else -> renderFlatOrSinglePane(paneModifier)
+                    } else {
+                        renderFlatOrSinglePane(paneModifier)
                     }
                 },
                 secondaryContent = { paneModifier ->
@@ -690,6 +702,7 @@ internal fun LoginResponsiveLayout(
                         isBookTwoPane -> {
                             Column(
                                 modifier = paneModifier
+                                    .testTag("login_split_secondary_pane")
                                     .verticalScroll(secondaryScrollState)
                                     .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.menuItemHorizontalPadding),
                                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -705,6 +718,7 @@ internal fun LoginResponsiveLayout(
                         isTabletopTwoPane -> {
                             Column(
                                 modifier = paneModifier
+                                    .testTag("login_split_secondary_pane")
                                     .verticalScroll(secondaryScrollState)
                                     .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.cardPadding),
                                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -730,7 +744,7 @@ internal fun LoginResponsiveLayout(
                             }
                         }
 
-                        else -> Box(modifier = paneModifier)
+                        else -> Box(modifier = paneModifier.testTag("login_split_secondary_pane"))
                     }
                 },
             )

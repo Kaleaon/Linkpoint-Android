@@ -54,6 +54,7 @@ import app.linkpoint.core.tools.RlvaOwnerVerificationMode
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.*
 import app.linkpoint.viewer.input.KeyChord
 import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.locale.AppLanguages
@@ -202,6 +203,7 @@ internal val SETTINGS_PANEL_DESCRIPTORS: List<SettingsPanelDescriptor> = listOf(
         category = SettingsPanelCategory.ACCOUNT_SAFETY,
         defaultExpanded = false,
     ),
+    settingsAvatarNameplatesPanelDescriptor(),
     SettingsPanelDescriptor(
         key = SETTINGS_CHAT_BEHAVIOR_PANEL_KEY,
         titleRes = R.string.settings_chat_behavior_panel_title,
@@ -441,12 +443,17 @@ internal fun settingsPanelSearchText(
             stringResource(R.string.social_display_name_format_display_only),
             stringResource(R.string.social_display_name_format_legacy_only),
         ).joinToString(" "),
+        SETTINGS_AVATAR_NAMEPLATES_PANEL_KEY to settingsAvatarNameplatesSearchText(),
         SETTINGS_CHAT_BEHAVIOR_PANEL_KEY to listOf(
             stringResource(R.string.settings_chat_behavior_subtitle_default),
             stringResource(R.string.settings_chat_behavior_subtitle_typing),
             stringResource(R.string.settings_chat_behavior_subtitle_bubbles),
             stringResource(R.string.settings_chat_behavior_subtitle_auto_replace),
             stringResource(R.string.settings_chat_behavior_subtitle_dictation),
+            stringResource(R.string.settings_chat_display_section_title),
+            stringResource(R.string.settings_chat_font_size_label),
+            stringResource(R.string.settings_show_chat_timestamps_title),
+            stringResource(R.string.settings_show_chat_timestamp_seconds_title),
         ).joinToString(" "),
         SETTINGS_KEYWORD_ALERTS_PANEL_KEY to
             stringResource(R.string.settings_keyword_alerts_subtitle),
@@ -561,7 +568,6 @@ internal fun SettingsScreen(
     val lp = LocalLinkpoint.current
     val activeLayout = LocalLinkpointLayout.current
     val currentPalette by host.palette.collectAsStateWithLifecycle()
-    val currentLayout by host.layout.collectAsStateWithLifecycle()
     val activePalette = Palettes.byKey(currentPalette)
     val activeGroup = activePalette.family()
 
@@ -915,7 +921,6 @@ internal fun SettingsScreen(
                                 val uiEffects by host.uiEffectsState.collectAsStateWithLifecycle()
                                 var showAppearanceStudio by rememberSaveable { mutableStateOf(false) }
                                 AppearanceStudioLauncherCard(
-                                    currentLayoutKey = currentLayout,
                                     currentPaletteKey = currentPalette,
                                     crtEffectsEnabled = uiEffects.crtEffectsEnabled,
                                     crtPausedByPowerPolicy = uiEffects.crtPausedByPowerPolicy,
@@ -1109,6 +1114,17 @@ internal fun SettingsScreen(
                                 }
                             }
 
+                            SETTINGS_AVATAR_NAMEPLATES_PANEL_KEY -> item(key = SETTINGS_AVATAR_NAMEPLATES_PANEL_KEY) {
+                                SettingsAvatarNameplatesPanel(
+                                    host = host,
+                                    accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.APPEARANCE, activeGroup, cs, lp),
+                                    collapsible = descriptor.collapsible,
+                                    expanded = panelExpanded,
+                                    onToggleExpanded = togglePanel,
+                                    collapseToggleTestTag = headerTag,
+                                )
+                            }
+
                             SETTINGS_CHAT_BEHAVIOR_PANEL_KEY -> item(key = SETTINGS_CHAT_BEHAVIOR_PANEL_KEY) {
                                 SettingsChatBehaviorPanel(
                                     host = host,
@@ -1235,7 +1251,7 @@ internal fun SettingsScreen(
                                         ),
                                         checked = hapticsEnabled,
                                         onCheckedChange = { enabled ->
-                                            host.setHapticFeedbackEnabled(enabled)
+                                            host.haptics.setHapticFeedbackEnabled(enabled)
                                             if (enabled) {
                                                 // Immediate confirmation pulse when re-enabling haptics
                                                 LinkpointHaptics.performToggle(settingsView, checked = true, enabled = true)
@@ -1254,12 +1270,12 @@ internal fun SettingsScreen(
                                             },
                                         ),
                                         checked = worldHapticsEnabled,
-                                        onCheckedChange = { enabled -> host.setWorldHapticsEnabled(enabled) },
+                                        onCheckedChange = { enabled -> host.haptics.setWorldHapticsEnabled(enabled) },
                                         enabled = hapticsEnabled,
                                         modifier = Modifier.testTag("settings_world_haptics_toggle"),
                                     )
                                     WorldAndBeatHapticsSettingsControls(
-                                        host = host,
+                                        haptics = host.haptics,
                                         hapticsEnabled = hapticsEnabled,
                                         worldHapticsEnabled = worldHapticsEnabled,
                                         gamepadRumbleEnabled = gamepadRumbleEnabled,

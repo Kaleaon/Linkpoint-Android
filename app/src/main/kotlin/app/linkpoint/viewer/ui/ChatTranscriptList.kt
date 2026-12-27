@@ -11,6 +11,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -34,6 +35,7 @@ import app.linkpoint.viewer.KeywordAlertMatcher
 import app.linkpoint.viewer.KeywordAlertScope
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.chat.MessageTranslationState
+import app.linkpoint.viewer.data.ChatFontSize
 import app.linkpoint.viewer.data.MapTileLoader
 import app.linkpoint.viewer.theme.KeywordAlertStyleResolver
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
@@ -55,7 +57,6 @@ import app.linkpoint.viewer.ui.components.TranscriptSearchMatch
 import app.linkpoint.viewer.ui.components.audioCombinedClickable
 import app.linkpoint.viewer.ui.components.buildSearchHighlightedText
 import app.linkpoint.viewer.ui.components.rememberTranscriptAutoScrollState
-import java.util.Locale
 import java.util.UUID
 
 @Composable
@@ -105,6 +106,9 @@ internal fun TranscriptList(
     searchPausedAutoScroll: Boolean = false,
     headerContent: (@Composable () -> Unit)? = null,
     footerContent: (@Composable () -> Unit)? = null,
+    chatFontSize: ChatFontSize = ChatFontSize.MEDIUM,
+    showChatTimestamps: Boolean = true,
+    showChatTimestampSeconds: Boolean = false,
 ) {
     ChatDraftRecompositionHooks.onTranscriptListComposed?.invoke()
     val context = LocalContext.current
@@ -195,9 +199,15 @@ internal fun TranscriptList(
                 }
             }
             itemsIndexed(messages, key = { _, msg -> msg.id }) { idx, msg ->
-                val locale = Locale.getDefault()
-                val time = remember(msg.timestampMs, locale) {
-                    LocaleFormatters.formatLocalizedShortTime(msg.timestampMs, locale = locale)
+                val locale = LocalConfiguration.current.locales.get(0)
+                    ?: LocaleFormatters.defaultLocale()
+                val time = remember(msg.timestampMs, showChatTimestamps, showChatTimestampSeconds, locale) {
+                    formatChatTimestamp(
+                        timestampMs = msg.timestampMs,
+                        showTimestamps = showChatTimestamps,
+                        showSeconds = showChatTimestampSeconds,
+                        locale = locale,
+                    )
                 }
                 val senderId = msg.senderId
                 val canBlock = !readOnly && onToggleBlock != null && !msg.outgoing && senderId != null && senderId != selfId
@@ -312,11 +322,13 @@ internal fun TranscriptList(
                     activeOccurrenceIndex = activeSenderOccurrence,
                 )
                 val primarySet = senderSetInfo?.primarySet
-                val messageBodyStyle = if (isCommandPromptChrome) {
-                    MaterialTheme.typography.bodyMedium.copy(fontFamily = look.monoFontFamily)
-                } else {
-                    MaterialTheme.typography.bodyMedium
-                }
+                val messageBodyStyle = (
+                    if (isCommandPromptChrome) {
+                        MaterialTheme.typography.bodyMedium.copy(fontFamily = look.monoFontFamily)
+                    } else {
+                        MaterialTheme.typography.bodyMedium
+                    }
+                    ).scaledBy(chatFontSize)
                 val (rowSurfaceStyle, effectiveBodyColor) = resolveChatTranscriptRowVisuals(
                     look = look,
                     colorScheme = cs,
@@ -466,15 +478,17 @@ internal fun TranscriptList(
                                     modifier = Modifier.testTag("chat_set_badge_${msg.id}"),
                                 )
                             }
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                text = "· $time",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = cs.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                softWrap = false,
-                            )
+                            if (time != null) {
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = "· $time",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = cs.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    softWrap = false,
+                                )
+                            }
                             if (isKeywordMatch) {
                                 Spacer(Modifier.width(6.dp))
                                 KeywordAlertBadge(
@@ -523,6 +537,9 @@ internal fun TranscriptList(
                 QueuedChatBubble(
                     queued = queued,
                     onCancel = onCancelQueued?.let { cancel -> { cancel(queued.clientId) } },
+                    chatFontSize = chatFontSize,
+                    showChatTimestamps = showChatTimestamps,
+                    showChatTimestampSeconds = showChatTimestampSeconds,
                 )
             }
             items(lures, key = { "lure_${it.id}" }) { item ->

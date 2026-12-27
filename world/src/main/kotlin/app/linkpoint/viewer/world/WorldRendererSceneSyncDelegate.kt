@@ -1,10 +1,12 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.LlMesh
 import app.linkpoint.core.scene.MeshFace
+import app.linkpoint.core.scene.MeshOccluderProxyBox
 import app.linkpoint.core.scene.MeshSkinner
 import app.linkpoint.core.scene.ResolvedAvatarTexture
 import app.linkpoint.core.scene.ResolvedPbr
@@ -12,7 +14,10 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.terrain.HeightmapSnapshot
+import app.linkpoint.viewer.world.shared.OcclusionCullingConfig
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
+import app.linkpoint.viewer.world.shared.SoftwareOcclusionPolicy
 import app.linkpoint.viewer.world.shared.TransmissionThicknessChannelMask
 import com.google.android.filament.MaterialInstance
 import com.google.android.filament.MorphTargetBuffer
@@ -28,7 +33,33 @@ internal class WorldRendererSceneSyncDelegate(
     internal val occlusionPbrAlphaResolver: (SimObject, Int) -> AlphaMode? = { o, faceIndex ->
         resolvePbrAlphaModeNoFetch(o, faceIndex)
     }
+    internal val occlusionTextureHasAlphaResolver: (UUID) -> Boolean? = { id -> host.gpuTextures.peekTextureHasAlpha(id) }
+    internal val occlusionMeshProxyBoxResolver: (UUID) -> MeshOccluderProxyBox? = { id -> host.meshes.peekOccluderProxyBox(id) }
     internal val meshRequestTracker = WorldMeshRequestTracker()
+
+    companion object {
+        internal fun buildOcclusionConfig(
+            deviceTier: app.linkpoint.core.DeviceTier,
+            filter: RenderDebugFilter,
+            viewProjValid: Boolean,
+            viewProj: FloatArray,
+            pbrAlphaModeForFace: (SimObject, Int) -> AlphaMode?,
+            textureHasAlpha: (UUID) -> Boolean?,
+            meshOccluderProxyBox: (UUID) -> MeshOccluderProxyBox?,
+            heightmapSnapshot: HeightmapSnapshot?,
+        ): OcclusionCullingConfig? {
+            if (!SoftwareOcclusionPolicy.isEnabled(deviceTier, filter)) return null
+            if (!viewProjValid) return null
+            return OcclusionCullingConfig(
+                enabled = true,
+                viewProj = viewProj,
+                pbrAlphaModeForFace = pbrAlphaModeForFace,
+                textureHasAlpha = textureHasAlpha,
+                meshOccluderProxyBox = meshOccluderProxyBox,
+                heightmapSnapshot = if (filter.showTerrain) heightmapSnapshot else null,
+            )
+        }
+    }
 
     fun update(dt: Float, now: Long) = updateImpl(dt, now)
 

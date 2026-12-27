@@ -271,10 +271,19 @@ internal fun hudChipBorderColor(
         }
     }
     return when (chipChrome.borderColorRole) {
-        HudChipBorderColorRole.ACCENT_ALWAYS -> if (highContrast) {
-            ColorContrast.ensureMinContrast(fg = accent, bg = referenceBg, minRatio = chromeFloor)
+        HudChipBorderColorRole.ACCENT_ALWAYS -> if (active) {
+            ColorContrast.ensureMinContrastAgainstBoth(
+                fg = accent,
+                bg1 = referenceBg,
+                bg2 = colorScheme.background,
+                minRatio = chromeFloor,
+            )
         } else {
-            accent
+            ColorContrast.ensureMinContrast(
+                fg = accent,
+                bg = referenceBg,
+                minRatio = chromeFloor,
+            )
         }
 
         HudChipBorderColorRole.OUTLINE_VARIANT_ALWAYS -> if (highContrast) {
@@ -361,8 +370,9 @@ internal fun resolveHudChipBorderPolicy(
     effectiveBorder: BorderStroke?,
     glassEnabled: Boolean = true,
     inFrostedBackdropHost: Boolean = false,
+    highContrast: Boolean = false,
 ): HudChipBorderPolicy {
-    val usesFrostedChipRim = LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.FROSTED &&
+    val usesFrostedChipRim = LookResolver.effectiveSurfaceTreatment(pack, highContrast) == SurfaceTreatment.FROSTED &&
         !isActive &&
         glassEnabled &&
         !inFrostedBackdropHost
@@ -394,13 +404,14 @@ internal fun hudChipUsesShaderBackdrop(
     isActive: Boolean,
     glassEnabled: Boolean = true,
     inFrostedBackdropHost: Boolean = false,
+    highContrast: Boolean = false,
 ): Boolean = when {
-    LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.FROSTED &&
+    LookResolver.effectiveSurfaceTreatment(pack, highContrast) == SurfaceTreatment.FROSTED &&
         !isActive &&
         glassEnabled &&
         !inFrostedBackdropHost -> true
 
-    pack.navChrome == NavChrome.FRUTIGER_AERO -> true
+    LookResolver.effectiveSurfaceTreatment(pack, highContrast) == SurfaceTreatment.GLOSS -> true
 
     pack.navChrome == NavChrome.MAC_AQUA && isActive -> true
 
@@ -487,6 +498,7 @@ internal fun hudChipBackgroundColor(
             isActive = isActive,
             glassEnabled = glassEnabled,
             inFrostedBackdropHost = inFrostedBackdropHost,
+            highContrast = highContrast,
         )
     ) {
         return Color.Transparent
@@ -501,7 +513,7 @@ internal fun hudChipBackgroundColor(
     }
     return when {
         isActive -> activeBaseBg
-        resolvedLook.look.card == CardStyle.CAP -> colorScheme.background.copy(alpha = resolvedLook.lcars.hudChipInactiveAlpha)
+        resolvedLook.look.card == CardStyle.CAP -> colorScheme.background.copy(alpha = resolvedLook.hudChipInactiveAlpha)
         else -> resolvedLook.chipInactiveContainer.copy(alpha = resolvedLook.hudChipInactiveAlpha)
     }
 }

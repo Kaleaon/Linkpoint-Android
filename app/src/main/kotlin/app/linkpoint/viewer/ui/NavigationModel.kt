@@ -481,23 +481,120 @@ data class DeepLinkNavResult(
     val enableSplitCockpit: Boolean,
     val splitPane: SplitCockpitPane?,
     val exitZenMode: Boolean = true,
+    val openDesktopFloaterId: String? = null,
 )
 
 internal fun resolveDeepLinkNavigation(
     currentDestination: NavDestination,
     isSplitViewport: Boolean,
-): DeepLinkNavResult = if (currentDestination == NavDestination.WORLD && isSplitViewport) {
-    DeepLinkNavResult(
+    desktopFloatersModeActive: Boolean = false,
+): DeepLinkNavResult = when {
+    desktopFloatersModeActive -> DeepLinkNavResult(
+        destination = NavDestination.WORLD,
+        enableSplitCockpit = false,
+        splitPane = null,
+        exitZenMode = true,
+        openDesktopFloaterId = "chat",
+    )
+
+    currentDestination == NavDestination.WORLD && isSplitViewport -> DeepLinkNavResult(
         destination = NavDestination.WORLD,
         enableSplitCockpit = true,
         splitPane = SplitCockpitPane.CHAT,
         exitZenMode = true,
     )
-} else {
-    DeepLinkNavResult(
+
+    else -> DeepLinkNavResult(
         destination = NavDestination.CHAT,
         enableSplitCockpit = false,
         splitPane = null,
         exitZenMode = true,
     )
+}
+
+/**
+ * Resolved navigation action for programmatic tab and subscreen requests in `Root`.
+ */
+internal sealed interface ProgrammaticNavAction {
+    /** Open or focus a desktop floater panel while pinning [NavDestination.WORLD]. */
+    data class OpenDesktopFloater(
+        val floaterId: String,
+        val consumePendingMoreRequestId: Long? = null,
+    ) : ProgrammaticNavAction
+
+    /** Open the desktop `More` modal overlay while pinning [NavDestination.WORLD]. */
+    data class OpenDesktopMoreModal(
+        val moreScreen: String?,
+    ) : ProgrammaticNavAction
+
+    /** Switch the root shell destination directly. */
+    data class NavigateDestination(
+        val destination: NavDestination,
+    ) : ProgrammaticNavAction
+}
+
+/**
+ * Pure navigation resolver for programmatic navigation requests in `Root`.
+ *
+ * When [desktopFloatersModeActive] is true, routes non-`WORLD` destinations and `MORE` subscreens
+ * to their matching desktop floater panel (or desktop `More` modal fallback) while keeping
+ * [NavDestination.WORLD] pinned so `DesktopFloatersHost` stays mounted.
+ */
+internal fun resolveProgrammaticNavigation(
+    target: NavDestination,
+    desktopFloatersModeActive: Boolean,
+    pendingMoreNavigation: Pair<Long, String?>? = null,
+): ProgrammaticNavAction {
+    if (!desktopFloatersModeActive) {
+        return ProgrammaticNavAction.NavigateDestination(target)
+    }
+    if (target == NavDestination.MORE) {
+        val moreScreen = pendingMoreNavigation?.second
+        val floaterId = moreScreen?.let(::resolveDesktopFloaterPanelIdForMoreScreen)
+        return if (floaterId != null) {
+            ProgrammaticNavAction.OpenDesktopFloater(
+                floaterId = floaterId,
+                consumePendingMoreRequestId = pendingMoreNavigation.first,
+            )
+        } else {
+            ProgrammaticNavAction.OpenDesktopMoreModal(moreScreen = moreScreen)
+        }
+    }
+    val floaterId = target.toDesktopFloaterPanelId()
+    return if (floaterId != null) {
+        ProgrammaticNavAction.OpenDesktopFloater(floaterId = floaterId)
+    } else {
+        ProgrammaticNavAction.NavigateDestination(target)
+    }
+}
+
+internal fun dispatchProgrammaticNavigation(
+    target: NavDestination,
+    desktopFloatersModeActive: Boolean,
+    pendingMoreNavigation: Pair<Long, String?>? = null,
+    onConsumeMoreNavigation: (Long) -> Unit,
+    onOpenDesktopFloater: (String) -> Unit,
+    onOpenDesktopMoreModal: (String?) -> Unit,
+    onNavigateDestination: (NavDestination) -> Unit,
+) {
+    when (
+        val action = resolveProgrammaticNavigation(
+            target = target,
+            desktopFloatersModeActive = desktopFloatersModeActive,
+            pendingMoreNavigation = pendingMoreNavigation,
+        )
+    ) {
+        is ProgrammaticNavAction.OpenDesktopFloater -> {
+            action.consumePendingMoreRequestId?.let(onConsumeMoreNavigation)
+            onOpenDesktopFloater(action.floaterId)
+        }
+
+        is ProgrammaticNavAction.OpenDesktopMoreModal -> {
+            onOpenDesktopMoreModal(action.moreScreen)
+        }
+
+        is ProgrammaticNavAction.NavigateDestination -> {
+            onNavigateDestination(action.destination)
+        }
+    }
 }

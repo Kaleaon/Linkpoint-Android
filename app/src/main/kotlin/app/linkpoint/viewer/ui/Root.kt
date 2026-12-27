@@ -121,6 +121,7 @@ import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.LocalWorldInputController
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ParcelAudioBar
 import app.linkpoint.viewer.ui.components.ParcelAudioBarLogic
 import app.linkpoint.viewer.ui.components.PredictiveBackDefaults
@@ -289,16 +290,22 @@ fun LinkpointApp(
                             posture = windowPosture,
                             desktopFloatersEnabled = loginDesktopFloatersEnabled,
                         )
+                        val currentLoginHostState = rememberUpdatedState(host)
+                        val loginBody = remember(host) {
+                            movableContentOf {
+                                LoginScreen(currentLoginHostState.value)
+                            }
+                        }
                         NonShellSoftKeyBarHost(isInPip = isInPip) {
                             LiquidGlassBackdropBlurHost(modifier = Modifier.fillMaxSize()) {
                                 if (loginSplitMode == SplitCockpitMode.DESKTOP_FLOATERS) {
                                     DesktopOverlayModalContainer(
                                         paneTitle = stringResource(R.string.desktop_overlay_login_pane_title),
                                     ) {
-                                        LoginScreen(host)
+                                        loginBody()
                                     }
                                 } else {
-                                    LoginScreen(host)
+                                    loginBody()
                                 }
                             }
                         }
@@ -548,7 +555,8 @@ private fun DeepLinkNavigationEffect(
     target: Any?,
     currentDestination: NavDestination,
     splitCockpitAvailable: Boolean,
-    onNavigate: (NavDestination, Boolean, SplitCockpitPane?, Boolean) -> Unit,
+    desktopFloatersModeActive: Boolean,
+    onNavigate: (DeepLinkNavResult) -> Unit,
 ) {
     LaunchedEffect(target) {
         if (target != null) {
@@ -556,8 +564,9 @@ private fun DeepLinkNavigationEffect(
                 resolveDeepLinkNavigation(
                     currentDestination = currentDestination,
                     isSplitViewport = shouldRouteChatTriggerToDockedCockpit(currentDestination, splitCockpitAvailable),
+                    desktopFloatersModeActive = desktopFloatersModeActive,
                 )
-            onNavigate(nav.destination, nav.enableSplitCockpit, nav.splitPane, nav.exitZenMode)
+            onNavigate(nav)
         }
     }
 }
@@ -624,20 +633,68 @@ internal fun Main(
     val inventoryShareTarget by host.inventoryShareTarget.collectAsStateWithLifecycle()
     val abuseReportTarget by host.abuseReportTarget.collectAsStateWithLifecycle()
     val snack = remember { SnackbarHostState() }
-    val applyDeepLinkNavigation: (NavDestination, Boolean, SplitCockpitPane?, Boolean) -> Unit =
-        { targetDestination, enableSplitCockpit, splitPane, exitZenMode ->
-            destination = targetDestination
-            if (enableSplitCockpit) {
-                splitCockpitEnabled = true
-                splitPaneTab = splitPane ?: SplitCockpitPane.CHAT
-            }
-            if (exitZenMode && targetDestination == NavDestination.WORLD) zenMode = false
+    var desktopMoreModalOpen by rememberSaveable { mutableStateOf(false) }
+    val currentDesktopFloatersMode by rememberUpdatedState(desktopFloatersModeActive)
+    val isDesktopFloatersMode: () -> Boolean = { currentDesktopFloatersMode }
+
+    val dismissDesktopMoreModal: () -> Unit = {
+        desktopMoreModalOpen = false
+        host.pendingMoreNavigation.value?.let { host.consumeMoreNavigation(it.first) }
+        host.reportMoreSubscreen(null)
+    }
+
+    val openDesktopMoreModal: (String?) -> Unit = { moreScreen ->
+        destination = NavDestination.WORLD
+        desktopMoreModalOpen = true
+        if (moreScreen.isNullOrBlank()) {
+            val _ = host.requestAppNavigation(clearMoreScreen = true)
+        } else {
+            val _ = host.requestAppNavigation(moreScreen = moreScreen)
         }
+    }
+
+    val openDesktopFloater: (String) -> Unit = { floaterId ->
+        if (desktopMoreModalOpen) {
+            dismissDesktopMoreModal()
+        }
+        openDesktopFloaterInWorkspace(
+            floaterId = floaterId,
+            host = host,
+            onPinWorldDestination = { destination = NavDestination.WORLD },
+        )
+    }
+
+    val applyProgrammaticNavigation: (NavDestination, Pair<Long, String?>?) -> Unit =
+        { target, pendingMore ->
+            dispatchProgrammaticNavigation(
+                target = target,
+                desktopFloatersModeActive = currentDesktopFloatersMode,
+                pendingMoreNavigation = pendingMore,
+                onConsumeMoreNavigation = host::consumeMoreNavigation,
+                onOpenDesktopFloater = openDesktopFloater,
+                onOpenDesktopMoreModal = openDesktopMoreModal,
+                onNavigateDestination = { destination = it },
+            )
+        }
+
+    val applyDeepLinkNavigation: (DeepLinkNavResult) -> Unit = { nav ->
+        if (nav.openDesktopFloaterId != null) {
+            openDesktopFloater(nav.openDesktopFloaterId)
+        } else {
+            destination = nav.destination
+        }
+        if (nav.enableSplitCockpit) {
+            splitCockpitEnabled = true
+            splitPaneTab = nav.splitPane ?: SplitCockpitPane.CHAT
+        }
+        if (nav.exitZenMode && nav.destination == NavDestination.WORLD) zenMode = false
+    }
     val imTarget by host.imTarget.collectAsStateWithLifecycle()
     DeepLinkNavigationEffect(
         target = imTarget,
         currentDestination = destination,
         splitCockpitAvailable = splitCockpitAvailable,
+        desktopFloatersModeActive = desktopFloatersModeActive,
         onNavigate = applyDeepLinkNavigation,
     )
     val groupTarget by host.groupTarget.collectAsStateWithLifecycle()
@@ -645,6 +702,7 @@ internal fun Main(
         target = groupTarget,
         currentDestination = destination,
         splitCockpitAvailable = splitCockpitAvailable,
+        desktopFloatersModeActive = desktopFloatersModeActive,
         onNavigate = applyDeepLinkNavigation,
     )
     val conferenceTarget by host.conferenceTarget.collectAsStateWithLifecycle()
@@ -652,12 +710,16 @@ internal fun Main(
         target = conferenceTarget,
         currentDestination = destination,
         splitCockpitAvailable = splitCockpitAvailable,
+        desktopFloatersModeActive = desktopFloatersModeActive,
         onNavigate = applyDeepLinkNavigation,
     )
     val chatTabTarget by host.chatTabTarget.collectAsStateWithLifecycle()
     LaunchedEffect(chatTabTarget) {
         if (chatTabTarget != null) {
-            destination = NavDestination.CHAT
+            if (desktopFloatersModeActive) {
+                zenMode = false
+            }
+            applyProgrammaticNavigation(NavDestination.CHAT, null)
         }
     }
     val debugTab by host.debugTab.collectAsStateWithLifecycle()
@@ -678,7 +740,8 @@ internal fun Main(
             if (target == NavDestination.RADAR) {
                 host.peopleHubTab.value = PeopleHubTab.NEARBY
             }
-            if (target == NavDestination.MORE &&
+            if (!desktopFloatersModeActive &&
+                target == NavDestination.MORE &&
                 destination != NavDestination.MORE &&
                 host.pendingTabReturnPreserve.value == req.first
             ) {
@@ -689,7 +752,10 @@ internal fun Main(
                     ?.takeIf { it.second == null }
                     ?.let { host.consumeMoreNavigation(it.first) }
             }
-            destination = target
+            applyProgrammaticNavigation(
+                target,
+                if (target == NavDestination.MORE) host.pendingMoreNavigation.value else null,
+            )
         }
         host.consumeTabNavigation(req.first)
     }
@@ -791,38 +857,10 @@ internal fun Main(
             }
         }
     }
-    RootPendingNavigationEffects(host = host, onNavigate = { destination = it })
-
-    var desktopMoreModalOpen by rememberSaveable { mutableStateOf(false) }
-    val currentDesktopFloatersMode by rememberUpdatedState(desktopFloatersModeActive)
-    val isDesktopFloatersMode: () -> Boolean = { currentDesktopFloatersMode }
-
-    val dismissDesktopMoreModal: () -> Unit = {
-        desktopMoreModalOpen = false
-        host.pendingMoreNavigation.value?.let { host.consumeMoreNavigation(it.first) }
-        host.reportMoreSubscreen(null)
-    }
-
-    val openDesktopMoreModal: (String?) -> Unit = { moreScreen ->
-        destination = NavDestination.WORLD
-        desktopMoreModalOpen = true
-        if (moreScreen.isNullOrBlank()) {
-            val _ = host.requestAppNavigation(clearMoreScreen = true)
-        } else {
-            val _ = host.requestAppNavigation(moreScreen = moreScreen)
-        }
-    }
-
-    val openDesktopFloater: (String) -> Unit = { floaterId ->
-        if (desktopMoreModalOpen) {
-            dismissDesktopMoreModal()
-        }
-        openDesktopFloaterInWorkspace(
-            floaterId = floaterId,
-            host = host,
-            onPinWorldDestination = { destination = NavDestination.WORLD },
-        )
-    }
+    RootPendingNavigationEffects(
+        host = host,
+        onNavigate = { target -> applyProgrammaticNavigation(target, null) },
+    )
 
     val performUiAudio = rememberUiAudioPerformer()
     val currentPerformUiAudio by rememberUpdatedState(performUiAudio)
@@ -1612,13 +1650,15 @@ internal fun Main(
                     SideEffect { desktopTaskbarActive = shellHasDesktopTaskbar }
                     val miniMapStateNow by host.miniMapState.collectAsStateWithLifecycle()
                     val buildUndoRedoNow by host.buildUndoRedoAvailability.collectAsStateWithLifecycle()
-                    var desktopClockText by remember {
-                        mutableStateOf(formatDesktopClockTime())
+                    val desktopClockLocale = LocalConfiguration.current.locales.get(0)
+                        ?: LocaleFormatters.defaultLocale()
+                    var desktopClockText by remember(desktopClockLocale) {
+                        mutableStateOf(formatDesktopClockTime(locale = desktopClockLocale))
                     }
-                    LaunchedEffect(desktopModeEnabled) {
+                    LaunchedEffect(desktopModeEnabled, desktopClockLocale) {
                         if (!desktopModeEnabled) return@LaunchedEffect
                         while (true) {
-                            desktopClockText = formatDesktopClockTime()
+                            desktopClockText = formatDesktopClockTime(locale = desktopClockLocale)
                             delay(30_000L)
                         }
                     }
@@ -1872,22 +1912,23 @@ private fun RootPendingNavigationEffects(
     host: ViewerHost,
     onNavigate: (NavDestination) -> Unit,
 ) {
+    val currentOnNavigate by rememberUpdatedState(onNavigate)
     val pendingMapRegionQuery by host.pendingMapRegionQuery.collectAsStateWithLifecycle()
     val pendingOpenEepEditor by host.pendingOpenEepEditor.collectAsStateWithLifecycle()
     val pendingOpenLinkManager by host.pendingOpenLinkManager.collectAsStateWithLifecycle()
     LaunchedEffect(pendingMapRegionQuery) {
         if (!pendingMapRegionQuery.isNullOrBlank()) {
-            onNavigate(NavDestination.MAP)
+            currentOnNavigate(NavDestination.MAP)
         }
     }
     LaunchedEffect(pendingOpenEepEditor) {
         if (pendingOpenEepEditor) {
-            onNavigate(NavDestination.WORLD)
+            currentOnNavigate(NavDestination.WORLD)
         }
     }
     LaunchedEffect(pendingOpenLinkManager) {
         if (pendingOpenLinkManager != null) {
-            onNavigate(NavDestination.INVENTORY)
+            currentOnNavigate(NavDestination.INVENTORY)
         }
     }
 }
@@ -2291,31 +2332,34 @@ internal fun ShellBodyWithOverlayInsets(
                 content()
             }
             if (showParcelAudioBar) {
-                val uncoveredAudioBarSides = buildUncoveredTopHorizontalSides(
-                    startCovered = worldOverlayStart > 0.dp,
-                    topCovered = worldOverlayTop > 0.dp,
-                    endCovered = worldOverlayEnd > 0.dp,
-                )
+                val layout = LocalLinkpointLayout.current
+                val bookLeadingPaneWidthDp = rememberBookLeadingPaneWidthDp(rememberWindowWidthDp())
+                val audioBarHorizontalMargin = if (layout.navChrome == NavChrome.LIQUID_GLASS) {
+                    LpLayoutModel.geometryFor(layout.key).panelGapDp.dp
+                } else {
+                    0.dp
+                }
                 Box(
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
+                    modifier = bookLeadingPaneOverlayHost(
+                        bookLeadingPaneWidthDp = bookLeadingPaneWidthDp,
+                        bookAlignment = Alignment.TopStart,
+                        defaultAlignment = Alignment.TopStart,
+                        startOffsetDp = worldOverlayStart,
+                        verticalSafeAreaSide = if (worldOverlayTop <= 0.dp) WindowInsetsSides.Top else null,
+                        applySafeAreaPadding = true,
+                        endEdgeCovered = worldOverlayEnd > 0.dp,
+                        onSizeChanged = { parcelAudioOverlayBottomPx = it.height },
+                    )
                         .fillMaxWidth()
-                        .onSizeChanged { parcelAudioOverlayBottomPx = it.height }
-                        .then(
-                            if (uncoveredAudioBarSides != null) {
-                                Modifier.safeAreaChromePadding(uncoveredAudioBarSides)
-                            } else {
-                                Modifier
-                            },
-                        )
                         .padding(
-                            start = worldOverlayStart,
                             top = worldOverlayTop,
-                            end = worldOverlayEnd,
-                        ),
+                            end = if (bookLeadingPaneWidthDp != null) 0.dp else worldOverlayEnd,
+                        )
+                        .padding(horizontal = audioBarHorizontalMargin),
                 ) {
                     ParcelAudioBar(
                         host = host,
+                        floatingOverlay = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
@@ -2325,6 +2369,11 @@ internal fun ShellBodyWithOverlayInsets(
     }
     val nonWorldTopPadding = overlayInsets.calculateTopPadding()
     val nonWorldStartPadding = overlayInsets.calculateStartPadding(layoutDirection)
+    val nonWorldEndPadding = overlayInsets.calculateEndPadding(layoutDirection)
+    val nonWorldBottomPadding = overlayInsets.calculateBottomPadding()
+    val remainingNonWorldOverlayInsets = remember(nonWorldEndPadding, nonWorldBottomPadding) {
+        PaddingValues(end = nonWorldEndPadding, bottom = nonWorldBottomPadding)
+    }
     Column(
         Modifier
             .fillMaxSize()
@@ -2337,24 +2386,11 @@ internal fun ShellBodyWithOverlayInsets(
             )
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            content()
+            CompositionLocalProvider(LocalShellOverlayInsets provides remainingNonWorldOverlayInsets) {
+                content()
+            }
         }
     }
-}
-
-private fun buildUncoveredTopHorizontalSides(
-    startCovered: Boolean,
-    topCovered: Boolean,
-    endCovered: Boolean,
-): WindowInsetsSides? {
-    var sides: WindowInsetsSides? = null
-    fun add(side: WindowInsetsSides) {
-        sides = sides?.plus(side) ?: side
-    }
-    if (!startCovered) add(WindowInsetsSides.Start)
-    if (!topCovered) add(WindowInsetsSides.Top)
-    if (!endCovered) add(WindowInsetsSides.End)
-    return sides
 }
 
 @Composable
@@ -3063,92 +3099,50 @@ internal fun LinkpointNavChromeShell(
         return
     }
     when (effectiveNavChrome) {
-        NavChrome.LCARS_SPLIT_FRAME -> {
-            LcarsSplitFrameShell(
-                state = effectiveState,
-                host = effectiveState.host,
-                content = content,
-            )
-        }
+        NavChrome.LCARS_SPLIT_FRAME -> LcarsSplitFrameShell(
+            state = effectiveState,
+            host = effectiveState.host,
+            content = content,
+        )
 
-        NavChrome.TOP_PIVOT -> {
-            MetroPivotShell(state = effectiveState, content = content)
-        }
+        NavChrome.TOP_PIVOT -> MetroPivotShell(state = effectiveState, content = content)
 
-        NavChrome.LEFT_RAIL -> {
-            RuleAndRailShell(state = effectiveState, content = content)
-        }
+        NavChrome.LEFT_RAIL -> RuleAndRailShell(state = effectiveState, content = content)
 
-        NavChrome.BOTTOM_TERMINAL -> {
-            TerminalWireframeShell(state = effectiveState, content = content)
-        }
+        NavChrome.BOTTOM_TERMINAL -> TerminalWireframeShell(state = effectiveState, content = content)
 
-        NavChrome.BOTTOM_EDITORIAL -> {
-            PressEditorialShell(state = effectiveState, content = content)
-        }
+        NavChrome.BOTTOM_EDITORIAL -> PressEditorialShell(state = effectiveState, content = content)
 
-        NavChrome.BOTTOM_DOCK -> {
-            PolishedGlassShell(state = effectiveState, content = content)
-        }
+        NavChrome.BOTTOM_DOCK -> PolishedGlassShell(state = effectiveState, content = content)
 
-        NavChrome.ORBITAL_HUD -> {
-            OrbitalHudShell(state = effectiveState, content = content)
-        }
+        NavChrome.ORBITAL_HUD -> OrbitalHudShell(state = effectiveState, content = content)
 
-        NavChrome.COMPACT_DOCK -> {
-            CompactDockShell(state = effectiveState, content = content)
-        }
+        NavChrome.COMPACT_DOCK -> CompactDockShell(state = effectiveState, content = content)
 
-        NavChrome.PIP_BOY -> {
-            PipBoyConsoleShell(state = effectiveState, content = content)
-        }
+        NavChrome.PIP_BOY -> PipBoyConsoleShell(state = effectiveState, content = content)
 
-        NavChrome.STARGATE_COMMAND -> {
-            StargateCommandShell(state = effectiveState, content = content)
-        }
+        NavChrome.STARGATE_COMMAND -> StargateCommandShell(state = effectiveState, content = content)
 
-        NavChrome.LIQUID_GLASS -> {
-            LiquidGlassShell(state = effectiveState, content = content)
-        }
+        NavChrome.LIQUID_GLASS -> LiquidGlassShell(state = effectiveState, content = content)
 
-        NavChrome.M3_EXPRESSIVE -> {
-            M3ExpressiveShell(state = effectiveState, content = content)
-        }
+        NavChrome.M3_EXPRESSIVE -> M3ExpressiveShell(state = effectiveState, content = content)
 
-        NavChrome.WINAMP_CLASSIC -> {
-            WinampClassicShell(state = effectiveState, content = content)
-        }
+        NavChrome.WINAMP_CLASSIC -> WinampClassicShell(state = effectiveState, content = content)
 
-        NavChrome.WIN95_CLASSIC -> {
-            Win95ClassicShell(state = effectiveState, content = content)
-        }
+        NavChrome.WIN95_CLASSIC -> Win95ClassicShell(state = effectiveState, content = content)
 
-        NavChrome.FRUTIGER_AERO -> {
-            FrutigerAeroShell(state = effectiveState, content = content)
-        }
+        NavChrome.FRUTIGER_AERO -> FrutigerAeroShell(state = effectiveState, content = content)
 
-        NavChrome.PSP_XMB -> {
-            PspXmbShell(state = effectiveState, content = content)
-        }
+        NavChrome.PSP_XMB -> PspXmbShell(state = effectiveState, content = content)
 
-        NavChrome.MAC_AQUA -> {
-            MacAquaShell(state = effectiveState, content = content)
-        }
+        NavChrome.MAC_AQUA -> MacAquaShell(state = effectiveState, content = content)
 
-        NavChrome.SWISS_GRID -> {
-            SwissGridShell(state = effectiveState, content = content)
-        }
+        NavChrome.SWISS_GRID -> SwissGridShell(state = effectiveState, content = content)
 
-        NavChrome.BRUTALIST -> {
-            BrutalistShell(state = effectiveState, content = content)
-        }
+        NavChrome.BRUTALIST -> BrutalistShell(state = effectiveState, content = content)
 
-        NavChrome.SKEUOMORPH -> {
-            SkeuomorphShell(state = effectiveState, content = content)
-        }
+        NavChrome.SKEUOMORPH -> SkeuomorphShell(state = effectiveState, content = content)
 
-        NavChrome.CYBERPUNK -> {
-            CyberpunkShell(state = effectiveState, content = content)
-        }
+        NavChrome.CYBERPUNK -> CyberpunkShell(state = effectiveState, content = content)
     }
 }

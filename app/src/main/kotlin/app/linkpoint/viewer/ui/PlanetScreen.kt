@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -630,6 +631,7 @@ fun PlanetScreen(
     Box(
         Modifier
             .fillMaxSize()
+            .imePadding()
             .onFocusChanged { focusState ->
                 if (!focusState.hasFocus) {
                     releaseAllMovementAxes()
@@ -728,6 +730,7 @@ fun PlanetScreen(
                             }
                         }
                     }
+                    // ui-audio-quiet: Escape/Back returns focus from HUD controls to 3D viewport
                     .onPreviewKeyEvent { keyEvent ->
                         if (isHudReturnToViewportKey(keyEvent) &&
                             hudControlFocused &&

@@ -137,7 +137,8 @@ internal fun applyDesktopCameraHudAction(
 
 /**
  * Resolves the shadow elevation for [DesktopCameraHud] from its legacy [DesktopCameraHudTokens.shadow],
- * suppressing drop shadow to `0.dp` for flat wireframe packs when [flatOverlayChrome] is true.
+ * suppressing drop shadow to `0.dp` for [ShadowPolicy.BEVEL], [ShadowPolicy.NONE], and flat wireframe
+ * packs when [flatOverlayChrome] is true.
  */
 internal fun resolveDesktopCameraHudShadowElevation(
     tokens: DesktopCameraHudTokens,
@@ -147,7 +148,7 @@ internal fun resolveDesktopCameraHudShadowElevation(
 } else {
     when (tokens.shadow) {
         ShadowPolicy.NONE -> 0.dp
-        ShadowPolicy.BEVEL -> 1.dp
+        ShadowPolicy.BEVEL -> 0.dp
         ShadowPolicy.ELEVATED -> 6.dp
     }
 }
@@ -629,6 +630,7 @@ internal fun DesktopCameraHudTaskbarToggle(
         contentDescription = toggleCd,
         shape = buttonShape,
         playInteractionSound = false,
+        allowHairlineTab = false,
         modifier = modifier
             .defaultMinSize(minWidth = minWidth, minHeight = minHeight)
             .then(

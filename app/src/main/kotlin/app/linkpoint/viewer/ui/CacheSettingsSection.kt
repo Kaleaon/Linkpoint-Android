@@ -58,6 +58,8 @@ import app.linkpoint.core.cache.GridCacheSummary
 import app.linkpoint.viewer.CacheOperationState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.clearAllSavedPasswords
+import app.linkpoint.viewer.data.savedPasswordCount
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -697,6 +699,9 @@ internal fun sharedContributorLabel(contributorId: String): String = when (contr
 
     AssetCacheManager.CONTRIBUTOR_PERFORMANCE_DECK ->
         stringResource(R.string.settings_cache_shared_performance_deck_label)
+
+    AssetCacheManager.CONTRIBUTOR_GESTURE_SOUNDBOARD ->
+        stringResource(R.string.settings_cache_shared_gesture_soundboard_label)
 
     else ->
         contributorId

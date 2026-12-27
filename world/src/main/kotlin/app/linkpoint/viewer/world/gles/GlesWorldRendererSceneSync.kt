@@ -26,6 +26,8 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.StudioLight
 import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.terrain.Heightmap
+import app.linkpoint.core.terrain.HeightmapSnapshot
 import app.linkpoint.viewer.world.DrawnRetentionPolicy
 import app.linkpoint.viewer.world.GraphicsPreset
 import app.linkpoint.viewer.world.GraphicsQualitySnapshot
@@ -66,6 +68,8 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
         if (previousRegion != 0L) {
             regionChanged = true
             freezeFrameEnabled = false
+            cachedHeightmapSnapshot = null
+            cachedHeightmapSnapshotVersion = -1
             envPasses?.resetTerrainForRegionChange()
             enclosingLocalProbeObj = null
             localProbeAmbiance.reset()
@@ -854,6 +858,11 @@ internal fun GlesWorldRenderer.syncSceneObjects(
 ) {
     val budget = currentBudget
     val filter = resolveEffectiveGlesRenderFilter(renderDebugFilter, cinematicLook.isolateSelfOnly, selfLocalId)
+    if (pendingWireframeCacheRefresh && renderDebugFilter.showWireframe) {
+        pendingWireframeCacheRefresh = false
+        invalidateGeometryCachesMissingWireframeIndices()
+        retainedDrawCache.invalidate()
+    }
     val isMouselook = cameraRig.mode == CameraMode.MOUSELOOK
     lastSyncedMouselook = isMouselook
     val drawDist = effectiveDrawDistanceMeters()
@@ -1029,13 +1038,17 @@ internal fun GlesWorldRenderer.syncSceneObjects(
             existing.hasOwnedFaces &&
             !isSelfAvatarForMorph &&
             !wantsDedicatedMorphFaces
+        val needsWireframeRebuild = renderDebugFilter.showWireframe &&
+            existing != null &&
+            existing.faces.any { it.wireframeTriangleIndices == null }
         val d =
             DrawnRetentionPolicy.resolveDrawn(
                 existing = existing,
                 signatureMatches = existing != null &&
                     existing.signature == sig &&
                     !needsAvatarMorphOwnershipUpgrade &&
-                    !needsAvatarMorphOwnershipDowngrade,
+                    !needsAvatarMorphOwnershipDowngrade &&
+                    !needsWireframeRebuild,
                 created = created,
                 maxCreatePerSync = budget.maxCreatePerSync,
                 onCapDeferred = { forceSync = true },
@@ -1122,6 +1135,9 @@ internal fun GlesWorldRenderer.syncSceneObjects(
             d.occludedFramesRetained = 0
         }
         if (d.hiddenByOcclusion != hideByOcclusion) {
+            if (!hideByOcclusion && d.baseFlexMesh != null) {
+                d.needsFlexiResync = true
+            }
             d.hiddenByOcclusion = hideByOcclusion
             drawSetMutated = true
         }
@@ -1202,14 +1218,45 @@ internal fun GlesWorldRenderer.syncSceneObjects(
         )
 }
 
+private const val TERRAIN_OCCLUSION_CAMERA_CLEARANCE_M: Float = 0.25f
+
+internal fun GlesWorldRenderer.snapshotHeightmapForOcclusion(): HeightmapSnapshot? {
+    val hm = session.heightmap
+    val ver = hm.version
+    val cached = cachedHeightmapSnapshot
+    if (cached != null && cachedHeightmapSnapshotVersion == ver) return cached
+    val fresh = hm.snapshotImmutable()
+    cachedHeightmapSnapshot = fresh
+    cachedHeightmapSnapshotVersion = ver
+    return fresh
+}
+
+private fun GlesWorldRenderer.isCameraAboveTerrainForOcclusion(snapshot: HeightmapSnapshot): Boolean {
+    val camX = camPos[0]
+    val camY = camPos[1]
+    val maxCoord = (Heightmap.SIZE - 1).toFloat()
+    if (camX < 0f || camX > maxCoord || camY < 0f || camY > maxCoord) return true
+    val terrainHeight = snapshot.at(camX, camY) ?: return true
+    if (!terrainHeight.isFinite()) return true
+    return camPos[2] > terrainHeight + TERRAIN_OCCLUSION_CAMERA_CLEARANCE_M
+}
+
 internal fun GlesWorldRenderer.buildOcclusionConfig(filter: RenderDebugFilter): OcclusionCullingConfig? {
     if (!SoftwareOcclusionPolicy.isEnabled(deviceTier, filter)) return null
     if (!occlusionViewProjValid) return null
+    val heightmapSnapshot =
+        if (filter.showTerrain && filter.isolatedLocalId == null) {
+            snapshotHeightmapForOcclusion()?.takeIf { isCameraAboveTerrainForOcclusion(it) }
+        } else {
+            null
+        }
     return OcclusionCullingConfig(
         enabled = true,
         viewProj = occlusionViewProj,
         pbrAlphaModeForFace = occlusionPbrAlphaResolver,
         textureHasAlpha = occlusionTextureAlphaResolver,
+        meshOccluderProxyBox = if (filter.showMeshes) occlusionMeshProxyBoxResolver else null,
+        heightmapSnapshot = heightmapSnapshot,
     )
 }
 

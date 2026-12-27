@@ -35,6 +35,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -228,7 +229,8 @@ internal fun EstateTerrainTabContent(
     val scope = rememberCoroutineScope()
     val region by host.session.region.collectAsStateWithLifecycle()
     val capabilities by host.session.capabilities.collectAsStateWithLifecycle()
-    val currentLocale = Locale.getDefault()
+    val currentLocale = LocalConfiguration.current.locales.get(0)
+        ?: LocaleFormatters.defaultLocale()
 
     val hasModifyRegionCap = !capabilities["ModifyRegion"].isNullOrBlank()
     val draftKey = remember(region) { buildTerrainDraftKey(region) }
@@ -1296,18 +1298,24 @@ private fun collectInventoryMaterials(
 }
 
 @Composable
-private fun InventoryMaterialPickerDialog(
+internal fun InventoryMaterialPickerDialog(
     host: ViewerHost,
     title: String,
     onSelectMaterial: (UUID?) -> Unit,
     onDismiss: () -> Unit,
+    onFetchFolder: suspend (UUID, Boolean) -> Unit = { folderId, force ->
+        host.session.fetchInventoryFolder(folderId, force = force)
+    },
 ) {
     val cs = MaterialTheme.colorScheme
+    val context = LocalContext.current
     val inventory by host.session.inventory.collectAsStateWithLifecycle()
     var query by remember { mutableStateOf("") }
     var useLibrary by remember { mutableStateOf(false) }
     val effectiveUseLibrary = useLibrary && inventory.libraryRootId != null
-    val locale = Locale.getDefault()
+    val locale = LocalConfiguration.current.locales.get(0)
+        ?: LocaleFormatters.defaultLocale()
+    val fetchState = rememberInventoryPickerFetchState(effectiveUseLibrary)
 
     val materialsFolderId = remember(inventory.folders, inventory.libraryRootId, effectiveUseLibrary) {
         if (effectiveUseLibrary) {
@@ -1316,26 +1324,29 @@ private fun InventoryMaterialPickerDialog(
             inventory.personalSystemFolderId(InventoryActionLogic.ASSET_MATERIAL)
         }
     }
-    LaunchedEffect(materialsFolderId) {
+    LaunchedEffect(materialsFolderId, effectiveUseLibrary, fetchState.retryNonce) {
+        fetchState.clearError()
         val id = materialsFolderId ?: return@LaunchedEffect
-        if (id !in inventory.loaded) {
-            try {
-                host.session.fetchInventoryFolders(listOf(id))
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                // Best-effort folder load.
-            }
+        val isManualRefresh = fetchState.consumeManualRefresh()
+        val shouldFetch = isManualRefresh || id !in inventory.loaded
+        if (!shouldFetch) return@LaunchedEffect
+        val _ = fetchState.runFetch(context = context, logTag = "InventoryMaterialPicker") {
+            onFetchFolder(id, isManualRefresh)
         }
     }
 
     val filtered = remember(inventory, query, effectiveUseLibrary, locale) {
         collectInventoryMaterials(inventory, query, effectiveUseLibrary, locale)
     }
+    // Subscribe in the outer composition scope so ThemedDialog subcomposition observes
+    // async fetch-state updates reliably.
+    val currentLoadingFolder = fetchState.isLoading
+    val currentFetchError = fetchState.errorMessage
 
     ThemedDialog(
         title = title,
         onDismissRequest = onDismiss,
+        modifier = Modifier.testTag("terrain_material_picker_dialog"),
         confirmButton = {
             ThemedButton(
                 onClick = onDismiss,
@@ -1367,13 +1378,17 @@ private fun InventoryMaterialPickerDialog(
                         selected = !effectiveUseLibrary,
                         onClick = { useLibrary = false },
                         label = { Text(stringResource(R.string.inventory_picker_root_my_inventory)) },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("terrain_material_picker_scope_personal"),
                     )
                     ThemedChip(
                         selected = effectiveUseLibrary,
                         onClick = { useLibrary = true },
                         label = { Text(stringResource(R.string.inventory_tab_library)) },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("terrain_material_picker_scope_library"),
                     )
                 }
             }
@@ -1388,49 +1403,78 @@ private fun InventoryMaterialPickerDialog(
                     .worldTextInputFocus(host.worldInput)
                     .testTag("terrain_material_picker_search"),
             )
-            if (filtered.isEmpty()) {
-                Text(
-                    text = stringResource(R.string.settings_estate_admin_terrain_material_picker_empty),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
-                    modifier = Modifier.padding(vertical = LocalLinkpointLook.current.densityTokens.cardPadding),
-                )
-            } else {
-                LazyColumn(
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 280.dp),
-                ) {
-                    items(filtered, key = { it.item.id }) { entry ->
-                        ThemedCard(
-                            onClick = { onSelectMaterial(entry.assetId) },
-                            contentPadding = PaddingValues(
-                                horizontal = LocalLinkpointLook.current.densityTokens.cardPadding,
-                                vertical = LocalLinkpointLook.current.densityTokens.rowVerticalPadding,
-                            ),
+            InventoryPickerFetchErrorBanner(
+                fetchState = fetchState,
+                testTag = "terrain_material_picker_error_banner",
+            )
+            when {
+                currentLoadingFolder && filtered.isEmpty() -> {
+                    LinkpointLoadingState(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("terrain_material_picker_loading"),
+                        layout = LinkpointLoadingLayout.Block,
+                        label = stringResource(R.string.world_build_studio_picker_loading),
+                        boundedAnimation = true,
+                    )
+                }
+
+                filtered.isEmpty() && currentFetchError == null -> {
+                    Text(
+                        text = stringResource(R.string.settings_estate_admin_terrain_material_picker_empty),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = LocalLinkpointLook.current.densityTokens.cardPadding),
+                    )
+                }
+
+                filtered.isNotEmpty() -> {
+                    if (currentLoadingFolder) {
+                        LinkpointLoadingState(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("terrain_material_picker_item_${entry.item.id}"),
-                        ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
-                                Text(
-                                    text = entry.displayName,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.Medium,
-                                    color = cs.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                if (entry.folderName.isNotBlank()) {
+                                .testTag("terrain_material_picker_loading"),
+                            layout = LinkpointLoadingLayout.Inline,
+                            label = stringResource(R.string.world_build_studio_picker_loading),
+                            boundedAnimation = true,
+                        )
+                    }
+                    LazyColumn(
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 280.dp),
+                    ) {
+                        items(filtered, key = { it.item.id }) { entry ->
+                            ThemedCard(
+                                onClick = { onSelectMaterial(entry.assetId) },
+                                contentPadding = PaddingValues(
+                                    horizontal = LocalLinkpointLook.current.densityTokens.cardPadding,
+                                    vertical = LocalLinkpointLook.current.densityTokens.rowVerticalPadding,
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("terrain_material_picker_item_${entry.item.id}"),
+                            ) {
+                                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
                                     Text(
-                                        text = entry.folderName,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = cs.onSurfaceVariant,
+                                        text = entry.displayName,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Medium,
+                                        color = cs.onSurface,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
+                                    if (entry.folderName.isNotBlank()) {
+                                        Text(
+                                            text = entry.folderName,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = cs.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
                                 }
                             }
                         }

@@ -74,7 +74,6 @@ import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberTranscriptAutoScrollState
 import app.linkpoint.viewer.ui.components.transcriptSearchKeyShortcuts
 import kotlinx.coroutines.launch
-import java.util.Locale
 import java.util.UUID
 
 /**
@@ -99,10 +98,13 @@ internal fun ConferenceInvitationBanner(
     onJoin: () -> Unit,
     onDecline: () -> Unit,
     modifier: Modifier = Modifier,
+    hideNames: Boolean = false,
+    residentFallback: String = "Resident",
 ) {
+    val inviterLabel = if (hideNames) residentFallback else invite.fromName.ifBlank { "—" }
     ThemedToolPanel(
         title = invite.sessionName.ifBlank { stringResource(R.string.chat_conference_invite_title) },
-        subtitle = stringResource(R.string.chat_conference_invite_from, LocaleFormatters.isolateBidi(invite.fromName.ifBlank { "—" })),
+        subtitle = stringResource(R.string.chat_conference_invite_from, LocaleFormatters.isolateBidi(inviterLabel)),
         modifier = modifier
             .fillMaxWidth()
             .testTag("conference_invite_banner_${invite.sessionId}"),
@@ -169,6 +171,13 @@ internal fun ConferenceConversationView(
     ChatDraftRecompositionHooks.onConferencePaneComposed?.invoke()
     val chatLogsEnabled by host.chatLogsEnabled.collectAsStateWithLifecycle()
     val confContactSetState by host.contactSetState.collectAsStateWithLifecycle()
+    val chatDisplayPrefs = rememberChatDisplayPrefs(host)
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val hideNames = remember(rlvaEnabled, rlvaRestrictions) {
+        rlvaEnabled && !host.session.rlva.canShowNames()
+    }
+    val residentFallback = stringResource(R.string.social_people_radar_legend_resident)
     val conferenceDraftKey = ChatDraftKey.Conference(conference.sessionId)
     val sessionState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
@@ -198,16 +207,21 @@ internal fun ConferenceConversationView(
     val listState = persistedList.listState
     val confSearchState = rememberPersistedTranscriptSearchState(chatNavigationState, conferenceConversationKey)
     val reducedMotion = rememberReducedMotionEnabled()
-    val confSearchableItems = remember(visibleEntries, confContactSetState, mutedIds) {
+    val confSearchableItems = remember(visibleEntries, confContactSetState, mutedIds, hideNames, residentFallback, host.session.selfId) {
         visibleEntries.mapIndexed { idx, line ->
             val senderId = line.fromId
             val isMuted = senderId != null && senderId in mutedIds
-            val resolvedSenderSet = if (!line.outgoing && senderId != null) {
+            val redactSender = hideNames && !line.outgoing && senderId != host.session.selfId
+            val resolvedSenderSet = if (!redactSender && !line.outgoing && senderId != null) {
                 ContactSets.resolve(confContactSetState, senderId, isBlocked = isMuted)
             } else {
                 null
             }
-            val senderLabel = resolvedSenderSet?.displayName(line.fromName) ?: line.fromName
+            val senderLabel = if (redactSender) {
+                residentFallback
+            } else {
+                resolvedSenderSet?.displayName(line.fromName) ?: line.fromName
+            }
             SearchableTranscriptItem(
                 messageIndex = idx,
                 messageId = line.id,
@@ -417,19 +431,35 @@ internal fun ConferenceConversationView(
                     contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                 ) {
                     items(visibleEntries, key = { it.id }) { line ->
-                        val locale = Locale.getDefault()
-                        val ts = remember(line.timestampMs, locale) {
-                            LocaleFormatters.formatLocalizedShortTime(line.timestampMs, locale = locale)
+                        val locale = LocalConfiguration.current.locales.get(0)
+                            ?: LocaleFormatters.defaultLocale()
+                        val ts = remember(
+                            line.timestampMs,
+                            chatDisplayPrefs.showChatTimestamps,
+                            chatDisplayPrefs.showChatTimestampSeconds,
+                            locale,
+                        ) {
+                            formatChatTimestamp(
+                                timestampMs = line.timestampMs,
+                                showTimestamps = chatDisplayPrefs.showChatTimestamps,
+                                showSeconds = chatDisplayPrefs.showChatTimestampSeconds,
+                                locale = locale,
+                            )
                         }
                         val confMutedIds by host.session.mutedIds.collectAsStateWithLifecycle()
                         val lineSenderId = line.fromId
                         val lineIsMuted = lineSenderId != null && lineSenderId in confMutedIds
-                        val resolvedSenderSet = if (!line.outgoing && lineSenderId != null) {
+                        val redactSender = hideNames && !line.outgoing && lineSenderId != host.session.selfId
+                        val resolvedSenderSet = if (!redactSender && !line.outgoing && lineSenderId != null) {
                             ContactSets.resolve(confContactSetState, lineSenderId, isBlocked = lineIsMuted)
                         } else {
                             null
                         }
-                        val senderLabel = resolvedSenderSet?.displayName(line.fromName) ?: line.fromName
+                        val senderLabel = if (redactSender) {
+                            residentFallback
+                        } else {
+                            resolvedSenderSet?.displayName(line.fromName) ?: line.fromName
+                        }
                         val activeConfSearchQuery = if (confSearchState.isOpen) confSearchState.query else ""
                         val isActiveSearchMessage = activeConfSearchMatch != null && activeConfSearchMatch.messageId == line.id
                         val activeSenderOccurrence = if (
@@ -526,21 +556,23 @@ internal fun ConferenceConversationView(
                                             modifier = Modifier.testTag("conference_keyword_alert_badge_${line.id}"),
                                         )
                                     }
-                                    Spacer(Modifier.weight(1f))
-                                    Text(
-                                        text = ts,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        softWrap = false,
-                                    )
+                                    if (ts != null) {
+                                        Spacer(Modifier.weight(1f))
+                                        Text(
+                                            text = ts,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            softWrap = false,
+                                        )
+                                    }
                                 }
                                 LinkifiedMessageText(
                                     messageId = line.id,
                                     rawText = line.text,
                                     onLinkClick = { uri -> host.handleViewerUri(uri, sourceLabel = line.fromName) },
-                                    style = MaterialTheme.typography.bodyMedium,
+                                    style = MaterialTheme.typography.bodyMedium.scaledBy(chatDisplayPrefs.chatFontSize),
                                     color = rowVisuals.effectiveBodyColor,
                                     resolveAgentName = { host.session.knownName(it) },
                                     resolveGroupName = { gid -> host.session.groups.value.firstOrNull { it.id == gid }?.name },
@@ -574,17 +606,22 @@ internal fun ConferenceConversationView(
     if (showRoster) {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
-        val defaultLocale = Locale.getDefault()
-        val participants = remember(conference.participantIds, conference.participantNames, knownNames, activeLocaleTags, defaultLocale) {
+        val activeLocale = LocalConfiguration.current.locales.get(0)
+            ?: LocaleFormatters.defaultLocale()
+        val participants = remember(conference.participantIds, conference.participantNames, knownNames, activeLocaleTags, activeLocale, hideNames, residentFallback, host.session.selfId) {
             conference.participantIds
                 .map { pid ->
-                    val resolved = conference.participantNames[pid]?.takeIf { it.isNotBlank() && it != "—" }
-                        ?: knownNames[pid]?.takeIf { it.isNotBlank() }
-                        ?: "—"
+                    val resolved = if (hideNames && pid != host.session.selfId) {
+                        residentFallback
+                    } else {
+                        conference.participantNames[pid]?.takeIf { it.isNotBlank() && it != "—" }
+                            ?: knownNames[pid]?.takeIf { it.isNotBlank() }
+                            ?: "—"
+                    }
                     pid to resolved
                 }
                 .sortedWith(
-                    compareBy<Pair<UUID, String>, String>(LocaleFormatters.stringComparator(locale = defaultLocale)) { it.second }
+                    compareBy<Pair<UUID, String>, String>(LocaleFormatters.stringComparator(locale = activeLocale)) { it.second }
                         .thenBy { it.first },
                 )
         }

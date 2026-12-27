@@ -88,6 +88,8 @@ import app.linkpoint.core.scene.WorldBeacon
 import app.linkpoint.core.scene.WorldPicker
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.radialPieMenuEnabled
+import app.linkpoint.viewer.data.rlvaEnabled
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointColors
@@ -611,7 +613,7 @@ fun WorldRadialPieMenu(
         sitLabel = stringResource(R.string.world_radial_pie_slice_sit),
         unavailableState = stringResource(R.string.world_radial_pie_state_unavailable),
         rlvaBlockedState = stringResource(R.string.world_radial_pie_state_rlva_blocked),
-        touchRlvaBlockedState = rlvaTouchBlockedNotice(touchReach.maxDistanceMeters).let { notice ->
+        touchRlvaBlockedState = rlvaTouchBlockedNotice(touchReach).let { notice ->
             notice.maxDistanceMeters?.let { limit ->
                 stringResource(notice.resId, LocaleFormatters.formatMeters(limit))
             } ?: stringResource(notice.resId)

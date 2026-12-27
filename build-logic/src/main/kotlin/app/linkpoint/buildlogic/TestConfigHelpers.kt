@@ -33,6 +33,8 @@ const val DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE = "1024m"
 const val DEFAULT_JVM_UNIT_TEST_MAX_METASPACE_SIZE = "512m"
 const val TEST_SHARD_INDEX_PROPERTY = "linkpoint.testShardIndex"
 const val TEST_SHARD_COUNT_PROPERTY = "linkpoint.testShardCount"
+const val TEST_SHARD_TIMING_MANIFEST_PROPERTY = "linkpoint.testShardTimingManifest"
+const val TEST_SHARD_MODE_PROPERTY = "linkpoint.testShardMode"
 const val ROBORAZZI_ONLY_PROPERTY = "linkpoint.roborazziOnly"
 const val EXCLUDE_ROBORAZZI_PROPERTY = "linkpoint.excludeRoborazzi"
 
@@ -121,15 +123,196 @@ fun canonicalTestShardKey(relativeClassPath: String): String {
     return withoutExtension.substringBefore('$')
 }
 
+fun normalizeTimingManifestKey(rawKey: String): String {
+    val trimmed = rawKey.trim().replace('\\', '/').trimStart('/')
+    val withoutExtension = trimmed.removeSuffix(".class").removeSuffix(".kt")
+    val outerOnly = withoutExtension.substringBefore('$')
+    return if ('/' in outerOnly) outerOnly else outerOnly.replace('.', '/')
+}
+
+private fun parseJsonStringLiteral(
+    text: String,
+    startIndex: Int,
+): Pair<String, Int>? {
+    if (startIndex >= text.length || text[startIndex] != '"') return null
+    val sb = StringBuilder()
+    var i = startIndex + 1
+    while (i < text.length) {
+        val ch = text[i]
+        when {
+            ch == '"' -> return sb.toString() to (i + 1)
+
+            ch == '\\' -> {
+                if (i + 1 >= text.length) return null
+                when (val esc = text[i + 1]) {
+                    '"', '\\', '/' -> {
+                        val _ = sb.append(esc)
+                        i += 2
+                    }
+
+                    'b' -> {
+                        val _ = sb.append('\b')
+                        i += 2
+                    }
+
+                    'f' -> {
+                        val _ = sb.append('\u000C')
+                        i += 2
+                    }
+
+                    'n' -> {
+                        val _ = sb.append('\n')
+                        i += 2
+                    }
+
+                    'r' -> {
+                        val _ = sb.append('\r')
+                        i += 2
+                    }
+
+                    't' -> {
+                        val _ = sb.append('\t')
+                        i += 2
+                    }
+
+                    'u' -> {
+                        if (i + 6 > text.length) return null
+                        val codePoint = text.substring(i + 2, i + 6).toIntOrNull(16) ?: return null
+                        val _ = sb.append(codePoint.toChar())
+                        i += 6
+                    }
+
+                    else -> return null
+                }
+            }
+
+            else -> {
+                val _ = sb.append(ch)
+                i += 1
+            }
+        }
+    }
+    return null
+}
+
+private fun skipJsonWhitespace(
+    text: String,
+    startIndex: Int,
+): Int {
+    var i = startIndex
+    while (i < text.length && text[i].isWhitespace()) {
+        i++
+    }
+    return i
+}
+
+/**
+ * Parses a JSON timing manifest containing a `"classTimingsSeconds": { "<canonicalKey>": <seconds>, ... }`
+ * object into a map from canonical shard keys to non-negative finite durations in seconds.
+ * Duplicate keys (e.g. from nested classes normalizing to the same outer class) are summed.
+ */
+fun parseTestShardTimingManifest(jsonText: String): Map<String, Double> {
+    val sectionMarker = "\"classTimingsSeconds\""
+    val markerIndex = jsonText.indexOf(sectionMarker)
+    if (markerIndex < 0) return emptyMap()
+    var i = skipJsonWhitespace(jsonText, markerIndex + sectionMarker.length)
+    if (i >= jsonText.length || jsonText[i] != ':') return emptyMap()
+    i = skipJsonWhitespace(jsonText, i + 1)
+    if (i >= jsonText.length || jsonText[i] != '{') return emptyMap()
+    i++
+
+    val result = LinkedHashMap<String, Double>()
+    while (i < jsonText.length) {
+        i = skipJsonWhitespace(jsonText, i)
+        if (i >= jsonText.length) break
+        if (jsonText[i] == '}') break
+        val parsedKey = parseJsonStringLiteral(jsonText, i) ?: break
+        val rawKey = parsedKey.first
+        i = skipJsonWhitespace(jsonText, parsedKey.second)
+        if (i >= jsonText.length || jsonText[i] != ':') break
+        i = skipJsonWhitespace(jsonText, i + 1)
+        val numStart = i
+        while (i < jsonText.length && jsonText[i] !in charArrayOf(',', '}', ' ', '\t', '\r', '\n')) {
+            i++
+        }
+        val duration = jsonText.substring(numStart, i).toDoubleOrNull()
+        val canonicalKey = normalizeTimingManifestKey(rawKey)
+        if (canonicalKey.isNotEmpty() && duration != null && duration.isFinite() && duration >= 0.0) {
+            val _ = result.merge(canonicalKey, duration, Double::plus)
+        }
+        i = skipJsonWhitespace(jsonText, i)
+        if (i < jsonText.length && jsonText[i] == ',') {
+            i++
+        }
+    }
+    return result
+}
+
+/**
+ * Deterministically assigns known test classes to shards using Longest-Processing-Time-First (LPT)
+ * bin packing: entries are sorted by duration descending with canonical key ascending as tie-breaker,
+ * and each class is assigned to the shard with the smallest accumulated duration (lowest shard index
+ * on ties).
+ */
+fun computeWeightedTestShardAssignments(
+    classTimingsSeconds: Map<String, Double>,
+    shardCount: Int,
+): Map<String, Int> {
+    require(shardCount >= 1) { "$TEST_SHARD_COUNT_PROPERTY must be >= 1, got $shardCount." }
+    if (classTimingsSeconds.isEmpty()) return emptyMap()
+
+    val normalized = LinkedHashMap<String, Double>(classTimingsSeconds.size)
+    for ((rawKey, duration) in classTimingsSeconds) {
+        if (!duration.isFinite() || duration < 0.0) continue
+        val key = normalizeTimingManifestKey(rawKey)
+        if (key.isEmpty()) continue
+        val _ = normalized.merge(key, duration, Double::plus)
+    }
+    if (normalized.isEmpty()) return emptyMap()
+
+    if (shardCount == 1) {
+        val single = LinkedHashMap<String, Int>(normalized.size)
+        for (key in normalized.keys.sorted()) {
+            val _ = single.put(key, 0)
+        }
+        return single
+    }
+
+    val sortedEntries =
+        normalized.entries.sortedWith(
+            compareByDescending<Map.Entry<String, Double>> { it.value }.thenBy { it.key },
+        )
+    val shardLoads = DoubleArray(shardCount)
+    val assignments = LinkedHashMap<String, Int>(sortedEntries.size)
+    for ((key, duration) in sortedEntries) {
+        var bestShard = 0
+        var bestLoad = shardLoads[0]
+        for (s in 1 until shardCount) {
+            if (shardLoads[s] < bestLoad) {
+                bestLoad = shardLoads[s]
+                bestShard = s
+            }
+        }
+        val _ = assignments.put(key, bestShard)
+        shardLoads[bestShard] += duration
+    }
+    return assignments
+}
+
 fun testShardForClass(
     relativeClassPath: String,
     shardCount: Int,
+    weightedAssignments: Map<String, Int> = emptyMap(),
 ): Int {
     require(shardCount >= 1) { "$TEST_SHARD_COUNT_PROPERTY must be >= 1, got $shardCount." }
     if (shardCount == 1) {
         return 0
     }
     val key = canonicalTestShardKey(relativeClassPath)
+    val weightedShard = weightedAssignments[key]
+    if (weightedShard != null && weightedShard in 0 until shardCount) {
+        return weightedShard
+    }
     var hash = FNV1A_64_OFFSET_BASIS
     for (i in key.indices) {
         hash = hash xor key[i].code.toLong()
@@ -141,8 +324,11 @@ fun testShardForClass(
 class TestShardExcludeSpec(
     private val shardIndex: Int,
     private val shardCount: Int,
+    weightedAssignments: Map<String, Int> = emptyMap(),
 ) : Spec<FileTreeElement>,
     Serializable {
+    private val weightedAssignments: LinkedHashMap<String, Int> = LinkedHashMap(weightedAssignments)
+
     init {
         require(shardCount >= 1) { "$TEST_SHARD_COUNT_PROPERTY must be >= 1, got $shardCount." }
         require(shardIndex in 0 until shardCount) {
@@ -158,21 +344,48 @@ class TestShardExcludeSpec(
         if (!path.endsWith(".class")) {
             return false
         }
-        return testShardForClass(path, shardCount) != shardIndex
+        return testShardForClass(path, shardCount, weightedAssignments) != shardIndex
     }
 
     companion object {
-        private const val serialVersionUID: Long = 1L
+        private const val serialVersionUID: Long = 2L
     }
 }
 
 fun configureTestSharding(
     test: Test,
     shard: TestShardConfig?,
+    timingManifestFile: File? = null,
+    timingManifestContent: String? = null,
 ) {
-    test.inputs.property("linkpoint.testShard", shard?.let { "${it.index}/${it.count}" } ?: "all")
+    val _ = test.inputs.property("linkpoint.testShard", shard?.let { "${it.index}/${it.count}" } ?: "all")
     if (shard != null) {
-        test.exclude(TestShardExcludeSpec(shard.index, shard.count))
+        val manifestText =
+            timingManifestContent
+                ?: timingManifestFile?.takeIf { it.isFile }?.readText(Charsets.UTF_8)
+        val timings = manifestText?.let { parseTestShardTimingManifest(it) }.orEmpty()
+        val weightedAssignments =
+            if (timings.isNotEmpty()) {
+                computeWeightedTestShardAssignments(timings, shard.count)
+            } else {
+                emptyMap()
+            }
+        if (timingManifestFile != null && timingManifestFile.isFile) {
+            val _ =
+                test.inputs
+                    .file(timingManifestFile)
+                    .withPropertyName(TEST_SHARD_TIMING_MANIFEST_PROPERTY)
+                    .withPathSensitivity(PathSensitivity.NONE)
+                    .normalizeLineEndings()
+        }
+        val _ =
+            test.inputs.property(
+                TEST_SHARD_MODE_PROPERTY,
+                if (weightedAssignments.isNotEmpty()) "weighted-lpt" else "fnv1a-64",
+            )
+        val _ = test.exclude(TestShardExcludeSpec(shard.index, shard.count, weightedAssignments))
+    } else {
+        val _ = test.inputs.property(TEST_SHARD_MODE_PROPERTY, "unsharded")
     }
 }
 

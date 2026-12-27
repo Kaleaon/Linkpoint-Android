@@ -60,7 +60,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.QueuedChatMessage
@@ -86,13 +85,16 @@ import app.linkpoint.core.voice.VoiceParticipant
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.ChatFontSize
 import app.linkpoint.viewer.data.MapTileLoader
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
@@ -562,6 +564,7 @@ internal fun LandmarkCard(
         pluralStringResource(R.plurals.social_chat_landmark_avatars, count, count)
     }
 
+    val fontScale = currentEffectiveFontScale()
     ThemedCard(
         modifier = modifier
             .fillMaxWidth()
@@ -715,34 +718,11 @@ internal fun LandmarkCard(
                 }
             },
         ) { measurables, constraints ->
-            val previewWidthPx = 96.dp.roundToPx()
-            val dividerWidthPx = 1.dp.roundToPx()
-            val minHeightPx = 128.dp.roundToPx()
-            val totalWidth = if (constraints.hasBoundedWidth) {
-                constraints.maxWidth
-            } else {
-                maxOf(constraints.minWidth, previewWidthPx + dividerWidthPx + 200.dp.roundToPx())
-            }
-            val contentWidthPx = (totalWidth - previewWidthPx - dividerWidthPx).coerceAtLeast(0)
-            val contentPlaceable = measurables[2].measure(
-                Constraints(
-                    minWidth = contentWidthPx,
-                    maxWidth = contentWidthPx,
-                    minHeight = 0,
-                    maxHeight = constraints.maxHeight,
-                ),
+            measureAdaptivePreviewCard(
+                measurables = measurables,
+                constraints = constraints,
+                fontScale = fontScale,
             )
-            val cardHeight = maxOf(minHeightPx, contentPlaceable.height).coerceIn(
-                constraints.minHeight,
-                constraints.maxHeight,
-            )
-            val previewPlaceable = measurables[0].measure(Constraints.fixed(previewWidthPx, cardHeight))
-            val dividerPlaceable = measurables[1].measure(Constraints.fixed(dividerWidthPx, cardHeight))
-            layout(totalWidth, cardHeight) {
-                previewPlaceable.placeRelative(0, 0)
-                dividerPlaceable.placeRelative(previewWidthPx, 0)
-                contentPlaceable.placeRelative(previewWidthPx + dividerWidthPx, 0)
-            }
         }
     }
 }
@@ -2535,9 +2515,14 @@ internal fun ConferenceParticipantPickerSheet(
 internal fun QueuedChatBubble(
     queued: QueuedChatMessage,
     onCancel: (() -> Unit)?,
+    chatFontSize: ChatFontSize = ChatFontSize.MEDIUM,
+    showChatTimestamps: Boolean = true,
+    showChatTimestampSeconds: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
+    val look = LocalLinkpointLook.current
+    val isQuietCard = look.look.card == CardStyle.QUIET
     val isFailed = queued.status == QueuedChatStatus.FAILED
     val statusText = when (queued.status) {
         QueuedChatStatus.PENDING -> stringResource(R.string.chat_queued_will_send_on_reconnect)
@@ -2550,10 +2535,16 @@ internal fun QueuedChatBubble(
     } else {
         cs.themedSubtleContainerTint(ContainerTone.TERTIARY, alpha = 0.12f)
     }
-    val bubbleBorder = accentColor.copy(alpha = 0.50f)
+    val rowSurfaceStyle = resolveQueuedChatRowSurfaceStyle(
+        look = look,
+        colorScheme = cs,
+        rawAccentColor = accentColor,
+        bubbleBg = bubbleBg,
+        bubbleBorder = accentColor.copy(alpha = 0.50f),
+    )
     val locale = Locale.getDefault()
-    val time = remember(queued.enqueuedAtMs, locale) {
-        LocaleFormatters.formatLocalizedShortTime(queued.enqueuedAtMs, locale = locale)
+    val time = remember(queued.enqueuedAtMs, showChatTimestamps, showChatTimestampSeconds, locale) {
+        formatChatTimestamp(queued.enqueuedAtMs, showChatTimestamps, showChatTimestampSeconds, locale = locale)
     }
 
     Column(
@@ -2561,7 +2552,7 @@ internal fun QueuedChatBubble(
             .fillMaxWidth()
             .testTag("chat_queued_row_${queued.clientId}"),
         horizontalAlignment = Alignment.End,
-        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+        verticalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -2585,29 +2576,43 @@ internal fun QueuedChatBubble(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Spacer(Modifier.width(6.dp))
-            Text(
-                text = "· $time",
-                style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                softWrap = false,
-            )
+            if (time != null) {
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = "· $time",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    softWrap = false,
+                )
+            }
         }
         ThemedSurface(
             role = ThemedSurfaceRole.CARD,
-            containerColor = bubbleBg,
-            borderColor = bubbleBorder,
-            modifier = Modifier.widthIn(max = 320.dp),
+            containerColor = rowSurfaceStyle.containerColor,
+            border = rowSurfaceStyle.border,
+            borderColor = rowSurfaceStyle.borderColor,
+            useDefaultBorder = rowSurfaceStyle.useDefaultBorder,
+            modifier = Modifier
+                .then(
+                    if (isQuietCard) {
+                        Modifier.fillMaxWidth().clip(look.cardShape).chatTranscriptRowDecoration(rowSurfaceStyle)
+                    } else {
+                        Modifier.widthIn(max = 320.dp)
+                    },
+                )
+                .testTag("chat_queued_surface_${queued.clientId}"),
         ) {
             Column(
-                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                modifier = Modifier
+                    .padding(start = rowSurfaceStyle.startAccentBarWidth)
+                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
+                verticalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
             ) {
                 Text(
                     text = queued.text,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodyMedium.scaledBy(chatFontSize),
                     color = cs.onSurface,
                 )
                 if (onCancel != null && queued.status != QueuedChatStatus.SENDING) {

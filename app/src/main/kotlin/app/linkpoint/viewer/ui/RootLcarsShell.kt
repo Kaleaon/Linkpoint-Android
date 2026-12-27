@@ -41,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -65,8 +66,10 @@ import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.LcarsCodeBadge
+import app.linkpoint.viewer.ui.components.LcarsDecorativeText
 import app.linkpoint.viewer.ui.components.LcarsElbowHeader
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalLcarsRailHostedSubViewKey
@@ -278,6 +281,7 @@ internal fun LcarsSplitFrameShell(
             tabVerticalPadding = LocalLinkpointDensity.current.microSpacing,
             effectiveFontScale = effectiveFontScale,
             labelSmallLineHeightSp = labelSmallLineHeightSp,
+            activeIndicatorHeight = lcars.activeTabIndicatorHeight,
         )
         val worldChromePolicy = resolveLcarsWorldChromePolicy(
             isWorldMode = isWorldMode,
@@ -389,7 +393,6 @@ internal fun LcarsSplitFrameShell(
                                                 alternate = cs.scrim,
                                                 minRatio = look.textFloor,
                                             )
-                                        val hasActiveBorder = active && blockColors.borderColor != Color.Unspecified && blockColors.borderColor.alpha > 0f
                                         Column(
                                             modifier =
                                             itemModifier
@@ -397,7 +400,14 @@ internal fun LcarsSplitFrameShell(
                                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                                 .clip(navShape)
                                                 .background(pillBg)
-                                                .then(if (hasActiveBorder) Modifier.themedBorder(border = look.borderStroke(color = blockColors.borderColor, width = look.emphasisBorderWidth(), enforceContrast = false), shape = navShape, enforceContrast = false) else Modifier)
+                                                .then(
+                                                    lcarsActivePrimaryBorderModifier(
+                                                        look = look,
+                                                        blockColors = blockColors,
+                                                        active = active,
+                                                        shape = navShape,
+                                                    ),
+                                                )
                                                 .shellTabSelectable(
                                                     selected = active,
                                                     shape = navShape,
@@ -411,7 +421,7 @@ internal fun LcarsSplitFrameShell(
                                                 Box(
                                                     modifier = Modifier
                                                         .width(24.dp)
-                                                        .height(3.dp)
+                                                        .height(lcars.activeTabIndicatorHeight)
                                                         .clip(look.badgeShape)
                                                         .background(pillFg)
                                                         .testTag("lcars_nav_${dest.testTagKey}_active_indicator"),
@@ -501,7 +511,7 @@ internal fun LcarsSplitFrameShell(
                         .testTag("shell_lcars_frame"),
                 ) {
                     if (!omitTopBar) {
-                        val bookTopHeaderMaxWidthDp = if (bookLeadingPaneWidthDp != null && !compactPolicy.useStartRail) {
+                        val bookTopHeaderMaxWidthDp = if (bookLeadingPaneWidthDp != null) {
                             (bookLeadingPaneWidthDp - lcarsStartInsetDp).coerceAtLeast(0.dp)
                         } else {
                             null
@@ -514,11 +524,15 @@ internal fun LcarsSplitFrameShell(
                         val lcarsTopBarFrame: @Composable () -> Unit = {
                             ShellTopBarFrame(
                                 host = state.host,
-                                modifier = if (bookTopHeaderMaxWidthDp != null) {
-                                    Modifier.widthIn(max = bookTopHeaderMaxWidthDp)
-                                } else {
-                                    Modifier
-                                },
+                                modifier = Modifier
+                                    .then(
+                                        if (bookTopHeaderMaxWidthDp != null) {
+                                            Modifier.widthIn(max = bookTopHeaderMaxWidthDp)
+                                        } else {
+                                            Modifier
+                                        },
+                                    )
+                                    .testTag("shell_lcars_top_bar_frame"),
                                 applyStatusBarsPadding = false,
                             ) {
                                 if (compactPolicy.collapseHeaderToSingleLine) {
@@ -541,11 +555,12 @@ internal fun LcarsSplitFrameShell(
                                     )
                                 } else if (useWideLcarsFrame) {
                                     // Top LCARS authentic swept concave-inner-radius elbow bar
+                                    val wideElbowInnerRadius = if (isWorldMode) lcars.worldElbowInnerRadius else lcars.elbowInnerRadius
                                     LcarsElbowHeader(
                                         spineWidth = spineWidth,
                                         barHeight = if (isWorldMode) lcars.worldSweepBarHeight else lcars.sweepBarHeight,
                                         outerRadius = if (isWorldMode) lcars.worldElbowOuterRadius else lcars.elbowOuterRadius,
-                                        innerRadius = if (isWorldMode) lcars.worldElbowInnerRadius else lcars.elbowInnerRadius,
+                                        innerRadius = wideElbowInnerRadius,
                                         gap = panelGap,
                                         elbowOverhang = if (isWorldMode) 0.dp else lcars.elbowOverhang,
                                         minHeight = if (isWorldMode) packGeometry.toolbarHeightDp.dp else lcars.wideHeaderMinHeight,
@@ -554,6 +569,7 @@ internal fun LcarsSplitFrameShell(
                                         endCapWidth = lcars.sweepEndCapWidth,
                                         endCapShape = look.navIndicatorShape,
                                         showSweepBar = !isWorldMode,
+                                        elbowLabelTestTag = "shell_lcars_elbow_label",
                                         modifier = Modifier
                                             .padding(
                                                 horizontal = frameHorizontalPadding,
@@ -571,6 +587,17 @@ internal fun LcarsSplitFrameShell(
                                             titleFontWeight = FontWeight.Bold,
                                             titleLetterSpacing = lcars.headerTitleLetterSpacing,
                                             subtitleColor = cs.secondary,
+                                            trailingActions = {
+                                                if (bookTopHeaderMaxWidthDp != null) {
+                                                    val wideElbowReservedWidth = spineWidth + wideElbowInnerRadius + panelGap
+                                                    HeaderActionIcons(
+                                                        state = state,
+                                                        reservedLeadingWidthDp = wideElbowReservedWidth + bookTopHeaderClampedWidthDp,
+                                                    )
+                                                } else {
+                                                    HeaderActionIcons(state)
+                                                }
+                                            },
                                         )
                                     }
                                 } else {
@@ -650,6 +677,7 @@ internal fun LcarsSplitFrameShell(
                                             endCapWidth = lcars.sweepEndCapWidth,
                                             endCapShape = look.navIndicatorShape,
                                             showLeadingElbow = showLeadingElbow,
+                                            elbowLabelTestTag = "shell_lcars_elbow_label",
                                             modifier = Modifier
                                                 .padding(
                                                     horizontal = frameHorizontalPadding,
@@ -815,7 +843,6 @@ internal fun LcarsSplitFrameShell(
                                         resolvedPrimaryHeight < 54.dp -> 2.dp
                                         else -> 5.dp
                                     }
-                                    val hasActiveBorder = active && blockColors.borderColor != Color.Unspecified && blockColors.borderColor.alpha > 0f
                                     Row(
                                         modifier =
                                         Modifier
@@ -829,7 +856,14 @@ internal fun LcarsSplitFrameShell(
                                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                             .clip(navShape)
                                             .background(bg)
-                                            .then(if (hasActiveBorder) Modifier.themedBorder(border = look.borderStroke(color = blockColors.borderColor, width = look.emphasisBorderWidth(), enforceContrast = false), shape = navShape, enforceContrast = false) else Modifier)
+                                            .then(
+                                                lcarsActivePrimaryBorderModifier(
+                                                    look = look,
+                                                    blockColors = blockColors,
+                                                    active = active,
+                                                    shape = navShape,
+                                                ),
+                                            )
                                             .shellTabSelectable(
                                                 selected = active,
                                                 shape = navShape,
@@ -1008,7 +1042,7 @@ internal fun LcarsSplitFrameShell(
                                                                     .testTag("lcars_subview_${subViewKey.lowercase()}_${entry.id}_active_indicator"),
                                                             )
                                                         }
-                                                        Text(
+                                                        LcarsDecorativeText(
                                                             text = shortLabel.uppercase(activeLocale),
                                                             style = MaterialTheme.typography.labelSmall,
                                                             fontWeight = if (isSubActive) FontWeight.Bold else FontWeight.Medium,
@@ -1016,6 +1050,8 @@ internal fun LcarsSplitFrameShell(
                                                             maxLines = if (railScope.fitMetrics.compressionPass > 0) 1 else 2,
                                                             softWrap = true,
                                                             overflow = TextOverflow.Ellipsis,
+                                                            testTagValue = "lcars_subview_${subViewKey.lowercase()}_${entry.id}_label",
+                                                            recordDecorativeLabel = true,
                                                             modifier = Modifier.weight(1f),
                                                         )
                                                         if (badgeLabel != null) {
@@ -1028,24 +1064,27 @@ internal fun LcarsSplitFrameShell(
                                                                     .padding(horizontal = LocalLinkpointDensity.current.microSpacing, vertical = 1.dp)
                                                                     .testTag("lcars_subview_${subViewKey.lowercase()}_${entry.id}_badge"),
                                                             ) {
-                                                                Text(
+                                                                LcarsDecorativeText(
                                                                     text = badgeLabel,
                                                                     style = MaterialTheme.typography.labelSmall,
                                                                     fontWeight = FontWeight.Bold,
                                                                     color = segColors.badgeForeground,
                                                                     maxLines = 1,
                                                                     overflow = TextOverflow.Ellipsis,
+                                                                    recordDecorativeLabel = true,
                                                                 )
                                                             }
                                                         }
                                                         if (!isSlimRail && entry.code.isNotBlank()) {
-                                                            Text(
+                                                            LcarsDecorativeText(
                                                                 text = entry.code,
                                                                 style = MaterialTheme.typography.labelSmall,
                                                                 fontWeight = FontWeight.Bold,
                                                                 color = segCodeColor,
                                                                 maxLines = 1,
                                                                 overflow = TextOverflow.Ellipsis,
+                                                                testTagValue = "lcars_subview_${subViewKey.lowercase()}_${entry.id}_code",
+                                                                recordDecorativeLabel = true,
                                                             )
                                                         }
                                                     }
@@ -1072,11 +1111,13 @@ internal fun LcarsSplitFrameShell(
                                             .padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 3.dp),
                                         contentAlignment = Alignment.BottomEnd,
                                     ) {
-                                        Text(
+                                        LcarsDecorativeText(
                                             text = stringResource(R.string.shell_root_47_ok),
                                             style = MaterialTheme.typography.labelSmall,
                                             fontWeight = FontWeight.SemiBold,
                                             color = lcarsColors.lowerSpineForeground,
+                                            testTagValue = "shell_lcars_lower_spine_terminator",
+                                            recordDecorativeLabel = true,
                                         )
                                     }
                                 } else if (terminatorHeight > 0.dp) {
@@ -1124,5 +1165,56 @@ internal fun LcarsSplitFrameShell(
                 }
             }
         }
+    }
+}
+
+private val LCARS_DUAL_RING_SEPARATOR_WIDTH = 1.5.dp
+
+@Composable
+private fun lcarsActivePrimaryBorderModifier(
+    look: ResolvedLook,
+    blockColors: LcarsRailBlockColors,
+    active: Boolean,
+    shape: Shape,
+): Modifier {
+    val hasActiveBorder = active &&
+        blockColors.borderColor != Color.Unspecified &&
+        blockColors.borderColor.alpha > 0f
+    if (!hasActiveBorder) return Modifier
+    val outerWidth = look.emphasisBorderWidth()
+    val hasSeparator = blockColors.borderSeparatorColor != Color.Unspecified &&
+        blockColors.borderSeparatorColor.alpha > 0f
+    // Modifier.border draws after drawContent(), so the outer stroke comes first in the chain
+    // and paints over the outer half of the wider inner separator stroke.
+    return if (hasSeparator) {
+        Modifier
+            .themedBorder(
+                border = look.borderStroke(
+                    color = blockColors.borderColor,
+                    width = outerWidth,
+                    enforceContrast = false,
+                ),
+                shape = shape,
+                enforceContrast = false,
+            )
+            .themedBorder(
+                border = look.borderStroke(
+                    color = blockColors.borderSeparatorColor,
+                    width = outerWidth + LCARS_DUAL_RING_SEPARATOR_WIDTH,
+                    enforceContrast = false,
+                ),
+                shape = shape,
+                enforceContrast = false,
+            )
+    } else {
+        Modifier.themedBorder(
+            border = look.borderStroke(
+                color = blockColors.borderColor,
+                width = outerWidth,
+                enforceContrast = false,
+            ),
+            shape = shape,
+            enforceContrast = false,
+        )
     }
 }

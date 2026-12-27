@@ -172,7 +172,7 @@ internal fun WearableColorTintCard(
     val swatchCd = stringResource(R.string.settings_outfits_appearance_tint_swatch_cd, hexText)
 
     ThemedSurface(
-        shape = MaterialTheme.shapes.small,
+        shape = look.cardShape,
         containerColor = cs.surfaceContainer,
         borderColor = cs.outlineVariant,
         modifier = modifier

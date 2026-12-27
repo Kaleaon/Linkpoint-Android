@@ -1151,7 +1151,7 @@
     <string name="commerce_grid_search_land_type">Land Type</string>
     <string name="commerce_grid_search_land_type_estate">Estate</string>
     <string name="commerce_grid_search_land_type_mainland">Mainland</string>
-    <string name="commerce_grid_search_linden_price">L$%1$s</string>
+    <string name="commerce_grid_search_linden_price" translatable="false">L$%1$s</string>
     <string name="commerce_grid_search_listing_fee">Listing fee: %1$s</string>
     <string name="commerce_grid_search_loading">Loading</string>
     <string name="commerce_grid_search_maturity_a_short">A</string>
@@ -1858,6 +1858,7 @@
     <string name="core_notice_rlva_detach_point_restricted">Detaching from %1$s is blocked by RLVa restrictions.</string>
     <string name="core_notice_rlva_detach_restricted">Detaching objects is blocked by RLVa restrictions.</string>
     <string name="core_notice_rlva_detach_shared_folder_restricted">Detaching shared folder %1$s is blocked by RLVa restrictions.</string>
+    <string name="core_notice_rlva_edit_restricted">Editing objects is blocked by RLVa restrictions.</string>
     <string name="core_notice_rlva_environment_restricted">RLVa restriction active: environment settings cannot be changed</string>
     <string name="core_notice_rlva_flying_restricted">RLVa restriction active: flying is disabled</string>
     <string name="core_notice_rlva_ground_sitting_restricted">Sitting on the ground is blocked by RLVa restrictions.</string>
@@ -1882,6 +1883,7 @@
     <string name="core_notice_rlva_teleport_lure_restricted">RLVa restriction active: teleport lures are blocked</string>
     <string name="core_notice_rlva_teleport_seated_restricted">RLVa restriction active: cannot teleport while seated</string>
     <string name="core_notice_rlva_touch_distance_exceeded">RLVa restriction active: object is beyond the %1$s touch range</string>
+    <string name="core_notice_rlva_touch_restricted">Touching this object is blocked by RLVa restrictions.</string>
     <string name="core_notice_save_new_shape_failed">Could not save new shape.</string>
     <plurals name="core_notice_save_outfit_all_links_failed">
         <item quantity="one">Could not save outfit %1$s: all %2$d link failed.</item>
@@ -2960,7 +2962,7 @@
     <string name="experiences_refresh_cd">Refresh Experiences list</string>
     <string name="experiences_retry">Retry</string>
     <string name="experiences_search_label">Search by name, owner, or UUID</string>
-    <string name="experiences_unsupported_body">This grid does not advertise GetExperiences or ExperiencePreferences. Second Life Experiences are unavailable on OpenSim and Local grids.</string>
+    <string name="experiences_unsupported_body">This grid does not advertise Experience management capabilities. Second Life Experiences are unavailable on OpenSim and Local grids.</string>
     <string name="experiences_unsupported_title">Experiences not supported on this grid</string>
     <string name="experiences_view_allowed">Show allowed</string>
     <string name="experiences_view_blocked">Show blocked</string>
@@ -3477,8 +3479,13 @@
     <string name="hud_layout_edit_2d_banner_title">Editing 2D HUD Layout</string>
     <string name="hud_layout_edit_2d_button">Edit 2D HUD Layout</string>
     <string name="hud_layout_edit_2d_handle_cd">%1$s drag handle at grid column %2$d, row %3$d</string>
+    <string name="hud_layout_edit_2d_nudge_blocked_down">Cannot move %1$s further down</string>
+    <string name="hud_layout_edit_2d_nudge_blocked_left">Cannot move %1$s further left</string>
+    <string name="hud_layout_edit_2d_nudge_blocked_right">Cannot move %1$s further right</string>
+    <string name="hud_layout_edit_2d_nudge_blocked_up">Cannot move %1$s further up</string>
     <string name="hud_layout_edit_2d_nudge_down">Move %1$s down one grid cell</string>
     <string name="hud_layout_edit_2d_nudge_left">Move %1$s left one grid cell</string>
+    <string name="hud_layout_edit_2d_nudge_moved">Moved %1$s to grid column %2$d, row %3$d</string>
     <string name="hud_layout_edit_2d_nudge_right">Move %1$s right one grid cell</string>
     <string name="hud_layout_edit_2d_nudge_up">Move %1$s up one grid cell</string>
     <string name="hud_layout_edit_2d_reset_button">Reset %1$s Positions</string>
@@ -4795,6 +4802,7 @@
     <string name="notif_vip_dnd_override_required_body">VIP friend IMs bypass in-world Busy mode, but Android requires enabling Override Do Not Disturb in system channel settings to break through device Do Not Disturb.</string>
     <string name="notif_vip_dnd_override_required_title">Android Do Not Disturb override is off</string>
     <string name="notif_world_alert_fallback">World alert</string>
+    <string name="notification_external_web_link">External Web Link</string>
     <string name="notification_web_link_in_chat">Web link in chat</string>
     <string name="offline_array_add">Add parts (%1$d)</string>
     <string name="offline_array_count">Extra copies (1–64)</string>
@@ -6441,6 +6449,7 @@
     <string name="settings_appearance_expand_all">Expand all</string>
     <string name="settings_appearance_expand_group_action">Expand %1$s</string>
     <string name="settings_appearance_featured_combos_title">Featured Design Combos</string>
+    <string name="settings_appearance_glass_high_contrast_paused_note">Paused while High Contrast is active</string>
     <string name="settings_appearance_glass_summary">AGSL fluid refraction on Android 13+ with crisp specular glass fallback</string>
     <string name="settings_appearance_glass_title">Refractive glass &amp; specular blur</string>
     <string name="settings_appearance_layout_pack_title">Layout Pack (%1$d)</string>
@@ -6536,6 +6545,19 @@
     <string name="settings_auto_send_dictated_chat_summary_on">Enabled — voice dictation in the 3D chat bar sends immediately when recognition finishes</string>
     <string name="settings_auto_send_dictated_chat_title">Auto-send dictated messages</string>
     <string name="settings_automation_default_rule_name">Auto Rule</string>
+    <string name="settings_avatar_nameplates_contact_set_colors_summary">Apply Contact Set colors to 3D nameplates (blocked residents stay uncolored)</string>
+    <string name="settings_avatar_nameplates_contact_set_colors_title">Contact Set Colors</string>
+    <string name="settings_avatar_nameplates_fade_label">Fade After</string>
+    <string name="settings_avatar_nameplates_group_titles_all">All</string>
+    <string name="settings_avatar_nameplates_group_titles_label">Group Titles</string>
+    <string name="settings_avatar_nameplates_group_titles_off">Off</string>
+    <string name="settings_avatar_nameplates_group_titles_own">Mine Only</string>
+    <string name="settings_avatar_nameplates_highlight_friends_summary">Tint friends\u2019 nameplates with a warm accent color</string>
+    <string name="settings_avatar_nameplates_highlight_friends_title">Highlight Friends</string>
+    <string name="settings_avatar_nameplates_panel_title">Avatar Nameplates</string>
+    <string name="settings_avatar_nameplates_show_own_summary">Display your own name and group title above your avatar</string>
+    <string name="settings_avatar_nameplates_show_own_title">Show My Nameplate</string>
+    <string name="settings_avatar_nameplates_visibility_label">Visibility Mode</string>
     <string name="settings_background_battery_opt_badge_optimized">Optimized</string>
     <string name="settings_background_battery_opt_badge_restricted">Restricted</string>
     <string name="settings_background_battery_opt_badge_unrestricted">Unrestricted</string>
@@ -6736,6 +6758,7 @@
     <string name="settings_cache_shared_collada_export_stage_label">COLLADA Export Staging</string>
     <string name="settings_cache_shared_exports_label">Shared Exports</string>
     <string name="settings_cache_shared_filamat_cache_label">Compiled Shader Materials</string>
+    <string name="settings_cache_shared_gesture_soundboard_label">Gesture Soundboard</string>
     <string name="settings_cache_shared_group_notice_digest_label">Group notice digest</string>
     <string name="settings_cache_shared_hop_itineraries_label">Hop Itineraries</string>
     <string name="settings_cache_shared_inbound_shares_label">Inbound Shared Images</string>
@@ -6841,7 +6864,19 @@
     <string name="settings_chat_behavior_subtitle_bubbles">Overhead bubbles</string>
     <string name="settings_chat_behavior_subtitle_default">Typing &amp; bubbles off</string>
     <string name="settings_chat_behavior_subtitle_dictation">Auto-send dictation</string>
+    <string name="settings_chat_behavior_subtitle_font_size">%1$s text</string>
+    <string name="settings_chat_behavior_subtitle_timestamps">Timestamps</string>
+    <string name="settings_chat_behavior_subtitle_timestamps_seconds">Timestamps (seconds)</string>
     <string name="settings_chat_behavior_subtitle_typing">Typing indicators</string>
+    <string name="settings_chat_display_preview_label">Live preview</string>
+    <string name="settings_chat_display_preview_message">Welcome to Linden Village! Meet by the fountain.</string>
+    <string name="settings_chat_display_preview_sender" translatable="false">Aria Vance</string>
+    <string name="settings_chat_display_section_title">Chat Display</string>
+    <string name="settings_chat_font_size_huge">Huge</string>
+    <string name="settings_chat_font_size_label">Chat font size</string>
+    <string name="settings_chat_font_size_large">Large</string>
+    <string name="settings_chat_font_size_medium">Medium</string>
+    <string name="settings_chat_font_size_small">Small</string>
     <string name="settings_chat_play_typing_animation_summary_off">Off — avatar keeps its current pose while typing in local chat</string>
     <string name="settings_chat_play_typing_animation_summary_on">Enabled — play avatar typing animation while typing in local chat</string>
     <string name="settings_chat_play_typing_animation_title">Play typing animation</string>
@@ -7280,8 +7315,14 @@
     <string name="settings_estate_pathfinding_character_cpu">%1$s ms</string>
     <string name="settings_estate_pathfinding_character_owner">Owner: %1$s</string>
     <string name="settings_estate_pathfinding_character_return">Return</string>
+    <string name="settings_estate_pathfinding_character_return_confirm_btn">Return</string>
+    <string name="settings_estate_pathfinding_character_return_confirm_message">Return \"%1$s\" owned by %2$s to its owner\'s inventory?</string>
+    <string name="settings_estate_pathfinding_character_return_confirm_title">Return Pathfinding Character</string>
     <string name="settings_estate_pathfinding_character_returned">Requested return for %1$s</string>
     <string name="settings_estate_pathfinding_character_take">Take</string>
+    <string name="settings_estate_pathfinding_character_take_confirm_btn">Take</string>
+    <string name="settings_estate_pathfinding_character_take_confirm_message">Take \"%1$s\" owned by %2$s into your inventory?</string>
+    <string name="settings_estate_pathfinding_character_take_confirm_title">Take Pathfinding Character</string>
     <string name="settings_estate_pathfinding_character_taken">Requested take for %1$s</string>
     <string name="settings_estate_pathfinding_character_teleported">Teleporting to %1$s</string>
     <string name="settings_estate_pathfinding_character_tp">Teleport to</string>
@@ -7306,6 +7347,9 @@
     <string name="settings_estate_pathfinding_linkset_updated">Updated %1$s (navmesh rebake pending)</string>
     <string name="settings_estate_pathfinding_linksets_empty">No matching Pathfinding linksets.</string>
     <string name="settings_estate_pathfinding_rebake_btn">Rebake region</string>
+    <string name="settings_estate_pathfinding_rebake_confirm_btn">Rebake region</string>
+    <string name="settings_estate_pathfinding_rebake_confirm_message">Rebuild the region navmesh now? This applies pending Pathfinding changes across the entire region.</string>
+    <string name="settings_estate_pathfinding_rebake_confirm_title">Rebake Region Navmesh</string>
     <string name="settings_estate_pathfinding_rebake_failed">Could not start navmesh rebake.</string>
     <string name="settings_estate_pathfinding_rebake_started">Navmesh rebake requested.</string>
     <string name="settings_estate_pathfinding_rebaking_status">Requesting navmesh rebake…</string>
@@ -8184,7 +8228,7 @@
     <string name="settings_outfits_appearance_texture_uuid_label">Texture UUID</string>
     <string name="settings_outfits_appearance_textures_section">%1$s Textures</string>
     <string name="settings_outfits_appearance_tint_apply">Apply</string>
-    <string name="settings_outfits_appearance_tint_hex_hint">#FFFFFF</string>
+    <string name="settings_outfits_appearance_tint_hex_hint" translatable="false">#FFFFFF</string>
     <string name="settings_outfits_appearance_tint_hex_invalid">Enter a 3- or 6-digit hex color (e.g. #FF8800)</string>
     <string name="settings_outfits_appearance_tint_hex_label">Hex Color</string>
     <string name="settings_outfits_appearance_tint_pick">Pick Color</string>
@@ -8508,6 +8552,7 @@
     <string name="settings_privacy_system_search_summary_off">Off. All indexed landmarks, friends, and outfits are cleared from Android system search.</string>
     <string name="settings_privacy_system_search_summary_on">Index saved landmarks, friends, and outfits for Android system search. Chat messages and credentials are never indexed.</string>
     <string name="settings_privacy_system_search_title">System search indexing</string>
+    <string name="settings_proxy_apply_running">Applying proxy configuration…</string>
     <string name="settings_proxy_auth_label">Authentication</string>
     <string name="settings_proxy_auth_none">None</string>
     <string name="settings_proxy_auth_user_pass">Username &amp; Password</string>
@@ -8515,8 +8560,8 @@
     <string name="settings_proxy_host_label">Host</string>
     <string name="settings_proxy_http_enable_summary">Optional separate proxy for web and asset requests</string>
     <string name="settings_proxy_http_enable_title">Enable HTTP Proxy</string>
-    <string name="settings_proxy_http_host_placeholder">proxy.example.com</string>
-    <string name="settings_proxy_http_port_placeholder">8080</string>
+    <string name="settings_proxy_http_host_placeholder" translatable="false">proxy.example.com</string>
+    <string name="settings_proxy_http_port_placeholder" translatable="false">8080</string>
     <string name="settings_proxy_http_section">HTTP Proxy</string>
     <string name="settings_proxy_keystore_note">Encrypted with Android Keystore</string>
     <string name="settings_proxy_other_direct">Direct</string>
@@ -8526,13 +8571,14 @@
     <string name="settings_proxy_other_summary">Choose how login, capabilities, and asset downloads connect</string>
     <string name="settings_proxy_password_label">Password</string>
     <string name="settings_proxy_port_label">Port</string>
+    <string name="settings_proxy_rebind_failed_banner">Proxy settings saved, but rebinding active simulator connections failed. Live traffic stayed on the previous transport.</string>
     <string name="settings_proxy_row_title">Proxy Settings</string>
     <string name="settings_proxy_save_apply">Save &amp; Apply</string>
     <string name="settings_proxy_saved_banner">Proxy configuration saved &amp; applied</string>
     <string name="settings_proxy_socks5_enable_summary">Routes simulator UDP packets through a SOCKS5 relay</string>
     <string name="settings_proxy_socks5_enable_title">Enable SOCKS5 UDP Proxy</string>
-    <string name="settings_proxy_socks5_host_placeholder">proxy.campus.edu</string>
-    <string name="settings_proxy_socks5_port_placeholder">1080</string>
+    <string name="settings_proxy_socks5_host_placeholder" translatable="false">proxy.campus.edu</string>
+    <string name="settings_proxy_socks5_port_placeholder" translatable="false">1080</string>
     <string name="settings_proxy_socks5_section">SOCKS5 UDP Proxy</string>
     <string name="settings_proxy_status_badge_active">Active</string>
     <string name="settings_proxy_status_badge_direct">Direct</string>
@@ -8543,7 +8589,7 @@
     <string name="settings_proxy_subtitle">Routes login, assets, and simulator traffic</string>
     <string name="settings_proxy_test_action">Test Proxy</string>
     <string name="settings_proxy_test_running">Testing proxy connection…</string>
-    <string name="settings_proxy_test_success_latency">%1$s · %2$d ms</string>
+    <string name="settings_proxy_test_success_latency" translatable="false">%1$s · %2$d ms</string>
     <string name="settings_proxy_title">Proxy Settings</string>
     <string name="settings_proxy_username_label">Username</string>
     <string name="settings_reduce_motion">Reduce motion</string>
@@ -8580,6 +8626,7 @@
     <string name="settings_search_keywords_advanced">advanced rlva rlv restrained love restrictions owners commands</string>
     <string name="settings_search_keywords_appearance">appearance theme layout palette color colour crt dark light style</string>
     <string name="settings_search_keywords_audio_voice">audio volume mute voice spatial vivox sound music parcel media moap autoplay</string>
+    <string name="settings_search_keywords_avatar_nameplates">nameplates name tags group titles friends contact sets brief fade own avatar</string>
     <string name="settings_search_keywords_backup_restore_reset">backup restore reset export import json defaults storage</string>
     <string name="settings_search_keywords_brand_header">linkpoint overview version channel palette layout app info</string>
     <string name="settings_search_keywords_chat_ai">chat ai digest summary smart reply aicore on-device</string>
@@ -8657,6 +8704,10 @@
     <string name="settings_settings_theme_style_tagline_metal_jewel">Deep jewel tones paired with gold, silver, bronze &amp; platinum</string>
     <string name="settings_settings_theme_style_tagline_terminal_neon">High-contrast telemetry, phosphor &amp; neon dark themes</string>
     <string name="settings_settings_theme_style_v">%1$s · v%2$s</string>
+    <string name="settings_show_chat_timestamp_seconds_summary">Include seconds in message times for script debugging</string>
+    <string name="settings_show_chat_timestamp_seconds_title">Show seconds in timestamps</string>
+    <string name="settings_show_chat_timestamps_summary">Display message times in nearby, IM, group, and conference chat</string>
+    <string name="settings_show_chat_timestamps_title">Show chat timestamps</string>
     <string name="settings_show_huds_in_mouselook_summary">Keep worn HUD attachments visible and interactive during first-person Mouselook unless blocked by RLVa.</string>
     <string name="settings_show_huds_in_mouselook_title">Show HUDs in mouselook</string>
     <string name="settings_sound_3d_ambient">3D object &amp; ambient sounds</string>
@@ -11133,16 +11184,25 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="social_rlva_desc_alwaysrun">Always Run Locked</string>
     <string name="social_rlva_desc_camdist">Limit Camera Distance</string>
     <string name="social_rlva_desc_camunlock">Lock Camera</string>
+    <string name="social_rlva_desc_chatnormal">Block Normal Chat</string>
+    <string name="social_rlva_desc_chatshout">Block Shouting</string>
+    <string name="social_rlva_desc_chatwhisper">Block Whispering</string>
     <string name="social_rlva_desc_detach">Prevent Detach</string>
+    <string name="social_rlva_desc_emote">Block Emotes</string>
     <string name="social_rlva_desc_fartouch">Limit Touch Distance</string>
     <string name="social_rlva_desc_fly">Fly Locked</string>
     <string name="social_rlva_desc_generic">Restriction Active</string>
     <string name="social_rlva_desc_recvchat">Block Incoming Chat</string>
+    <string name="social_rlva_desc_recvemote">Block Incoming Emotes</string>
     <string name="social_rlva_desc_recvim">Block Incoming IMs</string>
+    <string name="social_rlva_desc_redirchat">Redirect Public Chat</string>
+    <string name="social_rlva_desc_rediremote">Redirect Emotes</string>
     <string name="social_rlva_desc_remattach">Prevent Removing Attachments</string>
     <string name="social_rlva_desc_remoutfit">Prevent Removing Outfit</string>
     <string name="social_rlva_desc_rez">Block Rezzing</string>
+    <string name="social_rlva_desc_sendchannel">Block Channel Chat</string>
     <string name="social_rlva_desc_sendchat">Block Local Chat</string>
+    <string name="social_rlva_desc_sendgesture">Block Gestures</string>
     <string name="social_rlva_desc_sendim">Block Outgoing IMs</string>
     <string name="social_rlva_desc_setenv">Lock Environment</string>
     <string name="social_rlva_desc_setsphere">Vision Sphere Active</string>
@@ -11152,6 +11212,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="social_rlva_desc_showloc">Hide Location</string>
     <string name="social_rlva_desc_showminimap">Hide Mini-Map</string>
     <string name="social_rlva_desc_shownames">Hide Names</string>
+    <string name="social_rlva_desc_shownametags">Hide Avatar Nameplates</string>
     <string name="social_rlva_desc_showworldmap">Hide World Map</string>
     <string name="social_rlva_desc_sit">Prevent Sitting</string>
     <string name="social_rlva_desc_sitground">Prevent Ground Sit</string>
@@ -14992,6 +15053,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_local_mesh_empty_body">Tap Add Mesh to load a .dae, .gltf, or .glb file for zero-cost local preview.</string>
     <string name="world_local_mesh_empty_title">No Local Meshes loaded</string>
     <string name="world_local_mesh_entry_hint">Preview .dae, .gltf, or .glb meshes locally on this object at zero L$ cost.</string>
+    <string name="world_local_mesh_file_too_large">Mesh file exceeds this device\'s %1$d MB local preview limit.</string>
     <string name="world_local_mesh_load_failed">Could not read the selected mesh file.</string>
     <string name="world_local_mesh_lod_assigned_status">Assigned %1$s LOD: %2$s</string>
     <string name="world_local_mesh_lod_high">High</string>
@@ -15708,7 +15770,9 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_parcel_budget_badge_format">%1$s · %2$s</string>
     <string name="world_parcel_budget_cap_land_resources_unavailable">LandResources unavailable on this region — showing prim counts and resident GPU VRAM estimates.</string>
     <string name="world_parcel_budget_cap_object_cost_unavailable">GetObjectCost unavailable on this region — showing prim counts and resident GPU VRAM estimates.</string>
+    <string name="world_parcel_budget_cost_scan_error">Could not load object Land Impact costs. Showing cached counts and VRAM estimates.</string>
     <string name="world_parcel_budget_empty">No rezzed objects found on this parcel yet.</string>
+    <string name="world_parcel_budget_land_resources_error">Could not load parcel script metrics. Script totals may be incomplete.</string>
     <string name="world_parcel_budget_metric_combined">Combined</string>
     <string name="world_parcel_budget_metric_land_impact">Land Impact</string>
     <string name="world_parcel_budget_metric_script_kb">Script KB</string>
@@ -15718,6 +15782,9 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_parcel_budget_refresh">Refresh</string>
     <string name="world_parcel_budget_return_confirm_message">Return \"%1$s\" to its owner\'s Lost and Found folder?</string>
     <string name="world_parcel_budget_return_confirm_title">Return object?</string>
+    <string name="world_parcel_budget_return_error">Could not return object. Please try again.</string>
+    <string name="world_parcel_budget_return_sent">Return request sent for \"%1$s\".</string>
+    <string name="world_parcel_budget_return_unauthorized">You do not have permission to return objects on this parcel.</string>
     <plurals name="world_parcel_budget_row_li_prims">
         <item quantity="one">LI %1$s · %2$d prim</item>
         <item quantity="other">LI %1$s · %2$d prims</item>
@@ -16221,6 +16288,10 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_quick_prefs_audio_spoken_readout_summary">Read incoming chat, IMs, and prompts aloud</string>
     <string name="world_quick_prefs_audio_ui_chimes">UI Chimes</string>
     <string name="world_quick_prefs_audio_world">World</string>
+    <string name="world_quick_prefs_avatar_group_titles">Group Titles</string>
+    <string name="world_quick_prefs_avatar_nameplate_mode_briefly">Briefly</string>
+    <string name="world_quick_prefs_avatar_nameplate_mode_off">Off</string>
+    <string name="world_quick_prefs_avatar_nameplate_mode_on">On</string>
     <string name="world_quick_prefs_avatar_nameplates">Avatar Nameplates</string>
     <string name="world_quick_prefs_ban_lines_collision">On Collision</string>
     <string name="world_quick_prefs_ban_lines_hide">Hide</string>
@@ -16589,6 +16660,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_sound_radar_open_mixer">Open Mixer</string>
     <string name="world_sound_radar_popover_close_cd">Close quick sound controls</string>
     <string name="world_sound_radar_popover_hint">Session audio only · Tap outside to dismiss</string>
+    <string name="world_sound_radar_unknown_speaker">Avatar %1$s</string>
     <string name="world_sound_recent_tracks_clear">Clear History</string>
     <string name="world_sound_recent_tracks_clear_message">This removes all saved song history from this device.</string>
     <string name="world_sound_recent_tracks_clear_title">Clear recent tracks?</string>

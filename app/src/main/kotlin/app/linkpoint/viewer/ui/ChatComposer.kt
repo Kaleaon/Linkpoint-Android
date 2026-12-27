@@ -36,6 +36,7 @@ import app.linkpoint.viewer.ui.components.AdaptiveActionBarDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveActionItem
 import app.linkpoint.viewer.ui.components.AdaptiveComposerInputBar
 import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.PipBoyTerminalPromptPrefix
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
@@ -99,6 +100,7 @@ internal fun Composer(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val performHaptic = rememberHapticPerformer()
+    val performUiAudio = LocalUiAudioFeedback.current
     val autoSendDictatedChat by host.autoSendDictatedChat.collectAsStateWithLifecycle()
     val recentEmojiShortcodes by host.recentEmojiShortcodes.collectAsStateWithLifecycle()
     var emojiPickerOpen by rememberSaveable(dictationKey) { mutableStateOf(false) }
@@ -238,6 +240,7 @@ internal fun Composer(
         containerColor = composerContainerColor,
         border = if (isPipBoy && pipBoyTokens != null) look.borderStroke(color = pipBoyTokens.composerBorder) else null,
         chamferSize = pack.cornerSmall.coerceAtLeast(4.dp),
+        highContrast = look.highContrast,
     )
     val composerBarModifier = Modifier
         .fillMaxWidth()
@@ -447,7 +450,12 @@ internal fun Composer(
                             modifier = Modifier
                                 .weight(1f)
                                 .defaultMinSize(minWidth = 48.dp)
-                                .onPreviewKeyEvent(composerAssist.handlePreviewKeyEvent)
+                                .onPreviewKeyEvent { keyEvent ->
+                                    composerAssist.handlePreviewKeyEvent(
+                                        keyEvent = keyEvent,
+                                        performUiAudio = performUiAudio,
+                                    )
+                                }
                                 .onFocusChanged {
                                     isFocused = it.isFocused
                                     onFocusChange(it.isFocused)

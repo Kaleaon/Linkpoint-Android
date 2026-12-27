@@ -545,7 +545,7 @@ internal fun ColumnScope.InventoryContentListSection(
 }
 
 @Composable
-private fun InventoryTargetFolderBanner(
+internal fun InventoryTargetFolderBanner(
     folderName: String,
     modifier: Modifier = Modifier,
 ) {
@@ -558,6 +558,7 @@ private fun InventoryTargetFolderBanner(
         borderColor = cs.outlineVariant,
         modifier = modifier
             .fillMaxWidth()
+            .shellOverlayBottomPadding()
             .testTag("inventory_target_folder_banner"),
     ) {
         Row(
@@ -668,7 +669,7 @@ internal fun InventoryBulkActionBar(
                                     contentDescription = null,
                                     modifier = Modifier.size(16.dp),
                                 )
-                                Spacer(Modifier.width(4.dp))
+                                Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                                 Text(stringResource(R.string.inventory_action_move_to_pane, targetLabel))
                             }
                         }
@@ -686,7 +687,7 @@ internal fun InventoryBulkActionBar(
                                     contentDescription = null,
                                     modifier = Modifier.size(16.dp),
                                 )
-                                Spacer(Modifier.width(4.dp))
+                                Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                                 Text(stringResource(R.string.inventory_action_copy_to_pane, targetLabel))
                             }
                         }
@@ -704,7 +705,7 @@ internal fun InventoryBulkActionBar(
                                     contentDescription = null,
                                     modifier = Modifier.size(16.dp),
                                 )
-                                Spacer(Modifier.width(4.dp))
+                                Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                                 Text(stringResource(R.string.inventory_action_link_to_pane, targetLabel))
                             }
                         }
@@ -723,7 +724,7 @@ internal fun InventoryBulkActionBar(
                                 contentDescription = null,
                                 modifier = Modifier.size(16.dp),
                             )
-                            Spacer(Modifier.width(4.dp))
+                            Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                             Text(stringResource(R.string.world_inventory_restore_to_world))
                         }
                     }
@@ -741,7 +742,7 @@ internal fun InventoryBulkActionBar(
                                 contentDescription = null,
                                 modifier = Modifier.size(16.dp),
                             )
-                            Spacer(Modifier.width(4.dp))
+                            Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                             Text(stringResource(R.string.social_info_new_folder))
                         }
                     }
@@ -758,7 +759,7 @@ internal fun InventoryBulkActionBar(
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                         )
-                        Spacer(Modifier.width(4.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                         Text(stringResource(R.string.inventory_bulk_move))
                     }
                     ThemedButton(
@@ -774,7 +775,7 @@ internal fun InventoryBulkActionBar(
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                         )
-                        Spacer(Modifier.width(4.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                         Text(stringResource(R.string.inventory_action_copy))
                     }
                     if (capabilities.canRestoreFromTrash) {
@@ -791,7 +792,7 @@ internal fun InventoryBulkActionBar(
                                 contentDescription = null,
                                 modifier = Modifier.size(16.dp),
                             )
-                            Spacer(Modifier.width(4.dp))
+                            Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                             Text(stringResource(R.string.inventory_bulk_restore))
                         }
                     }
@@ -813,7 +814,7 @@ internal fun InventoryBulkActionBar(
                                 contentDescription = null,
                                 modifier = Modifier.size(16.dp),
                             )
-                            Spacer(Modifier.width(4.dp))
+                            Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                             Text(stringResource(R.string.inventory_bulk_delete_permanently))
                         }
                     } else {
@@ -830,7 +831,7 @@ internal fun InventoryBulkActionBar(
                                 contentDescription = null,
                                 modifier = Modifier.size(16.dp),
                             )
-                            Spacer(Modifier.width(4.dp))
+                            Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                             Text(stringResource(R.string.inventory_bulk_delete))
                         }
                     }
@@ -848,7 +849,7 @@ internal fun InventoryBulkActionBar(
                                 contentDescription = null,
                                 modifier = Modifier.size(16.dp),
                             )
-                            Spacer(Modifier.width(4.dp))
+                            Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                             Text(stringResource(R.string.inventory_bulk_wear_add))
                         }
                     }
@@ -866,7 +867,7 @@ internal fun InventoryBulkActionBar(
                                 contentDescription = null,
                                 modifier = Modifier.size(16.dp),
                             )
-                            Spacer(Modifier.width(4.dp))
+                            Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                             Text(stringResource(R.string.inventory_bulk_detach))
                         }
                     }
@@ -883,7 +884,7 @@ internal fun InventoryBulkActionBar(
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                         )
-                        Spacer(Modifier.width(4.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                         Text(stringResource(R.string.inventory_bulk_share))
                     }
                     ThemedButton(

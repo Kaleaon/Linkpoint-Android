@@ -57,6 +57,7 @@ import app.linkpoint.viewer.DesktopBuildCommand
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.UnpackProgressState
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.rlvaEnabled
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
@@ -569,6 +570,7 @@ fun BuildStudioSheet(
     val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
     val rlvaRestrictions by session.rlvaRestrictions.collectAsStateWithLifecycle()
     val rlvaAllowsRez = remember(rlvaEnabled, rlvaRestrictions) { !rlvaEnabled || session.rlva.canRez() }
+    val rlvaAllowsEdit = rememberRlvaAllowsEdit(session, rlvaEnabled, rlvaRestrictions, selectedObject?.localId, selectedObject?.fullId)
 
     var assetDisplayNames by remember { mutableStateOf<Map<UUID, String>>(emptyMap()) }
     var hasLoadedAssetNames by remember { mutableStateOf(false) }
@@ -609,11 +611,10 @@ fun BuildStudioSheet(
     val inspectInfo = if (objId != null) propsMap[objId] else null
     val isObjectLocked = ObjectPermissionsLogic.isObjectLocked(inspectInfo?.ownerMask ?: 0L)
     val activeGroupId by session.activeGroupId.collectAsStateWithLifecycle()
-    val canModifyObject =
-        remember(inspectInfo, session.selfId, activeGroupId) {
-            ObjectPermissionsLogic.canModifyObject(inspectInfo, session.selfId, activeGroupId)
-        }
-    val canMutateContents = canMutateTaskContents(isConnected, inspectInfo, session.selfId, activeGroupId)
+    val canModifyObject = remember(inspectInfo, session.selfId, activeGroupId, rlvaAllowsEdit) {
+        rlvaAllowsEdit && ObjectPermissionsLogic.canModifyObject(inspectInfo, session.selfId, activeGroupId)
+    }
+    val canMutateContents = rlvaAllowsEdit && canMutateTaskContents(isConnected, inspectInfo, session.selfId, activeGroupId)
     val readOnlyObjectMsg = stringResource(R.string.world_build_studio_features_read_only)
     var showDeleteConfirm by remember(selectedObjectId) { mutableStateOf(false) }
     var showRezStudioPlanWizard by remember { mutableStateOf(false) }
@@ -818,14 +819,6 @@ fun BuildStudioSheet(
     SyncExternalBuildTransformEffect(selectedObjectId, externalTransformSyncRevision, session.scene::get, transformFields, batchPositionHistory) { canUndo ->
         batchHistoryRevision += 1
         if (canUndo) lastEditWasBatch = true
-        val synced = selectedObjectId?.let(session.scene::get)
-        if (synced != null) {
-            extendedFields.lastAppliedSnapshot = extendedFields.lastAppliedSnapshot?.copy(
-                position = synced.position,
-                scale = synced.scale,
-                rotationEulerDeg = synced.rotation.toEulerDegrees(),
-            )
-        }
     }
     var shapeParams by remember(selectedObjectId) {
         mutableStateOf(
@@ -1393,7 +1386,7 @@ fun BuildStudioSheet(
                             }
                         }
                         ThemedButton(
-                            enabled = isConnected && canLink,
+                            enabled = isConnected && canLink && rlvaAllowsEdit,
                             onClick = {
                                 if (backend.linkObjects(effectiveSelectedIds) { setStatus(it, isError = true) }) {
                                     onLinkSelected()
@@ -1412,7 +1405,7 @@ fun BuildStudioSheet(
                             Text(stringResource(R.string.world_build_studio_link))
                         }
                         ThemedButton(
-                            enabled = isConnected && selectedObject != null,
+                            enabled = isConnected && selectedObject != null && rlvaAllowsEdit,
                             onClick = {
                                 val ids =
                                     if (effectiveSelectedIds.isNotEmpty()) {
@@ -1467,12 +1460,14 @@ fun BuildStudioSheet(
                     onSelectObject = onSelectObject,
                 )
             }
+            if (selectedObject != null && !rlvaAllowsEdit) BuildStudioRlvaEditBlockedBanner()
             when (activeTab) {
                 BuildStudioTab.CREATE -> {
                     BuildStudioCreateTab(
                         backend = backend,
                         selectedObject = selectedObject,
                         rlvaAllowsRez = rlvaAllowsRez,
+                        rlvaAllowsEdit = rlvaAllowsEdit,
                         multiSelectEnabled = multiSelectEnabled,
                         canLink = canLink,
                         effectiveSelectedIds = effectiveSelectedIds,
@@ -1511,6 +1506,7 @@ fun BuildStudioSheet(
                             onRecordEditTransition = ::recordEditTransition,
                             onStatus = ::setStatus,
                             host = host,
+                            rlvaAllowsEdit = rlvaAllowsEdit,
                             onBufferedMetadataDirtyChange = { hasBufferedObjectMetadataEdits = it },
                         )
                     }
@@ -1524,6 +1520,7 @@ fun BuildStudioSheet(
                             inspectInfo = inspectInfo,
                             groups = groups,
                             knownNames = knownNames,
+                            isConnected = isConnected && rlvaAllowsEdit,
                             onOpenGroupPicker = { showGroupPickerState.value = true },
                             onOpenDeedConfirm = { showDeedConfirmState.value = true },
                             onStatus = ::setStatus,
@@ -1643,6 +1640,7 @@ fun BuildStudioSheet(
                             inspectInfo = inspectInfo,
                             assetDisplayNames = assetDisplayNames,
                             capabilities = capabilities,
+                            rlvaAllowsEdit = rlvaAllowsEdit,
                             onOpenAssetPicker = { assetType, title, onPicked ->
                                 activeAssetPicker = AssetPickerRequest(assetType, title, onPicked)
                             },
@@ -1675,6 +1673,7 @@ fun BuildStudioSheet(
                             loadState = objId?.let { taskInventoryStates[it] },
                             scriptStatusMap = scriptStatusMap,
                             host = host,
+                            rlvaAllowsEdit = rlvaAllowsEdit,
                             copyingContents = copyingContents,
                             copyWearFeedback = copyWearFeedback,
                             onClearCopyWearError = { localCopyWearError = null },
@@ -1692,7 +1691,7 @@ fun BuildStudioSheet(
                     BuildStudioAlignTab(
                         promotedRoots = promotedAlignRoots,
                         anchorRootId = alignAnchorRootId,
-                        isConnected = isConnected,
+                        isConnected = isConnected && rlvaAllowsEdit,
                         onExecuteAlign = { mode, axis, edge, anchorToRoot ->
                             executeBuildStudioAlign(
                                 backend = backend,
@@ -1778,20 +1777,19 @@ fun BuildStudioSheet(
             manifestStore = host.studioBuildSyncManifestStore,
             accountScope = host.activeAccountKey(),
             outboxStore = host.offlineOutboxStore,
-            onQueueOfflineBuild = { project, pfsFilePath, uploadAssets, approvedFee ->
+            onQueueOfflineBuild = { project, writeArchive, uploadAssets, approvedFee ->
                 val region = session.region.value
                 val parcelName = session.parcel.value?.name
-                val queued = host.queueOfflineStudioBuildSync(
+                host.queueOfflineStudioBuildSync(
                     projectId = project.manifest.projectId,
                     projectName = project.manifest.projectName.ifBlank { project.regionName },
-                    pfsFilePath = pfsFilePath,
                     targetRegionName = region?.name,
                     targetRegionHandle = region?.handle,
                     targetParcelName = parcelName,
                     uploadBundledAssets = uploadAssets,
                     approvedUploadFeeLinden = approvedFee,
+                    writeArchive = writeArchive,
                 )
-                queued is app.linkpoint.viewer.data.OfflineOutboxResult.Ok
             },
             deviceTierDefaults = host.prefs.deviceTierDefaults,
             oxpBackupTrimEvent = host.oxpBackupTrimEvent,

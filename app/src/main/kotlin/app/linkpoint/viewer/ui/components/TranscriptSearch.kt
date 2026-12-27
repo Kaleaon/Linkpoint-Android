@@ -332,19 +332,23 @@ fun rememberPersistedTranscriptSearchState(
 /**
  * Hardware keyboard shortcut modifier: `Ctrl+F` opens inline search; `Escape` closes it when open.
  */
+@Composable
 fun Modifier.transcriptSearchKeyShortcuts(
     isOpen: Boolean,
     onOpen: () -> Unit,
     onClose: () -> Unit,
-): Modifier = onPreviewKeyEvent { keyEvent ->
+    performUiAudio: (UiInteractionSound) -> Unit = LocalUiAudioFeedback.current,
+): Modifier = this.onPreviewKeyEvent { keyEvent ->
     if (keyEvent.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
     when {
         keyEvent.isCtrlPressed && keyEvent.key == Key.F -> {
+            performUiAudio(UiInteractionSound.DRAWER_OPEN)
             onOpen()
             true
         }
 
         shouldDismissOverlayOnKeyEvent(keyEvent.key, keyEvent.type, canDismiss = isOpen) -> {
+            performUiAudio(UiInteractionSound.DRAWER_CLOSE)
             onClose()
             true
         }

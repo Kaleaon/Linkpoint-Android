@@ -269,40 +269,39 @@ internal fun CalendarScreen(
                 if (host != null && activeTabId == "watchdog") {
                     LandWatchdogPanel(host = host)
                 } else {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        ThemedSectionTitle(
-                            title = stringResource(R.string.event_planner_upcoming_title),
-                            modifier = Modifier.weight(1f),
-                        )
-                        Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
-                        ThemedButton(
-                            onClick = {
-                                if (title.isBlank()) {
-                                    startDateTime = nextHalfHourLocalDateTime(nowMs = clock())
-                                }
-                                titleError = null
-                                startError = null
-                                minutesError = null
-                                exportError = null
-                                showNewEventSheet = true
-                            },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("calendar_new_event_button"),
-                        ) {
-                            Icon(
-                                imageVector = LinkpointIcons.Action.Add,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
+                    AdaptiveCompactEntityHeader(
+                        horizontalSpacing = LocalLinkpointDensity.current.itemSpacing,
+                        title = {
+                            ThemedSectionTitle(
+                                title = stringResource(R.string.event_planner_upcoming_title),
                             )
-                            Spacer(Modifier.width(6.dp))
-                            Text(stringResource(R.string.event_planner_new_event_action))
-                        }
-                    }
+                        },
+                        trailing = {
+                            ThemedButton(
+                                onClick = {
+                                    if (title.isBlank()) {
+                                        startDateTime = nextHalfHourLocalDateTime(nowMs = clock())
+                                    }
+                                    titleError = null
+                                    startError = null
+                                    minutesError = null
+                                    exportError = null
+                                    showNewEventSheet = true
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("calendar_new_event_button"),
+                            ) {
+                                Icon(
+                                    imageVector = LinkpointIcons.Action.Add,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(stringResource(R.string.event_planner_new_event_action))
+                            }
+                        },
+                    )
 
                     if (reminders.isEmpty()) {
                         ThemedCard(
@@ -321,7 +320,7 @@ internal fun CalendarScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("calendar_upcoming_events_section"),
-                            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
                         ) {
                             reminders.forEach { reminder ->
                                 UpcomingReminderCard(

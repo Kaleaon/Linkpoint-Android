@@ -24,6 +24,8 @@ private const val MINIMAP_TICK_HALO_PAD_DP = 2f
 private const val MINIMAP_PERIMETER_EDGE_MARGIN_PX = 1f
 private const val STARGATE_RETICLE_HALO_STROKE_PX = 3.0f
 private const val STARGATE_RETICLE_CORE_STROKE_PX = 1.25f
+private const val CYBERPUNK_CROSSHAIR_STROKE_PX = 1f
+private const val CYBERPUNK_CROSSHAIR_HALO_PAD_PX = 2f
 
 /**
  * Computes the viewport-inscribed perimeter radius for [WorldMinimapOverlay] so tactical perimeter
@@ -137,6 +139,7 @@ internal fun resolveMinimapRadarChromeTokens(
             okColor = extra.ok,
             radarSurfaceColor = radarSurfaceColor,
             highContrast = highContrast,
+            reticleHalo = extra.reticleHalo,
         )
     } else {
         null
@@ -235,9 +238,29 @@ internal fun DrawScope.drawMinimapRadarChrome(
         }
 
         RadarCrosshairStyle.CYBERPUNK -> {
-            val crosshair = requireNotNull(tokens.cyberpunkRadarColors).crosshair
-            drawLine(crosshair, Offset(0f, centerY), Offset(w, centerY), strokeWidth = 1f)
-            drawLine(crosshair, Offset(centerX, 0f), Offset(centerX, h), strokeWidth = 1f)
+            val colors = requireNotNull(tokens.cyberpunkRadarColors)
+            val halo = colors.halo
+            if (halo != null) {
+                drawCyberpunkDualHaloLine(
+                    start = Offset(0f, centerY),
+                    end = Offset(w, centerY),
+                    strokeColor = colors.crosshair,
+                    haloColor = halo,
+                    strokeWidthPx = CYBERPUNK_CROSSHAIR_STROKE_PX,
+                    haloPadPx = CYBERPUNK_CROSSHAIR_HALO_PAD_PX,
+                )
+                drawCyberpunkDualHaloLine(
+                    start = Offset(centerX, 0f),
+                    end = Offset(centerX, h),
+                    strokeColor = colors.crosshair,
+                    haloColor = halo,
+                    strokeWidthPx = CYBERPUNK_CROSSHAIR_STROKE_PX,
+                    haloPadPx = CYBERPUNK_CROSSHAIR_HALO_PAD_PX,
+                )
+            } else {
+                drawLine(colors.crosshair, Offset(0f, centerY), Offset(w, centerY), strokeWidth = CYBERPUNK_CROSSHAIR_STROKE_PX)
+                drawLine(colors.crosshair, Offset(centerX, 0f), Offset(centerX, h), strokeWidth = CYBERPUNK_CROSSHAIR_STROKE_PX)
+            }
         }
 
         RadarCrosshairStyle.TOP_PIVOT_PRIMARY -> {

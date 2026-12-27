@@ -10,6 +10,8 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlin.math.ceil
+import kotlin.math.sqrt
 
 /**
  * Pure, JVM-testable desktop floater chrome resolver mirroring `floaterWindowChromeStyle()` in
@@ -65,7 +67,7 @@ internal fun resolveFloaterChromeInternal(
     val effectivePanelRadius = if (isSwissGrid || isBrutalist) 0.dp else wc.panelRadius
     val effectiveControlRadius = if (isSwissGrid || isBrutalist) 0.dp else wc.controlRadius
     val effectiveTitleCapRadius = if (isSwissGrid || isBrutalist) 0.dp else sweep.titleCapRadius
-    val surfaceTreatment = LookResolver.surfaceTreatmentFor(layout)
+    val surfaceTreatment = LookResolver.effectiveSurfaceTreatment(layout, highContrast)
     val isGlossTreatment = surfaceTreatment == SurfaceTreatment.GLOSS
     val isFrostedTreatment = surfaceTreatment == SurfaceTreatment.FROSTED
     val isAquaPorcelainTreatment = surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN
@@ -125,11 +127,13 @@ internal fun resolveFloaterChromeInternal(
         !isMacAquaChrome &&
         (headerStyle == DesktopHeaderStyle.GLASS || isGlossTreatment || isFrostedTreatment)
 
+    var roundedTopCornerRadius: Dp = 0.dp
     val shape: Shape = when {
         isBevelFrame || isSharpFlatOverlay || isSwissGrid || isBrutalist -> RectangleShape
 
         isMacAquaChrome -> {
             val radius = if (isShaded) layout.cornerSmall else layout.cornerMedium
+            roundedTopCornerRadius = radius.coerceAtLeast(0.dp)
             if (radius <= 0.dp) RectangleShape else RoundedCornerShape(radius)
         }
 
@@ -143,12 +147,14 @@ internal fun resolveFloaterChromeInternal(
 
         (isGlossTreatment || LookResolver.usesFrostedCapsuleFloaterCorners(layout)) && isGlassChrome -> {
             val radius = if (isShaded) layout.cornerSmall else layout.cornerLarge
+            roundedTopCornerRadius = radius.coerceAtLeast(0.dp)
             if (radius <= 0.dp) RectangleShape else RoundedCornerShape(radius)
         }
 
         isSweepDesk -> {
             val topRadius = wc.panelRadius.coerceAtLeast(0.dp)
-            val bottomRadius = (topRadius - 8.dp).coerceAtLeast(0.dp)
+            val bottomRadius = (topRadius - LcarsChromeTokens.Default.sweepDeskBottomCornerDelta).coerceAtLeast(0.dp)
+            roundedTopCornerRadius = topRadius
             if (topRadius <= 0.dp) {
                 RectangleShape
             } else if (isShaded) {
@@ -166,6 +172,7 @@ internal fun resolveFloaterChromeInternal(
         cornerStyle == DesktopCornerStyle.PILL -> {
             val topRadius = wc.panelRadius.coerceAtLeast(16.dp)
             val bottomRadius = (topRadius - 8.dp).coerceAtLeast(8.dp)
+            roundedTopCornerRadius = topRadius
             if (isShaded) {
                 RoundedCornerShape(topRadius)
             } else {
@@ -183,17 +190,35 @@ internal fun resolveFloaterChromeInternal(
         }
 
         cornerStyle == DesktopCornerStyle.QUIET -> {
-            val quietRadius = if (isShaded) (wc.panelRadius * 0.75f) else wc.panelRadius
-            if (quietRadius <= 0.dp) RectangleShape else RoundedCornerShape(quietRadius.coerceAtMost(6.dp))
+            val quietRadius = (if (isShaded) (wc.panelRadius * 0.75f) else wc.panelRadius).coerceAtMost(6.dp)
+            roundedTopCornerRadius = quietRadius.coerceAtLeast(0.dp)
+            if (quietRadius <= 0.dp) RectangleShape else RoundedCornerShape(quietRadius)
         }
 
         isGeometricStepped -> RectangleShape
 
         else -> {
             val radius = if (isShaded) (wc.panelRadius * 0.8f) else wc.panelRadius
+            roundedTopCornerRadius = radius.coerceAtLeast(0.dp)
             if (radius <= 0.dp) RectangleShape else RoundedCornerShape(radius)
         }
     }
+    val titleBarFocusShape: Shape = resolveFloaterTitleBarFocusShape(
+        panelShape = shape,
+        isShaded = isShaded,
+        roundedTopCornerRadius = roundedTopCornerRadius,
+        chamferCutSize = when {
+            isBevelFrame || isSharpFlatOverlay || isSwissGrid || isBrutalist || isGeometricStepped -> 0.dp
+
+            isChamferFrame -> if (isShaded) layout.cornerSmall.coerceAtLeast(4.dp) else layout.cornerMedium.coerceAtLeast(6.dp)
+
+            cornerStyle == DesktopCornerStyle.SHARP && !isMacAquaChrome && !isSweepDesk && !(
+                (isGlossTreatment || LookResolver.usesFrostedCapsuleFloaterCorners(layout)) && isGlassChrome
+                ) -> wc.panelRadius.coerceAtLeast(0.dp)
+
+            else -> 0.dp
+        },
+    )
 
     val borderWidth: Dp = when {
         isBevelFrame -> wc.borderWidth.coerceAtLeast(2.dp)
@@ -427,7 +452,7 @@ internal fun resolveFloaterChromeInternal(
 
         headerStyle == DesktopHeaderStyle.EDITORIAL -> PaddingValues(start = 10.dp, top = 0.dp, end = 6.dp, bottom = 0.dp)
 
-        else -> PaddingValues(start = 9.dp, top = 0.dp, end = 5.dp, bottom = 0.dp)
+        else -> resolveRadiusAwareTitleBarPadding(roundedTopCornerRadius)
     }
     val titleLetterSpacingEm = when {
         headerStyle == DesktopHeaderStyle.EDITORIAL -> 0.0f
@@ -436,7 +461,7 @@ internal fun resolveFloaterChromeInternal(
         else -> (layout.headerLetterSpacing / 10f).coerceAtMost(0.14f)
     }
 
-    val elbowBadgeBackground = when (sweep.accentBand) {
+    val rawElbowBadgeBackground = when (sweep.accentBand) {
         DesktopAccentBand.PRIMARY -> if (isActive) colorScheme.secondary else colorScheme.tertiary
         DesktopAccentBand.SECONDARY -> if (isActive) colorScheme.tertiary else colorScheme.secondary
     }
@@ -444,34 +469,37 @@ internal fun resolveFloaterChromeInternal(
         DesktopAccentBand.PRIMARY -> if (isActive) colorScheme.onSecondary else colorScheme.onTertiary
         DesktopAccentBand.SECONDARY -> if (isActive) colorScheme.onTertiary else colorScheme.onSecondary
     }
+    val showElbowBar = isSweepDesk && sweep.showElbowBar
+    val elbowBadgeVisible = isSweepDesk && sweep.showElbowBar
+    val (elbowBadgeBackground, elbowBadgeSeparatorColor) = if (elbowBadgeVisible) {
+        resolveLcarsElbowBadgeAndSeparator(
+            rawBadgeBackground = rawElbowBadgeBackground,
+            opaqueTitleBarBackground = opaqueTitleBarBackground,
+            channelSeed = colorScheme.background,
+            chromeFloor = chromeFloor,
+            textFloor = textFloor,
+        )
+    } else {
+        rawElbowBadgeBackground to Color.Unspecified
+    }
     val elbowBadgeForeground = ColorContrast.bestOnColor(
         container = elbowBadgeBackground,
         preferred = elbowBadgePreferredFg,
         alternate = colorScheme.onSurface,
         minRatio = textFloor,
     )
-    val capRadius = effectiveTitleCapRadius.coerceAtMost(24.dp)
-    val showElbowBar = isSweepDesk && sweep.showElbowBar
-    val elbowBadgeVisible = isSweepDesk && sweep.showElbowBar
     val elbowBadge = FloaterElbowBadgeTokens(
         visible = elbowBadgeVisible,
         label = if (isActive) "LCARS" else "SYS",
         background = elbowBadgeBackground,
         foreground = elbowBadgeForeground,
-        shape = if (capRadius <= 0.dp) {
-            RectangleShape
-        } else {
-            RoundedCornerShape(
-                topStart = capRadius,
-                topEnd = 0.dp,
-                bottomEnd = 0.dp,
-                bottomStart = 0.dp,
-            )
-        },
+        shape = LcarsChromeTokens.Default.floaterElbowBadgeShape(effectiveTitleCapRadius),
         letterSpacingEm = 0.10f,
         elbowWidth = sweep.elbowWidth,
         titleCapRadius = effectiveTitleCapRadius,
         accentBand = sweep.accentBand,
+        separatorColor = elbowBadgeSeparatorColor,
+        separatorWidth = if (elbowBadgeVisible) LCARS_ELBOW_SEPARATOR_WIDTH else 0.dp,
     )
 
     val isBevelActionButton = isTitlebarChrome || isBevelFrame
@@ -528,6 +556,7 @@ internal fun resolveFloaterChromeInternal(
         panelRadius = effectivePanelRadius,
         controlRadius = effectiveControlRadius,
         shape = shape,
+        titleBarFocusShape = titleBarFocusShape,
         border = border,
         borderWidth = borderWidth,
         elevation = elevation,
@@ -559,6 +588,171 @@ internal fun resolveFloaterChromeInternal(
 }
 
 internal const val HIGH_CONTRAST_CHROME_FLOOR = ColorContrast.WCAG_HIGH_CONTRAST_CHROME
+private val LCARS_ELBOW_SEPARATOR_WIDTH: Dp = 2.dp
+
+/**
+ * Resolves the LCARS floater elbow badge background and its vertical dark-channel separator color
+ * such that the separator achieves at least [chromeFloor] against BOTH the elbow badge background
+ * and [opaqueTitleBarBackground], while keeping the elbow badge background capable of supporting
+ * [textFloor] text contrast.
+ */
+private fun resolveLcarsElbowBadgeAndSeparator(
+    rawBadgeBackground: Color,
+    opaqueTitleBarBackground: Color,
+    channelSeed: Color,
+    chromeFloor: Double,
+    textFloor: Double,
+): Pair<Color, Color> {
+    val badge = rawBadgeBackground.copy(alpha = 1f)
+    val titleBar = opaqueTitleBarBackground.copy(alpha = 1f)
+    val seed = channelSeed.copy(alpha = 1f)
+    fun supportsText(color: Color): Boolean = maxOf(
+        ColorContrast.contrastRatio(ColorContrast.WHITE, color),
+        ColorContrast.contrastRatio(ColorContrast.BLACK, color),
+    ) >= textFloor
+    fun separatesBoth(separator: Color, candidateBadge: Color): Boolean = ColorContrast.contrastRatio(separator, titleBar) >= chromeFloor &&
+        ColorContrast.contrastRatio(separator, candidateBadge) >= chromeFloor
+
+    // 1. Prefer the canonical dark LCARS channel when the raw badge already supports textFloor.
+    if (supportsText(badge)) {
+        if (separatesBoth(seed, badge)) return badge to seed
+        for (target in listOf(ColorContrast.BLACK, ColorContrast.WHITE)) {
+            for (step in 1..64) {
+                val candidateSep = ColorContrast.blend(seed, target, step / 64f)
+                if (separatesBoth(candidateSep, badge)) return badge to candidateSep
+            }
+        }
+    }
+
+    // 2. Choose a dark-preferred separator that clears chromeFloor against opaqueTitleBarBackground.
+    val separator = resolveChannelAgainstSurface(
+        seed = seed,
+        surface = titleBar,
+        chromeFloor = chromeFloor,
+    )
+
+    // 3. Minimally adjust the elbow badge background so it clears chromeFloor against separator
+    //    and supports textFloor for its label foreground.
+    val adjustedBadge = resolveBadgeAgainstSeparator(
+        candidate = badge,
+        separator = separator,
+        chromeFloor = chromeFloor,
+        textFloor = textFloor,
+    )
+    return adjustedBadge to separator
+}
+
+private fun resolveChannelAgainstSurface(
+    seed: Color,
+    surface: Color,
+    chromeFloor: Double,
+): Color {
+    if (ColorContrast.contrastRatio(seed, surface) >= chromeFloor) return seed
+    for (target in listOf(ColorContrast.BLACK, ColorContrast.WHITE)) {
+        for (step in 1..64) {
+            val candidate = ColorContrast.blend(seed, target, step / 64f)
+            if (ColorContrast.contrastRatio(candidate, surface) >= chromeFloor) return candidate
+        }
+    }
+    return if (ColorContrast.contrastRatio(ColorContrast.BLACK, surface) >=
+        ColorContrast.contrastRatio(ColorContrast.WHITE, surface)
+    ) {
+        ColorContrast.BLACK
+    } else {
+        ColorContrast.WHITE
+    }
+}
+
+private fun resolveBadgeAgainstSeparator(
+    candidate: Color,
+    separator: Color,
+    chromeFloor: Double,
+    textFloor: Double,
+): Color {
+    fun supportsText(color: Color): Boolean = maxOf(
+        ColorContrast.contrastRatio(ColorContrast.WHITE, color),
+        ColorContrast.contrastRatio(ColorContrast.BLACK, color),
+    ) >= textFloor
+    fun passes(color: Color): Boolean = supportsText(color) &&
+        ColorContrast.contrastRatio(color, separator) >= chromeFloor
+
+    if (passes(candidate)) return candidate
+    val sepLum = ColorContrast.relativeLuminance(separator)
+    val targets = if (sepLum < 0.35) {
+        listOf(ColorContrast.WHITE, ColorContrast.BLACK)
+    } else {
+        listOf(ColorContrast.BLACK, ColorContrast.WHITE)
+    }
+    for (target in targets) {
+        for (step in 1..64) {
+            val blended = ColorContrast.blend(candidate, target, step / 64f)
+            if (passes(blended)) return blended
+        }
+    }
+    return if (ColorContrast.contrastRatio(ColorContrast.WHITE, separator) >=
+        ColorContrast.contrastRatio(ColorContrast.BLACK, separator)
+    ) {
+        ColorContrast.WHITE
+    } else {
+        ColorContrast.BLACK
+    }
+}
+
+private const val DEFAULT_TITLE_BAR_START_PADDING_DP = 9f
+private const val DEFAULT_TITLE_BAR_END_PADDING_DP = 5f
+private const val TITLE_2X_TOP_INSET_DP = 4f
+private const val TITLE_CORNER_BREATHING_MARGIN_DP = 2f
+
+private fun resolveFloaterTitleBarFocusShape(
+    panelShape: Shape,
+    isShaded: Boolean,
+    roundedTopCornerRadius: Dp,
+    chamferCutSize: Dp,
+): Shape = when {
+    isShaded -> panelShape
+
+    panelShape == RectangleShape -> RectangleShape
+
+    roundedTopCornerRadius > 0.dp -> RoundedCornerShape(
+        topStart = roundedTopCornerRadius,
+        topEnd = roundedTopCornerRadius,
+        bottomEnd = 0.dp,
+        bottomStart = 0.dp,
+    )
+
+    chamferCutSize > 0.dp -> CutCornerShape(
+        topStart = chamferCutSize,
+        topEnd = chamferCutSize,
+        bottomEnd = 0.dp,
+        bottomStart = 0.dp,
+    )
+
+    else -> RectangleShape
+}
+
+/**
+ * Computes horizontal titlebar padding from [roundedTopCornerRadius] so large-radius rounded
+ * floaters clear `titleSmall` at 2.0x font scale (`y = 4.dp` inside a `48.dp` header) and keep
+ * trailing caption buttons inside the corner arc, while preserving compact padding for small-radius
+ * and non-rounded packs.
+ */
+private fun resolveRadiusAwareTitleBarPadding(roundedTopCornerRadius: Dp): PaddingValues {
+    val radiusDp = roundedTopCornerRadius.value
+    val chordInsetDp = if (radiusDp > TITLE_2X_TOP_INSET_DP) {
+        val radicand = (2f * radiusDp * TITLE_2X_TOP_INSET_DP) - (TITLE_2X_TOP_INSET_DP * TITLE_2X_TOP_INSET_DP)
+        radiusDp - sqrt(radicand)
+    } else {
+        0f
+    }
+    val requiredStartDp = ceil(chordInsetDp + TITLE_CORNER_BREATHING_MARGIN_DP)
+    val extraInsetDp = (requiredStartDp - DEFAULT_TITLE_BAR_START_PADDING_DP).coerceAtLeast(0f)
+    return PaddingValues(
+        start = (DEFAULT_TITLE_BAR_START_PADDING_DP + extraInsetDp).dp,
+        top = 0.dp,
+        end = (DEFAULT_TITLE_BAR_END_PADDING_DP + extraInsetDp).dp,
+        bottom = 0.dp,
+    )
+}
 
 /**
  * Resolves the minimum alpha in `[preferredAlpha, 1f]` for translucent floater titlebar action

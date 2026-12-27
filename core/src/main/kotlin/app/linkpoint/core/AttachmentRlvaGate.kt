@@ -533,6 +533,25 @@ internal class AttachmentRlvaGate(
         return canDetachSharedFolderItem(itemIds)
     }
 
+    /**
+     * Evaluate whether modifying or reordering an already-worn wearable in [slot] identified by
+     * [itemIds] is permitted by `@addoutfit`, `@remoutfit`, and `#RLV` folder detach locks.
+     */
+    fun canModifyWearable(
+        slot: WearableType,
+        itemIds: Collection<UUID>,
+    ): Decision {
+        if (!rlva.enabled) return Decision.Allowed
+        val layerName = slot.rlvaName
+        if (!rlva.canModifyOutfit() || !rlva.canAddOutfit(layerName) || !rlva.canRemoveOutfit(layerName)) {
+            return Decision.Blocked(
+                reason = "Outfit changes are restricted by RLVa",
+                typedReason = SessionNoticeReason.RlvaOutfitRestricted,
+            )
+        }
+        return canDetachSharedFolderItem(itemIds)
+    }
+
     data class WearableDetachPartition(
         val locked: List<WornWearable>,
         val removable: List<WornWearable>,

@@ -47,6 +47,7 @@ import app.linkpoint.core.scene.LocalReflectionProbeAmbiance
 import app.linkpoint.core.scene.MaterialFetcher
 import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.MeshFetcher
+import app.linkpoint.core.scene.MeshOccluderProxyBox
 import app.linkpoint.core.scene.MeshSkinner
 import app.linkpoint.core.scene.ParticleBatchSet
 import app.linkpoint.core.scene.PickHit
@@ -58,6 +59,7 @@ import app.linkpoint.core.scene.SculptFetcher
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
+import app.linkpoint.core.terrain.HeightmapSnapshot
 import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.world.BoundedGpuGeometryCache
 import app.linkpoint.viewer.world.DevicePowerDisplayMonitor
@@ -188,6 +190,9 @@ class GlesWorldRenderer(
     internal var occlusionViewProjValid: Boolean = false
     internal val occlusionPbrAlphaResolver: (SimObject, Int) -> AlphaMode? = ::resolvePbrAlphaModeNoFetch
     internal val occlusionTextureAlphaResolver: (UUID) -> Boolean? = { id -> textures?.peekHasAlpha(id) }
+    internal val occlusionMeshProxyBoxResolver: (UUID) -> MeshOccluderProxyBox? = { id -> meshes.peekOccluderProxyBox(id) }
+    internal var cachedHeightmapSnapshot: HeightmapSnapshot? = null
+    internal var cachedHeightmapSnapshotVersion: Int = -1
     internal var offscreenReflectionPassActive: Boolean = false
     internal var lastFrameDtSeconds: Float = 0f
     internal var lastItemMirrorActive: Boolean = false
@@ -196,6 +201,9 @@ class GlesWorldRenderer(
 
     @Volatile
     internal var pendingWireframeBufferEvict: Boolean = false
+
+    @Volatile
+    internal var pendingWireframeCacheRefresh: Boolean = false
     internal val requestTerrainMaterial: (UUID) -> Unit = { matId ->
         val _ = materialFetcher?.request(matId)
     }
@@ -845,7 +853,7 @@ class GlesWorldRenderer(
 
     protected override fun backendNearbyComplexityReports(): Map<UUID, AvatarComplexityReport> = avatarTracker.nearbyComplexityReports()
 
-    protected override fun drawnFaceCount(localId: Long): Int? = drawn[localId]?.faces?.size
+    protected override fun drawnFaceCount(localId: Long): Int? = drawn[localId]?.faces?.let { LlMesh.faceSlotCountOf(it) { face -> face.faceIndex } }
 
     protected override fun isDrawnRiggedAttachment(localId: Long): Boolean = drawn[localId]?.isRiggedAttachment == true
 
@@ -855,10 +863,17 @@ class GlesWorldRenderer(
         val prevWireframe = renderDebugFilter.showWireframe
         val next = transform(renderDebugFilter)
         renderDebugFilter = next
-        if (prevHighlight != next.highlightTransparent || prevMouselookVis != next.mouselookSelfVisibility) {
+        if (prevHighlight != next.highlightTransparent ||
+            prevMouselookVis != next.mouselookSelfVisibility ||
+            prevWireframe != next.showWireframe
+        ) {
             retainedDrawCache.invalidate()
         }
-        if (prevWireframe && !next.showWireframe) {
+        if (!prevWireframe && next.showWireframe) {
+            pendingWireframeBufferEvict = false
+            pendingWireframeCacheRefresh = true
+        } else if (prevWireframe && !next.showWireframe) {
+            pendingWireframeCacheRefresh = false
             pendingWireframeBufferEvict = true
         }
         forceSync = true
@@ -874,10 +889,11 @@ class GlesWorldRenderer(
             MouselookSelfVisibility.HIDE_ALL
         }
         renderDebugFilter = RenderDebugFilter(mouselookSelfVisibility = keepMouselook)
-        if (prevHighlight || prevMouselookVis != keepMouselook) {
+        if (prevHighlight || prevMouselookVis != keepMouselook || prevWireframe) {
             retainedDrawCache.invalidate()
         }
         if (prevWireframe) {
+            pendingWireframeCacheRefresh = false
             pendingWireframeBufferEvict = true
         }
         forceSync = true

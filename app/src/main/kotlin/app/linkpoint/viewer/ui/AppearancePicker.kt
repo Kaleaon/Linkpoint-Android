@@ -61,6 +61,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.activeLayoutPack
 import app.linkpoint.viewer.data.SafDocumentWriter
+import app.linkpoint.viewer.data.reduceMotionEnabled
 import app.linkpoint.viewer.theme.*
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -74,7 +75,9 @@ import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalAdaptiveSheetSpec
 import app.linkpoint.viewer.ui.components.LocalModalTransitionCloseAudio
+import app.linkpoint.viewer.ui.components.LocalPanelHeaderFocusRequester
 import app.linkpoint.viewer.ui.components.MacAquaTrafficLights
+import app.linkpoint.viewer.ui.components.PanelChromeHeader
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -83,7 +86,6 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
@@ -103,7 +105,9 @@ import app.linkpoint.viewer.ui.components.buildLcarsElbowPath
 import app.linkpoint.viewer.ui.components.cyberpunkTacticalFrameForSurface
 import app.linkpoint.viewer.ui.components.drawTopHairlineRule
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
+import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
+import app.linkpoint.viewer.ui.components.panelChromeStyle
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
@@ -441,7 +445,8 @@ fun AppearanceBottomSheet(
     }
 
     val subtitlePaletteName = savedCustomTheme?.name ?: activePalette.name
-    val sheetTitle = SettingsThemeStyle.formatTitle(stringResource(R.string.theme_studio_sheet_title), activeLayout)
+    val sheetTitleRaw = stringResource(R.string.theme_studio_sheet_title)
+    val sheetTitle = SettingsThemeStyle.formatTitle(sheetTitleRaw, activeLayout)
     val resolvedErrorMessage = errorMessage ?: validationErrors
         .takeIf { it.isNotEmpty() }
         ?.map { it.formatLocalized() }
@@ -455,10 +460,21 @@ fun AppearanceBottomSheet(
         archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
         canDismiss = !isDirty,
         onDismissBlocked = { showUnsavedChangesDialog = true },
+        delegateHeaderFocus = true,
     ) {
         val emitModalCloseAudio = LocalModalTransitionCloseAudio.current
+        val headerFocusRequester = LocalPanelHeaderFocusRequester.current
         val adaptiveSpec = LocalAdaptiveSheetSpec.current
         val sheetMaxWidth = adaptiveSpec.maxWidth.takeIf { it != androidx.compose.ui.unit.Dp.Unspecified } ?: 640.dp
+        val chromeStyle = panelChromeStyle(
+            pack = activeLayout,
+            accentColor = MaterialTheme.colorScheme.primary,
+            colorScheme = MaterialTheme.colorScheme,
+            typography = MaterialTheme.typography,
+            extra = LocalLinkpoint.current,
+            resolvedLook = LocalLinkpointLook.current,
+            glassEnabled = LocalGlassEffectsEnabled.current,
+        )
         Box(
             modifier = Modifier
                 .widthIn(max = sheetMaxWidth)
@@ -469,52 +485,36 @@ fun AppearanceBottomSheet(
             Column(modifier = Modifier.fillMaxSize()) {
                 val sheetPad = activeLayout.spacingUnit.coerceIn(10.dp, 18.dp)
                 val sheetGap = activeLayout.look.gap.coerceIn(8.dp, 16.dp)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(MaterialTheme.colorScheme.surfaceBright.copy(alpha = 0.35f))
-                        .padding(horizontal = sheetPad, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    LinkpointCrystal(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .testTag("appearance_sheet_crystal"),
-                        animated = true,
-                        contentDescription = null,
-                    )
-                    Spacer(Modifier.width(LocalLinkpointDensity.current.listSpacing))
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            text = sheetTitle,
-                            style = MaterialTheme.typography.titleMedium,
+                PanelChromeHeader(
+                    title = sheetTitleRaw,
+                    style = chromeStyle,
+                    accentColor = MaterialTheme.colorScheme.primary,
+                    titleModifier = if (headerFocusRequester != null) {
+                        Modifier.linkpointFocusableHeader(headerFocusRequester)
+                    } else {
+                        Modifier
+                    },
+                    hasFocusableHeaderPadding = headerFocusRequester != null,
+                    subtitle = "${activeLayout.name} · $subtitlePaletteName",
+                    onClose = {
+                        if (!latestIsDirty) {
+                            emitModalCloseAudio?.invoke()
+                        }
+                        requestDismiss()
+                    },
+                    closeTestTag = "appearance_sheet_close",
+                    closeContentDescription = stringResource(R.string.theme_studio_close_sheet_cd),
+                    playCloseSound = false,
+                    leadingHeaderContent = {
+                        LinkpointCrystal(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .testTag("appearance_sheet_crystal"),
+                            animated = true,
+                            contentDescription = null,
                         )
-                        Text(
-                            text = "${activeLayout.name} · $subtitlePaletteName",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    ThemedIconButton(
-                        onClick = {
-                            if (!latestIsDirty) {
-                                emitModalCloseAudio?.invoke()
-                            }
-                            requestDismiss()
-                        },
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("appearance_sheet_close"),
-                        playInteractionSound = false,
-                    ) {
-                        Icon(
-                            LinkpointIcons.Action.Close,
-                            contentDescription = stringResource(R.string.theme_studio_close_sheet_cd),
-                        )
-                    }
-                }
+                    },
+                )
                 val isCompactStudioViewport = rememberIsCompactViewport()
                 val density = LocalDensity.current
                 val containerWidthDp = with(density) { LocalWindowInfo.current.containerSize.width.toDp() }
@@ -924,7 +924,6 @@ private fun readThemeTextFromUri(context: Context, uri: Uri, maxBytes: Int): Res
  */
 @Composable
 internal fun AppearanceStudioLauncherCard(
-    currentLayoutKey: String,
     currentPaletteKey: String,
     crtEffectsEnabled: Boolean,
     onOpenStudio: () -> Unit,
@@ -938,10 +937,9 @@ internal fun AppearanceStudioLauncherCard(
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val activePalette = Palettes.byKey(currentPaletteKey)
-    val activeLayout = LayoutPacks.byKey(currentLayoutKey)
+    val activeLayout = LocalLinkpointLayout.current
     val activeGroup = activePalette.family()
     val panelAccent = SettingsThemeStyle.sectionAccent(SettingsSectionRole.APPEARANCE, activeGroup, cs, lp)
-    val buttonShape = SettingsThemeStyle.buttonShape(activeLayout)
     val isPipBoy = activeLayout.navChrome == NavChrome.PIP_BOY
     val highContrast = LocalHighContrastEnabled.current
     val reducedMotion = rememberReducedMotionEnabled()
@@ -1025,7 +1023,6 @@ internal fun AppearanceStudioLauncherCard(
         }
         ThemedButton(
             onClick = onOpenStudio,
-            shape = buttonShape,
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 48.dp)
@@ -1042,10 +1039,12 @@ internal fun AppearanceStudioLauncherCard(
 internal fun previewCardUsesShaderBackdrop(
     previewCardChrome: PreviewCardChrome,
     glassEnabled: Boolean = true,
+    highContrast: Boolean = false,
 ): Boolean = when (previewCardChrome) {
-    PreviewCardChrome.LIQUID_GLASS -> glassEnabled
+    PreviewCardChrome.LIQUID_GLASS -> glassEnabled && !highContrast
 
-    PreviewCardChrome.FRUTIGER_AERO_GLOSS,
+    PreviewCardChrome.FRUTIGER_AERO_GLOSS -> !highContrast
+
     PreviewCardChrome.MAC_AQUA_PINSTRIPE,
     PreviewCardChrome.PSP_XMB_FROSTED,
     -> true
@@ -1068,13 +1067,15 @@ internal fun previewCardContainerColor(
     previewCardChrome: PreviewCardChrome,
     cardSurface: Color,
     glassEnabled: Boolean = true,
-): Color = when {
-    previewCardUsesShaderBackdrop(previewCardChrome, glassEnabled) -> Color.Transparent
-
-    previewCardChrome == PreviewCardChrome.LIQUID_GLASS && !glassEnabled && cardSurface != Color.Transparent ->
-        cardSurface.copy(alpha = 1f)
-
-    else -> cardSurface
+    highContrast: Boolean = false,
+): Color {
+    val promoteOpaque = (previewCardChrome == PreviewCardChrome.LIQUID_GLASS && (!glassEnabled || highContrast)) ||
+        (previewCardChrome == PreviewCardChrome.FRUTIGER_AERO_GLOSS && highContrast)
+    return when {
+        previewCardUsesShaderBackdrop(previewCardChrome, glassEnabled, highContrast) -> Color.Transparent
+        promoteOpaque && cardSurface != Color.Transparent -> cardSurface.copy(alpha = 1f)
+        else -> cardSurface
+    }
 }
 
 /**
@@ -1112,12 +1113,13 @@ internal fun previewCardBorder(
     @Suppress("UNUSED_PARAMETER") activeLayout: LayoutPack,
     glassEnabled: Boolean = true,
 ): BorderStroke? = when (previewLook.previewCardChrome) {
-    PreviewCardChrome.LIQUID_GLASS -> if (glassEnabled) null else previewLook.cardBorder
+    PreviewCardChrome.LIQUID_GLASS -> if (glassEnabled && !previewLook.highContrast) null else previewLook.cardBorder
+
+    PreviewCardChrome.FRUTIGER_AERO_GLOSS -> if (previewLook.highContrast) previewLook.cardBorder else null
 
     PreviewCardChrome.BEVEL_3D,
     PreviewCardChrome.ART_DECO_STEPPED,
     PreviewCardChrome.STARGATE_COMMAND,
-    PreviewCardChrome.FRUTIGER_AERO_GLOSS,
     -> null
 
     PreviewCardChrome.BRUTALIST_FRAME -> previewLook.borderStroke()
@@ -1224,14 +1226,18 @@ internal fun LiveDesignPreviewCard(
         LayoutPacks.typographyFor(activeLayout, largeTypeEnabled)
     }
     val chrome = activeLayout.navChrome
-    val previewLook = remember(activeLayout, cs, lp, look) {
-        if (look.layoutKey == activeLayout.key) look else LookResolver.resolve(activeLayout, cs, lp)
+    val previewLook = remember(activeLayout, cs, lp, look, highContrast) {
+        if (look.layoutKey == activeLayout.key && look.highContrast == highContrast) {
+            look
+        } else {
+            LookResolver.resolve(activeLayout, cs, lp, highContrast = highContrast)
+        }
     }
     val previewShape = previewLook.cardShape
     val isPipBoy = chrome == NavChrome.PIP_BOY
     val supportsGlass = chrome.supportsGlassEffects()
     val effectiveCrtEnabled = crtEffectsEnabled && !crtPausedByPowerPolicy && !highContrast && !reducedMotion
-    val effectiveGlassEnabled = glassEffectsEnabled && !glassPausedByPowerPolicy
+    val effectiveGlassEnabled = glassEffectsEnabled && !glassPausedByPowerPolicy && !highContrast
 
     val useEditorialInkRules = previewCardUsesEditorialInkRules(previewLook.previewCardChrome, chrome)
     val useHairlineInnerFrame = previewCardUsesHairlineInnerFrame(previewLook.previewCardChrome, chrome)
@@ -1239,6 +1245,7 @@ internal fun LiveDesignPreviewCard(
         previewCardChrome = previewLook.previewCardChrome,
         cardSurface = previewLook.cardSurface,
         glassEnabled = effectiveGlassEnabled,
+        highContrast = highContrast,
     )
 
     val cardModifier = when (previewLook.previewCardChrome) {
@@ -1261,10 +1268,13 @@ internal fun LiveDesignPreviewCard(
                 )
         }
 
-        PreviewCardChrome.FRUTIGER_AERO_GLOSS ->
+        PreviewCardChrome.FRUTIGER_AERO_GLOSS -> if (!highContrast) {
             Modifier
                 .fillMaxWidth()
                 .frutigerAeroGloss(cornerRadius = activeLayout.cornerMedium, tint = cs.surfaceContainerHigh)
+        } else {
+            Modifier.fillMaxWidth()
+        }
 
         PreviewCardChrome.ART_DECO_STEPPED ->
             Modifier
@@ -1550,24 +1560,27 @@ internal fun LiveDesignPreviewCard(
                                                         },
                                                     )
 
-                                                    supportsGlass -> SettingsAccentBadge(
-                                                        text = stringResource(
-                                                            when {
-                                                                glassPausedByPowerPolicy ->
-                                                                    R.string.settings_appearance_badge_glass_paused
+                                                    supportsGlass -> {
+                                                        val glassPaused = glassPausedByPowerPolicy || (glassEffectsEnabled && highContrast)
+                                                        SettingsAccentBadge(
+                                                            text = stringResource(
+                                                                when {
+                                                                    glassPaused ->
+                                                                        R.string.settings_appearance_badge_glass_paused
 
-                                                                glassEffectsEnabled ->
-                                                                    R.string.settings_appearance_badge_glass_on
+                                                                    effectiveGlassEnabled ->
+                                                                        R.string.settings_appearance_badge_glass_on
 
-                                                                else -> R.string.settings_appearance_badge_glass_off
+                                                                    else -> R.string.settings_appearance_badge_glass_off
+                                                                },
+                                                            ),
+                                                            accent = when {
+                                                                glassPaused -> lp.warn
+                                                                effectiveGlassEnabled -> lp.info
+                                                                else -> cs.onSurfaceVariant
                                                             },
-                                                        ),
-                                                        accent = when {
-                                                            glassPausedByPowerPolicy -> lp.warn
-                                                            glassEffectsEnabled -> lp.info
-                                                            else -> cs.onSurfaceVariant
-                                                        },
-                                                    )
+                                                        )
+                                                    }
 
                                                     else -> SettingsAccentBadge(
                                                         text = stringResource(
@@ -1844,6 +1857,11 @@ private fun AppearanceLayoutPackSection(
         crtEffectsEnabled && (highContrast || reducedMotion) -> R.string.settings_appearance_crt_accessibility_paused_note
         else -> null
     }
+    val glassPausedNoteRes = when {
+        glassPausedByPowerPolicy -> R.string.settings_appearance_effects_paused_note
+        glassEffectsEnabled && highContrast -> R.string.settings_appearance_glass_high_contrast_paused_note
+        else -> null
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
         ThemedSectionTitle(stringResource(R.string.settings_appearance_layout_pack_title, LayoutPacks.ALL.size))
@@ -1916,9 +1934,9 @@ private fun AppearanceLayoutPackSection(
                                 .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding)
                                 .testTag("appearance_glass_effects_switch"),
                         )
-                        if (glassPausedByPowerPolicy) {
+                        if (glassPausedNoteRes != null) {
                             Text(
-                                text = stringResource(R.string.settings_appearance_effects_paused_note),
+                                text = stringResource(glassPausedNoteRes),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier

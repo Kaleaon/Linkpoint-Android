@@ -195,16 +195,9 @@ internal fun resolveSurfaceAndBorderTokens(
         CardStyle.RULE, CardStyle.QUIET -> colorScheme.surfaceContainer.copy(alpha = 0.96f)
     }
     val panelSurface = if (highContrast) rawPanelSurface.copy(alpha = 1f) else rawPanelSurface
-    val requestedSurfaceTreatment = resolveSurfaceTreatment(layout)
     // The renderer consumes this same treatment token: do not draw gloss or frosted
     // chrome after calculating contrast against their opaque, unglossed surfaces.
-    val surfaceTreatment = if (
-        highContrast && (requestedSurfaceTreatment == SurfaceTreatment.FROSTED || requestedSurfaceTreatment == SurfaceTreatment.GLOSS)
-    ) {
-        SurfaceTreatment.STANDARD
-    } else {
-        requestedSurfaceTreatment
-    }
+    val surfaceTreatment = LookResolver.effectiveSurfaceTreatment(layout, highContrast)
     val chromeProfile = resolveChromeProfile(layout)
     val isFrosted = surfaceTreatment == SurfaceTreatment.FROSTED
     val isGloss = surfaceTreatment == SurfaceTreatment.GLOSS
@@ -821,12 +814,7 @@ internal fun resolveCardShape(layout: LayoutPack): Shape = when (layout.look.car
 internal fun resolvePanelShape(layout: LayoutPack): Shape = when (layout.look.card) {
     CardStyle.FLAT -> RectangleShape
 
-    CardStyle.CAP -> RoundedCornerShape(
-        topStart = 24.dp,
-        topEnd = 10.dp,
-        bottomStart = 24.dp,
-        bottomEnd = 10.dp,
-    )
+    CardStyle.CAP -> LcarsChromeTokens.Default.panelShape
 
     CardStyle.CHAMFER -> CutCornerShape(8.dp)
 
@@ -846,12 +834,7 @@ internal fun resolvePanelShape(layout: LayoutPack): Shape = when (layout.look.ca
 internal fun resolveSheetTopShape(layout: LayoutPack): Shape = when (layout.look.card) {
     CardStyle.FLAT -> RectangleShape
 
-    CardStyle.CAP -> RoundedCornerShape(
-        topStart = 24.dp,
-        topEnd = 10.dp,
-        bottomStart = 0.dp,
-        bottomEnd = 0.dp,
-    )
+    CardStyle.CAP -> LcarsChromeTokens.Default.sheetTopShape
 
     CardStyle.CHAMFER -> CutCornerShape(
         topStart = 8.dp,
@@ -909,12 +892,7 @@ internal fun resolveSheetTopShape(layout: LayoutPack): Shape = when (layout.look
 internal fun resolveSheetLeadingEdgeShape(layout: LayoutPack): Shape = when (layout.look.card) {
     CardStyle.FLAT -> RectangleShape
 
-    CardStyle.CAP -> RoundedCornerShape(
-        topStart = 24.dp,
-        topEnd = 0.dp,
-        bottomEnd = 0.dp,
-        bottomStart = 10.dp,
-    )
+    CardStyle.CAP -> LcarsChromeTokens.Default.sheetLeadingEdgeShape
 
     CardStyle.CHAMFER -> CutCornerShape(
         topStart = 8.dp,
@@ -975,12 +953,7 @@ val sheetChamferDragHandleShape: Shape = CutCornerShape(2.dp)
 internal fun resolveInputShape(layout: LayoutPack): Shape = when (layout.look.card) {
     CardStyle.FLAT -> RectangleShape
 
-    CardStyle.CAP -> RoundedCornerShape(
-        topStart = 6.dp,
-        bottomStart = 6.dp,
-        topEnd = 999.dp,
-        bottomEnd = 999.dp,
-    )
+    CardStyle.CAP -> LcarsChromeTokens.Default.inputShape
 
     CardStyle.CHAMFER -> CutCornerShape(layout.cornerSmall.coerceAtLeast(4.dp))
 

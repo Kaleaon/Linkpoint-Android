@@ -551,6 +551,17 @@ fun GestureEditorLoaderDialog(
     target: GestureEditorTarget,
     onDismiss: () -> Unit,
 ) {
+    if (rememberRlvaInventoryLocked(host)) {
+        RlvaInventoryLockedModalDialog(
+            host = host,
+            title = target.displayName.ifBlank {
+                stringResource(R.string.world_gesture_editor_gesture_fallback_title)
+            },
+            testTag = "gesture_editor_loader_rlva_locked",
+            onDismiss = onDismiss,
+        )
+        return
+    }
     val inv by host.session.inventory.collectAsStateWithLifecycle()
     val activeGestures by host.session.activeGestures.collectAsStateWithLifecycle()
 
@@ -763,76 +774,67 @@ fun GestureEditorDialog(
     onDismiss: () -> Unit,
     filterDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
+    if (rememberRlvaInventoryLocked(host)) {
+        val lockedTitle = when (mode) {
+            is GestureEditMode.Create -> stringResource(R.string.world_gesture_editor_new_gesture)
+
+            is GestureEditMode.Edit -> mode.item.name.ifBlank {
+                stringResource(R.string.world_gesture_editor_gesture_fallback_title)
+            }
+        }
+        RlvaInventoryLockedModalDialog(
+            host = host,
+            title = lockedTitle,
+            testTag = "gesture_editor_rlva_locked",
+            onDismiss = onDismiss,
+        )
+        return
+    }
     val ctx = LocalContext.current
     val inv by host.session.inventory.collectAsStateWithLifecycle()
     val activeGestures by host.session.activeGestures.collectAsStateWithLifecycle()
     val inputConfig by host.worldInput.config.collectAsStateWithLifecycle()
     val crawlProgress by host.session.inventoryCrawlProgress.collectAsStateWithLifecycle()
     val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
-    val defaultLocale = Locale.getDefault()
+    val activeLocale = LocalConfiguration.current.locales.get(0)
+        ?: LocaleFormatters.defaultLocale()
 
-    var projectedAnimations by remember { mutableStateOf<List<InventoryItem>>(emptyList()) }
-    var hasLoadedAnimations by remember { mutableStateOf(false) }
-    LaunchedEffect(inv.items, activeLocaleTags, defaultLocale) {
-        val debounceMs = InventoryActionLogic.queryCoalescingDelayMs(
-            queryChanged = false,
-            isCrawling = crawlProgress.isCrawling,
-            hasPreviousResult = hasLoadedAnimations,
-        )
-        if (debounceMs > 0L) {
-            delay(debounceMs)
-        }
-        val projected = InventoryActionLogic.projectItemsByAssetTypeOffMainThread(
-            items = inv.items,
-            assetType = InventoryActionLogic.ASSET_ANIMATION,
-            dispatcher = filterDispatcher,
-            locale = defaultLocale,
-        )
-        withContext(Dispatchers.Main.immediate) {
-            projectedAnimations = projected
-            hasLoadedAnimations = true
-        }
-    }
-
-    var projectedSounds by remember { mutableStateOf<List<InventoryItem>>(emptyList()) }
-    var hasLoadedSounds by remember { mutableStateOf(false) }
-    LaunchedEffect(inv.items, activeLocaleTags, defaultLocale) {
-        val debounceMs = InventoryActionLogic.queryCoalescingDelayMs(
-            queryChanged = false,
-            isCrawling = crawlProgress.isCrawling,
-            hasPreviousResult = hasLoadedSounds,
-        )
-        if (debounceMs > 0L) {
-            delay(debounceMs)
-        }
-        val projected = InventoryActionLogic.projectItemsByAssetTypeOffMainThread(
-            items = inv.items,
-            assetType = InventoryActionLogic.ASSET_SOUND,
-            dispatcher = filterDispatcher,
-            locale = defaultLocale,
-        )
-        withContext(Dispatchers.Main.immediate) {
-            projectedSounds = projected
-            hasLoadedSounds = true
-        }
-    }
+    val projectedAnimations = rememberProjectedGestureItems(
+        items = inv.items,
+        assetType = InventoryActionLogic.ASSET_ANIMATION,
+        isCrawling = crawlProgress.isCrawling,
+        activeLocaleTags = activeLocaleTags,
+        activeLocale = activeLocale,
+        filterDispatcher = filterDispatcher,
+    )
+    val projectedSounds = rememberProjectedGestureItems(
+        items = inv.items,
+        assetType = InventoryActionLogic.ASSET_SOUND,
+        isCrawling = crawlProgress.isCrawling,
+        activeLocaleTags = activeLocaleTags,
+        activeLocale = activeLocale,
+        filterDispatcher = filterDispatcher,
+    )
 
     var animationPickerLoadState by remember { mutableStateOf(AssetPickerLoadState()) }
     var soundPickerLoadState by remember { mutableStateOf(AssetPickerLoadState()) }
     var animationReloadNonce by remember { mutableIntStateOf(0) }
     var soundReloadNonce by remember { mutableIntStateOf(0) }
 
-    // Preload Animations (typeDefault == 20) folder and expose inline reload/error state for pickers.
-    LaunchedEffect(inv.folders.size, animationReloadNonce) {
-        val force = animationReloadNonce > 0
+    suspend fun preloadAssetFolders(
+        assetType: Int,
+        force: Boolean,
+        fallbackError: String,
+        onState: (AssetPickerLoadState) -> Unit,
+    ) {
         val foldersToLoad = inv.folders.values
-            .filter { it.typeDefault == InventoryActionLogic.ASSET_ANIMATION && (force || it.id !in inv.loaded) }
+            .filter { it.typeDefault == assetType && (force || it.id !in inv.loaded) }
             .map { it.id }
         if (foldersToLoad.isEmpty()) {
-            animationPickerLoadState = AssetPickerLoadState()
-            return@LaunchedEffect
+            onState(AssetPickerLoadState())
+            return
         }
-        animationPickerLoadState = AssetPickerLoadState(loading = true, error = null)
+        onState(AssetPickerLoadState(loading = true, error = null))
         var firstError: String? = null
         for (folderId in foldersToLoad) {
             try {
@@ -841,39 +843,29 @@ fun GestureEditorDialog(
                 throw e
             } catch (e: Exception) {
                 if (firstError == null) {
-                    firstError = e.message?.takeIf { it.isNotBlank() }
-                        ?: ctx.getString(R.string.world_gesture_editor_error_load_animations)
+                    firstError = e.message?.takeIf { it.isNotBlank() } ?: fallbackError
                 }
             }
         }
-        animationPickerLoadState = AssetPickerLoadState(loading = false, error = firstError)
+        onState(AssetPickerLoadState(loading = false, error = firstError))
     }
 
-    // Preload Sounds (typeDefault == 1) folder and expose inline reload/error state for pickers.
+    // Preload Animations (typeDefault == 20) and Sounds (typeDefault == 1) folders for pickers.
+    LaunchedEffect(inv.folders.size, animationReloadNonce) {
+        preloadAssetFolders(
+            assetType = InventoryActionLogic.ASSET_ANIMATION,
+            force = animationReloadNonce > 0,
+            fallbackError = ctx.getString(R.string.world_gesture_editor_error_load_animations),
+            onState = { animationPickerLoadState = it },
+        )
+    }
     LaunchedEffect(inv.folders.size, soundReloadNonce) {
-        val force = soundReloadNonce > 0
-        val foldersToLoad = inv.folders.values
-            .filter { it.typeDefault == InventoryActionLogic.ASSET_SOUND && (force || it.id !in inv.loaded) }
-            .map { it.id }
-        if (foldersToLoad.isEmpty()) {
-            soundPickerLoadState = AssetPickerLoadState()
-            return@LaunchedEffect
-        }
-        soundPickerLoadState = AssetPickerLoadState(loading = true, error = null)
-        var firstError: String? = null
-        for (folderId in foldersToLoad) {
-            try {
-                host.session.fetchInventoryFolder(folderId)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                if (firstError == null) {
-                    firstError = e.message?.takeIf { it.isNotBlank() }
-                        ?: ctx.getString(R.string.world_gesture_editor_error_load_sounds)
-                }
-            }
-        }
-        soundPickerLoadState = AssetPickerLoadState(loading = false, error = firstError)
+        preloadAssetFolders(
+            assetType = InventoryActionLogic.ASSET_SOUND,
+            force = soundReloadNonce > 0,
+            fallbackError = ctx.getString(R.string.world_gesture_editor_error_load_sounds),
+            onState = { soundPickerLoadState = it },
+        )
     }
 
     ScopedSoundPreviewEffect(previewController = host.inventorySoundPreview)
@@ -1675,6 +1667,7 @@ private fun GestureStepRow(
         secondsTemplate = stringResource(R.string.world_gesture_editor_wait_seconds_template),
         untilAnimationsLabel = stringResource(R.string.world_gesture_editor_wait_until_animations),
         waitCombinerTemplate = stringResource(R.string.world_gesture_editor_wait_combined_template),
+        locale = LocalConfiguration.current.locales.get(0) ?: LocaleFormatters.defaultLocale(),
     )
     ThemedSurface(
         shape = MaterialTheme.shapes.small,
@@ -1926,19 +1919,22 @@ private fun GestureStepEditorDialog(
             val existing = request.initialStep as? GestureStep.Wait
             var waitForTime by remember(request) { mutableStateOf(existing?.waitForTime ?: true) }
             var waitForAnimations by remember(request) { mutableStateOf(existing?.waitForAnimations ?: false) }
+            val activeLocale = LocalConfiguration.current.locales.get(0)
+                ?: LocaleFormatters.defaultLocale()
             var secondsText by remember(request) {
                 mutableStateOf(
                     if (existing != null) {
                         LocaleFormatters.formatTrimmedDecimal(
                             value = existing.waitSeconds.coerceIn(0f, GestureEditorLogic.MAX_WAIT_SECONDS).toDouble(),
                             maxDecimals = 1,
+                            locale = activeLocale,
                         )
                     } else {
-                        LocaleFormatters.formatDecimal(1f, decimals = 1)
+                        LocaleFormatters.formatDecimal(1f, decimals = 1, locale = activeLocale)
                     },
                 )
             }
-            val waitValidation = GestureEditorLogic.validateWaitSeconds(secondsText)
+            val waitValidation = GestureEditorLogic.validateWaitSeconds(secondsText, locale = activeLocale)
             val canConfirm = (waitForTime || waitForAnimations) && (!waitForTime || waitValidation.isValid)
             ThemedDialog(
                 title = if (isEditing) {
@@ -2049,7 +2045,8 @@ private fun GestureAssetStepEditorDialog(
 ) {
     val cs = MaterialTheme.colorScheme
     val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
-    val defaultLocale = Locale.getDefault()
+    val activeLocale = LocalConfiguration.current.locales.get(0)
+        ?: LocaleFormatters.defaultLocale()
     var selectedName by remember(request) { mutableStateOf(initialName) }
     var selectedAssetId by remember(request) { mutableStateOf(initialAssetId) }
     var searchQuery by remember(request) { mutableStateOf("") }
@@ -2057,7 +2054,7 @@ private fun GestureAssetStepEditorDialog(
     var hasFilteredCandidates by remember(request) { mutableStateOf(false) }
     var lastAsyncQuery by remember(request) { mutableStateOf(searchQuery) }
 
-    LaunchedEffect(request, assetType, sourceItems, searchQuery, isCrawling, activeLocaleTags, defaultLocale) {
+    LaunchedEffect(request, assetType, sourceItems, searchQuery, isCrawling, activeLocaleTags, activeLocale) {
         val queryChanged = searchQuery != lastAsyncQuery
         lastAsyncQuery = searchQuery
         val debounceMs = InventoryActionLogic.queryCoalescingDelayMs(
@@ -2073,7 +2070,7 @@ private fun GestureAssetStepEditorDialog(
             assetType = assetType,
             query = searchQuery,
             dispatcher = filterDispatcher,
-            locale = defaultLocale,
+            locale = activeLocale,
         )
         withContext(Dispatchers.Main.immediate) {
             candidates = filtered
