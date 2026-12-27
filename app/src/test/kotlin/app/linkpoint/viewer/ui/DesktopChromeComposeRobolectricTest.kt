@@ -152,10 +152,11 @@ import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarFocusIndicatorSha
 import app.linkpoint.viewer.world.FakeWorldRenderEngine
 import app.linkpoint.viewer.world.RenderBackendStatus
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
+import java.util.concurrent.Executors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -7400,7 +7401,11 @@ class DesktopChromeComposeRobolectricTest {
         val dispatched = mutableListOf<Triple<String, Int, Int>>()
         val dir = kotlin.io.path.createTempDirectory("desktop-quick-chat-dispatch").toFile()
         val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        // Executor-backed dispatcher, not a real dispatcher (guardrail).
+        val ioExecutor = Executors.newFixedThreadPool(4) { runnable ->
+            Thread(runnable, "test-desktop-session-io").apply { isDaemon = true }
+        }
+        val scope = CoroutineScope(SupervisorJob() + ioExecutor.asCoroutineDispatcher())
         val session = ViewerSession(
             http = http,
             scope = scope,
@@ -7477,6 +7482,7 @@ class DesktopChromeComposeRobolectricTest {
             }
         } finally {
             scope.cancel()
+            ioExecutor.shutdownNow()
             dir.deleteRecursively()
         }
     }
