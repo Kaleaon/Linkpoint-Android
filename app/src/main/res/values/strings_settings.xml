@@ -2260,7 +2260,7 @@
     <string name="settings_outfits_appearance_texture_uuid_label">Texture UUID</string>
     <string name="settings_outfits_appearance_textures_section">%1$s Textures</string>
     <string name="settings_outfits_appearance_tint_apply">Apply</string>
-    <string name="settings_outfits_appearance_tint_hex_hint">#FFFFFF</string>
+    <string name="settings_outfits_appearance_tint_hex_hint" translatable="false">#FFFFFF</string>
     <string name="settings_outfits_appearance_tint_hex_invalid">Enter a 3- or 6-digit hex color (e.g. #FF8800)</string>
     <string name="settings_outfits_appearance_tint_hex_label">Hex Color</string>
     <string name="settings_outfits_appearance_tint_pick">Pick Color</string>
@@ -2591,8 +2591,8 @@
     <string name="settings_proxy_host_label">Host</string>
     <string name="settings_proxy_http_enable_summary">Optional separate proxy for web and asset requests</string>
     <string name="settings_proxy_http_enable_title">Enable HTTP Proxy</string>
-    <string name="settings_proxy_http_host_placeholder">proxy.example.com</string>
-    <string name="settings_proxy_http_port_placeholder">8080</string>
+    <string name="settings_proxy_http_host_placeholder" translatable="false">proxy.example.com</string>
+    <string name="settings_proxy_http_port_placeholder" translatable="false">8080</string>
     <string name="settings_proxy_http_section">HTTP Proxy</string>
     <string name="settings_proxy_keystore_note">Encrypted with Android Keystore</string>
     <string name="settings_proxy_other_direct">Direct</string>
@@ -2607,8 +2607,8 @@
     <string name="settings_proxy_saved_banner">Proxy configuration saved &amp; applied</string>
     <string name="settings_proxy_socks5_enable_summary">Routes simulator UDP packets through a SOCKS5 relay</string>
     <string name="settings_proxy_socks5_enable_title">Enable SOCKS5 UDP Proxy</string>
-    <string name="settings_proxy_socks5_host_placeholder">proxy.campus.edu</string>
-    <string name="settings_proxy_socks5_port_placeholder">1080</string>
+    <string name="settings_proxy_socks5_host_placeholder" translatable="false">proxy.campus.edu</string>
+    <string name="settings_proxy_socks5_port_placeholder" translatable="false">1080</string>
     <string name="settings_proxy_socks5_section">SOCKS5 UDP Proxy</string>
     <string name="settings_proxy_status_badge_active">Active</string>
     <string name="settings_proxy_status_badge_direct">Direct</string>
@@ -2619,7 +2619,7 @@
     <string name="settings_proxy_subtitle">Routes login, assets, and simulator traffic</string>
     <string name="settings_proxy_test_action">Test Proxy</string>
     <string name="settings_proxy_test_running">Testing proxy connection…</string>
-    <string name="settings_proxy_test_success_latency">%1$s · %2$d ms</string>
+    <string name="settings_proxy_test_success_latency" translatable="false">%1$s · %2$d ms</string>
     <string name="settings_proxy_title">Proxy Settings</string>
     <string name="settings_proxy_username_label">Username</string>
     <string name="settings_reduce_motion">Reduce motion</string>

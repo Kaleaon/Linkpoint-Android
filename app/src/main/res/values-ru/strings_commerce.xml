@@ -118,7 +118,6 @@
     <string name="commerce_grid_search_land_type">Тип земли</string>
     <string name="commerce_grid_search_land_type_estate">Частный регион</string>
     <string name="commerce_grid_search_land_type_mainland">Материк</string>
-    <string name="commerce_grid_search_linden_price">L$%1$s</string>
     <string name="commerce_grid_search_listing_fee">Плата за размещение: %1$s</string>
     <string name="commerce_grid_search_loading">Загрузка</string>
     <string name="commerce_grid_search_maturity_a_short">A</string>

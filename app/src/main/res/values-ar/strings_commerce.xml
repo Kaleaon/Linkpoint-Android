@@ -118,7 +118,6 @@
     <string name="commerce_grid_search_land_type">نوع الأرض</string>
     <string name="commerce_grid_search_land_type_estate">ملكية خاصة</string>
     <string name="commerce_grid_search_land_type_mainland">البر الرئيسي</string>
-    <string name="commerce_grid_search_linden_price">L$%1$s</string>
     <string name="commerce_grid_search_listing_fee">رسوم الإدراج: %1$s</string>
     <string name="commerce_grid_search_loading">جارٍ التحميل</string>
     <string name="commerce_grid_search_maturity_a_short">A</string>
