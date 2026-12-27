@@ -3,6 +3,7 @@ package app.linkpoint.viewer
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.os.Build
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.OutboundChatFlushReport
 import app.linkpoint.core.ReconnectRestoreWatermark
 import app.linkpoint.core.ViewerSession
@@ -162,11 +163,7 @@ class BackgroundNotificationManagerTest {
         return Triple(manager, poster, session)
     }
 
-    private fun resolveAppFile(relativePath: String): File {
-        val direct = File(relativePath)
-        if (direct.exists()) return direct
-        return File("app/$relativePath")
-    }
+    private fun resolveAppFile(relativePath: String): File = listOf(File(relativePath), File("app/$relativePath"), File("viewer-host/$relativePath"), File("../viewer-host/$relativePath")).firstOrNull { it.exists() } ?: File("app/$relativePath")
 
     @Test
     fun `channel definitions expose ten distinct channels separate from connection`() {
@@ -921,7 +918,7 @@ class BackgroundNotificationManagerTest {
         val manifest = resolveAppFile("src/main/AndroidManifest.xml").readText()
         assertTrue(manifest.contains("android.permission.POST_NOTIFICATIONS"))
 
-        val mainActivity = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/MainActivity.kt").readText()
+        val mainActivity = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer")
         assertTrue(mainActivity.contains("NotificationDeepLink.parseFromIntent(intent)"))
         assertTrue(mainActivity.contains("NotificationDeepLink.clearFromIntent(intent)"))
         assertTrue(mainActivity.contains("host.handleNotificationDeepLink(deepLink)"))
@@ -930,7 +927,7 @@ class BackgroundNotificationManagerTest {
         assertFalse(mainActivity.contains("ChatNotificationDeepLink"))
         assertFalse(mainActivity.contains("handleChatNotificationDeepLink"))
 
-        val viewerHost = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt").readText()
+        val viewerHost = KotlinPackageSourceLookup.readPackageSource("viewer-host", "app.linkpoint.viewer")
         assertTrue(viewerHost.contains("val backgroundNotifications = BackgroundNotificationManager("))
         assertTrue(viewerHost.contains("backgroundNotifications.start()"))
         assertTrue(viewerHost.contains("backgroundNotifications.onAppForegrounded()"))
@@ -942,11 +939,10 @@ class BackgroundNotificationManagerTest {
         assertFalse(viewerHost.contains("chatNotifications"))
         assertFalse(viewerHost.contains("handleChatNotificationDeepLink"))
 
-        val root = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt").readText()
+        val root = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertTrue(root.contains("host.chatTabTarget.collectAsState"))
 
-        val chatScreen = listOf("src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt", "src/main/kotlin/app/linkpoint/viewer/ui/GroupsChat.kt")
-            .joinToString("\n") { resolveAppFile(it).readText() }
+        val chatScreen = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertTrue(chatScreen.contains("host.backgroundNotifications.clearLocalChat()"))
         assertTrue(chatScreen.contains("host.backgroundNotifications.clearPrivateIm("))
         assertTrue(chatScreen.contains("host.backgroundNotifications.clearGroupChat(it)"))
@@ -1254,20 +1250,22 @@ class BackgroundNotificationManagerTest {
 
     @Test
     fun `app wiring uses BackgroundNotificationManager exclusively with no legacy notification stack references`() {
-        fun resolveAppFile(relativePath: String): File {
-            val direct = File(relativePath)
-            return if (direct.exists()) direct else File("app/$relativePath")
-        }
+        fun resolveAppFile(relativePath: String): File = listOf(
+            File(relativePath),
+            File("app/$relativePath"),
+            File("../viewer-host/$relativePath"),
+            File("viewer-host/$relativePath"),
+        ).firstOrNull { it.exists() } ?: File(relativePath)
 
         val manifest = resolveAppFile("src/main/AndroidManifest.xml").readText()
         assertTrue(manifest.contains("android.permission.POST_NOTIFICATIONS"))
 
-        val mainActivity = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/MainActivity.kt").readText()
+        val mainActivity = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer")
         assertTrue(mainActivity.contains("NotificationDeepLink.parseFromIntent"))
         assertTrue(mainActivity.contains("host.handleNotificationDeepLink"))
         assertFalse(mainActivity.contains("viewer.notifications"))
 
-        val viewerHost = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt").readText()
+        val viewerHost = KotlinPackageSourceLookup.readPackageSource("viewer-host", "app.linkpoint.viewer")
         assertTrue(viewerHost.contains("backgroundNotifications.start()"))
         assertTrue(viewerHost.contains("backgroundNotifications.onIncomingGroupNotice(notice)"))
         assertTrue(viewerHost.contains("backgroundNotifications.cancelPrimaryBackgroundNotifications()"))
@@ -1508,7 +1506,7 @@ class BackgroundNotificationManagerTest {
 
     @Test
     fun `AndroidBackgroundNotificationPoster postConversation wires setOnlyAlertOnce`() {
-        val source = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/BackgroundNotificationManager.kt").readText()
+        val source = KotlinPackageSourceLookup.readPackageSource("viewer-host", "app.linkpoint.viewer")
         assertTrue(
             source.contains(
                 "fun postConversation(\n        snapshot: UnreadConversationSnapshot,\n        onlyAlertOnce: Boolean = false,\n        silent: Boolean = false,\n    )",
@@ -1805,14 +1803,14 @@ class BackgroundNotificationManagerTest {
         assertEquals("always", bubbleAttrs.getNamedItem("android:documentLaunchMode")?.nodeValue)
         assertEquals("false", bubbleAttrs.getNamedItem("android:exported")?.nodeValue)
 
-        val bgSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/BackgroundNotificationManager.kt").readText()
+        val bgSrc = KotlinPackageSourceLookup.readPackageSource("viewer-host", "app.linkpoint.viewer")
         assertTrue(bgSrc.contains("ShortcutManagerCompat.pushDynamicShortcut"))
         assertTrue(bgSrc.contains(".setLongLived(true)"))
         assertTrue(bgSrc.contains(".setShortcutId("))
         assertTrue(bgSrc.contains("NotificationCompat.BubbleMetadata.Builder("))
         assertTrue(bgSrc.contains(".setDesiredHeight("))
 
-        val bubbleActivitySrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/BubbleChatActivity.kt").readText()
+        val bubbleActivitySrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer")
         assertTrue(bubbleActivitySrc.contains("ViewerService::class.java"))
         assertTrue(bubbleActivitySrc.contains("BubbleChatPanel("))
         assertFalse(
@@ -3667,6 +3665,7 @@ class BackgroundNotificationManagerTest {
         val refreshRecords = poster.conversationPostRecords.drop(postsBeforeShield)
         assertEquals(2, refreshRecords.size)
         assertTrue("All refreshed conversation cards must set onlyAlertOnce = true", refreshRecords.all { it.onlyAlertOnce })
+        assertTrue("All refreshed conversation cards must set silent = true", refreshRecords.all { it.silent })
         assertEquals(
             setOf(manager.store.snapshotFor("im:$aliceId")!!.notificationId, manager.store.snapshotFor("im:$bobId")!!.notificationId),
             refreshRecords.map { it.snapshot.notificationId }.toSet(),

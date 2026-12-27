@@ -16,7 +16,7 @@
 material {
     name : terrain,
     shadingModel : lit,
-    reflections : screenspace,
+    reflections : default,
     blending : opaque,
     postLightingBlending : transparent,
     specularAntiAliasing : true,
@@ -107,6 +107,8 @@ material {
         { type : mat4,   name : uProjLightSpaceMatrix1, precision : high },
         { type : sampler2d, name : uProjShadowMap, precision : high },
         { type : sampler2d, name : uProjMap },
+        { type : float4, name : uProjUvRect0 },
+        { type : float4, name : uProjUvRect1 },
         { type : float,  name : uUseProjector1 },
         { type : float3, name : uProjOrigin1 },
         { type : float3, name : uProjAxis1 },
@@ -184,7 +186,7 @@ fragment {
         float upperLum = sqrt(clamp(dot(upperRgb, vec3(0.2126, 0.7152, 0.0722)), 0.0, 1.0));
         float h0 = clamp(lowerLum * 0.75 + clamp(lowerAo, 0.0, 1.0) * 0.25, 0.0, 1.0);
         float h1 = clamp(upperLum * 0.75 + clamp(upperAo, 0.0, 1.0) * 0.25, 0.0, 1.0);
-        float edgeEnvelope = smoothstep(0.0, 0.15, linearF) * smoothstep(1.0, 0.85, linearF);
+        float edgeEnvelope = smoothstep(0.0, 0.15, linearF) * (1.0 - smoothstep(0.85, 1.0, linearF));
         float effectiveStrength = blendStrength * edgeEnvelope;
         float w0 = (1.0 - linearF) + h0 * effectiveStrength;
         float w1 = linearF + h1 * effectiveStrength;
@@ -496,7 +498,7 @@ fragment {
         float value = clamp(texture(materialParams_uComposition, vTexCoord).r * 3.0, 0.0, 3.0);
         float base = min(floor(value), 2.0);
         float f = value - base;
-        const float layerWeightEps = 0.004;
+        const float layerWeightEps = 0.01;
         bool sampleLower = f < (1.0 - layerWeightEps);
         bool sampleUpper = f > layerWeightEps;
         f = !sampleUpper ? 0.0 : (!sampleLower ? 1.0 : f);
@@ -536,7 +538,7 @@ fragment {
         vec2 ddxYZ = vec2(signX * rawDdxYZ.x, rawDdxYZ.y);
         vec2 ddyYZ = vec2(signX * rawDdyYZ.x, rawDdyYZ.y);
 
-        const float triWeightEps = 0.01;
+        const float triWeightEps = 0.05;
         vec3 triW = vec3(0.0, 0.0, 1.0);
         if (useTriplanar) {
             vec3 triAbsN = abs(worldGeoNormal);
@@ -547,6 +549,13 @@ fragment {
             triW = triWSum > 1e-5 ? (triW / triWSum) : vec3(0.0, 0.0, 1.0);
             float distFade = 1.0 - smoothstep(triFadeStart, max(triFadeEnd, triFadeStart + 0.001), camDist);
             triW = mix(vec3(0.0, 0.0, 1.0), triW, distFade);
+            if (triW.x <= triW.y && triW.x <= triW.z) {
+                triW.x = 0.0;
+            } else if (triW.y <= triW.z) {
+                triW.y = 0.0;
+            } else {
+                triW.z = 0.0;
+            }
             triW *= step(vec3(triWeightEps), triW);
             float prunedTriWSum = triW.x + triW.y + triW.z;
             triW = prunedTriWSum > 1e-5 ? (triW / prunedTriWSum) : vec3(0.0, 0.0, 1.0);
@@ -750,7 +759,9 @@ fragment {
             float t3 = pow(0.98, t2 * l) - 1.0;
             float inscatter = abs(t2) < 1e-4 ? t1 * l * log(0.98) : t1 / t2 * t3;
             float L = pow(clamp(inscatter, 0.0, 1.0), 1.0 / 1.7);
-            float D = pow(0.98, l * kd);
+            vec3 beerTrans = exp(-l * kd * vec3(0.045, 0.0202, 0.014));
+            float D = max(beerTrans.r, max(beerTrans.g, beerTrans.b));
+            vec3 spectralTint = beerTrans / max(D, 1e-4);
             if (materialParams.uUnderwaterCausticsStrength > 0.001) {
                 float submergedDepth = max(materialParams.uWaterHeight - fragPos.z, 0.0);
                 float ndlCaustic = max(dot(worldNormal, materialParams.uAmblitLightDir), 0.0);
@@ -769,6 +780,9 @@ fragment {
                     postAdd += materialParams.uUnderwaterCausticsColor * material.baseColor.rgb * causticIntensity;
                 }
             }
+            material.baseColor.rgb *= spectralTint;
+            material.emissive.rgb *= spectralTint;
+            postAdd *= spectralTint;
             material.postLightingColor = vec4(
                 (postAdd * D + srgbToLinear(materialParams.uWaterFogColor) * L) * exposure,
                 clamp(1.0 - D, 0.0, 1.0)

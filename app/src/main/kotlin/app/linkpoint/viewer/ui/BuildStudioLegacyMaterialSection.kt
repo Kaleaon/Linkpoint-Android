@@ -25,11 +25,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.scene.LegacyAlphaMode
 import app.linkpoint.viewer.R
-import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.input.WorldInput
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -104,7 +104,7 @@ internal fun BuildStudioLegacyMaterialCapabilityBanner(
     val density = LocalLinkpointLook.current.densityTokens
     ThemedSurface(
         role = ThemedSurfaceRole.TILE,
-        containerColor = cs.subtleContainerTint(ContainerTone.TERTIARY),
+        containerColor = cs.themedSubtleContainerTint(ContainerTone.TERTIARY),
         shape = MaterialTheme.shapes.small,
         borderColor = cs.tertiary,
         modifier = modifier.fillMaxWidth().testTag("build_legacy_material_cap_banner"),
@@ -171,7 +171,7 @@ internal fun BuildStudioLegacyDiffuseAlphaSection(
 internal fun BuildStudioLegacyMapCard(
     title: String,
     tagPrefix: String,
-    host: ViewerHost?,
+    worldInput: WorldInput? = null,
     enabled: Boolean,
     supportsInventoryBrowse: Boolean,
     uuidStr: String,
@@ -295,7 +295,7 @@ internal fun BuildStudioLegacyMapCard(
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .then(if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier)
+                        .then(if (worldInput != null) Modifier.worldTextInputFocus(worldInput) else Modifier)
                         .testTag("${tagPrefix}_map_uuid"),
                 )
             }
@@ -311,7 +311,7 @@ internal fun BuildStudioLegacyMapCard(
 internal fun BuildStudioLegacyUvCard(
     title: String,
     tagPrefix: String,
-    host: ViewerHost?,
+    worldInput: WorldInput? = null,
     enabled: Boolean,
     repU: String,
     repV: String,
@@ -380,7 +380,7 @@ internal fun BuildStudioLegacyUvCard(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier
                         .weight(1f)
-                        .then(if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier)
+                        .then(if (worldInput != null) Modifier.worldTextInputFocus(worldInput) else Modifier)
                         .testTag("${tagPrefix}_repeat_u"),
                 )
                 Spacer(Modifier.width(density.listSpacing))
@@ -395,7 +395,7 @@ internal fun BuildStudioLegacyUvCard(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier
                         .weight(1f)
-                        .then(if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier)
+                        .then(if (worldInput != null) Modifier.worldTextInputFocus(worldInput) else Modifier)
                         .testTag("${tagPrefix}_repeat_v"),
                 )
             }

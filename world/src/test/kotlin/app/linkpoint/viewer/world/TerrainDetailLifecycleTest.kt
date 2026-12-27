@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.env.DynamicSH
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureFetcher
@@ -35,7 +36,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -64,15 +64,7 @@ class TerrainDetailLifecycleTest {
     private val uuidD = UUID.fromString("44444444-4444-4444-4444-444444444444")
     private val uuidE = UUID.fromString("55555555-5555-5555-5555-555555555555")
 
-    private fun glesFile(name: String): String {
-        val candidates = listOf(
-            File("src/main/kotlin/app/linkpoint/viewer/world/gles/$name"),
-            File("app/src/main/kotlin/app/linkpoint/viewer/world/gles/$name"),
-        )
-        val f = candidates.firstOrNull { it.isFile }
-            ?: throw AssertionError("$name not found; tried: ${candidates.joinToString()}")
-        return f.readText()
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     @Test
     fun filamentDetailSlotsResetOnRegionTeleportAndNullId() {
@@ -340,7 +332,7 @@ class TerrainDetailLifecycleTest {
 
     @Test
     fun glesTextureCacheNotifiesBeforeEveryRuntimeDeleteAndWorldRendererWiresHook() {
-        val cacheSrc = glesFile("GlesTextureCache.kt")
+        val cacheSrc = loadPackage("world", "app.linkpoint.viewer.world.gles")
         assertTrue("GlesTextureCache declares onBeforeDestroyTexture", cacheSrc.contains("var onBeforeDestroyTexture:"))
         val hookMatches = Regex("""onBeforeDestroyTexture\?\.invoke\(""").findAll(cacheSrc).map { it.range.first }.toList()
         val deleteMatches = Regex("""deleteGlTexture\(""").findAll(cacheSrc).map { it.range.first }.toList()
@@ -353,7 +345,7 @@ class TerrainDetailLifecycleTest {
             )
         }
 
-        val rendererSrc = glesFile("GlesWorldRenderer.kt")
+        val rendererSrc = loadPackage("world", "app.linkpoint.viewer.world.gles")
         assertTrue(
             "GlesWorldRenderer wires texCache.onBeforeDestroyTexture",
             rendererSrc.contains("texCache.onBeforeDestroyTexture ="),

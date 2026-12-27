@@ -540,6 +540,15 @@ class MicrophonePermissionControllerTest {
         )
     }
 
+    @Test
+    fun `ar spatial inspector handles first denial, permanent denial recovery, settings resume, and dismissal`() {
+        assertCameraReasonRecoveryLifecycle(
+            reason = CameraPermissionReason.AR_SPATIAL_INSPECTOR,
+            expectedTitleRes = R.string.camera_permission_recovery_ar_inspector_title,
+            expectedBodyRes = R.string.camera_permission_recovery_ar_inspector_body,
+        )
+    }
+
     private fun assertCameraReasonRecoveryLifecycle(
         reason: CameraPermissionReason,
         expectedTitleRes: Int,
@@ -666,5 +675,130 @@ class MicrophonePermissionControllerTest {
         composeRule.waitForIdle()
         assertEquals(1, grantedCount)
         assertEquals(2, deniedCount)
+    }
+
+    @Test
+    fun `dismissRecovery closes recovery dialog and clears pending request`() {
+        val fakeLifecycleOwner = FakeLifecycleOwner()
+        fakeLifecycleOwner.registry.currentState = Lifecycle.State.RESUMED
+
+        var hasCamera = false
+        var grantedCount = 0
+        var deniedCount = 0
+        var requester: CameraPermissionRequester? = null
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLifecycleOwner provides fakeLifecycleOwner) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    requester = rememberCameraPermissionRequester(
+                        reason = CameraPermissionReason.COLOR_EYEDROPPER,
+                        hasRequestedPermission = { true },
+                        markPermissionRequested = {},
+                        checkPermission = { hasCamera },
+                        shouldShowRationale = { false },
+                        launchPermissionRequest = { error("Should not launch runtime prompt when permanently denied") },
+                        openSettings = { true },
+                    )
+                }
+            }
+        }
+
+        composeRule.runOnIdle {
+            requester!!.request(
+                onGranted = { grantedCount++ },
+                onDenied = { deniedCount++ },
+            )
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("camera_permission_recovery_dialog").assertIsDisplayed()
+
+        composeRule.runOnIdle {
+            requester!!.dismissRecovery()
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("camera_permission_recovery_dialog").assertDoesNotExist()
+        assertEquals(0, grantedCount)
+        assertEquals(0, deniedCount)
+
+        // Later permission grant on ON_RESUME must not invoke the cleared pending continuation.
+        composeRule.runOnIdle {
+            fakeLifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+            hasCamera = true
+            fakeLifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(0, grantedCount)
+        assertEquals(0, deniedCount)
+    }
+
+    @Test
+    fun `ON_RESUME grant while recovery dialog is visible closes dialog and invokes onGranted once`() {
+        val fakeLifecycleOwner = FakeLifecycleOwner()
+        fakeLifecycleOwner.registry.currentState = Lifecycle.State.RESUMED
+
+        var hasCamera = false
+        var grantedCount = 0
+        var deniedCount = 0
+        var requester: CameraPermissionRequester? = null
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLifecycleOwner provides fakeLifecycleOwner) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    requester = rememberCameraPermissionRequester(
+                        reason = CameraPermissionReason.COLOR_EYEDROPPER,
+                        hasRequestedPermission = { true },
+                        markPermissionRequested = {},
+                        checkPermission = { hasCamera },
+                        shouldShowRationale = { false },
+                        launchPermissionRequest = { error("Should not launch runtime prompt when permanently denied") },
+                        openSettings = { true },
+                    )
+                }
+            }
+        }
+
+        composeRule.runOnIdle {
+            requester!!.request(
+                onGranted = { grantedCount++ },
+                onDenied = { deniedCount++ },
+            )
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("camera_permission_recovery_dialog").assertIsDisplayed()
+
+        // Resuming while still denied keeps the recovery dialog visible.
+        composeRule.runOnIdle {
+            fakeLifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+            fakeLifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("camera_permission_recovery_dialog").assertIsDisplayed()
+        assertEquals(0, grantedCount)
+        assertEquals(0, deniedCount)
+
+        // Granting permission before ON_RESUME closes the recovery dialog and resumes once.
+        composeRule.runOnIdle {
+            fakeLifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+            hasCamera = true
+            fakeLifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("camera_permission_recovery_dialog").assertDoesNotExist()
+        assertEquals(1, grantedCount)
+        assertEquals(0, deniedCount)
+
+        // Subsequent resume must not re-invoke onGranted.
+        composeRule.runOnIdle {
+            fakeLifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+            fakeLifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+        }
+        composeRule.waitForIdle()
+        assertEquals(1, grantedCount)
     }
 }

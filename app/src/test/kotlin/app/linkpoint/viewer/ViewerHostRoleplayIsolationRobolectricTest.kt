@@ -76,7 +76,11 @@ class ViewerHostRoleplayIsolationRobolectricTest {
         setSessionFlow(host, "_state", ConnectionState.DISCONNECTED)
         runBlocking {
             withTimeout(5_000L) {
+                // resetSessionState() clears personas before the active id; wait for
+                // both so the assertions below cannot observe the reset mid-flight.
                 val _ = host.roleplayPersonas.first { it.isEmpty() }
+                val _ = host.activeRoleplayPersonaId.first { it == null }
+                val _ = host.roleplaySwitchStatus.first { it == null }
             }
         }
 
@@ -207,5 +211,31 @@ class ViewerHostRoleplayIsolationRobolectricTest {
         assertNull(host.roleplaySwitchStatus.value)
         assertFalse(host.session.chatOutboundOptions.wrapOutgoingOoc)
         assertEquals(OocBracketStyle.DOUBLE_PAREN, host.session.chatOutboundOptions.oocBracketStyle)
+    }
+
+    @Test
+    fun initialDisconnectedStartupDoesNotWipePreConnectRoleplayPersonas() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val persona = RoleplayPersona(
+            id = "pre-connect-rp",
+            displayName = "Pre-Connect Persona",
+            defaultChatRange = PersonaChatRange.SAY,
+            oocBracketStyle = OocBracketStyle.DOUBLE_PAREN,
+        )
+        host.saveRoleplayPersona(persona)
+
+        // Deterministically await the background session.state collector
+        // processing the initial DISCONNECTED emission (no wall-clock sleep):
+        // the processed counter only advances after the handler completes, so
+        // a regression that wipes pre-connect personas would land before it.
+        awaitGridCacheIdleBlocking(host)
+        runBlocking {
+            withTimeout(5_000L) {
+                val _ = host.sessionStateCollectorProcessedCountForTesting.first { it > 0L }
+            }
+        }
+
+        assertEquals(listOf(persona), host.roleplayPersonas.value)
     }
 }

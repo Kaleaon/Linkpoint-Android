@@ -30,14 +30,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.filled.CenterFocusStrong
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.Public
-import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -106,6 +98,7 @@ import app.linkpoint.viewer.audio.AppAudioFocusCoordinator
 import app.linkpoint.viewer.data.GridWebViewStorageManager
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.locale.WebViewLocaleGuard
+import app.linkpoint.viewer.media.CastMediaSource
 import app.linkpoint.viewer.media.MediaPlayerRole
 import app.linkpoint.viewer.net.ParcelMediaHttpGuard
 import app.linkpoint.viewer.theme.LinkpointColors
@@ -950,6 +943,16 @@ fun SharedMediaSheet(
     }
 
     val mediaFilterSnapshot by host.mediaDomainFilter.collectAsStateWithLifecycle()
+    val castState by host.castCoordinator.routeState.collectAsStateWithLifecycle()
+    val openCastPicker = rememberCastRoutePickerLauncher(
+        isConnected = castState.isConnected,
+        onEnsureInitialized = { host.castCoordinator.initializeIfAvailable() },
+    )
+    LaunchedEffect(resolvedPlugin) {
+        if (resolvedPlugin == MediaPlugin.VIDEO) {
+            host.castCoordinator.initializeIfAvailable()
+        }
+    }
     val domainFilterCheck: (String) -> MediaDomainEvaluation = remember(
         audioSettings.mediaFilterEnabled,
         mediaFilterSnapshot,
@@ -958,6 +961,21 @@ fun SharedMediaSheet(
             host.mediaDomainFilterStore.evaluateUrl(
                 url = candidateUrl,
                 filterEnabled = audioSettings.mediaFilterEnabled,
+            )
+        }
+    }
+    LaunchedEffect(castState.isConnected, resolvedPlugin, activeUrl) {
+        if (resolvedPlugin == MediaPlugin.VIDEO && castState.isConnected && activeUrl.isNotBlank()) {
+            exoPlayerRef?.let { exo ->
+                exo.playWhenReady = false
+                exo.pause()
+            }
+            val _ = host.castCoordinator.castMedia(
+                rawUrl = activeUrl,
+                source = CastMediaSource.SHARED_MEDIA_VIDEO,
+                title = pageTitle?.takeIf { it.isNotBlank() } ?: displayName,
+                isVideo = true,
+                domainFilterEvaluator = domainFilterCheck,
             )
         }
     }
@@ -1012,12 +1030,6 @@ fun SharedMediaSheet(
                 onDismiss()
                 return@LaunchedEffect
             }
-        }
-    }
-
-    DisposableEffect(host.worldInput) {
-        onDispose {
-            host.worldInput.textInputFocused = false
         }
     }
 
@@ -1396,150 +1408,168 @@ fun SharedMediaSheet(
                 }
 
                 resolvedPlugin == MediaPlugin.VIDEO -> {
-                    SharedMediaExoPlayerCanvas(
-                        host = host,
-                        url = activeUrl,
-                        reloadNonce = reloadNonce,
-                        autoLoop = activeEntry.autoLoop,
-                        volume = targetVolume,
-                        onPlayerReady = { exo -> exoPlayerRef = exo },
-                        onPlayerDisposed = { disposed ->
-                            if (exoPlayerRef === disposed) {
-                                exoPlayerRef = null
-                            }
-                        },
-                        onPlayingChanged = { playing -> isPlaying = playing },
-                        onPausedByLifecycleOrFocus = { isPlaying = false },
-                        onError = { status ->
-                            activeStatus = status
-                        },
-                    )
-
-                    // Bottom dark neutral overlayScrim + title & seek scrubber overlay
-                    val videoOverlayColors = resolveSharedMediaVideoOverlayColors(lp)
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .align(Alignment.BottomCenter)
-                            .testTag("shared_media_video_overlay"),
-                    ) {
+                    if (castState.isConnected) {
                         Box(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .height(12.dp)
-                                .background(
-                                    Brush.verticalGradient(
-                                        colors = listOf(
-                                            videoOverlayColors.featherTop,
-                                            videoOverlayColors.scrimTop,
-                                        ),
-                                    ),
-                                ),
+                                .fillMaxSize()
+                                .padding(LocalLinkpointDensity.current.screenPadding),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            ActiveCastRouteStrip(
+                                castState = castState,
+                                onTogglePlayPause = { host.castCoordinator.togglePlayPauseRemote() },
+                                onStop = { host.castCoordinator.stopRemote() },
+                                onVolumeChange = { host.castCoordinator.setRemoteVolume(it) },
+                                onDisconnect = { host.castCoordinator.disconnect() },
+                                testTagPrefix = "shared_media_cast_strip",
+                            )
+                        }
+                    } else {
+                        SharedMediaExoPlayerCanvas(
+                            host = host,
+                            url = activeUrl,
+                            reloadNonce = reloadNonce,
+                            autoLoop = activeEntry.autoLoop,
+                            volume = targetVolume,
+                            onPlayerReady = { exo -> exoPlayerRef = exo },
+                            onPlayerDisposed = { disposed ->
+                                if (exoPlayerRef === disposed) {
+                                    exoPlayerRef = null
+                                }
+                            },
+                            onPlayingChanged = { playing -> isPlaying = playing },
+                            onPausedByLifecycleOrFocus = { isPlaying = false },
+                            onError = { status ->
+                                activeStatus = status
+                            },
                         )
+
+                        // Bottom dark neutral overlayScrim + title & seek scrubber overlay
+                        val videoOverlayColors = resolveSharedMediaVideoOverlayColors(lp)
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .testTag("shared_media_video_overlay_content")
-                                .background(
-                                    Brush.verticalGradient(
-                                        colors = listOf(
-                                            videoOverlayColors.scrimTop,
-                                            videoOverlayColors.scrimBottom,
+                                .align(Alignment.BottomCenter)
+                                .testTag("shared_media_video_overlay"),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(12.dp)
+                                    .background(
+                                        Brush.verticalGradient(
+                                            colors = listOf(
+                                                videoOverlayColors.featherTop,
+                                                videoOverlayColors.scrimTop,
+                                            ),
                                         ),
                                     ),
-                                )
-                                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
-                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                        ) {
-                            Text(
-                                text = pageTitle?.takeIf { it.isNotBlank() } ?: displayName,
-                                style = MaterialTheme.typography.titleSmall,
-                                color = videoOverlayColors.titleColor,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.testTag("shared_media_video_title"),
                             )
-                            val durationMs = exoDurationMs.coerceAtLeast(0L)
-                            val displayFraction = if (isScrubbing) {
-                                scrubPositionFraction
-                            } else if (durationMs > 0L) {
-                                (exoPositionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
-                            } else {
-                                0f
-                            }
-                            val shownPosMs = if (isScrubbing && durationMs > 0L) {
-                                (scrubPositionFraction * durationMs).toLong()
-                            } else {
-                                exoPositionMs
-                            }
-                            val scrubberLabel = stringResource(R.string.world_shared_media_scrubber_cd)
-                            val scrubberState = stringResource(
-                                R.string.world_shared_media_scrubber_state,
-                                SharedMediaLogic.formatMediaTimestamp(shownPosMs),
-                                SharedMediaLogic.formatMediaTimestamp(durationMs),
-                            )
-                            ThemedSlider(
-                                value = displayFraction,
-                                onValueChange = { frac ->
-                                    isScrubbing = true
-                                    scrubPositionFraction = frac
-                                },
-                                onValueChangeFinished = {
-                                    isScrubbing = false
-                                    if (durationMs > 0L) {
-                                        val targetMs = (scrubPositionFraction * durationMs).toLong()
-                                        exoPlayerRef?.seekTo(targetMs)
-                                        exoPositionMs = targetMs
-                                        if (targetId != null) {
-                                            session.seekObjectMedia(targetId, activeFaceIndex, targetMs / 1000f)
-                                            refreshImpl()
-                                        }
-                                    }
-                                },
-                                enabled = durationMs > 0L && canControl,
+                            Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .testTag("shared_media_scrubber")
-                                    .semantics(
-                                        mergeDescendants = true,
-                                        properties = AccessibleControlsDefaults.buildSliderSemantics(
-                                            label = scrubberLabel,
-                                            formattedState = scrubberState,
+                                    .testTag("shared_media_video_overlay_content")
+                                    .background(
+                                        Brush.verticalGradient(
+                                            colors = listOf(
+                                                videoOverlayColors.scrimTop,
+                                                videoOverlayColors.scrimBottom,
+                                            ),
                                         ),
                                     )
-                                    .layout { measurable, constraints ->
-                                        val placeable = measurable.measure(constraints)
-                                        val minHeightPx = 48.dp.roundToPx()
-                                        val finalHeight = maxOf(placeable.height, minHeightPx)
-                                        layout(placeable.width, finalHeight) {
-                                            placeable.placeRelative(0, (finalHeight - placeable.height) / 2)
-                                        }
-                                    }
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .minimumInteractiveComponentSize(),
-                            )
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("shared_media_video_timestamps"),
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
+                                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                             ) {
                                 Text(
-                                    text = SharedMediaLogic.formatMediaTimestamp(shownPosMs),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = videoOverlayColors.timestampColor,
-                                    modifier = Modifier.testTag("shared_media_video_position"),
+                                    text = pageTitle?.takeIf { it.isNotBlank() } ?: displayName,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = videoOverlayColors.titleColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.testTag("shared_media_video_title"),
                                 )
-                                Text(
-                                    text = if (durationMs > 0L) {
-                                        SharedMediaLogic.formatMediaTimestamp(durationMs)
-                                    } else {
-                                        stringResource(R.string.world_shared_media_live)
+                                val durationMs = exoDurationMs.coerceAtLeast(0L)
+                                val displayFraction = if (isScrubbing) {
+                                    scrubPositionFraction
+                                } else if (durationMs > 0L) {
+                                    (exoPositionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+                                } else {
+                                    0f
+                                }
+                                val shownPosMs = if (isScrubbing && durationMs > 0L) {
+                                    (scrubPositionFraction * durationMs).toLong()
+                                } else {
+                                    exoPositionMs
+                                }
+                                val scrubberLabel = stringResource(R.string.world_shared_media_scrubber_cd)
+                                val scrubberState = stringResource(
+                                    R.string.world_shared_media_scrubber_state,
+                                    SharedMediaLogic.formatMediaTimestamp(shownPosMs),
+                                    SharedMediaLogic.formatMediaTimestamp(durationMs),
+                                )
+                                ThemedSlider(
+                                    value = displayFraction,
+                                    onValueChange = { frac ->
+                                        isScrubbing = true
+                                        scrubPositionFraction = frac
                                     },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = videoOverlayColors.timestampColor,
-                                    modifier = Modifier.testTag("shared_media_video_duration"),
+                                    onValueChangeFinished = {
+                                        isScrubbing = false
+                                        if (durationMs > 0L) {
+                                            val targetMs = (scrubPositionFraction * durationMs).toLong()
+                                            exoPlayerRef?.seekTo(targetMs)
+                                            exoPositionMs = targetMs
+                                            if (targetId != null) {
+                                                session.seekObjectMedia(targetId, activeFaceIndex, targetMs / 1000f)
+                                                refreshImpl()
+                                            }
+                                        }
+                                    },
+                                    enabled = durationMs > 0L && canControl,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("shared_media_scrubber")
+                                        .semantics(
+                                            mergeDescendants = true,
+                                            properties = AccessibleControlsDefaults.buildSliderSemantics(
+                                                label = scrubberLabel,
+                                                formattedState = scrubberState,
+                                            ),
+                                        )
+                                        .layout { measurable, constraints ->
+                                            val placeable = measurable.measure(constraints)
+                                            val minHeightPx = 48.dp.roundToPx()
+                                            val finalHeight = maxOf(placeable.height, minHeightPx)
+                                            layout(placeable.width, finalHeight) {
+                                                placeable.placeRelative(0, (finalHeight - placeable.height) / 2)
+                                            }
+                                        }
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .minimumInteractiveComponentSize(),
                                 )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("shared_media_video_timestamps"),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Text(
+                                        text = SharedMediaLogic.formatMediaTimestamp(shownPosMs),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = videoOverlayColors.timestampColor,
+                                        modifier = Modifier.testTag("shared_media_video_position"),
+                                    )
+                                    Text(
+                                        text = if (durationMs > 0L) {
+                                            SharedMediaLogic.formatMediaTimestamp(durationMs)
+                                        } else {
+                                            stringResource(R.string.world_shared_media_live)
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = videoOverlayColors.timestampColor,
+                                        modifier = Modifier.testTag("shared_media_video_duration"),
+                                    )
+                                }
                             }
                         }
                     }
@@ -1572,7 +1602,7 @@ fun SharedMediaSheet(
                     testTag = "shared_media_back",
                 )
                 TransportCircleButton(
-                    icon = Icons.AutoMirrored.Filled.ArrowForward,
+                    icon = LinkpointIcons.Nav.Forward,
                     contentDescription = stringResource(R.string.world_shared_media_forward_cd),
                     enabled = resolvedPlugin == MediaPlugin.WEB && webCanGoForward,
                     onClick = { webViewRef?.goForward() },
@@ -1654,14 +1684,14 @@ fun SharedMediaSheet(
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        imageVector = if (isPlaying) Icons.Filled.Pause else LinkpointIcons.Media.Play,
+                        imageVector = if (isPlaying) LinkpointIcons.Media.Pause else LinkpointIcons.Media.Play,
                         contentDescription = stringResource(if (isPlaying) R.string.media_action_pause else R.string.media_action_play),
                     )
                 }
             }
 
             TransportCircleButton(
-                icon = Icons.Filled.Stop,
+                icon = LinkpointIcons.Media.Stop,
                 contentDescription = stringResource(R.string.world_sound_explorer_stop),
                 enabled = canControl && activeUrl.isNotBlank(),
                 onClick = { stopAllPlayback() },
@@ -1680,6 +1710,14 @@ fun SharedMediaSheet(
                 onClick = { isMuted = !isMuted },
                 testTag = "shared_media_mute",
             )
+
+            if (resolvedPlugin == MediaPlugin.VIDEO) {
+                CastRouteButton(
+                    castState = castState,
+                    onClick = openCastPicker,
+                    testTag = "shared_media_cast_button",
+                )
+            }
         }
 
         // Bottom Action Strip (all >= 48 dp touch targets, matching Stitch mockup)
@@ -1727,7 +1765,7 @@ fun SharedMediaSheet(
                 },
                 leadingIcon = {
                     Icon(
-                        imageVector = Icons.Filled.TouchApp,
+                        imageVector = LinkpointIcons.Action.TouchInteract,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
@@ -1770,7 +1808,7 @@ fun SharedMediaSheet(
                     onClick = { onFocusCamera(hit.worldPoint) },
                     leadingIcon = {
                         Icon(
-                            imageVector = Icons.Filled.CenterFocusStrong,
+                            imageVector = LinkpointIcons.World.FocusCamera,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
@@ -1793,7 +1831,7 @@ fun SharedMediaSheet(
                     onClick = { openExternalUrl() },
                     leadingIcon = {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                            imageVector = LinkpointIcons.Action.OpenExternal,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
@@ -1859,7 +1897,7 @@ private fun SharedMediaAddressBar(
                 placeholder = { Text(stringResource(R.string.world_shared_media_url_placeholder)) },
                 leadingIcon = {
                     Icon(
-                        imageVector = if (isHttps) LinkpointIcons.System.Locked else Icons.Filled.Public,
+                        imageVector = if (isHttps) LinkpointIcons.System.Locked else LinkpointIcons.World.PublicGlobe,
                         contentDescription = if (isHttps) "HTTPS" else "URL",
                         tint = cs.primary,
                         modifier = Modifier.size(18.dp),
@@ -1913,7 +1951,7 @@ private fun SharedMediaAddressBar(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
-                    imageVector = if (isHttps) LinkpointIcons.System.Locked else Icons.Filled.Public,
+                    imageVector = if (isHttps) LinkpointIcons.System.Locked else LinkpointIcons.World.PublicGlobe,
                     contentDescription = if (isHttps) "HTTPS" else "URL",
                     tint = cs.primary,
                     modifier = Modifier.size(18.dp),

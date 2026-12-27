@@ -14,7 +14,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentPaste
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -85,6 +84,9 @@ import kotlinx.coroutines.launch
 import java.util.UUID
 import kotlin.math.abs
 
+internal val BuildStudioPasteIcon
+    get() = Icons.Filled.ContentPaste
+
 @Composable
 internal fun TransformSectionHeader(
     title: String,
@@ -123,7 +125,7 @@ internal fun TransformSectionHeader(
             modifier = Modifier.testTag(pasteTag),
         ) {
             Icon(
-                imageVector = Icons.Filled.ContentPaste,
+                imageVector = BuildStudioPasteIcon,
                 contentDescription = pasteContentDescription,
                 modifier = Modifier.size(18.dp),
             )
@@ -450,6 +452,7 @@ internal fun createBuildStudioExtendedFields(
             )
         }
     val initialLegacyMaterial = restoredSnapshot?.legacyMaterial ?: BuildLegacyMaterialSnapshot()
+    val initialPbrMaterial = restoredSnapshot?.pbrMaterial ?: BuildPbrMaterialSnapshot.from(baselineObject)
     return BuildStudioExtendedFields(
         initialFlags = initialFlags,
         initialSaleType = initialSaleType,
@@ -458,6 +461,7 @@ internal fun createBuildStudioExtendedFields(
         initialFeatures = initialFeatures,
         initialSnapshot = initialSnapshot,
         initialLegacyMaterial = initialLegacyMaterial,
+        initialPbrMaterial = initialPbrMaterial,
     )
 }
 
@@ -503,7 +507,6 @@ private fun SyncExternalBuildTransformEffect(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BuildStudioSheet(
     host: ViewerHost,
@@ -527,20 +530,29 @@ fun BuildStudioSheet(
     externalBatchPositionHistory: BuildBatchPositionHistory? = null,
     externalTransformSyncRevision: Int = 0,
     onCaptureViewportBitmap: (suspend () -> Bitmap?)? = null,
+    onStartFaceDropper: (() -> Unit)? = null,
+    externalStatusBanner: Pair<Int, BuildStudioStatus>? = null,
 ) {
     val session = host.session
     val cs = MaterialTheme.colorScheme
-    val resources = LocalContext.current.resources
+    val context = LocalContext.current
+    val resources = context.resources
     val scope = rememberCoroutineScope()
     val performHaptic = rememberHapticPerformer()
     val sessionState by session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
-    val backend = remember(session, disconnectedMsg, host.legacyMaterials) {
+    val backend = remember(session, disconnectedMsg, host.legacyMaterials, context) {
         LiveSessionBuildBackend(
             session = session,
             disconnectedMessage = disconnectedMsg,
             legacyMaterialFetcher = host.legacyMaterials,
+            formatPathfindingError = { err ->
+                err.formatLocalizedPathfindingError(
+                    context = context,
+                    fallbackResId = R.string.settings_estate_pathfinding_linkset_update_failed,
+                )
+            },
         )
     }
     val (editKindLabels, undoAppliedByKind, redoAppliedByKind) = buildStudioEditKindLabels()
@@ -672,8 +684,14 @@ fun BuildStudioSheet(
     ) {
         status = BuildStudioStatus(message = message, isError = isError)
     }
+    LaunchedEffect(externalStatusBanner) {
+        externalStatusBanner?.let { (_, extStatus) ->
+            status = extStatus
+        }
+    }
     var activeAssetPicker by remember { mutableStateOf<AssetPickerRequest?>(null) }
     var copiedFace by remember { mutableStateOf<CopiedFaceParameters?>(null) }
+    val shapeClipboard by host.buildShapeClipboard.collectAsStateWithLifecycle()
     val unpackProgress by host.unpackProgress.collectAsStateWithLifecycle()
     var localCopyWearError by remember(selectedObjectId) {
         mutableStateOf<String?>(null)
@@ -800,6 +818,14 @@ fun BuildStudioSheet(
     SyncExternalBuildTransformEffect(selectedObjectId, externalTransformSyncRevision, session.scene::get, transformFields, batchPositionHistory) { canUndo ->
         batchHistoryRevision += 1
         if (canUndo) lastEditWasBatch = true
+        val synced = selectedObjectId?.let(session.scene::get)
+        if (synced != null) {
+            extendedFields.lastAppliedSnapshot = extendedFields.lastAppliedSnapshot?.copy(
+                position = synced.position,
+                scale = synced.scale,
+                rotationEulerDeg = synced.rotation.toEulerDegrees(),
+            )
+        }
     }
     var shapeParams by remember(selectedObjectId) {
         mutableStateOf(
@@ -963,6 +989,36 @@ fun BuildStudioSheet(
             }
             return
         }
+        if (leaving.kind == BuildEditKind.PBR_MATERIAL) {
+            val objectId = obj.fullId
+            if (objectId == null) {
+                val _ = history.redo()
+                performHaptic(HapticEffect.REJECT)
+                setStatus(resources.getString(R.string.world_build_studio_status_object_uuid_unavailable), isError = true)
+                return
+            }
+            scope.launch {
+                val ok = replayBuildPbrMaterialSnapshot(
+                    backend = backend,
+                    localId = obj.localId,
+                    objectId = objectId,
+                    from = leaving,
+                    target = target,
+                    onDisconnected = {
+                        performHaptic(HapticEffect.REJECT)
+                        setStatus(it, isError = true)
+                    },
+                )
+                if (ok) {
+                    applySnapshotToFields(target)
+                    extendedFields.historyRevision += 1
+                    setStatus(undoAppliedByKind.getValue(leaving.kind))
+                } else {
+                    val _ = history.redo()
+                }
+            }
+            return
+        }
         if (replayBuildSnapshotToSimulator(
                 backend = backend,
                 localId = obj.localId,
@@ -1031,6 +1087,36 @@ fun BuildStudioSheet(
             }
             return
         }
+        if (target.kind == BuildEditKind.PBR_MATERIAL) {
+            val objectId = obj.fullId
+            if (objectId == null) {
+                val _ = history.undo()
+                performHaptic(HapticEffect.REJECT)
+                setStatus(resources.getString(R.string.world_build_studio_status_object_uuid_unavailable), isError = true)
+                return
+            }
+            scope.launch {
+                val ok = replayBuildPbrMaterialSnapshot(
+                    backend = backend,
+                    localId = obj.localId,
+                    objectId = objectId,
+                    from = from,
+                    target = target,
+                    onDisconnected = {
+                        performHaptic(HapticEffect.REJECT)
+                        setStatus(it, isError = true)
+                    },
+                )
+                if (ok) {
+                    applySnapshotToFields(target)
+                    extendedFields.historyRevision += 1
+                    setStatus(redoAppliedByKind.getValue(target.kind))
+                } else {
+                    val _ = history.undo()
+                }
+            }
+            return
+        }
         if (replayBuildSnapshotToSimulator(
                 backend = backend,
                 localId = obj.localId,
@@ -1072,6 +1158,33 @@ fun BuildStudioSheet(
         }
     }
 
+    var hasBufferedObjectMetadataEdits by remember(selectedObjectId) { mutableStateOf(false) }
+    var showDiscardConfirm by remember { mutableStateOf(false) }
+    val committedTransformSnapshot = extendedFields.lastAppliedSnapshot
+    val hasBufferedTransformEdits = selectedObject != null && hasBufferedBuildTransformEdits(
+        fields = transformFields,
+        baselinePosition = committedTransformSnapshot?.position ?: baselineObject?.position ?: Vec3.ZERO,
+        baselineScale = committedTransformSnapshot?.scale ?: baselineObject?.scale ?: Vec3(0.5f, 0.5f, 0.5f),
+        baselineRotationEulerDeg = committedTransformSnapshot?.rotationEulerDeg ?: initialEuler,
+        posSizeDecimals = posSizeDecimals,
+        rotDecimals = rotDecimals,
+    )
+    val hasUnsavedEdits = selectedObject != null && (hasBufferedObjectMetadataEdits || hasBufferedTransformEdits)
+    val canDismissNow: () -> Boolean = {
+        if (hasUnsavedEdits) {
+            showDiscardConfirm = true
+            false
+        } else {
+            true
+        }
+    }
+    val requestClose: () -> Unit = {
+        if (canDismissNow()) {
+            onClose()
+        }
+    }
+    RegisterDockedToolDismissGuard(canDismissNow)
+
     ThemedToolPanel(
         title =
         if (selectedObject ==
@@ -1106,9 +1219,12 @@ fun BuildStudioSheet(
             }
         },
         accentColor = cs.primary,
-        onClose = onClose,
+        onClose = requestClose,
         showBody = !collapsed,
         headerActions = {
+            if (hasUnsavedEdits) {
+                StudioUnsavedEditsBadge(testTag = "build_studio_unsaved_indicator")
+            }
             ThemedToolPanelCollapseButton(
                 collapsed = collapsed,
                 onToggle = toggleCollapsed,
@@ -1395,6 +1511,7 @@ fun BuildStudioSheet(
                             onRecordEditTransition = ::recordEditTransition,
                             onStatus = ::setStatus,
                             host = host,
+                            onBufferedMetadataDirtyChange = { hasBufferedObjectMetadataEdits = it },
                         )
                     }
                 }
@@ -1423,6 +1540,8 @@ fun BuildStudioSheet(
                             onShapeParamsChange = { shapeParams = it },
                             sculptInfo = shapeSculpt,
                             onSculptInfoChange = { shapeSculpt = it },
+                            shapeClipboard = shapeClipboard,
+                            onShapeClipboardChange = { host.buildShapeClipboard.value = it },
                             canModifyObject = canModifyObject,
                             readOnlyMsg = readOnlyObjectMsg,
                             assetDisplayNames = assetDisplayNames,
@@ -1444,6 +1563,7 @@ fun BuildStudioSheet(
                 BuildStudioTab.TEXTURE -> if (selectedObject != null) {
                     BuildStudioTextureTab(
                         backend = backend,
+                        swatchSession = host.liveBuildStudioSwatches(),
                         selectedObject = selectedObject,
                         effectiveSelectedIds = effectiveSelectedIds,
                         isTextureTabActive = activeTab == BuildStudioTab.TEXTURE,
@@ -1473,9 +1593,29 @@ fun BuildStudioSheet(
                                 afterTransform = { it.copy(texture = nextTex, legacyMaterial = nextMat) },
                             )
                         },
+                        onRecordPbrMaterialEdit = { prevTex, nextTex, prevLegacy, nextLegacy, prevPbr, nextPbr ->
+                            recordEditTransition(
+                                kind = BuildEditKind.PBR_MATERIAL,
+                                beforeTransform = {
+                                    it.copy(
+                                        texture = prevTex,
+                                        legacyMaterial = prevLegacy,
+                                        pbrMaterial = prevPbr,
+                                    )
+                                },
+                                afterTransform = {
+                                    it.copy(
+                                        texture = nextTex,
+                                        legacyMaterial = nextLegacy,
+                                        pbrMaterial = nextPbr,
+                                    )
+                                },
+                            )
+                        },
+                        onStartFaceDropper = onStartFaceDropper,
                         onStatus = { msg, isError -> setStatus(msg, isError) },
                         onClose = onClose,
-                        host = host,
+                        materialEnv = rememberLiveBuildMaterialEnvironment(host),
                         colorSampler = rememberBuildStudioColorSamplerState(
                             onCaptureViewportBitmap = onCaptureViewportBitmap,
                             onStatus = { msg, isError -> setStatus(msg, isError) },
@@ -1610,6 +1750,22 @@ fun BuildStudioSheet(
             },
             onDismiss = { showDeleteConfirm = false },
             confirmTestTag = "build_delete_confirm",
+        )
+    }
+
+    if (showDiscardConfirm) {
+        ConfirmDestructiveDialog(
+            title = stringResource(R.string.world_studio_discard_edits_title),
+            message = stringResource(R.string.world_build_studio_discard_body),
+            confirmLabel = stringResource(R.string.world_lsl_script_editor_discard_confirm),
+            dismissLabel = stringResource(R.string.world_lsl_script_editor_discard_keep),
+            onConfirm = {
+                showDiscardConfirm = false
+                onClose()
+            },
+            onDismiss = { showDiscardConfirm = false },
+            confirmTestTag = "build_studio_discard_confirm",
+            dismissTestTag = "build_studio_discard_cancel",
         )
     }
 

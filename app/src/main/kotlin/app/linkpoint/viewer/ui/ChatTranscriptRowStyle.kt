@@ -35,7 +35,10 @@ internal fun resolveChatTranscriptRowVisuals(
     isActiveSearchMessage: Boolean,
 ): ChatTranscriptRowVisuals {
     val pipBoyTokens = if (look.isCommandPromptChrome) {
-        resolvePipBoyRuntimeContrastTokens(colorScheme = colorScheme)
+        resolvePipBoyRuntimeContrastTokens(
+            colorScheme = colorScheme,
+            highContrast = look.highContrast,
+        )
     } else {
         null
     }
@@ -46,9 +49,9 @@ internal fun resolveChatTranscriptRowVisuals(
         pipBoyTokens != null && isOutgoing -> pipBoyTokens.outgoingLiveRowFill
         pipBoyTokens != null && isHistorical -> pipBoyTokens.incomingHistoricalRowFill
         pipBoyTokens != null -> pipBoyTokens.incomingLiveRowFill
-        isHistorical && isOutgoing -> colorScheme.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.12f)
+        isHistorical && isOutgoing -> colorScheme.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.12f, highContrast = look.highContrast)
         isHistorical -> colorScheme.surfaceContainerLow
-        isOutgoing -> colorScheme.subtleContainerTint(ContainerTone.PRIMARY)
+        isOutgoing -> colorScheme.subtleContainerTint(ContainerTone.PRIMARY, highContrast = look.highContrast)
         else -> colorScheme.surfaceContainer
     }
     val bubbleBorder = resolveTranscriptBubbleBorder(
@@ -58,6 +61,7 @@ internal fun resolveChatTranscriptRowVisuals(
         isHistorical = isHistorical,
         isOutgoing = isOutgoing,
         isCommandPromptChrome = look.isCommandPromptChrome,
+        highContrast = look.highContrast,
     )
     return ChatTranscriptRowVisuals(
         surfaceStyle = resolveChatTranscriptRowSurfaceStyle(
@@ -214,24 +218,26 @@ internal fun resolveChatTranscriptRowSurfaceStyle(
         )
     }
 
-    val borderWidth = when {
-        isActiveSearchMessage && look.usesWireframeHudChrome -> 1.dp
-
-        isActiveSearchMessage || (look.isCommandPromptChrome && isKeywordMatch) ->
-            look.controlBorderWidth.coerceAtLeast(2.dp)
-
-        else -> look.controlBorderWidth.coerceAtLeast(1.dp)
+    val borderWidth = if (isActiveSearchMessage || (look.isCommandPromptChrome && isKeywordMatch)) {
+        look.emphasisBorderWidth()
+    } else {
+        look.controlBorderWidth.coerceAtLeast(1.dp)
     }
     val borderColor = if (isActiveSearchMessage) colorScheme.secondary else bubbleBorder
     return ChatTranscriptRowSurfaceStyle(
         containerColor = bubbleBg,
-        border = if (look.isCommandPromptChrome && !isActiveSearchMessage) {
+        border = if (look.isCommandPromptChrome && !isActiveSearchMessage && !look.highContrast) {
             // Preserve the exact PipBoy runtime token color: enforceContrast = false
             // returns it unclamped instead of contrast-clamping its alpha away
             // from the pinned token value.
             look.borderStroke(color = borderColor, width = borderWidth, enforceContrast = false)
         } else {
-            look.borderStroke(color = borderColor, width = borderWidth)
+            look.borderStroke(
+                color = borderColor,
+                width = borderWidth,
+                containerColor = if (look.highContrast) bubbleBg else null,
+                extraBackgrounds = if (look.highContrast) listOf(colorScheme.background) else emptyList(),
+            )
         },
         bottomRuleWidth = 0.dp,
         bottomRuleColor = Color.Transparent,
@@ -247,13 +253,17 @@ internal fun resolveTranscriptBubbleBorder(
     isHistorical: Boolean,
     isOutgoing: Boolean,
     isCommandPromptChrome: Boolean = false,
+    highContrast: Boolean = false,
 ): Color = when {
     isKeywordMatch && isHistorical -> resolvedAlertStyle.historicalBubbleBorder
 
     isKeywordMatch -> resolvedAlertStyle.bubbleBorder
 
     isCommandPromptChrome -> {
-        val tokens = resolvePipBoyRuntimeContrastTokens(colorScheme = colorScheme)
+        val tokens = resolvePipBoyRuntimeContrastTokens(
+            colorScheme = colorScheme,
+            highContrast = highContrast,
+        )
         when {
             isOutgoing && isHistorical -> tokens.outgoingHistoricalRowBorder
             isOutgoing -> tokens.outgoingLiveRowBorder

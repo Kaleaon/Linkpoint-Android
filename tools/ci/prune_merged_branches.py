@@ -42,6 +42,7 @@ from __future__ import annotations
 import argparse
 import base64
 import json
+import math
 import os
 import re
 import shutil
@@ -52,7 +53,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -68,6 +69,11 @@ DEFAULT_CLEAN_POST_MERGE_GRACE_DAYS = 2
 DEFAULT_CLEAN_POST_MERGE_SEVERE_DRIFT_COMMITS = 1000
 DEFAULT_CLEAN_POST_MERGE_MAX_AGE_DAYS = 14
 DEFAULT_CLOSED_SHA_MISMATCH_MAX_AGE_DAYS = 14
+DEFAULT_DRAFT_EXPIRY_PREFIXES: tuple[str, ...] = ("dot/", "stitch/")
+DEFAULT_DRAFT_EXPIRY_TTL_DAYS = 7
+DEFAULT_DRAFT_PREVIEW_MAX_CANDIDATES = 20
+KEEP_DRAFT_LABEL = "keep-draft"
+MAX_OPEN_PR_PAGES = 100
 GITHUB_API_URL = "https://api.github.com"
 ZERO_SHA = "0" * 40
 POST_MERGE_GUARD_MARKER_PREFIX = "post-merge-push-guard"
@@ -107,6 +113,9 @@ class PullRequestInfo:
     closed_at: str | None = None
     merged_at: str | None = None
     updated_at: str | None = None
+    is_draft: bool = False
+    labels: tuple[str, ...] = ()
+    base_ref: str = ""
 
 
 @dataclass(frozen=True)
@@ -164,6 +173,20 @@ class RecoveryCommentInfo:
     body: str = ""
 
 
+@dataclass(frozen=True)
+class DraftExpiryDecision:
+    """Classification decision for an open draft PR during the manual staleness preview."""
+
+    action: str
+    reason: str
+    pr: PullRequestInfo
+    branch: str
+    sha: str
+    tree_eval: TreeMergeEvaluation | None = None
+    commits_behind: int | None = None
+    inactivity_days: float | None = None
+
+
 class PruneError(RuntimeError):
     """Raised on fatal configuration, git, or GitHub API errors."""
 
@@ -187,31 +210,38 @@ def run_git(
     )
 
 
-def _git_auth_config_args(remote: str, token: str | None, cwd: Path | None = None) -> list[str]:
-    """Return ephemeral ``-c http.<host>.extraheader=...`` args for HTTPS GitHub remotes.
+def _git_auth_environment(remote: str, token: str | None, cwd: Path | None = None) -> dict[str, str] | None:
+    """Pass scoped HTTPS authentication through child environment, never argv or disk.
 
-    Resets any inherited ``extraheader`` entries (such as credentials persisted by
-    ``actions/checkout``) before setting the explicit token header to avoid sending
-    duplicate ``Authorization`` headers.
+    Preserve existing configuration while overriding inherited authentication for
+    an explicit token. No extraheader is added for non-HTTPS or missing remotes.
     """
     if not token:
-        return []
+        return None
     proc = run_git(["remote", "get-url", remote], cwd=cwd)
     if proc.returncode != 0:
-        return []
+        return None
     remote_url = proc.stdout.strip()
     if not remote_url.startswith("https://"):
-        return []
+        return None
     parsed = urllib.parse.urlsplit(remote_url)
     if not parsed.netloc:
-        return []
+        return None
     basic = base64.b64encode(f"x-access-token:{token}".encode("utf-8")).decode("ascii")
-    return [
-        "-c",
-        f"http.https://{parsed.netloc}/.extraheader=",
-        "-c",
-        f"http.https://{parsed.netloc}/.extraheader=AUTHORIZATION: basic {basic}",
-    ]
+    env = dict(os.environ)
+    count = int(env.get("GIT_CONFIG_COUNT", "0"))
+    for key, value in (
+        (f"http.https://{parsed.netloc}/.extraheader", ""),
+        (f"http.https://{parsed.netloc}/.extraheader", f"AUTHORIZATION: basic {basic}"),
+    ):
+        env[f"GIT_CONFIG_KEY_{count}"] = key
+        env[f"GIT_CONFIG_VALUE_{count}"] = value
+        count += 1
+    env["GIT_CONFIG_COUNT"] = str(count)
+    # Git's trace diagnostics can expose headers; do not inherit trace settings.
+    for name in ("GIT_TRACE", "GIT_TRACE_CURL", "GIT_CURL_VERBOSE", "GIT_TRACE_PACKET", "GIT_TRACE2", "GIT_TRACE2_EVENT", "GIT_TRACE2_PERF"):
+        env.pop(name, None)
+    return env
 
 
 def evaluate_tree_equivalence(
@@ -412,11 +442,25 @@ def _parse_pr_info(pr: Any) -> PullRequestInfo | None:
         if isinstance(base_repo, dict) and isinstance(base_repo.get("full_name"), str)
         else None
     )
+    base_ref = (
+        base.get("ref").strip()
+        if isinstance(base, dict) and isinstance(base.get("ref"), str)
+        else ""
+    )
     merged_at = pr.get("merged_at") if isinstance(pr.get("merged_at"), str) else None
     merged_flag = bool(pr.get("merged")) or bool(merged_at)
     state = pr.get("state") if isinstance(pr.get("state"), str) else "closed"
     closed_at = pr.get("closed_at") if isinstance(pr.get("closed_at"), str) else None
     updated_at = pr.get("updated_at") if isinstance(pr.get("updated_at"), str) else None
+    is_draft = bool(pr.get("draft"))
+    raw_labels = pr.get("labels")
+    labels_list: list[str] = []
+    if isinstance(raw_labels, list):
+        for lbl in raw_labels:
+            if isinstance(lbl, dict) and isinstance(lbl.get("name"), str) and lbl["name"].strip():
+                labels_list.append(lbl["name"].strip())
+            elif isinstance(lbl, str) and lbl.strip():
+                labels_list.append(lbl.strip())
     return PullRequestInfo(
         number=number,
         state=state,
@@ -428,6 +472,9 @@ def _parse_pr_info(pr: Any) -> PullRequestInfo | None:
         closed_at=closed_at,
         merged_at=merged_at,
         updated_at=updated_at,
+        is_draft=is_draft,
+        labels=tuple(labels_list),
+        base_ref=base_ref,
     )
 
 
@@ -529,15 +576,15 @@ def classify_pr_close(
         )
     if pr_merged:
         return BranchDecision(
-            action="delete_merged_pr",
-            reason=f"PR #{pr_number} was merged and remote ref matches head SHA {pr_head_sha}",
+            action="skip_merged_defer",
+            reason=f"PR #{pr_number} was merged; defer ref cleanup until scheduled ancestry/tree proof",
             branch=branch,
             sha=current_ref_sha,
             pr=pr_info,
         )
     return BranchDecision(
-        action="delete_closed_pr",
-        reason=f"PR #{pr_number} was closed and remote ref matches head SHA {pr_head_sha}",
+        action="skip_closed_unmerged",
+        reason=f"PR #{pr_number} was closed without merging; preserving branch for review",
         branch=branch,
         sha=current_ref_sha,
         pr=pr_info,
@@ -643,151 +690,21 @@ def classify_reconciliation_branch(
             sha=current_sha,
         )
 
-    conflict_max_age = DEFAULT_CONFLICT_POST_MERGE_MAX_AGE_DAYS if max_age_days is None else max_age_days
-    clean_max_age = DEFAULT_CLEAN_POST_MERGE_MAX_AGE_DAYS if max_age_days is None else max_age_days
-    mismatch_max_age = (
-        closed_sha_mismatch_max_age_days
-        if closed_sha_mismatch_max_age_days is not None
-        else (DEFAULT_CLOSED_SHA_MISMATCH_MAX_AGE_DAYS if max_age_days is None else max_age_days)
-    )
-    stale_max_age = DEFAULT_STALE_PRLESS_MAX_AGE_DAYS if max_age_days is None else max_age_days
-
-    def _classify_post_merge_conflict_or_skip(merged_pr: PullRequestInfo, default_reason: str) -> BranchDecision:
-        if tree_eval is not None and tree_eval.is_conflict:
-            behind_expired = commits_behind is not None and commits_behind >= min_commits_behind
-            age_expired = age_days is not None and age_days >= conflict_max_age
-            if behind_expired or age_expired:
-                if stale_mode:
-                    return BranchDecision(
-                        action="skip_handled_by_pr_reconciliation",
-                        reason=(
-                            f"conflicting post-merge branch '{branch}' after PR #{merged_pr.number} "
-                            "is expired (handled by merged/closed PR reconciliation)"
-                        ),
-                        branch=branch,
-                        sha=current_sha,
-                        pr=merged_pr,
-                        tree_eval=tree_eval,
-                        commits_behind=commits_behind,
-                        age_days=age_days,
-                    )
-                expiry_bits: list[str] = []
-                if behind_expired:
-                    expiry_bits.append(f"{commits_behind} commits behind '{base_branch}' (>= {min_commits_behind})")
-                if age_expired and age_days is not None:
-                    expiry_bits.append(f"{age_days:.1f} days old (>= {conflict_max_age}d)")
-                expiry_detail = " and ".join(expiry_bits)
-                return BranchDecision(
-                    action="delete_post_merge_conflict_expired",
-                    reason=(
-                        f"conflicting post-merge branch '{branch}' after merged PR #{merged_pr.number} "
-                        f"exceeded expiry ({expiry_detail}); eligible after recovery comment"
-                    ),
-                    branch=branch,
-                    sha=current_sha,
-                    pr=merged_pr,
-                    tree_eval=tree_eval,
-                    commits_behind=commits_behind,
-                    age_days=age_days,
-                )
-        if tree_eval is not None and tree_eval.is_clean_diff and recovery_comment is not None and recovery_comment.exists:
-            if recovery_comment.recovery_pr_recorded:
-                if stale_mode:
-                    return BranchDecision(
-                        action="skip_handled_by_pr_reconciliation",
-                        reason=(
-                            f"clean post-merge branch '{branch}' after PR #{merged_pr.number} "
-                            "has recorded draft follow-up PR recovery (handled by merged/closed PR reconciliation)"
-                        ),
-                        branch=branch,
-                        sha=current_sha,
-                        pr=merged_pr,
-                        tree_eval=tree_eval,
-                        commits_behind=commits_behind,
-                        age_days=age_days,
-                    )
-                return BranchDecision(
-                    action="delete_post_merge_clean_expired",
-                    reason=(
-                        f"clean post-merge branch '{branch}' after merged PR #{merged_pr.number} "
-                        "has recorded draft follow-up PR recovery; eligible for clean expiry"
-                    ),
-                    branch=branch,
-                    sha=current_sha,
-                    pr=merged_pr,
-                    tree_eval=tree_eval,
-                    commits_behind=commits_behind,
-                    age_days=age_days,
-                )
-            grace_elapsed = (
-                recovery_comment.age_days is not None and recovery_comment.age_days >= clean_grace_days
-            )
-            behind_expired = commits_behind is not None and commits_behind >= min_commits_behind
-            age_expired = age_days is not None and age_days >= clean_max_age
-            severe_drift_expired = (
-                bool(archive_ref_prefix.strip())
-                and clean_severe_drift_commits >= 0
-                and commits_behind is not None
-                and commits_behind >= clean_severe_drift_commits
-            )
-            if (grace_elapsed and (behind_expired or age_expired)) or severe_drift_expired:
-                if stale_mode:
-                    return BranchDecision(
-                        action="skip_handled_by_pr_reconciliation",
-                        reason=(
-                            f"clean post-merge branch '{branch}' after PR #{merged_pr.number} "
-                            "exceeded grace window or severe-drift expiry thresholds (handled by merged/closed PR reconciliation)"
-                        ),
-                        branch=branch,
-                        sha=current_sha,
-                        pr=merged_pr,
-                        tree_eval=tree_eval,
-                        commits_behind=commits_behind,
-                        age_days=age_days,
-                    )
-                expiry_bits = []
-                if grace_elapsed and recovery_comment.age_days is not None:
-                    expiry_bits.append(
-                        f"recovery comment {recovery_comment.age_days:.1f}d old (>= {clean_grace_days}d grace)"
-                    )
-                    if behind_expired:
-                        expiry_bits.append(f"{commits_behind} commits behind '{base_branch}' (>= {min_commits_behind})")
-                    if age_expired and age_days is not None:
-                        expiry_bits.append(f"{age_days:.1f} days old (>= {clean_max_age}d)")
-                if severe_drift_expired and commits_behind is not None:
-                    expiry_bits.append(
-                        f"{commits_behind} commits behind '{base_branch}' (>= {clean_severe_drift_commits} severe-drift cap)"
-                    )
-                expiry_detail = " and ".join(expiry_bits)
-                return BranchDecision(
-                    action="delete_post_merge_clean_expired",
-                    reason=(
-                        f"clean post-merge branch '{branch}' after merged PR #{merged_pr.number} "
-                        f"exceeded expiry ({expiry_detail}); eligible after recovery comment confirmation"
-                    ),
-                    branch=branch,
-                    sha=current_sha,
-                    pr=merged_pr,
-                    tree_eval=tree_eval,
-                    commits_behind=commits_behind,
-                    age_days=age_days,
-                )
+    def _preserve_post_merge(merged_pr: PullRequestInfo, default_reason: str) -> BranchDecision:
+        # A comment, archive setting, or claimed draft recovery is not proof
+        # of integration or owner's authorization to dispose of the original.
         return BranchDecision(
             action="skip_post_merge_commits",
-            reason=default_reason,
-            branch=branch,
-            sha=current_sha,
-            pr=merged_pr,
-            tree_eval=tree_eval,
-            commits_behind=commits_behind,
-            age_days=age_days,
+            reason=default_reason + "; preserving without verified integration",
+            branch=branch, sha=current_sha, pr=merged_pr, tree_eval=tree_eval,
+            commits_behind=commits_behind, age_days=age_days,
         )
 
     ordered_closed = _sort_prs_most_recent(closed_prs)
     if ordered_closed:
         latest_pr = ordered_closed[0]
         if latest_pr.merged:
-            if current_sha == latest_pr.head_sha:
+            if current_sha == latest_pr.head_sha and tree_eval is not None and tree_eval.is_noop:
                 if stale_mode:
                     return BranchDecision(
                         action="skip_handled_by_pr_reconciliation",
@@ -801,7 +718,7 @@ def classify_reconciliation_branch(
                     )
                 return BranchDecision(
                     action="delete_merged_pr",
-                    reason=f"branch '{branch}' matches merged PR #{latest_pr.number} head SHA {latest_pr.head_sha}",
+                    reason=f"branch '{branch}' matches merged PR #{latest_pr.number} and merged tree equals the current base",
                     branch=branch,
                     sha=current_sha,
                     pr=latest_pr,
@@ -834,7 +751,7 @@ def classify_reconciliation_branch(
                     commits_behind=commits_behind,
                     age_days=age_days,
                 )
-            return _classify_post_merge_conflict_or_skip(
+            return _preserve_post_merge(
                 latest_pr,
                 (
                     f"branch '{branch}' has post-merge commit {current_sha} beyond merged PR #{latest_pr.number} "
@@ -842,73 +759,14 @@ def classify_reconciliation_branch(
                 ),
             )
 
-        # Most recent closed PR was closed without merging.
-        if current_sha == latest_pr.head_sha:
-            if stale_mode:
-                return BranchDecision(
-                    action="skip_handled_by_pr_reconciliation",
-                    reason=(
-                        f"branch '{branch}' matches closed PR #{latest_pr.number} "
-                        "(handled by merged/closed PR reconciliation)"
-                    ),
-                    branch=branch,
-                    sha=current_sha,
-                    pr=latest_pr,
-                )
-            return BranchDecision(
-                action="delete_closed_pr",
-                reason=f"branch '{branch}' matches closed PR #{latest_pr.number} head SHA {latest_pr.head_sha}",
-                branch=branch,
-                sha=current_sha,
-                pr=latest_pr,
-            )
-
-        # Branch moved past its latest closed-unmerged PR. If any earlier PR was merged, flag post-merge commits.
-        earlier_merged = [pr for pr in ordered_closed if pr.merged]
-        if earlier_merged:
-            if tree_eval is not None and tree_eval.is_noop:
-                if stale_mode:
-                    return BranchDecision(
-                        action="skip_handled_by_pr_reconciliation",
-                        reason=(
-                            f"branch '{branch}' is a post-merge tree-level no-op after PR #{earlier_merged[0].number} "
-                            "(handled by merged/closed PR reconciliation)"
-                        ),
-                        branch=branch,
-                        sha=current_sha,
-                        pr=earlier_merged[0],
-                        tree_eval=tree_eval,
-                        commits_behind=commits_behind,
-                        age_days=age_days,
-                    )
-                return BranchDecision(
-                    action="delete_post_merge_noop",
-                    reason=(
-                        f"branch '{branch}' moved to {current_sha} after merged PR #{earlier_merged[0].number} "
-                        f"but merged tree equals '{base_branch}' (no-op)"
-                    ),
-                    branch=branch,
-                    sha=current_sha,
-                    pr=earlier_merged[0],
-                    tree_eval=tree_eval,
-                    commits_behind=commits_behind,
-                    age_days=age_days,
-                )
-            return _classify_post_merge_conflict_or_skip(
-                earlier_merged[0],
-                (
-                    f"branch '{branch}' moved to {current_sha} after merged PR #{earlier_merged[0].number}; "
-                    "preserving unmerged post-merge commits"
-                ),
-            )
+        # Closure is not proof of integration. Preserve all unique work even after
+        # a later push, old merge, conflict, or age/drift threshold. Only a proven
+        # tree-level no-op may be reconciled (the git-merged case is above).
         if tree_eval is not None and tree_eval.is_noop:
             if stale_mode:
                 return BranchDecision(
                     action="skip_handled_by_pr_reconciliation",
-                    reason=(
-                        f"branch '{branch}' is a tree-level no-op after closed PR #{latest_pr.number} "
-                        "(handled by merged/closed PR reconciliation)"
-                    ),
+                    reason=f"branch '{branch}' is a tree-level no-op after closed PR #{latest_pr.number}",
                     branch=branch,
                     sha=current_sha,
                     pr=latest_pr,
@@ -918,47 +776,7 @@ def classify_reconciliation_branch(
                 )
             return BranchDecision(
                 action="delete_closed_pr_noop",
-                reason=(
-                    f"branch '{branch}' moved to {current_sha} after closed PR #{latest_pr.number} "
-                    f"(head SHA {latest_pr.head_sha}) but merged tree equals '{base_branch}' (no-op)"
-                ),
-                branch=branch,
-                sha=current_sha,
-                pr=latest_pr,
-                tree_eval=tree_eval,
-                commits_behind=commits_behind,
-                age_days=age_days,
-            )
-        behind_expired = commits_behind is not None and commits_behind >= min_commits_behind
-        age_expired = age_days is not None and age_days >= mismatch_max_age
-        if behind_expired or age_expired:
-            if stale_mode:
-                return BranchDecision(
-                    action="skip_handled_by_pr_reconciliation",
-                    reason=(
-                        f"closed-PR SHA-mismatch branch '{branch}' after closed PR #{latest_pr.number} "
-                        "is expired (handled by merged/closed PR reconciliation)"
-                    ),
-                    branch=branch,
-                    sha=current_sha,
-                    pr=latest_pr,
-                    tree_eval=tree_eval,
-                    commits_behind=commits_behind,
-                    age_days=age_days,
-                )
-            expiry_bits = []
-            if behind_expired:
-                expiry_bits.append(f"{commits_behind} commits behind '{base_branch}' (>= {min_commits_behind})")
-            if age_expired and age_days is not None:
-                expiry_bits.append(f"{age_days:.1f} days old (>= {mismatch_max_age}d)")
-            expiry_detail = " and ".join(expiry_bits)
-            return BranchDecision(
-                action="delete_closed_sha_mismatch_expired",
-                reason=(
-                    f"closed-PR SHA-mismatch branch '{branch}' after closed PR #{latest_pr.number} "
-                    f"(head SHA {latest_pr.head_sha}) exceeded expiry ({expiry_detail}); "
-                    "eligible after recovery comment"
-                ),
+                reason=f"branch '{branch}' merged tree equals '{base_branch}' (no-op) after closed PR #{latest_pr.number}",
                 branch=branch,
                 sha=current_sha,
                 pr=latest_pr,
@@ -967,11 +785,8 @@ def classify_reconciliation_branch(
                 age_days=age_days,
             )
         return BranchDecision(
-            action="skip_sha_mismatch",
-            reason=(
-                f"branch '{branch}' moved to {current_sha} after closed PR #{latest_pr.number} "
-                f"(head SHA {latest_pr.head_sha}); preserving newer commits"
-            ),
+            action="skip_closed_unmerged" if current_sha == latest_pr.head_sha else "skip_sha_mismatch",
+            reason=f"closed-unmerged PR #{latest_pr.number}; preserving branch without proof of integration",
             branch=branch,
             sha=current_sha,
             pr=latest_pr,
@@ -1005,60 +820,511 @@ def classify_reconciliation_branch(
                 commits_behind=commits_behind,
                 age_days=age_days,
             )
-        behind_expired = commits_behind is not None and commits_behind >= min_commits_behind
-        age_expired = age_days is not None and age_days >= stale_max_age
-        if behind_expired or age_expired:
-            expiry_bits: list[str] = []
-            if behind_expired:
-                expiry_bits.append(f"{commits_behind} commits behind '{base_branch}' (>= {min_commits_behind})")
-            if age_expired and age_days is not None:
-                expiry_bits.append(f"{age_days:.1f} days old (>= {stale_max_age}d)")
-            return BranchDecision(
-                action="delete_orphan_follow_up_stale",
-                reason=f"PR-less follow-up branch '{branch}' is {' and '.join(expiry_bits)}",
-                branch=branch,
-                sha=current_sha,
-                tree_eval=tree_eval,
-                commits_behind=commits_behind,
-                age_days=age_days,
-            )
-
-    if stale_mode:
-        behind_expired = commits_behind is not None and commits_behind >= min_commits_behind
-        apply_age_cutoff = branch.startswith(DEFAULT_PREFIX) or max_age_days is not None
-        age_expired = apply_age_cutoff and age_days is not None and age_days >= stale_max_age
-        if behind_expired or age_expired:
-            expiry_bits = []
-            if behind_expired:
-                expiry_bits.append(f"{commits_behind} commits behind '{base_branch}' (>= {min_commits_behind})")
-            if age_expired and age_days is not None:
-                expiry_bits.append(f"{age_days:.1f} days old (>= {stale_max_age}d)")
-            return BranchDecision(
-                action="delete_stale_prless",
-                reason=f"PR-less branch '{branch}' is {' and '.join(expiry_bits)}",
-                branch=branch,
-                sha=current_sha,
-                commits_behind=commits_behind,
-                age_days=age_days,
-            )
-        return BranchDecision(
-            action="skip_below_threshold",
-            reason=(
-                f"PR-less branch '{branch}' is {commits_behind} commits behind '{base_branch}' "
-                f"(< {min_commits_behind})"
-            ),
-            branch=branch,
-            sha=current_sha,
-            commits_behind=commits_behind,
-            age_days=age_days,
-        )
-
     return BranchDecision(
         action="skip_unmerged_no_pr",
-        reason=f"branch '{branch}' is unmerged and has no closed/merged PR",
+        reason=f"unmerged PR-less branch '{branch}'; preserving without proof of integration",
+        branch=branch, sha=current_sha, tree_eval=tree_eval,
+        commits_behind=commits_behind, age_days=age_days,
+    )
+
+
+def _link_header_has_next(headers: Any) -> bool:
+    if headers is None:
+        return False
+    link = headers.get("Link") or headers.get("link")
+    if not link:
+        return False
+    return 'rel="next"' in str(link)
+
+
+def _github_api_get_paginated(
+    url_template: str,
+    *,
+    token: str | None = None,
+    max_pages: int = MAX_OPEN_PR_PAGES,
+    per_page: int = 100,
+    context: str = "GitHub API paginated request",
+) -> list[Any]:
+    """Fetch all pages of a GitHub REST list endpoint, failing closed on any API or pagination error."""
+    items: list[Any] = []
+    expected_next = False
+    headers = _github_headers(token)
+    for page in range(1, max_pages + 1):
+        url = url_template.format(page=page, per_page=per_page)
+        request = urllib.request.Request(url, headers=headers, method="GET")
+        try:
+            with urllib.request.urlopen(request, timeout=30) as response:
+                body = response.read().decode("utf-8")
+                resp_headers = getattr(response, "headers", None)
+        except urllib.error.HTTPError as exc:
+            detail = exc.read().decode("utf-8", errors="replace").strip()
+            raise PruneError(
+                f"GitHub API HTTP {exc.code} during {context} (page {page}): {detail}",
+                http_status=exc.code,
+            ) from exc
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            raise PruneError(
+                f"GitHub API network error during {context} (page {page}): {exc}"
+            ) from exc
+
+        try:
+            payload = json.loads(body)
+        except json.JSONDecodeError as exc:
+            raise PruneError(
+                f"invalid JSON from GitHub API during {context} (page {page}): {exc}"
+            ) from exc
+
+        if not isinstance(payload, list):
+            raise PruneError(
+                f"unexpected GitHub API response during {context} (page {page}): expected JSON list."
+            )
+        if expected_next and not payload:
+            raise PruneError(
+                f"incomplete pagination during {context}: expected page {page} from Link rel='next' but received empty list."
+            )
+
+        items.extend(payload)
+        has_next = _link_header_has_next(resp_headers)
+        if has_next:
+            if page >= max_pages:
+                raise PruneError(
+                    f"incomplete pagination during {context}: reached page cap ({max_pages}) while Link rel='next' remained."
+                )
+            expected_next = True
+            continue
+        if len(payload) < per_page:
+            break
+        if page >= max_pages:
+            raise PruneError(
+                f"incomplete pagination during {context}: reached page cap ({max_pages}) with a full page of {per_page} items."
+            )
+        expected_next = False
+    return items
+
+
+def fetch_open_prs_via_rest(
+    repo: str,
+    *,
+    token: str | None = None,
+    api_url: str = GITHUB_API_URL,
+    max_pages: int = MAX_OPEN_PR_PAGES,
+) -> list[PullRequestInfo]:
+    """Fetch all open pull requests (including drafts, labels, and repo metadata) with fail-closed pagination."""
+    url_template = f"{api_url.rstrip('/')}/repos/{repo}/pulls?state=open&per_page={{per_page}}&page={{page}}"
+    raw_items = _github_api_get_paginated(
+        url_template,
+        token=token,
+        max_pages=max_pages,
+        per_page=100,
+        context=f"querying open PRs for '{repo}'",
+    )
+    prs: list[PullRequestInfo] = []
+    for raw in raw_items:
+        parsed = _parse_pr_info(raw)
+        if parsed is not None:
+            prs.append(parsed)
+    return prs
+
+
+def load_open_prs_from_file(path: Path) -> list[PullRequestInfo]:
+    """Load open pull request metadata from a JSON array file (for offline dry-run or tests)."""
+    try:
+        raw_text = path.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise PruneError(f"failed to read --open-prs-file '{path}': {exc}") from exc
+    try:
+        payload = json.loads(raw_text)
+    except json.JSONDecodeError as exc:
+        raise PruneError(f"invalid JSON in --open-prs-file '{path}': {exc}") from exc
+    if not isinstance(payload, list):
+        raise PruneError(f"unexpected --open-prs-file '{path}' format (expected JSON array).")
+    prs: list[PullRequestInfo] = []
+    for item in payload:
+        parsed = _parse_pr_info(item)
+        if parsed is not None:
+            prs.append(parsed)
+    return prs
+
+
+def validate_automated_draft_prefixes(prefixes: Sequence[str]) -> tuple[str, ...]:
+    """Validate and normalize automated branch prefixes for draft preview (fail closed on empty/wildcard)."""
+    cleaned: list[str] = []
+    for raw in prefixes:
+        value = raw.strip()
+        if not value:
+            raise PruneError(
+                "automated draft preview requires explicit non-empty branch prefixes (e.g. --draft-prefix dot/ --draft-prefix stitch/); empty prefix is disallowed."
+            )
+        if value not in cleaned:
+            cleaned.append(value)
+    if not cleaned:
+        raise PruneError(
+            "automated draft preview requires at least one configured automated branch prefix."
+        )
+    return tuple(cleaned)
+
+
+def has_keep_draft_label(labels: Sequence[str]) -> bool:
+    """Return True if the PR carries the opt-out ``keep-draft`` label (case-insensitive)."""
+    return any(lbl.strip().lower() == KEEP_DRAFT_LABEL for lbl in labels)
+
+
+def classify_draft_expiry(
+    *,
+    pr: PullRequestInfo,
+    current_sha: str,
+    automated_prefixes: Sequence[str],
+    base_branch: str = DEFAULT_BASE_BRANCH,
+    extra_protected: frozenset[str] = frozenset(),
+    tree_eval: TreeMergeEvaluation | None = None,
+    commits_behind: int | None = None,
+    min_commits_behind: int = DEFAULT_MIN_COMMITS_BEHIND,
+    inactivity_days: float | None = None,
+    ttl_days: float = DEFAULT_DRAFT_EXPIRY_TTL_DAYS,
+) -> DraftExpiryDecision:
+    """Classify an open draft PR for human review only; no expiry is authorized."""
+    branch = pr.head_ref.strip()
+    if pr.state.lower() != "open":
+        return DraftExpiryDecision(
+            action="skip_not_open",
+            reason=f"PR #{pr.number} is not open",
+            pr=pr,
+            branch=branch,
+            sha=current_sha,
+        )
+    if not pr.is_draft:
+        return DraftExpiryDecision(
+            action="skip_not_draft",
+            reason=f"PR #{pr.number} is not a draft pull request",
+            pr=pr,
+            branch=branch,
+            sha=current_sha,
+        )
+    if is_protected_branch(branch, base_branch, extra_protected):
+        return DraftExpiryDecision(
+            action="skip_protected",
+            reason=f"branch '{branch}' is protected",
+            pr=pr,
+            branch=branch,
+            sha=current_sha,
+        )
+    if not _is_same_repository(pr.head_repo_full_name, pr.base_repo_full_name):
+        return DraftExpiryDecision(
+            action="skip_fork",
+            reason=f"draft PR #{pr.number} originates from a fork or unverified head repository",
+            pr=pr,
+            branch=branch,
+            sha=current_sha,
+        )
+    if pr.base_ref != base_branch:
+        return DraftExpiryDecision(
+            action="skip_other_base",
+            reason=f"draft PR #{pr.number} targets '{pr.base_ref}' instead of '{base_branch}'",
+            pr=pr,
+            branch=branch,
+            sha=current_sha,
+        )
+    normalized_prefixes = validate_automated_draft_prefixes(automated_prefixes)
+    if not any(branch.startswith(prefix) for prefix in normalized_prefixes):
+        return DraftExpiryDecision(
+            action="skip_non_automated_prefix",
+            reason=f"branch '{branch}' is outside automated draft prefix allowlist {list(normalized_prefixes)}",
+            pr=pr,
+            branch=branch,
+            sha=current_sha,
+        )
+    if has_keep_draft_label(pr.labels):
+        return DraftExpiryDecision(
+            action="skip_keep_draft",
+            reason=f"draft PR #{pr.number} carries opt-out label '{KEEP_DRAFT_LABEL}'",
+            pr=pr,
+            branch=branch,
+            sha=current_sha,
+        )
+    if not current_sha or not pr.head_sha or current_sha != pr.head_sha:
+        return DraftExpiryDecision(
+            action="skip_sha_mismatch",
+            reason=(
+                f"remote branch '{branch}' SHA ({current_sha or 'missing'}) does not match "
+                f"draft PR #{pr.number} head SHA ({pr.head_sha or 'missing'})"
+            ),
+            pr=pr,
+            branch=branch,
+            sha=current_sha,
+        )
+    if tree_eval is None or tree_eval.status == "error":
+        detail = tree_eval.detail if tree_eval is not None else "missing merge-tree evaluation"
+        return DraftExpiryDecision(
+            action="error_merge_tree",
+            reason=f"git merge-tree error for draft PR #{pr.number} ({branch}): {detail}",
+            pr=pr,
+            branch=branch,
+            sha=current_sha,
+            tree_eval=tree_eval,
+            commits_behind=commits_behind,
+            inactivity_days=inactivity_days,
+        )
+    has_conflict = tree_eval.is_conflict
+    has_drift = commits_behind is not None and commits_behind >= min_commits_behind
+    if not (has_conflict or has_drift):
+        return DraftExpiryDecision(
+            action="skip_not_conflicting_or_stale",
+            reason=(
+                f"draft PR #{pr.number} has neither merge conflict (status={tree_eval.status}) "
+                f"nor drift >= {min_commits_behind} (behind={commits_behind})"
+            ),
+            pr=pr,
+            branch=branch,
+            sha=current_sha,
+            tree_eval=tree_eval,
+            commits_behind=commits_behind,
+            inactivity_days=inactivity_days,
+        )
+    if inactivity_days is None or inactivity_days < ttl_days:
+        age_desc = f"{inactivity_days:.1f}d" if inactivity_days is not None else "unknown"
+        return DraftExpiryDecision(
+            action="skip_within_ttl",
+            reason=f"draft PR #{pr.number} inactivity ({age_desc}) is below TTL ({ttl_days}d)",
+            pr=pr,
+            branch=branch,
+            sha=current_sha,
+            tree_eval=tree_eval,
+            commits_behind=commits_behind,
+            inactivity_days=inactivity_days,
+        )
+
+    trigger_bits: list[str] = []
+    if has_conflict:
+        trigger_bits.append("git merge-tree conflict")
+    if has_drift:
+        trigger_bits.append(f"{commits_behind} commits behind '{base_branch}' (>= {min_commits_behind})")
+    trigger_bits.append(f"inactive {inactivity_days:.1f}d (>= {ttl_days}d TTL)")
+    trigger_summary = ", ".join(trigger_bits)
+
+    return DraftExpiryDecision(
+        action="review_stale_draft",
+        reason=f"manual review only ({trigger_summary}); no PR or branch mutation",
+        pr=pr,
         branch=branch,
         sha=current_sha,
+        tree_eval=tree_eval,
+        commits_behind=commits_behind,
+        inactivity_days=inactivity_days,
     )
+
+
+def collect_draft_expiry_decisions(
+    *,
+    open_prs: Sequence[PullRequestInfo],
+    remote: str = DEFAULT_REMOTE,
+    base_branch: str = DEFAULT_BASE_BRANCH,
+    automated_prefixes: Sequence[str] = DEFAULT_DRAFT_EXPIRY_PREFIXES,
+    extra_protected: frozenset[str] = frozenset(),
+    min_commits_behind: int = DEFAULT_MIN_COMMITS_BEHIND,
+    ttl_days: float = DEFAULT_DRAFT_EXPIRY_TTL_DAYS,
+    now: float | None = None,
+    cwd: Path | None = None,
+) -> list[DraftExpiryDecision]:
+    """Evaluate open PRs for report-only staleness, failing closed on git merge-tree or API error."""
+    normalized_prefixes = validate_automated_draft_prefixes(automated_prefixes)
+    base_ref = f"{remote}/{base_branch}"
+    current_ts = time.time() if now is None else now
+    decisions: list[DraftExpiryDecision] = []
+
+    for pr in sorted(open_prs, key=lambda item: item.number):
+        branch = pr.head_ref.strip()
+        # Fast pre-checks that do not require local git or per-PR API calls.
+        if (
+            pr.state.lower() != "open"
+            or not pr.is_draft
+            or is_protected_branch(branch, base_branch, extra_protected)
+            or not _is_same_repository(pr.head_repo_full_name, pr.base_repo_full_name)
+            or pr.base_ref != base_branch
+            or not any(branch.startswith(prefix) for prefix in normalized_prefixes)
+            or has_keep_draft_label(pr.labels)
+        ):
+            decisions.append(
+                classify_draft_expiry(
+                    pr=pr,
+                    current_sha="",
+                    automated_prefixes=normalized_prefixes,
+                    base_branch=base_branch,
+                    extra_protected=extra_protected,
+                    min_commits_behind=min_commits_behind,
+                    ttl_days=ttl_days,
+                )
+            )
+            continue
+
+        branch_ref = f"{remote}/{branch}"
+        ref_proc = run_git(["rev-parse", "--verify", branch_ref], cwd=cwd)
+        if ref_proc.returncode != 0:
+            decisions.append(
+                DraftExpiryDecision(
+                    action="skip_missing_remote_ref",
+                    reason=f"remote ref '{branch_ref}' not found locally",
+                    pr=pr,
+                    branch=branch,
+                    sha="",
+                )
+            )
+            continue
+        current_sha = ref_proc.stdout.strip()
+        if not current_sha or not pr.head_sha or current_sha != pr.head_sha:
+            decisions.append(
+                classify_draft_expiry(
+                    pr=pr,
+                    current_sha=current_sha,
+                    automated_prefixes=normalized_prefixes,
+                    base_branch=base_branch,
+                    extra_protected=extra_protected,
+                    min_commits_behind=min_commits_behind,
+                    ttl_days=ttl_days,
+                )
+            )
+            continue
+
+        tree_eval = evaluate_tree_equivalence(base_ref, branch_ref, cwd=cwd)
+        if tree_eval.status == "error":
+            raise PruneError(
+                f"git merge-tree failed for draft PR #{pr.number} ({branch_ref}); failing closed for run: {tree_eval.detail}"
+            )
+        commits_behind = count_commits_behind(base_ref, branch_ref, cwd=cwd)
+
+        commit_age_days = get_ref_age_days(branch_ref, now=current_ts, cwd=cwd)
+        updated_ts = _parse_iso8601_timestamp(pr.updated_at)
+        updated_age_days = (
+            max(0.0, (current_ts - updated_ts) / 86400.0) if updated_ts is not None else None
+        )
+        if updated_age_days is not None:
+            inactivity_days: float | None = min(commit_age_days, updated_age_days)
+        else:
+            inactivity_days = None
+
+        # A stale or forged comment is neither evidence of integration nor permission
+        # to close a draft. Do not read issue comments at all.
+        decisions.append(
+            classify_draft_expiry(
+                pr=pr,
+                current_sha=current_sha,
+                automated_prefixes=normalized_prefixes,
+                base_branch=base_branch,
+                extra_protected=extra_protected,
+                tree_eval=tree_eval,
+                commits_behind=commits_behind,
+                min_commits_behind=min_commits_behind,
+                inactivity_days=inactivity_days,
+                ttl_days=ttl_days,
+            )
+        )
+
+    return decisions
+
+
+def run_draft_expiry(
+    *,
+    repo: str | None,
+    remote: str = DEFAULT_REMOTE,
+    base_branch: str = DEFAULT_BASE_BRANCH,
+    automated_prefixes: Sequence[str] = DEFAULT_DRAFT_EXPIRY_PREFIXES,
+    extra_protected: frozenset[str] = frozenset(),
+    min_commits_behind: int = DEFAULT_MIN_COMMITS_BEHIND,
+    ttl_days: float = DEFAULT_DRAFT_EXPIRY_TTL_DAYS,
+    max_candidates: int = DEFAULT_DRAFT_PREVIEW_MAX_CANDIDATES,
+    open_prs_file: Path | None = None,
+    report_json: Path | None = None,
+    token: str | None = None,
+    dry_run: bool = False,
+    now: float | None = None,
+    api_url: str = GITHUB_API_URL,
+    cwd: Path | None = None,
+) -> int:
+    """Always report only, even when a legacy caller supplies dry_run=False."""
+    normalized_prefixes = validate_automated_draft_prefixes(automated_prefixes)
+    if max_candidates < 0 or min_commits_behind < 0 or not math.isfinite(ttl_days) or ttl_days < 0:
+        raise PruneError("draft preview candidate cap, drift and finite TTL must be non-negative")
+    if not dry_run:
+        print("[prune_merged_branches] Draft preview is always report-only; live mode is unavailable.")
+
+    resolved_repo = repo or infer_github_repo(remote, cwd=cwd)
+    if open_prs_file is not None:
+        open_prs = load_open_prs_from_file(open_prs_file)
+    else:
+        if not resolved_repo:
+            raise PruneError(
+                f"cannot determine GitHub owner/repo from remote '{remote}'; "
+                "pass --repo owner/repo or --open-prs-file PATH for draft preview."
+            )
+        open_prs = fetch_open_prs_via_rest(resolved_repo, token=token, api_url=api_url)
+
+    decisions = collect_draft_expiry_decisions(
+        open_prs=open_prs,
+        remote=remote,
+        base_branch=base_branch,
+        automated_prefixes=normalized_prefixes,
+        extra_protected=extra_protected,
+        min_commits_behind=min_commits_behind,
+        ttl_days=ttl_days,
+        now=now,
+        cwd=cwd,
+    )
+    eligible = sorted(
+        (d for d in decisions if d.action == "review_stale_draft"),
+        key=lambda d: (-(d.inactivity_days or 0.0), d.pr.number),
+    )
+    candidates = eligible[:max_candidates]
+    skipped_counts: dict[str, int] = {}
+    for decision in decisions:
+        if decision.action != "review_stale_draft":
+            skipped_counts[decision.action] = skipped_counts.get(decision.action, 0) + 1
+    deferred = len(eligible) - len(candidates)
+    print(
+        f"[prune_merged_branches] Draft staleness preview: {len(eligible)} eligible for human review; "
+        f"{len(candidates)} listed, {deferred} deferred by --draft-max-candidates={max_candidates}. "
+        "All PRs and refs retained."
+    )
+    for candidate in candidates:
+        print(
+            f"  PR #{candidate.pr.number} {remote}/{candidate.branch} "
+            f"(sha={candidate.sha}, behind={candidate.commits_behind}, "
+            f"inactivity_days={candidate.inactivity_days}, "
+            f"merge_status={candidate.tree_eval.status if candidate.tree_eval else 'unknown'})"
+        )
+
+    if report_json is not None:
+        report_json.parent.mkdir(parents=True, exist_ok=True)
+        payload = {
+            "mode": "draft_staleness_preview",
+            "report_only": True,
+            "dry_run": True,
+            "remote": remote,
+            "base_branch": base_branch,
+            "prefixes": list(normalized_prefixes),
+            "ttl_days": ttl_days,
+            "min_commits_behind": min_commits_behind,
+            "max_candidates": max_candidates,
+            "eligible_count": len(eligible),
+            "review_candidates": [
+                {
+                    "pr_number": d.pr.number,
+                    "branch": d.branch,
+                    "sha": d.sha,
+                    "commits_behind": d.commits_behind,
+                    "inactivity_days": round(d.inactivity_days, 2) if d.inactivity_days is not None else None,
+                    "merge_status": d.tree_eval.status if d.tree_eval is not None else None,
+                    "reason": d.reason,
+                }
+                for d in candidates
+            ],
+            "deferred_by_cap": deferred,
+            "skipped_counts": skipped_counts,
+            "warned": 0,
+            "closed": 0,
+            "deleted_branches": 0,
+        }
+        report_json.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+
+    return 0
 
 
 def _github_headers(token: str | None = None) -> dict[str, str]:
@@ -1311,15 +1577,16 @@ def fetch_refs_for_tree_check(
     cwd: Path | None = None,
 ) -> bool:
     """Fetch ``base_branch`` and ``pushed_sha`` (unshallowing if needed) so ``git merge-tree`` has a merge-base."""
-    auth_args = _git_auth_config_args(remote, token, cwd=cwd)
+    auth_env = _git_auth_environment(remote, token, cwd=cwd)
     shallow_proc = run_git(["rev-parse", "--is-shallow-repository"], cwd=cwd)
     if shallow_proc.returncode == 0 and shallow_proc.stdout.strip().lower() == "true":
-        unshallow = run_git([*auth_args, "fetch", "--no-tags", "--unshallow", remote], cwd=cwd)
+        unshallow = run_git(["fetch", "--no-tags", "--unshallow", remote], cwd=cwd, env=auth_env)
         if unshallow.returncode != 0:
             return False
     fetch_proc = run_git(
-        [*auth_args, "fetch", "--no-tags", remote, base_branch, pushed_sha],
+        ["fetch", "--no-tags", remote, base_branch, pushed_sha],
         cwd=cwd,
+        env=auth_env,
     )
     return fetch_proc.returncode == 0
 
@@ -1368,10 +1635,11 @@ def push_recovery_branch(
     cwd: Path | None = None,
 ) -> None:
     """Non-force push ``commit_sha`` to ``refs/heads/<target_branch>`` on ``remote``."""
-    auth_args = _git_auth_config_args(remote, token, cwd=cwd)
+    auth_env = _git_auth_environment(remote, token, cwd=cwd)
     proc = run_git(
-        [*auth_args, "push", remote, f"{commit_sha}:refs/heads/{target_branch}"],
+        ["push", remote, f"{commit_sha}:refs/heads/{target_branch}"],
         cwd=cwd,
+        env=auth_env,
     )
     if proc.returncode != 0:
         detail = proc.stderr.strip() or proc.stdout.strip()
@@ -1421,10 +1689,11 @@ def create_archive_ref(
 ) -> str:
     """Push a lightweight archive ref/tag pointing to ``sha`` on ``remote`` before deleting ``branch``."""
     archive_ref = normalize_archive_ref(branch, archive_prefix)
-    auth_args = _git_auth_config_args(remote, token, cwd=cwd)
+    auth_env = _git_auth_environment(remote, token, cwd=cwd)
     proc = run_git(
-        [*auth_args, "push", remote, f"{sha}:{archive_ref}"],
+        ["push", remote, f"{sha}:{archive_ref}"],
         cwd=cwd,
+        env=auth_env,
     )
     if proc.returncode != 0:
         detail = proc.stderr.strip() or proc.stdout.strip()
@@ -1849,11 +2118,12 @@ def load_open_pr_branches_from_file(path: Path, remote: str) -> set[str]:
                 name = item.strip()
                 branches.add(name[len(remote_prefix) :] if name.startswith(remote_prefix) else name)
             elif isinstance(item, dict):
-                head = item.get("head")
-                if isinstance(head, dict) and isinstance(head.get("ref"), str) and head["ref"].strip():
-                    branches.add(head["ref"].strip())
-                elif isinstance(item.get("headRefName"), str) and item["headRefName"].strip():
-                    branches.add(item["headRefName"].strip())
+                for side in ("head", "base"):
+                    endpoint = item.get(side)
+                    if isinstance(endpoint, dict) and isinstance(endpoint.get("ref"), str) and endpoint["ref"].strip():
+                        branches.add(endpoint["ref"].strip())
+                    elif isinstance(item.get(f"{side}RefName"), str) and item[f"{side}RefName"].strip():
+                        branches.add(item[f"{side}RefName"].strip())
         return branches
 
     for line in raw.splitlines():
@@ -1871,11 +2141,12 @@ def _extract_pr_head_refs(payload: Any) -> set[str]:
     for pr in payload:
         if not isinstance(pr, dict):
             continue
-        head = pr.get("head")
-        if isinstance(head, dict):
-            ref = head.get("ref")
-            if isinstance(ref, str) and ref.strip():
-                refs.add(ref.strip())
+        for side in ("head", "base"):
+            endpoint = pr.get(side)
+            if isinstance(endpoint, dict):
+                ref = endpoint.get("ref")
+                if isinstance(ref, str) and ref.strip():
+                    refs.add(ref.strip())
     return refs
 
 
@@ -1987,6 +2258,7 @@ class ReconciliationReport:
     skipped_post_merge_commits: list[BranchDecision]
     skipped_sha_mismatch: list[BranchDecision]
     skipped_below_threshold: list[tuple[str, int]]
+    preserved_prless: list[BranchDecision] = field(default_factory=list)
 
 
 def _resolve_closed_prs_for_branch(
@@ -2029,6 +2301,7 @@ def collect_reconciliation_candidates(
     skipped_post_merge_commits: list[BranchDecision] = []
     skipped_sha_mismatch: list[BranchDecision] = []
     skipped_below_threshold: list[tuple[str, int]] = []
+    preserved_prless: list[BranchDecision] = []
     evaluator = tree_evaluator or (lambda b_ref, br_ref: evaluate_tree_equivalence(b_ref, br_ref, cwd=cwd))
 
     if not stale_mode:
@@ -2074,19 +2347,10 @@ def collect_reconciliation_candidates(
                 recovery_comment: RecoveryCommentInfo | None = None
                 ordered_closed = _sort_prs_most_recent(closed_prs)
                 is_prless_follow_up = not ordered_closed and branch.startswith(FOLLOW_UP_BRANCH_PREFIX)
-                if (ordered_closed and sha != ordered_closed[0].head_sha) or is_prless_follow_up:
+                if ordered_closed or is_prless_follow_up:
                     tree_eval = evaluator(base_ref, branch_ref)
                     behind = count_commits_behind(base_ref, branch_ref, cwd=cwd)
                     age_days = get_ref_age_days(branch_ref, now=now, cwd=cwd)
-                    if (
-                        recovery_comment_fetcher is not None
-                        and ordered_closed
-                        and tree_eval is not None
-                        and tree_eval.is_clean_diff
-                    ):
-                        merged_for_comment = next((pr for pr in ordered_closed if pr.merged), None)
-                        if merged_for_comment is not None:
-                            recovery_comment = recovery_comment_fetcher(merged_for_comment.number, branch, sha)
                 decision = classify_reconciliation_branch(
                     branch=branch,
                     current_sha=sha,
@@ -2109,14 +2373,9 @@ def collect_reconciliation_candidates(
                 )
                 if decision.action in (
                     "delete_merged_pr",
-                    "delete_closed_pr",
                     "delete_post_merge_noop",
                     "delete_closed_pr_noop",
                     "delete_orphan_follow_up_noop",
-                    "delete_orphan_follow_up_stale",
-                    "delete_post_merge_conflict_expired",
-                    "delete_post_merge_clean_expired",
-                    "delete_closed_sha_mismatch_expired",
                 ):
                     eligible.append(
                         BranchCandidate(
@@ -2130,8 +2389,10 @@ def collect_reconciliation_candidates(
                     )
                 elif decision.action == "skip_post_merge_commits":
                     skipped_post_merge_commits.append(decision)
-                elif decision.action == "skip_sha_mismatch":
+                elif decision.action in ("skip_sha_mismatch", "skip_closed_unmerged"):
                     skipped_sha_mismatch.append(decision)
+                elif decision.action == "skip_unmerged_no_pr":
+                    preserved_prless.append(decision)
 
         return ReconciliationReport(
             eligible=eligible,
@@ -2139,6 +2400,7 @@ def collect_reconciliation_candidates(
             skipped_post_merge_commits=skipped_post_merge_commits,
             skipped_sha_mismatch=skipped_sha_mismatch,
             skipped_below_threshold=skipped_below_threshold,
+            preserved_prless=preserved_prless,
         )
 
     # Stale unmerged PR-less mode: never delete branches with post-merge commits or open/active PRs.
@@ -2159,7 +2421,7 @@ def collect_reconciliation_candidates(
         tree_eval = None
         ordered_closed = _sort_prs_most_recent(closed_prs)
         is_prless_follow_up = not ordered_closed and branch.startswith(FOLLOW_UP_BRANCH_PREFIX)
-        if (ordered_closed and sha != ordered_closed[0].head_sha) or is_prless_follow_up:
+        if ordered_closed or is_prless_follow_up:
             tree_eval = evaluator(base_ref, branch_ref)
         decision = classify_reconciliation_branch(
             branch=branch,
@@ -2180,19 +2442,11 @@ def collect_reconciliation_candidates(
             archive_ref_prefix=archive_ref_prefix,
             closed_sha_mismatch_max_age_days=closed_sha_mismatch_max_age_days,
         )
-        if decision.action in ("delete_stale_prless", "delete_orphan_follow_up_stale"):
-            eligible.append(
-                BranchCandidate(
-                    branch=branch,
-                    sha=sha,
-                    commits_behind=behind,
-                    reason="stale-prless" if decision.action == "delete_stale_prless" else decision.action,
-                    age_days=age_days,
-                )
-            )
+        if decision.action == "skip_unmerged_no_pr":
+            preserved_prless.append(decision)
         elif decision.action == "skip_post_merge_commits":
             skipped_post_merge_commits.append(decision)
-        elif decision.action == "skip_sha_mismatch":
+        elif decision.action in ("skip_sha_mismatch", "skip_closed_unmerged"):
             skipped_sha_mismatch.append(decision)
         elif decision.action == "skip_below_threshold":
             skipped_below_threshold.append((branch, behind))
@@ -2203,6 +2457,7 @@ def collect_reconciliation_candidates(
         skipped_post_merge_commits=skipped_post_merge_commits,
         skipped_sha_mismatch=skipped_sha_mismatch,
         skipped_below_threshold=skipped_below_threshold,
+        preserved_prless=preserved_prless,
     )
 
 
@@ -2308,6 +2563,19 @@ def handle_pr_close(
         )
         return 0
 
+    if not pr_merged:
+        reason = f"PR #{pr_number} was closed without merging; preserving branch for review"
+        print(f"[pr-branch-cleanup] Skipped (skip_closed_unmerged): {reason}.")
+        _append_step_summary(summary_file, [
+            "### PR Close Branch Cleanup", "",
+            f"- **PR:** `#{pr_number}` (closed unmerged)",
+            f"- **Branch:** `{head_ref}`",
+            "- **Action:** `skip_closed_unmerged`",
+            f"- **Head SHA:** `{head_sha}`",
+            f"- **Detail:** {reason}",
+        ])
+        return 0
+
     open_prs = fetch_open_prs_for_branch(repo, head_ref, token=token, api_url=api_url, per_page=100)
     other_open_numbers = [pr.number for pr in open_prs if pr.number != pr_number]
     current_ref_sha = fetch_ref_sha_via_rest(repo, head_ref, token=token, api_url=api_url)
@@ -2325,67 +2593,16 @@ def handle_pr_close(
         current_ref_sha=current_ref_sha,
     )
 
-    if decision.action not in ("delete_merged_pr", "delete_closed_pr"):
-        print(f"[pr-branch-cleanup] Skipped ({decision.action}): {decision.reason}.")
-        _append_step_summary(
-            summary_file,
-            [
-                "### PR Close Branch Cleanup",
-                "",
-                f"- **PR:** `#{pr_number}` (`{'merged' if pr_merged else 'closed'}`)",
-                f"- **Branch:** `{head_ref}`",
-                f"- **Action:** `{decision.action}`",
-                f"- **Detail:** {decision.reason}",
-            ],
-        )
-        return 0
-
-    recovery_cmd = f"git push origin {decision.sha}:refs/heads/{head_ref}"
-    if dry_run:
-        print(
-            f"[pr-branch-cleanup] Dry-run: would delete origin/{head_ref} "
-            f"(sha={decision.sha}; action={decision.action}; recover with: {recovery_cmd})"
-        )
-        _append_step_summary(
-            summary_file,
-            [
-                "### PR Close Branch Cleanup (Dry-Run)",
-                "",
-                f"- **PR:** `#{pr_number}` (`{'merged' if pr_merged else 'closed'}`)",
-                f"- **Branch:** `{head_ref}`",
-                f"- **Action:** `{decision.action}` (dry-run)",
-                f"- **Head SHA:** `{decision.sha}`",
-            ],
-        )
-        return 0
-
-    deleted = delete_ref_via_rest(repo, head_ref, token=token, api_url=api_url)
-    if deleted:
-        print(
-            f"[pr-branch-cleanup] Deleted origin/{head_ref} "
-            f"(sha={decision.sha}; action={decision.action}; recover with: {recovery_cmd})"
-        )
-        status_label = "deleted"
-    else:
-        print(
-            f"[pr-branch-cleanup] Remote branch origin/{head_ref} was already deleted "
-            f"(last known sha={decision.sha})."
-        )
-        status_label = "already_deleted"
-
+    print(f"[pr-branch-cleanup] Skipped ({decision.action}): {decision.reason}.")
     _append_step_summary(
         summary_file,
         [
-            "### PR Close Branch Cleanup",
-            "",
+            "### PR Close Branch Cleanup", "",
             f"- **PR:** `#{pr_number}` (`{'merged' if pr_merged else 'closed'}`)",
             f"- **Branch:** `{head_ref}`",
-            f"- **Result:** `{status_label}` (`{decision.action}`)",
-            f"- **Recovery SHA:** `{decision.sha}`",
-            "",
-            "```sh",
-            recovery_cmd,
-            "```",
+            f"- **Action:** `{decision.action}`",
+            f"- **Head SHA:** `{decision.sha}`",
+            f"- **Detail:** {decision.reason}",
         ],
     )
     return 0
@@ -2555,42 +2772,19 @@ def handle_post_merge_push(
                     raise
                 pr_creation_blocked_reason = str(exc)
                 single_line_reason = " ".join(pr_creation_blocked_reason.split())
-                rolled_back = False
-                if pushed_new_recovery_branch:
-                    try:
-                        delete_ref_via_rest(repo, target_branch, token=token, api_url=api_url)
-                        rolled_back = True
-                    except PruneError as rollback_exc:
-                        print(
-                            f"::warning title=Failed to roll back recovery branch {target_branch}::"
-                            f"{rollback_exc}"
-                        )
-                if rolled_back:
-                    comment_follow_up_branch = None
-                    follow_up_compare_url = build_compare_url(repo, base_branch, clean_branch)
-                    print(
-                        f"::warning title=Draft recovery PR blocked on {clean_branch}::"
-                        f"Draft PR creation for '{target_branch}' (PR #{pr_number}) was blocked (HTTP 403): "
-                        f"{single_line_reason}. Rolled back newly pushed recovery branch '{target_branch}' "
-                        f"and kept '{clean_branch}'. Open a follow-up PR manually at {follow_up_compare_url}"
-                    )
-                    recovery_status = (
-                        f"rolled back temporary recovery branch `{target_branch}` because draft PR auto-creation is "
-                        f"disabled by repository Actions permissions (HTTP 403; open manually from `{clean_branch}`: "
-                        f"{follow_up_compare_url})"
-                    )
-                else:
-                    follow_up_compare_url = build_compare_url(repo, base_branch, target_branch)
-                    print(
-                        f"::warning title=Draft recovery PR blocked on {clean_branch}::"
-                        f"Pushed recovery branch '{target_branch}' for PR #{pr_number}, "
-                        f"but draft PR creation was blocked (HTTP 403): {single_line_reason}. "
-                        f"Open a follow-up PR manually at {follow_up_compare_url}"
-                    )
-                    recovery_status = (
-                        f"pushed recovery branch `{target_branch}`, but draft PR auto-creation is disabled by "
-                        f"repository Actions permissions (HTTP 403; open manually: {follow_up_compare_url})"
-                    )
+                # Never roll back a remote ref by name: another actor may have
+                # pushed unique work since its creation. Retain both copies.
+                follow_up_compare_url = build_compare_url(repo, base_branch, target_branch)
+                print(
+                    f"::warning title=Draft recovery PR blocked on {clean_branch}::"
+                    f"Preserved recovery branch '{target_branch}' for PR #{pr_number}, "
+                    f"but draft PR creation was blocked (HTTP 403): {single_line_reason}. "
+                    f"Open a follow-up PR manually at {follow_up_compare_url}"
+                )
+                recovery_status = (
+                    f"preserved recovery branch `{target_branch}`, but draft PR auto-creation is disabled by "
+                    f"repository Actions permissions (HTTP 403; open manually: {follow_up_compare_url})"
+                )
             else:
                 recovery_status = f"opened draft follow-up PR #{follow_up_pr_number} (`{target_branch}`)"
 
@@ -2792,6 +2986,7 @@ def build_reconciliation_report_dict(
             "pr_number": pr_num,
             "pr_head_sha": d.pr.head_sha if d.pr else "",
             "merge_status": status,
+            "reason": d.reason,
             "commits_behind": d.commits_behind,
             "recovery_cmd": recovery_cmd,
         }
@@ -2805,6 +3000,7 @@ def build_reconciliation_report_dict(
         "skipped_below_threshold": len(report.skipped_below_threshold),
         "skipped_post_merge_commits": [_serialize_decision(d) for d in report.skipped_post_merge_commits],
         "skipped_sha_mismatch": [_serialize_decision(d) for d in report.skipped_sha_mismatch],
+        "preserved_prless": [_serialize_decision(d) for d in report.preserved_prless],
     }
 
 
@@ -2832,6 +3028,7 @@ def render_hygiene_triage_markdown(
     # Merge and deduplicate preserved branches across merged and stale reports by branch name.
     post_merge_by_branch: dict[str, Mapping[str, Any]] = {}
     sha_mismatch_by_branch: dict[str, Mapping[str, Any]] = {}
+    prless_by_branch: dict[str, Mapping[str, Any]] = {}
     for rep in (merged_report, stale_report):
         if not isinstance(rep, Mapping):
             continue
@@ -2841,6 +3038,9 @@ def render_hygiene_triage_markdown(
         for item in rep.get("skipped_sha_mismatch", ()):
             if isinstance(item, Mapping) and isinstance(item.get("branch"), str):
                 sha_mismatch_by_branch.setdefault(item["branch"], item)
+        for item in rep.get("preserved_prless", ()):
+            if isinstance(item, Mapping) and isinstance(item.get("branch"), str):
+                prless_by_branch.setdefault(item["branch"], item)
 
     clean_post_merge = [
         item for item in post_merge_by_branch.values() if item.get("merge_status") == "clean"
@@ -2862,7 +3062,8 @@ def render_hygiene_triage_markdown(
         f"- **{noop_label} expired closed-PR SHA-mismatch branches (`delete_closed_sha_mismatch_expired`):** `{closed_sha_mismatch_expired_count}`",
         f"- **Preserved cleanly recoverable post-merge branches:** `{len(clean_post_merge)}`",
         f"- **Preserved conflicting / manual-rebase post-merge branches:** `{len(conflicting_post_merge)}`",
-        f"- **Preserved closed-PR SHA-mismatch branches:** `{len(sha_mismatch_items)}`",
+        f"- **Preserved closed-PR SHA-mismatch / unmerged branches:** `{len(sha_mismatch_items)}`",
+        f"- **Preserved PR-less branches:** `{len(prless_by_branch)}`",
     ]
     if pr_create_token_configured is not None:
         token_state = (
@@ -2898,6 +3099,7 @@ def render_hygiene_triage_markdown(
     _append_table("Cleanly Recoverable Post-Merge Branches", clean_post_merge)
     _append_table("Conflicting / Manual-Rebase Post-Merge Branches", conflicting_post_merge)
     _append_table("Closed-PR SHA-Mismatch Branches", sha_mismatch_items)
+    _append_table("Preserved PR-less Branches", list(prless_by_branch.values()))
     return lines
 
 
@@ -3084,6 +3286,43 @@ def build_parser() -> argparse.ArgumentParser:
         default=DEFAULT_MAX_POST_MERGE_RECOVERIES,
         help=f"Maximum clean post-merge branches to recover per --recover-from-report run (default: {DEFAULT_MAX_POST_MERGE_RECOVERIES}).",
     )
+    # Manual automated-draft staleness preview; old expiry flag remains a safe alias.
+    parser.add_argument(
+        "--preview-stale-drafts",
+        "--expire-stale-drafts",
+        dest="expire_stale_drafts",
+        action="store_true",
+        help="Report stale conflicting/drifted automated drafts for manual review; never mutate PRs or refs.",
+    )
+    parser.add_argument(
+        "--draft-prefix",
+        action="append",
+        default=None,
+        help=(
+            "Automated branch prefix allowlist for --preview-stale-drafts (may be repeated; "
+            f"default: {', '.join(DEFAULT_DRAFT_EXPIRY_PREFIXES)}). Empty prefix is disallowed."
+        ),
+    )
+    parser.add_argument(
+        "--draft-ttl-days",
+        type=float,
+        default=DEFAULT_DRAFT_EXPIRY_TTL_DAYS,
+        help=f"Minimum inactivity age in days before an automated draft PR is eligible for human review (default: {DEFAULT_DRAFT_EXPIRY_TTL_DAYS}).",
+    )
+    parser.add_argument(
+        "--draft-max-candidates",
+        "--draft-max-closures",
+        dest="draft_max_candidates",
+        type=int,
+        default=DEFAULT_DRAFT_PREVIEW_MAX_CANDIDATES,
+        help=f"Maximum draft review candidates listed (default: {DEFAULT_DRAFT_PREVIEW_MAX_CANDIDATES}).",
+    )
+    parser.add_argument(
+        "--open-prs-file",
+        type=Path,
+        default=None,
+        help="Optional path to a JSON array of open PR metadata (for offline --preview-stale-drafts runs/tests).",
+    )
     return parser
 
 
@@ -3096,14 +3335,80 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     active_modes = sum(
         bool(flag)
-        for flag in (args.handle_pr_close, args.handle_post_merge_push, args.recover_from_report is not None)
+        for flag in (
+            args.handle_pr_close,
+            args.handle_post_merge_push,
+            args.recover_from_report is not None,
+            args.expire_stale_drafts,
+        )
     )
-    if active_modes > 1:
+    if active_modes > 1 or (args.expire_stale_drafts and args.prune_stale_without_pr):
         print(
-            "prune_merged_branches error: --handle-pr-close, --handle-post-merge-push, and --recover-from-report are mutually exclusive.",
+            "prune_merged_branches error: --handle-pr-close, --handle-post-merge-push, --recover-from-report, --expire-stale-drafts, and --prune-stale-without-pr are mutually exclusive.",
             file=sys.stderr,
         )
         return 2
+
+    if args.expire_stale_drafts:
+        if args.min_commits_behind < 0:
+            print(
+                "prune_merged_branches error: --min-commits-behind must be a non-negative integer.",
+                file=sys.stderr,
+            )
+            return 2
+        if not math.isfinite(args.draft_ttl_days) or args.draft_ttl_days < 0:
+            print(
+                "prune_merged_branches error: --draft-ttl-days must be finite and non-negative.",
+                file=sys.stderr,
+            )
+            return 2
+        if args.draft_max_candidates < 0:
+            print(
+                "prune_merged_branches error: --draft-max-candidates must be a non-negative integer.",
+                file=sys.stderr,
+            )
+            return 2
+        draft_prefixes = (
+            tuple(args.draft_prefix)
+            if args.draft_prefix is not None
+            else DEFAULT_DRAFT_EXPIRY_PREFIXES
+        )
+        try:
+            validate_automated_draft_prefixes(draft_prefixes)
+        except PruneError as exc:
+            print(f"prune_merged_branches error: {exc}", file=sys.stderr)
+            return 2
+        if args.fetch:
+            fetch_proc = run_git(["fetch", "--prune", args.remote])
+            if fetch_proc.returncode != 0:
+                print(
+                    f"prune_merged_branches error: git fetch --prune '{args.remote}' failed: "
+                    f"{fetch_proc.stderr.strip()}",
+                    file=sys.stderr,
+                )
+                return 1
+        base_ref = f"{args.remote}/{args.base}"
+        if run_git(["rev-parse", "--verify", base_ref]).returncode != 0:
+            print(f"prune_merged_branches error: base ref '{base_ref}' not found.", file=sys.stderr)
+            return 1
+        try:
+            return run_draft_expiry(
+                repo=args.repo,
+                remote=args.remote,
+                base_branch=args.base,
+                automated_prefixes=draft_prefixes,
+                extra_protected=extra_protected,
+                min_commits_behind=args.min_commits_behind,
+                ttl_days=args.draft_ttl_days,
+                max_candidates=args.draft_max_candidates,
+                open_prs_file=args.open_prs_file,
+                report_json=args.report_json,
+                token=token,
+                dry_run=args.dry_run,
+            )
+        except PruneError as exc:
+            print(f"prune_merged_branches error: {exc}", file=sys.stderr)
+            return 1
 
     if args.handle_pr_close:
         if not args.repo or args.pr_number is None or not args.head_ref or not args.head_sha:
@@ -3244,6 +3549,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 1
 
     try:
+        evaluated_base_sha = resolve_ref_sha(base_ref)
         open_pr_branches = resolve_open_pr_branches(
             remote=args.remote,
             repo=args.repo,
@@ -3352,8 +3658,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         extra_suffix = f"; {'; '.join(extra_bits)}" if extra_bits else ""
         print(
             f"[prune_merged_branches] Preserving {args.remote}/{decision.branch} "
-            f"(sha={decision.sha}; newer commits beyond {pr_label}{extra_suffix})."
+            f"(sha={decision.sha}; {decision.reason}{extra_suffix})."
         )
+
+    for decision in report.preserved_prless:
+        print(f"[prune_merged_branches] Preserving {args.remote}/{decision.branch} (sha={decision.sha}; behind={decision.commits_behind}; {decision.reason}).")
 
     if not candidates:
         _write_report_json({})
@@ -3399,179 +3708,33 @@ def main(argv: Sequence[str] | None = None) -> int:
         if cand.pr_number is not None:
             details.append(f"pr=#{cand.pr_number}")
 
-        if cand.reason == "delete_post_merge_conflict_expired":
-            if not resolved_repo or cand.pr_number is None:
-                failed += 1
-                print(
-                    f"prune_merged_branches error: skipping deletion of expired conflicting branch "
-                    f"{args.remote}/{cand.branch} (sha={cand.sha}): repository and merged PR number are "
-                    "required to post the recovery comment first.",
-                    file=sys.stderr,
-                )
-                continue
-            try:
-                posted = post_post_merge_warning_comment(
-                    resolved_repo,
-                    cand.pr_number,
-                    cand.branch,
-                    cand.sha,
-                    base_branch=args.base,
-                    conflict_expired=True,
-                    commits_behind=cand.commits_behind,
-                    age_days=cand.age_days,
-                    tree_eval=TreeMergeEvaluation(status="conflict"),
-                    token=token,
-                )
-                comment_note = (
-                    f"posted recovery comment on PR #{cand.pr_number}"
-                    if posted
-                    else f"confirmed existing recovery comment on PR #{cand.pr_number}"
-                )
-                print(
-                    f"[prune_merged_branches] {comment_note} before deleting expired conflicting branch "
-                    f"{args.remote}/{cand.branch} (sha={cand.sha})."
-                )
-            except PruneError as exc:
-                failed += 1
-                print(
-                    f"prune_merged_branches error: failed to post recovery comment on PR #{cand.pr_number} "
-                    f"for expired conflicting branch {args.remote}/{cand.branch} (sha={cand.sha}); "
-                    f"skipping deletion: {exc}",
-                    file=sys.stderr,
-                )
-                continue
-        elif cand.reason == "delete_post_merge_clean_expired":
-            if not resolved_repo or cand.pr_number is None:
-                failed += 1
-                print(
-                    f"prune_merged_branches error: skipping deletion of expired clean post-merge branch "
-                    f"{args.remote}/{cand.branch} (sha={cand.sha}): repository and merged PR number are "
-                    "required to verify the recovery comment first.",
-                    file=sys.stderr,
-                )
-                continue
-            try:
-                comment_info = find_post_merge_warning_comment(
-                    resolved_repo,
-                    cand.pr_number,
-                    cand.branch,
-                    cand.sha,
-                    token=token,
-                )
-            except PruneError as exc:
-                failed += 1
-                print(
-                    f"prune_merged_branches error: failed to verify recovery comment on PR #{cand.pr_number} "
-                    f"for expired clean post-merge branch {args.remote}/{cand.branch} (sha={cand.sha}); "
-                    f"skipping deletion: {exc}",
-                    file=sys.stderr,
-                )
-                continue
-            severe_drift_ok = (
-                bool(effective_archive_ref_prefix)
-                and cand.commits_behind is not None
-                and cand.commits_behind >= args.clean_severe_drift_commits
-            )
-            grace_ok = comment_info.exists and (
-                comment_info.recovery_pr_recorded
-                or (comment_info.age_days is not None and comment_info.age_days >= args.clean_grace_days)
-                or severe_drift_ok
-            )
-            if not grace_ok:
-                failed += 1
-                print(
-                    f"prune_merged_branches error: recovery comment on PR #{cand.pr_number} for clean "
-                    f"post-merge branch {args.remote}/{cand.branch} (sha={cand.sha}) could not be confirmed "
-                    f"past the {args.clean_grace_days}d grace window; skipping deletion.",
-                    file=sys.stderr,
-                )
-                continue
-            if comment_info.recovery_pr_recorded:
-                print(
-                    f"[prune_merged_branches] confirmed recorded draft follow-up PR recovery comment on "
-                    f"PR #{cand.pr_number} before deleting expired clean post-merge branch "
-                    f"{args.remote}/{cand.branch} (sha={cand.sha})."
-                )
-            elif comment_info.age_days is not None and comment_info.age_days >= args.clean_grace_days:
-                print(
-                    f"[prune_merged_branches] confirmed recovery comment on PR #{cand.pr_number} "
-                    f"(age={comment_info.age_days:.1f}d >= {args.clean_grace_days}d) before deleting expired "
-                    f"clean post-merge branch {args.remote}/{cand.branch} (sha={cand.sha})."
-                )
-            else:
-                age_desc = f"{comment_info.age_days:.1f}d" if comment_info.age_days is not None else "unknown"
-                print(
-                    f"[prune_merged_branches] confirmed recovery comment on PR #{cand.pr_number} "
-                    f"(age={age_desc}, behind={cand.commits_behind} >= {args.clean_severe_drift_commits} severe-drift cap) "
-                    f"before deleting expired clean post-merge branch {args.remote}/{cand.branch} (sha={cand.sha})."
-                )
-            if archive_ref_prefix and not has_dedicated_pr_create_token:
-                try:
-                    archive_ref = create_archive_ref(
-                        args.remote,
-                        cand.branch,
-                        cand.sha,
-                        archive_ref_prefix,
-                        token=token,
-                    )
-                    print(
-                        f"[prune_merged_branches] Created archive ref '{archive_ref}' for "
-                        f"{args.remote}/{cand.branch} (sha={cand.sha})."
-                    )
-                except PruneError as exc:
-                    failed += 1
-                    print(
-                        f"prune_merged_branches error: failed to create archive ref for expired clean "
-                        f"post-merge branch {args.remote}/{cand.branch} (sha={cand.sha}); skipping deletion: {exc}",
-                        file=sys.stderr,
-                    )
-                    continue
-        elif cand.reason == "delete_closed_sha_mismatch_expired":
-            if not resolved_repo or cand.pr_number is None:
-                failed += 1
-                print(
-                    f"prune_merged_branches error: skipping deletion of expired closed-PR SHA-mismatch branch "
-                    f"{args.remote}/{cand.branch} (sha={cand.sha}): repository and closed PR number are "
-                    "required to post the recovery comment first.",
-                    file=sys.stderr,
-                )
-                continue
-            try:
-                compare_url = build_compare_url(resolved_repo, args.base, cand.branch)
-                posted = post_post_merge_warning_comment(
-                    resolved_repo,
-                    cand.pr_number,
-                    cand.branch,
-                    cand.sha,
-                    base_branch=args.base,
-                    follow_up_compare_url=compare_url,
-                    closed_sha_mismatch_expired=True,
-                    commits_behind=cand.commits_behind,
-                    age_days=cand.age_days,
-                    token=token,
-                )
-                comment_note = (
-                    f"posted recovery comment on PR #{cand.pr_number}"
-                    if posted
-                    else f"confirmed existing recovery comment on PR #{cand.pr_number}"
-                )
-                print(
-                    f"[prune_merged_branches] {comment_note} before deleting expired closed-PR SHA-mismatch "
-                    f"branch {args.remote}/{cand.branch} (sha={cand.sha})."
-                )
-            except PruneError as exc:
-                failed += 1
-                print(
-                    f"prune_merged_branches error: failed to post recovery comment on PR #{cand.pr_number} "
-                    f"for expired closed-PR SHA-mismatch branch {args.remote}/{cand.branch} (sha={cand.sha}); "
-                    f"skipping deletion: {exc}",
-                    file=sys.stderr,
-                )
-                continue
+        if cand.reason not in ("git-merged", "delete_merged_pr", "delete_post_merge_noop", "delete_closed_pr_noop", "delete_orphan_follow_up_noop"):
+            failed += 1
+            print(f"prune_merged_branches error: no integration proof for {args.remote}/{cand.branch}; preserving", file=sys.stderr)
+            continue
 
         print(f"[prune_merged_branches] Deleting {args.remote}/{cand.branch} ({', '.join(details)})...")
 
-        push_proc = run_git(["push", args.remote, "--delete", cand.branch])
+        if args.open_pr_branches_file is None:
+            try:
+                if cand.branch in resolve_open_pr_branches(remote=args.remote, repo=resolved_repo, open_pr_branches_file=None):
+                    print(f"[prune_merged_branches] Preserving {args.remote}/{cand.branch}: now referenced by an open PR.")
+                    continue
+            except PruneError as exc:
+                failed += 1
+                print(f"prune_merged_branches error: fresh open PR check failed: {exc}", file=sys.stderr)
+                continue
+        # Ensure proofs from the fetched base still apply. A changed or
+        # unavailable base requires a new audit, not deletion.
+        target_base_ref = f"refs/heads/{args.base}"
+        base_probe = run_git(["ls-remote", "--exit-code", "--heads", args.remote, target_base_ref])
+        if base_probe.returncode != 0 or base_probe.stdout.strip().split() != [evaluated_base_sha, target_base_ref]:
+            failed += 1
+            print(f"prune_merged_branches error: base changed or unavailable; preserving {args.remote}/{cand.branch}", file=sys.stderr)
+            continue
+        # An archive/recovery comment must never authorize deleting a newer push.
+        ref = f"refs/heads/{cand.branch}"
+        push_proc = run_git(["push", f"--force-with-lease={ref}:{cand.sha}", args.remote, f":{ref}"])
         if push_proc.returncode == 0:
             deleted += 1
             deleted_by_reason[cand.reason] = deleted_by_reason.get(cand.reason, 0) + 1
@@ -3582,7 +3745,13 @@ def main(argv: Sequence[str] | None = None) -> int:
             )
         else:
             combined_output = f"{push_proc.stderr}\n{push_proc.stdout}"
-            if "remote ref does not exist" in combined_output.lower():
+            absent = "remote ref does not exist" in combined_output.lower()
+            if "stale info" in combined_output.lower():
+                # A lease rejection can mean missing OR newly pushed. Only a
+                # confirmed missing ref is benign; otherwise fail closed.
+                probe = run_git(["ls-remote", "--exit-code", "--heads", args.remote, ref])
+                absent = probe.returncode == 2
+            if absent:
                 print(
                     f"prune_merged_branches warning: failed to delete {args.remote}/{cand.branch} "
                     "(remote ref does not exist; may already be deleted).",

@@ -36,10 +36,10 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.OverflowMenuAction
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -113,7 +113,7 @@ internal fun GroupThreadSwitcherStrip(
                 } else {
                     null
                 }
-                ThemedHudChip(
+                ThemedChip(
                     label = g.name.ifBlank { "—" },
                     icon = if (g.id in activeSessions) LinkpointIcons.Avatar.NearbyGroup else null,
                     selected = g.id == openGroupId,
@@ -124,7 +124,7 @@ internal fun GroupThreadSwitcherStrip(
                             LinkpointBadge(
                                 count = unreadCount,
                                 contentDescription = unreadCd,
-                                tag = "group_thread_chip_unread_${g.id}",
+                                tag = groupIdTestTag("group_thread_chip_unread", g.id),
                             )
                         }
                     } else {
@@ -132,7 +132,7 @@ internal fun GroupThreadSwitcherStrip(
                     },
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("group_thread_chip_${g.id}"),
+                        .testTagForGroupId("group_thread_chip", g.id),
                 )
             }
             if (partitionedGroups.overflow.isNotEmpty()) {
@@ -149,7 +149,7 @@ internal fun GroupThreadSwitcherStrip(
                     OverflowMenuAction(
                         label = overflowLabel,
                         icon = if (g.id in activeSessions) LinkpointIcons.Avatar.NearbyGroup else null,
-                        testTag = "group_thread_overflow_${g.id}",
+                        testTag = groupIdTestTag("group_thread_overflow", g.id),
                         onClick = { onSelectGroup(g) },
                     )
                 }
@@ -191,7 +191,7 @@ internal fun GroupHeaderRosterToggle(
     val toggleStateDescription = stringResource(
         if (isOpen) R.string.a11y_state_expanded else R.string.a11y_state_collapsed,
     )
-    ThemedHudChip(
+    ThemedChip(
         label = stringResource(R.string.social_chat_roster),
         icon = LinkpointIcons.Avatar.NearbyGroup,
         selected = isOpen,

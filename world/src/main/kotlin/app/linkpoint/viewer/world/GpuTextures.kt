@@ -2,6 +2,7 @@ package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.MemoryTrimTier
+import app.linkpoint.core.diagnostics.TextureConsoleSnapshot
 import app.linkpoint.core.image.TextureBlockCompressor
 import app.linkpoint.core.image.TextureCompressionProfile
 import app.linkpoint.core.image.TextureData
@@ -24,6 +25,7 @@ import app.linkpoint.viewer.world.shared.SharedTextureEntry
 import app.linkpoint.viewer.world.shared.SharedTextureStreamer
 import app.linkpoint.viewer.world.shared.TextureCacheBackend
 import app.linkpoint.viewer.world.shared.TextureColorSpace
+import app.linkpoint.viewer.world.shared.buildTextureConsoleSnapshot
 import app.linkpoint.viewer.world.shared.defaultTextureUsage
 import com.google.android.filament.Engine
 import com.google.android.filament.Texture
@@ -367,6 +369,18 @@ class GpuTextures(
 
     /** Exact GPU bytes currently held (sum of the uploaded mip chains). */
     val textureBytesUsed: Long get() = coordinator.textureBytesUsed
+
+    /** Thread-safe resident GPU bytes for [id], or `null` if not currently resident. */
+    fun residentBytesForTexture(id: UUID): Long? = coordinator.residentBytesForTexture(id)
+
+    /** Thread-safe, bounded per-texture diagnostics snapshot for the live Texture Console. */
+    fun textureConsoleSnapshot(
+        maxEntries: Int = TextureConsoleSnapshot.DEFAULT_MAX_ENTRIES,
+    ): TextureConsoleSnapshot = buildTextureConsoleSnapshot(
+        residentSnapshots = coordinator.residentTextureSnapshots(),
+        streamTracks = sharedPool?.textureStreamer?.streamTrackSnapshots().orEmpty(),
+        maxEntries = maxEntries,
+    )
 
     /** Exact GPU bytes currently held by media textures (no mip chains). */
     val mediaTextureBytesUsed: Long get() = coordinator.mediaTextureBytesUsed

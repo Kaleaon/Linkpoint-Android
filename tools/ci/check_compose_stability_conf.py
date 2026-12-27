@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
 """Static preflight drift check for compose_stability.conf.
 
-Validates compose_stability.conf against Kotlin sources across the 5 non-Compose
-library modules (:core, :world, :viewer-contracts, :viewer-data, :media-audio)
-and the 2 Compose consumer modules (:app, :wear) using only the Python 3
-standard library.
+Validates compose_stability.conf against Kotlin sources across the 7 non-Compose
+library modules (:wear-contract, :core, :world, :viewer-contracts, :viewer-data,
+:media-audio, :viewer-host) and the 2 Compose consumer modules (:app, :wear)
+using only the Python 3 standard library.
 
 Enforces four invariants:
   1. No package-level wildcards in compose_stability.conf (only explicit types
      and sealed-type subtype wildcards such as ``Package.SealedType.*``).
   2. No stale or duplicate entries in compose_stability.conf (every entry must
-     match a declared type in the 5 non-Compose library modules, and every
+     match a declared type in the 7 non-Compose library modules, and every
      ``Type.*`` wildcard must match a declared sealed type).
   3. Complete coverage of immutable ``data class``, ``sealed class``, and
-     ``sealed interface`` models from the 5 non-Compose library modules used in
+     ``sealed interface`` models from the 7 non-Compose library modules used in
      :app or :wear ``@Composable`` parameter signatures (unless listed in the
      structured intentional exclusion registry), including ``Type.*`` wildcards
      for sealed types.
@@ -32,14 +32,40 @@ from pathlib import Path
 import re
 import sys
 
+_TOOLS_CI_DIR = str(Path(__file__).resolve().parent)
+if _TOOLS_CI_DIR not in sys.path:
+    sys.path.insert(0, _TOOLS_CI_DIR)
+
+from kotlin_lexing_helpers import (  # noqa: E402
+    ACCESSOR_BLOCK_RE,
+    COMPANION_OBJECT_RE,
+    COMPOSABLE_FUN_HEADER_RE,
+    FUN_KEYWORD_RE,
+    INIT_BLOCK_RE,
+    PACKAGE_DECL_RE,
+    extract_class_body_span,
+    find_top_level_colon,
+    is_package_level_wildcard,
+    load_compose_stability_config,
+    mask_kotlin_strings_and_comments_fast,
+    skip_balanced_braces,
+    skip_balanced_parens,
+    skip_fun_declaration,
+    split_top_level_commas,
+    strip_class_body_noise,
+    strip_top_level_default_value,
+)
+
 COMPOSE_STABILITY_CONF_REL_PATH = Path("compose_stability.conf")
 
 NON_COMPOSE_LIBRARY_MODULES: tuple[tuple[str, Path], ...] = (
+    (":wear-contract", Path("wear-contract/src/main/kotlin")),
     (":core", Path("core/src/main/kotlin")),
     (":world", Path("world/src/main/kotlin")),
     (":viewer-contracts", Path("viewer-contracts/src/main/kotlin")),
     (":viewer-data", Path("viewer-data/src/main/kotlin")),
     (":media-audio", Path("media-audio/src/main/kotlin")),
+    (":viewer-host", Path("viewer-host/src/main/kotlin")),
 )
 
 COMPOSE_CONSUMER_MODULES: tuple[tuple[str, Path], ...] = (
@@ -67,15 +93,6 @@ INTENTIONAL_EXCLUSIONS: dict[str, str] = {
     "app.linkpoint.viewer.data.DecodedMapTile": "Bitmap-backed map tile",
 }
 
-_KOTLIN_TOKEN_RE = re.compile(
-    r'"""[\s\S]*?"""'
-    r'|"(?:\\.|[^"\\])*"'
-    r"|'(?:\\.|[^'\\])*'"
-    r"|//[^\n]*"
-    r"|/\*[\s\S]*?\*/"
-)
-
-_PACKAGE_DECL_RE = re.compile(r"^\s*package\s+([A-Za-z_][A-Za-z0-9_.]*)", re.MULTILINE)
 _IMPORT_DECL_RE = re.compile(
     r"^\s*import\s+([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*(?:\.\*)?)"
     r"(?:\s+as\s+([A-Za-z_][A-Za-z0-9_]*))?",
@@ -87,15 +104,6 @@ _TYPE_DECL_RE = re.compile(
     r"(?:(?:open|abstract|final|sealed|data|enum|value|annotation|inner|expect|actual)\s+)*"
     r"(?:(?:fun)\s+(?=interface\b))?"
     r"(class|interface|object|typealias)\s+([A-Z][A-Za-z0-9_]*)\b"
-)
-
-_COMPANION_OBJECT_RE = re.compile(r"\bcompanion\s+object\b")
-_FUN_KEYWORD_RE = re.compile(r"\bfun\b")
-_INIT_BLOCK_RE = re.compile(r"\binit\s*\{")
-_ACCESSOR_BLOCK_RE = re.compile(r"\b(?:get|set)\s*\([^)]*\)\s*\{")
-_MEMBER_START_RE = re.compile(
-    r"^(?:public|internal|private|protected|override|open|abstract|final|data|sealed|enum|value|"
-    r"inner|class|interface|object|companion|fun|val|var|typealias|init|constructor|@|})\b"
 )
 
 # Unsound stored-state tokens: mutable vars, arrays, mutable collections,
@@ -116,11 +124,6 @@ _UNSOUND_MEMBER_RE = re.compile(
     r")\b"
 )
 
-_COMPOSABLE_FUN_HEADER_RE = re.compile(
-    r"@Composable\b"
-    r"(?:(?![{};,]).|\n){0,400}?"
-    r"\bfun\s+(?:<[^>]+>\s+)?(?:[A-Za-z_][A-Za-z0-9_.<>?]*\.)?[A-Za-z_][A-Za-z0-9_]*\s*\("
-)
 _QUALIFIED_TYPE_RE = re.compile(r"\b([A-Z][A-Za-z0-9_]*(?:\.[A-Z][A-Za-z0-9_]*)*)\b")
 _FQN_TYPE_RE = re.compile(
     r"\b([a-z][A-Za-z0-9_]*(?:\.[a-z][A-Za-z0-9_]*)*\.[A-Z][A-Za-z0-9_]*(?:\.[A-Z][A-Za-z0-9_]*)*)\b"
@@ -145,151 +148,8 @@ class DeclaredTypeInfo:
 
 
 def mask_kotlin_strings_and_comments(source: str) -> str:
-    """Replace comments and string/char literals with spaces while preserving line numbers."""
-
-    def _replace(match: re.Match[str]) -> str:
-        token = match.group(0)
-        return "".join("\n" if ch == "\n" else " " for ch in token)
-
-    return _KOTLIN_TOKEN_RE.sub(_replace, source)
-
-
-def _skip_balanced_parens(text: str, open_idx: int) -> int:
-    depth = 0
-    i = open_idx
-    n = len(text)
-    while i < n:
-        ch = text[i]
-        if ch == "(":
-            depth += 1
-        elif ch == ")":
-            depth -= 1
-            if depth == 0:
-                return i + 1
-        i += 1
-    return -1
-
-
-def _skip_balanced_braces(text: str, open_idx: int) -> int:
-    depth = 0
-    i = open_idx
-    n = len(text)
-    while i < n:
-        ch = text[i]
-        if ch == "{":
-            depth += 1
-        elif ch == "}":
-            depth -= 1
-            if depth == 0:
-                return i + 1
-        i += 1
-    return -1
-
-
-def _extract_class_body_span(masked: str, start_idx: int) -> tuple[int, int] | None:
-    """Return (open_brace_idx, end_idx_exclusive) for an optional class body after a header."""
-    n = len(masked)
-    pos = start_idx
-    while pos < n:
-        ch = masked[pos]
-        if ch == "{":
-            end_idx = _skip_balanced_braces(masked, pos)
-            return (pos, end_idx if end_idx > pos else n)
-        if ch == ";":
-            return None
-        if ch == "\n":
-            lookahead = pos + 1
-            while lookahead < n and masked[lookahead] in " \t\r\n":
-                lookahead += 1
-            if lookahead >= n:
-                return None
-            if masked[lookahead] != "{":
-                line_end = masked.find("\n", lookahead)
-                next_line = masked[lookahead : n if line_end < 0 else line_end]
-                if re.match(
-                    r"^(?:public|internal|private|protected|override|data|sealed|enum|value|"
-                    r"open|abstract|final|inner|companion|class|interface|object|fun|val|var|"
-                    r"typealias|init|constructor|@|\})\b",
-                    next_line,
-                ):
-                    return None
-        pos += 1
-    return None
-
-
-def _extract_class_body_after(masked: str, start_idx: int) -> str:
-    """Extract the optional `{ ... }` class body immediately following a class header."""
-    span = _extract_class_body_span(masked, start_idx)
-    if span is None:
-        return ""
-    open_brace, end_idx = span
-    return masked[open_brace + 1 : end_idx - 1] if end_idx > open_brace + 1 else ""
-
-
-_STRIP_NEXT_TOKEN_RE = re.compile(
-    r"\b(?:companion\s+object\b|init\s*\{|(?:get|set)\s*\([^)]*\)\s*\{|fun\b)"
-)
-
-
-def _strip_companion_objects_and_methods(body: str) -> str:
-    """Strip companion objects, init/accessor blocks, and method declarations from a class body.
-
-    Preserves stored member properties (``val``/``var``) and nested class declarations
-    while removing entire ``fun`` declarations (including parameters, return types,
-    block bodies, and expression bodies) so helper methods like ``fun encode(): ByteArray``
-    do not cause false positives on immutable value models.
-    """
-    out: list[str] = []
-    i = 0
-    n = len(body)
-    while i < n:
-        tok = _STRIP_NEXT_TOKEN_RE.search(body, i)
-        if tok is None:
-            out.append(body[i:])
-            break
-        pos = tok.start()
-        if pos > i:
-            out.append(body[i:pos])
-        i = pos
-
-        comp_match = _COMPANION_OBJECT_RE.match(body, i)
-        if comp_match is not None:
-            p = comp_match.end()
-            while p < n and body[p] not in "{;\n":
-                p += 1
-            while p < n and body[p] in " \t\r\n":
-                p += 1
-            if p < n and body[p] == "{":
-                end_idx = _skip_balanced_braces(body, p)
-                i = end_idx if end_idx > p else n
-                out.append(" ")
-                continue
-
-        init_match = _INIT_BLOCK_RE.match(body, i)
-        if init_match is not None:
-            brace_idx = init_match.end() - 1
-            end_idx = _skip_balanced_braces(body, brace_idx)
-            i = end_idx if end_idx > brace_idx else n
-            out.append(" ")
-            continue
-
-        accessor_match = _ACCESSOR_BLOCK_RE.match(body, i)
-        if accessor_match is not None:
-            brace_idx = accessor_match.end() - 1
-            end_idx = _skip_balanced_braces(body, brace_idx)
-            i = end_idx if end_idx > brace_idx else n
-            out.append(" ")
-            continue
-
-        fun_match = _FUN_KEYWORD_RE.match(body, i)
-        if fun_match is not None:
-            i = _skip_fun_declaration(body, fun_match.end())
-            out.append(" ")
-            continue
-
-        out.append(body[i : tok.end()])
-        i = tok.end()
-    return "".join(out)
+    """Replace comments and string/char literals with spaces while preserving line numbers and indices."""
+    return mask_kotlin_strings_and_comments_fast(source)
 
 
 def _find_unsound_member(text: str) -> str | None:
@@ -302,35 +162,6 @@ def _find_unsound_member(text: str) -> str | None:
     if token.startswith("Array"):
         return "Array<...> property"
     return f"'{token}' property"
-
-
-def load_compose_stability_config(config_path: Path) -> list[tuple[int, str]]:
-    """Parse compose_stability.conf into [(line_no, entry), ...] ignoring comments and blanks."""
-    entries: list[tuple[int, str]] = []
-    for line_no, raw_line in enumerate(
-        config_path.read_text(encoding="utf-8").splitlines(), start=1
-    ):
-        stripped = raw_line.strip()
-        if not stripped or stripped.startswith("//"):
-            continue
-        entries.append((line_no, stripped))
-    return entries
-
-
-def is_package_level_wildcard(entry: str) -> bool:
-    """Return True if a compose_stability.conf entry is a forbidden package-level wildcard.
-
-    Sealed type wildcards (e.g. ``app.linkpoint.core.model.AppearanceSyncState.*``)
-    are allowed because the segment immediately before ``.*`` starts with an uppercase
-    type identifier.
-    """
-    if "*" not in entry:
-        return False
-    if "**" in entry or not entry.endswith(".*"):
-        return True
-    prefix = entry[:-2]
-    last_segment = prefix.rsplit(".", 1)[-1] if "." in prefix else prefix
-    return not last_segment or not last_segment[0].isupper()
 
 
 _SCOPE_NEXT_TOKEN_RE = re.compile(
@@ -375,7 +206,7 @@ def _strip_nested_type_declarations(body: str) -> str:
         if brace == 0:
             type_match = _TYPE_DECL_RE.match(body, pos)
             if type_match is not None:
-                span = _extract_class_body_span(body, type_match.end())
+                span = extract_class_body_span(body, type_match.end())
                 if span is not None:
                     i = span[1]
                 else:
@@ -386,75 +217,6 @@ def _strip_nested_type_declarations(body: str) -> str:
         out.append(body[pos : tok.end()])
         i = tok.end()
     return "".join(out)
-
-
-def _skip_fun_declaration(text: str, start_idx: int) -> int:
-    """Advance past a `fun` declaration (header + block or expression body)."""
-    n = len(text)
-    pos = start_idx
-    angle = 0
-    while pos < n:
-        ch = text[pos]
-        if ch == "<":
-            angle += 1
-        elif ch == ">":
-            angle = max(0, angle - 1)
-        elif ch == "(" and angle == 0:
-            close_paren = _skip_balanced_parens(text, pos)
-            pos = close_paren if close_paren > pos else n
-            break
-        elif ch in "{;\n" and angle == 0:
-            break
-        pos += 1
-    scan = pos
-    while scan < n:
-        ch = text[scan]
-        if ch == "{":
-            end_idx = _skip_balanced_braces(text, scan)
-            return end_idx if end_idx > scan else n
-        if ch == "=":
-            expr_pos = scan + 1
-            paren = brace = bracket = 0
-            while expr_pos < n:
-                ech = text[expr_pos]
-                if ech == "(":
-                    paren += 1
-                elif ech == ")":
-                    paren = max(0, paren - 1)
-                elif ech == "{":
-                    brace += 1
-                elif ech == "}":
-                    if brace == 0 and paren == 0 and bracket == 0:
-                        return expr_pos
-                    brace = max(0, brace - 1)
-                elif ech == "[":
-                    bracket += 1
-                elif ech == "]":
-                    bracket = max(0, bracket - 1)
-                elif ech == "\n" and paren == 0 and brace == 0 and bracket == 0:
-                    look = expr_pos + 1
-                    while look < n and text[look] in " \t\r":
-                        look += 1
-                    if look < n:
-                        line_end = text.find("\n", look)
-                        next_line = text[look : n if line_end < 0 else line_end]
-                        if _MEMBER_START_RE.match(next_line):
-                            return look
-                expr_pos += 1
-            return expr_pos
-        if ch == ";":
-            return scan + 1
-        if ch == "\n":
-            look = scan + 1
-            while look < n and text[look] in " \t\r\n":
-                look += 1
-            if look < n and text[look] != "{":
-                line_end = text.find("\n", look)
-                next_line = text[look : n if line_end < 0 else line_end]
-                if _MEMBER_START_RE.match(next_line):
-                    return look
-        scan += 1
-    return n
 
 
 def _scan_scope_types(
@@ -477,31 +239,31 @@ def _scan_scope_types(
         ch = scope_text[i]
 
         if ch == "{":
-            end_idx = _skip_balanced_braces(scope_text, i)
+            end_idx = skip_balanced_braces(scope_text, i)
             i = end_idx if end_idx > i else n
             continue
         if ch == "(":
-            end_idx = _skip_balanced_parens(scope_text, i)
+            end_idx = skip_balanced_parens(scope_text, i)
             i = end_idx if end_idx > i else n
             continue
 
-        comp_match = _COMPANION_OBJECT_RE.match(scope_text, i)
+        comp_match = COMPANION_OBJECT_RE.match(scope_text, i)
         if comp_match is not None:
-            span = _extract_class_body_span(scope_text, comp_match.end())
+            span = extract_class_body_span(scope_text, comp_match.end())
             i = span[1] if span is not None else comp_match.end()
             continue
 
-        init_match = _INIT_BLOCK_RE.match(scope_text, i)
+        init_match = INIT_BLOCK_RE.match(scope_text, i)
         if init_match is not None:
             brace_idx = init_match.end() - 1
-            end_idx = _skip_balanced_braces(scope_text, brace_idx)
+            end_idx = skip_balanced_braces(scope_text, brace_idx)
             i = end_idx if end_idx > brace_idx else n
             continue
 
-        accessor_match = _ACCESSOR_BLOCK_RE.match(scope_text, i)
+        accessor_match = ACCESSOR_BLOCK_RE.match(scope_text, i)
         if accessor_match is not None:
             brace_idx = accessor_match.end() - 1
-            end_idx = _skip_balanced_braces(scope_text, brace_idx)
+            end_idx = skip_balanced_braces(scope_text, brace_idx)
             i = end_idx if end_idx > brace_idx else n
             continue
 
@@ -551,12 +313,12 @@ def _scan_scope_types(
                 params = ""
                 body_search_start = after_name
                 if scan_pos < n and scope_text[scan_pos] == "(":
-                    close_paren = _skip_balanced_parens(scope_text, scan_pos)
+                    close_paren = skip_balanced_parens(scope_text, scan_pos)
                     if close_paren > scan_pos:
                         params = scope_text[scan_pos + 1 : close_paren - 1]
                         body_search_start = close_paren
 
-                body_span = _extract_class_body_span(scope_text, body_search_start)
+                body_span = extract_class_body_span(scope_text, body_search_start)
                 if body_span is not None:
                     raw_body = scope_text[body_span[0] + 1 : body_span[1] - 1]
                     next_i = body_span[1]
@@ -584,7 +346,7 @@ def _scan_scope_types(
                         kind = f"sealed {decl_kw}"
 
                 if top_level or not is_non_public:
-                    stripped_body = _strip_companion_objects_and_methods(raw_body)
+                    stripped_body = strip_class_body_noise(raw_body, strip_fun_declarations=True)
                     if kind == "data class":
                         own_body = _strip_nested_type_declarations(stripped_body)
                         reason = _find_unsound_member(params) or _find_unsound_member(own_body)
@@ -620,9 +382,9 @@ def _scan_scope_types(
                 i = next_i
                 continue
 
-        fun_match = _FUN_KEYWORD_RE.match(scope_text, i)
+        fun_match = FUN_KEYWORD_RE.match(scope_text, i)
         if fun_match is not None:
-            i = _skip_fun_declaration(scope_text, fun_match.end())
+            i = skip_fun_declaration(scope_text, fun_match.end())
             continue
 
         i = tok.end()
@@ -645,7 +407,7 @@ def collect_library_types(repo_root: Path) -> dict[str, DeclaredTypeInfo]:
             rel_path = f"{rel_root.as_posix()}/{kt_file.relative_to(module_dir).as_posix()}"
             source = kt_file.read_text(encoding="utf-8")
             masked = mask_kotlin_strings_and_comments(source)
-            pkg_match = _PACKAGE_DECL_RE.search(masked)
+            pkg_match = PACKAGE_DECL_RE.search(masked)
             if pkg_match is None:
                 continue
             pkg = pkg_match.group(1)
@@ -660,83 +422,6 @@ def collect_library_types(repo_root: Path) -> dict[str, DeclaredTypeInfo]:
             )
 
     return declared
-
-
-def _split_top_level_commas(text: str) -> list[tuple[int, str]]:
-    segments: list[tuple[int, str]] = []
-    paren = brace = bracket = angle = 0
-    seg_start = 0
-    for idx, ch in enumerate(text):
-        if ch == "(":
-            paren += 1
-        elif ch == ")":
-            paren = max(0, paren - 1)
-        elif ch == "{":
-            brace += 1
-        elif ch == "}":
-            brace = max(0, brace - 1)
-        elif ch == "[":
-            bracket += 1
-        elif ch == "]":
-            bracket = max(0, bracket - 1)
-        elif ch == "<":
-            angle += 1
-        elif ch == ">":
-            angle = max(0, angle - 1)
-        elif ch == "," and paren == 0 and brace == 0 and bracket == 0 and angle == 0:
-            segments.append((seg_start, text[seg_start:idx]))
-            seg_start = idx + 1
-    if seg_start < len(text):
-        segments.append((seg_start, text[seg_start:]))
-    return segments
-
-
-def _strip_top_level_default_value(param_decl: str) -> str:
-    paren = brace = bracket = angle = 0
-    for idx, ch in enumerate(param_decl):
-        if ch == "(":
-            paren += 1
-        elif ch == ")":
-            paren = max(0, paren - 1)
-        elif ch == "{":
-            brace += 1
-        elif ch == "}":
-            brace = max(0, brace - 1)
-        elif ch == "[":
-            bracket += 1
-        elif ch == "]":
-            bracket = max(0, bracket - 1)
-        elif ch == "<":
-            angle += 1
-        elif ch == ">":
-            angle = max(0, angle - 1)
-        elif ch == "=" and paren == 0 and brace == 0 and bracket == 0 and angle == 0:
-            return param_decl[:idx]
-    return param_decl
-
-
-def _find_top_level_colon(param_decl: str) -> int:
-    paren = brace = bracket = angle = 0
-    for idx, ch in enumerate(param_decl):
-        if ch == "(":
-            paren += 1
-        elif ch == ")":
-            paren = max(0, paren - 1)
-        elif ch == "{":
-            brace += 1
-        elif ch == "}":
-            brace = max(0, brace - 1)
-        elif ch == "[":
-            bracket += 1
-        elif ch == "]":
-            bracket = max(0, bracket - 1)
-        elif ch == "<":
-            angle += 1
-        elif ch == ">":
-            angle = max(0, angle - 1)
-        elif ch == ":" and paren == 0 and brace == 0 and bracket == 0 and angle == 0:
-            return idx
-    return -1
 
 
 def _split_fqn_package_and_type_chain(fqn: str) -> tuple[str, list[str]]:
@@ -782,7 +467,7 @@ def find_composable_param_references(
     if "@Composable" not in masked:
         return {}
 
-    pkg_match = _PACKAGE_DECL_RE.search(masked)
+    pkg_match = PACKAGE_DECL_RE.search(masked)
     file_pkg = pkg_match.group(1) if pkg_match is not None else ""
 
     by_scope = _build_scope_index(candidate_fqns) if scope_index is None else scope_index
@@ -803,16 +488,16 @@ def find_composable_param_references(
                 local_to_fqn[f"{local_head}.{sub_chain}"] = fqn
 
     refs: dict[str, list[tuple[str, int]]] = {}
-    for match in _COMPOSABLE_FUN_HEADER_RE.finditer(masked):
+    for match in COMPOSABLE_FUN_HEADER_RE.finditer(masked):
         open_paren = match.end() - 1
-        close_paren = _skip_balanced_parens(masked, open_paren)
+        close_paren = skip_balanced_parens(masked, open_paren)
         if close_paren <= open_paren:
             continue
         params_start = open_paren + 1
         params_text = masked[params_start : close_paren - 1]
-        for seg_offset, seg in _split_top_level_commas(params_text):
-            decl = _strip_top_level_default_value(seg)
-            colon_idx = _find_top_level_colon(decl)
+        for seg_offset, seg in split_top_level_commas(params_text):
+            decl = strip_top_level_default_value(seg)
+            colon_idx = find_top_level_colon(decl)
             if colon_idx < 0:
                 continue
             type_expr = decl[colon_idx + 1 :].strip()

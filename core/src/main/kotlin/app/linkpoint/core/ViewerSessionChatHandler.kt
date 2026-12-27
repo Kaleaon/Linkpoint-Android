@@ -42,14 +42,15 @@ internal class ViewerSessionChatHandler(
             when (m.dialog) {
                 ImDialog.MESSAGE_FROM_AGENT -> {
                     if (!m.fromGroup) {
+                        if (!RlvaImGate.canReceiveIm(rlva, from, m.fromName)) return
                         noteTypingPeer(from, typing = false)
                         if (from != Messages.NULL_UUID && m.fromName.isNotBlank() && names[from].isNullOrBlank()) {
                             names[from] = m.fromName
                             _knownNames.value = names.toMap()
                         }
-                        addChat(
+                        val _ = appendLiveChat { id ->
                             ChatEntry(
-                                nextId(),
+                                id,
                                 ChatKind.IM,
                                 from,
                                 m.fromName,
@@ -59,21 +60,23 @@ internal class ViewerSessionChatHandler(
                                 false,
                                 entryTs,
                                 peerName = m.fromName.takeIf { it.isNotBlank() },
-                            ),
-                        )
+                            )
+                        }
                         if (!isOffline) {
                             maybeSendPresenceAutoReply(m, isMuted = false, addLocalEcho = true)
                         }
                     } else if (m.sessionId in _activeGroupSessions.value && text.isNotBlank()) {
+                        if (from != agentIdBacking && !RlvaImGate.canReceiveGroupOrConferenceIm(rlva, m.sessionId, from, m.fromName)) return
                         appendGroupChatEntry(m.sessionId, from, m.fromName, text, outgoing = from == agentId)
                     }
                 }
 
                 ImDialog.BUSY_AUTO_RESPONSE -> {
                     if (!m.fromGroup && text.isNotBlank()) {
-                        addChat(
+                        if (!RlvaImGate.canReceiveIm(rlva, from, m.fromName)) return
+                        val _ = appendLiveChat { id ->
                             ChatEntry(
-                                nextId(),
+                                id,
                                 ChatKind.IM,
                                 from,
                                 m.fromName,
@@ -83,13 +86,14 @@ internal class ViewerSessionChatHandler(
                                 false,
                                 clock(),
                                 peerName = m.fromName.takeIf { it.isNotBlank() },
-                            ),
-                        )
+                            )
+                        }
                     }
                 }
 
                 ImDialog.SESSION_INVITE -> {
                     if (m.sessionId == Messages.NULL_UUID) return
+                    if (from != agentIdBacking && !RlvaImGate.canReceiveGroupOrConferenceIm(rlva, m.sessionId, from, m.fromName)) return
                     val isKnownConference = m.sessionId in _conferenceSessions.value
                     val isFormalGroup = !isKnownConference && (
                         m.fromGroup ||
@@ -116,6 +120,7 @@ internal class ViewerSessionChatHandler(
 
                 ImDialog.SESSION_SEND -> {
                     if (m.sessionId != UUID(0, 0) && text.isNotBlank()) {
+                        if (from != agentIdBacking && !RlvaImGate.canReceiveGroupOrConferenceIm(rlva, m.sessionId, from, m.fromName)) return
                         if (m.sessionId in _conferenceSessions.value) {
                             if (!isMuted(m.sessionId, propertyFlag = MuteFlags.TEXT_CHAT)) {
                                 appendConferenceChatEntry(m.sessionId, from, m.fromName, text, outgoing = from == agentId)
@@ -142,7 +147,9 @@ internal class ViewerSessionChatHandler(
 
                 ImDialog.MESSAGE_FROM_OBJECT -> {
                     val now = clock()
-                    addChat(ChatEntry(nextId(), ChatKind.OBJECT_IM, m.fromAgentId, m.fromName, text, 1, null, false, now))
+                    val _ = appendLiveChat { id ->
+                        ChatEntry(id, ChatKind.OBJECT_IM, m.fromAgentId, m.fromName, text, 1, null, false, now)
+                    }
                     inspectRentalObjectMessage(
                         session = session,
                         senderId = m.fromAgentId,
@@ -242,7 +249,20 @@ internal class ViewerSessionChatHandler(
                     val cfg = _presenceConfig.value
                     val isFriend = _friends.value.any { it.id == from }
                     val exemptFromBusyDecline = isFriend && cfg.busyExemptFriendsFromTpDecline
-                    if (!isOffline &&
+                    val rlvaAutoAccept = !isOffline &&
+                        _state.value == ConnectionState.CONNECTED &&
+                        rlva.shouldAutoAcceptTeleportLure(from)
+                    if (rlvaAutoAccept) {
+                        val lure = PendingOffer.Lure(m.sessionId, m.fromName, text, from)
+                        if (!mapLandmarkHandler.isTeleportBlockedWhileSeated()) {
+                            system("Auto-accepted teleport offer from ${m.fromName} (RLVa)")
+                            mapLandmarkHandler.acceptAutoTeleportLure(lure)
+                        } else {
+                            system("${m.fromName} offered you a teleport: $text")
+                            _offers.update { it + lure }
+                            recordOfferNotification(lure)
+                        }
+                    } else if (!isOffline &&
                         cfg.status == PresenceStatus.BUSY &&
                         cfg.busyAutoDeclineTp &&
                         !exemptFromBusyDecline &&
@@ -267,10 +287,10 @@ internal class ViewerSessionChatHandler(
                             cfg.autoAcceptFriendTp &&
                             _state.value == ConnectionState.CONNECTED &&
                             rlva.canAcceptTeleportLure(from) &&
-                            checkManualTeleportAllowedWhileSeated()
+                            !mapLandmarkHandler.isTeleportBlockedWhileSeated()
                         if (canAutoAccept) {
                             system("Auto-accepted teleport offer from ${m.fromName}")
-                            acceptOffer(lure)
+                            mapLandmarkHandler.acceptAutoTeleportLure(lure)
                         } else {
                             system("${m.fromName} offered you a teleport: $text")
                             _offers.update { it + lure }
@@ -362,7 +382,9 @@ internal class ViewerSessionChatHandler(
                 }
 
                 ImDialog.TYPING_START -> {
-                    if (!m.fromGroup && !isOffline) noteTypingPeer(from, typing = true)
+                    if (!m.fromGroup && !isOffline && RlvaImGate.canReceiveIm(rlva, from, m.fromName)) {
+                        noteTypingPeer(from, typing = true)
+                    }
                 }
 
                 ImDialog.TYPING_STOP -> {

@@ -4,8 +4,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -20,6 +18,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -27,11 +26,13 @@ import app.linkpoint.viewer.ChatDraftKey
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.ui.components.AdaptiveActionBarDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveActionItem
 import app.linkpoint.viewer.ui.components.AdaptiveComposerInputBar
 import app.linkpoint.viewer.ui.components.HapticEffect
@@ -44,15 +45,31 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointFieldError
-import app.linkpoint.viewer.ui.components.pipBoyCornerBrackets
+import app.linkpoint.viewer.ui.components.rememberChromeSurfaceFrame
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
+import app.linkpoint.viewer.ui.components.resolveChromeSurfaceFramingSpec
 import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
-import app.linkpoint.viewer.ui.components.resolvePipBoyTacticalAccentColor
-import app.linkpoint.viewer.ui.components.resolveStargateChromeFramingSpec
-import app.linkpoint.viewer.ui.components.stargateChromeSurfaceFrame
 import app.linkpoint.viewer.voice.AndroidSpeechRecognizerClient
 import app.linkpoint.viewer.voice.ChatVoiceDictationController
 import app.linkpoint.viewer.voice.DictationState
+
+/**
+ * Lower bound for full-width chat's inline controls. The existing compact layout moves the
+ * optional leading action and secondary actions into its overflow menu before they starve input.
+ * Actual label-sized controls can be wider than the minimum touch-target slots.
+ */
+internal fun chatComposerCompactWidthThreshold(
+    secondaryActionCount: Int,
+    hasLeadingControl: Boolean,
+    horizontalPadding: Dp,
+    horizontalSpacing: Dp,
+): Dp {
+    val fixedSlotCount = 1 + secondaryActionCount.coerceAtLeast(0) + if (hasLeadingControl) 1 else 0
+    val minimumInlineWidth = AdaptiveActionBarDefaults.MIN_COMPOSER_INPUT_WIDTH +
+        (AdaptiveActionBarDefaults.MIN_TOUCH_TARGET + horizontalSpacing) * fixedSlotCount +
+        horizontalPadding * 2
+    return maxOf(AdaptiveActionBarDefaults.COMPACT_WIDTH_THRESHOLD, minimumInlineWidth)
+}
 
 @Composable
 internal fun Composer(
@@ -83,6 +100,8 @@ internal fun Composer(
     val lifecycleOwner = LocalLifecycleOwner.current
     val performHaptic = rememberHapticPerformer()
     val autoSendDictatedChat by host.autoSendDictatedChat.collectAsStateWithLifecycle()
+    val recentEmojiShortcodes by host.recentEmojiShortcodes.collectAsStateWithLifecycle()
+    var emojiPickerOpen by rememberSaveable(dictationKey) { mutableStateOf(false) }
     val autoReplace = rememberChatAutoReplaceController(
         host = host,
         text = text,
@@ -208,53 +227,35 @@ internal fun Composer(
             colorScheme = cs,
             isLight = lp.isLight,
             trackOutline = lp.trackOutline,
+            highContrast = LocalHighContrastEnabled.current,
         )
     } else {
         null
     }
-    val stargateBarChrome = resolveStargateChromeFramingSpec(
+    val barChrome = resolveChromeSurfaceFramingSpec(
         pack = pack,
         colorScheme = cs,
         containerColor = composerContainerColor,
-        border = if (pipBoyTokens != null) look.borderStroke(color = pipBoyTokens.composerBorder) else null,
+        border = if (isPipBoy && pipBoyTokens != null) look.borderStroke(color = pipBoyTokens.composerBorder) else null,
         chamferSize = pack.cornerSmall.coerceAtLeast(4.dp),
     )
-    val composerBarModifier = when {
-        isPipBoy ->
-            Modifier
-                .fillMaxWidth()
-                .shellOverlayBottomPadding()
-                .pipBoyCornerBrackets(
-                    color = resolvePipBoyTacticalAccentColor(
-                        accentColor = cs.primary,
-                        surfaceBackground = composerContainerColor,
-                    ),
-                )
-                .testTag("chat_composer_bar")
-
-        stargateBarChrome.isStargateFrame ->
-            Modifier
-                .fillMaxWidth()
-                .shellOverlayBottomPadding()
-                .stargateChromeSurfaceFrame(
-                    pack = pack,
-                    colorScheme = cs,
-                    containerColor = composerContainerColor,
-                    chamferSize = stargateBarChrome.chamferSize,
-                )
-                .testTag("chat_composer_bar")
-
-        else ->
-            Modifier
-                .fillMaxWidth()
-                .shellOverlayBottomPadding()
-                .testTag("chat_composer_bar")
-    }
+    val composerBarModifier = Modifier
+        .fillMaxWidth()
+        .shellOverlayBottomPadding()
+        .rememberChromeSurfaceFrame(
+            pack = pack,
+            colorScheme = cs,
+            containerColor = composerContainerColor,
+            chamferSize = barChrome.chamferSize,
+            includePipBoyBrackets = isPipBoy,
+            includeCyberpunkCornerTicks = true,
+        )
+        .testTag("chat_composer_bar")
     ThemedSurface(
         role = ThemedSurfaceRole.PANEL,
         shape = RectangleShape,
         containerColor = composerContainerColor,
-        border = stargateBarChrome.surfaceBorder,
+        border = barChrome.surfaceBorder,
         useDefaultBorder = false,
         modifier = composerBarModifier,
     ) {
@@ -262,9 +263,12 @@ internal fun Composer(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            ThemedHorizontalDivider(
-                color = stargateBarChrome.tacticalColors?.divider ?: Color.Unspecified,
-            )
+            if (barChrome.surfaceBorder == null) {
+                ThemedHorizontalDivider(
+                    modifier = Modifier.testTag("chat_composer_top_divider"),
+                    color = barChrome.dividerColor ?: Color.Unspecified,
+                )
+            }
             Column(
                 modifier = Modifier
                     .widthIn(max = readingMeasure)
@@ -300,6 +304,7 @@ internal fun Composer(
                     stringResource(R.string.world_world_chat_bar_dictate_start)
                 }
                 val historyRecallLabel = stringResource(R.string.social_chat_history_prev_cd)
+                val emojiPickerLabel = stringResource(R.string.social_chat_emoji_picker_cd)
                 val replyTranslateLabel = stringResource(R.string.social_chat_reply_translate_toggle_cd)
                 val roleplayToggleLabel = stringResource(R.string.roleplay_strip_toggle_cd)
                 val composerSecondaryActions = buildList {
@@ -314,11 +319,21 @@ internal fun Composer(
                             ),
                         )
                     }
+                    add(
+                        AdaptiveActionItem(
+                            label = emojiPickerLabel,
+                            icon = LinkpointIcons.Comms.EmojiGesture,
+                            selected = emojiPickerOpen,
+                            iconTint = if (emojiPickerOpen) cs.primary else cs.onSurfaceVariant,
+                            onClick = { emojiPickerOpen = !emojiPickerOpen },
+                            testTag = "chat_composer_emoji_toggle",
+                        ),
+                    )
                     if (speechRecognitionAvailable) {
                         add(
                             AdaptiveActionItem(
                                 label = dictateActionLabel,
-                                icon = if (isListening) Icons.Filled.Stop else LinkpointIcons.Media.VoiceMic,
+                                icon = if (isListening) LinkpointIcons.Media.Stop else LinkpointIcons.Media.VoiceMic,
                                 iconTint = if (isListening) cs.error else cs.onSurfaceVariant,
                                 stateDescription = dictateStateLabel,
                                 playInteractionSound = false,
@@ -365,9 +380,20 @@ internal fun Composer(
                         )
                     }
                 }
+                val composerHorizontalPadding = LocalLinkpointDensity.current.textButtonHorizontalPadding
+                val composerHorizontalSpacing = 6.dp
                 AdaptiveComposerInputBar(
-                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 6.dp),
-                    horizontalSpacing = 6.dp,
+                    contentPadding = PaddingValues(horizontal = composerHorizontalPadding, vertical = 6.dp),
+                    horizontalSpacing = composerHorizontalSpacing,
+                    compactWidthThreshold = maxOf(
+                        680.dp,
+                        chatComposerCompactWidthThreshold(
+                            secondaryActionCount = composerSecondaryActions.size,
+                            hasLeadingControl = leadingControl != null,
+                            horizontalPadding = composerHorizontalPadding,
+                            horizontalSpacing = composerHorizontalSpacing,
+                        ),
+                    ),
                     leadingContent = leadingControl,
                     leadingOverflowActions = leadingOverflowActions,
                     secondaryActions = composerSecondaryActions,
@@ -445,5 +471,12 @@ internal fun Composer(
                 )
             }
         }
+    }
+    if (emojiPickerOpen) {
+        ChatEmojiPickerSheet(
+            recentShortcodes = recentEmojiShortcodes,
+            onSelectEmoji = composerAssist.onInsertEmoji,
+            onDismiss = { emojiPickerOpen = false },
+        )
     }
 }

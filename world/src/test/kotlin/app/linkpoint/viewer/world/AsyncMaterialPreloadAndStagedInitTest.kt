@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.diagnostics.MaterialCompileRecord
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.viewer.world.gles.GlesProgram
@@ -33,29 +34,7 @@ import java.util.concurrent.atomic.AtomicInteger
  */
 class AsyncMaterialPreloadAndStagedInitTest {
 
-    private fun readAppSource(relPath: String): String {
-        val candidates = listOf(File(relPath), File("app", relPath), File("../app", relPath), File("world", relPath))
-        val file = candidates.firstOrNull { it.exists() }
-            ?: error("Could not locate $relPath from ${File(".").absolutePath}")
-        val files = when (file.name) {
-            "WorldRenderer.kt" -> listOf(
-                file,
-                File(file.parentFile, "WorldRendererPolicies.kt"),
-                File(file.parentFile, "WorldRendererHelpers.kt"),
-                File(file.parentFile, "WorldRendererHudDelegate.kt"),
-                File(file.parentFile, "WorldRendererFrameLoopDelegate.kt"),
-                File(file.parentFile, "WorldRendererSceneSyncDelegate.kt"),
-                File(file.parentFile, "WorldRendererAvatarEffectsDelegate.kt"),
-                File(file.parentFile, "WorldRendererMaterialTextureDelegate.kt"),
-                File(file.parentFile, "WorldRendererEnvironmentDelegate.kt"),
-                File(file.parentFile, "WorldRendererParticleDelegate.kt"),
-                File(file.parentFile, "WorldRendererDiagnosticsDelegate.kt"),
-            )
-
-            else -> listOf(file)
-        }
-        return files.joinToString("\n") { it.readText() }
-    }
+    private fun loadPackage(moduleDir: String, packageName: String, symbolName: String? = null): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName, symbolName = symbolName)
 
     private fun sampleMatSource(name: String): String = """
         material {
@@ -473,10 +452,10 @@ class AsyncMaterialPreloadAndStagedInitTest {
 
     @Test
     fun `source contracts enforce async WorldScreen init, deferred GPU setup, and staged GLES init`() {
-        val worldScreen = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
-        val weatherRenderer = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WeatherRenderer.kt")
-        val worldRenderer = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
-        val glesRenderer = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
+        val worldScreen = loadPackage("app", "app.linkpoint.viewer.ui")
+        val weatherRenderer = loadPackage("world", "app.linkpoint.viewer.world", "WeatherRenderer")
+        val worldRenderer = loadPackage("world", "app.linkpoint.viewer.world")
+        val glesRenderer = loadPackage("world", "app.linkpoint.viewer.world.gles")
 
         // WorldScreen uses async LaunchedEffect(renderEngineBackend) instead of synchronous remember(renderEngineBackend).
         assertFalse(
@@ -602,6 +581,11 @@ class AsyncMaterialPreloadAndStagedInitTest {
                 "water_lit",
                 "clouds",
                 "prim_mirror",
+                "avatar_skin_sss",
+                "avatar_skin_sss_mask",
+                "prim_lit_ext",
+                "prim_lit_ext_mask",
+                "prim_lit_ext_blend",
             ),
             MaterialVariantWarmupCoordinator.CORE_WARMUP_MATERIAL_NAMES,
         )
@@ -948,17 +932,17 @@ class AsyncMaterialPreloadAndStagedInitTest {
 
     @Test
     fun `source contracts verify core and optional shader variant warmup wiring and disposal safety`() {
-        val materialsSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/Materials.kt")
-        val worldRendererSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
-        val worldScreenSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
+        val materialsSrc = loadPackage("world", "app.linkpoint.viewer.world")
+        val worldRendererSrc = loadPackage("world", "app.linkpoint.viewer.world")
+        val worldScreenSrc = loadPackage("app", "app.linkpoint.viewer.ui")
 
         assertTrue(
             "Materials must define warmCoreVariants helper",
             materialsSrc.contains("fun warmCoreVariants("),
         )
         assertTrue(
-            "Materials must call Material.compile with CompilerPriorityQueue.HIGH",
-            materialsSrc.contains("material.compile(Material.CompilerPriorityQueue.HIGH, mask, handler, callback)"),
+            "Materials must call Material.compile with the selected CompilerPriorityQueue",
+            materialsSrc.contains("material.compile(priorityQueue, mask, handler, callback)"),
         )
         assertTrue(
             "Materials.destroy must cancel pending warmup callbacks",

@@ -5,7 +5,6 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Badge
-import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.SortByAlpha
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -49,7 +48,6 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -127,7 +125,7 @@ internal fun LazyListScope.groupDetailOverviewItems(
                 ) {
                     groupTitles.forEach { roleTitle ->
                         val label = roleTitle.title.ifBlank { "—" }
-                        ThemedHudChip(
+                        ThemedChip(
                             label = label,
                             icon = Icons.Filled.Badge,
                             selected = roleTitle.selected,
@@ -136,7 +134,7 @@ internal fun LazyListScope.groupDetailOverviewItems(
                                     host.session.updateGroupTitle(current.id, roleTitle.roleId)
                                 }
                             },
-                            modifier = Modifier.testTag("group_title_${roleTitle.roleId}"),
+                            modifier = Modifier.testTagForRoleId("group_title", roleTitle.roleId),
                         )
                     }
                 }
@@ -234,7 +232,7 @@ internal fun LazyListScope.groupDetailOverviewItems(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.End,
         ) {
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.group_action_leave),
                 icon = LinkpointIcons.System.Logout,
                 accent = cs.error,
@@ -358,7 +356,7 @@ internal fun LazyListScope.groupDetailNoticesItems(
                                 .testTag("group_notices_search_clear"),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Clear,
+                                imageVector = LinkpointIcons.Action.ClearInput,
                                 contentDescription = stringResource(
                                     R.string.group_notices_search_clear_cd,
                                 ),

@@ -1,0 +1,538 @@
+package app.linkpoint.viewer.ui
+
+import android.content.Context
+import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.NavigationLayoutPreset
+import app.linkpoint.viewer.data.NavigationLayoutSettings
+import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.showUndoSnackbar
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+
+@Composable
+internal fun SettingsNavigationLayoutPanel(
+    host: ViewerHost,
+    accentColor: Color,
+    collapsible: Boolean,
+    expanded: Boolean,
+    onToggleExpanded: () -> Unit,
+    collapseToggleTestTag: String,
+) {
+    val navLayout by host.navigationLayoutSettings.collectAsStateWithLifecycle()
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val snackbarHost = LocalSnackbarHostState.current
+    val normalized = navLayout.normalized()
+    val visibleCount = normalized.visibleDestinationOrder().size
+    val totalCount = NavigationLayoutSettings.CANONICAL_DESTINATION_ORDER.size
+    val activePreset = normalized.matchingPreset()
+    val presetLabel = stringResource(presetLabelRes(activePreset))
+
+    ThemedToolPanel(
+        title = stringResource(R.string.settings_nav_layout_panel_title),
+        subtitle = stringResource(
+            R.string.settings_nav_layout_panel_subtitle,
+            visibleCount,
+            totalCount,
+            presetLabel,
+        ),
+        accentColor = accentColor,
+        collapsible = collapsible,
+        expanded = expanded,
+        onToggleExpanded = onToggleExpanded,
+        collapseToggleTestTag = collapseToggleTestTag,
+        modifier = Modifier.testTag(SETTINGS_NAVIGATION_LAYOUT_PANEL_KEY),
+    ) {
+        NavigationLayoutEditorContent(
+            settings = normalized,
+            onMoveUp = { key -> host.updateNavigationLayoutSettings { it.moveUp(key) } },
+            onMoveDown = { key -> host.updateNavigationLayoutSettings { it.moveDown(key) } },
+            onSwap = { first, second -> host.updateNavigationLayoutSettings { it.swap(first, second) } },
+            onToggleHidden = { key -> host.updateNavigationLayoutSettings { it.toggleHidden(key) } },
+            onSelectPreset = host::applyNavigationLayoutPreset,
+            onReset = {
+                resetNavigationLayoutSettingsWithUndo(host, ctx, scope, snackbarHost)
+            },
+        )
+    }
+}
+
+@Composable
+internal fun NavigationLayoutEditorContent(
+    settings: NavigationLayoutSettings,
+    onMoveUp: (String) -> Unit,
+    onMoveDown: (String) -> Unit,
+    onSwap: (String, String) -> Unit,
+    onToggleHidden: (String) -> Unit,
+    onSelectPreset: (NavigationLayoutPreset) -> Unit,
+    onReset: () -> Unit,
+) {
+    val ctx = LocalContext.current
+    val density = LocalLinkpointDensity.current
+    val normalized = settings.normalized()
+    val activePreset = normalized.matchingPreset()
+    val compactKeys = remember(normalized) { normalized.compactDestinationOrder().toSet() }
+    var pendingSwapKey by remember { mutableStateOf<String?>(null) }
+    var liveAnnouncement by remember { mutableStateOf("") }
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(density.itemSpacing),
+    ) {
+        Text(
+            text = stringResource(R.string.settings_nav_layout_description),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
+        ThemedSectionTitle(stringResource(R.string.settings_nav_layout_presets_title))
+
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+        ) {
+            for (preset in NavigationLayoutPreset.entries) {
+                val label = stringResource(presetLabelRes(preset))
+                ThemedChip(
+                    selected = activePreset == preset,
+                    onClick = {
+                        pendingSwapKey = null
+                        onSelectPreset(preset)
+                        liveAnnouncement = ctx.getString(
+                            R.string.settings_nav_layout_announce_preset,
+                            label,
+                        )
+                    },
+                    label = { Text(label) },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("settings_nav_layout_preset_${preset.key}"),
+                )
+            }
+        }
+
+        if (liveAnnouncement.isNotEmpty()) {
+            Text(
+                text = liveAnnouncement,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .linkpointPoliteStatus(liveAnnouncement)
+                    .testTag("settings_nav_layout_live_announcement"),
+            )
+        } else {
+            Spacer(
+                modifier = Modifier
+                    .height(0.dp)
+                    .linkpointPoliteStatus("")
+                    .testTag("settings_nav_layout_live_announcement"),
+            )
+        }
+
+        ThemedHorizontalDivider()
+
+        ThemedSectionTitle(stringResource(R.string.settings_nav_layout_destinations_title))
+
+        val order = normalized.destinationOrder
+        order.forEachIndexed { index, key ->
+            val destination = resolveNavDestination(key)
+            val destinationLabel = if (destination != null) {
+                stringResource(destination.labelRes)
+            } else {
+                key
+            }
+            val isHidden = normalized.isHidden(key)
+            val isProtected = NavigationLayoutSettings.isProtectedDestination(key)
+            val isInCompactBar = key in compactKeys && !isHidden
+            val isSwapSource = pendingSwapKey == key
+            val pendingSourceLabel = pendingSwapKey?.let { pendingKey ->
+                resolveNavDestination(pendingKey)?.let { ctx.getString(it.labelRes) } ?: pendingKey
+            }
+
+            NavigationLayoutDestinationRow(
+                key = key,
+                index = index,
+                totalCount = order.size,
+                destination = destination,
+                destinationLabel = destinationLabel,
+                isHidden = isHidden,
+                isProtected = isProtected,
+                isInCompactBar = isInCompactBar,
+                isSwapSource = isSwapSource,
+                pendingSwapSourceLabel = pendingSourceLabel,
+                onMoveUp = {
+                    if (index > 0) {
+                        pendingSwapKey = null
+                        onMoveUp(key)
+                        liveAnnouncement = ctx.getString(
+                            R.string.settings_nav_layout_announce_moved,
+                            destinationLabel,
+                            index,
+                        )
+                    }
+                },
+                onMoveDown = {
+                    if (index < order.lastIndex) {
+                        pendingSwapKey = null
+                        onMoveDown(key)
+                        liveAnnouncement = ctx.getString(
+                            R.string.settings_nav_layout_announce_moved,
+                            destinationLabel,
+                            index + 2,
+                        )
+                    }
+                },
+                onSwapClick = {
+                    val activeSource = pendingSwapKey
+                    when {
+                        activeSource == null -> {
+                            pendingSwapKey = key
+                            liveAnnouncement = ctx.getString(
+                                R.string.settings_nav_layout_announce_swap_started,
+                                destinationLabel,
+                            )
+                        }
+
+                        activeSource == key -> {
+                            pendingSwapKey = null
+                            liveAnnouncement = ctx.getString(
+                                R.string.settings_nav_layout_announce_swap_cancelled,
+                                destinationLabel,
+                            )
+                        }
+
+                        else -> {
+                            val sourceLabel = resolveNavDestination(activeSource)?.let {
+                                ctx.getString(it.labelRes)
+                            } ?: activeSource
+                            pendingSwapKey = null
+                            onSwap(activeSource, key)
+                            liveAnnouncement = ctx.getString(
+                                R.string.settings_nav_layout_announce_swapped,
+                                sourceLabel,
+                                destinationLabel,
+                            )
+                        }
+                    }
+                },
+                onToggleHidden = {
+                    if (!isProtected) {
+                        pendingSwapKey = null
+                        onToggleHidden(key)
+                        liveAnnouncement = if (isHidden) {
+                            ctx.getString(R.string.settings_nav_layout_announce_shown, destinationLabel)
+                        } else {
+                            ctx.getString(R.string.settings_nav_layout_announce_hidden, destinationLabel)
+                        }
+                    }
+                },
+            )
+        }
+
+        ThemedHorizontalDivider()
+
+        ThemedButton(
+            onClick = {
+                pendingSwapKey = null
+                onReset()
+                liveAnnouncement = ctx.getString(R.string.settings_nav_layout_reset_undo)
+            },
+            enabled = !normalized.isDefault,
+            variant = ThemedButtonVariant.OUTLINED,
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("settings_nav_layout_reset"),
+        ) {
+            Icon(
+                imageVector = LinkpointIcons.Action.ResetUndo,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.settings_nav_layout_reset_action))
+        }
+    }
+}
+
+@Composable
+private fun NavigationLayoutDestinationRow(
+    key: String,
+    index: Int,
+    totalCount: Int,
+    destination: NavDestination?,
+    destinationLabel: String,
+    isHidden: Boolean,
+    isProtected: Boolean,
+    isInCompactBar: Boolean,
+    isSwapSource: Boolean,
+    pendingSwapSourceLabel: String?,
+    onMoveUp: () -> Unit,
+    onMoveDown: () -> Unit,
+    onSwapClick: () -> Unit,
+    onToggleHidden: () -> Unit,
+) {
+    val canMoveUp = index > 0
+    val canMoveDown = index < totalCount - 1
+    val moveUpLabel = stringResource(R.string.settings_nav_layout_move_up_cd, destinationLabel)
+    val moveDownLabel = stringResource(R.string.settings_nav_layout_move_down_cd, destinationLabel)
+    val swapLabel = when {
+        isSwapSource -> stringResource(R.string.settings_nav_layout_swap_cancel_cd, destinationLabel)
+
+        pendingSwapSourceLabel != null -> stringResource(
+            R.string.settings_nav_layout_swap_complete_cd,
+            pendingSwapSourceLabel,
+            destinationLabel,
+        )
+
+        else -> stringResource(R.string.settings_nav_layout_swap_start_cd, destinationLabel)
+    }
+    val visibilityLabel = when {
+        isProtected -> stringResource(R.string.settings_nav_layout_protected_cd, destinationLabel)
+        isHidden -> stringResource(R.string.settings_nav_layout_show_cd, destinationLabel)
+        else -> stringResource(R.string.settings_nav_layout_hide_cd, destinationLabel)
+    }
+    val statusText = when {
+        isProtected -> stringResource(R.string.settings_nav_layout_status_protected)
+        isHidden -> stringResource(R.string.settings_nav_layout_status_hidden)
+        isInCompactBar -> stringResource(R.string.settings_nav_layout_status_compact_bar)
+        else -> stringResource(R.string.settings_nav_layout_status_rail_only)
+    }
+
+    val rowActions = buildList {
+        if (canMoveUp) {
+            add(
+                CustomAccessibilityAction(moveUpLabel) {
+                    onMoveUp()
+                    true
+                },
+            )
+        }
+        if (canMoveDown) {
+            add(
+                CustomAccessibilityAction(moveDownLabel) {
+                    onMoveDown()
+                    true
+                },
+            )
+        }
+        add(
+            CustomAccessibilityAction(swapLabel) {
+                onSwapClick()
+                true
+            },
+        )
+        if (!isProtected) {
+            add(
+                CustomAccessibilityAction(visibilityLabel) {
+                    onToggleHidden()
+                    true
+                },
+            )
+        }
+    }
+
+    val density = LocalLinkpointDensity.current
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics { customActions = rowActions }
+            .testTag("settings_nav_layout_row_$key"),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+            ) {
+                if (destination != null) {
+                    Icon(
+                        imageVector = destination.icon,
+                        contentDescription = null,
+                        tint = if (isHidden) {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        } else {
+                            MaterialTheme.colorScheme.primary
+                        },
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(
+                            R.string.settings_nav_layout_row_title,
+                            index + 1,
+                            destinationLabel,
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        color = if (isHidden) {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
+                    )
+                    Text(
+                        text = statusText,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (isSwapSource) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ThemedIconButton(
+                    onClick = onMoveUp,
+                    enabled = canMoveUp,
+                    minSize = 48.dp,
+                    modifier = Modifier.testTag("settings_nav_layout_move_up_$key"),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Nav.ChevronUp,
+                        contentDescription = moveUpLabel,
+                    )
+                }
+                ThemedIconButton(
+                    onClick = onMoveDown,
+                    enabled = canMoveDown,
+                    minSize = 48.dp,
+                    modifier = Modifier.testTag("settings_nav_layout_move_down_$key"),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Nav.ChevronDown,
+                        contentDescription = moveDownLabel,
+                    )
+                }
+                ThemedIconButton(
+                    onClick = onSwapClick,
+                    checked = isSwapSource,
+                    minSize = 48.dp,
+                    modifier = Modifier.testTag("settings_nav_layout_swap_$key"),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Action.MoveObject,
+                        contentDescription = swapLabel,
+                    )
+                }
+                ThemedIconButton(
+                    onClick = onToggleHidden,
+                    enabled = !isProtected,
+                    checked = !isHidden && !isProtected,
+                    minSize = 48.dp,
+                    modifier = Modifier.testTag("settings_nav_layout_visibility_$key"),
+                ) {
+                    Icon(
+                        imageVector = when {
+                            isProtected -> LinkpointIcons.System.Locked
+                            isHidden -> LinkpointIcons.Action.VisibilityOff
+                            else -> LinkpointIcons.Action.VisibilityOn
+                        },
+                        contentDescription = visibilityLabel,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@StringRes
+internal fun presetLabelRes(preset: NavigationLayoutPreset?): Int = when (preset) {
+    NavigationLayoutPreset.DEFAULT -> R.string.settings_nav_layout_preset_default
+    NavigationLayoutPreset.SOCIAL -> R.string.settings_nav_layout_preset_social
+    NavigationLayoutPreset.BUILDER -> R.string.settings_nav_layout_preset_builder
+    NavigationLayoutPreset.EXPLORER -> R.string.settings_nav_layout_preset_explorer
+    null -> R.string.settings_nav_layout_preset_custom
+}
+
+internal fun resolveNavDestination(key: String): NavDestination? = NavDestination.fromRouteName(key)
+
+/**
+ * Snapshots [NavigationLayoutSettings], resets them to defaults, and presents an
+ * accessibility-aware Undo snackbar that restores the prior snapshot if tapped.
+ */
+internal fun resetNavigationLayoutSettingsWithUndo(
+    host: ViewerHost,
+    ctx: Context,
+    scope: CoroutineScope,
+    snackbarHost: SnackbarHostState?,
+) {
+    val previousLayout = host.navigationLayoutSettings.value
+    if (previousLayout.isDefault) return
+    host.resetNavigationLayoutSettings()
+    if (snackbarHost == null) return
+    val msg = ctx.getString(R.string.settings_nav_layout_reset_undo)
+    val undoLabel = ctx.getString(R.string.shell_undo_action)
+    scope.launch {
+        val _ = showUndoSnackbar(snackbarHost, msg, undoLabel) {
+            host.updateNavigationLayoutSettings { previousLayout }
+        }
+    }
+}

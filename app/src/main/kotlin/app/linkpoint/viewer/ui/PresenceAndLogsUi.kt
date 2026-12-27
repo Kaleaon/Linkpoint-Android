@@ -27,12 +27,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Reply
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.DoNotDisturbOn
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -42,7 +37,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -92,10 +86,10 @@ import app.linkpoint.viewer.security.GateDecision
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
-import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
@@ -107,6 +101,7 @@ import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
@@ -114,7 +109,6 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -146,7 +140,7 @@ private val chatLogTimeFmt: DateTimeFormatter =
 
 /** Returns the Material icon representing [PresenceStatus]. */
 internal fun PresenceStatus.icon(): ImageVector = when (this) {
-    PresenceStatus.ONLINE -> Icons.Filled.CheckCircle
+    PresenceStatus.ONLINE -> LinkpointIcons.Status.CheckCircle
     PresenceStatus.AWAY -> LinkpointIcons.Status.PresenceAway
     PresenceStatus.BUSY -> Icons.Filled.DoNotDisturbOn
 }
@@ -164,7 +158,6 @@ fun PresenceStatusChip(
     val onlineAutoResponseActive =
         presence.status == PresenceStatus.ONLINE && presence.hasActiveOnlineAutoResponse()
     val cs = MaterialTheme.colorScheme
-    val layout = LocalLinkpointLayout.current
     val shape = MaterialTheme.shapes.small
     val (container, content, border) = when (presence.status) {
         PresenceStatus.ONLINE -> Triple(
@@ -195,7 +188,7 @@ fun PresenceStatusChip(
     ThemedSurface(
         shape = shape,
         containerColor = container,
-        border = LocalLinkpointLook.current.borderStroke(color = border, width = layout.borderWidth),
+        border = LocalLinkpointLook.current.borderStroke(color = border),
         useDefaultBorder = false,
         modifier =
         modifier
@@ -460,15 +453,12 @@ fun PresenceSettingsDialog(
         }
     }
 
-    DisposableEffect(host.worldInput) {
-        onDispose { host.worldInput.textInputFocused = false }
-    }
-
     ThemedDialog(
         title = stringResource(R.string.social_presence_and_logs_presence_auto_response),
         onDismissRequest = onDismiss,
         canDismiss = !isDirty,
         onDismissBlocked = { showDiscardConfirm = true },
+        archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
         modifier = Modifier.testTag("presence_settings_dialog"),
         scrollableBody = false,
         confirmButton = {
@@ -582,9 +572,9 @@ fun PresenceSettingsDialog(
                     }
                     Icon(
                         imageVector = if (awayBusyMessagesExpanded) {
-                            Icons.Filled.ExpandLess
+                            LinkpointIcons.Nav.ExpandLess
                         } else {
-                            Icons.Filled.ExpandMore
+                            LinkpointIcons.Nav.ExpandMore
                         },
                         contentDescription = null,
                         tint = cs.onSurfaceVariant,
@@ -659,7 +649,7 @@ fun PresenceSettingsDialog(
                     } else {
                         stringResource(R.string.social_presence_auto_away_minutes, seconds / 60)
                     }
-                    ThemedHudChip(
+                    ThemedChip(
                         label = label,
                         icon = LinkpointIcons.Status.PresenceAway,
                         selected = autoAwayTimeoutSeconds == seconds,
@@ -922,10 +912,6 @@ fun ChatLogHistorySheet(
             }
         }
 
-    DisposableEffect(host.worldInput) {
-        onDispose { host.worldInput.textInputFocused = false }
-    }
-
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -1062,20 +1048,22 @@ fun ChatLogHistorySheet(
                                 .minimumInteractiveComponentSize()
                                 .testTag("chat_logs_clear_button"),
                         ) {
-                            Icon(Icons.Filled.DeleteOutline, contentDescription = stringResource(R.string.social_logs_clear_cd), tint = cs.error)
+                            Icon(LinkpointIcons.Action.DeleteOutline, contentDescription = stringResource(R.string.social_logs_clear_cd), tint = cs.error)
                         }
                     },
                 )
             },
             body = { listModifier ->
+                val headerExtraBottomSpace = (look.densityTokens.listSpacing - look.cardStackSpacing).coerceAtLeast(0.dp)
                 ResponsiveLazyColumn(
                     modifier = listModifier.testTag("chat_logs_body_list"),
                     contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: parent ThemedBottomSheet already applies sheet padding
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     item(key = "chat_logs_controls") {
                         Column(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = headerExtraBottomSpace),
                             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
                             ThemedSwitchRow(
@@ -1113,7 +1101,7 @@ fun ChatLogHistorySheet(
                                         ChatLogTimeWindow.LAST_3_HOURS -> R.string.social_logs_range_3h
                                         ChatLogTimeWindow.LAST_24_HOURS -> R.string.social_logs_range_24h
                                     }
-                                    ThemedHudChip(
+                                    ThemedChip(
                                         label = stringResource(labelRes),
                                         selected = timeWindow == option,
                                         onClick = {
@@ -1134,7 +1122,7 @@ fun ChatLogHistorySheet(
                                 trailingIcon = {
                                     if (searchQuery.isNotEmpty()) {
                                         ThemedIconButton(onClick = { searchQuery = "" }) {
-                                            Icon(Icons.Filled.Clear, contentDescription = stringResource(R.string.social_logs_clear_search_cd))
+                                            Icon(LinkpointIcons.Action.ClearInput, contentDescription = stringResource(R.string.social_logs_clear_search_cd))
                                         }
                                     }
                                 },
@@ -1158,7 +1146,7 @@ fun ChatLogHistorySheet(
                                     for (channelIndex in partitionedChannels.inline) {
                                         val (key, label) = channels[channelIndex]
                                         val chipLabel = if (key == ChatLogStore.CHANNEL_ALL) allChannelChipLabel else label
-                                        ThemedHudChip(
+                                        ThemedChip(
                                             label = chipLabel,
                                             selected = selectedChannel == key,
                                             role = Role.Tab,
@@ -1275,7 +1263,6 @@ fun ChatLogHistorySheet(
                                     }
                                 val openLabel = stringResource(R.string.social_presence_and_logs_open_conversation)
                                 ThemedCard(
-                                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                                     modifier =
                                     Modifier
                                         .fillMaxWidth()
@@ -1443,7 +1430,6 @@ fun AltAccountSwitcherDialog(
     val activeGrid = host.prefs.gridKey
     val activeName = host.activeAccountLabel()
     val cs = MaterialTheme.colorScheme
-    val layout = LocalLinkpointLayout.current
     var pendingRemoveProfile by remember { mutableStateOf<Pair<SavedAccountProfile, String>?>(null) }
     var biometricSwitchError by remember { mutableStateOf<String?>(null) }
 
@@ -1550,7 +1536,7 @@ fun AltAccountSwitcherDialog(
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                 ) {
                     PresenceStatus.entries.forEach { st ->
-                        ThemedHudChip(
+                        ThemedChip(
                             label = st.localizedLabel(),
                             icon = st.icon(),
                             selected = presence.status == st,
@@ -1618,7 +1604,6 @@ fun AltAccountSwitcherDialog(
                         monitorDisabled = monitorDisabled,
                         hasSavedPassword = hasSavedPwd,
                         cardShape = MaterialTheme.shapes.medium,
-                        borderWidth = layout.borderWidth,
                         onMonitor = {
                             if (isMonitored) {
                                 onDismiss()
@@ -1699,7 +1684,6 @@ private fun SavedAccountRow(
     monitorDisabled: Boolean,
     hasSavedPassword: Boolean,
     cardShape: androidx.compose.ui.graphics.Shape,
-    borderWidth: androidx.compose.ui.unit.Dp,
     onMonitor: () -> Unit,
     onSwitch: () -> Unit,
     onRemove: () -> Unit,
@@ -1708,8 +1692,8 @@ private fun SavedAccountRow(
     ThemedSurface(
         shape = cardShape,
         containerColor = when {
-            isActive -> cs.subtleContainerTint(ContainerTone.PRIMARY)
-            isMonitored -> cs.subtleContainerTint(ContainerTone.SECONDARY)
+            isActive -> cs.themedSubtleContainerTint(ContainerTone.PRIMARY)
+            isMonitored -> cs.themedSubtleContainerTint(ContainerTone.SECONDARY)
             else -> null
         },
         border = LocalLinkpointLook.current.borderStroke(
@@ -1718,7 +1702,6 @@ private fun SavedAccountRow(
                 isMonitored -> cs.secondary
                 else -> cs.outlineVariant
             },
-            width = borderWidth,
         ),
         modifier = Modifier.fillMaxWidth(),
     ) {

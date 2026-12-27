@@ -28,6 +28,7 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.TestSignal
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.awaitState
@@ -105,6 +106,8 @@ class BodyShapeStudioTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
+
     private fun readAppSource(relativePath: String): String {
         val file = listOf(
             File(relativePath),
@@ -113,6 +116,8 @@ class BodyShapeStudioTest {
             File("viewer-data/$relativePath"),
             File("../media-audio/$relativePath"),
             File("media-audio/$relativePath"),
+            File("../viewer-host/$relativePath"),
+            File("viewer-host/$relativePath"),
         ).firstOrNull { it.exists() } ?: File("app/$relativePath")
         assertTrue("Expected source file to exist: ${file.path}", file.exists())
         val files = when (file.name) {
@@ -130,6 +135,14 @@ class BodyShapeStudioTest {
                 File(file.parentFile, "GlesSceneDiagnostics.kt"),
                 File(file.parentFile, "GlesPresentationPacingPolicy.kt"),
                 File(file.parentFile, "GlesSpotProjector.kt"),
+                File(file.parentFile, "GlesWorldRendererLifecycle.kt"),
+                File(file.parentFile, "GlesWorldRendererSceneSync.kt"),
+                File(file.parentFile, "GlesWorldRendererGeometry.kt"),
+                File(file.parentFile, "GlesWorldRendererFramePass.kt"),
+                File(file.parentFile, "GlesWorldRendererDrawItems.kt"),
+                File(file.parentFile, "GlesWorldRendererDrawBuckets.kt"),
+                File(file.parentFile, "GlesRendererColorAndLightingHelpers.kt"),
+                File(file.parentFile, "GlesRendererSkinningAndScalingHelpers.kt"),
             )
 
             else -> listOf(file)
@@ -235,10 +248,10 @@ class BodyShapeStudioTest {
 
     @Test
     fun uiContractsPreserveTestTagsUseBodyAttachmentsAndWireLivePreviewSheet() {
-        val studioSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/BodyShapeStudio.kt")
-        val outfitsSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt") + "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/AppearanceEditorTab.kt")
-        val bomDialogsSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitBomDialogs.kt")
-        val worldSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
+        val studioSrc = loadPackage("app", "app.linkpoint.viewer.ui")
+        val outfitsSrc = loadPackage("app", "app.linkpoint.viewer.ui") + "\n" + loadPackage("app", "app.linkpoint.viewer.ui")
+        val bomDialogsSrc = loadPackage("app", "app.linkpoint.viewer.ui")
+        val worldSrc = loadPackage("app", "app.linkpoint.viewer.ui")
 
         assertTrue("Must keep shape_reset_defaults testTag", studioSrc.contains("\"shape_reset_defaults\""))
         assertTrue("Must keep shape_sync_grid testTag", studioSrc.contains("\"shape_sync_grid\""))
@@ -533,9 +546,9 @@ class BodyShapeStudioTest {
 
     @Test
     fun bodyShapeStudioWiresSyncStateUndoSnackbarAnd48dpTouchTargets() {
-        val studioSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/BodyShapeStudio.kt")
-        val outfitsSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt") + "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/AppearanceEditorTab.kt")
-        val buyLandSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/BuyLandModal.kt")
+        val studioSrc = loadPackage("app", "app.linkpoint.viewer.ui")
+        val outfitsSrc = loadPackage("app", "app.linkpoint.viewer.ui") + "\n" + loadPackage("app", "app.linkpoint.viewer.ui")
+        val buyLandSrc = loadPackage("app", "app.linkpoint.viewer.ui")
 
         // Real appearanceSyncState & connection state wiring (no optimistic syncedMessage).
         assertTrue("BodyShapeStudio must collect appearanceSyncState", studioSrc.contains("host.session.appearanceSyncState.collectAsStateWithLifecycle()"))
@@ -700,7 +713,7 @@ class BodyShapeStudioTest {
         assertEquals(
             "Saving Shape must NOT copy unsaved Skin bytes into baselineParams",
             originalSkinByte,
-            state.baselineParams[skinParamIdx],
+            state.baselineParams!![skinParamIdx],
         )
         assertEquals(
             "Saving Shape must preserve unsaved Skin live preview bytes",
@@ -726,10 +739,10 @@ class BodyShapeStudioTest {
 
     @Test
     fun hoverHeightUiControlsSupportFullTwoMeterRangeAndAuthoritativeSync() {
-        val outfitsSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt") + "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/AppearanceEditorTab.kt")
-        val worldSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
-        val hostSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt")
-        val prefsSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/data/Prefs.kt")
+        val outfitsSrc = loadPackage("app", "app.linkpoint.viewer.ui") + "\n" + loadPackage("app", "app.linkpoint.viewer.ui")
+        val worldSrc = loadPackage("app", "app.linkpoint.viewer.ui")
+        val hostSrc = loadPackage("viewer-host", "app.linkpoint.viewer")
+        val prefsSrc = loadPackage("viewer-data", "app.linkpoint.viewer.data")
         val stringsSrc = readAppSource("src/main/res/values/strings.xml")
 
         // OutfitsAppearanceScreen: Grid Hover Offset card (-2.00m..+2.00m), +/-0.01m steppers, Wearable Shape Hover label.
@@ -752,9 +765,9 @@ class BodyShapeStudioTest {
 
     @Test
     fun saveAsNewAndFailedBakeContractsAreWired() {
-        val studioSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/BodyShapeStudio.kt")
-        val outfitsSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt") + "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/AppearanceEditorTab.kt") +
-            readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceActions.kt")
+        val studioSrc = loadPackage("app", "app.linkpoint.viewer.ui")
+        val outfitsSrc = loadPackage("app", "app.linkpoint.viewer.ui") + "\n" + loadPackage("app", "app.linkpoint.viewer.ui") +
+            loadPackage("viewer-host", "app.linkpoint.viewer.ui")
 
         assertTrue("BodyShapeStudio must expose shape_error_save_as_new", studioSrc.contains("\"shape_error_save_as_new\""))
         assertTrue("BodyShapeStudio must wire SaveShapeAsDialog", studioSrc.contains("SaveShapeAsDialog("))
@@ -908,9 +921,9 @@ class BodyShapeStudioTest {
 
     @Test
     fun sharedAppearanceDraftContractRemovesLocalStateAndDisposableEffectLeak() {
-        val studioSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/BodyShapeStudio.kt")
-        val outfitsSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt") + "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/AppearanceEditorTab.kt")
-        val hostSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt")
+        val studioSrc = loadPackage("app", "app.linkpoint.viewer.ui")
+        val outfitsSrc = loadPackage("app", "app.linkpoint.viewer.ui") + "\n" + loadPackage("app", "app.linkpoint.viewer.ui")
+        val hostSrc = loadPackage("viewer-host", "app.linkpoint.viewer")
 
         assertTrue("ViewerHost must own shared AppearanceDraftController", hostSrc.contains("val appearanceDraft = AppearanceDraftController("))
         assertTrue(

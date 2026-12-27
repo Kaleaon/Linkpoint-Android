@@ -4,8 +4,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Call
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -533,7 +531,7 @@ internal fun GroupsChat(
                                 R.string.social_voice_start_call_cd,
                                 LocaleFormatters.isolateBidi(resolvedGroupName),
                             ),
-                            icon = Icons.Filled.Call,
+                            icon = LinkpointIcons.Comms.VoiceCall,
                             enabled = !groupCallController.isBusy,
                             onClick = groupCallController.requestAndStart,
                             testTag = "group_voice_call_button",
@@ -841,8 +839,13 @@ internal fun GroupsChat(
                     val keywordAlertStyle = resolveKeywordAlertStyle(keywordAlertConfig.highlightStyle)
                     val windowLayoutClass = LocalWindowLayoutClass.current
                     val splitSelection = LocalNonWorldSplitSelection.current
+                    val inSplitCockpitPane = LocalInSplitCockpitPane.current
                     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-                        val isWide = windowLayoutClass.canUseInternalTwoPaneSplit(maxWidth, splitSelection)
+                        val isWide = windowLayoutClass.canUseInternalTwoPaneSplit(
+                            containerWidthDp = maxWidth,
+                            splitSelection = splitSelection,
+                            inSplitCockpitPane = inSplitCockpitPane,
+                        )
                         val transcriptPane: @Composable (Modifier) -> Unit = { mod ->
                             TranscriptList(
                                 messages = transcriptMessages,
@@ -1057,6 +1060,7 @@ private fun GroupChatComposerSection(
         )
     }
 
+    val rlvaImRestrictedMsg = stringResource(R.string.core_notice_rlva_im_restricted)
     Composer(
         host = host,
         text = text,
@@ -1066,7 +1070,6 @@ private fun GroupChatComposerSection(
         },
         hint = stringResource(R.string.chat_message_hint, LocaleFormatters.isolateBidi(resolvedGroupName)),
         errorMessage = groupError,
-        onFocusChange = { host.worldInput.textInputFocused = it },
         dictationKey = groupDraftKey,
         canAutoSend = isConnected || host.canQueueOutboundChat(),
         onDictationError = onGroupErrorChange,
@@ -1089,24 +1092,17 @@ private fun GroupChatComposerSection(
         },
     ) { outgoingText ->
         val payload = resolveTranslatedOutgoingPayload(outgoingText, text, replyTranslateEnabled, outgoingPreview)
-        if (host.canQueueOutboundChat()) {
-            val enqueued = host.enqueueGroupChat(groupId = gid, text = payload, groupName = resolvedGroupName)
-            if (enqueued != null) {
-                onGroupErrorChange(null)
-                recordSentAndClearDraft(host, groupDraftKey, outgoingText)
-            } else {
-                onGroupErrorChange(queueFullMsg)
-            }
-        } else if (runConnectedSessionAction(
-                session = host.session,
-                disconnectedMessage = disconnectedMsg,
-                onDisconnected = onGroupErrorChange,
-            ) {
-                host.session.sendGroupChat(gid, payload)
-            }
-        ) {
-            onGroupErrorChange(null)
-            recordSentAndClearDraft(host, groupDraftKey, outgoingText)
-        }
+        val _ = dispatchGroupChatWithRlvaGuard(
+            host = host,
+            groupId = gid,
+            groupName = resolvedGroupName,
+            outgoingText = outgoingText,
+            payload = payload,
+            draftKey = groupDraftKey,
+            disconnectedMsg = disconnectedMsg,
+            queueFullMsg = queueFullMsg,
+            rlvaImRestrictedMsg = rlvaImRestrictedMsg,
+            onError = onGroupErrorChange,
+        )
     }
 }

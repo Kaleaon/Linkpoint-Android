@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,10 +17,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -67,8 +64,10 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
+import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
-import app.linkpoint.viewer.ui.components.AdaptiveSheetPresentation
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -602,22 +601,7 @@ fun SnapshotPreviewSheet(
         archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
         scrimTestTag = "snapshot_preview_backdrop",
     ) {
-        val isBottomSheet = LocalAdaptiveSheetSpec.current.presentation == AdaptiveSheetPresentation.BOTTOM_SHEET
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .then(
-                    if (isBottomSheet) {
-                        Modifier.safeAreaChromePadding(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
-                    } else {
-                        Modifier
-                    },
-                )
-                .testTag("snapshot_preview_sheet")
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.cardPadding),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
+        val headerContent: @Composable () -> Unit = {
             // Header: title + Retake + Close
             SnapshotPreviewHeader(
                 sheetTitle = sheetTitle,
@@ -636,7 +620,9 @@ fun SnapshotPreviewSheet(
                     }
                 },
             )
+        }
 
+        val previewImageContent: @Composable () -> Unit = {
             // 1. Framed Preview Image + Crop/Fit corner toggle + resolution caption
             val previewLocalW = if (activeStickerWebp) SnapshotCapture.STICKER_MAX_DIMENSION else localW
             val previewLocalH = if (activeStickerWebp) SnapshotCapture.STICKER_MAX_DIMENSION else localH
@@ -670,7 +656,9 @@ fun SnapshotPreviewSheet(
                     }
                 },
             )
+        }
 
+        val controlsContent: @Composable () -> Unit = {
             // 2. Destination Selector Chips (Profile Feed, Postcard, Inventory, Device)
             SnapshotPreviewDestinationRow(
                 selectedDestination = selectedDestination,
@@ -1129,6 +1117,14 @@ fun SnapshotPreviewSheet(
                 }
             }
         }
+
+        val adaptiveSpec = LocalAdaptiveSheetSpec.current
+        SnapshotPreviewStudioLayout(
+            adaptiveSpec = adaptiveSpec,
+            headerContent = headerContent,
+            previewImageContent = previewImageContent,
+            controlsContent = controlsContent,
+        )
     }
 }
 
@@ -1410,52 +1406,32 @@ private fun SnapshotPreviewDeviceSection(
 
     SnapshotPreviewStatusBanner(inlineStatus = inlineStatus, isError = inlineStatusIsError)
 
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-    ) {
-        ThemedButton(
-            onClick = onSaveToDevice,
-            modifier = Modifier
-                .weight(1f)
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("snapshot_preview_save_device"),
-            variant = ThemedButtonVariant.PRIMARY,
-            enabled = hasValidBitmap && !retaking && !savingToDevice && !sharingSnapshot && !isBusySubmitting,
-        ) {
-            Text(
-                text = stringResource(
+    AdaptiveCardActionBar(
+        actions = listOf(
+            AdaptiveCardButtonAction(
+                label = stringResource(
                     if (savingToDevice) R.string.phototools_action_saving else R.string.snapshot_preview_save_device,
                 ),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-
-        ThemedButton(
-            onClick = onShare,
-            modifier = Modifier
-                .weight(1f)
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("snapshot_preview_share"),
-            variant = ThemedButtonVariant.TONAL,
-            enabled = hasValidBitmap && !retaking && !sharingSnapshot && !savingToDevice && !isBusySubmitting,
-        ) {
-            Icon(
-                imageVector = LinkpointIcons.Action.Share,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(Modifier.width(6.dp))
-            Text(
-                text = stringResource(
+                onClick = onSaveToDevice,
+                enabled = hasValidBitmap && !retaking && !savingToDevice && !sharingSnapshot && !isBusySubmitting,
+                variant = ThemedButtonVariant.PRIMARY,
+                testTag = "snapshot_preview_save_device",
+            ),
+            AdaptiveCardButtonAction(
+                label = stringResource(
                     if (sharingSnapshot) R.string.snapshot_preview_sharing else R.string.snapshot_preview_share,
                 ),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
+                onClick = onShare,
+                enabled = hasValidBitmap && !retaking && !sharingSnapshot && !savingToDevice && !isBusySubmitting,
+                variant = ThemedButtonVariant.TONAL,
+                icon = LinkpointIcons.Action.Share,
+                testTag = "snapshot_preview_share",
+            ),
+        ),
+        strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+        horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+        verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+    )
 }
 
 @Composable

@@ -2,25 +2,41 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionContains
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.scene.AvatarComplexitySeverity
 import app.linkpoint.core.scene.SharedSpatialPinEntry
 import app.linkpoint.core.scene.SpatialPin
 import app.linkpoint.core.scene.SpatialPinCategory
 import app.linkpoint.core.scene.SpatialPinColor
 import app.linkpoint.viewer.PendingSpatialPinImport
+import app.linkpoint.viewer.theme.DensityProfile
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
@@ -28,13 +44,16 @@ import app.linkpoint.viewer.world.shared.ProjectedWorldLabelKind
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.util.UUID
+import kotlin.math.roundToInt
 
 @RunWith(RobolectricTestRunner::class)
 class SpatialPinUiRobolectricTest {
@@ -128,6 +147,271 @@ class SpatialPinUiRobolectricTest {
         assertEquals(
             0,
             composeRule.onAllNodesWithTag("world_spatial_pin_badge_${UUID(0L, 0L)}").fetchSemanticsNodes().size,
+        )
+    }
+
+    @Test
+    fun projectedWorldLabelOverlayDoesNotRecomposeAcross30PositionUpdatesWithZeroPins() {
+        val metrics = ProjectedWorldLabelCompositionMetrics()
+        val labelsFlow = MutableStateFlow(
+            listOf(
+                ProjectedWorldLabel(
+                    localId = 1L,
+                    kind = ProjectedWorldLabelKind.AVATAR_NAMEPLATE,
+                    text = "Bob Resident",
+                    secondaryText = "5m",
+                    screenX = 120f,
+                    screenY = 180f,
+                    distanceMeters = 5f,
+                ),
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CompositionLocalProvider(LocalProjectedWorldLabelCompositionMetrics provides metrics) {
+                    Box(Modifier.size(412.dp, 844.dp)) {
+                        ProjectedWorldLabelOverlay(
+                            labelsFlow = labelsFlow,
+                            visible = true,
+                            allowAvatarNames = true,
+                            showSpatialPins = true,
+                            onSelectSpatialPin = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val initialOverlayCompositions = metrics.overlayCompositions
+        val initialHitTargetCompositions = metrics.hitTargetScopeCompositions
+
+        repeat(30) { frame ->
+            labelsFlow.value = listOf(
+                ProjectedWorldLabel(
+                    localId = 1L,
+                    kind = ProjectedWorldLabelKind.AVATAR_NAMEPLATE,
+                    text = "Bob Resident",
+                    secondaryText = "5m",
+                    screenX = 120f + (frame + 1) * 4f,
+                    screenY = 180f + (frame + 1) * 3f,
+                    distanceMeters = 5f,
+                ),
+            )
+            composeRule.waitForIdle()
+        }
+
+        val overlayRecompositions = metrics.overlayCompositions - initialOverlayCompositions
+        val hitTargetRecompositions = metrics.hitTargetScopeCompositions - initialHitTargetCompositions
+        assertEquals(
+            "Zero-pin overlay should not recompose on 30 Hz camera movement",
+            0,
+            overlayRecompositions,
+        )
+        assertEquals(
+            "Zero-pin overlay should stay on draw-only Canvas path without entering hit-target scope",
+            0,
+            metrics.hitTargetScopeCompositions,
+        )
+        assertEquals(0, hitTargetRecompositions)
+    }
+
+    @Test
+    fun projectedWorldLabelOverlayMovesActiveSpatialPinInLayoutPhaseWithoutRecomposing() {
+        val pinId = UUID.fromString("bbbbbbbb-1111-2222-3333-cccccccccccc")
+        var selectedPinId: UUID? = null
+        val metrics = ProjectedWorldLabelCompositionMetrics()
+        val labelsFlow = MutableStateFlow(
+            listOf(
+                ProjectedWorldLabel(
+                    localId = 0L,
+                    kind = ProjectedWorldLabelKind.SPATIAL_PIN,
+                    text = "Sunset Photo Spot",
+                    secondaryText = "18m",
+                    screenX = 100f,
+                    screenY = 200f,
+                    distanceMeters = 18f,
+                    pinId = pinId,
+                    pinCategory = SpatialPinCategory.PHOTO_SPOT,
+                    pinColorArgb = SpatialPinColor.CYAN.argb,
+                ),
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CompositionLocalProvider(LocalProjectedWorldLabelCompositionMetrics provides metrics) {
+                    Box(Modifier.size(412.dp, 844.dp)) {
+                        ProjectedWorldLabelOverlay(
+                            labelsFlow = labelsFlow,
+                            visible = true,
+                            allowAvatarNames = true,
+                            showSpatialPins = true,
+                            onSelectSpatialPin = { selectedPinId = it },
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val initialBounds = composeRule.onNodeWithTag("world_spatial_pin_badge_$pinId").getUnclippedBoundsInRoot()
+        val initialOverlayCompositions = metrics.overlayCompositions
+        val initialHitTargetCompositions = metrics.hitTargetScopeCompositions
+
+        repeat(30) { frame ->
+            labelsFlow.value = listOf(
+                ProjectedWorldLabel(
+                    localId = 0L,
+                    kind = ProjectedWorldLabelKind.SPATIAL_PIN,
+                    text = "Sunset Photo Spot",
+                    secondaryText = "18m",
+                    screenX = 100f + (frame + 1) * 5f,
+                    screenY = 200f + (frame + 1) * 4f,
+                    distanceMeters = 18f,
+                    pinId = pinId,
+                    pinCategory = SpatialPinCategory.PHOTO_SPOT,
+                    pinColorArgb = SpatialPinColor.CYAN.argb,
+                ),
+            )
+            composeRule.waitForIdle()
+        }
+
+        val overlayRecompositions = metrics.overlayCompositions - initialOverlayCompositions
+        val hitTargetRecompositions = metrics.hitTargetScopeCompositions - initialHitTargetCompositions
+        assertEquals(
+            "Active spatial-pin overlay should not recompose when only screenX/screenY change",
+            0,
+            overlayRecompositions,
+        )
+        assertEquals(
+            "Active spatial-pin hit-target scope should not recompose when only screenX/screenY change",
+            0,
+            hitTargetRecompositions,
+        )
+
+        val movedBadge = composeRule.onNodeWithTag("world_spatial_pin_badge_$pinId")
+        val movedBounds = movedBadge.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Spatial pin touch target should move right during layout phase (before=${initialBounds.left}, after=${movedBounds.left})",
+            movedBounds.left > initialBounds.left,
+        )
+        assertTrue(
+            "Spatial pin touch target should move down during layout phase (before=${initialBounds.top}, after=${movedBounds.top})",
+            movedBounds.top > initialBounds.top,
+        )
+        movedBadge.performClick()
+        assertEquals(pinId, selectedPinId)
+    }
+
+    @Test
+    fun projectedWorldLabelOverlayMovesActiveXRayBadgeInLayoutPhaseWithoutRecomposing() {
+        val avatarId = UUID.fromString("dddddddd-1111-2222-3333-eeeeeeeeeeee")
+        var selectedAvatar: ProjectedWorldLabel? = null
+        val metrics = ProjectedWorldLabelCompositionMetrics()
+        val labelsFlow = MutableStateFlow(
+            listOf(
+                ProjectedWorldLabel(
+                    localId = 42L,
+                    kind = ProjectedWorldLabelKind.AVATAR_NAMEPLATE,
+                    text = "Heavy Guest",
+                    secondaryText = "8.2m",
+                    screenX = 110f,
+                    screenY = 160f,
+                    distanceMeters = 8.2f,
+                    avatarFullId = avatarId,
+                    arcScore = 142_000,
+                    complexitySeverity = AvatarComplexitySeverity.OVER_LIMIT,
+                    isJellyDoll = false,
+                ),
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CompositionLocalProvider(LocalProjectedWorldLabelCompositionMetrics provides metrics) {
+                    Box(Modifier.size(412.dp, 844.dp)) {
+                        ProjectedWorldLabelOverlay(
+                            labelsFlow = labelsFlow,
+                            visible = true,
+                            allowAvatarNames = true,
+                            complexityXRayEnabled = true,
+                            onSelectXRayAvatar = { selectedAvatar = it },
+                            showSpatialPins = false,
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val initialBounds = composeRule.onNodeWithTag("world_xray_arc_badge_$avatarId").getUnclippedBoundsInRoot()
+        val initialOverlayCompositions = metrics.overlayCompositions
+        val initialHitTargetCompositions = metrics.hitTargetScopeCompositions
+
+        var latestLabel = labelsFlow.value.first()
+        repeat(30) { frame ->
+            latestLabel = latestLabel.copy(
+                screenX = 110f + (frame + 1) * 5f,
+                screenY = 160f + (frame + 1) * 4f,
+            )
+            labelsFlow.value = listOf(latestLabel)
+            composeRule.waitForIdle()
+        }
+
+        val overlayRecompositions = metrics.overlayCompositions - initialOverlayCompositions
+        val hitTargetRecompositions = metrics.hitTargetScopeCompositions - initialHitTargetCompositions
+        assertEquals(
+            "X-Ray overlay should not recompose when only screenX/screenY change",
+            0,
+            overlayRecompositions,
+        )
+        assertEquals(
+            "X-Ray hit-target scope should not recompose when only screenX/screenY change",
+            0,
+            hitTargetRecompositions,
+        )
+
+        val movedBadge = composeRule.onNodeWithTag("world_xray_arc_badge_$avatarId")
+        val movedBounds = movedBadge.getUnclippedBoundsInRoot()
+        assertTrue(
+            "X-Ray touch target should move right during layout phase (before=${initialBounds.left}, after=${movedBounds.left})",
+            movedBounds.left > initialBounds.left,
+        )
+        assertTrue(
+            "X-Ray touch target should move down during layout phase (before=${initialBounds.top}, after=${movedBounds.top})",
+            movedBounds.top > initialBounds.top,
+        )
+        movedBadge.performClick()
+        assertEquals(latestLabel, selectedAvatar)
+    }
+
+    @Test
+    fun shouldShowProjectedSpatialPinsRequiresInactivePrivacyShieldAndNonEmptyRegionPins() {
+        assertFalse(
+            shouldShowProjectedSpatialPins(
+                privacyShieldActive = false,
+                hasActiveRegionSpatialPins = false,
+            ),
+        )
+        assertFalse(
+            shouldShowProjectedSpatialPins(
+                privacyShieldActive = true,
+                hasActiveRegionSpatialPins = true,
+            ),
+        )
+        assertFalse(
+            shouldShowProjectedSpatialPins(
+                privacyShieldActive = true,
+                hasActiveRegionSpatialPins = false,
+            ),
+        )
+        assertTrue(
+            shouldShowProjectedSpatialPins(
+                privacyShieldActive = false,
+                hasActiveRegionSpatialPins = true,
+            ),
         )
     }
 
@@ -264,5 +548,334 @@ class SpatialPinUiRobolectricTest {
 
         composeRule.onNodeWithTag("uri_spatial_pin_import_confirm").performClick()
         assertTrue(confirmed)
+    }
+
+    @Test
+    fun spatialPinDetailSheetExposesNonToggleableCategoryBadgeAndHeadingSemantics() {
+        val pin = SpatialPin(
+            id = UUID.fromString("22222222-3333-4444-5555-666666666666"),
+            gridScope = "agni",
+            regionName = "Nautilus City",
+            x = 142f,
+            y = 112f,
+            z = 26f,
+            title = "Sunset Photo Spot",
+            note = "Golden hour lens at 35mm",
+            category = SpatialPinCategory.PHOTO_SPOT,
+            color = SpatialPinColor.CYAN,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                SpatialPinDetailSheet(
+                    pin = pin,
+                    regionPinCount = 2,
+                    onSetWaypoint = {},
+                    onSharePin = {},
+                    onEdit = {},
+                    onDelete = {},
+                    onDismiss = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("spatial_pin_detail_title")
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
+
+        val badgeNode = composeRule.onNodeWithTag("spatial_pin_detail_category")
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        assertFalse(
+            "Static category badge must not expose an interactive Role",
+            SemanticsProperties.Role in badgeNode.config,
+        )
+        assertFalse(
+            "Static category badge must not expose Selected semantics",
+            SemanticsProperties.Selected in badgeNode.config,
+        )
+        assertFalse(
+            "Static category badge must not expose ToggleableState semantics",
+            SemanticsProperties.ToggleableState in badgeNode.config,
+        )
+        assertFalse(
+            "Static category badge must not expose Disabled semantics",
+            SemanticsProperties.Disabled in badgeNode.config,
+        )
+        assertFalse(
+            "Static category badge must not expose OnClick semantics",
+            SemanticsActions.OnClick in badgeNode.config,
+        )
+
+        val contentDescriptions = badgeNode.config[SemanticsProperties.ContentDescription]
+        assertTrue(
+            "Expected badge contentDescription to contain Photo, got $contentDescriptions",
+            contentDescriptions.any { it.contains("Photo") },
+        )
+        val stateDescription = badgeNode.config[SemanticsProperties.StateDescription]
+        assertEquals("Category", stateDescription)
+        assertNotEquals(
+            "Badge stateDescription must not duplicate the category label",
+            contentDescriptions.firstOrNull(),
+            stateDescription,
+        )
+    }
+
+    @Test
+    fun spatialPinEditorAndImportSheetsExposeHeadingsAndSelectableGroups() {
+        var showImportSheet by mutableStateOf(false)
+        val pending = PendingSpatialPinImport(
+            pins = listOf(
+                SharedSpatialPinEntry(
+                    regionName = "Ahern",
+                    x = 128f,
+                    y = 128f,
+                    z = 25f,
+                    title = "Welcome Arch",
+                    note = "Meet here",
+                    category = SpatialPinCategory.LANDMARK,
+                    color = SpatialPinColor.VIOLET,
+                ),
+            ),
+            packTitle = "Ahern Tour",
+            sourceLabel = "Nearby Chat",
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                if (!showImportSheet) {
+                    SpatialPinEditorSheet(
+                        existingPin = null,
+                        regionName = "Nautilus City",
+                        x = 142f,
+                        y = 112f,
+                        z = 26f,
+                        gridKey = "agni",
+                        onSave = {},
+                        onDismiss = {},
+                    )
+                } else {
+                    UriSpatialPinImportSheet(
+                        pending = pending,
+                        onConfirmImport = {},
+                        onDismiss = {},
+                    )
+                }
+            }
+        }
+
+        val headingMatcher = SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)
+        composeRule.onNodeWithText("Drop 3D Spatial Pin").assert(headingMatcher)
+        composeRule.onNodeWithText("Category").assert(headingMatcher)
+        composeRule.onNodeWithText("Pin color").assert(headingMatcher)
+
+        val categoryChipNode = composeRule
+            .onNodeWithTag("spatial_pin_category_${SpatialPinCategory.PHOTO_SPOT.wireKey}")
+            .fetchSemanticsNode()
+        assertTrue(
+            "Category picker container must expose SelectableGroup semantics",
+            hasAncestorWithSelectableGroup(categoryChipNode),
+        )
+
+        val colorSwatchNode = composeRule
+            .onNodeWithTag("spatial_pin_color_${SpatialPinColor.CYAN.wireKey}")
+            .fetchSemanticsNode()
+        assertTrue(
+            "Color swatch container must expose SelectableGroup semantics",
+            hasAncestorWithSelectableGroup(colorSwatchNode),
+        )
+
+        composeRule.runOnIdle { showImportSheet = true }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("uri_spatial_pin_import_title")
+            .assertIsDisplayed()
+            .assert(headingMatcher)
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h533dp")
+    fun spatialPinEditorSheetWrapsColorSwatchesInside320dpOnStandardAndComfortableDensities() {
+        val standardPack = LayoutPacks.ALL.first { it.densityProfile == DensityProfile.STANDARD }
+        val comfortablePack = LayoutPacks.ALL.first { it.densityProfile == DensityProfile.COMFORTABLE }
+        var activePack by mutableStateOf(standardPack)
+        var viewportWidthPx = 0f
+
+        composeRule.setContent {
+            val density = LocalDensity.current
+            viewportWidthPx = with(density) { 320.dp.toPx() }
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = activePack) {
+                SpatialPinEditorSheet(
+                    existingPin = null,
+                    regionName = "Nautilus City",
+                    x = 142f,
+                    y = 112f,
+                    z = 26f,
+                    gridKey = "agni",
+                    onSave = {},
+                    onDismiss = {},
+                )
+            }
+        }
+
+        for (pack in listOf(standardPack, comfortablePack)) {
+            composeRule.runOnIdle { activePack = pack }
+            composeRule.waitForIdle()
+
+            composeRule
+                .onNodeWithTag("spatial_pin_color_${SpatialPinColor.entries.last().wireKey}")
+                .performScrollTo()
+
+            val swatchBounds = SpatialPinColor.entries.map { swatch ->
+                val node = composeRule.onNodeWithTag("spatial_pin_color_${swatch.wireKey}")
+                node.assertWidthIsAtLeast(48.dp)
+                node.assertHeightIsAtLeast(48.dp)
+                node.fetchSemanticsNode().boundsInRoot
+            }
+
+            for ((index, bounds) in swatchBounds.withIndex()) {
+                assertTrue(
+                    "Swatch $index left (${bounds.left}) should stay >= 0 on ${pack.densityProfile}",
+                    bounds.left >= -1f,
+                )
+                assertTrue(
+                    "Swatch $index right (${bounds.right}) should stay within 320dp ($viewportWidthPx px) on ${pack.densityProfile}",
+                    bounds.right <= viewportWidthPx + 1f,
+                )
+            }
+
+            val distinctRows = swatchBounds.map { it.top.roundToInt() }.distinct()
+            assertTrue(
+                "Expected 5 swatches to wrap onto >= 2 rows at 320dp on ${pack.densityProfile}, tops=$distinctRows",
+                distinctRows.size >= 2,
+            )
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h533dp")
+    fun spatialPinSheetsStackButtonsAndAdaptHeaderAt320dpAnd2xFontScale() {
+        var activeSheet by mutableStateOf(0)
+        val pin = SpatialPin(
+            id = UUID.fromString("33333333-4444-5555-6666-777777777777"),
+            gridScope = "agni",
+            regionName = "Nautilus City",
+            x = 142f,
+            y = 112f,
+            z = 26f,
+            title = "Sunset Photo Spot Overlooking the Harbor",
+            note = "Golden hour lens at 35mm",
+            category = SpatialPinCategory.PHOTO_SPOT,
+            color = SpatialPinColor.CYAN,
+        )
+        val pending = PendingSpatialPinImport(
+            pins = listOf(
+                SharedSpatialPinEntry(
+                    regionName = "Ahern",
+                    x = 128f,
+                    y = 128f,
+                    z = 25f,
+                    title = "Welcome Arch",
+                    note = "Meet here",
+                    category = SpatialPinCategory.LANDMARK,
+                    color = SpatialPinColor.VIOLET,
+                ),
+            ),
+            packTitle = "Ahern Tour",
+            sourceLabel = "Nearby Chat",
+        )
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    when (activeSheet) {
+                        0 -> SpatialPinEditorSheet(
+                            existingPin = null,
+                            regionName = "Nautilus City",
+                            x = 142f,
+                            y = 112f,
+                            z = 26f,
+                            gridKey = "agni",
+                            onSave = {},
+                            onDismiss = {},
+                        )
+
+                        1 -> UriSpatialPinImportSheet(
+                            pending = pending,
+                            onConfirmImport = {},
+                            onDismiss = {},
+                        )
+
+                        else -> SpatialPinDetailSheet(
+                            pin = pin,
+                            regionPinCount = 3,
+                            onSetWaypoint = {},
+                            onSharePin = {},
+                            onExportRegionPack = {},
+                            onEdit = {},
+                            onDelete = {},
+                            onDismiss = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        // 1. SpatialPinEditorSheet: Cancel stacked above Save with >= 48dp targets
+        val editorCancel = composeRule.onNodeWithTag("spatial_pin_editor_cancel")
+        val editorSave = composeRule.onNodeWithTag("spatial_pin_editor_save")
+        editorCancel.performScrollTo().assertHeightIsAtLeast(48.dp)
+        editorSave.performScrollTo().assertHeightIsAtLeast(48.dp)
+        val editorCancelBounds = editorCancel.fetchSemanticsNode().boundsInRoot
+        val editorSaveBounds = editorSave.fetchSemanticsNode().boundsInRoot
+        assertTrue(
+            "Editor Save button (${editorSaveBounds.top}) must stack below Cancel (${editorCancelBounds.bottom}) at 320dp / 2.0f",
+            editorSaveBounds.top >= editorCancelBounds.bottom - 1f,
+        )
+
+        // 2. UriSpatialPinImportSheet: Cancel stacked above Import with >= 48dp targets
+        composeRule.runOnIdle { activeSheet = 1 }
+        composeRule.waitForIdle()
+        val importCancel = composeRule.onNodeWithTag("uri_spatial_pin_import_cancel")
+        val importConfirm = composeRule.onNodeWithTag("uri_spatial_pin_import_confirm")
+        importCancel.performScrollTo().assertHeightIsAtLeast(48.dp)
+        importConfirm.performScrollTo().assertHeightIsAtLeast(48.dp)
+        val importCancelBounds = importCancel.fetchSemanticsNode().boundsInRoot
+        val importConfirmBounds = importConfirm.fetchSemanticsNode().boundsInRoot
+        assertTrue(
+            "Import Confirm button (${importConfirmBounds.top}) must stack below Cancel (${importCancelBounds.bottom}) at 320dp / 2.0f",
+            importConfirmBounds.top >= importCancelBounds.bottom - 1f,
+        )
+
+        // 3. SpatialPinDetailSheet: Category badge drops below header title and actions remain reachable
+        composeRule.runOnIdle { activeSheet = 2 }
+        composeRule.waitForIdle()
+        val detailTitleBounds = composeRule.onNodeWithTag("spatial_pin_detail_title")
+            .fetchSemanticsNode().boundsInRoot
+        val detailBadgeBounds = composeRule.onNodeWithTag("spatial_pin_detail_category")
+            .fetchSemanticsNode().boundsInRoot
+        assertTrue(
+            "Detail category badge (${detailBadgeBounds.top}) must stack below title (${detailTitleBounds.bottom}) at 320dp / 2.0f",
+            detailBadgeBounds.top >= detailTitleBounds.bottom - 1f,
+        )
+        composeRule.onNodeWithTag("spatial_pin_set_waypoint_button")
+            .performScrollTo()
+            .assertHeightIsAtLeast(48.dp)
+        composeRule.onNodeWithTag("spatial_pin_share_button")
+            .performScrollTo()
+            .assertHeightIsAtLeast(48.dp)
+    }
+
+    private fun hasAncestorWithSelectableGroup(node: SemanticsNode): Boolean {
+        var current = node.parent
+        while (current != null) {
+            if (SemanticsProperties.SelectableGroup in current.config) {
+                return true
+            }
+            current = current.parent
+        }
+        return false
     }
 }

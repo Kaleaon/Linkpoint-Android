@@ -114,6 +114,10 @@ object PrimVolume {
     const val MIN_CIRCULAR_HOLE_SIZE_Y: Float = 0.05f
     const val MAX_CIRCULAR_HOLE_SIZE_Y: Float = 0.5f
     const val DEFAULT_CIRCULAR_HOLE_SIZE_Y: Float = 0.25f
+    private const val SEAM_POSITION_EPSILON: Float = 1e-4f
+    private const val SEAM_POSITION_EPSILON_SQ: Float = SEAM_POSITION_EPSILON * SEAM_POSITION_EPSILON
+    private const val WELD_NORMAL_EPSILON: Float = 1e-9f
+    private val ZERO_NORMAL = Vec3(0f, 0f, 0f)
 
     private enum class FaceRole {
         PATH_END,
@@ -468,6 +472,7 @@ object PrimVolume {
         val pos = ArrayList<Float>()
         val uv = ArrayList<Float>()
         val idx = ArrayList<Int>()
+        val weldGroups = ArrayList<IntArray>()
         val vertexCount get() = pos.size / 3
         fun add(x: Float, y: Float, z: Float, u: Float, v: Float): Int {
             pos += x
@@ -482,10 +487,66 @@ object PrimVolume {
             idx += b
             idx += c
         }
+        fun weld(vertices: IntArray) {
+            if (vertices.size >= 2) weldGroups += vertices
+        }
         fun build(index: Int): MeshFace {
             val p = pos.toFloatArray()
             val iArr = idx.toIntArray()
-            return MeshFace(index, p, computeSmoothNormals(p, iArr), uv.toFloatArray(), iArr)
+            val normals = FloatArray(p.size)
+            computeSmoothNormalsInto(p, iArr, normals, fallback = ZERO_NORMAL)
+            for (group in weldGroups) {
+                weldCoincidentNormals(p, normals, group)
+            }
+            var k = 0
+            while (k + 2 < normals.size) {
+                val nx = normals[k]
+                val ny = normals[k + 1]
+                val nz = normals[k + 2]
+                if (nx * nx + ny * ny + nz * nz < WELD_NORMAL_EPSILON * WELD_NORMAL_EPSILON) {
+                    normals[k] = 0f
+                    normals[k + 1] = 0f
+                    normals[k + 2] = 1f
+                }
+                k += 3
+            }
+            return MeshFace(index, p, normals, uv.toFloatArray(), iArr)
+        }
+    }
+
+    private fun weldCoincidentNormals(positions: FloatArray, normals: FloatArray, group: IntArray) {
+        if (group.size < 2) return
+        val first = group[0] * 3
+        val fx = positions[first]
+        val fy = positions[first + 1]
+        val fz = positions[first + 2]
+        for (i in 1 until group.size) {
+            val o = group[i] * 3
+            val dx = positions[o] - fx
+            val dy = positions[o + 1] - fy
+            val dz = positions[o + 2] - fz
+            if (dx * dx + dy * dy + dz * dz > SEAM_POSITION_EPSILON_SQ) return
+        }
+        var sx = 0f
+        var sy = 0f
+        var sz = 0f
+        for (v in group) {
+            val o = v * 3
+            sx += normals[o]
+            sy += normals[o + 1]
+            sz += normals[o + 2]
+        }
+        val len = sqrt(sx * sx + sy * sy + sz * sz)
+        if (len < WELD_NORMAL_EPSILON) return
+        val inv = 1f / len
+        val nx = sx * inv
+        val ny = sy * inv
+        val nz = sz * inv
+        for (v in group) {
+            val o = v * 3
+            normals[o] = nx
+            normals[o + 1] = ny
+            normals[o + 2] = nz
         }
     }
 
@@ -506,11 +567,18 @@ object PrimVolume {
         val faces = EnumMap<FaceRole, Builder>(FaceRole::class.java)
         fun face(role: FaceRole) = faces.getOrPut(role) { Builder() }
 
+        val tipCollapsedStart = abs(steps[0].sx) <= SEAM_POSITION_EPSILON && abs(steps[0].sy) <= SEAM_POSITION_EPSILON
+        val tipCollapsedEnd = abs(steps[rows - 1].sx) <= SEAM_POSITION_EPSILON && abs(steps[rows - 1].sy) <= SEAM_POSITION_EPSILON
+
         for (loop in prof.loops) {
             val n = loop.pts.size
             val segCount = if (loop.closed) n else n - 1
             // Group consecutive segments into runs that share vertices (smooth joins) and have one face index.
             var j = 0
+            var runCount = 0
+            var firstRunBase = -1
+            var lastRunBase = -1
+            var lastRunCols = 0
             while (j < segCount) {
                 var end = j
                 while (end + 1 < segCount && loop.smooth[(end + 1) % n] && loop.face[end + 1] == loop.face[j]) end++
@@ -525,6 +593,10 @@ object PrimVolume {
                 }
                 val total = if (lens.last() > 0f) lens.last() else 1f
                 val base = fb.vertexCount
+                if (runCount == 0) firstRunBase = base
+                lastRunBase = base
+                lastRunCols = cols
+                runCount++
                 for (c in 0 until cols) {
                     val pt = loop.pts[(j + c) % n]
                     val profFrac = lens[c] / total
@@ -550,7 +622,65 @@ object PrimVolume {
                         }
                     }
                 }
+                // Record collapsed pole fans and tapered tip fans before seam pairs so degenerate
+                // fan vertices inherit the full fan normal rather than double-weighting one seam side.
+                if (prof.halfCircle && rows >= 2) {
+                    fb.weld(IntArray(rows) { k -> base + k })
+                    fb.weld(IntArray(rows) { k -> base + (cols - 1) * rows + k })
+                }
+                if (tipCollapsedStart && cols >= 2) {
+                    fb.weld(IntArray(cols) { c -> base + c * rows })
+                }
+                if (tipCollapsedEnd && cols >= 2) {
+                    fb.weld(IntArray(cols) { c -> base + c * rows + rows - 1 })
+                }
+                val wrapProfile = loop.closed && loop.smooth[0] && j == 0 && end == segCount - 1
+                if (wrapProfile && closedRing) {
+                    fb.weld(
+                        intArrayOf(
+                            base,
+                            base + rows - 1,
+                            base + (cols - 1) * rows,
+                            base + (cols - 1) * rows + rows - 1,
+                        ),
+                    )
+                    for (k in 1 until rows - 1) {
+                        fb.weld(intArrayOf(base + k, base + (cols - 1) * rows + k))
+                    }
+                    for (c in 1 until cols - 1) {
+                        fb.weld(intArrayOf(base + c * rows, base + c * rows + rows - 1))
+                    }
+                } else if (wrapProfile) {
+                    for (k in 0 until rows) {
+                        fb.weld(intArrayOf(base + k, base + (cols - 1) * rows + k))
+                    }
+                } else if (closedRing) {
+                    for (c in 0 until cols) {
+                        fb.weld(intArrayOf(base + c * rows, base + c * rows + rows - 1))
+                    }
+                }
                 j = end + 1
+            }
+            if (runCount > 1 && loop.closed && loop.smooth[0] && loop.face[0] == loop.face[segCount - 1]) {
+                val fb = face(loop.face[0])
+                val lastColOffset = (lastRunCols - 1) * rows
+                if (closedRing) {
+                    fb.weld(
+                        intArrayOf(
+                            firstRunBase,
+                            firstRunBase + rows - 1,
+                            lastRunBase + lastColOffset,
+                            lastRunBase + lastColOffset + rows - 1,
+                        ),
+                    )
+                    for (k in 1 until rows - 1) {
+                        fb.weld(intArrayOf(firstRunBase + k, lastRunBase + lastColOffset + k))
+                    }
+                } else {
+                    for (k in 0 until rows) {
+                        fb.weld(intArrayOf(firstRunBase + k, lastRunBase + lastColOffset + k))
+                    }
+                }
             }
         }
 

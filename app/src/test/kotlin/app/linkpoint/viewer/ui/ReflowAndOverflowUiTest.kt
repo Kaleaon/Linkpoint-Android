@@ -96,7 +96,7 @@ class ReflowAndOverflowUiTest {
 
     @Test
     fun rootHeaderOverflowAndLcarsIntrinsicHeightContractsHold() {
-        val src = uiFile("Root.kt")
+        val src = listOf("RootHeaderActions.kt", "RootLcarsShell.kt").joinToString("\n", transform = ::uiFile)
         val lcarsPrimitivesSrc = uiFile("components/LcarsPrimitives.kt")
         assertTrue(src.contains("shouldCollapseHeaderActions("))
         assertTrue(src.contains("topbar_more_actions_button"))
@@ -110,7 +110,13 @@ class ReflowAndOverflowUiTest {
 
     @Test
     fun peopleScreensEliminateHorizontalScrollActionTraps() {
-        val src = uiFile("PeopleScreens.kt")
+        val src = listOf(
+            "PeopleScreens.kt",
+            "PeopleFriendsTab.kt",
+            "PeopleRadarTab.kt",
+            "PeopleRadarPlotCanvas.kt",
+            "PeopleRadarListSections.kt",
+        ).joinToString("\n") { uiFile(it) }
         assertEquals(
             "PeopleScreens.kt must not use raw horizontalScroll (segmented strip migrated " +
                 "to a focus-safe primitive); friend/radar action strips use ThemedFlowActionRow",
@@ -118,7 +124,8 @@ class ReflowAndOverflowUiTest {
             src.split(".horizontalScroll(").size - 1,
         )
         assertTrue(src.contains("ThemedFlowActionRow("))
-        assertTrue(src.contains("friend_more_"))
+        // Friend rows tag via testTagForPersonId("friend_more", id) -> friend_more_<id>.
+        assertTrue(src.contains("testTagForPersonId(\"friend_more\""))
         assertTrue(src.contains("radar_selected_action_bar"))
     }
 

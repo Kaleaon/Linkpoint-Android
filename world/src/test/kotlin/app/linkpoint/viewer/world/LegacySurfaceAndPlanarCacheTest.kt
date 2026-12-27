@@ -446,16 +446,16 @@ class LegacySurfaceAndPlanarCacheTest {
         val planarKeyA = PlanarUvProjector.cacheKey(planarTe, scaleA)
         val planarKeyB = PlanarUvProjector.cacheKey(planarTe, scaleB)
 
-        // WorldRenderer.MeshCacheKey keeps planarKey == null by default and separates planar/scale entries.
-        val meshCacheDefault = WorldRenderer.MeshCacheKey(assetId, "high_lod", mirrorMask = 0)
-        val meshCacheDefaultExplicit = WorldRenderer.MeshCacheKey(
+        // MeshCacheKey keeps planarKey == null by default and separates planar/scale entries.
+        val meshCacheDefault = MeshCacheKey(assetId, "high_lod", mirrorMask = 0)
+        val meshCacheDefaultExplicit = MeshCacheKey(
             assetId,
             "high_lod",
             mirrorMask = 0,
             planarKey = PlanarUvProjector.cacheKey(defaultTe, scaleA),
         )
-        val meshCachePlanarA = WorldRenderer.MeshCacheKey(assetId, "high_lod", mirrorMask = 0, planarKey = planarKeyA)
-        val meshCachePlanarB = WorldRenderer.MeshCacheKey(assetId, "high_lod", mirrorMask = 0, planarKey = planarKeyB)
+        val meshCachePlanarA = MeshCacheKey(assetId, "high_lod", mirrorMask = 0, planarKey = planarKeyA)
+        val meshCachePlanarB = MeshCacheKey(assetId, "high_lod", mirrorMask = 0, planarKey = planarKeyB)
         assertNull(meshCacheDefaultExplicit.planarKey)
         assertEquals(meshCacheDefault, meshCacheDefaultExplicit)
         assertNotEquals(meshCacheDefault, meshCachePlanarA)

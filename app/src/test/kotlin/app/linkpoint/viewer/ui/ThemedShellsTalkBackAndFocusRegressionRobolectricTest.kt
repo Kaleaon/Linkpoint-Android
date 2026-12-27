@@ -1,0 +1,601 @@
+package app.linkpoint.viewer.ui
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.view.View
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusManager
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.isHeading
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.unit.dp
+import androidx.core.graphics.createBitmap
+import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.buildLinkpointColorScheme
+import app.linkpoint.viewer.ui.components.OverflowMenuAction
+import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import kotlin.math.roundToInt
+
+@RunWith(RobolectricTestRunner::class)
+class ThemedShellsTalkBackAndFocusRegressionRobolectricTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private fun testHost() = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+
+    @Composable
+    private fun makeState(
+        isWide: Boolean,
+        selected: NavDestination,
+        onSelect: (NavDestination) -> Unit,
+        railItems: List<NavDestination> = NavDestination.ALL_ITEMS,
+        compactItems: List<NavDestination> = NavDestination.COMPACT_ITEMS,
+        compactPivotItems: List<NavDestination> = NavDestination.COMPACT_PIVOT_ITEMS,
+    ): ShellChromeState = ShellChromeState(
+        title = "Welcome Island",
+        subtitle = "Welcome Island · 128,128",
+        balance = "L$1,250",
+        isWide = isWide,
+        snack = SnackbarHostState(),
+        host = testHost(),
+        onOpenBalance = {},
+        onOpenMyProfile = {},
+        onOpenAppearance = {},
+        onLogout = {},
+        selectedDestination = selected,
+        onSelectDestination = onSelect,
+        layout = LocalLinkpointLayout.current,
+        look = LocalLinkpointLook.current,
+        navLayout = NavigationLayoutProjection(
+            compactItems = compactItems,
+            wideItems = railItems,
+            pivotItems = compactPivotItems,
+        ),
+    )
+
+    @Test
+    fun lcarsCodeFor_mapsEveryDestinationByIdentityRegardlessOfOrder() {
+        val expectedCodes = mapOf(
+            NavDestination.CHAT to "01-CHT",
+            NavDestination.FRIENDS to "02-FRN",
+            NavDestination.RADAR to "03-RDR",
+            NavDestination.GROUPS to "04-GRP",
+            NavDestination.MAP to "05-MAP",
+            NavDestination.WORLD to "06-WRL",
+            NavDestination.INVENTORY to "07-INV",
+            NavDestination.OUTFITS to "08-OTF",
+            NavDestination.OBJECTS to "09-OBJ",
+            NavDestination.PARCEL to "10-PRC",
+            NavDestination.TRANSACTIONS to "11-L$",
+            NavDestination.MUTE_LIST to "12-MUT",
+            NavDestination.MORE to "13-SYS",
+        )
+        for (dest in NavDestination.ALL_ITEMS.reversed()) {
+            assertEquals(expectedCodes.getValue(dest), lcarsCodeFor(dest))
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun lcarsWideRail_excludesDecorativeCodeFromTalkBackAndPreservesReorderedLabels() {
+        val reorderedRail = listOf(
+            NavDestination.WORLD,
+            NavDestination.INVENTORY,
+            NavDestination.MAP,
+            NavDestination.CHAT,
+            NavDestination.FRIENDS,
+            NavDestination.RADAR,
+            NavDestination.OUTFITS,
+            NavDestination.OBJECTS,
+            NavDestination.PARCEL,
+            NavDestination.TRANSACTIONS,
+            NavDestination.MUTE_LIST,
+            NavDestination.MORE,
+        )
+        var selected by mutableStateOf(NavDestination.WORLD)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.byKey("lcars")) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.LCARS_SPLIT_FRAME,
+                        state = makeState(
+                            isWide = true,
+                            selected = selected,
+                            onSelect = { selected = it },
+                            railItems = reorderedRail,
+                        ),
+                    ) {
+                        Text("LCARS wide content")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val worldBounds = composeRule.onNodeWithTag("nav_tab_${NavDestination.WORLD.testTagKey}").getUnclippedBoundsInRoot()
+        val inventoryBounds = composeRule.onNodeWithTag("nav_tab_${NavDestination.INVENTORY.testTagKey}").getUnclippedBoundsInRoot()
+        val chatBounds = composeRule.onNodeWithTag("nav_tab_${NavDestination.CHAT.testTagKey}").getUnclippedBoundsInRoot()
+        assertTrue("WORLD must appear above INVENTORY in reordered LCARS rail", worldBounds.top < inventoryBounds.top)
+        assertTrue("INVENTORY must appear above CHAT in reordered LCARS rail", inventoryBounds.top < chatBounds.top)
+
+        val allRawCodes = NavDestination.ALL_ITEMS.map(::lcarsCodeFor)
+        for (dest in reorderedRail) {
+            val node = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}").fetchSemanticsNode()
+            val spokenTexts = node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }
+            val spokenCds = node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+            val combined = spokenTexts + spokenCds
+            assertTrue("Tab ${dest.name} must expose a destination label in semantics", spokenTexts.isNotEmpty())
+            for (rawCode in allRawCodes) {
+                assertFalse(
+                    "TalkBack semantics for ${dest.name} must exclude raw LCARS code '$rawCode', got $combined",
+                    combined.any { it.contains(rawCode) },
+                )
+            }
+        }
+        val _ = composeRule.onNodeWithTag("nav_tab_${NavDestination.WORLD.testTagKey}").assertIsSelected()
+        val _ = composeRule.onNodeWithTag("nav_tab_${NavDestination.CHAT.testTagKey}").assertIsNotSelected()
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun lcarsCompactBottomBar_assignsBlockColorsByActiveVisibleIndex() {
+        val reorderedCompact = listOf(
+            NavDestination.MAP,
+            NavDestination.WORLD,
+            NavDestination.INVENTORY,
+            NavDestination.MORE,
+            NavDestination.FRIENDS,
+            NavDestination.CHAT,
+        )
+        val palette = Palettes.ALL.first()
+        val lcarsLayout = LayoutPacks.byKey("lcars")
+        val colorScheme = buildLinkpointColorScheme(palette = palette, layout = lcarsLayout)
+        val lcarsColors = resolveLcarsChromeColors(colorScheme)
+        val expectedSlot0InactiveBg = lcarsColors.primaryBlockFor(0, active = false).background.toArgb()
+        val oldStaticMapIndex = NavDestination.COMPACT_ITEMS.indexOf(NavDestination.MAP)
+        val oldStaticMapBg = lcarsColors.primaryBlockFor(oldStaticMapIndex, active = false).background.toArgb()
+        assertNotEquals(
+            "Sanity check: slot 0 and MAP's static slot ($oldStaticMapIndex) should have distinct LCARS band colors",
+            expectedSlot0InactiveBg,
+            oldStaticMapBg,
+        )
+
+        var rootView: View? = null
+        composeRule.setContent {
+            rootView = LocalView.current
+            LinkpointTheme(palette = palette, layout = lcarsLayout) {
+                Box(Modifier.size(width = 360.dp, height = 800.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.LCARS_SPLIT_FRAME,
+                        state = makeState(
+                            isWide = false,
+                            selected = NavDestination.CHAT,
+                            onSelect = {},
+                            compactItems = reorderedCompact,
+                        ),
+                    ) {
+                        Text("LCARS compact content")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val view = requireNotNull(rootView)
+        val bitmap = createBitmap(view.width.coerceAtLeast(1), view.height.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+        view.draw(Canvas(bitmap))
+
+        val mapNode = composeRule.onNodeWithTag("nav_tab_${NavDestination.MAP.testTagKey}").fetchSemanticsNode()
+        val boundsPx = mapNode.boundsInRoot
+        // Sample inside the left margin of the first pill away from the centered label text.
+        val sampleX = (boundsPx.left + 4f).roundToInt().coerceIn(0, bitmap.width - 1)
+        val sampleY = ((boundsPx.top + boundsPx.bottom) * 0.5f).roundToInt().coerceIn(0, bitmap.height - 1)
+        val actualPixel = bitmap.getPixel(sampleX, sampleY)
+
+        assertEquals(
+            "Reordered MAP at visible compact slot 0 must use primaryBlockFor(0) color rather than static COMPACT_ITEMS index $oldStaticMapIndex",
+            expectedSlot0InactiveBg,
+            actualPixel,
+        )
+    }
+
+    @Test
+    fun metroPivotShell_derivesOverflowActionsDynamicallyAndExposesActiveOverflowStateDescription() {
+        val customPivot = listOf(
+            NavDestination.MAP,
+            NavDestination.INVENTORY,
+            NavDestination.CHAT,
+            NavDestination.OUTFITS,
+            NavDestination.MORE,
+        )
+        var selected by mutableStateOf(NavDestination.MAP)
+        val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.byKey("metro")) {
+                Box(Modifier.size(width = 360.dp, height = 800.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.TOP_PIVOT,
+                        state = makeState(
+                            isWide = false,
+                            selected = selected,
+                            onSelect = { selected = it },
+                            compactPivotItems = customPivot,
+                        ),
+                    ) {
+                        Text("Metro compact content")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Active destination is in the custom pivot strip -> overflow trigger has no active stateDescription.
+        val moreWhilePivotActive = composeRule.onNodeWithTag("metro_appbar_more_button").fetchSemanticsNode()
+        assertNull(
+            "Expected null stateDescription on metro_appbar_more_button when a pivot destination is active",
+            moreWhilePivotActive.config.getOrNull(SemanticsProperties.StateDescription),
+        )
+
+        // Open overflow menu and verify it dynamically reflects destinations outside customPivot.
+        val _ = composeRule.onNodeWithTag("metro_appbar_more_button").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("metro_appbar_dest_${NavDestination.WORLD.testTagKey}").assertExists()
+        val _ = composeRule.onNodeWithTag("metro_appbar_dest_${NavDestination.FRIENDS.testTagKey}").assertExists()
+        val _ = composeRule.onNodeWithTag("metro_appbar_dest_${NavDestination.RADAR.testTagKey}").assertExists()
+        composeRule.onNodeWithTag("metro_appbar_dest_${NavDestination.MAP.testTagKey}").assertDoesNotExist()
+        composeRule.onNodeWithTag("metro_appbar_dest_${NavDestination.OUTFITS.testTagKey}").assertDoesNotExist()
+
+        // Select WORLD from overflow menu -> metro_appbar_more_button exposes active destination stateDescription.
+        val _ = composeRule.onNodeWithTag("metro_appbar_dest_${NavDestination.WORLD.testTagKey}").performClick()
+        composeRule.waitForIdle()
+        assertEquals(NavDestination.WORLD, selected)
+
+        val moreWhileOverflowActive = composeRule.onNodeWithTag("metro_appbar_more_button").fetchSemanticsNode()
+        assertEquals(
+            context.getString(R.string.tab_world),
+            moreWhileOverflowActive.config.getOrNull(SemanticsProperties.StateDescription),
+        )
+    }
+
+    @Test
+    fun themedOverflowActionMenu_defaultsStateDescriptionToNullForBackwardCompatibility() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                ThemedOverflowActionMenu(
+                    actions = listOf(OverflowMenuAction(label = "Item", onClick = {})),
+                    triggerTestTag = "compat_overflow_trigger",
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val node = composeRule.onNodeWithTag("compat_overflow_trigger").fetchSemanticsNode()
+        assertNull(node.config.getOrNull(SemanticsProperties.StateDescription))
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun m3ExpressiveRail_groupsFocusAndTraversesReorderedRailItems() {
+        val reorderedRail = listOf(
+            NavDestination.INVENTORY,
+            NavDestination.WORLD,
+            NavDestination.MAP,
+            NavDestination.CHAT,
+            NavDestination.FRIENDS,
+            NavDestination.RADAR,
+            NavDestination.OUTFITS,
+            NavDestination.OBJECTS,
+            NavDestination.PARCEL,
+            NavDestination.TRANSACTIONS,
+            NavDestination.MUTE_LIST,
+            NavDestination.MORE,
+        )
+        var focusManager: FocusManager? = null
+
+        composeRule.setContent {
+            focusManager = LocalFocusManager.current
+            val m3Layout = LayoutPacks.ALL.first { it.navChrome == NavChrome.M3_EXPRESSIVE }
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = m3Layout) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.M3_EXPRESSIVE,
+                        state = makeState(
+                            isWide = true,
+                            selected = NavDestination.INVENTORY,
+                            onSelect = {},
+                            railItems = reorderedRail,
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize().testTag("m3_body")) {
+                            Text("M3 body")
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val invBounds = composeRule.onNodeWithTag("nav_tab_${NavDestination.INVENTORY.testTagKey}").getUnclippedBoundsInRoot()
+        val worldBounds = composeRule.onNodeWithTag("nav_tab_${NavDestination.WORLD.testTagKey}").getUnclippedBoundsInRoot()
+        val mapBounds = composeRule.onNodeWithTag("nav_tab_${NavDestination.MAP.testTagKey}").getUnclippedBoundsInRoot()
+        assertTrue("INVENTORY must appear above WORLD in reordered M3 rail", invBounds.top < worldBounds.top)
+        assertTrue("WORLD must appear above MAP in reordered M3 rail", worldBounds.top < mapBounds.top)
+
+        val firstTab = composeRule.onNodeWithTag("nav_tab_${NavDestination.INVENTORY.testTagKey}")
+        val secondTab = composeRule.onNodeWithTag("nav_tab_${NavDestination.WORLD.testTagKey}")
+        val thirdTab = composeRule.onNodeWithTag("nav_tab_${NavDestination.MAP.testTagKey}")
+
+        var ancestor = firstTab.fetchSemanticsNode().layoutInfo.parentInfo
+        var hasFocusGroupAncestor = false
+        while (ancestor != null) {
+            if (ancestor.getModifierInfo().any { it.modifier.toString().contains("FocusGroup") }) {
+                hasFocusGroupAncestor = true
+                break
+            }
+            ancestor = ancestor.parentInfo
+        }
+        assertTrue(
+            "AdaptiveM3NavigationRail scrollable Column must attach Modifier.focusGroup()",
+            hasFocusGroupAncestor,
+        )
+
+        val _ = firstTab.requestFocus().assertIsFocused()
+
+        val fm = requireNotNull(focusManager)
+        var movedToWorld = false
+        composeRule.runOnUiThread { movedToWorld = fm.moveFocus(FocusDirection.Down) }
+        composeRule.waitForIdle()
+        assertTrue("FocusDirection.Down from INVENTORY should move focus within AdaptiveM3NavigationRail focusGroup", movedToWorld)
+        val _ = secondTab.assertIsFocused()
+
+        var movedToMap = false
+        composeRule.runOnUiThread { movedToMap = fm.moveFocus(FocusDirection.Down) }
+        composeRule.waitForIdle()
+        assertTrue("FocusDirection.Down from WORLD should move focus to MAP", movedToMap)
+        val _ = thirdTab.assertIsFocused()
+    }
+
+    @Test
+    fun win95StartButton_exposesSelectedSemanticsAndSingleConciseLabel() {
+        val reorderedCompact = listOf(
+            NavDestination.WORLD,
+            NavDestination.MAP,
+            NavDestination.CHAT,
+            NavDestination.FRIENDS,
+            NavDestination.INVENTORY,
+            NavDestination.MORE,
+        )
+        var selected by mutableStateOf(NavDestination.WORLD)
+        val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val expectedLabel = context.getString(R.string.shell_classic_start)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.byKey("win95")) {
+                Box(Modifier.size(width = 360.dp, height = 800.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.WIN95_CLASSIC,
+                        state = makeState(
+                            isWide = false,
+                            selected = selected,
+                            onSelect = { selected = it },
+                            compactItems = reorderedCompact,
+                        ),
+                    ) {
+                        Text("Win95 body")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("win95_start_button").assertIsNotSelected()
+        val startNode = composeRule.onNodeWithTag("win95_start_button").fetchSemanticsNode()
+        assertEquals(
+            listOf(expectedLabel),
+            startNode.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text },
+        )
+        assertNull(
+            "win95_start_button decorative icon must not add duplicate ContentDescription ('Start menu')",
+            startNode.config.getOrNull(SemanticsProperties.ContentDescription),
+        )
+
+        // Clicking Start selects MORE and flips Selected semantics to true.
+        val _ = composeRule.onNodeWithTag("win95_start_button").performClick()
+        composeRule.waitForIdle()
+        assertEquals(NavDestination.MORE, selected)
+        val _ = composeRule.onNodeWithTag("win95_start_button").assertIsSelected()
+
+        // Compact-projected overflow destination (OUTFITS -> MORE) also keeps Start selected.
+        composeRule.runOnUiThread { selected = NavDestination.OUTFITS }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("win95_start_button").assertIsSelected()
+    }
+
+    @Test
+    fun pipBoyCompactDock_dpadAndSwipeStepThroughActiveReorderedCompactItems() {
+        val reorderedCompact = listOf(
+            NavDestination.WORLD,
+            NavDestination.MAP,
+            NavDestination.INVENTORY,
+            NavDestination.CHAT,
+            NavDestination.FRIENDS,
+            NavDestination.MORE,
+        )
+        var selected by mutableStateOf(NavDestination.WORLD)
+        var focusManager: FocusManager? = null
+
+        composeRule.setContent {
+            focusManager = LocalFocusManager.current
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.byKey("pipboy")) {
+                Box(Modifier.size(width = 360.dp, height = 800.dp)) {
+                    PipBoyConsoleShell(
+                        state = makeState(
+                            isWide = false,
+                            selected = selected,
+                            onSelect = { selected = it },
+                            compactItems = reorderedCompact,
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize()) {
+                            Text("PipBoy body")
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Dock container must remain a traversal group without being focusable itself.
+        val dockNode = composeRule.onNodeWithTag("shell_pipboy_bottom_dock").fetchSemanticsNode()
+        assertEquals(true, dockNode.config.getOrNull(SemanticsProperties.IsTraversalGroup))
+        assertNull(
+            "shell_pipboy_bottom_dock container must not be focusable above child tabs",
+            dockNode.config.getOrNull(SemanticsProperties.Focused),
+        )
+        assertNull(
+            "shell_pipboy_bottom_dock container must not expose RequestFocus",
+            dockNode.config.getOrNull(SemanticsActions.RequestFocus),
+        )
+
+        // Focus traverses directly across child nav_tab_* items in reordered order: WORLD -> MAP -> INVENTORY -> MAP.
+        val worldTab = composeRule.onNodeWithTag("nav_tab_${NavDestination.WORLD.testTagKey}")
+        val mapTab = composeRule.onNodeWithTag("nav_tab_${NavDestination.MAP.testTagKey}")
+        val inventoryTab = composeRule.onNodeWithTag("nav_tab_${NavDestination.INVENTORY.testTagKey}")
+
+        val _ = worldTab.requestFocus().assertIsFocused()
+
+        val fm = requireNotNull(focusManager)
+        var movedToMap = false
+        composeRule.runOnUiThread { movedToMap = fm.moveFocus(FocusDirection.Right) }
+        composeRule.waitForIdle()
+        assertTrue("FocusDirection.Right from WORLD tab must move focus to MAP tab", movedToMap)
+        val _ = mapTab.assertIsFocused()
+
+        var movedToInventory = false
+        composeRule.runOnUiThread { movedToInventory = fm.moveFocus(FocusDirection.Right) }
+        composeRule.waitForIdle()
+        assertTrue("FocusDirection.Right from MAP tab must move focus to INVENTORY tab", movedToInventory)
+        val _ = inventoryTab.assertIsFocused()
+
+        var movedBackToMap = false
+        composeRule.runOnUiThread { movedBackToMap = fm.moveFocus(FocusDirection.Left) }
+        composeRule.waitForIdle()
+        assertTrue("FocusDirection.Left from INVENTORY tab must move focus back to MAP tab", movedBackToMap)
+        val _ = mapTab.assertIsFocused()
+
+        // Swipe left advances WORLD -> MAP -> INVENTORY; swipe right rewinds INVENTORY -> MAP.
+        val _ = composeRule.onNodeWithTag("shell_pipboy_bottom_dock").performTouchInput {
+            swipeLeft()
+        }
+        composeRule.waitForIdle()
+        assertEquals(NavDestination.MAP, selected)
+
+        val _ = composeRule.onNodeWithTag("shell_pipboy_bottom_dock").performTouchInput {
+            swipeLeft()
+        }
+        composeRule.waitForIdle()
+        assertEquals(NavDestination.INVENTORY, selected)
+
+        val _ = composeRule.onNodeWithTag("shell_pipboy_bottom_dock").performTouchInput {
+            swipeRight()
+        }
+        composeRule.waitForIdle()
+        assertEquals(NavDestination.MAP, selected)
+    }
+
+    @Test
+    fun pipBoyConsoleShell_exposesCleanHeadingSemanticsAndFocusableTelemetryToggle() {
+        var selected by mutableStateOf(NavDestination.WORLD)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.byKey("pipboy")) {
+                Box(Modifier.size(width = 360.dp, height = 800.dp)) {
+                    PipBoyConsoleShell(
+                        state = makeState(
+                            isWide = false,
+                            selected = selected,
+                            onSelect = { selected = it },
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize()) {
+                            Text("PipBoy world body")
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Heading must announce clean title text without decorative ASCII brackets.
+        val headingNode = composeRule.onNode(isHeading()).fetchSemanticsNode()
+        val headingTexts = headingNode.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }
+        assertEquals(listOf("Welcome Island"), headingTexts)
+        assertTrue(
+            "Pip-Boy heading semantics must not leak square brackets: $headingTexts",
+            headingTexts.none { it.contains("[") || it.contains("]") },
+        )
+
+        // Compact WORLD telemetry toggle must be focusable with a single focus target and toggleable.
+        val telemetryToggle = composeRule.onNodeWithTag("shell_pipboy_telemetry_toggle")
+        val _ = telemetryToggle.assertIsNotFocused()
+        val _ = telemetryToggle.requestFocus().assertIsFocused()
+        val toggleNode = telemetryToggle.fetchSemanticsNode()
+        assertTrue(
+            "shell_pipboy_telemetry_toggle must expose RequestFocus",
+            toggleNode.config.getOrNull(SemanticsActions.RequestFocus) != null,
+        )
+        assertTrue(
+            "shell_pipboy_telemetry_toggle must not create nested duplicate focusable descendants",
+            toggleNode.children.none { child -> child.config.getOrNull(SemanticsProperties.Focused) != null },
+        )
+    }
+}

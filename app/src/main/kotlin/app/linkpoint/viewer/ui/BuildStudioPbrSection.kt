@@ -9,8 +9,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -42,12 +40,12 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.resolveEditorState
 import app.linkpoint.viewer.R
-import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.input.WorldInput
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -64,9 +62,7 @@ import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.util.UUID
 import kotlin.math.roundToInt
 
@@ -98,9 +94,12 @@ internal fun BuildStudioPbrSection(
     capabilities: Map<String, String>,
     assetDisplayNames: Map<UUID, String>,
     isConnected: Boolean = backend.canMutate,
-    host: ViewerHost? = null,
-    offlineBaseMaterialLookup: (suspend (UUID) -> GltfMaterial?)? = null,
+    materialEnv: BuildMaterialEnvironment = BuildMaterialEnvironment.Offline(),
     onOpenAssetPicker: (assetType: Int, title: String, onPicked: (UUID, String) -> Unit) -> Unit = { _, _, _ -> },
+    onRecordPbrMaterialEdit: (
+        prevPbr: BuildPbrMaterialSnapshot,
+        nextPbr: BuildPbrMaterialSnapshot,
+    ) -> Unit = { _, _ -> },
     onStatus: (String, Boolean) -> Unit,
     onSceneVersionRefresh: () -> Unit,
     colorSampler: BuildStudioColorSamplerState? = null,
@@ -132,53 +131,33 @@ internal fun BuildStudioPbrSection(
             backend.scene.overridesFor(liveObject.localId)?.get(inspectionFaceIdx)
         }
 
-    var fetchedBaseMaterial by remember(faceMaterialId) {
-        mutableStateOf<GltfMaterial?>(faceMaterialId?.let { host?.materials?.peek(it) })
+    var fetchedBaseMaterial by remember(faceMaterialId, materialEnv) {
+        mutableStateOf<GltfMaterial?>(faceMaterialId?.let { materialEnv.peekBaseMaterial(it) })
     }
-    var loadingBaseMaterial by remember(faceMaterialId) { mutableStateOf(false) }
+    var loadingBaseMaterial by remember(faceMaterialId, materialEnv) { mutableStateOf(false) }
     val baseMaterialLoadFailedMsg = stringResource(R.string.world_build_studio_base_material_load_failed)
-    LaunchedEffect(faceMaterialId, host, offlineBaseMaterialLookup, backend.isLiveSession) {
+    LaunchedEffect(faceMaterialId, materialEnv) {
         val matId = faceMaterialId
         if (matId == null || matId == Llsd.NIL_UUID || matId == BLANK_MATERIAL_ASSET_ID) {
             fetchedBaseMaterial = null
             loadingBaseMaterial = false
             return@LaunchedEffect
         }
-        val cached = host?.materials?.peek(matId)
+        val cached = materialEnv.peekBaseMaterial(matId)
         if (cached != null) {
             fetchedBaseMaterial = cached
             loadingBaseMaterial = false
             return@LaunchedEffect
         }
-        if (offlineBaseMaterialLookup != null) {
-            loadingBaseMaterial = true
-            val localMat = try {
-                withContext(Dispatchers.IO) { offlineBaseMaterialLookup(matId) }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Throwable) {
-                null
-            }
-            loadingBaseMaterial = false
-            if (localMat != null || !backend.isLiveSession || host == null) {
-                fetchedBaseMaterial = localMat
-                return@LaunchedEffect
-            }
-        }
-        if (host == null || !backend.isLiveSession) {
-            fetchedBaseMaterial = null
-            loadingBaseMaterial = false
-            return@LaunchedEffect
-        }
         loadingBaseMaterial = true
-        val deferred = host.materials.request(matId)
-        val result = deferred?.await()
+        val result = materialEnv.loadBaseMaterial(matId)
         loadingBaseMaterial = false
-        if (result != null) {
-            result
-                .onSuccess { fetchedBaseMaterial = it }
-                .onFailure { err -> onStatus(err.message ?: baseMaterialLoadFailedMsg, true) }
-        }
+        result
+            .onSuccess { fetchedBaseMaterial = it }
+            .onFailure { err ->
+                fetchedBaseMaterial = null
+                onStatus(err.message ?: baseMaterialLoadFailedMsg, true)
+            }
     }
 
     val resolvedState =
@@ -254,6 +233,11 @@ internal fun BuildStudioPbrSection(
         }
         val targetFaces = BuildStudioTextureLogic.resolveTargetFaces(faceIdx, faceCount)
         val targetLabel = BuildStudioTextureLogic.formatTargetFaceLabel(faceIdx, faceCount).asString(pbrContext)
+        val prevPbrSnap = BuildPbrMaterialSnapshot.from(
+            obj = liveObject,
+            faceOverrides = backend.scene.overridesFor(liveObject.localId),
+            baseMaterialLookup = materialEnv::peekBaseMaterial,
+        )
         scope.launch {
             pbrCommitInFlight = true
             try {
@@ -277,7 +261,21 @@ internal fun BuildStudioPbrSection(
                     }
                 if (flushed) {
                     appliedBaseMaterialOverride = parsed
-                    host?.materials?.request(parsed)
+                    materialEnv.prefetchBaseMaterial(parsed)
+                    val nextBaseIds = prevPbrSnap.baseMaterialIds.toMutableMap()
+                    val nextOverrides = prevPbrSnap.overrides.toMutableMap()
+                    for (face in targetFaces) {
+                        if (parsed == Llsd.NIL_UUID) {
+                            val _ = nextBaseIds.remove(face)
+                        } else {
+                            nextBaseIds[face] = parsed
+                        }
+                        val _ = nextOverrides.remove(face)
+                    }
+                    onRecordPbrMaterialEdit(
+                        prevPbrSnap,
+                        BuildPbrMaterialSnapshot(baseMaterialIds = nextBaseIds, overrides = nextOverrides),
+                    )
                     onSceneVersionRefresh()
                     onStatus(pbrContext.getString(R.string.world_build_studio_status_applied_base_material, targetLabel), false)
                 } else if (!errorReported) {
@@ -306,6 +304,11 @@ internal fun BuildStudioPbrSection(
                 }
                 val targetFaces = BuildStudioTextureLogic.resolveTargetFaces(faceIdx, faceCount)
                 val targetLabel = BuildStudioTextureLogic.formatTargetFaceLabel(faceIdx, faceCount).asString(pbrContext)
+                val prevPbrSnap = BuildPbrMaterialSnapshot.from(
+                    obj = liveObject,
+                    faceOverrides = backend.scene.overridesFor(liveObject.localId),
+                    baseMaterialLookup = materialEnv::peekBaseMaterial,
+                )
                 val previousState = editorState
                 editorState = plan.nextState
                 scope.launch {
@@ -337,6 +340,14 @@ internal fun BuildStudioPbrSection(
                                 succeeded = succeeded,
                             )
                         if (succeeded) {
+                            val nextOverrides = prevPbrSnap.overrides.toMutableMap()
+                            for (face in targetFaces) {
+                                nextOverrides[face] = plan.document
+                            }
+                            onRecordPbrMaterialEdit(
+                                prevPbrSnap,
+                                prevPbrSnap.copy(overrides = nextOverrides),
+                            )
                             onSceneVersionRefresh()
                             onStatus(pbrContext.getString(R.string.world_build_studio_status_committed_pbr_override, targetLabel), false)
                         } else if (!errorReported) {
@@ -352,10 +363,10 @@ internal fun BuildStudioPbrSection(
 
     if (!hasModifyCap) BuildStudioPbrCapabilityBanner(capabilityUnavailableMsg)
 
-    // On-Device PBR Scanner & Local Preview Card (zero L$, client-only)
-    if (host != null) {
+    // On-Device PBR Scanner & Local Preview Card (zero L$, client-only, live session only)
+    if (materialEnv is BuildMaterialEnvironment.Live) {
         BuildStudioPbrScannerCard(
-            host = host,
+            host = materialEnv.host,
             liveObject = liveObject,
             faceIdx = faceIdx,
             inspectionFaceIdx = inspectionFaceIdx,
@@ -392,7 +403,7 @@ internal fun BuildStudioPbrSection(
                         editorState.faceState == MaterialFaceState.BASE_ONLY
                 ThemedSurface(
                     role = ThemedSurfaceRole.BADGE,
-                    containerColor = if (isActiveBadge) cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f) else cs.surfaceContainerHighest,
+                    containerColor = if (isActiveBadge) cs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f) else cs.surfaceContainerHighest,
                     shape = MaterialTheme.shapes.extraSmall,
                     borderColor = if (isActiveBadge) {
                         cs.primaryContainer.copy(alpha = 0.5f)
@@ -518,7 +529,7 @@ internal fun BuildStudioPbrSection(
                     modifier =
                     Modifier
                         .fillMaxWidth()
-                        .then(if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier)
+                        .then(if (materialEnv.worldInput != null) Modifier.worldTextInputFocus(materialEnv.worldInput!!) else Modifier)
                         .testTag("build_pbr_base_uuid"),
                 )
             }
@@ -734,7 +745,7 @@ internal fun BuildStudioPbrSection(
         value = texBaseColorStr,
         onValueChange = { texBaseColorStr = it.trim() },
         enabled = controlsEnabled,
-        host = host,
+        worldInput = materialEnv.worldInput,
         assetDisplayNames = assetDisplayNames,
         onBrowse = { onPicked ->
             onOpenAssetPicker(InventoryActionLogic.ASSET_TEXTURE, pickTextureTitle) { assetId, itemName ->
@@ -761,7 +772,7 @@ internal fun BuildStudioPbrSection(
         value = texMetallicRoughnessStr,
         onValueChange = { texMetallicRoughnessStr = it.trim() },
         enabled = controlsEnabled,
-        host = host,
+        worldInput = materialEnv.worldInput,
         assetDisplayNames = assetDisplayNames,
         onBrowse = { onPicked ->
             onOpenAssetPicker(InventoryActionLogic.ASSET_TEXTURE, pickTextureTitle) { assetId, itemName ->
@@ -788,7 +799,7 @@ internal fun BuildStudioPbrSection(
         value = texNormalStr,
         onValueChange = { texNormalStr = it.trim() },
         enabled = controlsEnabled,
-        host = host,
+        worldInput = materialEnv.worldInput,
         assetDisplayNames = assetDisplayNames,
         onBrowse = { onPicked ->
             onOpenAssetPicker(InventoryActionLogic.ASSET_TEXTURE, pickTextureTitle) { assetId, itemName ->
@@ -815,7 +826,7 @@ internal fun BuildStudioPbrSection(
         value = texEmissiveStr,
         onValueChange = { texEmissiveStr = it.trim() },
         enabled = controlsEnabled,
-        host = host,
+        worldInput = materialEnv.worldInput,
         assetDisplayNames = assetDisplayNames,
         onBrowse = { onPicked ->
             onOpenAssetPicker(InventoryActionLogic.ASSET_TEXTURE, pickTextureTitle) { assetId, itemName ->
@@ -845,7 +856,7 @@ private fun PbrTextureSlotRow(
     value: String,
     onValueChange: (String) -> Unit,
     enabled: Boolean,
-    host: ViewerHost?,
+    worldInput: WorldInput?,
     assetDisplayNames: Map<UUID, String>,
     onBrowse: (onPickedName: (String) -> Unit) -> Unit,
     onApply: () -> Unit,
@@ -961,7 +972,7 @@ private fun PbrTextureSlotRow(
                 ) {
                     val stateTokens = rememberThemedControlStateTokens()
                     Icon(
-                        imageVector = Icons.Filled.DeleteOutline,
+                        imageVector = LinkpointIcons.Action.DeleteOutline,
                         contentDescription = stringResource(R.string.world_build_studio_pbr_clear),
                         tint = if (enabled) cs.onSurfaceVariant else stateTokens.iconButtonDisabledContentColor,
                     )
@@ -984,7 +995,7 @@ private fun PbrTextureSlotRow(
                     modifier =
                     Modifier
                         .fillMaxWidth()
-                        .then(if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier)
+                        .then(if (worldInput != null) Modifier.worldTextInputFocus(worldInput) else Modifier)
                         .testTag("${testTagPrefix}_input"),
                 )
                 ThemedButton(

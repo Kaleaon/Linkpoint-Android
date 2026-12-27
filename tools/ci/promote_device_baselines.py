@@ -38,18 +38,28 @@ import verify_thermal_stability_report
 
 VALID_SCOPES: tuple[str, ...] = (
     "jvm",
+    "macrobenchmark",
     "emulator-macrobenchmark",
+    "pss-soak",
+    "thermal-stability",
     "emulator",
     "profile",
     "emulator-and-profile",
+    "physical-macrobenchmark",
+    "physical-instrumentation",
     "physical",
+    "opensim-live-latency",
+    "opensim-workload",
     "opensim",
     "all",
 )
 
 SCOPE_TO_ARTIFACTS: dict[str, tuple[str, ...]] = {
     "jvm": ("jvm_benchmark",),
+    "macrobenchmark": ("macrobenchmark",),
     "emulator-macrobenchmark": ("macrobenchmark",),
+    "pss-soak": ("pss_soak",),
+    "thermal-stability": ("thermal_stability",),
     "emulator": ("macrobenchmark", "pss_soak", "thermal_stability"),
     "profile": ("baseline_profile", "startup_profile"),
     "emulator-and-profile": (
@@ -59,11 +69,18 @@ SCOPE_TO_ARTIFACTS: dict[str, tuple[str, ...]] = {
         "baseline_profile",
         "startup_profile",
     ),
+    "physical-macrobenchmark": ("physical_macrobenchmark",),
+    "physical-instrumentation": (
+        "physical_pss_soak",
+        "physical_thermal_stability",
+    ),
     "physical": (
         "physical_macrobenchmark",
         "physical_pss_soak",
         "physical_thermal_stability",
     ),
+    "opensim-live-latency": ("opensim_live_latency",),
+    "opensim-workload": ("opensim_workload",),
     "opensim": ("opensim_live_latency", "opensim_workload"),
     "all": (
         "jvm_benchmark",
@@ -117,7 +134,7 @@ REFRESH_WORKFLOW_REL_PATHS: dict[str, str] = {
     "physical_pss_soak": ".github/workflows/physical-device-lab.yml",
     "physical_thermal_stability": ".github/workflows/physical-device-lab.yml",
     "opensim_live_latency": ".github/workflows/opensim-live-latency-baseline-refresh.yml",
-    "opensim_workload": ".github/workflows/benchmark-baseline-refresh.yml",
+    "opensim_workload": ".github/workflows/opensim-workload-baseline-refresh.yml",
 }
 
 _ART_RULE_RE = re.compile(r"^[HSP]*L")
@@ -486,6 +503,26 @@ def validate_opensim_workload_candidate(
             require_run_provenance=True,
             require_max_spread=True,
             require_renderer_trace_baselines=False,
+        )
+        manifest_path = repo_root / "tools" / "ci" / "canonical_workloads.json"
+        manifest = report_benchmarks.load_canonical_workloads(manifest_path)
+        expected_suites = tuple(tier["id"] for tier in manifest["tiers"])
+        present_suites = {
+            str(entry.get("suite") or "").strip()
+            for entry in validated["benchmarks"].values()
+            if isinstance(entry, dict)
+        }
+        missing_suites = [suite for suite in expected_suites if suite not in present_suites]
+        if missing_suites:
+            raise ValueError(
+                f"OpenSim workload candidate {str(candidate_path)!r} is missing canonical workload "
+                f"suite(s): {', '.join(missing_suites)} (required: {', '.join(expected_suites)})"
+            )
+        report_benchmarks.validate_workload_contract(
+            validated.get("workloadContract"),
+            manifest_path=manifest_path,
+            allow_pending_calibration=False,
+            source=str(candidate_path),
         )
         workflow_path = repo_root / REFRESH_WORKFLOW_REL_PATHS["opensim_workload"]
         if workflow_path.is_file():

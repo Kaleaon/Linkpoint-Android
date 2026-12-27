@@ -20,7 +20,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.CloudDone
-import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -64,12 +63,14 @@ import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
-import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
@@ -265,12 +266,15 @@ fun RenameOutfitDialog(
 /**
  * Shared attachment-point picker dialog with an Add vs Replace mode toggle.
  * When Add is selected, encodes the attachment point with the `0x80` add flag (`ptId or 0x80`).
+ * Optional [pointBlockReason] disables restricted destination points and displays their lock
+ * explanation for the active Add or Replace mode.
  */
 @Composable
 fun AttachmentPointPickerDialog(
     itemName: String,
     onDismiss: () -> Unit,
     onSelect: (encodedAttachmentPt: Int, pointName: String, add: Boolean) -> Unit,
+    pointBlockReason: ((attachmentPt: Int, add: Boolean) -> String?)? = null,
 ) {
     var addMode by remember { mutableStateOf(true) }
     ThemedDialog(
@@ -285,31 +289,25 @@ fun AttachmentPointPickerDialog(
             ) { Text(stringResource(R.string.settings_cache_settings_cancel)) }
         },
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            ThemedHudChip(
-                label = stringResource(R.string.world_outfit_lookbook_add),
-                selected = addMode,
-                role = Role.RadioButton,
-                onClick = { addMode = true },
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("attach_picker_mode_add"),
-            )
-            ThemedHudChip(
-                label = stringResource(R.string.world_outfit_replace_chip),
-                selected = !addMode,
-                role = Role.RadioButton,
-                onClick = { addMode = false },
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("attach_picker_mode_replace"),
-            )
-        }
+        ThemedSegmentedSelector(
+            options = listOf(
+                ThemedSegmentedOption(
+                    value = true,
+                    label = stringResource(R.string.world_outfit_lookbook_add),
+                    testTag = "attach_picker_mode_add",
+                ),
+                ThemedSegmentedOption(
+                    value = false,
+                    label = stringResource(R.string.world_outfit_replace_chip),
+                    testTag = "attach_picker_mode_replace",
+                ),
+            ),
+            selectedValue = addMode,
+            onSelect = { addMode = it },
+            role = Role.RadioButton,
+            compact = true,
+            minTouchTargetHeight = 48.dp,
+        )
         Text(
             text = stringResource(
                 if (addMode) {
@@ -328,11 +326,17 @@ fun AttachmentPointPickerDialog(
                 .heightIn(max = 300.dp),
         ) {
             items(AttachmentPoints.ALL, key = { it.first }) { (ptId, ptName) ->
+                val blockReason = pointBlockReason?.invoke(ptId, addMode)
+                val pointEnabled = blockReason == null
                 SafeListItem(
                     headlineContent = { Text(ptName) },
+                    supportingContent = blockReason?.let { reason ->
+                        { Text(reason) }
+                    },
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
-                        .audioClickable(role = Role.Button) {
+                        .themedEnabledState(pointEnabled)
+                        .audioClickable(enabled = pointEnabled, role = Role.Button) {
                             val encoded = InventoryActionLogic.encodeAttachmentPoint(ptId, add = addMode)
                             onSelect(encoded, ptName, addMode)
                         }
@@ -468,7 +472,7 @@ internal fun AppearanceSyncStatusBanner(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
-                    Icon(Icons.Filled.ErrorOutline, contentDescription = null, modifier = Modifier.size(18.dp), tint = cs.error)
+                    Icon(LinkpointIcons.Status.ErrorOutline, contentDescription = null, modifier = Modifier.size(18.dp), tint = cs.error)
                     Text(
                         text = failedMessage,
                         style = MaterialTheme.typography.labelMedium,
@@ -509,6 +513,8 @@ internal fun resolveBomHiddenClassicSlots(
     scene: SceneStore,
     peekBaseColorMaterial: (UUID) -> UUID?,
     faceCountLookup: ((SimObject) -> Int?)? = null,
+    pbrFaceVisibleResolver: ((SimObject, Int) -> Boolean)? = null,
+    isRiggedLookup: ((SimObject) -> Boolean)? = null,
 ): Set<Int> = AvatarAppearanceResolver.hiddenClassicSlots(
     attachments = attachments,
     baseColorResolver = { obj, faceIndex ->
@@ -520,6 +526,8 @@ internal fun resolveBomHiddenClassicSlots(
     },
     hasPbrOverrides = { obj -> !scene.overridesFor(obj.localId).isNullOrEmpty() },
     faceCountLookup = faceCountLookup,
+    pbrFaceVisibleResolver = pbrFaceVisibleResolver,
+    isRiggedLookup = isRiggedLookup,
 )
 
 internal fun resolveBomHiddenClassicSlots(
@@ -532,6 +540,15 @@ internal fun resolveBomHiddenClassicSlots(
     scene = scene,
     peekBaseColorMaterial = { id -> materials.peek(id)?.textures?.get(TextureSlot.BASE_COLOR) },
     faceCountLookup = meshes?.let { m -> { obj -> resolveBomAttachmentFaceCount(obj, m::peekFaceCount) } },
+    pbrFaceVisibleResolver = { obj, faceIndex ->
+        val matOverride = scene.overridesFor(obj.localId)?.get(faceIndex)
+        val matId = obj.materialIds.getOrNull(faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
+        val base = matId?.let { materials.peek(it) }
+        AvatarAppearanceResolver.isPbrFaceVisible(base, matOverride)
+    },
+    isRiggedLookup = meshes?.let { m ->
+        { obj -> obj.sculpt?.takeIf { it.kind == SculptKind.MESH }?.let { m.peekIsRigged(it.assetId) } == true }
+    },
 )
 
 @Composable

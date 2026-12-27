@@ -3,6 +3,7 @@ package app.linkpoint.viewer
 import android.content.Context
 import android.content.ContextWrapper
 import android.os.Build
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.GroupNotice
 import app.linkpoint.core.model.NotificationCategory
@@ -455,14 +456,7 @@ class LocalizedContextAndStringsTest {
         val resValues = File(repoRoot, "app/src/main/res/values")
 
         // Verify all required channel IDs remain intact.
-        val allSources = listOf(
-            "ViewerService.kt",
-            "LocalGridService.kt",
-            "McpBridgeService.kt",
-            "BackgroundNotificationManager.kt",
-            "BackgroundNotificationChannel.kt",
-            "update/UpdateNotifications.kt",
-        ).joinToString("\n") { readSource(resolveViewerSource(repoRoot, it)) }
+        val allSources = KotlinPackageSourceLookup.readPackageSources("viewer-host" to "app.linkpoint.viewer", "media-audio" to "app.linkpoint.viewer", "viewer-host" to "app.linkpoint.viewer.update")
 
         listOf(
             "\"connection\"",
@@ -635,7 +629,14 @@ class LocalizedContextAndStringsTest {
                 message = stringResource(
                     if (activeTab == "online") R.string.people_empty_online else R.string.people_empty_offline,
                 ),
+                primaryActionTestTag = "people_empty_primary_cta",
+                messageTestTag = "people_empty_message",
                 modifier = Modifier.testTag("people_empty_state"),
+            )
+            OverflowMenuAction(
+                label = stringResource(R.string.shell_notification_center_notifications),
+                testTag = groupIdTestTag("group_thread_overflow", groupId),
+                onClick = {},
             )
             RlvaLockedScreenPlaceholder(
                 title = stringResource(R.string.world_minimap_world_map),
@@ -685,6 +686,28 @@ class LocalizedContextAndStringsTest {
             "Missing localized string keys across supported locales:\n${missing.joinToString("\n")}",
             missing.isEmpty(),
         )
+    }
+
+    @Test
+    fun cjkOrbitalLoginBeaconStringsUseAccurateTerminology() {
+        val repoRoot = resolveRepoRoot()
+        val resDir = File(repoRoot, "app/src/main/res")
+        val valuePattern = Pattern.compile("""<string\s+[^>]*name="shell_login_orbital_cockpit_link"[^>]*>([^<]*)</string>""")
+        val expectedByLocale = mapOf(
+            "values-zh-rCN" to "轨道驾驶舱链路",
+            "values-ja" to "オービタル・コックピットリンク",
+            "values-ko" to "오비탈 콕핏 링크",
+        )
+
+        for ((folder, expectedValue) in expectedByLocale) {
+            val xml = loadLocaleStringsXml(File(resDir, folder))
+            val matches = extractMatches(valuePattern, xml)
+            assertEquals(
+                "Expected accurate shell_login_orbital_cockpit_link translation in $folder",
+                setOf(expectedValue),
+                matches,
+            )
+        }
     }
 
     internal fun findHardcodedUiApiLiterals(source: String): List<String> {
@@ -739,8 +762,10 @@ class LocalizedContextAndStringsTest {
                 }
             }
         }
-        // Remove testTag = "...", Modifier.testTag("..."), and equality/inequality comparison operands (e.g. tab == "online")
+        // Remove testTag = "...", *TestTag params/defaults, *TestTag helper literals,
+        // Modifier.testTag("..."), and equality/inequality comparison operands (e.g. tab == "online")
         result = TEST_TAG_ARG_PATTERN.matcher(result).replaceAll("")
+        result = TEST_TAG_HELPER_PATTERN.matcher(result).replaceAll("")
         result = DOT_TEST_TAG_PATTERN.matcher(result).replaceAll("")
         result = COMPARISON_LITERAL_PATTERN.matcher(result).replaceAll("")
         return result
@@ -949,6 +974,7 @@ class LocalizedContextAndStringsTest {
             File(repoRoot, "app/src/main/kotlin/app/linkpoint/viewer/$relPath"),
             File(repoRoot, "media-audio/src/main/kotlin/app/linkpoint/viewer/$relPath"),
             File(repoRoot, "viewer-data/src/main/kotlin/app/linkpoint/viewer/$relPath"),
+            File(repoRoot, "viewer-host/src/main/kotlin/app/linkpoint/viewer/$relPath"),
         )
         return candidates.firstOrNull { it.isFile } ?: candidates.first()
     }
@@ -1032,6 +1058,10 @@ class LocalizedContextAndStringsTest {
             "ui/BuildStudioSections.kt",
             "ui/BuildStudioControlRows.kt",
             "ui/PeopleScreens.kt",
+            "ui/PeopleFriendsTab.kt",
+            "ui/PeopleRadarTab.kt",
+            "ui/PeopleRadarPlotCanvas.kt",
+            "ui/PeopleRadarListSections.kt",
             "ui/RadarPresenceComponents.kt",
             "ui/PresenceAndLogsUi.kt",
             "ui/ResourceInfoComponents.kt",
@@ -1050,7 +1080,10 @@ class LocalizedContextAndStringsTest {
         private val LOCALIZED_LOOKUP_PATTERN = Pattern.compile(
             """\b(?:stringResource|pluralStringResource|getString|getQuantityString)\s*\(""",
         )
-        private val TEST_TAG_ARG_PATTERN = Pattern.compile("""\btestTag\s*=\s*"(?:\\.|[^"\\])*"""")
+        private val TEST_TAG_ARG_PATTERN =
+            Pattern.compile("""\b\w*[Tt]estTag\s*(?::\s*String\??)?\s*=\s*"(?:\\.|[^"\\])*"""")
+        private val TEST_TAG_HELPER_PATTERN =
+            Pattern.compile("""\b\w*[Tt]estTag\w*\s*\(\s*"(?:\\.|[^"\\])*"""")
         private val DOT_TEST_TAG_PATTERN = Pattern.compile("""\.testTag\s*\(\s*"(?:\\.|[^"\\])*"\s*\)""")
         private val COMPARISON_LITERAL_PATTERN = Pattern.compile("""(?:==|!=)\s*"(?:\\.|[^"\\])*"""")
         private val DOUBLE_QUOTED_LITERAL_PATTERN = Pattern.compile(""""((?:\\.|[^"\\])*)"""")

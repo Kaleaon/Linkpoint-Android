@@ -14,12 +14,15 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -36,6 +39,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
@@ -65,6 +69,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.GraphicsMode
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 @RunWith(RobolectricTestRunner::class)
 class PspXmbShellAccessibilityRobolectricTest {
@@ -987,6 +992,75 @@ class PspXmbShellAccessibilityRobolectricTest {
     }
 
     @Test
+    fun allCanonicalPalettesPassHighContrastFloorsOverClampedXmbSilkWaveRibbons() {
+        assertTrue("Expected at least 64 canonical palettes", Palettes.ALL.size >= 64)
+
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(
+                palette = palette,
+                layout = LayoutPacks.PSP_XMB,
+                highContrast = true,
+            )
+            val backdropBases = listOf(
+                cs.background,
+                cs.surfaceContainerLow,
+                cs.surfaceContainerLow.copy(alpha = ColorContrast.XMB_WAVE_BACKDROP_MID_ALPHA).compositeOver(cs.background),
+            )
+            val ribbons = ColorContrast.resolveXmbSilkWaveRibbons(cs, highContrast = true)
+            assertEquals("Expected 3 silk wave ribbons", 3, ribbons.size)
+
+            for (base in backdropBases) {
+                for (ribbon in ribbons) {
+                    val waveRibbon = ribbon.fillColor.compositeOver(base)
+                    val waveCrestOverRibbon = ribbon.crestColor.compositeOver(waveRibbon)
+                    val waveCrestOverBase = ribbon.crestColor.compositeOver(base)
+
+                    for (surface in listOf(waveRibbon, waveCrestOverRibbon, waveCrestOverBase)) {
+                        val onSurfaceRatio = ColorContrast.contrastRatio(cs.onSurface, surface)
+                        assertTrue(
+                            "Palette ${palette.key} (HC): onSurface contrast $onSurfaceRatio must be >= ${ColorContrast.WCAG_HIGH_CONTRAST_TEXT}",
+                            onSurfaceRatio >= ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
+                        )
+
+                        val onSurfaceVariantRatio = ColorContrast.contrastRatio(cs.onSurfaceVariant, surface)
+                        assertTrue(
+                            "Palette ${palette.key} (HC): onSurfaceVariant contrast $onSurfaceVariantRatio must be >= ${ColorContrast.WCAG_HIGH_CONTRAST_TEXT}",
+                            onSurfaceVariantRatio >= ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
+                        )
+
+                        val primaryRatio = ColorContrast.contrastRatio(cs.primary, surface)
+                        assertTrue(
+                            "Palette ${palette.key} (HC): primary contrast $primaryRatio must be >= ${ColorContrast.WCAG_HIGH_CONTRAST_CHROME}",
+                            primaryRatio >= ColorContrast.WCAG_HIGH_CONTRAST_CHROME,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun resolveXmbSilkWaveRibbonsReturnsZeroAlphaWhenCustomSchemeFailsBaseFloor() {
+        val baseScheme = buildLinkpointColorScheme(
+            palette = Palettes.ALL.first(),
+            layout = LayoutPacks.PSP_XMB,
+            highContrast = true,
+        )
+        val failingScheme = baseScheme.copy(
+            onSurface = baseScheme.background,
+            onSurfaceVariant = baseScheme.background,
+            primary = baseScheme.background,
+        )
+
+        val ribbons = ColorContrast.resolveXmbSilkWaveRibbons(failingScheme, highContrast = true)
+        assertEquals("Expected 3 silk wave ribbons", 3, ribbons.size)
+        for (ribbon in ribbons) {
+            assertEquals("Expected zero-alpha fill when base scheme fails floor", 0f, ribbon.fillColor.alpha, 0f)
+            assertEquals("Expected zero-alpha crest when base scheme fails floor", 0f, ribbon.crestColor.alpha, 0f)
+        }
+    }
+
+    @Test
     fun allCanonicalPalettesMeetNonTextContrastForPspXmbFrostedCardBorders() {
         assertTrue("Expected at least 64 canonical palettes", Palettes.ALL.size >= 64)
 
@@ -1023,8 +1097,13 @@ class PspXmbShellAccessibilityRobolectricTest {
     private fun renderNodeToBitmap(
         rootView: View,
         tag: String,
+    ): Bitmap = renderMatcherToBitmap(rootView, hasTestTag(tag))
+
+    private fun renderMatcherToBitmap(
+        rootView: View,
+        matcher: SemanticsMatcher,
     ): Bitmap {
-        val bounds = composeRule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+        val bounds = composeRule.onNode(matcher).fetchSemanticsNode().boundsInRoot
         val fullBitmap = Bitmap.createBitmap(
             rootView.width.coerceAtLeast(1),
             rootView.height.coerceAtLeast(1),
@@ -1040,6 +1119,13 @@ class PspXmbShellAccessibilityRobolectricTest {
         val cropped = Bitmap.createBitmap(fullBitmap, left, top, width, height)
         fullBitmap.recycle()
         return cropped
+    }
+
+    private fun rgbColorDistance(a: Color, b: Color): Float {
+        val dr = a.red - b.red
+        val dg = a.green - b.green
+        val db = a.blue - b.blue
+        return sqrt(dr * dr + dg * dg + db * db)
     }
 
     private fun assertBackdropVisibilityForLayout(
@@ -1177,5 +1263,165 @@ class PspXmbShellAccessibilityRobolectricTest {
                 onSelectPaneMode = {},
             )
         }
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test
+    fun opaqueOverflowGuttersInPivotStripAndCrossbarBlendWithSurfaceContainerLowWithoutSurfaceSeam() {
+        RuntimeEnvironment.setQualifiers("w320dp-h720dp")
+        RuntimeEnvironment.setFontScale(1.5f)
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val divergingPalettes = listOf("retro_os", "metro_zune").map { key ->
+            requireNotNull(Palettes.ALL.find { it.key == key }) { "Missing canonical palette $key" }
+        }
+        var activePalette by mutableStateOf(divergingPalettes.first())
+        var capturedView: View? = null
+
+        composeRule.setContent {
+            capturedView = LocalView.current
+            LinkpointTheme(
+                palette = activePalette,
+                layout = LayoutPacks.PSP_XMB,
+                glassEffectsEnabled = false,
+            ) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides false) {
+                    Box(Modifier.width(320.dp).height(720.dp)) {
+                        PspXmbShell(
+                            state = ShellChromeState(
+                                title = "World",
+                                subtitle = "Region",
+                                balance = "L$ 0",
+                                isWide = false,
+                                viewportWidthDp = 320.dp,
+                                snack = remember { SnackbarHostState() },
+                                host = app.host,
+                                onOpenBalance = {},
+                                onOpenMyProfile = {},
+                                onOpenAppearance = {},
+                                onLogout = {},
+                                selectedDestination = NavDestination.WORLD,
+                                onSelectDestination = {},
+                            ),
+                        ) {
+                            Text("Content")
+                        }
+                    }
+                }
+            }
+        }
+
+        val rootView = requireNotNull(capturedView)
+        for (palette in divergingPalettes) {
+            composeRule.runOnUiThread {
+                activePalette = palette
+            }
+            composeRule.waitForIdle()
+
+            val scheme = buildLinkpointColorScheme(palette = palette, layout = LayoutPacks.PSP_XMB)
+            assertTrue(
+                "Precondition: ${palette.key} must have distinct surface and surfaceContainerLow",
+                rgbColorDistance(scheme.surface, scheme.surfaceContainerLow) > 0.05f,
+            )
+
+            for (barTag in listOf("shell_psp_xmb_pivot_strip", "shell_psp_xmb_crossbar")) {
+                val gutterMatcher = hasTestTag("adaptive_nav_overflow_end") and hasAnyAncestor(hasTestTag(barTag))
+                val _ = composeRule.onNode(gutterMatcher).assertIsDisplayed()
+                val gutterBitmap = renderMatcherToBitmap(rootView, gutterMatcher)
+                try {
+                    // Sample the opaque outer end of the horizontal gradient above the centered 16dp chevron.
+                    val sampleX = (gutterBitmap.width * 0.85f).roundToInt().coerceIn(0, gutterBitmap.width - 1)
+                    val sampleY = (gutterBitmap.height * 0.15f).roundToInt().coerceIn(0, gutterBitmap.height - 1)
+                    val sampledColor = Color(gutterBitmap.getPixel(sampleX, sampleY))
+                    val distToContainerLow = rgbColorDistance(sampledColor, scheme.surfaceContainerLow)
+                    val distToSurface = rgbColorDistance(sampledColor, scheme.surface)
+                    assertTrue(
+                        "${palette.key} $barTag end overflow fade pixel ($sampledColor) must blend with " +
+                            "surfaceContainerLow (${scheme.surfaceContainerLow}, dist=$distToContainerLow) " +
+                            "rather than surface (${scheme.surface}, dist=$distToSurface)",
+                        distToContainerLow <= 0.04f && distToContainerLow < distToSurface,
+                    )
+                } finally {
+                    gutterBitmap.recycle()
+                }
+            }
+        }
+    }
+
+    @Test
+    fun portraitLargeFontScaleCollapsesHeaderToSingleLineWhileKeepingPivotStripAccessible() {
+        RuntimeEnvironment.setQualifiers("w360dp-h800dp-port")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var fontScale by mutableFloatStateOf(1.0f)
+        var selectedDestination by mutableStateOf(NavDestination.WORLD)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = fontScale),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.PSP_XMB) {
+                    Box(Modifier.width(360.dp).height(800.dp)) {
+                        PspXmbShell(
+                            state = ShellChromeState(
+                                title = "World",
+                                subtitle = "Ahern",
+                                balance = "L$ 0",
+                                isWide = false,
+                                viewportWidthDp = 360.dp,
+                                snack = remember { SnackbarHostState() },
+                                host = app.host,
+                                onOpenBalance = {},
+                                onOpenMyProfile = {},
+                                onOpenAppearance = {},
+                                onLogout = {},
+                                selectedDestination = selectedDestination,
+                                onSelectDestination = { selectedDestination = it },
+                                layout = LayoutPacks.PSP_XMB,
+                            ),
+                        ) {
+                            Text("Content")
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // 1.0x: header shows both title and subtitle, and portrait pivot strip is visible.
+        val _ = composeRule.onNodeWithText("World").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Ahern").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("shell_psp_xmb_pivot_strip").assertIsDisplayed()
+        val titleSlot10Top = composeRule.onNodeWithTag("shell_header_title_slot")
+            .getUnclippedBoundsInRoot().top
+
+        // 1.5x: header collapses to single line (hides subtitle) and tightens top padding, while keeping pivot strip visible.
+        composeRule.runOnIdle { fontScale = 1.5f }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithText("World").assertIsDisplayed()
+        composeRule.onNodeWithText("Ahern").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("shell_psp_xmb_pivot_strip").assertIsDisplayed()
+        val titleSlot15Top = composeRule.onNodeWithTag("shell_header_title_slot")
+            .getUnclippedBoundsInRoot().top
+        assertTrue(
+            "At 1.5x, tightened vertical header padding must pull title slot closer to top (1.5x=$titleSlot15Top, 1.0x=$titleSlot10Top)",
+            titleSlot15Top <= titleSlot10Top,
+        )
+
+        // 2.0x: header remains collapsed to single line and portrait pivot strip stays displayed and interactive.
+        composeRule.runOnIdle { fontScale = 2.0f }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithText("World").assertIsDisplayed()
+        composeRule.onNodeWithText("Ahern").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("shell_psp_xmb_pivot_strip").assertIsDisplayed()
+        val secondPivotDest = NavDestination.COMPACT_PIVOT_ITEMS.first { it != NavDestination.WORLD }
+        val _ = composeRule.onNodeWithTag("xmb_pivot_tab_${secondPivotDest.testTagKey}")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals(
+            "Portrait pivot strip must remain interactive at 2.0x font scale",
+            secondPivotDest,
+            selectedDestination,
+        )
     }
 }

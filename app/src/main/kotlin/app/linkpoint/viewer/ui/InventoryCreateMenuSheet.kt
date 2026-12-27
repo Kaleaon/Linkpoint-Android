@@ -10,7 +10,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.NoteAdd
-import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Face
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -57,6 +56,8 @@ internal fun InventoryCreateMenuBottomSheet(
     onUploadLocalAsset: (UUID) -> Unit,
     onBulkUploadAssets: (UUID) -> Unit = {},
     onNewGesture: (UUID) -> Unit = {},
+    canCreateMaterial: Boolean = false,
+    onNewMaterial: (UUID) -> Unit = {},
     onCreateSettings: (UUID, InventorySettingsKind) -> Unit = { _, _ -> },
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -156,6 +157,16 @@ internal fun InventoryCreateMenuBottomSheet(
                                 .audioClickable(role = Role.Button) { onNewGesture(folderId) }
                                 .testTag("inventory_new_gesture"),
                         )
+                        if (canCreateMaterial) {
+                            SafeListItem(
+                                headlineContent = { Text(stringResource(R.string.inventory_create_new_material)) },
+                                leadingContent = { Icon(LinkpointIcons.Layout.Layers, contentDescription = null) },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .audioClickable(role = Role.Button) { onNewMaterial(folderId) }
+                                    .testTag("inventory_new_material"),
+                            )
+                        }
                         SafeListItem(
                             headlineContent = { Text(stringResource(R.string.inventory_create_new_clothes)) },
                             leadingContent = { Icon(LinkpointIcons.Avatar.Outfit, contentDescription = null) },
@@ -191,7 +202,7 @@ internal fun InventoryCreateMenuBottomSheet(
                         )
                         SafeListItem(
                             headlineContent = { Text(stringResource(R.string.inventory_create_upload_local_asset)) },
-                            leadingContent = { Icon(Icons.Filled.CloudUpload, contentDescription = null) },
+                            leadingContent = { Icon(LinkpointIcons.System.CloudUpload, contentDescription = null) },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .audioClickable(role = Role.Button) { onUploadLocalAsset(folderId) }
@@ -199,7 +210,7 @@ internal fun InventoryCreateMenuBottomSheet(
                         )
                         SafeListItem(
                             headlineContent = { Text(stringResource(R.string.inventory_create_bulk_upload_assets)) },
-                            leadingContent = { Icon(Icons.Filled.CloudUpload, contentDescription = null) },
+                            leadingContent = { Icon(LinkpointIcons.System.CloudUpload, contentDescription = null) },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .audioClickable(role = Role.Button) { onBulkUploadAssets(folderId) }

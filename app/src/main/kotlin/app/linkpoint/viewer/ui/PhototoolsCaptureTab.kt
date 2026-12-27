@@ -14,7 +14,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.PoseStandControlCard
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -114,13 +114,13 @@ internal fun PhototoolsCaptureTabContent(
                 shape = LocalLinkpointLook.current.badgeShape,
                 containerColor =
                 if (offscreenPostEnabled) {
-                    cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f)
+                    cs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f)
                 } else {
                     cs.surfaceVariant.copy(alpha = 0.7f)
                 },
                 border = LocalLinkpointLook.current.borderStroke(
                     if (offscreenPostEnabled) {
-                        cs.subtleContainerTint(ContainerTone.PRIMARY)
+                        cs.themedSubtleContainerTint(ContainerTone.PRIMARY)
                     } else {
                         cs.outlineVariant
                     },

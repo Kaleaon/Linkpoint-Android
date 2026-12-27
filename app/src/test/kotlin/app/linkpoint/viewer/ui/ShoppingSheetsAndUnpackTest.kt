@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.UnpackProgressState
 import org.junit.Assert.assertEquals
@@ -7,20 +8,11 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 import java.util.Locale
 
 class ShoppingSheetsAndUnpackTest {
 
-    private fun readAppSource(relativePath: String): String {
-        val candidates = listOf(
-            File("src/main/kotlin/$relativePath"),
-            File("app/src/main/kotlin/$relativePath"),
-        )
-        val file = candidates.firstOrNull { it.exists() }
-            ?: error("Could not locate $relativePath from ${File(".").absolutePath}")
-        return file.readText()
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     @Test
     fun objectBuySheetLogicComputesAffordabilityAndRemainingBalance() {
@@ -88,17 +80,17 @@ class ShoppingSheetsAndUnpackTest {
 
     @Test
     fun shoppingAndInventoryScreensEnforceThemeAndParityContracts() {
-        val buySheetSrc = readAppSource("app/linkpoint/viewer/ui/ObjectBuySheet.kt")
-        val worldActionSrc = readAppSource("app/linkpoint/viewer/ui/WorldActionSheet.kt")
-        val infoSrc = readAppSource("app/linkpoint/viewer/ui/InventoryScreen.kt") +
-            readAppSource("app/linkpoint/viewer/ui/InventoryActionBottomSheet.kt") +
-            readAppSource("app/linkpoint/viewer/ui/InventoryContextualActionSheetHost.kt") +
-            readAppSource("app/linkpoint/viewer/ui/InventoryHeaderAndBreadcrumbs.kt") +
-            readAppSource("app/linkpoint/viewer/ui/InventoryItemActionController.kt")
-        val buildSrc = readAppSource("app/linkpoint/viewer/ui/BuildStudioSheet.kt") + "\n" + readAppSource("app/linkpoint/viewer/ui/BuildStudioSections.kt") +
-            readAppSource("app/linkpoint/viewer/ui/BuildStudioContentsTab.kt")
-        val hostSrc = readAppSource("app/linkpoint/viewer/ViewerHost.kt")
-        val coordinatorSrc = readAppSource("app/linkpoint/viewer/BoxUnpackCoordinator.kt")
+        val buySheetSrc = loadPackage("app", "app.linkpoint.viewer.ui")
+        val worldActionSrc = loadPackage("app", "app.linkpoint.viewer.ui")
+        val infoSrc = loadPackage("app", "app.linkpoint.viewer.ui") +
+            loadPackage("app", "app.linkpoint.viewer.ui") +
+            loadPackage("app", "app.linkpoint.viewer.ui") +
+            loadPackage("app", "app.linkpoint.viewer.ui") +
+            loadPackage("app", "app.linkpoint.viewer.ui")
+        val buildSrc = loadPackage("app", "app.linkpoint.viewer.ui") + "\n" + loadPackage("app", "app.linkpoint.viewer.ui") +
+            loadPackage("app", "app.linkpoint.viewer.ui")
+        val hostSrc = loadPackage("viewer-host", "app.linkpoint.viewer")
+        val coordinatorSrc = loadPackage("viewer-host", "app.linkpoint.viewer")
 
         val hexColorRegex = Regex("""Color\s*\(\s*0x[0-9A-Fa-f]+""")
         for ((name, src) in listOf(
@@ -258,16 +250,10 @@ class ShoppingSheetsAndUnpackTest {
 
     @Test
     fun errorStatesAndHonestWearableCopyContractsHoldAcrossScreens() {
-        val buySheetSrc = readAppSource("app/linkpoint/viewer/ui/ObjectBuySheet.kt")
-        val infoSrc = listOf(
-            "app/linkpoint/viewer/ui/InfoScreens.kt",
-            "app/linkpoint/viewer/ui/InventoryActionBottomSheet.kt",
-            "app/linkpoint/viewer/ui/InventoryModalsHost.kt",
-            "app/linkpoint/viewer/ui/InventoryActionSheetHeaderAndClipboard.kt",
-            "app/linkpoint/viewer/ui/InventoryItemActionController.kt",
-        ).joinToString("\n") { readAppSource(it) }
-        val gridSplashSrc = readAppSource("app/linkpoint/viewer/ui/GridSplashPanel.kt")
-        val notifSrc = readAppSource("app/linkpoint/viewer/ui/NotificationCenterUi.kt")
+        val buySheetSrc = loadPackage("app", "app.linkpoint.viewer.ui")
+        val infoSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
+        val gridSplashSrc = loadPackage("app", "app.linkpoint.viewer.ui")
+        val notifSrc = loadPackage("app", "app.linkpoint.viewer.ui")
 
         // ObjectBuySheet: bounded timeout, retry UI, Confirm Buy gating, and Buy L$ shortfall recovery
         assertTrue(buySheetSrc.contains("withTimeoutOrNull(ObjectBuySheetLogic.LOAD_TIMEOUT_MS)"))

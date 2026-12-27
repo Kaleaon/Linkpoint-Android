@@ -11,7 +11,6 @@ import app.linkpoint.core.ViewerSession.Companion.SIT_ON_GROUND_LATCH_MS
 import app.linkpoint.core.ViewerSession.Companion.SIT_REQUEST_TIMEOUT_MS
 import app.linkpoint.core.ViewerSession.Companion.STAND_UP_LATCH_MS
 import app.linkpoint.core.ViewerSession.Companion.chunkObjectDetachIds
-import app.linkpoint.core.ViewerSession.PendingInventoryCreation
 import app.linkpoint.core.ViewerSession.PreparedRlvaSharedFolder
 import app.linkpoint.core.ViewerSession.RlvaSitReach
 import app.linkpoint.core.inventory.InventoryRepository
@@ -239,11 +238,19 @@ internal class ViewerSessionInventoryRlvaHandler(
         val pollAttempts: Int,
         val retriesSent: Int,
         val lastFolderFetchError: Throwable? = null,
+        val targetFolderItemCount: Int = 0,
+        val filteredCandidateCount: Int = 0,
+        val observedDeliveryEvents: Int = 0,
+        val fetchTransport: String = "none",
     ) {
         fun formatTimeoutContext(): String = buildString {
             append("waited ").append(elapsedMs).append("ms")
             append(", polls=").append(pollAttempts)
             append(", retries=").append(retriesSent)
+            append(", folderItems=").append(targetFolderItemCount)
+            append(", candidates=").append(filteredCandidateCount)
+            append(", deliveryEvents=").append(observedDeliveryEvents)
+            append(", fetchTransport=").append(fetchTransport)
             lastFolderFetchError?.let { err ->
                 val detail = err.message?.takeIf { it.isNotBlank() } ?: err::class.java.simpleName
                 append(", lastFolderFetchError=").append(err::class.java.simpleName).append(": ").append(detail)
@@ -259,34 +266,15 @@ internal class ViewerSessionInventoryRlvaHandler(
         wearableType: Int,
         name: String,
         rejectNullItemId: Boolean,
-    ): InventoryItem? {
-        val baseCandidates = items.filter { candidate ->
-            candidate.id !in beforeIds &&
-                (!rejectNullItemId || candidate.id != Messages.NULL_UUID) &&
-                candidate.assetType == assetType &&
-                candidate.invType == invType
-        }
-        if (baseCandidates.isEmpty()) return null
-        val expectedWearableFlag = wearableType and 0xFF
-        val typeFiltered = if (expectedWearableFlag != 0) {
-            val exactFlags = baseCandidates.filter { (it.flags and 0xFF) == expectedWearableFlag }
-            if (exactFlags.isNotEmpty()) {
-                exactFlags
-            } else {
-                baseCandidates.filter { (it.flags and 0xFF) == 0 }
-            }
-        } else if (invType == 18) {
-            // WearableType.SHAPE uses code 0; reject non-zero body-part/clothing slots (e.g. SKIN=1, HAIR=2).
-            baseCandidates.filter { (it.flags and 0xFF) == 0 }
-        } else {
-            baseCandidates
-        }
-        if (typeFiltered.isEmpty()) return null
-        if (name.isNotBlank()) {
-            return typeFiltered.firstOrNull { it.name.equals(name, ignoreCase = true) }
-        }
-        return typeFiltered.firstOrNull()
-    }
+    ): InventoryItem? = matchCreatedInventoryCandidateInternal(
+        items = items,
+        beforeIds = beforeIds,
+        assetType = assetType,
+        invType = invType,
+        wearableType = wearableType,
+        name = name,
+        rejectNullItemId = rejectNullItemId,
+    )
 
     suspend fun createInventoryItemViaUdp(
         circuit: Circuit,
@@ -297,6 +285,8 @@ internal class ViewerSessionInventoryRlvaHandler(
         name: String,
         description: String,
         nextOwnerMask: Long? = null,
+        groupMask: Long? = null,
+        everyoneMask: Long? = null,
         recordSyntheticItemId: Boolean,
         rejectNullItemId: Boolean,
     ): InventoryItem? = createInventoryItemViaUdpWithDiagnostics(
@@ -308,6 +298,8 @@ internal class ViewerSessionInventoryRlvaHandler(
         name = name,
         description = description,
         nextOwnerMask = nextOwnerMask,
+        groupMask = groupMask,
+        everyoneMask = everyoneMask,
         recordSyntheticItemId = recordSyntheticItemId,
         rejectNullItemId = rejectNullItemId,
     ).item
@@ -321,172 +313,25 @@ internal class ViewerSessionInventoryRlvaHandler(
         name: String,
         description: String,
         nextOwnerMask: Long? = null,
+        groupMask: Long? = null,
+        everyoneMask: Long? = null,
         recordSyntheticItemId: Boolean,
         rejectNullItemId: Boolean,
-    ): UdpInventoryCreationOutcome {
-        with(session) {
-            val startNanos = System.nanoTime()
-            val resolvedNextOwnerMask = nextOwnerMask
-                ?: defaultCreationPermissions().forAssetTypeCode(assetType).nextOwnerMask
-            val beforeIds = _inventory.value.items[folderId].orEmpty().map { it.id }.toSet()
-            val replyDeferred = CompletableDeferred<InventoryItem>()
-            val registeredPending = ArrayList<PendingInventoryCreation>(2)
-            var pollAttemptsExecuted = 0
-            var retriesSent = 0
-            var lastFolderFetchError: Throwable? = null
-
-            fun sendCreateRequest() {
-                val callbackId = nextInventoryCallbackId()
-                val txId = UUID.randomUUID()
-                val pending = PendingInventoryCreation(
-                    callbackId = callbackId,
-                    transactionId = txId,
-                    syntheticItemId = if (recordSyntheticItemId) txId else Messages.NULL_UUID,
-                    folderId = folderId,
-                    deferred = replyDeferred,
-                )
-                registeredPending += pending
-                registerPendingCreation(pending)
-                recordLocalInventoryTransaction(txId)
-                if (recordSyntheticItemId) {
-                    recordLocalInventoryIds(txId)
-                }
-                circuit.send(
-                    Messages.createInventoryItem(
-                        agentId = agentId,
-                        sessionId = sessionId,
-                        folderId = folderId,
-                        transactionId = txId,
-                        callbackId = callbackId,
-                        nextOwnerMask = resolvedNextOwnerMask,
-                        assetType = assetType,
-                        invType = invType,
-                        wearableType = wearableType,
-                        name = name,
-                        description = description,
-                    ),
-                )
-            }
-
-            suspend fun awaitCompletedReplyOrNull(): InventoryItem? {
-                if (!replyDeferred.isCompleted) return null
-                return try {
-                    replyDeferred.await()
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    null
-                }
-            }
-
-            suspend fun raceReplyAgainstDelay(delayMs: Long): InventoryItem? {
-                val boundedDelay = delayMs.coerceAtLeast(1L)
-                if (replyDeferred.isCompleted) {
-                    val resolved = awaitCompletedReplyOrNull()
-                    if (resolved != null) return resolved
-                    delay(boundedDelay)
-                    return null
-                }
-                return try {
-                    withTimeoutOrNull(boundedDelay) { replyDeferred.await() }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    null
-                }
-            }
-
-            fun findInFolder(): InventoryItem? = matchCreatedInventoryCandidate(
-                items = _inventory.value.items[folderId].orEmpty(),
-                beforeIds = beforeIds,
-                assetType = assetType,
-                invType = invType,
-                wearableType = wearableType,
-                name = name,
-                rejectNullItemId = rejectNullItemId,
-            )
-
-            // Prefer the direct UpdateCreateInventoryItem server push matched by callbackId/txId.
-            var created: InventoryItem? = null
-            try {
-                sendCreateRequest()
-                created = withTimeoutOrNull(udpInventoryCreateTimeoutMs) { replyDeferred.await() }
-                // Fallback for simulators that do not push UpdateCreateInventoryItem promptly: refresh the folder.
-                if (created == null) {
-                    val totalPolls = udpInventoryFallbackPollAttempts.coerceAtLeast(0)
-                    val maxRetries = udpInventoryCreateMaxRetries.coerceAtLeast(0).coerceAtMost(1)
-                    val retryTriggerPolls = if (totalPolls >= 2) {
-                        (totalPolls - 1).coerceAtMost(((totalPolls * 2) / 3).coerceAtLeast(1))
-                    } else {
-                        Int.MAX_VALUE
-                    }
-                    val baseDelayMs = udpInventoryFallbackPollDelayMs.coerceAtLeast(1L)
-                    val maxDelayMs = udpInventoryFallbackPollMaxDelayMs.coerceAtLeast(baseDelayMs)
-                    var lastFolderFetchSucceeded = false
-                    var passAttemptIndex = 0
-                    for (attempt in 0 until totalPolls) {
-                        val backoffDelayMs = (baseDelayMs * (1L shl passAttemptIndex.coerceAtMost(10)))
-                            .coerceIn(1L, maxDelayMs)
-                        passAttemptIndex++
-                        created = raceReplyAgainstDelay(backoffDelayMs)
-                        if (created != null) break
-                        pollAttemptsExecuted++
-                        try {
-                            fetchInventoryFolder(folderId, force = true)
-                            lastFolderFetchSucceeded = true
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                            lastFolderFetchSucceeded = false
-                            lastFolderFetchError = e
-                        }
-                        created = awaitCompletedReplyOrNull() ?: findInFolder()
-                        if (created != null) break
-
-                        // Allow at most one idempotent retry only after folder reconciliation confirms absence
-                        // and only when at least one poll remains to observe the retried creation.
-                        val canRetry = retriesSent < maxRetries &&
-                            attempt + 1 >= retryTriggerPolls &&
-                            attempt < totalPolls - 1 &&
-                            lastFolderFetchSucceeded &&
-                            !replyDeferred.isCompleted
-                        if (canRetry) {
-                            // Double-check local folder state right before resending to avoid duplicates.
-                            created = awaitCompletedReplyOrNull() ?: findInFolder()
-                            if (created != null) break
-                            retriesSent++
-                            passAttemptIndex = 0
-                            sendCreateRequest()
-                            created = try {
-                                withTimeoutOrNull(udpInventoryCreateTimeoutMs) { replyDeferred.await() }
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (_: Exception) {
-                                null
-                            }
-                            if (created != null) break
-                        }
-                    }
-                }
-            } finally {
-                for (pending in registeredPending) {
-                    val _ = pendingCreations.remove(pending)
-                }
-            }
-            val finalItem = if (rejectNullItemId) created?.takeUnless { it.id == Messages.NULL_UUID } else created
-            if (finalItem != null) {
-                recordLocalInventoryIds(finalItem.id)
-            }
-            val elapsedMs = ((System.nanoTime() - startNanos) / 1_000_000L).coerceAtLeast(0L)
-            return UdpInventoryCreationOutcome(
-                item = finalItem,
-                elapsedMs = elapsedMs,
-                pollAttempts = pollAttemptsExecuted,
-                retriesSent = retriesSent,
-                lastFolderFetchError = lastFolderFetchError,
-            )
-        }
-    }
+    ): UdpInventoryCreationOutcome = executeCreateInventoryItemViaUdpWithDiagnostics(
+        session = session,
+        circuit = circuit,
+        folderId = folderId,
+        assetType = assetType,
+        invType = invType,
+        wearableType = wearableType,
+        name = name,
+        description = description,
+        nextOwnerMask = nextOwnerMask,
+        groupMask = groupMask,
+        everyoneMask = everyoneMask,
+        recordSyntheticItemId = recordSyntheticItemId,
+        rejectNullItemId = rejectNullItemId,
+    )
 
     /**
      * Create a new notecard in [folderId] via `CreateInventoryItem` (`assetType = 7`, `invType = 7`),
@@ -653,15 +498,24 @@ internal class ViewerSessionInventoryRlvaHandler(
                     is RlvaEffect.ReplyOnChannel -> c.send(Messages.chatFromViewer(agentId, sessionId, eff.message, 1, eff.channel))
 
                     is RlvaEffect.ForceSit -> {
-                        requestSitInternal(eff.targetId, Vec3.ZERO, rlvaForced = true)
+                        val blockedByUnsit = synchronized(sitStateLock) {
+                            val parented = scene.findByFullId(agentId)?.let { it.parentId != 0L } == true
+                            (_isSeated.value || parented || pendingGroundSitAfterStand) &&
+                                !rlva.canForceUnsitBy(eff.sourceObjectId)
+                        }
+                        if (!blockedByUnsit) {
+                            requestSitInternal(eff.targetId, Vec3.ZERO, rlvaForced = true)
+                        }
                     }
 
-                    RlvaEffect.ForceSitGround -> {
-                        val _ = sitOnGroundInternal(rlvaForced = true)
+                    is RlvaEffect.ForceSitGround -> {
+                        val _ = sitOnGroundInternal(rlvaForced = true, rlvaSourceObjectId = eff.sourceObjectId)
                     }
 
-                    RlvaEffect.ForceUnsit -> {
-                        val _ = standUpInternal()
+                    is RlvaEffect.ForceUnsit -> {
+                        if (rlva.canForceUnsitBy(eff.sourceObjectId)) {
+                            val _ = standUpInternal()
+                        }
                     }
 
                     is RlvaEffect.ForceYaw -> {
@@ -670,11 +524,12 @@ internal class ViewerSessionInventoryRlvaHandler(
                     }
 
                     is RlvaEffect.ForceTeleport -> {
-                        val _ = forceTeleportByRegionHandle(
+                        val _ = mapLandmarkHandler.forceTeleportByRegionHandle(
                             regionHandle = eff.regionHandle,
                             localX = eff.localX,
                             localY = eff.localY,
                             localZ = eff.localZ,
+                            sourceObjectId = eff.sourceObjectId,
                         )
                     }
 
@@ -1524,7 +1379,7 @@ internal class ViewerSessionInventoryRlvaHandler(
 
                 if (targetPointId != null) {
                     if (resolvedPointId != targetPointId) return
-                } else if (resolvedPointId != null && AttachmentPoint.isHud(resolvedPointId)) {
+                } else if (WornAttachmentTracker.classifyPointId(resolvedPointId) != AttachmentSlotKind.BODY) {
                     return
                 }
 
@@ -1731,6 +1586,9 @@ internal class ViewerSessionInventoryRlvaHandler(
                     (rootObj.fullId != null && attachmentStateReconciler.isRecentlyDetached(rootObj.fullId)) ||
                         (rootObj.attachItemId != null && attachmentStateReconciler.isRecentlyDetached(rootObj.attachItemId))
                 if (isOptimisticallyDetached) return
+                if (!attachmentRlvaGate.canForceDetachSelf(issuingId, sceneObj = sceneObj, rootObj = rootObj).isAllowed) {
+                    return
+                }
                 c.send(Messages.objectDetach(agentId, sessionId, listOf(rootObj.localId)))
                 detached = true
                 rootObj.fullId?.let { nonCofDetachIds += it }
@@ -1751,6 +1609,9 @@ internal class ViewerSessionInventoryRlvaHandler(
                 val attachedIds = attachmentStateReconciler.snapshotAttachedItemIds()
                 val isTrackedAttached = issuingId in attachedIds || targetId in attachedIds
                 if ((isInCof || isTrackedAttached) && targetId != Messages.NULL_UUID) {
+                    if (!attachmentRlvaGate.canForceDetachSelf(issuingId, itemId = invItem?.id ?: issuingId, targetId = targetId).isAllowed) {
+                        return
+                    }
                     c.send(Messages.detachAttachmentIntoInv(agentId, targetId))
                     detached = true
                     detachedTargetIds += issuingId
@@ -2180,7 +2041,13 @@ internal class ViewerSessionInventoryRlvaHandler(
             sendAgentUpdate()
             agentUpdateWake.trySend(Unit)
             if (standTpEffect != null) {
-                dispatchRlvaEffects(listOf(standTpEffect))
+                val _ = mapLandmarkHandler.forceTeleportByRegionHandle(
+                    regionHandle = standTpEffect.regionHandle,
+                    localX = standTpEffect.localX,
+                    localY = standTpEffect.localY,
+                    localZ = standTpEffect.localZ,
+                    bypassUnsitCheck = true,
+                )
                 return true
             }
             return false
@@ -2197,10 +2064,12 @@ internal class ViewerSessionInventoryRlvaHandler(
     }
 
     /**
-     * Side-effect-free RLVa sit eligibility and reachability query (`@sit=n`, `@sittp`).
+     * Side-effect-free RLVa sit eligibility and reachability query (`@sit=n`, `@sittp`,
+     * and `@unsit=n` while seated).
      *
-     * Reuses the exact avatar position resolution, target position resolution, and
-     * [RLVA_REACH_TOLERANCE_METERS] tolerance enforced by [sitOn] without emitting error notices.
+     * Reuses the exact restriction precedence (`@sit=n`, then `@sittp`, then seated/parented `@unsit=n`),
+     * avatar position resolution, target position resolution, and [RLVA_REACH_TOLERANCE_METERS]
+     * tolerance enforced by [sitOn] without emitting error notices.
      */
     fun queryRlvaSitReach(
         targetId: UUID?,
@@ -2214,30 +2083,42 @@ internal class ViewerSessionInventoryRlvaHandler(
                     blockedBySitRestriction = true,
                 )
             }
-            val maxSit = rlva.maxSitDistanceMeters() ?: return RlvaSitReach(allowed = true)
-            val sceneObj = targetId?.let { scene.findByFullId(it) }
-            val targetPos = sceneObj?.let { scene.worldTransform(it)?.first }
-            val (_, ownPos) = resolveSelfAvatarAndPosition()
-            if (targetPos != null && ownPos != null) {
-                val dx = targetPos.x - ownPos.x
-                val dy = targetPos.y - ownPos.y
-                val dz = targetPos.z - ownPos.z
-                val dist = kotlin.math.sqrt(dx * dx + dy * dy + dz * dz)
-                if (dist > maxSit + RLVA_REACH_TOLERANCE_METERS) {
-                    return RlvaSitReach(
-                        allowed = false,
-                        blockedByDistance = true,
-                        maxDistanceMeters = maxSit,
-                        avatarDistanceMeters = dist,
-                    )
+            val (selfAvatar, ownPos) = resolveSelfAvatarAndPosition()
+            val maxSit = rlva.maxSitDistanceMeters()
+            var avatarDist: Float? = null
+            if (maxSit != null) {
+                val sceneObj = targetId?.let { scene.findByFullId(it) }
+                val targetPos = sceneObj?.let { scene.worldTransform(it)?.first }
+                if (targetPos != null && ownPos != null) {
+                    val dx = targetPos.x - ownPos.x
+                    val dy = targetPos.y - ownPos.y
+                    val dz = targetPos.z - ownPos.z
+                    val dist = kotlin.math.sqrt(dx * dx + dy * dy + dz * dz)
+                    avatarDist = dist
+                    if (dist > maxSit + RLVA_REACH_TOLERANCE_METERS) {
+                        return RlvaSitReach(
+                            allowed = false,
+                            blockedByDistance = true,
+                            maxDistanceMeters = maxSit,
+                            avatarDistanceMeters = dist,
+                        )
+                    }
                 }
+            }
+            val parented = selfAvatar?.let { it.parentId != 0L } == true
+            if ((_isSeated.value || parented) && !rlva.canUnsit()) {
                 return RlvaSitReach(
-                    allowed = true,
+                    allowed = false,
+                    blockedByUnsitRestriction = true,
                     maxDistanceMeters = maxSit,
-                    avatarDistanceMeters = dist,
+                    avatarDistanceMeters = avatarDist,
                 )
             }
-            return RlvaSitReach(allowed = true, maxDistanceMeters = maxSit)
+            return RlvaSitReach(
+                allowed = true,
+                maxDistanceMeters = maxSit,
+                avatarDistanceMeters = avatarDist,
+            )
         }
     }
 
@@ -2258,8 +2139,7 @@ internal class ViewerSessionInventoryRlvaHandler(
                 _notices.tryEmit(ViewerNotice.Error("Object is too far to sit (RLVa limit: %.1f m)".format(maxSit), typedReason = SessionNoticeReason.RlvaSitDistanceExceeded(maxSit)))
                 return false
             }
-            val parented = scene.findByFullId(agentId)?.let { it.parentId != 0L } == true
-            if ((_isSeated.value || parented) && !rlva.canUnsit()) {
+            if (sitReach.blockedByUnsitRestriction) {
                 _notices.tryEmit(ViewerNotice.Error("Standing up is restricted by RLVa", typedReason = SessionNoticeReason.RlvaStandingUpRestricted))
                 return false
             }
@@ -2325,7 +2205,7 @@ internal class ViewerSessionInventoryRlvaHandler(
         }
     }
 
-    fun sitOnGroundInternal(rlvaForced: Boolean): Boolean {
+    fun sitOnGroundInternal(rlvaForced: Boolean, rlvaSourceObjectId: UUID? = null): Boolean {
         with(session) {
             if (_state.value != ConnectionState.CONNECTED) return false
             if (!rlvaForced && !rlva.canSit()) {
@@ -2341,7 +2221,13 @@ internal class ViewerSessionInventoryRlvaHandler(
             var airborne = false
             synchronized(sitStateLock) {
                 val parented = scene.findByFullId(agentId)?.let { it.parentId != 0L } == true
-                if (!rlvaForced && (_isSeated.value || parented || pendingGroundSitAfterStand) && !rlva.canUnsit()) {
+                val isSeatedNow = _isSeated.value || parented || pendingGroundSitAfterStand
+                val unsitBlocked = isSeatedNow && if (rlvaForced) {
+                    !rlva.canForceUnsitBy(rlvaSourceObjectId)
+                } else {
+                    !rlva.canUnsit()
+                }
+                if (unsitBlocked) {
                     blockedByUnsit = true
                     return@synchronized
                 }
@@ -2360,7 +2246,9 @@ internal class ViewerSessionInventoryRlvaHandler(
                 beginGroundSitLatch()
             }
             if (blockedByUnsit) {
-                _notices.tryEmit(ViewerNotice.Error("Standing up is restricted by RLVa", typedReason = SessionNoticeReason.RlvaStandingUpRestricted))
+                if (!rlvaForced) {
+                    _notices.tryEmit(ViewerNotice.Error("Standing up is restricted by RLVa", typedReason = SessionNoticeReason.RlvaStandingUpRestricted))
+                }
                 return false
             }
             if (stoodUpForGroundSit) return true
@@ -2773,6 +2661,57 @@ internal class ViewerSessionInventoryRlvaHandler(
         }
     }
 
+    /** Client-side identity fence for automated unpack cleanup; never sends a delete. */
+    fun takeObjectIfCurrent(
+        localId: Long,
+        expectedFullId: UUID,
+        expectedAgentId: UUID,
+        expectedSessionId: UUID,
+        expectedRegionHandle: Long,
+    ): Boolean {
+        with(session) {
+            val expectedCircuit = circuit ?: return false
+
+            fun matchesCurrentObject(): Boolean {
+                if (_state.value != ConnectionState.CONNECTED || circuit !== expectedCircuit ||
+                    expectedCircuit.isClosed || agentIdBacking != expectedAgentId ||
+                    sessionIdBacking != expectedSessionId || _region.value?.handle != expectedRegionHandle ||
+                    expectedRegionHandle == 0L || expectedFullId == Messages.NULL_UUID
+                ) {
+                    return false
+                }
+                val obj = scene.get(localId) ?: return false
+                if (obj.fullId != expectedFullId || obj.parentId != 0L || obj.isAvatar || scene.attachmentRoot(obj) != null) return false
+                val owner = obj.ownerId ?: objectProperties.value[expectedFullId]?.ownerId
+                return owner == expectedAgentId
+            }
+            if (!matchesCurrentObject()) return false
+            val objFolder = _inventory.value.personalSystemFolderId(6) ?: Messages.NULL_UUID
+            // The server's Objects destination must be established for an automated return.
+            if (objFolder == Messages.NULL_UUID) return false
+            val txId = UUID.randomUUID()
+            val message = Messages.deRezObject(
+                agentId = expectedAgentId,
+                sessionId = expectedSessionId,
+                localIds = listOf(localId),
+                destination = Messages.DEST_TAKE_TO_INVENTORY,
+                destFolderId = objFolder,
+                groupId = _activeGroupId.value ?: Messages.NULL_UUID,
+                transactionId = txId,
+            )
+            // Revalidate immediately before dispatch and use the captured circuit, never a replacement.
+            if (!matchesCurrentObject()) return false
+            pendingDeRezFolders[txId] = PendingDeRez(destFolderId = objFolder, destFolderType = 6)
+            markInventoryFolderStale(objFolder)
+            if (!matchesCurrentObject()) {
+                val _ = pendingDeRezFolders.remove(txId)
+                return false
+            }
+            expectedCircuit.send(message)
+            return true
+        }
+    }
+
     /** Take a copy of an in-world object into inventory (DeRezObject Low 291, destination 1). */
     fun takeCopyObject(localId: Long) {
         with(session) {
@@ -2956,6 +2895,17 @@ internal class ViewerSessionInventoryRlvaHandler(
             }
             val rawObj = scene.get(localId)
             val rootObj = rawObj?.let { scene.linksetRoot(it) }
+            // A local prim ID can be recycled; an explicit preview UUID must still match.
+            if (objectId != null &&
+                (
+                    (objectId != rawObj?.fullId && objectId != rootObj?.fullId) ||
+                        (rootObj != null && rootObj.fullId == null)
+                    )
+            ) {
+                return PreparedObjectPurchase.Rejected(
+                    BuyObjectResult.InvalidSale(InvalidObjectSaleReason.NOT_VALIDLY_LISTED_FOR_SALE),
+                )
+            }
             val targetLocalId = rootObj?.localId ?: localId
             val resolvedObjectId = if (rootObj != null && rootObj.localId != localId) {
                 rootObj.fullId ?: objectId
@@ -3057,98 +3007,26 @@ internal class ViewerSessionInventoryRlvaHandler(
                 is PreparedObjectPurchase.Rejected -> return result.result
                 is PreparedObjectPurchase.Ready -> result
             }
+            val purchaseCircuit = circuit
             val destFolderId = if (saleType == 3) {
-                if (prepared.baseFolder != UUID(0, 0)) {
-                    try {
-                        createInventoryFolderAsync(prepared.baseFolder, prepared.resolvedName)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Throwable) {
-                        _notices.tryEmit(
-                            ViewerNotice.Error(
-                                "Could not create purchase folder for ${prepared.resolvedName}; delivering to Received Items.",
-                                typedReason = SessionNoticeReason.InventoryMutationFailed(
-                                    InventoryMutationOp.CREATE_FOLDER,
-                                    e.message,
-                                ),
-                            ),
-                        )
-                        prepared.baseFolder
-                    }
-                } else {
-                    prepared.baseFolder
-                }
+                createObjectPurchaseFolderOrFallback(session, prepared.baseFolder, prepared.resolvedName)
             } else {
                 resolveDirectPurchaseFolder(saleType, prepared.baseFolder)
             }
-            return dispatchObjectPurchase(prepared, saleType, salePrice, destFolderId)
-        }
-    }
-
-    /** Buy an in-world object marked for sale (`ObjectBuy` Low 102). Validates `_balance` locally before sending. */
-    fun buyObject(localId: Long, saleType: Int, salePrice: Int, objectName: String = "", objectId: UUID? = null): BuyObjectResult {
-        with(session) {
-            if (_state.value != ConnectionState.CONNECTED || circuit == null) {
-                requireConnected()
+            // Folder creation may suspend while the simulator/account changes or the local ID is reused.
+            // Never dispatch the purchase or log a payment against a replacement circuit/object.
+            if (_state.value != ConnectionState.CONNECTED || circuit !== purchaseCircuit) {
                 return BuyObjectResult.Disconnected
             }
-            val prepared = when (val result = prepareObjectPurchase(localId, saleType, salePrice, objectName, objectId)) {
-                is PreparedObjectPurchase.Rejected -> return result.result
-                is PreparedObjectPurchase.Ready -> result
+            if (prepared.resolvedObjectId != null &&
+                scene.get(prepared.targetLocalId)?.fullId != prepared.resolvedObjectId
+            ) {
+                return BuyObjectResult.InvalidSale(InvalidObjectSaleReason.NOT_VALIDLY_LISTED_FOR_SALE)
             }
-            if (saleType == 3) {
-                return try {
-                    runBlocking {
-                        buyObjectAsync(
-                            localId = prepared.targetLocalId,
-                            saleType = saleType,
-                            salePrice = salePrice,
-                            objectName = objectName,
-                            objectId = prepared.resolvedObjectId,
-                        )
-                    }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Throwable) {
-                    _notices.tryEmit(
-                        ViewerNotice.Error(
-                            "Object purchase failed for ${prepared.resolvedName}: ${e.message ?: e::class.simpleName}",
-                            typedReason = SessionNoticeReason.PaymentFailed(e.message),
-                        ),
-                    )
-                    throw e
-                }
-            }
-            val destFolderId = resolveDirectPurchaseFolder(saleType, prepared.baseFolder)
             return dispatchObjectPurchase(prepared, saleType, salePrice, destFolderId)
         }
     }
 
     /** Rename or update description on a modifiable object (`ObjectName` / `ObjectDescription`). */
-    fun renameObject(localId: Long, name: String, description: String) {
-        with(session) {
-            requireConnected()
-            val cleanName = name.trim().take(63)
-            val cleanDesc = description.trim().take(127)
-            if (cleanName.isNotEmpty()) {
-                circuit!!.send(Messages.objectName(agentId, sessionId, localId, cleanName))
-            }
-            circuit!!.send(Messages.objectDescription(agentId, sessionId, localId, cleanDesc))
-            scene.get(localId)?.fullId?.let { oid ->
-                if (cleanName.isNotEmpty()) {
-                    names[oid] = cleanName
-                    knownNamesDirty.set(false)
-                    _knownNames.value = names.toMap()
-                }
-                val updated = objectPropertiesBacking.computeIfPresent(oid) { _, cur ->
-                    cur.copy(name = cleanName.ifEmpty { cur.name }, description = cleanDesc)
-                }
-                if (updated != null) {
-                    objectPropertiesDirty.set(false)
-                    _objectProperties.value = objectPropertiesBacking.toMap()
-                }
-            }
-            system("Updated object metadata")
-        }
-    }
+    fun renameObject(localId: Long, name: String, description: String) = renameSceneObjectMetadata(session, localId, name, description)
 }

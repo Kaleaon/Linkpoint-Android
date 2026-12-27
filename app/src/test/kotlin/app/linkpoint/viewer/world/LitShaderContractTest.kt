@@ -57,11 +57,20 @@ class LitShaderContractTest {
         "prim_lit_mask",
         "prim_lit_blend",
         "prim_lit_ext",
+        "prim_lit_ext_instanced",
         "prim_lit_ext_mask",
+        "prim_lit_ext_mask_instanced",
         "prim_lit_ext_blend",
         "prim_lit_ext_probe",
+        "prim_lit_ext_probe_instanced",
         "prim_lit_ext_probe_mask",
+        "prim_lit_ext_probe_mask_instanced",
         "prim_lit_ext_probe_blend",
+        "prim_lit_ext_proj",
+        "prim_lit_ext_proj_instanced",
+        "prim_lit_ext_proj_mask",
+        "prim_lit_ext_proj_mask_instanced",
+        "prim_lit_ext_proj_blend",
         "prim_lit_refract",
         "prim",
         "prim_mask",
@@ -69,17 +78,23 @@ class LitShaderContractTest {
     )
 
     private val ssrLitMaterials = setOf(
+        "prim_lit_instanced",
+        "prim_lit_mask_instanced",
         "prim_lit",
         "prim_lit_mask",
         "prim_lit_ext",
+        "prim_lit_ext_instanced",
         "prim_lit_ext_mask",
+        "prim_lit_ext_mask_instanced",
         "prim_lit_ext_probe",
+        "prim_lit_ext_probe_instanced",
         "prim_lit_ext_probe_mask",
-        "avatar_skin_sss",
-        "avatar_skin_sss_mask",
-        "terrain",
+        "prim_lit_ext_probe_mask_instanced",
+        "prim_lit_ext_proj",
+        "prim_lit_ext_proj_instanced",
+        "prim_lit_ext_proj_mask",
+        "prim_lit_ext_proj_mask_instanced",
         "prim_mirror",
-        "water_lit",
     )
 
     private fun materialsDir(): File {
@@ -610,11 +625,20 @@ class LitShaderContractTest {
     fun extendedPbrShadersStayWithinFeatureLevelOneSamplerBudget() {
         for (name in listOf(
             "prim_lit_ext",
+            "prim_lit_ext_instanced",
             "prim_lit_ext_mask",
+            "prim_lit_ext_mask_instanced",
             "prim_lit_ext_blend",
             "prim_lit_ext_probe",
+            "prim_lit_ext_probe_instanced",
             "prim_lit_ext_probe_mask",
+            "prim_lit_ext_probe_mask_instanced",
             "prim_lit_ext_probe_blend",
+            "prim_lit_ext_proj",
+            "prim_lit_ext_proj_instanced",
+            "prim_lit_ext_proj_mask",
+            "prim_lit_ext_proj_mask_instanced",
+            "prim_lit_ext_proj_blend",
         )) {
             val header = extractMaterialHeaderBlock(mat("$name.mat"))
             val samplerCount = Regex("""type\s*:\s*sampler(?:2d|Cubemap)\b""").findAll(header).count()
@@ -636,11 +660,20 @@ class LitShaderContractTest {
             "prim_lit_blend",
             "prim_lit_blend_2pass",
             "prim_lit_ext",
+            "prim_lit_ext_instanced",
             "prim_lit_ext_mask",
+            "prim_lit_ext_mask_instanced",
             "prim_lit_ext_blend",
             "prim_lit_ext_probe",
+            "prim_lit_ext_probe_instanced",
             "prim_lit_ext_probe_mask",
+            "prim_lit_ext_probe_mask_instanced",
             "prim_lit_ext_probe_blend",
+            "prim_lit_ext_proj",
+            "prim_lit_ext_proj_instanced",
+            "prim_lit_ext_proj_mask",
+            "prim_lit_ext_proj_mask_instanced",
+            "prim_lit_ext_proj_blend",
             "prim_lit_refract",
             "avatar_skin_sss",
             "avatar_skin_sss_mask",
@@ -678,11 +711,20 @@ class LitShaderContractTest {
             "prim_lit_blend",
             "prim_lit_blend_2pass",
             "prim_lit_ext",
+            "prim_lit_ext_instanced",
             "prim_lit_ext_mask",
+            "prim_lit_ext_mask_instanced",
             "prim_lit_ext_blend",
             "prim_lit_ext_probe",
+            "prim_lit_ext_probe_instanced",
             "prim_lit_ext_probe_mask",
+            "prim_lit_ext_probe_mask_instanced",
             "prim_lit_ext_probe_blend",
+            "prim_lit_ext_proj",
+            "prim_lit_ext_proj_instanced",
+            "prim_lit_ext_proj_mask",
+            "prim_lit_ext_proj_mask_instanced",
+            "prim_lit_ext_proj_blend",
             "prim_lit_refract",
             "avatar_skin_sss",
             "avatar_skin_sss_mask",
@@ -1005,13 +1047,16 @@ class LitShaderContractTest {
         for (spec in litShaders) {
             val src = mat(spec.fileName)
             if (spec.fileName == "prim_lit_refract.mat") {
-                // Refractive material omits the local box probe (and its SH
-                // uniforms) via PBR_LIT_SKIP_LOCAL_BOX_PROBE to stay within the
-                // 9-sampler budget; pin that opt-out instead.
+                val parsed = MatFileParser.parse(src)
+                val parameterNames = parsed.parameters.map { it.name }.toSet()
                 assertTrue(
-                    "prim_lit_refract.mat: must skip local box probe via PBR_LIT_SKIP_LOCAL_BOX_PROBE",
-                    src.contains("#define PBR_LIT_SKIP_LOCAL_BOX_PROBE 1"),
+                    "Refractive variant must reserve the box probe slot for packed transmission/thickness",
+                    "#define PBR_LIT_SKIP_LOCAL_BOX_PROBE 1" in src &&
+                        "#if !defined(TERRAIN_SKIP_LOCAL_BOX_PROBE) && !defined(PBR_LIT_SKIP_LOCAL_BOX_PROBE)" in src &&
+                        "uTransmissionThicknessMap" in parameterNames &&
+                        parameterNames.none { it.startsWith("uLocalProbe") || it.startsWith("uIblDiffuseSh") },
                 )
+                assertEquals(9, Regex("""type\s*:\s*sampler(?:2d|Cubemap)\b""").findAll(src).count())
                 continue
             }
             assertTrue(
@@ -1084,7 +1129,7 @@ class LitShaderContractTest {
                 val refractSamplerCount = Regex("""type\s*:\s*sampler(?:2d|Cubemap)\b""").findAll(src).count()
                 assertTrue(
                     "prim_lit_refract.mat must stay within 9 user samplers (got $refractSamplerCount)",
-                    refractSamplerCount <= 9,
+                    refractSamplerCount == 9,
                 )
                 assertTrue(
                     "prim_lit_refract.mat must declare refractionMode : screenspace, refractionType : solid, and transmission/volume uniforms",
@@ -1094,8 +1139,15 @@ class LitShaderContractTest {
                         src.contains("name : uThickness") &&
                         src.contains("name : uAbsorption") &&
                         src.contains("#define PBR_LIT_REFRACTIVE 1") &&
+                        src.contains("material.ior = clampedIor;") &&
                         src.contains("float transmission = clamp(materialParams.uTransmission, 0.0, 1.0);") &&
                         src.contains("float thickness = max(materialParams.uThickness, 0.0);") &&
+                        src.contains("bool useTransmissionMap = mod(ttMask, 2.0) > 0.5;") &&
+                        src.contains("bool useThicknessMap = ttMask >= 1.5;") &&
+                        src.contains("transmission *= ttTex.r;") &&
+                        src.contains("thickness *= ttTex.g;") &&
+                        src.contains("transmission *= texture(materialParams_uTransmissionThicknessMap, transUv).r;") &&
+                        src.contains("thickness *= texture(materialParams_uTransmissionThicknessMap, thickUv).g;") &&
                         src.contains("material.transmission = clamp(transmission, 0.0, 1.0);") &&
                         src.contains("material.thickness = max(thickness, 0.0);") &&
                         src.contains("material.absorption = max(materialParams.uAbsorption, vec3(0.0));"),
@@ -1159,12 +1211,41 @@ class LitShaderContractTest {
                 qualityHighPattern.containsMatchIn(header),
             )
             val parsed = MatFileParser.parse(mat("$name.mat"))
+            assertEquals(
+                "$name.mat must keep default material quality",
+                "default",
+                parsed.quality,
+            )
             val paramsByName = parsed.parameters.associateBy { it.name }
             for (paramName in highpProjectorParams) {
                 assertEquals(
                     "$name.mat must parse precision : high on $paramName",
                     "high",
                     paramsByName[paramName]?.precision,
+                )
+            }
+        }
+
+        for (name in listOf("prim_lit_low", "prim_lit_mask_low", "terrain_low")) {
+            val parsed = MatFileParser.parse(mat("$name.mat"))
+            assertEquals(
+                "$name.mat must declare quality : low for DeviceTier.CONSTRAINED",
+                "low",
+                parsed.quality,
+            )
+            val paramsByName = parsed.parameters.associateBy { it.name }
+            for (paramName in highpProjectorParams) {
+                assertEquals(
+                    "$name.mat must preserve precision : high on $paramName under quality : low",
+                    "high",
+                    paramsByName[paramName]?.precision,
+                )
+            }
+            if (name == "terrain_low") {
+                assertEquals(
+                    "terrain_low.mat must preserve precision : high on uComposition under quality : low",
+                    "high",
+                    paramsByName["uComposition"]?.precision,
                 )
             }
         }

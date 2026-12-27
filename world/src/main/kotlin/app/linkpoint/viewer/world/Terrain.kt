@@ -993,24 +993,22 @@ class TerrainRenderer(
     internal val secondaryTrimCooldown: TerrainSecondaryTrimCooldown = TerrainSecondaryTrimCooldown()
     private var lastDetailUpdateNanos: Long = 0L
     private var hasDetailUpdateNanos: Boolean = false
-    private val chunkEntities = IntArray(TerrainChunkGrid.CHUNK_COUNT)
-    private val chunkFaces = arrayOfNulls<GpuFace>(TerrainChunkGrid.CHUNK_COUNT)
-    private val chunkInScene = BooleanArray(TerrainChunkGrid.CHUNK_COUNT)
+    internal val chunkEntities = IntArray(TerrainChunkGrid.CHUNK_COUNT)
+    internal val chunkFaces = arrayOfNulls<GpuFace>(TerrainChunkGrid.CHUNK_COUNT)
+    internal val chunkInScene = BooleanArray(TerrainChunkGrid.CHUNK_COUNT)
 
-    /**
-     * Resident GPU byte estimate for [TerrainRenderer]-owned 4-layer PBR texture arrays.
-     * Zero-allocation and returns `0L` when arrays are unallocated, detached, or destroyed.
-     */
-    val estimatedGpuTextureBytes: Long
-        get() = pbrArrayUploader.estimatedGpuBytes
+    /** Resident GPU byte estimate for [TerrainRenderer]-owned 4-layer PBR texture arrays. */
+    val estimatedGpuTextureBytes: Long get() = pbrArrayUploader.estimatedGpuBytes
+
+    /** Resident GPU geometry byte estimate for active terrain chunk buffers. */
+    @Volatile var estimatedGeometryBytes: Long = 0L
+        private set
 
     /** Number of terrain chunks currently attached to the Filament scene. */
     val activeDrawCalls: Int
         get() {
             var calls = 0
-            for (i in 0 until TerrainChunkGrid.CHUNK_COUNT) {
-                if (chunkInScene[i] && chunkFaces[i] != null) calls++
-            }
+            for (i in 0 until TerrainChunkGrid.CHUNK_COUNT) if (chunkInScene[i] && chunkFaces[i] != null) calls++
             return calls
         }
 
@@ -1019,10 +1017,7 @@ class TerrainRenderer(
         get() {
             var tris = 0
             for (i in 0 until TerrainChunkGrid.CHUNK_COUNT) {
-                if (chunkInScene[i]) {
-                    val face = chunkFaces[i]
-                    if (face != null) tris += face.indexCount / 3
-                }
+                if (chunkInScene[i]) chunkFaces[i]?.let { tris += it.indexCount / 3 }
             }
             return tris
         }
@@ -1095,8 +1090,10 @@ class TerrainRenderer(
                     .castShadows(castShadows)
                     .receiveShadows(useLitMaterial)
                     .build(engine, e)
+                val prevBytes = chunkFaces[chunkIdx]?.estimatedGpuBytes() ?: 0L
                 chunkEntities[chunkIdx] = e
                 chunkFaces[chunkIdx] = newFace
+                estimatedGeometryBytes = (estimatedGeometryBytes - prevBytes + newFace.estimatedGpuBytes()).coerceAtLeast(0L)
                 if (visible) {
                     scene.addEntity(e)
                     chunkInScene[chunkIdx] = true
@@ -1131,6 +1128,7 @@ class TerrainRenderer(
                 }
                 chunk.destroy(engine)
                 chunkFaces[chunkIdx] = null
+                estimatedGeometryBytes = (estimatedGeometryBytes - chunk.estimatedGpuBytes()).coerceAtLeast(0L)
             }
 
             override fun uploadComposition(
@@ -1540,6 +1538,7 @@ class TerrainRenderer(
         sliceCache.trim()
         pbrArrayUploader.trimStagingPool()
         pbrArrayUploader.clearCpuSlices()
+        TerrainComposition.clearNoiseCache()
         when (tier) {
             MemoryTrimTier.MODERATE -> Unit
 
@@ -1563,9 +1562,10 @@ class TerrainRenderer(
         trimMemory(if (aggressive) MemoryTrimTier.AGGRESSIVE else MemoryTrimTier.NORMAL)
     }
 
-    /** Clear secondary PBR array suppression cooldown when teleporting to a new region. */
+    /** Clear secondary PBR array suppression cooldown and terrain noise cache when teleporting to a new region. */
     fun onRegionChanged() {
         secondaryTrimCooldown.clear()
+        TerrainComposition.clearNoiseCache()
     }
 
     /**
@@ -1900,6 +1900,7 @@ class TerrainRenderer(
 
     fun destroy() {
         chunkController.reset()
+        estimatedGeometryBytes = 0L
         compositionValues = null
         compositionBytes = null
         compositionUploadBuffers.clear()

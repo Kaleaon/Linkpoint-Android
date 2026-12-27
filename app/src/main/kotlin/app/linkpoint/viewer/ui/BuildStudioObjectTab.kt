@@ -94,6 +94,9 @@ internal fun BuildStudioObjectTab(
     onUpdateGridSettings: ((BuildGridSettings) -> BuildGridSettings) -> Unit = { transform ->
         host?.updateBuildGridSettings(transform)
     },
+    onBufferedMetadataDirtyChange: (Boolean) -> Unit = {},
+    transformClipboard: BuildTransformClipboard? = null,
+    onTransformClipboardChange: ((BuildTransformClipboard) -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val resources = LocalContext.current.resources
@@ -101,11 +104,26 @@ internal fun BuildStudioObjectTab(
     val inspectName = inspectInfo?.name
     val inspectDescription = inspectInfo?.description
     val defaultObjectName = stringResource(R.string.world_object_fallback_name, selectedObject.localId)
+    val baselineName = inspectName ?: defaultObjectName
+    val baselineDesc = inspectDescription.orEmpty()
+    var committedName by remember(selectedObject.localId, inspectName, defaultObjectName) {
+        mutableStateOf(baselineName)
+    }
+    var committedDesc by remember(selectedObject.localId, inspectDescription) {
+        mutableStateOf(baselineDesc)
+    }
     var name by remember(selectedObject.localId, inspectName, defaultObjectName) {
-        mutableStateOf(inspectName ?: defaultObjectName)
+        mutableStateOf(baselineName)
     }
     var desc by remember(selectedObject.localId, inspectDescription) {
-        mutableStateOf(inspectDescription.orEmpty())
+        mutableStateOf(baselineDesc)
+    }
+    val hasBufferedMetadataEdits = name != committedName || desc != committedDesc
+    androidx.compose.runtime.LaunchedEffect(hasBufferedMetadataEdits) {
+        onBufferedMetadataDirtyChange(hasBufferedMetadataEdits)
+    }
+    androidx.compose.runtime.DisposableEffect(selectedObject.localId) {
+        onDispose { onBufferedMetadataDirtyChange(false) }
     }
     val invalidNumberMsg = stringResource(R.string.world_build_studio_invalid_number_error)
     val fixInvalidNumbersStatus = stringResource(R.string.world_build_studio_fix_invalid_numbers_status)
@@ -140,20 +158,24 @@ internal fun BuildStudioObjectTab(
         onNameChange = { name = it },
         onDescChange = { desc = it },
         onStatus = onStatus,
+        onMetadataSaved = { savedName, savedDesc ->
+            committedName = savedName
+            committedDesc = savedDesc
+        },
         host = host,
     )
 
     var localClipboard by remember { mutableStateOf(BuildTransformClipboard()) }
-    val transformClipboard = if (host != null) {
-        host.buildTransformClipboard.collectAsStateWithLifecycle().value
-    } else {
-        localClipboard
+    val activeTransformClipboard = when {
+        transformClipboard != null -> transformClipboard
+        host != null -> host.buildTransformClipboard.collectAsStateWithLifecycle().value
+        else -> localClipboard
     }
     val updateClipboard: ((BuildTransformClipboard) -> BuildTransformClipboard) -> Unit = { update ->
-        if (host != null) {
-            host.buildTransformClipboard.value = update(host.buildTransformClipboard.value)
-        } else {
-            localClipboard = update(localClipboard)
+        when {
+            onTransformClipboardChange != null -> onTransformClipboardChange(update(activeTransformClipboard))
+            host != null -> host.buildTransformClipboard.value = update(host.buildTransformClipboard.value)
+            else -> localClipboard = update(localClipboard)
         }
     }
     val copiedPosStatus = stringResource(R.string.world_build_studio_position_copied)
@@ -214,7 +236,7 @@ internal fun BuildStudioObjectTab(
         title = positionSectionTitle,
         copyContentDescription = stringResource(R.string.world_build_studio_copy_position_cd),
         pasteContentDescription = stringResource(R.string.world_build_studio_paste_position_cd),
-        pasteEnabled = !isObjectLocked && transformClipboard.position != null,
+        pasteEnabled = !isObjectLocked && activeTransformClipboard.position != null,
         copyTag = "build_copy_pos",
         pasteTag = "build_paste_pos",
         onCopy = {
@@ -234,7 +256,7 @@ internal fun BuildStudioObjectTab(
             }
         },
         onPaste = {
-            val copied = transformClipboard.position ?: return@TransformSectionHeader
+            val copied = activeTransformClipboard.position ?: return@TransformSectionHeader
             transformFields.px = LocaleFormatters.formatDecimal(copied.x, decimals = posSizeDecimals)
             transformFields.py = LocaleFormatters.formatDecimal(copied.y, decimals = posSizeDecimals)
             transformFields.pz = LocaleFormatters.formatDecimal(copied.z, decimals = posSizeDecimals)
@@ -321,7 +343,7 @@ internal fun BuildStudioObjectTab(
         transformFields = transformFields,
         gridSettings = gridSettings,
         decimals = posSizeDecimals,
-        copiedSize = transformClipboard.size,
+        copiedSize = activeTransformClipboard.size,
         isObjectLocked = isObjectLocked,
         invalidNumberMsg = invalidNumberMsg,
         fixInvalidNumbersStatus = fixInvalidNumbersStatus,
@@ -337,7 +359,7 @@ internal fun BuildStudioObjectTab(
         title = stringResource(R.string.world_build_studio_rotation_section),
         copyContentDescription = stringResource(R.string.world_build_studio_copy_rotation_cd),
         pasteContentDescription = stringResource(R.string.world_build_studio_paste_rotation_cd),
-        pasteEnabled = !isObjectLocked && transformClipboard.rotationDegrees != null,
+        pasteEnabled = !isObjectLocked && activeTransformClipboard.rotationDegrees != null,
         copyTag = "build_copy_rot",
         pasteTag = "build_paste_rot",
         onCopy = {
@@ -357,7 +379,7 @@ internal fun BuildStudioObjectTab(
             }
         },
         onPaste = {
-            val copied = transformClipboard.rotationDegrees ?: return@TransformSectionHeader
+            val copied = activeTransformClipboard.rotationDegrees ?: return@TransformSectionHeader
             transformFields.rx = LocaleFormatters.formatDecimal(copied.x, decimals = rotDecimals)
             transformFields.ry = LocaleFormatters.formatDecimal(copied.y, decimals = rotDecimals)
             transformFields.rz = LocaleFormatters.formatDecimal(copied.z, decimals = rotDecimals)
@@ -519,6 +541,13 @@ internal fun BuildStudioObjectTab(
                 scale = targetScale,
             ) { onStatus(it, true) }
             if (transformOk) {
+                // Offline edits commit synchronously and can clamp position to the sandbox bounds.
+                // Live edits remain optimistic until the simulator confirms their transform.
+                val appliedPosition = if (backend.isLiveSession) {
+                    targetPos
+                } else {
+                    backend.getObject(selectedObject.localId)?.position ?: targetPos
+                }
                 if (stretchedTe != null) {
                     val texOk = backend.updateObjectTextureEntry(selectedObject.localId, stretchedTe) {
                         onStatus(it, true)
@@ -527,9 +556,9 @@ internal fun BuildStudioObjectTab(
                         return@ThemedButton
                     }
                 }
-                transformFields.px = LocaleFormatters.formatDecimal(targetPos.x, decimals = posSizeDecimals)
-                transformFields.py = LocaleFormatters.formatDecimal(targetPos.y, decimals = posSizeDecimals)
-                transformFields.pz = LocaleFormatters.formatDecimal(targetPos.z, decimals = posSizeDecimals)
+                transformFields.px = LocaleFormatters.formatDecimal(appliedPosition.x, decimals = posSizeDecimals)
+                transformFields.py = LocaleFormatters.formatDecimal(appliedPosition.y, decimals = posSizeDecimals)
+                transformFields.pz = LocaleFormatters.formatDecimal(appliedPosition.z, decimals = posSizeDecimals)
                 transformFields.sx = LocaleFormatters.formatDecimal(targetScale.x, decimals = posSizeDecimals)
                 transformFields.sy = LocaleFormatters.formatDecimal(targetScale.y, decimals = posSizeDecimals)
                 transformFields.sz = LocaleFormatters.formatDecimal(targetScale.z, decimals = posSizeDecimals)
@@ -542,7 +571,7 @@ internal fun BuildStudioObjectTab(
                 }
                 onRecordEditTransition(BuildEditKind.TRANSFORM, { it }) { base ->
                     base.copy(
-                        position = targetPos,
+                        position = appliedPosition,
                         rotationEulerDeg = snappedEuler,
                         scale = targetScale,
                         texture = nextTexSnapshot ?: base.texture,

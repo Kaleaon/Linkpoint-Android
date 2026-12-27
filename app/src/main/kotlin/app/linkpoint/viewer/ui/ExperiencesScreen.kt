@@ -16,9 +16,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.Security
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -52,6 +49,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalPanelHeaderFocusRequester
@@ -229,11 +227,17 @@ internal fun ExperiencesScreen(
                     verticalArrangement = Arrangement.Center,
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
+                    val rawUnsupportedBody = stringResource(R.string.experiences_unsupported_body)
+                    val unsupportedBody = if (currentEffectiveFontScale() >= 1.5f) {
+                        rawUnsupportedBody.replace("ExperiencePreferences", "Experience\u200BPreferences")
+                    } else {
+                        rawUnsupportedBody
+                    }
                     LinkpointStateBlock(
                         kind = StateBlockKind.EMPTY,
                         title = stringResource(R.string.experiences_unsupported_title),
-                        message = stringResource(R.string.experiences_unsupported_body),
-                        icon = Icons.Filled.Security,
+                        message = unsupportedBody,
+                        icon = LinkpointIcons.System.Security,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
@@ -312,7 +316,7 @@ internal fun ExperiencesScreen(
                                     .testTag("experiences_search_clear_button"),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.Clear,
+                                    imageVector = LinkpointIcons.Action.ClearInput,
                                     contentDescription = stringResource(R.string.experiences_clear_search_cd),
                                 )
                             }
@@ -416,7 +420,7 @@ internal fun ExperiencesScreen(
                     LinkpointStateBlock(
                         kind = StateBlockKind.EMPTY,
                         message = emptyMessage,
-                        icon = Icons.Filled.Security,
+                        icon = LinkpointIcons.System.Security,
                         actionLabel = actionLabel,
                         onAction = onAction,
                         modifier = Modifier
@@ -433,7 +437,7 @@ internal fun ExperiencesScreen(
                             .testTag("experiences_list"),
                         contentPadding = PaddingValues(horizontal = density.screenPadding, vertical = density.rowVerticalPadding)
                             .withShellOverlayBottom(),
-                        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
                     ) {
                         items(
                             items = filteredItems,
@@ -631,7 +635,7 @@ internal fun ExperienceDetailSheetContent(
             horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Icon(
-                imageVector = Icons.Filled.Security,
+                imageVector = LinkpointIcons.System.Security,
                 contentDescription = null,
                 tint = cs.primary,
                 modifier = Modifier.size(22.dp),

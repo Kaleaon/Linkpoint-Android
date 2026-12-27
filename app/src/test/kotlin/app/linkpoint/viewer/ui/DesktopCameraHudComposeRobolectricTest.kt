@@ -29,6 +29,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -36,11 +41,16 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.click
@@ -49,8 +59,11 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Density
@@ -63,6 +76,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.CanonicalLayoutPacks
 import app.linkpoint.viewer.theme.CardStyle
@@ -102,6 +116,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import android.view.KeyEvent as AndroidKeyEvent
 
 @RunWith(RobolectricTestRunner::class)
 class DesktopCameraHudComposeRobolectricTest {
@@ -342,6 +357,124 @@ class DesktopCameraHudComposeRobolectricTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("desktop_camera_hud").assertDoesNotExist()
         composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun desktopCameraHudPlacementHasZeroOverlapAt140ScaleOn840And940Widths() {
+        val desktopScale = 1.40f
+        val fallback = resolveDesktopCameraHudScaledFallbackDimensions(desktopScale)
+        var viewportWidth by mutableStateOf(840.dp)
+        var viewportHeight by mutableStateOf(480.dp)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.POLISHED) {
+                val hudTopClearance = computeHudTopClearance(0.dp)
+                val hudBottomClearance = computeHudBottomClearance(0.dp, bottomColumnVisible = true)
+                val chatBarMaxWidth = computeChatBarMaxWidthDp(
+                    viewportWidthDp = viewportWidth,
+                    viewportHeightDp = viewportHeight,
+                    desktopCameraHudScale = desktopScale,
+                )
+                val placement = computeDesktopCameraHudPlacement(
+                    viewportWidthDp = viewportWidth,
+                    viewportHeightDp = viewportHeight,
+                    hudTopClearance = hudTopClearance,
+                    hudBottomClearance = hudBottomClearance,
+                    measuredBottomEndClusterHeight = 48.dp,
+                    fallbackBottomEndClusterHeight = 48.dp,
+                    measuredBottomEndClusterWidth = 174.dp,
+                    fallbackBottomEndClusterWidth = 174.dp,
+                    panelWidthDp = fallback.panelWidthDp,
+                    panelHeightDp = fallback.panelHeightDp,
+                    taskbarHeightDp = fallback.taskbarToggleHeightDp,
+                )
+                Box(Modifier.size(viewportWidth, viewportHeight)) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 6.dp)
+                            .width(chatBarMaxWidth)
+                            .height(48.dp)
+                            .testTag("test_world_chat_bar"),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(end = 12.dp, bottom = hudBottomClearance)
+                            .size(174.dp, 48.dp)
+                            .testTag("test_bottom_end_cluster"),
+                    )
+                    DesktopCameraHud(
+                        camMode = CameraMode.ORBIT,
+                        onAction = {},
+                        onClose = {},
+                        maxWidthDp = placement.maxPanelWidthDp,
+                        hudScale = desktopScale,
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(
+                                end = placement.panelEndPaddingDp,
+                                bottom = placement.panelBottomPaddingDp,
+                            ),
+                    )
+                    DesktopCameraHudTaskbarToggle(
+                        visible = true,
+                        onToggle = {},
+                        hudScale = desktopScale,
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(
+                                end = placement.taskbarEndPaddingDp,
+                                bottom = placement.taskbarBottomPaddingDp,
+                            ),
+                    )
+                }
+            }
+        }
+
+        for ((w, h) in listOf(840.dp to 480.dp, 940.dp to 600.dp)) {
+            composeRule.runOnIdle {
+                viewportWidth = w
+                viewportHeight = h
+            }
+            composeRule.waitForIdle()
+
+            val panelBounds = composeRule.onNodeWithTag("desktop_camera_hud").getUnclippedBoundsInRoot()
+            val toggleBounds = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").getUnclippedBoundsInRoot()
+            val clusterBounds = composeRule.onNodeWithTag("test_bottom_end_cluster").getUnclippedBoundsInRoot()
+            val chatBounds = composeRule.onNodeWithTag("test_world_chat_bar").getUnclippedBoundsInRoot()
+
+            assertTrue(
+                "1.40x taskbar toggle must fit within scaled reserved width on ${w}x$h " +
+                    "(was ${toggleBounds.width}, reserved=${fallback.taskbarToggleReservedWidthDp})",
+                toggleBounds.width <= fallback.taskbarToggleReservedWidthDp + 0.5.dp,
+            )
+            assertTrue(
+                "WorldChatBar and 1.40x taskbar toggle must keep >= 8dp horizontal separation on ${w}x$h " +
+                    "(chatRight=${chatBounds.right}, toggleLeft=${toggleBounds.left})",
+                toggleBounds.left - chatBounds.right >= 7.5.dp,
+            )
+            assertTrue(
+                "1.40x DesktopCameraHud must not overlap taskbar toggle on ${w}x$h " +
+                    "(panel=$panelBounds, toggle=$toggleBounds)",
+                toggleBounds.top - panelBounds.bottom >= 7.5.dp ||
+                    toggleBounds.left - panelBounds.right >= 7.5.dp,
+            )
+            assertTrue(
+                "1.40x DesktopCameraHud must not overlap bottom-end cluster on ${w}x$h " +
+                    "(panel=$panelBounds, cluster=$clusterBounds)",
+                clusterBounds.top - panelBounds.bottom >= 7.5.dp ||
+                    clusterBounds.left - panelBounds.right >= 7.5.dp,
+            )
+            assertTrue(
+                "1.40x DesktopCameraHud must not overlap chat bar on ${w}x$h " +
+                    "(panel=$panelBounds, chat=$chatBounds)",
+                chatBounds.top - panelBounds.bottom >= 7.5.dp ||
+                    panelBounds.left - chatBounds.right >= 7.5.dp ||
+                    chatBounds.left - panelBounds.right >= 7.5.dp,
+            )
+        }
     }
 
     @Test
@@ -1649,6 +1782,127 @@ class DesktopCameraHudComposeRobolectricTest {
             "Expected 1.40x DesktopCameraHudTaskbarToggle width (${toggleBounds140.width}) to grow above 1.0x (${toggleBounds100.width})",
             toggleBounds140.width > toggleBounds100.width + 1.dp,
         )
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun desktopCameraHudExposesOverlayPaneTraversalAndDismissesOnEscape() {
+        val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val expectedTitle = context.getString(R.string.desktop_camera_hud_title)
+        val capturedSounds = mutableListOf<UiInteractionSound>()
+        var hudVisible by mutableStateOf(true)
+        var closeCount = 0
+        var parentEscapeCount = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.POLISHED) {
+                CompositionLocalProvider(LocalUiAudioFeedback provides { capturedSounds += it }) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .onKeyEvent { event ->
+                                if (event.type == KeyEventType.KeyDown && event.key == Key.Escape) {
+                                    parentEscapeCount++
+                                    true
+                                } else {
+                                    false
+                                }
+                            },
+                    ) {
+                        if (hudVisible) {
+                            DesktopCameraHud(
+                                camMode = CameraMode.ORBIT,
+                                onAction = {},
+                                onClose = {
+                                    closeCount++
+                                    hudVisible = false
+                                },
+                                modifier = Modifier.align(Alignment.BottomEnd),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("desktop_camera_hud")
+            .assertIsDisplayed()
+            .assert(
+                SemanticsMatcher("paneTitle == '$expectedTitle' and isTraversalGroup == true") { node ->
+                    node.config.getOrNull(SemanticsProperties.PaneTitle) == expectedTitle &&
+                        node.config.getOrNull(SemanticsProperties.IsTraversalGroup) == true
+                },
+            )
+
+        val _ = composeRule.onNodeWithTag("desktop_camera_hud_orbit_up")
+            .performSemanticsAction(SemanticsActions.RequestFocus)
+            .assertIsFocused()
+            .performKeyInput {
+                pressKey(Key.Escape)
+            }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("desktop_camera_hud").assertDoesNotExist()
+        assertEquals(1, closeCount)
+        assertEquals(listOf(UiInteractionSound.DRAWER_CLOSE), capturedSounds)
+        assertEquals(0, parentEscapeCount)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun desktopCameraHudIgnoresNonEscapeKeysAndEscapeKeyUp() {
+        val capturedSounds = mutableListOf<UiInteractionSound>()
+        var closeCount = 0
+        var hostView: View? = null
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.POLISHED) {
+                CompositionLocalProvider(LocalUiAudioFeedback provides { capturedSounds += it }) {
+                    Box(Modifier.fillMaxSize()) {
+                        DesktopCameraHud(
+                            camMode = CameraMode.ORBIT,
+                            onAction = {},
+                            onClose = { closeCount++ },
+                            modifier = Modifier.align(Alignment.BottomEnd),
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("desktop_camera_hud_orbit_up")
+            .performSemanticsAction(SemanticsActions.RequestFocus)
+            .assertIsFocused()
+            .performKeyInput {
+                pressKey(Key.DirectionRight)
+                pressKey(Key.Tab)
+                pressKey(Key.Back)
+            }
+        composeRule.runOnIdle {
+            val _ = requireNotNull(hostView).dispatchKeyEvent(
+                AndroidKeyEvent(AndroidKeyEvent.ACTION_UP, AndroidKeyEvent.KEYCODE_ESCAPE),
+            )
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("desktop_camera_hud").assertIsDisplayed()
+        assertEquals(0, closeCount)
+        assertTrue("Expected no audio feedback for non-Escape keys or Escape KeyUp, got $capturedSounds", capturedSounds.isEmpty())
+
+        // Verify a full Escape KeyDown + KeyUp press while still mounted only fires onClose once (ignoring KeyUp).
+        val _ = composeRule.onNodeWithTag("desktop_camera_hud_orbit_up")
+            .performKeyInput {
+                pressKey(Key.Escape)
+            }
+        composeRule.waitForIdle()
+
+        assertEquals(1, closeCount)
+        assertEquals(listOf(UiInteractionSound.DRAWER_CLOSE), capturedSounds)
     }
 
     private fun extractModifierShadowElevations(modifiers: List<Modifier>): List<Float> = modifiers.mapNotNull { modifier ->

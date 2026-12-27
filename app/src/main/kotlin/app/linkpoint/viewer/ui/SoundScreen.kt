@@ -26,11 +26,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CenterFocusStrong
-import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -40,10 +36,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -94,7 +92,10 @@ import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.StreamBookmark
 import app.linkpoint.viewer.data.TrackJournalEntry
+import app.linkpoint.viewer.media.CastMediaSource
+import app.linkpoint.viewer.media.CastRouteState
 import app.linkpoint.viewer.media.MediaPlayerRole
+import app.linkpoint.viewer.media.PreCastValidationResult
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -113,7 +114,6 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
@@ -128,6 +128,7 @@ import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveUiAudioProfile
+import kotlinx.coroutines.launch
 import java.time.ZoneId
 import java.util.Locale
 import java.util.UUID
@@ -204,9 +205,9 @@ private fun SpatialAndRadarControlsSection(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
     ) {
-        ThemedHudChip(
+        ThemedChip(
             label = stringResource(R.string.world_sound_stereo_test),
-            icon = Icons.Filled.GraphicEq,
+            icon = LinkpointIcons.Media.AudioEqualizer,
             enabled = cfg.effectiveSoundOn,
             playInteractionSound = false,
             onClick = { host.soundController.playStereoPanTest() },
@@ -237,18 +238,45 @@ fun SoundScreen(host: ViewerHost) {
     val parcel by host.session.parcel.collectAsStateWithLifecycle()
     val playback by host.session.mediaPlayback.collectAsStateWithLifecycle()
     val notificationToneUris by host.notificationToneUris.collectAsStateWithLifecycle()
+    val castState by host.castCoordinator.routeState.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
     val performUiAudio = rememberUiAudioPerformer()
+    val scope = rememberCoroutineScope()
 
     ScopedSoundScreenAudioEffects(host = host)
 
+    LaunchedEffect(Unit) {
+        host.castCoordinator.initializeIfAvailable()
+    }
+
     var customUrlDraft by remember(audio.customMusicUrl) { mutableStateOf(audio.customMusicUrl) }
     var videoPlayerUrl by remember { mutableStateOf<String?>(null) }
+    var pendingCastVideo by remember { mutableStateOf<Pair<String, String?>?>(null) }
     var pendingClearBucket by remember { mutableStateOf<CacheBucket?>(null) }
     var pendingBookmarkAdd by remember { mutableStateOf<Pair<String, String>?>(null) }
     var pendingBookmarkRename by remember { mutableStateOf<StreamBookmark?>(null) }
     var pendingClearTracks by remember { mutableStateOf(false) }
     var showManageMediaSites by remember { mutableStateOf(false) }
+
+    val openCastPicker = rememberCastRoutePickerLauncher(
+        isConnected = castState.isConnected,
+        onEnsureInitialized = { host.castCoordinator.initializeIfAvailable() },
+    )
+
+    LaunchedEffect(castState.isConnected, pendingCastVideo) {
+        val pending = pendingCastVideo ?: return@LaunchedEffect
+        if (!castState.isConnected) return@LaunchedEffect
+        pendingCastVideo = null
+        val _ = host.castCoordinator.castMedia(
+            rawUrl = pending.first,
+            source = CastMediaSource.PARCEL_VIDEO,
+            title = pending.second,
+            isVideo = true,
+            domainFilterEvaluator = { candidate ->
+                host.evaluateMediaDomain(candidate, MediaFilterSource.PARCEL_MEDIA)
+            },
+        )
+    }
 
     val soundListState = rememberLazyListState()
     val pendingSoundTargetKey by host.openSoundTargetKey.collectAsStateWithLifecycle()
@@ -341,6 +369,8 @@ fun SoundScreen(host: ViewerHost) {
                     host = host,
                     cfg = cfg,
                     audio = audio,
+                    castState = castState,
+                    onOpenCastPicker = openCastPicker,
                     parcelMusic = parcel?.musicUrl?.takeIf { it.isNotBlank() },
                     parcelName = parcel?.name?.takeIf { it.isNotBlank() },
                     customUrlDraft = customUrlDraft,
@@ -588,7 +618,7 @@ fun SoundScreen(host: ViewerHost) {
                         horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                         verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                     ) {
-                        ThemedHudChip(
+                        ThemedChip(
                             label = stringResource(R.string.sound_ui_preview_chat),
                             icon = if (chatToneSilent) LinkpointIcons.Media.VolumeMuted else LinkpointIcons.Media.Play,
                             onClick = {
@@ -600,7 +630,7 @@ fun SoundScreen(host: ViewerHost) {
                             playInteractionSound = false,
                             modifier = Modifier.testTag("sound_test_chat"),
                         )
-                        ThemedHudChip(
+                        ThemedChip(
                             label = stringResource(R.string.sound_ui_preview_im),
                             icon = if (imToneSilent) LinkpointIcons.Media.VolumeMuted else LinkpointIcons.Media.Play,
                             onClick = {
@@ -612,7 +642,7 @@ fun SoundScreen(host: ViewerHost) {
                             playInteractionSound = false,
                             modifier = Modifier.testTag("sound_test_im"),
                         )
-                        ThemedHudChip(
+                        ThemedChip(
                             label = stringResource(R.string.sound_ui_preview_offer),
                             icon = if (offerToneSilent) LinkpointIcons.Media.VolumeMuted else LinkpointIcons.Media.Play,
                             onClick = {
@@ -624,7 +654,7 @@ fun SoundScreen(host: ViewerHost) {
                             playInteractionSound = false,
                             modifier = Modifier.testTag("sound_test_offer"),
                         )
-                        ThemedHudChip(
+                        ThemedChip(
                             label = stringResource(R.string.sound_ui_preview_payment),
                             icon = LinkpointIcons.Media.Play,
                             onClick = {
@@ -635,7 +665,7 @@ fun SoundScreen(host: ViewerHost) {
                             playInteractionSound = false,
                             modifier = Modifier.testTag("sound_test_payment"),
                         )
-                        ThemedHudChip(
+                        ThemedChip(
                             label = stringResource(R.string.sound_ui_preview_teleport),
                             icon = LinkpointIcons.Media.Play,
                             onClick = {
@@ -646,7 +676,7 @@ fun SoundScreen(host: ViewerHost) {
                             playInteractionSound = false,
                             modifier = Modifier.testTag("sound_test_tp"),
                         )
-                        ThemedHudChip(
+                        ThemedChip(
                             label = stringResource(R.string.sound_ui_preview_shutter),
                             icon = LinkpointIcons.Media.Play,
                             onClick = {
@@ -657,7 +687,7 @@ fun SoundScreen(host: ViewerHost) {
                             playInteractionSound = false,
                             modifier = Modifier.testTag("sound_test_shutter"),
                         )
-                        ThemedHudChip(
+                        ThemedChip(
                             label = stringResource(R.string.sound_preview_tab_drawer_cue),
                             onClick = {
                                 host.stopNotificationTonePreview()
@@ -671,7 +701,7 @@ fun SoundScreen(host: ViewerHost) {
                             playInteractionSound = false,
                             modifier = Modifier.testTag("sound_test_tab_drawer"),
                         )
-                        ThemedHudChip(
+                        ThemedChip(
                             label = stringResource(R.string.sound_preview_pack_switch_cue),
                             onClick = {
                                 host.stopNotificationTonePreview()
@@ -825,7 +855,7 @@ fun SoundScreen(host: ViewerHost) {
                                     ).testTag("sound_media_toggle_play"),
                             ) {
                                 Icon(
-                                    if (isMediaPlaying) Icons.Filled.Stop else LinkpointIcons.Media.Play,
+                                    if (isMediaPlaying) LinkpointIcons.Media.Stop else LinkpointIcons.Media.Play,
                                     contentDescription = null,
                                 )
                                 Spacer(Modifier.width(4.dp))
@@ -842,6 +872,49 @@ fun SoundScreen(host: ViewerHost) {
                             val externalUrl = validatedExternalParcelMediaUrl(media.url)
                             if (isVideo || externalUrl != null) {
                                 ThemedFlowActionRow {
+                                    if (isVideo && castState.isCastAvailable) {
+                                        ThemedButton(
+                                            onClick = {
+                                                val evaluation =
+                                                    host.evaluateMediaDomain(
+                                                        url = media.url,
+                                                        source = MediaFilterSource.PARCEL_MEDIA,
+                                                    )
+                                                if (evaluation == MediaDomainEvaluation.ALLOWED) {
+                                                    val videoTitle = media.description.ifBlank { null }
+                                                    if (castState.isConnected) {
+                                                        val _ = scope.launch {
+                                                            val _ = host.castCoordinator.castMedia(
+                                                                rawUrl = media.url,
+                                                                source = CastMediaSource.PARCEL_VIDEO,
+                                                                title = videoTitle,
+                                                                isVideo = true,
+                                                                domainFilterEvaluator = { candidate ->
+                                                                    host.evaluateMediaDomain(
+                                                                        candidate,
+                                                                        MediaFilterSource.PARCEL_MEDIA,
+                                                                    )
+                                                                },
+                                                            )
+                                                        }
+                                                    } else {
+                                                        pendingCastVideo = media.url to videoTitle
+                                                        openCastPicker()
+                                                    }
+                                                }
+                                            },
+                                            variant = ThemedButtonVariant.OUTLINED,
+                                            modifier =
+                                            Modifier
+                                                .defaultMinSize(
+                                                    minHeight = 48.dp,
+                                                ).testTag("sound_media_cast_video"),
+                                        ) {
+                                            Icon(LinkpointIcons.Media.ParcelStream, contentDescription = null)
+                                            Spacer(Modifier.width(4.dp))
+                                            Text(stringResource(R.string.world_sound_cast_video_button))
+                                        }
+                                    }
                                     if (isVideo) {
                                         ThemedButton(
                                             onClick = {
@@ -898,6 +971,16 @@ fun SoundScreen(host: ViewerHost) {
                                         }
                                     }
                                 }
+                            }
+                            if (castState.isConnected && castState.activeSource == CastMediaSource.PARCEL_VIDEO) {
+                                ActiveCastRouteStrip(
+                                    castState = castState,
+                                    onTogglePlayPause = { host.castCoordinator.togglePlayPauseRemote() },
+                                    onStop = { host.castCoordinator.stopRemote() },
+                                    onVolumeChange = { host.castCoordinator.setRemoteVolume(it) },
+                                    onDisconnect = { host.castCoordinator.disconnect() },
+                                    testTagPrefix = "sound_media_cast_strip",
+                                )
                             }
                         }
                     }
@@ -973,6 +1056,8 @@ private fun ParcelMusicStreamPanel(
     host: ViewerHost,
     cfg: AudioSettings,
     audio: ParcelAudioState,
+    castState: CastRouteState,
+    onOpenCastPicker: () -> Unit,
     parcelMusic: String?,
     parcelName: String?,
     customUrlDraft: String,
@@ -994,7 +1079,30 @@ private fun ParcelMusicStreamPanel(
             meta.bitrateKbps?.let { append(" · $it kbps") }
         },
         accentColor = MaterialTheme.colorScheme.secondary,
+        headerActions = {
+            CastRouteButton(
+                castState = castState,
+                onClick = onOpenCastPicker,
+                testTag = "sound_music_cast_button",
+            )
+        },
     ) {
+        if (castState.isConnected &&
+            (
+                castState.activeSource == CastMediaSource.NONE ||
+                    castState.activeSource == CastMediaSource.PARCEL_MUSIC ||
+                    castState.activeSource == CastMediaSource.PARCEL_MEDIA_AUDIO
+                )
+        ) {
+            ActiveCastRouteStrip(
+                castState = castState,
+                onTogglePlayPause = { host.castCoordinator.togglePlayPauseRemote() },
+                onStop = { host.castCoordinator.stopRemote() },
+                onVolumeChange = { host.castCoordinator.setRemoteVolume(it) },
+                onDisconnect = { host.castCoordinator.disconnect() },
+                testTagPrefix = "sound_music_cast_strip",
+            )
+        }
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -1295,19 +1403,19 @@ private fun ActiveTrackQuickActions(
 
     ThemedFlowActionRow {
         if (cleanTrack != null) {
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.world_sound_track_copy),
                 icon = LinkpointIcons.Action.Copy,
                 onClick = { onCopy(cleanTrack) },
                 modifier = Modifier.testTag("sound_track_copy"),
             )
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.world_sound_track_share),
                 icon = LinkpointIcons.Action.Share,
                 onClick = { onShare(cleanTrack, station) },
                 modifier = Modifier.testTag("sound_track_share"),
             )
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.world_sound_track_search),
                 icon = LinkpointIcons.Action.Search,
                 onClick = { onSearch(cleanTrack) },
@@ -1315,14 +1423,14 @@ private fun ActiveTrackQuickActions(
             )
         }
         if (playableUrl != null) {
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.world_sound_bookmark_stream),
                 icon = LinkpointIcons.World.Bookmark,
                 onClick = { onBookmarkStream(playableUrl) },
                 modifier = Modifier.testTag("sound_track_bookmark_stream"),
             )
         }
-        ThemedHudChip(
+        ThemedChip(
             label = stringResource(R.string.world_sound_open_performance_deck),
             icon = LinkpointIcons.Media.AudioStream,
             onClick = onOpenPerformanceDeck,
@@ -1642,9 +1750,17 @@ internal fun ParcelVideoPlayerDialog(
     val ctx = LocalContext.current
     val activeGridCacheKey by host.activeGridCacheKey.collectAsStateWithLifecycle()
     val streamingCacheGeneration by host.streamingCacheGeneration.collectAsStateWithLifecycle()
+    val castState by host.castCoordinator.routeState.collectAsStateWithLifecycle()
     var errorMessage by remember(url, activeGridCacheKey, streamingCacheGeneration) {
         mutableStateOf<String?>(null)
     }
+    LaunchedEffect(Unit) {
+        host.castCoordinator.initializeIfAvailable()
+    }
+    val openCastPicker = rememberCastRoutePickerLauncher(
+        isConnected = castState.isConnected,
+        onEnsureInitialized = { host.castCoordinator.initializeIfAvailable() },
+    )
     val exo =
         remember(url, activeGridCacheKey, streamingCacheGeneration) {
             val dsFactory =
@@ -1686,10 +1802,27 @@ internal fun ParcelVideoPlayerDialog(
                         },
                     )
                     setMediaItem(MediaItem.fromUri(url.toUri()))
-                    playWhenReady = true
+                    playWhenReady = !castState.isConnected
                     prepare()
                 }
         }
+    LaunchedEffect(castState.isConnected, url) {
+        if (castState.isConnected) {
+            exo.playWhenReady = false
+            exo.pause()
+            val result = host.castCoordinator.castMedia(
+                rawUrl = url,
+                source = CastMediaSource.PARCEL_VIDEO,
+                isVideo = true,
+                domainFilterEvaluator = { candidate ->
+                    host.evaluateMediaDomain(candidate, MediaFilterSource.PARCEL_MEDIA)
+                },
+            )
+            if (result is PreCastValidationResult.Rejected) {
+                errorMessage = result.detail ?: result.reason.name
+            }
+        }
+    }
     BindExoPlayerOverlayAudio(
         player = exo,
         targetVolume = volume,
@@ -1711,6 +1844,13 @@ internal fun ParcelVideoPlayerDialog(
         scrollableBody = false,
         maxWidth = 640.dp,
         modifier = Modifier.testTag("parcel_video_dialog"),
+        dismissButton = {
+            CastRouteButton(
+                castState = castState,
+                onClick = openCastPicker,
+                testTag = "parcel_video_cast_button",
+            )
+        },
         confirmButton = {
             ThemedButton(
                 onClick = onDismiss,
@@ -1731,23 +1871,34 @@ internal fun ParcelVideoPlayerDialog(
                     .linkpointPoliteStatus(),
             )
         }
-        AndroidView(
-            factory = { context ->
-                PlayerView(context).apply {
-                    player = exo
-                    useController = true
-                }
-            },
-            update = { view ->
-                if (view.player !== exo) {
-                    view.player = exo
-                }
-            },
-            modifier =
-            Modifier
-                .fillMaxWidth()
-                .aspectRatio(16f / 9f),
-        )
+        if (castState.isConnected) {
+            ActiveCastRouteStrip(
+                castState = castState,
+                onTogglePlayPause = { host.castCoordinator.togglePlayPauseRemote() },
+                onStop = { host.castCoordinator.stopRemote() },
+                onVolumeChange = { host.castCoordinator.setRemoteVolume(it) },
+                onDisconnect = { host.castCoordinator.disconnect() },
+                testTagPrefix = "parcel_video_cast_strip",
+            )
+        } else {
+            AndroidView(
+                factory = { context ->
+                    PlayerView(context).apply {
+                        player = exo
+                        useController = true
+                    }
+                },
+                update = { view ->
+                    if (view.player !== exo) {
+                        view.player = exo
+                    }
+                },
+                modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(16f / 9f),
+            )
+        }
     }
 }
 
@@ -2060,7 +2211,7 @@ internal fun SoundExplorerSection(
                 onClick = { onTogglePauseLog(!logPaused) },
                 leadingIcon = {
                     Icon(
-                        imageVector = Icons.Filled.Pause,
+                        imageVector = LinkpointIcons.Media.Pause,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                     )
@@ -2077,7 +2228,7 @@ internal fun SoundExplorerSection(
                     .testTag("sound_explorer_stop_all"),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Stop,
+                    imageVector = LinkpointIcons.Media.Stop,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )
@@ -2218,7 +2369,7 @@ internal fun SoundExplorerSection(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.GraphicEq,
+                                imageVector = LinkpointIcons.Media.AudioEqualizer,
                                 contentDescription = null,
                                 tint = if (entry.active) {
                                     MaterialTheme.colorScheme.primary
@@ -2261,7 +2412,7 @@ internal fun SoundExplorerSection(
                                 playInteractionSound = false,
                             ) {
                                 Icon(
-                                    imageVector = if (isPreviewing) Icons.Filled.Stop else LinkpointIcons.Media.Play,
+                                    imageVector = if (isPreviewing) LinkpointIcons.Media.Stop else LinkpointIcons.Media.Play,
                                     contentDescription = stringResource(
                                         if (isPreviewing) {
                                             R.string.world_sound_explorer_stop_locally
@@ -2312,7 +2463,7 @@ internal fun SoundExplorerSection(
                                     playInteractionSound = false,
                                 ) {
                                     Icon(
-                                        imageVector = if (isPreviewing) Icons.Filled.Stop else LinkpointIcons.Media.Play,
+                                        imageVector = if (isPreviewing) LinkpointIcons.Media.Stop else LinkpointIcons.Media.Play,
                                         contentDescription = null,
                                         modifier = Modifier.size(18.dp),
                                     )
@@ -2336,7 +2487,7 @@ internal fun SoundExplorerSection(
                                         .testTag("sound_explorer_look_at_${entry.id}"),
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Filled.CenterFocusStrong,
+                                        imageVector = LinkpointIcons.World.FocusCamera,
                                         contentDescription = null,
                                         modifier = Modifier.size(18.dp),
                                     )
@@ -2353,7 +2504,7 @@ internal fun SoundExplorerSection(
                                         .testTag("sound_explorer_stop_${entry.id}"),
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Filled.Stop,
+                                        imageVector = LinkpointIcons.Media.Stop,
                                         contentDescription = null,
                                         modifier = Modifier.size(18.dp),
                                     )
@@ -2426,7 +2577,7 @@ internal fun SoundExplorerSection(
                                         contentDescription = null,
                                         modifier = Modifier.size(18.dp),
                                     )
-                                    Spacer(Modifier.width(4.dp))
+                                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                                     Text(stringResource(R.string.world_sound_explorer_copy_uuid))
                                 }
                             }
@@ -2526,8 +2677,7 @@ private fun SpokenReadoutPanel(host: ViewerHost) {
         } else if (spokenReadoutState.engineStatus == SpokenReadoutEngineStatus.LANGUAGE_MISSING ||
             spokenReadoutState.lastMissingLocaleTag != null
         ) {
-            val missingTag = spokenReadoutState.lastMissingLocaleTag
-                ?: Locale.getDefault().toLanguageTag()
+            val missingTag = spokenReadoutState.lastMissingLocaleTag ?: Locale.getDefault().toLanguageTag()
             ThemedInlineStatusBanner(
                 message = stringResource(R.string.sound_spoken_readout_tts_language_missing_notice, missingTag),
                 tone = StatusBadgeTone.WARNING,
@@ -2544,13 +2694,15 @@ private fun SpokenReadoutPanel(host: ViewerHost) {
             unit = SliderValueUnit.PERCENT,
             sliderModifier = Modifier.testTag("sound_spoken_readout_volume_slider"),
         )
+        val activeLocale = LocalConfiguration.current.locales.get(0) ?: LocaleFormatters.defaultLocale()
+        val rateTemplate = stringResource(R.string.settings_controls_unit_multiplier)
         ThemedLabeledSlider(
             label = stringResource(R.string.sound_spoken_readout_rate_label),
             value = cfg.spokenReadoutRate,
             onValueChange = { v -> host.setAudio { it.copy(spokenReadoutRate = v) } },
             valueRange = 0.5f..2.0f,
             enabled = cfg.effectiveSpokenReadoutOn,
-            valueFormatter = { v -> String.format(Locale.getDefault(), "%.2fx", v) },
+            valueFormatter = { v -> LocaleFormatters.formatMultiplier(v, template = rateTemplate, locale = activeLocale) },
             sliderModifier = Modifier.testTag("sound_spoken_readout_rate_slider"),
         )
         ThemedSwitchRow(
@@ -2587,13 +2739,13 @@ private fun SpokenReadoutPanel(host: ViewerHost) {
         }
         if (cfg.spokenReadoutEnabled) {
             ThemedFlowActionRow(horizontalSpacing = 6.dp) {
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(R.string.sound_spoken_readout_skip_chip),
                     onClick = { host.spokenReadout.skipCurrent() },
                     enabled = spokenReadoutState.isSpeaking || spokenReadoutState.queueDepth > 0,
                     modifier = Modifier.testTag("sound_spoken_readout_skip"),
                 )
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(
                         if (spokenReadoutState.isMuted) {
                             R.string.sound_spoken_readout_unmute_chip

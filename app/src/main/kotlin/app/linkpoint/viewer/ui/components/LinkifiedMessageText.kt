@@ -8,8 +8,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -60,6 +58,7 @@ import app.linkpoint.viewer.KeywordAlertScope
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.KeywordAlertStyleResolver
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.ResolvedKeywordAlertStyle
 import app.linkpoint.viewer.theme.searchHighlightColors
 import kotlinx.coroutines.flow.StateFlow
@@ -144,12 +143,14 @@ fun LinkifiedMessageText(
         if (menuExpanded) R.string.a11y_state_expanded else R.string.a11y_state_collapsed,
     )
 
+    val highContrast = LocalHighContrastEnabled.current
     val effectiveKeywordStyle =
-        remember(keywordAlertStyle, keywordHighlightColor, cs.surfaceContainer, cs.onSurface) {
+        remember(keywordAlertStyle, keywordHighlightColor, cs.surfaceContainer, cs.onSurface, highContrast) {
             keywordAlertStyle ?: KeywordAlertStyleResolver.resolveFromAccent(
                 rawAccent = keywordHighlightColor,
                 baseSurface = cs.surfaceContainer,
                 onSurface = cs.onSurface,
+                highContrast = highContrast,
             )
         }
     val searchHighlight = remember(
@@ -393,12 +394,17 @@ fun LinkifiedMessageText(
             )
         }
 
+    val currentPerformUiAudio by rememberUpdatedState(LocalUiAudioFeedback.current)
+
     Box(
         modifier =
         modifier
             .pointerInput(messageId, rawText) {
                 detectTapGestures(
-                    onLongPress = { menuExpanded = true },
+                    onLongPress = {
+                        currentPerformUiAudio(UiInteractionSound.BUTTON_TAP)
+                        menuExpanded = true
+                    },
                 )
             }.semantics {
                 if (parsed.hasKeywordMatches) {
@@ -407,6 +413,7 @@ fun LinkifiedMessageText(
                 customActions =
                     listOf(
                         CustomAccessibilityAction(label = copyMenuA11yLabel) {
+                            currentPerformUiAudio(UiInteractionSound.BUTTON_TAP)
                             menuExpanded = true
                             true
                         },
@@ -431,6 +438,7 @@ fun LinkifiedMessageText(
                                     event.key == Key.Menu
                                 )
                         ) {
+                            currentPerformUiAudio(UiInteractionSound.BUTTON_TAP)
                             menuExpanded = true
                             true
                         } else {
@@ -486,7 +494,7 @@ fun LinkifiedMessageText(
                     },
                     leadingIcon = {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                            imageVector = LinkpointIcons.Action.OpenExternal,
                             contentDescription = null,
                             tint = cs.primary,
                             modifier = Modifier.size(20.dp),
@@ -547,7 +555,7 @@ fun LinkifiedMessageText(
                         },
                         leadingIcon = {
                             Icon(
-                                imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                                imageVector = LinkpointIcons.Action.OpenExternal,
                                 contentDescription = null,
                                 tint = cs.primary,
                                 modifier = Modifier.size(20.dp),

@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.content.Context
 import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -12,15 +13,11 @@ import app.linkpoint.core.model.ObjectPermissionsLogic
 import app.linkpoint.core.model.PrimPreset
 import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.scene.AdvisoryLandImpactEstimate
-import app.linkpoint.core.scene.AlignAxis
-import app.linkpoint.core.scene.AlignEdge
-import app.linkpoint.core.scene.AlignMode
-import app.linkpoint.core.scene.AlignResult
 import app.linkpoint.core.scene.BuildCoordinateFrame
 import app.linkpoint.core.scene.BuildGridSettings
 import app.linkpoint.core.scene.BuildTransformGridSolver
 import app.linkpoint.core.scene.FaceAppearance
-import app.linkpoint.core.scene.FrameBasis
+import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.LinksetRules
 import app.linkpoint.core.scene.LocalScenePrimMapper
@@ -34,7 +31,6 @@ import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
-import app.linkpoint.core.scene.TransformAxis
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.sim.LocalScenePrim
 import app.linkpoint.viewer.R
@@ -68,6 +64,12 @@ internal enum class OfflinePrimShapePreset(
     }
 }
 
+/** Outcome of deleting the current selection in [OfflineBuildStudioState]. */
+internal data class OfflineDeleteSelectionResult(
+    val deletedCount: Int,
+    val skippedLockedCount: Int,
+)
+
 /** Category of a reversible edit recorded in [OfflineSceneHistory]. */
 internal enum class OfflineSceneEditKind(
     @param:StringRes val labelRes: Int,
@@ -75,10 +77,8 @@ internal enum class OfflineSceneEditKind(
     CREATE(R.string.offline_build_edit_kind_create),
     DELETE(R.string.offline_build_edit_kind_delete),
     POSITION(R.string.offline_build_edit_kind_position),
-    NUDGE(R.string.offline_build_edit_kind_nudge),
     ROTATION(R.string.offline_build_edit_kind_rotation),
     SCALE(R.string.offline_build_edit_kind_scale),
-    SHAPE_PRESET(R.string.world_build_edit_kind_shape),
     PRIM_PARAMS(R.string.offline_build_edit_kind_prim_params),
     TEXTURE(R.string.world_build_edit_kind_texture),
     LEGACY_MATERIAL(R.string.world_build_edit_kind_legacy_material),
@@ -313,6 +313,9 @@ internal class OfflineBuildStudioState(
     var sceneTransformVersion: Int by mutableIntStateOf(0)
         private set
 
+    var liveTransformVersion: Long by mutableLongStateOf(0L)
+        private set
+
     var selectedLocalIds: List<Long> by mutableStateOf(emptyList())
         private set
 
@@ -379,6 +382,11 @@ internal class OfflineBuildStudioState(
         mutate: () -> Unit,
     ): Boolean {
         val idList = LinkedHashSet<Long>(affectedLocalIds).toList()
+        if (kind != OfflineSceneEditKind.PERMISSIONS && kind != OfflineSceneEditKind.CREATE) {
+            if (idList.any { isPrimLocked(it) }) {
+                return false
+            }
+        }
         val beforeObjects = beforeObjectsOverride ?: idList.mapNotNull { id ->
             scene.get(id)?.let { id to it }
         }.toMap()
@@ -494,6 +502,7 @@ internal class OfflineBuildStudioState(
             if (beforeObj == afterObj) continue
             val geometryChanged =
                 beforeObj.params != afterObj.params ||
+                    beforeObj.sculpt != afterObj.sculpt ||
                     beforeObj.textures != afterObj.textures ||
                     beforeObj.materialIds != afterObj.materialIds ||
                     beforeObj.mediaEntries != afterObj.mediaEntries ||
@@ -668,6 +677,7 @@ internal class OfflineBuildStudioState(
             objects = objects,
             scriptCountsByLocalId = scriptCountsByLocalId,
             hasPbrOverride = { prim -> !scene.overridesFor(prim.localId).isNullOrEmpty() },
+            hasLegacyMaterialOverride = { prim -> !scene.localLegacyMaterialsFor(prim.localId).isNullOrEmpty() },
         )
     }
 
@@ -752,6 +762,13 @@ internal class OfflineBuildStudioState(
         if (scene.get(localId) == null) return
         selectedLocalIds = listOf(localId)
         selectedFaceIndex = ALL_FACES_INDEX
+    }
+
+    fun selectFace(faceIndex: Int) {
+        val normalized = if (faceIndex < 0) ALL_FACES_INDEX else faceIndex
+        if (selectedFaceIndex != normalized) {
+            selectedFaceIndex = normalized
+        }
     }
 
     fun toggleSelectPrim(localId: Long) {
@@ -901,17 +918,32 @@ internal class OfflineBuildStudioState(
         }
     }
 
-    fun deleteSelectedPrims(): Int {
-        if (selectedLocalIds.isEmpty()) return 0
+    fun deleteSelectedPrims(): Int = deleteSelectedPrimsWithResult().deletedCount
+
+    internal fun deleteSelectedPrimsWithResult(): OfflineDeleteSelectionResult {
+        if (selectedLocalIds.isEmpty()) return OfflineDeleteSelectionResult(deletedCount = 0, skippedLockedCount = 0)
         val beforeSelected = selectedLocalIds
         val beforeReference = referenceLocalId
         val beforeFaceIndex = selectedFaceIndex
         val beforeSnapshot = scene.snapshot().associateBy { it.localId }
-        val toDeleteSet = LinksetRules.collectTransitiveDescendants(
-            seedIds = selectedLocalIds,
-            objects = beforeSnapshot.values,
-            includeSeeds = true,
-        )
+        val toDeleteSet = LinkedHashSet<Long>()
+        var skippedLockedCount = 0
+        for (seedId in selectedLocalIds.distinct()) {
+            if (seedId !in beforeSnapshot) continue
+            val descendants = LinksetRules.collectTransitiveDescendants(
+                seedIds = listOf(seedId),
+                objects = beforeSnapshot.values,
+                includeSeeds = true,
+            )
+            if (descendants.any { isPrimLocked(it) }) {
+                skippedLockedCount++
+                continue
+            }
+            val _ = toDeleteSet.addAll(descendants)
+        }
+        if (toDeleteSet.isEmpty()) {
+            return OfflineDeleteSelectionResult(deletedCount = 0, skippedLockedCount = skippedLockedCount)
+        }
         val beforeOverridesAll = snapshotOverrides(beforeSnapshot.keys)
         val beforeLegacyMaterialsAll = snapshotLegacyMaterials(beforeSnapshot.keys)
         var removed = 0
@@ -938,7 +970,10 @@ internal class OfflineBuildStudioState(
                     val _ = committedSnapshots.remove(id)
                 }
             }
-            selectedLocalIds = remaining.lastOrNull()?.let { listOf(it.localId) } ?: emptyList()
+            val remainingSelected = beforeSelected.filter { it in remainingIds }
+            selectedLocalIds = remainingSelected.ifEmpty {
+                remaining.lastOrNull()?.let { listOf(it.localId) } ?: emptyList()
+            }
             if (referenceLocalId != null && scene.get(referenceLocalId!!) == null) {
                 referenceLocalId = remaining.firstOrNull()?.localId
             }
@@ -964,9 +999,12 @@ internal class OfflineBuildStudioState(
             )
             sceneGeometryVersion++
             markSceneMutated()
-            return removedObjects.size
+            return OfflineDeleteSelectionResult(
+                deletedCount = removedObjects.size,
+                skippedLockedCount = skippedLockedCount,
+            )
         }
-        return 0
+        return OfflineDeleteSelectionResult(deletedCount = 0, skippedLockedCount = skippedLockedCount)
     }
 
     fun updateGridSettings(next: BuildGridSettings) {
@@ -981,42 +1019,7 @@ internal class OfflineBuildStudioState(
         gridSettings = gridSettings.copy(snapEnabled = enabled)
     }
 
-    fun selectReferenceLocalId(localId: Long) {
-        if (scene.get(localId) != null) {
-            referenceLocalId = localId
-        }
-    }
-
-    fun toggleStretchBothSides(enabled: Boolean) {
-        gridSettings = gridSettings.copy(stretchBothSides = enabled)
-    }
-
-    fun toggleStretchTextures(enabled: Boolean) {
-        gridSettings = gridSettings.copy(stretchTextures = enabled)
-    }
-
-    fun selectFace(faceIndex: Int) {
-        val prim = primarySelectedPrim()
-        val faceCount = prim?.resolvedFaceCount() ?: BuildStudioTextureLogic.DEFAULT_PRIM_FACE_COUNT
-        selectedFaceIndex = if (faceIndex < 0) {
-            ALL_FACES_INDEX
-        } else {
-            faceIndex.coerceIn(0, (faceCount - 1).coerceAtLeast(0))
-        }
-    }
-
-    fun resolveActiveFrameBasis(prim: SimObject): FrameBasis {
-        val refObj = referenceLocalId?.let { scene.get(it) }
-        return BuildTransformGridSolver.resolveFrameBasis(
-            frame = gridSettings.frame,
-            objectPosition = prim.position,
-            objectRotation = prim.rotation,
-            referencePosition = refObj?.position,
-            referenceRotation = refObj?.rotation,
-        )
-    }
-
-    private fun clampPositionForPrim(prim: SimObject, position: Vec3): Vec3 {
+    internal fun clampPositionForPrim(prim: SimObject, position: Vec3): Vec3 {
         val safeX = sanitizeCoordinate(position.x, prim.position.x)
         val safeY = sanitizeCoordinate(position.y, prim.position.y)
         val safeZ = sanitizeCoordinate(position.z, prim.position.z)
@@ -1042,166 +1045,12 @@ internal class OfflineBuildStudioState(
         else -> 0f
     }
 
-    fun updatePosition(localId: Long, targetPosition: Vec3): SimObject? {
-        val current = scene.get(localId) ?: return null
-        val basis = resolveActiveFrameBasis(current)
-        val snapped = BuildTransformGridSolver.snapPositionInFrame(
-            worldPosition = targetPosition,
-            basis = basis,
-            settings = gridSettings,
-        )
-        val clamped = clampPositionForPrim(current, snapped)
-        scene.updateObjectLocal(localId) { it.copy(position = clamped) }
-        val updated = scene.get(localId)
-        if (updated != null && updated != current) {
-            committedSnapshots[localId] = updated
-            recordSingleObjectEdit(OfflineSceneEditKind.POSITION, current, updated)
-        }
-        sceneTransformVersion++
-        markSceneMutated()
-        return updated
-    }
-
-    fun nudgePosition(localId: Long, axis: TransformAxis, direction: Int): SimObject? {
-        val current = scene.get(localId) ?: return null
-        val basis = resolveActiveFrameBasis(current)
-        val nudged = BuildTransformGridSolver.nudgePositionAlongFrameAxis(
-            worldPosition = current.position,
-            axis = axis,
-            direction = direction,
-            basis = basis,
-            stepMeters = gridSettings.effectiveLinearStepMeters,
-            settings = gridSettings,
-        )
-        val clamped = clampPositionForPrim(current, nudged)
-        scene.updateObjectLocal(localId) { it.copy(position = clamped) }
-        val updated = scene.get(localId)
-        if (updated != null && updated != current) {
-            committedSnapshots[localId] = updated
-            recordSingleObjectEdit(OfflineSceneEditKind.NUDGE, current, updated)
-        }
-        sceneTransformVersion++
-        markSceneMutated()
-        return updated
-    }
-
-    fun updateRotationEuler(localId: Long, eulerDegrees: Vec3): SimObject? {
-        val current = scene.get(localId) ?: return null
-        val snappedDeg = BuildTransformGridSolver.snapRotationDegrees(eulerDegrees, gridSettings)
-        val nextQuat = Quat.fromEulerDegrees(snappedDeg)
-        scene.updateObjectLocal(localId) { it.copy(rotation = nextQuat) }
-        val updated = scene.get(localId)
-        if (updated != null && updated != current) {
-            committedSnapshots[localId] = updated
-            recordSingleObjectEdit(OfflineSceneEditKind.ROTATION, current, updated)
-        }
-        sceneTransformVersion++
-        markSceneMutated()
-        return updated
-    }
-
-    fun updateScale(localId: Long, targetScale: Vec3): SimObject? {
-        val current = scene.get(localId) ?: return null
-        val snappedScale = BuildTransformGridSolver.snapSize(targetScale, gridSettings)
-        val refObj = referenceLocalId?.let { scene.get(it) }
-        val stretchResult = BuildTransformGridSolver.computeStretchTransform(
-            currentPosition = current.position,
-            currentScale = current.scale,
-            targetScale = snappedScale,
-            objectRotation = current.rotation,
-            frame = gridSettings.frame,
-            referenceRotation = refObj?.rotation,
-            stretchBothSides = gridSettings.stretchBothSides,
-        )
-        val nextTextures = if (gridSettings.stretchTextures && current.textures != null) {
-            BuildTransformGridSolver.computeStretchedTextureEntry(
-                entry = current.textures!!,
-                previousScale = current.scale,
-                nextScale = stretchResult.scale,
-                faceCount = current.resolvedFaceCount(),
-            )
-        } else {
-            current.textures
-        }
-        scene.updateObjectLocal(localId) {
-            it.copy(
-                position = stretchResult.position,
-                scale = stretchResult.scale,
-                textures = nextTextures,
-            )
-        }
-        val updated = scene.get(localId)
-        if (updated != null && updated != current) {
-            committedSnapshots[localId] = updated
-            recordSingleObjectEdit(OfflineSceneEditKind.SCALE, current, updated)
-        }
-        if (nextTextures != current.textures) {
-            sceneGeometryVersion++
-        } else {
-            sceneTransformVersion++
-        }
-        markSceneMutated()
-        return updated
-    }
-
-    fun updateShapePreset(localId: Long, preset: OfflinePrimShapePreset): SimObject? {
-        val current = scene.get(localId) ?: return null
-        scene.updateObjectLocal(localId) { prim ->
-            val holeBits = prim.params.profileCurve and 0xF0
-            prim.copy(
-                params = prim.params.copy(
-                    pathCurve = preset.pathCurve,
-                    profileCurve = holeBits or preset.profileCurve,
-                ),
-            )
-        }
-        val updated = scene.get(localId)
-        if (updated != null && updated != current) {
-            committedSnapshots[localId] = updated
-            recordSingleObjectEdit(OfflineSceneEditKind.SHAPE_PRESET, current, updated)
-        }
-        sceneGeometryVersion++
-        markSceneMutated()
-        return updated
-    }
-
-    fun updatePrimParams(localId: Long, transform: (PrimParams) -> PrimParams): SimObject? {
-        val current = scene.get(localId) ?: return null
-        scene.updateObjectLocal(localId) { prim ->
-            val raw = transform(prim.params)
-            val begin = raw.pathBegin.coerceIn(0f, 0.95f)
-            val end = raw.pathEnd.coerceIn((begin + 0.05f).coerceAtMost(1f), 1f)
-            prim.copy(
-                params = raw.copy(
-                    pathBegin = begin,
-                    pathEnd = end,
-                    profileHollow = raw.profileHollow.coerceIn(0f, 0.95f),
-                    twist = raw.twist.coerceIn(-1f, 1f),
-                    taperX = raw.taperX.coerceIn(-1f, 1f),
-                    taperY = raw.taperY.coerceIn(-1f, 1f),
-                ),
-            )
-        }
-        val updated = scene.get(localId)
-        if (updated != null && updated != current) {
-            committedSnapshots[localId] = updated
-            recordSingleObjectEdit(OfflineSceneEditKind.PRIM_PARAMS, current, updated)
-        }
-        sceneGeometryVersion++
-        markSceneMutated()
-        return updated
-    }
-
-    fun inspectFaceAppearance(prim: SimObject, faceIndex: Int = selectedFaceIndex): FaceAppearance {
-        val entry = prim.textures ?: TextureEntry(defaultFaceAppearance(), emptyMap())
-        return if (faceIndex < 0) entry.default else entry.face(faceIndex)
-    }
-
     fun updateFaceAppearance(
         localId: Long,
         faceIndex: Int = selectedFaceIndex,
         transform: (FaceAppearance) -> FaceAppearance,
     ): SimObject? {
+        if (isPrimLocked(localId)) return null
         val current = scene.get(localId) ?: return null
         val baseEntry = current.textures ?: TextureEntry(defaultFaceAppearance(), emptyMap())
         val faceCount = current.resolvedFaceCount()
@@ -1230,57 +1079,6 @@ internal class OfflineBuildStudioState(
         sceneGeometryVersion++
         markSceneMutated()
         return updated
-    }
-
-    /**
-     * Executes [PrimAlignSolver.solve] directly on the local [scene], applies the resulting root
-     * positions immediately, and records an [OfflineSceneEditKind.ALIGN] entry in [sceneHistory].
-     */
-    fun executeAlign(
-        mode: AlignMode,
-        axis: AlignAxis,
-        edge: AlignEdge,
-        anchorToRoot: Boolean,
-        label: String = "${mode.name} ${axis.name} ${edge.name}",
-    ): AlignResult {
-        val result = PrimAlignSolver.solve(
-            scene = scene,
-            selectedLocalIds = selectedLocalIds,
-            mode = mode,
-            axis = axis,
-            edge = edge,
-            anchorToLastRoot = anchorToRoot,
-            isMovable = { true },
-        )
-        if (result.moves.isEmpty()) return result
-        val beforeMap = LinkedHashMap<Long, SimObject>(result.moves.size)
-        val afterMap = LinkedHashMap<Long, SimObject>(result.moves.size)
-        for (move in result.moves) {
-            val beforeObj = scene.get(move.localId) ?: continue
-            beforeMap[move.localId] = beforeObj
-            scene.updateObjectLocal(move.localId) { it.copy(position = move.targetPosition) }
-            scene.get(move.localId)?.let { updatedObj ->
-                afterMap[move.localId] = updatedObj
-                committedSnapshots[move.localId] = updatedObj
-            }
-        }
-        if (beforeMap != afterMap) {
-            recordHistoryEntry(
-                kind = OfflineSceneEditKind.ALIGN,
-                beforeObjects = beforeMap,
-                afterObjects = afterMap,
-                beforeSelectedLocalIds = selectedLocalIds,
-                afterSelectedLocalIds = selectedLocalIds,
-                beforeReferenceLocalId = referenceLocalId,
-                afterReferenceLocalId = referenceLocalId,
-                beforeSelectedFaceIndex = selectedFaceIndex,
-                afterSelectedFaceIndex = selectedFaceIndex,
-                label = label,
-            )
-            sceneTransformVersion++
-            markSceneMutated()
-        }
-        return result
     }
 
     /**
@@ -1334,33 +1132,63 @@ internal class OfflineBuildStudioState(
 
         if (!appliedAny) return
 
-        if (isFinal && beforeMap != afterMap) {
-            for ((id, obj) in afterMap) {
-                committedSnapshots[id] = obj
+        if (isFinal) {
+            if (beforeMap != afterMap) {
+                for ((id, obj) in afterMap) {
+                    committedSnapshots[id] = obj
+                }
+                val kind = when {
+                    rotationChanged -> OfflineSceneEditKind.ROTATION
+                    scaleChanged -> OfflineSceneEditKind.SCALE
+                    else -> OfflineSceneEditKind.POSITION
+                }
+                recordHistoryEntry(
+                    kind = kind,
+                    beforeObjects = beforeMap,
+                    afterObjects = afterMap,
+                    beforeSelectedLocalIds = selectedLocalIds,
+                    afterSelectedLocalIds = selectedLocalIds,
+                    beforeReferenceLocalId = referenceLocalId,
+                    afterReferenceLocalId = referenceLocalId,
+                    beforeSelectedFaceIndex = selectedFaceIndex,
+                    afterSelectedFaceIndex = selectedFaceIndex,
+                )
             }
-            val kind = when {
-                rotationChanged -> OfflineSceneEditKind.ROTATION
-                scaleChanged -> OfflineSceneEditKind.SCALE
-                else -> OfflineSceneEditKind.POSITION
+            sceneTransformVersion++
+            liveTransformVersion++
+            if (beforeMap != afterMap) {
+                markSceneMutated()
+            } else {
+                revision++
             }
-            recordHistoryEntry(
-                kind = kind,
-                beforeObjects = beforeMap,
-                afterObjects = afterMap,
-                beforeSelectedLocalIds = selectedLocalIds,
-                afterSelectedLocalIds = selectedLocalIds,
-                beforeReferenceLocalId = referenceLocalId,
-                afterReferenceLocalId = referenceLocalId,
-                beforeSelectedFaceIndex = selectedFaceIndex,
-                afterSelectedFaceIndex = selectedFaceIndex,
-            )
-        }
-        sceneTransformVersion++
-        if (isFinal && beforeMap != afterMap) {
-            markSceneMutated()
         } else {
-            revision++
+            liveTransformVersion++
         }
+    }
+
+    /**
+     * Resynchronizes live transform state after a cancelled gizmo gesture, restoring any
+     * uncommitted transforms from [committedSnapshots] and bumping [liveTransformVersion] so the
+     * Object tab reverts to pre-drag coordinates without triggering a full-screen revision bump.
+     */
+    fun onGizmoTransformCancelled() {
+        for ((localId, baseline) in committedSnapshots) {
+            val current = scene.get(localId) ?: continue
+            if (
+                current.position != baseline.position ||
+                current.rotation != baseline.rotation ||
+                current.scale != baseline.scale
+            ) {
+                scene.updateObjectLocal(localId) {
+                    it.copy(
+                        position = baseline.position,
+                        rotation = baseline.rotation,
+                        scale = baseline.scale,
+                    )
+                }
+            }
+        }
+        liveTransformVersion++
     }
 
     /**
@@ -1623,6 +1451,50 @@ internal class OfflineBuildStudioState(
             repeatU = 1f,
             repeatV = 1f,
             glow = 0f,
+        )
+    }
+}
+
+internal fun sampleOfflineBuildStudioFaceSwatch(
+    ctx: Context,
+    state: OfflineBuildStudioState,
+    swatchSession: BuildStudioMaterialSwatchSession,
+    hitObj: SimObject,
+    hitFaceIndex: Int,
+    baseMaterialLookup: (UUID) -> GltfMaterial?,
+): BuildStudioStatus {
+    val liveObj = BuildStudioMaterialSwatchLogic.resolveCurrentSwatchPick(state.scene, hitObj)
+        ?: return BuildStudioStatus(
+            message = ctx.getString(R.string.world_build_studio_status_object_uuid_unavailable),
+            isError = true,
+        )
+    val sampleFaceIdx = hitFaceIndex.coerceAtLeast(0)
+    val objName = state.inspectInfoFor(liveObj.localId)?.name?.takeIf { it.isNotBlank() }
+    val label = if (objName != null) {
+        ctx.getString(R.string.world_build_studio_swatch_object_face_label, objName, sampleFaceIdx)
+    } else {
+        ctx.getString(R.string.world_build_studio_swatch_default_face_label, sampleFaceIdx)
+    }
+    val sampled = BuildStudioMaterialSwatchLogic.sampleFaceToSwatch(
+        obj = liveObj,
+        faceIndex = sampleFaceIdx,
+        scene = state.scene,
+        label = label,
+        sourceObjectName = objName,
+        baseMaterialLookup = baseMaterialLookup,
+    )
+    return when (val addResult = swatchSession.add(sampled)) {
+        is SwatchAddResult.Added -> BuildStudioStatus(
+            message = ctx.getString(
+                R.string.world_build_studio_swatch_sampled_status,
+                addResult.added.label,
+            ),
+            isError = false,
+        )
+
+        is SwatchAddResult.TrayFullAllPinned -> BuildStudioStatus(
+            message = ctx.getString(R.string.world_build_studio_swatch_tray_full_pinned),
+            isError = true,
         )
     }
 }

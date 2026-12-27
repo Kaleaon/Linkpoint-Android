@@ -11,14 +11,18 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.mcp.McpPendingApproval
 import app.linkpoint.core.model.AutoPilotState
@@ -36,12 +40,14 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Hud2dLayoutOrientation
 import app.linkpoint.viewer.land.LandQuotaAlert
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.world.HudOption
 import app.linkpoint.viewer.world.RenderBackendStatus
 import app.linkpoint.viewer.world.WorldRenderEngine
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 @Composable
@@ -87,8 +93,19 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
     onOpenGriefGuardTray: () -> Unit,
     anchorAboveThumbDock: Boolean = false,
     thumbDockBottomPadding: Dp = 0.dp,
+    active2dDragGuide: Hud2dActiveDragGuide? = null,
+    topBannerBoundsDp: HudRect? = null,
 ) {
     val performHaptic = rememberHapticPerformer()
+    val scope = rememberCoroutineScope()
+    val crowdDietState by host.crowdDietState.collectAsStateWithLifecycle()
+    val density = LocalDensity.current
+    val containerWidthDp = with(density) { LocalWindowInfo.current.containerSize.width.toDp() }
+    val bannerStartPadding = if (currentEffectiveFontScale() >= 1.5f || containerWidthDp < 340.dp) {
+        64.dp
+    } else {
+        12.dp
+    }
     val slotAlignment = if (anchorAboveThumbDock) Alignment.BottomCenter else Alignment.TopCenter
     val verticalAnchor = if (anchorAboveThumbDock) {
         HingeSafeOverlayVerticalAnchor.BOTTOM
@@ -109,7 +126,7 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
         ) {
             12.dp
         } else {
-            topBannerStartPadding
+            maxOf(topBannerStartPadding, bannerStartPadding)
         }
         val effectiveEndPadding = if (
             !anchorAboveThumbDock &&
@@ -156,7 +173,7 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
                 )
         }
         Box(
-            modifier = outerModifier,
+            modifier = outerModifier.zIndex(1f),
             contentAlignment = slotAlignment,
         ) {
             Box(
@@ -198,6 +215,10 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
                             onResetLayout = onReset2dHudLayout,
                             onDone = onExitHud2dEditLayoutMode,
                             orientation = active2dOrientation,
+                            dimmedForDragOverlap = isHud2dDragOverlappingBanner(
+                                activeDragGuide = active2dDragGuide,
+                                bannerBoundsDp = topBannerBoundsDp,
+                            ),
                         )
                     }
 
@@ -243,6 +264,23 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
                         SafeArrivalHudBanner(
                             safeArrivalState = safeArrivalOverride,
                             onRestoreNormalVisuals = host::restoreNormalVisualsFromSafeArrival,
+                            crowdDietState = crowdDietState,
+                            onRestoreCrowdDietOutfit = {
+                                scope.launch {
+                                    val _ = host.restoreCrowdDietOutfit()
+                                }
+                            },
+                        )
+                    }
+
+                    TopCenterBannerKind.CROWD_DIET -> {
+                        CrowdDietHudBanner(
+                            crowdDietState = crowdDietState,
+                            onRestoreOutfit = {
+                                scope.launch {
+                                    val _ = host.restoreCrowdDietOutfit()
+                                }
+                            },
                         )
                     }
 
@@ -294,39 +332,6 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
                             host = host,
                             maxWidth = effectiveMaxWidth,
                         )
-                    }
-
-                    TopCenterBannerKind.HOP_ITINERARY -> {
-                        val hopState by host.hopItineraryController.state.collectAsStateWithLifecycle()
-                        hopState.activeItinerary?.let { activeTour ->
-                            HopItineraryHudPill(
-                                itinerary = activeTour,
-                                paused = hopState.activePaused,
-                                collapsed = hopState.hudCollapsed,
-                                onToggleCollapsed = host.hopItineraryController::toggleHudCollapsed,
-                                onNextStop = {
-                                    performHaptic(HapticEffect.CHIP_TAP)
-                                    val _ = host.hopItineraryController.teleportToNextStop()
-                                },
-                                onSkipStop = {
-                                    performHaptic(HapticEffect.CHIP_TAP)
-                                    val _ = host.hopItineraryController.skipCurrentStop()
-                                },
-                                onTogglePause = {
-                                    performHaptic(HapticEffect.CHIP_TAP)
-                                    if (hopState.activePaused) {
-                                        host.hopItineraryController.resumeActiveItinerary()
-                                    } else {
-                                        host.hopItineraryController.pauseActiveItinerary()
-                                    }
-                                },
-                                onExit = {
-                                    performHaptic(HapticEffect.CHIP_TAP)
-                                    host.hopItineraryController.exitActiveItinerary()
-                                },
-                                maxWidth = effectiveMaxWidth,
-                            )
-                        }
                     }
 
                     TopCenterBannerKind.CAMERA_RESET -> {

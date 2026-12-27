@@ -37,6 +37,9 @@ import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -56,7 +59,6 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
@@ -1191,6 +1193,8 @@ class ResponsiveLayoutsComposeRobolectricTest {
         heightPx: Float,
     ) {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val expandedLabel = app.getString(R.string.a11y_state_expanded)
+        val collapsedLabel = app.getString(R.string.a11y_state_collapsed)
         val selectionState = NonWorldSplitSelectionState()
         var sidePaneVisible by mutableStateOf(true)
         composeRule.mainClock.autoAdvance = false
@@ -1248,7 +1252,11 @@ class ResponsiveLayoutsComposeRobolectricTest {
 
         // Collapse button lives inside the side-pane header (>= 48dp)
         val toggleNode = composeRule.onNodeWithTag("non_world_side_pane_toggle")
-        val _ = toggleNode.assertIsDisplayed().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+        val _ = toggleNode
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, expandedLabel))
         val toggleBounds = toggleNode.getUnclippedBoundsInRoot()
         assertTrue(
             "Expected collapse button inside header (height <= 72dp), got $toggleBounds",
@@ -1267,7 +1275,11 @@ class ResponsiveLayoutsComposeRobolectricTest {
             composeRule.onAllNodesWithTag("non_world_split_secondary_pane").fetchSemanticsNodes().isEmpty(),
         )
         val restoreNode = composeRule.onNodeWithTag("non_world_side_pane_toggle")
-        val _ = restoreNode.assertIsDisplayed().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+        val _ = restoreNode
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, collapsedLabel))
         val restoreBounds = restoreNode.getUnclippedBoundsInRoot()
         assertTrue(
             "Expected collapsed restore rail at trailing edge (width ~48dp), got $restoreBounds",
@@ -1281,6 +1293,9 @@ class ResponsiveLayoutsComposeRobolectricTest {
             composeRule.mainClock.advanceTimeByFrame()
         }
         assertEquals(true, sidePaneVisible)
+        val _ = composeRule
+            .onNodeWithTag("non_world_side_pane_toggle")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, expandedLabel))
         val _ = composeRule.onNodeWithTag("persistent_radar_map_pane").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("map_mini_readout").assertIsDisplayed()
     }
@@ -1621,6 +1636,8 @@ class ResponsiveLayoutsComposeRobolectricTest {
         )
         val showLabel = app.getString(R.string.shell_side_pane_show)
         val hideLabel = app.getString(R.string.shell_side_pane_hide)
+        val expandedLabel = app.getString(R.string.a11y_state_expanded)
+        val collapsedLabel = app.getString(R.string.a11y_state_collapsed)
         composeRule.setContent {
             var sidePaneVisible by remember { mutableStateOf(false) }
             CompositionLocalProvider(LocalWindowPosture provides tabletopPosture) {
@@ -1656,7 +1673,10 @@ class ResponsiveLayoutsComposeRobolectricTest {
         assertTrue(
             composeRule.onAllNodesWithTag("posture_hinge_spacer").fetchSemanticsNodes().isEmpty(),
         )
-        val _ = composeRule.onNodeWithTag("non_world_side_pane_toggle").assertContentDescriptionEquals(showLabel)
+        val _ = composeRule
+            .onNodeWithTag("non_world_side_pane_toggle")
+            .assertContentDescriptionEquals(showLabel)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, collapsedLabel))
 
         // Tap to expand
         val _ = composeRule.onNodeWithTag("non_world_side_pane_toggle").performClick()
@@ -1667,6 +1687,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
             .onNodeWithTag("non_world_side_pane_toggle")
             .assertHeightIsAtLeast(48.dp)
             .assertContentDescriptionEquals(hideLabel)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, expandedLabel))
         val expandedPrimary = composeRule.onNodeWithTag("non_world_split_primary_pane").getUnclippedBoundsInRoot()
         val expandedSpacer = composeRule.onNodeWithTag("posture_hinge_spacer").getUnclippedBoundsInRoot()
         val expandedSecondary = composeRule.onNodeWithTag("non_world_split_secondary_pane").getUnclippedBoundsInRoot()
@@ -1690,7 +1711,10 @@ class ResponsiveLayoutsComposeRobolectricTest {
         assertTrue(
             composeRule.onAllNodesWithTag("posture_hinge_spacer").fetchSemanticsNodes().isEmpty(),
         )
-        val _ = composeRule.onNodeWithTag("non_world_side_pane_toggle").assertContentDescriptionEquals(showLabel)
+        val _ = composeRule
+            .onNodeWithTag("non_world_side_pane_toggle")
+            .assertContentDescriptionEquals(showLabel)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, collapsedLabel))
         val collapsedPrimary = composeRule.onNodeWithTag("non_world_split_primary_pane").getUnclippedBoundsInRoot()
         val collapsedToggle = composeRule.onNodeWithTag("non_world_side_pane_toggle").getUnclippedBoundsInRoot()
         assertEquals(600f - 48f, collapsedPrimary.height.value, 2f)
@@ -2348,7 +2372,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
 
     @Test
     @Config(qualifiers = "w1024dp-h768dp-land")
-    fun pressMeasureConstrainsAreaSearchScreenTo520dpOn1024dpViewport() {
+    fun pressMeasureAllowsAreaSearchScreenToExpandFullWorkspaceOn1024dpViewport() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         app.host.pendingMoreNavigation.value = 9002L to MoreScreen.AREA_SEARCH.name
         try {
@@ -2363,7 +2387,14 @@ class ResponsiveLayoutsComposeRobolectricTest {
                     .isNotEmpty()
             }
             composeRule.waitForIdle()
-            assertNodeWidthAtMost("area_search_panel", 520f)
+            val widthDp = composeRule.onNodeWithTag("area_search_panel", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+                .width
+            assertTrue(
+                "Expected AreaSearchPanel on MoreScreen.AREA_SEARCH ($widthDp) to expand past 760.dp under FULL_WORKSPACE",
+                widthDp > 760.dp,
+            )
         } finally {
             app.host.pendingMoreNavigation.value = null
         }
@@ -2804,8 +2835,9 @@ class ResponsiveLayoutsComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w840dp-h1200dp-port")
     fun loginScreenTransitionsLiveAcrossFlatBookTabletopAndBackToFlatAt840dp() {
+        // The exact foldable edge case is intentionally not a shared sandbox configuration.
+        RuntimeEnvironment.setQualifiers("w840dp-h900dp-port")
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val bookPosture = WindowPostureState(
             kind = DevicePostureKind.BOOK,
@@ -3021,7 +3053,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
             initialTopBarColors.contains(unscrolledColor),
         )
 
-        val _ = composeRule.onNodeWithTag("m3_scroll_list").performScrollToIndex(20)
+        val _ = composeRule.onNodeWithTag("m3_scroll_list").performTouchInput { swipeUp() }
         composeRule.waitForIdle()
 
         val scrolledTopBarColors = extractModifierBackgroundColors(
@@ -3519,7 +3551,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
 
     @Test
     fun bookPosture840dpRendersWideNavRailSubtractsContainerOriginAndHonorsMinPaneWidth() {
-        RuntimeEnvironment.setQualifiers("w840dp-h1200dp-port")
+        RuntimeEnvironment.setQualifiers("w840dp-h900dp-port")
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         var observedIsWide = false
         var observedOriginX = -1f
@@ -4294,10 +4326,11 @@ class ResponsiveLayoutsComposeRobolectricTest {
             val _ = composeRule.onNodeWithTag("detail_object_action_mute").assertIsNotEnabled()
             val _ = composeRule.onNodeWithTag("detail_object_action_touch").assertIsNotEnabled()
 
-            // Connect session and exercise Touch, Sit, Take, and Mute + Undo
+            // Connect session and exercise Touch, Sit, Take (with ownership + confirmation), and Mute + Undo
             val attached = attachTestCircuit(app.host.session)
             circuitScope = attached.first
             circuit = attached.second
+            app.host.session.scene.updateObjectLocal(144L) { it.copy(ownerId = app.host.session.selfId) }
             composeRule.waitForIdle()
 
             val _ = composeRule.onNodeWithTag("detail_object_action_touch").assertIsEnabled().performClick()
@@ -4309,6 +4342,8 @@ class ResponsiveLayoutsComposeRobolectricTest {
             val _ = composeRule.onNodeWithTag("detail_inspector_status_banner").assertIsDisplayed()
 
             val _ = composeRule.onNodeWithTag("detail_object_action_take").assertIsEnabled().performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("confirm_destructive_confirm").assertIsDisplayed().performClick()
             composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag("detail_inspector_status_banner").assertIsDisplayed()
 

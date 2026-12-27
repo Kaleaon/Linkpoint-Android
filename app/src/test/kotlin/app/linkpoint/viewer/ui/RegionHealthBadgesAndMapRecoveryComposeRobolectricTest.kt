@@ -8,10 +8,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -26,7 +26,11 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -34,6 +38,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.createBitmap
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
@@ -77,14 +82,14 @@ class RegionHealthBadgesAndMapRecoveryComposeRobolectricTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    private fun block(x: Int, y: Int, name: String, access: Int): MapBlockInfo = MapBlockInfo(
+    private fun block(x: Int, y: Int, name: String, access: Int, agents: Int = 3): MapBlockInfo = MapBlockInfo(
         x = x,
         y = y,
         name = name,
         access = access,
         regionFlags = 0L,
         waterHeight = 20,
-        agents = 3,
+        agents = agents,
         mapImageId = Messages.NULL_UUID,
     )
 
@@ -459,7 +464,7 @@ class RegionHealthBadgesAndMapRecoveryComposeRobolectricTest {
         composeRule.setContent {
             val snack = remember { SnackbarHostState() }
             val ctx = LocalContext.current
-            val recentLocations by host.recentTeleportLocations.collectAsState()
+            val recentLocations by host.recentTeleportLocations.collectAsStateWithLifecycle()
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 Box(Modifier.fillMaxSize()) {
                     SearchableTeleportHistoryDropdown(
@@ -571,5 +576,303 @@ class RegionHealthBadgesAndMapRecoveryComposeRobolectricTest {
         val width = bounds.width.roundToInt().coerceIn(1, fullBitmap.width - left)
         val height = bounds.height.roundToInt().coerceIn(1, fullBitmap.height - top)
         return Bitmap.createBitmap(fullBitmap, left, top, width, height)
+    }
+
+    @Test
+    fun worldMapTileRendersOnlineStatusAndMetadataBadgesWhenZoomedIn() {
+        val ahernBlock = block(1000, 1000, "Ahern", access = 13, agents = 14)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.size(200.dp)) {
+                    WorldMapTile(
+                        spec = WorldMapTileSpec(
+                            gx = 1000,
+                            gy = 1000,
+                            topLeftX = 0,
+                            topLeftY = 0,
+                            isCurrent = true,
+                            block = ahernBlock,
+                            isOnline = true,
+                            tileUrl = null,
+                            tileRegionName = "Ahern",
+                            resolvedAccess = 13,
+                        ),
+                        tileDp = 140.dp,
+                        tileSizePx = 140f,
+                        regionHandle = MapScreenAccessibility.regionHandleForGrid(1000, 1000),
+                        regionGridX = 1000,
+                        regionGridY = 1000,
+                        worldZoomLevel = 1,
+                        tileSpan = 1,
+                        localTerrainTile = null,
+                        onSelectTile = {},
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("map_tile_1000_1000")
+            .assertIsDisplayed()
+            .assertContentDescriptionEquals("Ahern, grid 1000, 1000, current region, General, 14 residents")
+        val _ = composeRule.onNodeWithTag("map_tile_status_1000_1000", useUnmergedTree = true)
+            .assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("ONLINE", useUnmergedTree = true)
+            .assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("map_tile_metadata_1000_1000", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .assertTextEquals("General · 14 residents")
+        composeRule.onNodeWithText("FULL", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun worldMapTileOmitsFabricatedResidentCountAndHidesMetadataBelowZoomThreshold() {
+        val morrisBlock = block(1001, 1000, "Morris", access = 21, agents = 3)
+        val tinyBlock = block(1002, 1000, "TinySim", access = 42, agents = 9)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Column {
+                    Box(modifier = Modifier.size(160.dp)) {
+                        WorldMapTile(
+                            spec = WorldMapTileSpec(
+                                gx = 1000,
+                                gy = 1000,
+                                topLeftX = 0,
+                                topLeftY = 0,
+                                isCurrent = true,
+                                block = null,
+                                isOnline = true,
+                                tileUrl = null,
+                                tileRegionName = "Ahern",
+                                resolvedAccess = 13,
+                            ),
+                            tileDp = 140.dp,
+                            tileSizePx = 140f,
+                            regionHandle = MapScreenAccessibility.regionHandleForGrid(1000, 1000),
+                            regionGridX = 1000,
+                            regionGridY = 1000,
+                            worldZoomLevel = 1,
+                            tileSpan = 1,
+                            localTerrainTile = null,
+                            onSelectTile = {},
+                        )
+                    }
+                    Box(modifier = Modifier.size(100.dp)) {
+                        WorldMapTile(
+                            spec = WorldMapTileSpec(
+                                gx = 1001,
+                                gy = 1000,
+                                topLeftX = 0,
+                                topLeftY = 0,
+                                isCurrent = false,
+                                block = morrisBlock,
+                                isOnline = true,
+                                tileUrl = null,
+                                tileRegionName = "Morris",
+                                resolvedAccess = 21,
+                            ),
+                            tileDp = 80.dp,
+                            tileSizePx = 80f,
+                            regionHandle = MapScreenAccessibility.regionHandleForGrid(1000, 1000),
+                            regionGridX = 1000,
+                            regionGridY = 1000,
+                            worldZoomLevel = 1,
+                            tileSpan = 1,
+                            localTerrainTile = null,
+                            onSelectTile = {},
+                        )
+                    }
+                    Box(modifier = Modifier.size(80.dp)) {
+                        WorldMapTile(
+                            spec = WorldMapTileSpec(
+                                gx = 1002,
+                                gy = 1000,
+                                topLeftX = 0,
+                                topLeftY = 0,
+                                isCurrent = false,
+                                block = tinyBlock,
+                                isOnline = true,
+                                tileUrl = null,
+                                tileRegionName = "TinySim",
+                                resolvedAccess = 42,
+                            ),
+                            tileDp = 56.dp,
+                            tileSizePx = 56f,
+                            regionHandle = MapScreenAccessibility.regionHandleForGrid(1000, 1000),
+                            regionGridX = 1000,
+                            regionGridY = 1000,
+                            worldZoomLevel = 1,
+                            tileSpan = 1,
+                            localTerrainTile = null,
+                            onSelectTile = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        // Current region with null block shows rating only without fabricating "0 residents"
+        val _ = composeRule.onNodeWithTag("map_tile_status_1000_1000", useUnmergedTree = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("map_tile_metadata_1000_1000", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .assertTextEquals("General")
+        composeRule.onNodeWithText("0 residents", substring = true, useUnmergedTree = true).assertDoesNotExist()
+
+        // Below 96f zoom threshold hides bottom metadata badge while preserving top header badge
+        val _ = composeRule.onNodeWithTag("map_tile_status_1001_1000", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("map_tile_metadata_1001_1000", useUnmergedTree = true).assertDoesNotExist()
+
+        // Below 64f hides both badges
+        composeRule.onNodeWithTag("map_tile_status_1002_1000", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithTag("map_tile_metadata_1002_1000", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun worldMapTileRendersNamedOfflineRegionWithOfflinePillWithoutFullOrWaterFallback() {
+        val offlineBlock = block(1000, 1000, "DownSim", access = 254, agents = 0)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.size(200.dp)) {
+                    WorldMapTile(
+                        spec = WorldMapTileSpec(
+                            gx = 1000,
+                            gy = 1000,
+                            topLeftX = 0,
+                            topLeftY = 0,
+                            isCurrent = false,
+                            block = offlineBlock,
+                            isOnline = false,
+                            tileUrl = null,
+                            tileRegionName = "DownSim",
+                            resolvedAccess = 254,
+                        ),
+                        tileDp = 140.dp,
+                        tileSizePx = 140f,
+                        regionHandle = MapScreenAccessibility.regionHandleForGrid(1001, 1000),
+                        regionGridX = 1001,
+                        regionGridY = 1000,
+                        worldZoomLevel = 1,
+                        tileSpan = 1,
+                        localTerrainTile = null,
+                        onSelectTile = {},
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("map_tile_1000_1000")
+            .assertIsDisplayed()
+            .assertContentDescriptionEquals("DownSim, grid 1000, 1000, Offline")
+        val _ = composeRule.onNodeWithText("DownSim", useUnmergedTree = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("map_tile_status_1000_1000", useUnmergedTree = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("OFFLINE", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("FULL", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithText("Offline / Water", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithTag("map_tile_metadata_1000_1000", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun worldMapFloatingSearchBarClearButtonShowsWhenNonEmptyAndResetsDestination() {
+        var destination by mutableStateOf("")
+        val observedChanges = mutableListOf<String>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                WorldMapFloatingSearchBar(
+                    destination = destination,
+                    onDestinationChange = { updated ->
+                        observedChanges += updated
+                        destination = updated
+                    },
+                    parsedDestination = null,
+                    isConnected = true,
+                    isSearching = false,
+                    onFind = {},
+                    onImeSearch = {},
+                )
+            }
+        }
+
+        // Hidden when destination is empty
+        composeRule.onNodeWithTag("map_search_clear_button").assertDoesNotExist()
+
+        // Visible with >= 48dp touch target and localized content description when non-empty
+        composeRule.runOnIdle { destination = "Ahern/128/128/30" }
+        val _ = composeRule.onNodeWithTag("map_search_clear_button")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .assertContentDescriptionEquals("Clear search")
+            .performClick()
+        composeRule.waitForIdle()
+
+        assertEquals("", destination)
+        assertEquals(listOf(""), observedChanges)
+        composeRule.onNodeWithTag("map_search_clear_button").assertDoesNotExist()
+    }
+
+    @Test
+    fun worldMapTileBadgesRenderOnTerminalStandardAndHighContrast() {
+        val ahernBlock = block(1000, 1000, "Ahern", access = 13, agents = 14)
+        var highContrast by mutableStateOf(false)
+        var observedLook: ResolvedLook? = null
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.TERMINAL,
+                highContrastOverride = highContrast,
+            ) {
+                observedLook = LocalLinkpointLook.current
+                Box(modifier = Modifier.size(200.dp)) {
+                    WorldMapTile(
+                        spec = WorldMapTileSpec(
+                            gx = 1000,
+                            gy = 1000,
+                            topLeftX = 0,
+                            topLeftY = 0,
+                            isCurrent = true,
+                            block = ahernBlock,
+                            isOnline = true,
+                            tileUrl = null,
+                            tileRegionName = "Ahern",
+                            resolvedAccess = 13,
+                        ),
+                        tileDp = 140.dp,
+                        tileSizePx = 140f,
+                        regionHandle = MapScreenAccessibility.regionHandleForGrid(1000, 1000),
+                        regionGridX = 1000,
+                        regionGridY = 1000,
+                        worldZoomLevel = 1,
+                        tileSpan = 1,
+                        localTerrainTile = null,
+                        onSelectTile = {},
+                    )
+                }
+            }
+        }
+
+        val standardLook = requireNotNull(observedLook)
+        assertEquals(1.dp, standardLook.controlBorderWidth)
+        assertEquals(1.0f, standardLook.hudOverlayBorderAlpha, 0.0001f)
+        val _ = composeRule.onNodeWithTag("map_tile_1000_1000").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("map_tile_status_1000_1000", useUnmergedTree = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("ONLINE", useUnmergedTree = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("map_tile_metadata_1000_1000", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .assertTextEquals("General · 14 residents")
+
+        composeRule.runOnIdle { highContrast = true }
+        composeRule.waitForIdle()
+
+        val hcLook = requireNotNull(observedLook)
+        assertEquals(2.dp, hcLook.controlBorderWidth)
+        assertEquals(1.0f, hcLook.hudOverlayBorderAlpha, 0.0001f)
+        val _ = composeRule.onNodeWithTag("map_tile_status_1000_1000", useUnmergedTree = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("map_tile_metadata_1000_1000", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .assertTextEquals("General · 14 residents")
     }
 }

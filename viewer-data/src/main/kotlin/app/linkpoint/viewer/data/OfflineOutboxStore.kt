@@ -1,7 +1,5 @@
 package app.linkpoint.viewer.data
 
-import android.security.keystore.KeyGenParameterSpec
-import android.security.keystore.KeyProperties
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.core.inventory.NotecardParser
@@ -10,7 +8,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -19,7 +16,6 @@ import java.io.FileOutputStream
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
-import java.security.KeyStore
 import java.security.MessageDigest
 import java.util.Locale
 import java.util.UUID
@@ -27,97 +23,8 @@ import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
 import javax.crypto.Cipher
-import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
-
-enum class OfflineOutboxItemStatus {
-    PENDING,
-    SYNCING,
-    FAILED,
-}
-
-sealed interface OfflineOutboxPayload {
-    data class QueuedImReply(
-        val peerId: String,
-        val peerDisplayName: String,
-        val messageBody: String,
-    ) : OfflineOutboxPayload {
-        fun peerUuidOrNull(): UUID? = runCatching { UUID.fromString(peerId.trim()) }.getOrNull()
-    }
-
-    data class OfflineNotecardDraft(
-        val title: String,
-        val description: String = "",
-        val bodyText: String,
-    ) : OfflineOutboxPayload
-
-    data class DeferredOutfitEquip(
-        val folderId: String,
-        val outfitTitle: String,
-        val replace: Boolean = true,
-    ) : OfflineOutboxPayload {
-        fun folderUuidOrNull(): UUID? = runCatching { UUID.fromString(folderId.trim()) }.getOrNull()
-    }
-
-    /**
-     * Lightweight deferred studio build sync reference encrypted inside `outbox.enc`.
-     * Stores only the `.pfs` file reference, target region metadata, and explicit user
-     * approval state — never duplicating `.pfs` binary blobs inside the outbox store.
-     */
-    data class DeferredStudioBuildSync(
-        val projectId: String,
-        val projectName: String,
-        val pfsFilePath: String,
-        val targetRegionName: String? = null,
-        val targetRegionHandle: Long? = null,
-        val targetParcelName: String? = null,
-        val uploadBundledAssets: Boolean = true,
-        val approvedUploadFeeLinden: Int? = null,
-        val conflictResolution: StudioBuildConflictResolution = StudioBuildConflictResolution.PAUSE_ON_CONFLICT,
-    ) : OfflineOutboxPayload
-}
-
-data class OfflineOutboxItem(
-    val id: String,
-    val accountScope: String,
-    val createdAtMs: Long,
-    val updatedAtMs: Long,
-    val status: OfflineOutboxItemStatus = OfflineOutboxItemStatus.PENDING,
-    val lastError: String? = null,
-    val lastErrorCode: OfflineOutboxSyncFailureCode? = null,
-    val payload: OfflineOutboxPayload,
-) {
-    fun isStale(nowMs: Long = System.currentTimeMillis()): Boolean = nowMs - createdAtMs >= OfflineOutboxStore.STALE_ITEM_AGE_MS
-}
-
-data class CachedImPeer(
-    val channelKey: String,
-    val peerId: String,
-    val displayName: String,
-    val updatedAtMs: Long,
-) {
-    fun peerUuidOrNull(): UUID? = runCatching { UUID.fromString(peerId.trim()) }.getOrNull()
-}
-
-enum class OfflineOutboxError {
-    ENCRYPTION_UNAVAILABLE,
-    QUEUE_FULL,
-    EMPTY_CONTENT,
-    NOTECARD_TOO_LARGE,
-    INVALID_TARGET,
-    ITEM_NOT_FOUND,
-}
-
-sealed interface OfflineOutboxResult<out T> {
-    data class Ok<T>(val value: T) : OfflineOutboxResult<T>
-    data class Error(val code: OfflineOutboxError, val detail: String? = null) : OfflineOutboxResult<Nothing>
-}
-
-sealed interface OfflineOutboxLoadResult {
-    data class Ok(val items: List<OfflineOutboxItem>) : OfflineOutboxLoadResult
-    data object EncryptionUnavailable : OfflineOutboxLoadResult
-}
 
 /**
  * Encrypted per-account offline outbox under app-private storage (`filesDir/offline_outbox/`),
@@ -128,19 +35,72 @@ sealed interface OfflineOutboxLoadResult {
  * There is no plaintext fallback: if Keystore encryption fails, operations fail closed and write
  * nothing to disk.
  */
-class OfflineOutboxStore constructor(
+class OfflineOutboxStore internal constructor(
     private val rootDir: File,
-    private val alias: String = DEFAULT_KEY_ALIAS,
-    private val clockMs: () -> Long = { System.currentTimeMillis() },
-    private val keyProvider: (String) -> SecretKey = ::loadOrCreateAndroidKeyStoreKey,
-    private val peerFlushDelayMs: Long = DEFAULT_PEER_FLUSH_DELAY_MS,
-    private val peerFlushScheduler: (delayMs: Long, task: () -> Unit) -> Unit = ::scheduleDefaultPeerFlush,
-    private val peerFileWriter: (File, ByteArray) -> Boolean = ::writeEncryptedAtomically,
-    maxCachedPeersPerAccount: Int = MAX_CACHED_PEERS_PER_ACCOUNT,
-    maxTotalBytes: Long = DEFAULT_MAX_TOTAL_BYTES,
-    maxStagedBuildBytes: Long = DEFAULT_MAX_STAGED_BUILD_BYTES,
-    private val legacyBuildsDir: File? = rootDir.parentFile?.let { File(it, LEGACY_BUILDS_DIR_NAME) },
+    private val keyManager: AndroidKeyStoreKeyManager,
+    private val clockMs: () -> Long,
+    private val peerFlushDelayMs: Long,
+    private val peerFlushScheduler: (delayMs: Long, task: () -> Unit) -> Unit,
+    private val peerFileWriter: (File, ByteArray) -> Boolean,
+    maxCachedPeersPerAccount: Int,
+    maxTotalBytes: Long,
+    maxStagedBuildBytes: Long,
+    private val legacyBuildsDir: File?,
 ) {
+    internal constructor(
+        rootDir: File,
+        alias: String = DEFAULT_KEY_ALIAS,
+        keyBackend: KeyStoreKeyBackend,
+        clockMs: () -> Long = { System.currentTimeMillis() },
+        peerFlushDelayMs: Long = DEFAULT_PEER_FLUSH_DELAY_MS,
+        peerFlushScheduler: (delayMs: Long, task: () -> Unit) -> Unit = ::scheduleDefaultPeerFlush,
+        peerFileWriter: (File, ByteArray) -> Boolean = ::writeEncryptedAtomically,
+        maxCachedPeersPerAccount: Int = MAX_CACHED_PEERS_PER_ACCOUNT,
+        maxTotalBytes: Long = DEFAULT_MAX_TOTAL_BYTES,
+        maxStagedBuildBytes: Long = DEFAULT_MAX_STAGED_BUILD_BYTES,
+        legacyBuildsDir: File? = rootDir.parentFile?.let { File(it, LEGACY_BUILDS_DIR_NAME) },
+    ) : this(
+        rootDir = rootDir,
+        keyManager = AndroidKeyStoreKeyManager(alias = alias, backend = keyBackend),
+        clockMs = clockMs,
+        peerFlushDelayMs = peerFlushDelayMs,
+        peerFlushScheduler = peerFlushScheduler,
+        peerFileWriter = peerFileWriter,
+        maxCachedPeersPerAccount = maxCachedPeersPerAccount,
+        maxTotalBytes = maxTotalBytes,
+        maxStagedBuildBytes = maxStagedBuildBytes,
+        legacyBuildsDir = legacyBuildsDir,
+    )
+
+    constructor(
+        rootDir: File,
+        alias: String = DEFAULT_KEY_ALIAS,
+        clockMs: () -> Long = { System.currentTimeMillis() },
+        keyProvider: (String) -> SecretKey = DEFAULT_KEY_PROVIDER,
+        peerFlushDelayMs: Long = DEFAULT_PEER_FLUSH_DELAY_MS,
+        peerFlushScheduler: (delayMs: Long, task: () -> Unit) -> Unit = ::scheduleDefaultPeerFlush,
+        peerFileWriter: (File, ByteArray) -> Boolean = ::writeEncryptedAtomically,
+        maxCachedPeersPerAccount: Int = MAX_CACHED_PEERS_PER_ACCOUNT,
+        maxTotalBytes: Long = DEFAULT_MAX_TOTAL_BYTES,
+        maxStagedBuildBytes: Long = DEFAULT_MAX_STAGED_BUILD_BYTES,
+        legacyBuildsDir: File? = rootDir.parentFile?.let { File(it, LEGACY_BUILDS_DIR_NAME) },
+    ) : this(
+        rootDir = rootDir,
+        keyManager = if (keyProvider === DEFAULT_KEY_PROVIDER) {
+            AndroidKeyStoreKeyManager(alias = alias)
+        } else {
+            AndroidKeyStoreKeyManager.fromKeyProvider(alias = alias, keyProvider = keyProvider)
+        },
+        clockMs = clockMs,
+        peerFlushDelayMs = peerFlushDelayMs,
+        peerFlushScheduler = peerFlushScheduler,
+        peerFileWriter = peerFileWriter,
+        maxCachedPeersPerAccount = maxCachedPeersPerAccount,
+        maxTotalBytes = maxTotalBytes,
+        maxStagedBuildBytes = maxStagedBuildBytes,
+        legacyBuildsDir = legacyBuildsDir,
+    )
+
     constructor(
         rootDir: File,
         alias: String = DEFAULT_KEY_ALIAS,
@@ -149,34 +109,33 @@ class OfflineOutboxStore constructor(
         maxStagedBuildBytes: Long = DEFAULT_MAX_STAGED_BUILD_BYTES,
     ) : this(
         rootDir = rootDir,
-        alias = alias,
+        keyManager = AndroidKeyStoreKeyManager(alias = alias),
         clockMs = { System.currentTimeMillis() },
-        keyProvider = ::loadOrCreateAndroidKeyStoreKey,
         peerFlushDelayMs = DEFAULT_PEER_FLUSH_DELAY_MS,
         peerFlushScheduler = ::scheduleDefaultPeerFlush,
         peerFileWriter = ::writeEncryptedAtomically,
         maxCachedPeersPerAccount = maxCachedPeersPerAccount,
         maxTotalBytes = maxTotalBytes,
         maxStagedBuildBytes = maxStagedBuildBytes,
+        legacyBuildsDir = rootDir.parentFile?.let { File(it, LEGACY_BUILDS_DIR_NAME) },
     )
 
-    // Strict lock ordering: peerIoLock -> lock -> peerLock.
+    // Strict lock ordering: peerIoLock -> lock -> peerLock (with keyManager's keyLock strictly leaf-level).
     // Outbox item operations acquire `lock` only; peer hot paths acquire `peerLock` only;
-    // peer cold loads and coalesced flushes acquire `peerIoLock` -> `peerLock` (never `lock`,
-    // and never holding `peerLock` across encryption or disk I/O); clearAccount/clearGrid
-    // acquire `peerIoLock` -> `lock` -> `peerLock`.
+    // peer cold loads and coalesced flushes acquire `peerIoLock` -> `peerLock` (never holding
+    // `peerLock` across encryption or disk I/O); clearAccount/clearGrid acquire
+    // `peerIoLock` -> `lock` -> `peerLock`.
     private val lock = Any()
+
+    // Guarded by lock. A live claim must not be recovered, edited, discarded, or evicted.
+    private val activeSyncClaims = HashMap<String, OfflineOutboxSyncClaim>()
     private val peerLock = Any()
     private val peerIoLock = Any()
-    private val keyLock = Any()
 
     private val peerCache = HashMap<String, List<CachedImPeer>>()
     private val dirtyPeerScopes = LinkedHashSet<String>()
     private val peerScopeGenerations = HashMap<String, Long>()
     private var peerFlushScheduled = false
-
-    @Volatile
-    private var cachedKey: SecretKey? = null
 
     @Volatile
     private var effectiveMaxCachedPeersPerAccount: Int = maxCachedPeersPerAccount.coerceAtLeast(1)
@@ -439,7 +398,8 @@ class OfflineOutboxStore constructor(
 
     /**
      * Queues a lightweight deferred `.pfs` studio build sync reference.
-     * Replaces any existing queued entry for the same [projectId] within [accountScope].
+     * Existing queued entries are preserved unless the caller supplies an explicit
+     * verified [replaceExistingItemId].
      */
     fun enqueueStudioBuildSync(
         accountScope: String,
@@ -452,6 +412,9 @@ class OfflineOutboxStore constructor(
         uploadBundledAssets: Boolean = true,
         approvedUploadFeeLinden: Int? = null,
         conflictResolution: StudioBuildConflictResolution = StudioBuildConflictResolution.PAUSE_ON_CONFLICT,
+        manifestProvenanceToken: String? = null,
+        allowInPlaceUpdates: Boolean = false,
+        replaceExistingItemId: String? = null,
     ): OfflineOutboxResult<OfflineOutboxItem> {
         val scope = sanitizeScope(accountScope)
         val cleanProjectId = projectId.trim()
@@ -470,12 +433,14 @@ class OfflineOutboxStore constructor(
             uploadBundledAssets = uploadBundledAssets,
             approvedUploadFeeLinden = approvedUploadFeeLinden?.coerceAtLeast(0),
             conflictResolution = conflictResolution,
+            manifestProvenanceToken = manifestProvenanceToken?.trim()?.takeIf { it.isNotEmpty() },
+            allowInPlaceUpdates = allowInPlaceUpdates,
         )
         return enqueueItem(
             scope = scope,
             payload = payload,
             replaceExistingReplaceOutfit = false,
-            replaceExistingProjectId = cleanProjectId,
+            replaceExistingItemId = replaceExistingItemId?.trim()?.takeIf { it.isNotEmpty() },
         )
     }
 
@@ -490,6 +455,31 @@ class OfflineOutboxStore constructor(
             ?: return@updateItemPayload OfflineOutboxResult.Error(OfflineOutboxError.INVALID_TARGET)
         OfflineOutboxResult.Ok(
             current.copy(
+                uploadBundledAssets = uploadBundledAssets,
+                approvedUploadFeeLinden = approvedUploadFeeLinden?.coerceAtLeast(0),
+                conflictResolution = conflictResolution,
+            ),
+        )
+    }
+
+    fun updateStudioBuildSync(
+        accountScope: String,
+        itemId: String,
+        uploadBundledAssets: Boolean,
+        approvedUploadFeeLinden: Int?,
+        conflictResolution: StudioBuildConflictResolution,
+        targetRegionName: String?,
+    ): OfflineOutboxResult<OfflineOutboxItem> = updateItemPayload(accountScope, itemId) { existing ->
+        val current = existing.payload as? OfflineOutboxPayload.DeferredStudioBuildSync
+            ?: return@updateItemPayload OfflineOutboxResult.Error(OfflineOutboxError.INVALID_TARGET)
+        val cleanRegionName = targetRegionName?.trim()?.takeIf { it.isNotEmpty() }
+        val storedRegionName = current.targetRegionName?.trim()?.takeIf { it.isNotEmpty() }
+        val regionChanged = !cleanRegionName.equals(storedRegionName, ignoreCase = true)
+        OfflineOutboxResult.Ok(
+            current.copy(
+                targetRegionName = cleanRegionName,
+                targetRegionHandle = if (regionChanged) null else current.targetRegionHandle,
+                targetParcelName = if (regionChanged) null else current.targetParcelName,
                 uploadBundledAssets = uploadBundledAssets,
                 approvedUploadFeeLinden = approvedUploadFeeLinden?.coerceAtLeast(0),
                 conflictResolution = conflictResolution,
@@ -557,6 +547,13 @@ class OfflineOutboxStore constructor(
             }
             val target = loaded.firstOrNull { it.id == itemId }
                 ?: return@synchronized OfflineOutboxResult.Error(OfflineOutboxError.ITEM_NOT_FOUND)
+            val wouldReplaceBusyOutfit = replace && loaded.any { other ->
+                other.id != itemId && isBusyForSync(other) &&
+                    (other.payload as? OfflineOutboxPayload.DeferredOutfitEquip)?.replace == true
+            }
+            if (isBusyForSync(target) || wouldReplaceBusyOutfit) {
+                return@synchronized OfflineOutboxResult.Error(OfflineOutboxError.INVALID_TARGET)
+            }
             val currentPayload = target.payload as? OfflineOutboxPayload.DeferredOutfitEquip
                 ?: return@synchronized OfflineOutboxResult.Error(OfflineOutboxError.INVALID_TARGET)
             val now = clockMs()
@@ -565,6 +562,7 @@ class OfflineOutboxStore constructor(
                 status = OfflineOutboxItemStatus.PENDING,
                 lastError = null,
                 lastErrorCode = null,
+                lastQuotedUploadFeeLinden = null,
                 payload = currentPayload.copy(replace = replace),
             )
             val updatedList = loaded.mapNotNull { item ->
@@ -586,12 +584,88 @@ class OfflineOutboxStore constructor(
         }
     }
 
+    private fun isBusyForSync(item: OfflineOutboxItem): Boolean = item.status == OfflineOutboxItemStatus.SYNCING || item.id in activeSyncClaims
+
+    /** Claim the exact batch snapshot before any live gateway call. Null means re-review. */
+    internal fun claimForSync(accountScope: String, expected: OfflineOutboxItem): OfflineOutboxSyncClaim? {
+        val scope = sanitizeScope(accountScope)
+        if (scope.isEmpty() || sanitizeScope(expected.accountScope) != scope) return null
+        return synchronized(lock) {
+            val loaded = (readOutboxEnvelopeLocked(scope) as? OfflineOutboxLoadResult.Ok)?.items
+                ?: return@synchronized null
+            val idx = loaded.indexOfFirst { it.id == expected.id }
+            if (idx < 0 || loaded[idx] != expected || isBusyForSync(loaded[idx])) return@synchronized null
+            val claimed = expected.copy(
+                updatedAtMs = clockMs(),
+                status = OfflineOutboxItemStatus.SYNCING,
+                lastError = null,
+                lastErrorCode = null,
+                lastQuotedUploadFeeLinden = null,
+            )
+            val updated = loaded.toMutableList().apply { this[idx] = claimed }
+            if (!writeOutboxEnvelopeLocked(scope, updated)) return@synchronized null
+            val claim = OfflineOutboxSyncClaim(claimed)
+            activeSyncClaims[claimed.id] = claim
+            bumpRevision()
+            claim
+        }
+    }
+
+    internal fun isCurrentSyncClaim(claim: OfflineOutboxSyncClaim): Boolean = synchronized(lock) {
+        if (activeSyncClaims[claim.item.id] !== claim) return@synchronized false
+        val loaded = (readOutboxEnvelopeLocked(claim.item.accountScope) as? OfflineOutboxLoadResult.Ok)?.items
+            ?: return@synchronized false
+        loaded.any { it == claim.item }
+    }
+
+    internal fun releaseSyncClaim(claim: OfflineOutboxSyncClaim) {
+        synchronized(lock) {
+            if (activeSyncClaims[claim.item.id] === claim) {
+                val _ = activeSyncClaims.remove(claim.item.id)
+            }
+        }
+    }
+
+    internal fun finishSyncClaim(
+        claim: OfflineOutboxSyncClaim,
+        status: OfflineOutboxItemStatus,
+        lastErrorCode: OfflineOutboxSyncFailureCode? = null,
+        lastQuotedUploadFeeLinden: Int? = null,
+    ): OfflineOutboxResult<OfflineOutboxItem> = markStatusInternal(
+        accountScope = claim.item.accountScope,
+        itemId = claim.item.id,
+        status = status,
+        lastError = null,
+        lastErrorCode = lastErrorCode,
+        lastQuotedUploadFeeLinden = lastQuotedUploadFeeLinden,
+        claim = claim,
+    )
+
     fun markStatus(
         accountScope: String,
         itemId: String,
         status: OfflineOutboxItemStatus,
         lastError: String? = null,
         lastErrorCode: OfflineOutboxSyncFailureCode? = null,
+        lastQuotedUploadFeeLinden: Int? = null,
+    ): OfflineOutboxResult<OfflineOutboxItem> = markStatusInternal(
+        accountScope,
+        itemId,
+        status,
+        lastError,
+        lastErrorCode,
+        lastQuotedUploadFeeLinden,
+        claim = null,
+    )
+
+    private fun markStatusInternal(
+        accountScope: String,
+        itemId: String,
+        status: OfflineOutboxItemStatus,
+        lastError: String?,
+        lastErrorCode: OfflineOutboxSyncFailureCode?,
+        lastQuotedUploadFeeLinden: Int?,
+        claim: OfflineOutboxSyncClaim?,
     ): OfflineOutboxResult<OfflineOutboxItem> {
         val scope = sanitizeScope(accountScope)
         if (scope.isEmpty()) return OfflineOutboxResult.Error(OfflineOutboxError.INVALID_TARGET)
@@ -604,12 +678,17 @@ class OfflineOutboxStore constructor(
             }
             val idx = loaded.indexOfFirst { it.id == itemId }
             if (idx < 0) return@synchronized OfflineOutboxResult.Error(OfflineOutboxError.ITEM_NOT_FOUND)
+            val active = activeSyncClaims[itemId]
+            if (active !== claim || (claim != null && loaded[idx] != claim.item)) {
+                return@synchronized OfflineOutboxResult.Error(OfflineOutboxError.INVALID_TARGET)
+            }
             val now = clockMs()
             val updatedItem = loaded[idx].copy(
                 updatedAtMs = now,
                 status = status,
                 lastError = lastError?.trim()?.takeIf { it.isNotEmpty() },
                 lastErrorCode = lastErrorCode,
+                lastQuotedUploadFeeLinden = lastQuotedUploadFeeLinden?.takeIf { it > 0 },
             )
             val updatedList = loaded.toMutableList().apply { this[idx] = updatedItem }
             if (!writeOutboxEnvelopeLocked(scope, updatedList)) {
@@ -632,12 +711,12 @@ class OfflineOutboxStore constructor(
                 is OfflineOutboxLoadResult.Ok -> res.items
                 OfflineOutboxLoadResult.EncryptionUnavailable -> return@synchronized res
             }
-            if (loaded.none { it.status == OfflineOutboxItemStatus.SYNCING }) {
+            if (loaded.none { it.status == OfflineOutboxItemStatus.SYNCING && it.id !in activeSyncClaims }) {
                 return@synchronized OfflineOutboxLoadResult.Ok(loaded)
             }
             val now = clockMs()
             val recovered = loaded.map { item ->
-                if (item.status == OfflineOutboxItemStatus.SYNCING) {
+                if (item.status == OfflineOutboxItemStatus.SYNCING && item.id !in activeSyncClaims) {
                     item.copy(status = OfflineOutboxItemStatus.PENDING, updatedAtMs = now)
                 } else {
                     item
@@ -655,6 +734,15 @@ class OfflineOutboxStore constructor(
         accountScope: String,
         itemId: String,
         deleteStagedFiles: Boolean = true,
+    ): Boolean = removeItemInternal(accountScope, itemId, deleteStagedFiles, claim = null)
+
+    internal fun removeSyncClaim(claim: OfflineOutboxSyncClaim): Boolean = removeItemInternal(claim.item.accountScope, claim.item.id, deleteStagedFiles = true, claim = claim)
+
+    private fun removeItemInternal(
+        accountScope: String,
+        itemId: String,
+        deleteStagedFiles: Boolean,
+        claim: OfflineOutboxSyncClaim?,
     ): Boolean {
         val scope = sanitizeScope(accountScope)
         if (scope.isEmpty()) return false
@@ -665,6 +753,11 @@ class OfflineOutboxStore constructor(
             }
             val removedItems = loaded.filter { it.id == itemId }
             if (removedItems.isEmpty()) return@synchronized false
+            if (claim == null) {
+                if (removedItems.any(::isBusyForSync)) return@synchronized false
+            } else if (activeSyncClaims[itemId] !== claim || removedItems.singleOrNull() != claim.item) {
+                return@synchronized false
+            }
             val remaining = loaded.filterNot { it.id == itemId }
             if (remaining.isEmpty()) {
                 val _ = outboxFileLocked(scope).delete()
@@ -736,6 +829,7 @@ class OfflineOutboxStore constructor(
             loaded.firstOrNull { it.id == itemId }?.let { existing ->
                 return@synchronized OfflineOutboxResult.Ok(existing)
             }
+            if (itemId in activeSyncClaims) return@synchronized OfflineOutboxResult.Error(OfflineOutboxError.INVALID_TARGET)
             if (loaded.size >= MAX_ITEMS_PER_ACCOUNT) {
                 return@synchronized OfflineOutboxResult.Error(
                     OfflineOutboxError.QUEUE_FULL,
@@ -987,7 +1081,7 @@ class OfflineOutboxStore constructor(
         scope: String,
         payload: OfflineOutboxPayload,
         replaceExistingReplaceOutfit: Boolean,
-        replaceExistingProjectId: String? = null,
+        replaceExistingItemId: String? = null,
     ): OfflineOutboxResult<OfflineOutboxItem> = synchronized(lock) {
         val loaded = when (val res = readOutboxEnvelopeLocked(scope)) {
             is OfflineOutboxLoadResult.Ok -> res.items
@@ -995,15 +1089,23 @@ class OfflineOutboxStore constructor(
             OfflineOutboxLoadResult.EncryptionUnavailable ->
                 return@synchronized OfflineOutboxResult.Error(OfflineOutboxError.ENCRYPTION_UNAVAILABLE)
         }
+        val wouldReplaceBusyItem = loaded.any { item ->
+            val replacesOutfit = replaceExistingReplaceOutfit && (item.payload as? OfflineOutboxPayload.DeferredOutfitEquip)?.replace == true
+            val replacesBuild = replaceExistingItemId != null &&
+                item.id == replaceExistingItemId &&
+                item.payload is OfflineOutboxPayload.DeferredStudioBuildSync
+            isBusyForSync(item) && (replacesOutfit || replacesBuild)
+        }
+        if (wouldReplaceBusyItem) return@synchronized OfflineOutboxResult.Error(OfflineOutboxError.INVALID_TARGET)
         val replacedBuildItems = ArrayList<OfflineOutboxPayload.DeferredStudioBuildSync>()
         val baseList = loaded.filterNot { item ->
             val payloadItem = item.payload
             val dropOutfit = replaceExistingReplaceOutfit &&
                 payloadItem is OfflineOutboxPayload.DeferredOutfitEquip &&
                 payloadItem.replace
-            val dropBuild = replaceExistingProjectId != null &&
-                payloadItem is OfflineOutboxPayload.DeferredStudioBuildSync &&
-                payloadItem.projectId == replaceExistingProjectId
+            val dropBuild = replaceExistingItemId != null &&
+                item.id == replaceExistingItemId &&
+                payloadItem is OfflineOutboxPayload.DeferredStudioBuildSync
             if (dropBuild) {
                 val _ = replacedBuildItems.add(payloadItem)
             }
@@ -1057,6 +1159,7 @@ class OfflineOutboxStore constructor(
             val idx = loaded.indexOfFirst { it.id == itemId }
             if (idx < 0) return@synchronized OfflineOutboxResult.Error(OfflineOutboxError.ITEM_NOT_FOUND)
             val existing = loaded[idx]
+            if (isBusyForSync(existing)) return@synchronized OfflineOutboxResult.Error(OfflineOutboxError.INVALID_TARGET)
             val nextPayload = when (val res = transform(existing)) {
                 is OfflineOutboxResult.Ok -> res.value
                 is OfflineOutboxResult.Error -> return@synchronized res
@@ -1066,6 +1169,7 @@ class OfflineOutboxStore constructor(
                 status = OfflineOutboxItemStatus.PENDING,
                 lastError = null,
                 lastErrorCode = null,
+                lastQuotedUploadFeeLinden = null,
                 payload = nextPayload,
             )
             val updatedList = loaded.toMutableList().apply { this[idx] = updatedItem }
@@ -1077,12 +1181,39 @@ class OfflineOutboxStore constructor(
         }
     }
 
+    private sealed interface EncryptResult {
+        data class Ok(
+            val ciphertext: ByteArray,
+            val aliasWasReset: Boolean,
+            val activeKey: SecretKey,
+        ) : EncryptResult
+
+        data object Failed : EncryptResult
+    }
+
+    private sealed interface DecryptResult {
+        data class Ok(val plaintext: ByteArray) : DecryptResult
+
+        data class AliasReset(val activeKey: SecretKey) : DecryptResult
+
+        data object Failed : DecryptResult
+    }
+
     private fun readOutboxEnvelopeLocked(scope: String): OfflineOutboxLoadResult {
         val file = outboxFileLocked(scope)
         if (!file.isFile) return OfflineOutboxLoadResult.Ok(emptyList())
         val ciphertext = runCatching { file.readBytes() }.getOrNull() ?: return OfflineOutboxLoadResult.EncryptionUnavailable
         if (ciphertext.isEmpty()) return OfflineOutboxLoadResult.Ok(emptyList())
-        val plaintext = decryptBytes(ciphertext) ?: return OfflineOutboxLoadResult.EncryptionUnavailable
+        val plaintext = when (val res = decryptBytesWithRecovery(ciphertext)) {
+            is DecryptResult.Ok -> res.plaintext
+
+            is DecryptResult.AliasReset -> {
+                clearUnreadableEnvelopesAfterAliasReset(res.activeKey, holdsLock = true)
+                return OfflineOutboxLoadResult.Ok(emptyList())
+            }
+
+            DecryptResult.Failed -> return OfflineOutboxLoadResult.EncryptionUnavailable
+        }
         val decoded = runCatching {
             decodeOutboxItems(String(plaintext, Charsets.UTF_8))
         }.getOrNull() ?: return OfflineOutboxLoadResult.EncryptionUnavailable
@@ -1091,7 +1222,16 @@ class OfflineOutboxStore constructor(
 
     private fun writeOutboxEnvelopeLocked(scope: String, items: List<OfflineOutboxItem>): Boolean {
         val serialized = encodeOutboxItems(items).toByteArray(Charsets.UTF_8)
-        val encrypted = encryptBytes(serialized) ?: return false
+        val encrypted = when (val res = encryptBytesWithRecovery(serialized)) {
+            is EncryptResult.Ok -> {
+                if (res.aliasWasReset) {
+                    clearUnreadableEnvelopesAfterAliasReset(res.activeKey, holdsLock = true)
+                }
+                res.ciphertext
+            }
+
+            EncryptResult.Failed -> return false
+        }
         return writeEncryptedAtomically(outboxFileLocked(scope), encrypted)
     }
 
@@ -1100,7 +1240,16 @@ class OfflineOutboxStore constructor(
         if (!file.isFile) return emptyList()
         val ciphertext = runCatching { file.readBytes() }.getOrNull() ?: return null
         if (ciphertext.isEmpty()) return emptyList()
-        val plaintext = decryptBytes(ciphertext) ?: return null
+        val plaintext = when (val res = decryptBytesWithRecovery(ciphertext)) {
+            is DecryptResult.Ok -> res.plaintext
+
+            is DecryptResult.AliasReset -> {
+                clearUnreadableEnvelopesAfterAliasReset(res.activeKey, holdsLock = false)
+                return emptyList()
+            }
+
+            DecryptResult.Failed -> return null
+        }
         return runCatching {
             decodePeers(String(plaintext, Charsets.UTF_8))
         }.getOrNull()
@@ -1108,56 +1257,159 @@ class OfflineOutboxStore constructor(
 
     private fun writePeerEnvelope(scope: String, peers: List<CachedImPeer>): Boolean {
         val serialized = encodePeers(peers).toByteArray(Charsets.UTF_8)
-        val encrypted = encryptBytes(serialized) ?: return false
+        val encrypted = when (val res = encryptBytesWithRecovery(serialized)) {
+            is EncryptResult.Ok -> {
+                if (res.aliasWasReset) {
+                    clearUnreadableEnvelopesAfterAliasReset(res.activeKey, holdsLock = false)
+                }
+                res.ciphertext
+            }
+
+            EncryptResult.Failed -> return false
+        }
         return peerFileWriter(peerFileLocked(scope), encrypted)
     }
 
-    private fun encryptBytes(plaintext: ByteArray): ByteArray? = try {
-        val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, secretKey())
-        val iv = cipher.iv
-        if (iv == null || iv.size != IV_LENGTH_BYTES) {
-            invalidateCachedKey()
-            null
-        } else {
-            val encrypted = cipher.doFinal(plaintext)
-            ByteArray(IV_LENGTH_BYTES + encrypted.size).apply {
-                System.arraycopy(iv, 0, this, 0, IV_LENGTH_BYTES)
-                System.arraycopy(encrypted, 0, this, IV_LENGTH_BYTES, encrypted.size)
+    private fun encryptBytesWithRecovery(plaintext: ByteArray): EncryptResult {
+        val loadResult = try {
+            keyManager.getOrCreateKey()
+        } catch (_: Exception) {
+            keyManager.evictCachedKey()
+            return EncryptResult.Failed
+        }
+        var activeKey = loadResult.key
+        var aliasWasReset = loadResult.aliasWasReset
+        var canRetryAfterReset = !aliasWasReset && keyManager.supportsAliasReset
+        repeat(2) {
+            try {
+                val cipher = Cipher.getInstance(TRANSFORMATION)
+                cipher.init(Cipher.ENCRYPT_MODE, activeKey)
+                val iv = cipher.iv
+                if (iv == null || iv.size != IV_LENGTH_BYTES) {
+                    keyManager.evictCachedKey()
+                    return EncryptResult.Failed
+                }
+                val encrypted = cipher.doFinal(plaintext)
+                val combined = ByteArray(IV_LENGTH_BYTES + encrypted.size).apply {
+                    System.arraycopy(iv, 0, this, 0, IV_LENGTH_BYTES)
+                    System.arraycopy(encrypted, 0, this, IV_LENGTH_BYTES, encrypted.size)
+                }
+                return EncryptResult.Ok(
+                    ciphertext = combined,
+                    aliasWasReset = aliasWasReset,
+                    activeKey = activeKey,
+                )
+            } catch (e: Exception) {
+                if (canRetryAfterReset &&
+                    AndroidKeyStoreKeyManager.isPermanentKeyFailure(e, isKeyInitialization = true)
+                ) {
+                    canRetryAfterReset = false
+                    val regenerated = keyManager.resetAndRegenerateKey(activeKey)
+                    if (regenerated != null) {
+                        activeKey = regenerated
+                        aliasWasReset = true
+                        return@repeat
+                    }
+                }
+                keyManager.evictCachedKey()
+                return EncryptResult.Failed
             }
         }
-    } catch (_: Exception) {
-        invalidateCachedKey()
-        null
+        return EncryptResult.Failed
     }
 
-    private fun decryptBytes(blob: ByteArray): ByteArray? {
-        if (blob.size <= IV_LENGTH_BYTES) return null
+    private fun decryptBytesWithRecovery(blob: ByteArray): DecryptResult {
+        if (blob.size <= IV_LENGTH_BYTES) return DecryptResult.Failed
+        val loadResult = try {
+            keyManager.getOrCreateKey()
+        } catch (_: Exception) {
+            keyManager.evictCachedKey()
+            return DecryptResult.Failed
+        }
+        if (loadResult.aliasWasReset) {
+            return DecryptResult.AliasReset(loadResult.key)
+        }
+        val cipher = try {
+            Cipher.getInstance(TRANSFORMATION).apply {
+                init(
+                    Cipher.DECRYPT_MODE,
+                    loadResult.key,
+                    GCMParameterSpec(GCM_TAG_BITS, blob, 0, IV_LENGTH_BYTES),
+                )
+            }
+        } catch (e: Exception) {
+            if (AndroidKeyStoreKeyManager.isPermanentKeyFailure(e, isKeyInitialization = true)) {
+                val regenerated = keyManager.resetAndRegenerateKey(loadResult.key)
+                if (regenerated != null) {
+                    return DecryptResult.AliasReset(regenerated)
+                }
+            }
+            keyManager.evictCachedKey()
+            return DecryptResult.Failed
+        }
+        return try {
+            DecryptResult.Ok(cipher.doFinal(blob, IV_LENGTH_BYTES, blob.size - IV_LENGTH_BYTES))
+        } catch (e: Exception) {
+            if (AndroidKeyStoreKeyManager.isPermanentKeyFailure(e, isKeyInitialization = false)) {
+                val regenerated = keyManager.resetAndRegenerateKey(loadResult.key)
+                if (regenerated != null) {
+                    return DecryptResult.AliasReset(regenerated)
+                }
+            }
+            keyManager.evictCachedKey()
+            DecryptResult.Failed
+        }
+    }
+
+    private fun clearUnreadableEnvelopesAfterAliasReset(
+        activeKey: SecretKey,
+        holdsLock: Boolean,
+    ) {
+        val clearAction = {
+            var deletedAnyOutbox = false
+            if (rootDir.isDirectory) {
+                rootDir.listFiles()?.forEach { dir ->
+                    if (!dir.isDirectory) return@forEach
+                    val outboxFile = File(dir, OUTBOX_FILE_NAME)
+                    if (outboxFile.isFile && !canDecryptEnvelopeWithKey(activeKey, outboxFile)) {
+                        if (outboxFile.delete()) {
+                            deletedAnyOutbox = true
+                        }
+                    }
+                    val peersFile = File(dir, PEERS_FILE_NAME)
+                    if (peersFile.isFile && !canDecryptEnvelopeWithKey(activeKey, peersFile)) {
+                        val _ = peersFile.delete()
+                    }
+                }
+            }
+            if (deletedAnyOutbox) {
+                bumpRevision()
+            }
+        }
+        if (holdsLock) {
+            clearAction()
+        } else {
+            synchronized(lock) {
+                clearAction()
+            }
+        }
+    }
+
+    private fun canDecryptEnvelopeWithKey(key: SecretKey, file: File): Boolean {
+        val blob = runCatching { file.readBytes() }.getOrNull() ?: return false
+        if (blob.isEmpty()) return true
+        if (blob.size <= IV_LENGTH_BYTES) return false
         return try {
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(
                 Cipher.DECRYPT_MODE,
-                secretKey(),
+                key,
                 GCMParameterSpec(GCM_TAG_BITS, blob, 0, IV_LENGTH_BYTES),
             )
-            cipher.doFinal(blob, IV_LENGTH_BYTES, blob.size - IV_LENGTH_BYTES)
+            val _ = cipher.doFinal(blob, IV_LENGTH_BYTES, blob.size - IV_LENGTH_BYTES)
+            true
         } catch (_: Exception) {
-            invalidateCachedKey()
-            null
-        }
-    }
-
-    private fun secretKey(): SecretKey {
-        cachedKey?.let { return it }
-        return synchronized(keyLock) {
-            cachedKey?.let { return@synchronized it }
-            keyProvider(alias).also { cachedKey = it }
-        }
-    }
-
-    private fun invalidateCachedKey() {
-        synchronized(keyLock) {
-            cachedKey = null
+            false
         }
     }
 
@@ -1486,6 +1738,7 @@ class OfflineOutboxStore constructor(
             val mutable = loaded.toMutableList()
             scopeItems[scope] = mutable
             for (item in loaded) {
+                if (isBusyForSync(item)) continue
                 if (protectedItemId != null && item.id == protectedItemId) continue
                 if (onlyStudioBuilds && item.payload !is OfflineOutboxPayload.DeferredStudioBuildSync) continue
                 if (!onlyStale || item.isStale(nowMs)) {
@@ -1823,56 +2076,6 @@ class OfflineOutboxStore constructor(
             explicitNulls = false
         }
 
-        @Serializable
-        private data class OutboxItemDto(
-            val id: String = "",
-            val accountScope: String = "",
-            val createdAtMs: Long = 0L,
-            val updatedAtMs: Long? = null,
-            val status: String = OfflineOutboxItemStatus.PENDING.name,
-            val lastError: String? = null,
-            val lastErrorCode: String? = null,
-            val kind: String = "",
-            val peerId: String? = null,
-            val peerDisplayName: String? = null,
-            val messageBody: String? = null,
-            val title: String? = null,
-            val description: String? = null,
-            val bodyText: String? = null,
-            val folderId: String? = null,
-            val outfitTitle: String? = null,
-            val replace: Boolean? = null,
-            val projectId: String? = null,
-            val projectName: String? = null,
-            val pfsFilePath: String? = null,
-            val targetRegionName: String? = null,
-            val targetRegionHandle: Long? = null,
-            val targetParcelName: String? = null,
-            val uploadBundledAssets: Boolean? = null,
-            val approvedUploadFeeLinden: Int? = null,
-            val conflictResolution: String? = null,
-        )
-
-        @Serializable
-        private data class OutboxEnvelopeDto(
-            val version: Int = 1,
-            val items: List<OutboxItemDto>,
-        )
-
-        @Serializable
-        private data class CachedImPeerDto(
-            val channelKey: String = "",
-            val peerId: String = "",
-            val displayName: String = "",
-            val updatedAtMs: Long = 0L,
-        )
-
-        @Serializable
-        private data class PeersEnvelopeDto(
-            val version: Int = 1,
-            val peers: List<CachedImPeerDto>,
-        )
-
         private fun encodeOutboxItems(items: List<OfflineOutboxItem>): String {
             val dtos = items.map { item ->
                 when (val payload = item.payload) {
@@ -1926,6 +2129,7 @@ class OfflineOutboxStore constructor(
                         status = item.status.name,
                         lastError = item.lastError,
                         lastErrorCode = item.lastErrorCode?.name,
+                        lastQuotedUploadFeeLinden = item.lastQuotedUploadFeeLinden?.takeIf { it > 0 },
                         kind = "studio_build_sync",
                         projectId = payload.projectId,
                         projectName = payload.projectName,
@@ -1936,6 +2140,8 @@ class OfflineOutboxStore constructor(
                         uploadBundledAssets = payload.uploadBundledAssets,
                         approvedUploadFeeLinden = payload.approvedUploadFeeLinden,
                         conflictResolution = payload.conflictResolution.name,
+                        manifestProvenanceToken = payload.manifestProvenanceToken,
+                        allowInPlaceUpdates = payload.allowInPlaceUpdates,
                     )
                 }
             }
@@ -2002,6 +2208,8 @@ class OfflineOutboxStore constructor(
                             uploadBundledAssets = dto.uploadBundledAssets ?: true,
                             approvedUploadFeeLinden = dto.approvedUploadFeeLinden?.coerceAtLeast(0),
                             conflictResolution = resolution,
+                            manifestProvenanceToken = dto.manifestProvenanceToken?.trim()?.takeIf { it.isNotEmpty() },
+                            allowInPlaceUpdates = dto.allowInPlaceUpdates ?: false,
                         )
                     }
 
@@ -2015,6 +2223,7 @@ class OfflineOutboxStore constructor(
                     status = status,
                     lastError = lastError,
                     lastErrorCode = lastErrorCode,
+                    lastQuotedUploadFeeLinden = dto.lastQuotedUploadFeeLinden?.takeIf { it > 0 },
                     payload = payload,
                 )
             }
@@ -2064,21 +2273,8 @@ class OfflineOutboxStore constructor(
 
         fun normalizePeerName(name: String): String = name.trim().lowercase(Locale.ROOT)
 
-        fun loadOrCreateAndroidKeyStoreKey(alias: String): SecretKey {
-            val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-            (ks.getKey(alias, null) as? SecretKey)?.let { return it }
-            val gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
-            gen.init(
-                KeyGenParameterSpec.Builder(
-                    alias,
-                    KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
-                )
-                    .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                    .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-                    .setKeySize(256)
-                    .build(),
-            )
-            return gen.generateKey()
-        }
+        private val DEFAULT_KEY_PROVIDER: (String) -> SecretKey = ::loadOrCreateAndroidKeyStoreKey
+
+        fun loadOrCreateAndroidKeyStoreKey(alias: String): SecretKey = AndroidKeyStoreKeyManager.loadOrCreateDefaultKey(alias)
     }
 }

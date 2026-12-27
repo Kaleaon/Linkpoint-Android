@@ -11,10 +11,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
@@ -66,7 +63,6 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.ResolvedLook
-import app.linkpoint.viewer.theme.SurfaceCornerFrame
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.ui.rememberShouldScrollCompactNavBar
 import app.linkpoint.viewer.ui.resolveShellChromeElevation
@@ -359,7 +355,7 @@ fun ParcelAudioBarContent(
     val primaryAction = ParcelAudioBarLogic.resolvePrimaryAction(audioState, audioSettings)
     val primaryEnabled = ParcelAudioBarLogic.isPrimaryActionEnabled(audioState)
     val primaryIcon: ImageVector = when (primaryAction) {
-        ParcelAudioPrimaryAction.PAUSE -> Icons.Filled.Pause
+        ParcelAudioPrimaryAction.PAUSE -> LinkpointIcons.Media.Pause
 
         ParcelAudioPrimaryAction.RETRY -> LinkpointIcons.Action.Refresh
 
@@ -450,6 +446,7 @@ fun ParcelAudioBarContent(
             highlight = aeroGlossColors.highlight,
             cornerRadius = 0.dp,
             glassEnabled = true,
+            drawRim = false,
         )
 
         look.surfaceTreatment == SurfaceTreatment.GLOSS -> {
@@ -499,15 +496,13 @@ fun ParcelAudioBarContent(
             borderColor = frostedBarSpec.surface.rimBorderColor,
         )
 
-        LookResolver.toolPanelChromeFor(layout).surfaceCornerFrame == SurfaceCornerFrame.STARGATE_TACTICAL_FRAME ->
-            Modifier.stargateChromeSurfaceFrame(
-                pack = layout,
-                colorScheme = cs,
-                containerColor = baseContainerColor,
-                chamferSize = layout.cornerSmall.coerceAtLeast(4.dp),
-            )
-
-        else -> Modifier
+        else -> Modifier.rememberChromeSurfaceFrame(
+            pack = layout,
+            colorScheme = cs,
+            containerColor = baseContainerColor,
+            chamferSize = layout.cornerSmall.coerceAtLeast(4.dp),
+            includeCyberpunkCornerTicks = true,
+        )
     }
 
     ThemedSurface(
@@ -614,7 +609,7 @@ fun ParcelAudioBarContent(
                         )
                     }
                     ParcelAudioBarActionButton(
-                        icon = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                        icon = if (expanded) LinkpointIcons.Nav.ExpandLess else LinkpointIcons.Nav.ExpandMore,
                         contentDescriptionText = expandContentDescription,
                         stateDescriptionText = expandStateDescription,
                         enabled = true,

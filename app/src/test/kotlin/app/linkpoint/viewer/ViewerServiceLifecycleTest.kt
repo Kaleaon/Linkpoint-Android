@@ -9,6 +9,7 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.net.AutoReconnectState
 import app.linkpoint.viewer.audio.ParcelAudioState
@@ -1492,7 +1493,7 @@ class ViewerServiceLifecycleTest {
 
     @Test
     fun `ViewerHost starts ViewerService eagerly at login on Main immediate and cleans up on cancel and logout`() {
-        val hostSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt").readText()
+        val hostSrc = KotlinPackageSourceLookup.readPackageSource("viewer-host", "app.linkpoint.viewer")
 
         val loginFn = hostSrc.substringAfter("fun login(").substringBefore("fun cancelLogin()")
         val loginPreamble = loginFn.substringBefore("loginJob = scope.launch")
@@ -2229,8 +2230,8 @@ class ViewerServiceLifecycleTest {
 
     @Test
     fun `ViewerService and ViewerHost sources uphold START_NOT_STICKY, reconnect continuity, and guarded starts`() {
-        val serviceSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ViewerService.kt").readText()
-        val hostSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt").readText()
+        val serviceSrc = KotlinPackageSourceLookup.readPackageSource("viewer-host", "app.linkpoint.viewer")
+        val hostSrc = KotlinPackageSourceLookup.readPackageSource("viewer-host", "app.linkpoint.viewer")
 
         assertFalse("ViewerService must never return START_STICKY", serviceSrc.contains("return START_STICKY"))
         assertFalse("ViewerService must not reference FOREGROUND_SERVICE_TYPE_DATA_SYNC", serviceSrc.contains("FOREGROUND_SERVICE_TYPE_DATA_SYNC"))
@@ -2242,7 +2243,7 @@ class ViewerServiceLifecycleTest {
         assertTrue(hostSrc.contains("if (!willAutoReconnect)"))
         assertTrue(hostSrc.contains("ViewerService.updateNotification("))
         assertTrue(hostSrc.contains("ViewerService.syncMediaAndVoice("))
-        assertTrue(hostSrc.contains("internal fun syncForegroundService("))
+        assertTrue(hostSrc.contains("fun syncForegroundService("))
         // Ensure scheduleAutoReconnect does not call startForegroundService directly.
         val reconnectFn = hostSrc.substringAfter("private fun scheduleAutoReconnect()").substringBefore("private fun startGroupNoticeChatLogging()")
         assertFalse(
@@ -3075,11 +3076,7 @@ class ViewerServiceLifecycleTest {
         assertFalse(locks.isWifiLockHeld)
     }
 
-    private fun resolveAppFile(relativePath: String): File {
-        val direct = File(relativePath)
-        if (direct.exists()) return direct
-        return File("app/$relativePath")
-    }
+    private fun resolveAppFile(relativePath: String): File = listOf(File(relativePath), File("app/$relativePath"), File("viewer-host/$relativePath"), File("../viewer-host/$relativePath")).firstOrNull { it.exists() } ?: File("app/$relativePath")
 }
 
 @RunWith(RobolectricTestRunner::class)

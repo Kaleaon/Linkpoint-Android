@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -29,6 +28,7 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.NotificationCategory
@@ -101,7 +101,7 @@ class PlacesDrawerUnifiedTravelComposeTest {
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 Box(Modifier.fillMaxSize()) {
-                    val open by host.placesDrawerOpen.collectAsState()
+                    val open by host.placesDrawerOpen.collectAsStateWithLifecycle()
                     if (open) {
                         PlacesDrawer(
                             host = host,
@@ -148,7 +148,7 @@ class PlacesDrawerUnifiedTravelComposeTest {
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 Box(Modifier.fillMaxSize()) {
-                    val open by host.placesDrawerOpen.collectAsState()
+                    val open by host.placesDrawerOpen.collectAsStateWithLifecycle()
                     if (open) {
                         PlacesDrawer(
                             host = host,
@@ -180,7 +180,7 @@ class PlacesDrawerUnifiedTravelComposeTest {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 Box(Modifier.fillMaxSize()) {
                     MoreScreen(host = host)
-                    val drawerOpen by host.placesDrawerOpen.collectAsState()
+                    val drawerOpen by host.placesDrawerOpen.collectAsStateWithLifecycle()
                     if (drawerOpen) {
                         PlacesDrawer(
                             host = host,
@@ -291,6 +291,11 @@ class PlacesDrawerUnifiedTravelComposeTest {
             }
         }
 
+        // Clear-history is the last item of the history LazyColumn, below
+        // the fold; scroll it into composition/display first.
+        val _ = composeRule.onNodeWithTag("places_history_list")
+            .performScrollToNode(hasTestTag("places_clear_history"))
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("places_clear_history").assertIsDisplayed().performClick()
         composeRule.waitForIdle()
         assertTrue("Clearing history must empty recentTeleportLocations", host.recentTeleportLocations.value.isEmpty())

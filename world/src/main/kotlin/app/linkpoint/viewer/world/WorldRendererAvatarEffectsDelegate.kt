@@ -12,7 +12,6 @@ import app.linkpoint.viewer.world.WorldRenderer.Companion.CAMERA_NEAR
 import app.linkpoint.viewer.world.WorldRenderer.Companion.MAX_A11Y_SCENE_DISTANCE
 import app.linkpoint.viewer.world.WorldRenderer.Companion.MAX_VIRTUAL_SCENE_NODES
 import app.linkpoint.viewer.world.WorldRenderer.Companion.WHITE_APPEARANCE
-import app.linkpoint.viewer.world.WorldRenderer.Drawn
 import app.linkpoint.viewer.world.shared.LocalLightBudgeter
 import app.linkpoint.viewer.world.shared.SceneDrawCandidate
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
@@ -293,6 +292,7 @@ internal class WorldRendererAvatarEffectsDelegate(
                     readyAttachmentsVersion = readyAttachmentsVersion,
                     materialVersion = materialFetcher.completionVersion,
                     baseColorResolver = ::resolveBaseColorNoFetch,
+                    pbrFaceVisibleResolver = ::isPbrFaceVisibleNoFetch,
                     triangleLookup = attachmentTriangleLookup,
                     meshDecodeVersion = meshes.decodeCompletionVersion,
                     frustumCuller = frustumCuller,
@@ -302,12 +302,15 @@ internal class WorldRendererAvatarEffectsDelegate(
                     nameLookup = attachmentNameLookup,
                     effectiveMaxAvatarComplexity = effectiveMaxArc,
                     faceCountLookup = attachmentFaceCountLookup,
+                    isRiggedLookup = attachmentIsRiggedLookup,
                     maxNonImpostorAvatars = crowdBudget.maxNonImpostorAvatars,
                     maxActiveWorldAnimesh = crowdBudget.maxActiveWorldAnimesh,
                     exemptMaxAvatarComplexity = crowdBudget.exemptMaxAvatarComplexity,
                     maxMorphedRemoteAvatars = crowdBudget.maxMorphedRemoteAvatars,
                     avatarMorphMaxDistanceMeters = crowdBudget.avatarMorphMaxDistanceMeters,
                     gpuMorphTargetsSupported = effectiveGpuSkinningEnabled,
+                    animeshCullRadiusLookup = refreshAnimeshCullRadii(),
+                    deviceTier = deviceTier,
                 )
             }
             ownerTransformCache.beginFrame()
@@ -339,6 +342,7 @@ internal class WorldRendererAvatarEffectsDelegate(
                                 scene = session.scene,
                                 isRigged = false,
                                 isAnimesh = true,
+                                nowNanos = now,
                             )
                             if (attachSig == SharedAvatarPoseCoordinator.INVALID_ATTACHMENT_TRANSFORM_SIGNATURE ||
                                 d.appliedAttachmentTransformSignature != attachSig
@@ -353,6 +357,7 @@ internal class WorldRendererAvatarEffectsDelegate(
                                         isRigged = false,
                                         out = attachmentTransformScratch,
                                         isAnimesh = true,
+                                        nowNanos = now,
                                     )
                                 ) {
                                     continue
@@ -496,6 +501,7 @@ internal class WorldRendererAvatarEffectsDelegate(
                             member = o,
                             scene = session.scene,
                             isRigged = d.isRiggedAttachment,
+                            nowNanos = now,
                         )
                         if (attachSig == SharedAvatarPoseCoordinator.INVALID_ATTACHMENT_TRANSFORM_SIGNATURE ||
                             d.appliedAttachmentTransformSignature != attachSig
@@ -509,6 +515,7 @@ internal class WorldRendererAvatarEffectsDelegate(
                                     scene = session.scene,
                                     isRigged = d.isRiggedAttachment,
                                     out = attachmentTransformScratch,
+                                    nowNanos = now,
                                 )
                             ) {
                                 continue
@@ -559,10 +566,16 @@ internal class WorldRendererAvatarEffectsDelegate(
             val isAnimesh = animeshRoot != null
             val isBodyAttachment = ownerAvatar != null
             val assetId = o.sculpt!!.assetId
-            val prioritize = auroraSettings.progressiveAvatarStreaming &&
-                (ownerAvatar?.localId == selfLocalId || dist < AVATAR_SKIN_DISTANCE)
-            meshes.request(assetId, preferredLod = lod, highPriority = prioritize)
-            val decoded = meshes.peekNonBlocking(assetId, lod, highPriority = prioritize)
+            val priority = WorldMeshRequestTracker.priorityForAvatarOrAnimesh(
+                isSelfAvatar = ownerAvatar?.localId == selfLocalId,
+                isAvatarAttachment = isBodyAttachment,
+                progressiveAvatarStreaming = auroraSettings.progressiveAvatarStreaming,
+                distanceMeters = dist,
+                meshRadiusMeters = meshRadius(o),
+            )
+            sceneSyncDelegate.meshRequestTracker.recordRequested(o.localId, assetId, lod, meshes)
+            val _ = meshes.request(assetId, preferredLod = lod, priority = priority, ownerId = o.localId)
+            val decoded = meshes.peekNonBlocking(assetId, lod, priority = priority, ownerId = o.localId)
             if (decoded == null) {
                 if (ownerAvatar != null && !isAnimesh && meshes.failure(assetId) == null) {
                     pendingRiggedAttachmentOwners += ownerAvatar.localId
@@ -722,6 +735,7 @@ internal class WorldRendererAvatarEffectsDelegate(
     fun stepDynamicEffects(nowNanos: Long) {
         with(host) {
             hudRenderer.stepTextureAnims(elapsedSeconds, rm, nowNanos = nowNanos)
+            hudRenderer.stepAngularKinematics(nowNanos)
             if (flexDrawnIds.isEmpty() && texAnimDrawnIds.isEmpty()) return
             if (flexDrawnIds.isNotEmpty()) {
                 val effectsBudget = resolveEffectsBudget()
@@ -932,6 +946,17 @@ internal class WorldRendererAvatarEffectsDelegate(
             }
 
             syncCategoryBeacons(renderDebugFilter, now)
+            physicsOverlayRenderer.sync(
+                engine = engine,
+                scene = scene,
+                tm = tm,
+                materials = materials,
+                lighting = lighting,
+                filter = renderDebugFilter,
+                cameraPos = Vec3(camPos[0], camPos[1], camPos[2]),
+                maxDrawDistanceMeters = effectiveDrawDistanceMeters(),
+                nowNanos = now,
+            )
             syncParcelOverlay()
         }
     }
@@ -948,6 +973,7 @@ internal class WorldRendererAvatarEffectsDelegate(
                 face.destroy(engine)
             }
             parcelOverlayFaces.clear()
+            parcelOverlayGeometryBytes = 0L
         }
     }
 
@@ -1056,6 +1082,7 @@ internal class WorldRendererAvatarEffectsDelegate(
                 scene.addEntity(ent)
                 parcelOverlayEntities.add(ent)
                 parcelOverlayFaces.add(gpuFace)
+                parcelOverlayGeometryBytes += gpuFace.estimatedGpuBytes()
             }
         }
     }
@@ -1601,11 +1628,15 @@ internal class WorldRendererAvatarEffectsDelegate(
                 batterySaverEnabled = effectiveBatterySaver,
                 gpuOverloaded = gpuOverloaded,
             )
+            val hadActiveProjector = materials.hasActiveProjector
             materials.reproject(
                 projectors = activeProjectorsList,
                 textures = boundProjectorTextures,
                 requiresShaderSrgbDecode = boundProjectorSrgb,
             )
+            if (hadActiveProjector != materials.hasActiveProjector) {
+                forceSync = true
+            }
             if (stats.lights != lightEntities.size) {
                 stats = stats.copy(lights = lightEntities.size)
             }

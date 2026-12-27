@@ -26,11 +26,18 @@ from typing import Any
 _CI_DIR = os.path.dirname(os.path.abspath(__file__))
 if _CI_DIR not in sys.path:
     sys.path.insert(0, _CI_DIR)
-from strict_json import HEX_COMMIT_SHA_RE as _HEX_SHA_RE, is_valid_commit_sha, load_json_strict
+from strict_json import (
+    HEX_COMMIT_SHA_RE as _HEX_SHA_RE,
+    RUN_ID_RE as _RUN_ID_RE,
+    is_valid_commit_sha,
+    is_valid_run_id,
+    load_json_strict,
+    parse_refresh_workflow_defaults,
+    validate_threshold_workflow_alignment,
+)
 
 GIT_COMMIT_SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 _SHA256_HEX_RE = re.compile(r"^[0-9a-f]{64}$")
-_RUN_ID_RE = re.compile(r"^[1-9][0-9]*$")
 
 DEFAULT_SOFT_THRESHOLD_PCT = 25.0
 DEFAULT_HARD_THRESHOLD_PCT = 100.0
@@ -43,14 +50,204 @@ DEFAULT_MIN_SAMPLES = 15
 DEFAULT_MAX_P95_TO_MEDIAN_RATIO = 4.0
 DEFAULT_MIN_DELTA_ABS_BY_UNIT: dict[str, float] = {
     "ms": 0.05,
+    "us": 0.5,
     "us/pass": 2.0,
     "us/frame": 0.5,
     "us/upload": 0.05,
+    "bytes": 0.0,
     "MiB": 0.25,
     "ratio": 0.05,
     "percent": 0.5,
 }
 SCHEMA_VERSION = 1
+EXECUTION_MODE_HEADLESS_JVM_PROTOCOL = "headless-jvm-protocol"
+EXECUTION_MODE_ANDROID_DEVICE_FRAME_TIMING = "android-device-frame-timing"
+CANONICAL_WORKLOADS_REL_PATH = "tools/ci/canonical_workloads.json"
+CANONICAL_WORKLOADS_SCHEMA_VERSION = 1
+_CANONICAL_WORKLOADS_PATH = os.path.join(_CI_DIR, "canonical_workloads.json")
+_MACROBENCHMARK_TIER_PATTERNS: tuple[tuple[str, str], ...] = (
+    ("sparsebaseline", "sparse-baseline"),
+    ("densepbr", "dense-pbr"),
+    ("crowdedavatars", "crowded-avatars"),
+    ("teleportchurn", "teleport-churn"),
+)
+
+
+def load_canonical_workloads(path: str | os.PathLike[str] | None = None) -> dict[str, Any]:
+    manifest_path = _CANONICAL_WORKLOADS_PATH if path is None else os.fspath(path)
+    data = load_json_strict(manifest_path)
+    if (
+        not isinstance(data, dict)
+        or isinstance(data.get("schemaVersion"), bool)
+        or data.get("schemaVersion") != CANONICAL_WORKLOADS_SCHEMA_VERSION
+    ):
+        raise ValueError(
+            f"Invalid canonical workloads manifest {manifest_path!r}: "
+            f"expected schemaVersion={CANONICAL_WORKLOADS_SCHEMA_VERSION}"
+        )
+    tiers = data.get("tiers")
+    if not isinstance(tiers, list) or not tiers:
+        raise ValueError(
+            f"Canonical workloads manifest {manifest_path!r} must define a non-empty 'tiers' list"
+        )
+    for tier in tiers:
+        if not isinstance(tier, dict) or not isinstance(tier.get("id"), str) or not tier["id"].strip():
+            raise ValueError(
+                f"Canonical workloads manifest {manifest_path!r} contains a tier missing a valid 'id'"
+            )
+    return data
+
+
+def compute_canonical_tier_fingerprints(manifest: dict[str, Any] | None = None) -> dict[str, str]:
+    data = load_canonical_workloads() if manifest is None else manifest
+    fingerprints: dict[str, str] = {}
+    for tier in data["tiers"]:
+        canonical = json.dumps(tier, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+        fingerprints[tier["id"]] = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    return fingerprints
+
+
+def compute_canonical_manifest_sha256(manifest: dict[str, Any] | None = None) -> str:
+    data = load_canonical_workloads() if manifest is None else manifest
+    canonical = json.dumps(data, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def build_canonical_workload_contract(
+    manifest_path: str | os.PathLike[str] | None = None,
+) -> dict[str, Any]:
+    manifest = load_canonical_workloads(manifest_path)
+    return {
+        "manifest": CANONICAL_WORKLOADS_REL_PATH,
+        "schemaVersion": manifest["schemaVersion"],
+        "manifestSha256": compute_canonical_manifest_sha256(manifest),
+        "tierFingerprints": compute_canonical_tier_fingerprints(manifest),
+    }
+
+
+def validate_workload_contract(
+    contract: Any,
+    *,
+    manifest_path: str | os.PathLike[str] | None = None,
+    allow_pending_calibration: bool = False,
+    source: str = "<baseline>",
+) -> dict[str, Any]:
+    if not isinstance(contract, dict):
+        raise ValueError(f"Baseline file {source!r} is missing a valid 'workloadContract' JSON object")
+    manifest = load_canonical_workloads(manifest_path)
+    expected_manifest_sha = compute_canonical_manifest_sha256(manifest)
+    expected_fingerprints = compute_canonical_tier_fingerprints(manifest)
+
+    if contract.get("manifest") != CANONICAL_WORKLOADS_REL_PATH:
+        raise ValueError(
+            f"Baseline file {source!r} workloadContract.manifest must be "
+            f"{CANONICAL_WORKLOADS_REL_PATH!r} (got {contract.get('manifest')!r})"
+        )
+    contract_version = contract.get("schemaVersion")
+    if (
+        isinstance(contract_version, bool)
+        or not isinstance(contract_version, int)
+        or contract_version != manifest["schemaVersion"]
+    ):
+        raise ValueError(
+            f"Baseline file {source!r} workloadContract.schemaVersion must be "
+            f"{manifest['schemaVersion']} (got {contract_version!r})"
+        )
+
+    manifest_sha = contract.get("manifestSha256")
+    if not is_valid_sha256_hex(manifest_sha):
+        raise ValueError(
+            f"Baseline file {source!r} workloadContract.manifestSha256 must be a 64-character "
+            f"lowercase hexadecimal SHA-256 digest (got {manifest_sha!r})"
+        )
+
+    tier_fingerprints = contract.get("tierFingerprints")
+    if not isinstance(tier_fingerprints, dict):
+        raise ValueError(
+            f"Baseline file {source!r} workloadContract.tierFingerprints must be a JSON object"
+        )
+    if set(tier_fingerprints.keys()) != set(expected_fingerprints.keys()):
+        raise ValueError(
+            f"Baseline file {source!r} workloadContract.tierFingerprints keys "
+            f"{sorted(tier_fingerprints.keys())} do not match canonical tiers "
+            f"{sorted(expected_fingerprints.keys())}"
+        )
+    for tier_id, digest in tier_fingerprints.items():
+        if not is_valid_sha256_hex(digest):
+            raise ValueError(
+                f"Baseline file {source!r} workloadContract.tierFingerprints[{tier_id!r}] must be a "
+                f"64-character lowercase hexadecimal SHA-256 digest (got {digest!r})"
+            )
+
+    if "pendingCalibration" in contract:
+        if not allow_pending_calibration:
+            raise ValueError(
+                f"Baseline file {source!r} workloadContract must not contain 'pendingCalibration'; "
+                "recalibrate and regenerate the candidate baseline against tools/ci/canonical_workloads.json"
+            )
+        return contract
+
+    if manifest_sha != expected_manifest_sha:
+        raise ValueError(
+            f"Baseline file {source!r} workloadContract.manifestSha256 ({manifest_sha}) does not match "
+            f"tools/ci/canonical_workloads.json ({expected_manifest_sha})"
+        )
+    if tier_fingerprints != expected_fingerprints:
+        mismatched = [
+            tier_id
+            for tier_id, expected_digest in expected_fingerprints.items()
+            if tier_fingerprints.get(tier_id) != expected_digest
+        ]
+        raise ValueError(
+            f"Baseline file {source!r} workloadContract.tierFingerprints does not match "
+            f"tools/ci/canonical_workloads.json for tier(s): {', '.join(mismatched)}"
+        )
+    return contract
+
+
+def _covers_canonical_workload_tiers(
+    records: dict[str, dict[str, Any]],
+    existing_baseline: dict[str, Any] | None = None,
+    *,
+    manifest_path: str | os.PathLike[str] | None = None,
+) -> bool:
+    manifest = load_canonical_workloads(manifest_path)
+    canonical_tier_ids = {tier["id"] for tier in manifest["tiers"]}
+    for rec in records.values():
+        if not isinstance(rec, dict):
+            continue
+        suite_name = str(rec.get("suite") or "").strip()
+        if suite_name in canonical_tier_ids:
+            return True
+        tier_id = str(rec.get("tierId") or rec.get("workloadTier") or "").strip()
+        if tier_id in canonical_tier_ids:
+            return True
+        inferred = _infer_macrobenchmark_tier_id(str(rec.get("metric") or ""))
+        if inferred in canonical_tier_ids:
+            return True
+    if isinstance(existing_baseline, dict) and isinstance(existing_baseline.get("workloadContract"), dict):
+        return True
+    return False
+
+
+def _load_canonical_manifest_version() -> int:
+    try:
+        with open(_CANONICAL_WORKLOADS_PATH, encoding="utf-8") as fh:
+            data = json.load(fh)
+        version = data.get("schemaVersion")
+        if isinstance(version, int) and not isinstance(version, bool) and version >= 1:
+            return version
+    except (OSError, json.JSONDecodeError, AttributeError):
+        pass
+    return SCHEMA_VERSION
+
+
+def _infer_macrobenchmark_tier_id(test_name: str) -> str | None:
+    lowered = str(test_name or "").lower()
+    for token, tier_id in _MACROBENCHMARK_TIER_PATTERNS:
+        if token in lowered:
+            return tier_id
+    return None
 
 STATUS_OK = "OK"
 STATUS_IMPROVED = "IMPROVED"
@@ -135,10 +332,6 @@ def _is_ci_environment() -> bool:
         os.environ.get("CI", "").strip().lower() in ("1", "true", "yes")
         or os.environ.get("GITHUB_ACTIONS", "").strip().lower() == "true"
     )
-
-
-def is_valid_run_id(run_id: Any) -> bool:
-    return isinstance(run_id, str) and bool(_RUN_ID_RE.fullmatch(run_id.strip()))
 
 
 def is_valid_sha256_hex(value: Any) -> bool:
@@ -265,20 +458,24 @@ def _aggregate_opensim_workload_samples(
         bucket = grouped[key]
         values: list[float] = bucket["values"]
         commit = bucket["commit"] or _default_env_commit()
+        case_payload: dict[str, Any] = {
+            "suite": bucket["suite"],
+            "metric": bucket["metric"],
+            "unit": bucket["unit"],
+            "direction": bucket["direction"],
+            "sampleCount": len(values),
+            "median": _percentile(values, 50.0),
+            "p05": _percentile(values, 5.0),
+            "p95": _percentile(values, 95.0),
+            "min": min(values),
+            "max": max(values),
+            "manifestVersion": bucket.get("manifestVersion", _load_canonical_manifest_version()),
+            "tierId": bucket.get("tierId") or bucket["suite"],
+            "executionMode": bucket.get("executionMode") or EXECUTION_MODE_HEADLESS_JVM_PROTOCOL,
+        }
         cases.append(
             _normalize_case(
-                {
-                    "suite": bucket["suite"],
-                    "metric": bucket["metric"],
-                    "unit": bucket["unit"],
-                    "direction": bucket["direction"],
-                    "sampleCount": len(values),
-                    "median": _percentile(values, 50.0),
-                    "p05": _percentile(values, 5.0),
-                    "p95": _percentile(values, 95.0),
-                    "min": min(values),
-                    "max": max(values),
-                },
+                case_payload,
                 fallback_suite=bucket["suite"],
                 fallback_commit=commit,
             )
@@ -401,6 +598,12 @@ def _normalize_case(raw: Any, fallback_suite: str = "", fallback_commit: dict[st
     }
     if p05 is not None:
         normalized["p05"] = p05
+    if isinstance(raw.get("manifestVersion"), int) and not isinstance(raw.get("manifestVersion"), bool):
+        normalized["manifestVersion"] = int(raw["manifestVersion"])
+    if isinstance(raw.get("tierId"), str) and raw["tierId"].strip():
+        normalized["tierId"] = raw["tierId"].strip()
+    if isinstance(raw.get("executionMode"), str) and raw["executionMode"].strip():
+        normalized["executionMode"] = raw["executionMode"].strip()
     return normalized
 
 
@@ -479,6 +682,7 @@ def _parse_macrobenchmark_payload(payload: dict[str, Any]) -> list[dict[str, Any
         "ref": os.environ.get("GITHUB_REF_NAME", "unknown") or "unknown",
         "timestampUtc": "",
     }
+    manifest_version = _load_canonical_manifest_version()
     records: list[dict[str, Any]] = []
 
     for idx, entry in enumerate(raw_benchmarks):
@@ -564,7 +768,8 @@ def _parse_macrobenchmark_payload(payload: dict[str, Any]) -> list[dict[str, Any
                 p95_val = _percentile(runs, 95.0) if runs else max_val
                 sample_count = len(runs) if runs else fallback_samples
                 full_metric = f"{test_name}.{metric_name}"
-                records.append({
+                tier_id = _infer_macrobenchmark_tier_id(test_name)
+                timing_record: dict[str, Any] = {
                     "key": f"{suite}::{full_metric}",
                     "suite": suite,
                     "metric": full_metric,
@@ -576,7 +781,12 @@ def _parse_macrobenchmark_payload(payload: dict[str, Any]) -> list[dict[str, Any
                     "min": min_val,
                     "max": max_val,
                     "commit": dict(commit_meta),
-                })
+                    "manifestVersion": manifest_version,
+                    "executionMode": EXECUTION_MODE_ANDROID_DEVICE_FRAME_TIMING,
+                }
+                if tier_id is not None:
+                    timing_record["tierId"] = tier_id
+                records.append(timing_record)
 
         sampled_map = entry.get("sampledMetrics")
         if isinstance(sampled_map, dict):
@@ -609,6 +819,7 @@ def _parse_macrobenchmark_payload(payload: dict[str, Any]) -> list[dict[str, Any
                         f"{suite}::{test_name}.{metric_name}.{pct_key}",
                     )
                     full_metric = f"{test_name}.{metric_name}.{pct_key}"
+                    tier_id = _infer_macrobenchmark_tier_id(test_name)
                     record: dict[str, Any] = {
                         "key": f"{suite}::{full_metric}",
                         "suite": suite,
@@ -621,7 +832,11 @@ def _parse_macrobenchmark_payload(payload: dict[str, Any]) -> list[dict[str, Any
                         "min": min_val,
                         "max": max_val,
                         "commit": dict(commit_meta),
+                        "manifestVersion": manifest_version,
+                        "executionMode": EXECUTION_MODE_ANDROID_DEVICE_FRAME_TIMING,
                     }
+                    if tier_id is not None:
+                        record["tierId"] = tier_id
                     if timing_mode is not None:
                         record["timingMode"] = timing_mode
                     if timing_source is not None:
@@ -668,6 +883,14 @@ def parse_benchmark_reports(results_paths: Any) -> tuple[dict[str, dict[str, Any
                 extracted.append(_normalize_case(payload))
             elif _is_opensim_workload_report(payload):
                 is_opensim = True
+                raw_manifest_ver = payload.get("manifestVersion")
+                report_manifest_ver = (
+                    int(raw_manifest_ver)
+                    if isinstance(raw_manifest_ver, int) and not isinstance(raw_manifest_ver, bool) and raw_manifest_ver >= 1
+                    else _load_canonical_manifest_version()
+                )
+                report_tier_id = str(payload.get("tierId") or payload.get("profile") or "").strip()
+                report_exec_mode = str(payload.get("executionMode") or EXECUTION_MODE_HEADLESS_JVM_PROTOCOL).strip()
                 for profile, metric_name, unit, direction, val, commit in _extract_opensim_workload_samples(payload):
                     key = f"{profile}::{metric_name}"
                     bucket = opensim_grouped.get(key)
@@ -679,6 +902,9 @@ def parse_benchmark_reports(results_paths: Any) -> tuple[dict[str, dict[str, Any
                             "direction": direction,
                             "values": [val],
                             "commit": commit,
+                            "manifestVersion": report_manifest_ver,
+                            "tierId": report_tier_id or profile,
+                            "executionMode": report_exec_mode or EXECUTION_MODE_HEADLESS_JVM_PROTOCOL,
                         }
                     else:
                         bucket["values"].append(val)
@@ -706,8 +932,23 @@ def parse_benchmark_reports(results_paths: Any) -> tuple[dict[str, dict[str, Any
 
 
 _BENCHMARK_REPORTER_RECORD_RE = re.compile(r"\bBenchmarkReporter\.record\w*\s*\(")
+_BENCHMARK_BLACKHOLE_RE = re.compile(r"\bBenchmarkBlackhole\b")
+_CPP_SUITE_NAME_RE = re.compile(r'\bkSuiteName\b[^=;\n]*=\s*"((?:\\.|[^"\\])*)"')
+_CPP_BLACKHOLE_RE = re.compile(r"\blinkpoint::bench::Blackhole\b")
+_CPP_WRITE_REPORT_RE = re.compile(r"\bwrite_suite_report_json\s*\(")
+_CPP_SUMMARIZE_NANOS_RE = re.compile(r"(?:linkpoint::bench::)?\bsummarize_nanos\s*\(")
 _NAMED_STRING_ARG_RE = re.compile(r'^([A-Za-z_][A-Za-z0-9_]*)\s*=\s*"((?:\\.|[^"\\])*)"$')
 _PLAIN_STRING_LITERAL_RE = re.compile(r'^"((?:\\.|[^"\\])*)"$')
+_KOTLIN_FUN_DECL_RE = re.compile(
+    r"\bfun\s+(?:<[^>{}()=]+>\s+)?(?:[A-Za-z_][A-Za-z0-9_]*\.)?(?:`([^`]+)`|([A-Za-z_][A-Za-z0-9_]*))\s*\("
+)
+_KOTLIN_CALL_RE = re.compile(r"\b([A-Za-z_][A-Za-z0-9_]*)\s*(?:<[^>{}()=]+>\s*)?[({]")
+_KOTLIN_TEST_ANNOTATION_RE = re.compile(r"@(?:[A-Za-z_][A-Za-z0-9_.]*\.)?Test\b")
+_KOTLIN_TOP_LEVEL_BOUNDARY_RE = re.compile(
+    r"^\s*(?:@|fun\b|private\b|internal\b|public\b|protected\b|override\b|suspend\b|"
+    r"inline\b|open\b|final\b|val\b|var\b|const\b|class\b|object\b|companion\b|"
+    r"interface\b|data\b|enum\b|sealed\b|\})"
+)
 
 
 def _strip_kotlin_comments(source: str) -> str:
@@ -929,8 +1170,409 @@ def discover_jvm_benchmark_suites(repo_root: str) -> dict[str, str]:
     return suites
 
 
+def _strip_cpp_comments(source: str) -> str:
+    """Strip C/C++ // line comments and /* ... */ block comments while preserving string/char literals."""
+    out: list[str] = []
+    i = 0
+    n = len(source)
+    in_string = False
+    in_char = False
+    escaped = False
+    in_block_comment = False
+    while i < n:
+        if in_block_comment:
+            if source[i : i + 2] == "*/":
+                in_block_comment = False
+                i += 2
+            else:
+                if source[i] == "\n":
+                    out.append("\n")
+                i += 1
+            continue
+        if in_string:
+            ch = source[i]
+            out.append(ch)
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == '"':
+                in_string = False
+            i += 1
+            continue
+        if in_char:
+            ch = source[i]
+            out.append(ch)
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == "'":
+                in_char = False
+            i += 1
+            continue
+        if source[i : i + 2] == "//":
+            i += 2
+            while i < n and source[i] != "\n":
+                i += 1
+            continue
+        if source[i : i + 2] == "/*":
+            in_block_comment = True
+            i += 2
+            continue
+        # Handle C++ raw string literals: R"delim(...)delim"
+        if source[i : i + 2] == 'R"' and (i == 0 or not (source[i - 1].isalnum() or source[i - 1] == "_")):
+            paren_idx = source.find("(", i + 2)
+            if paren_idx != -1:
+                delim = source[i + 2 : paren_idx]
+                if len(delim) <= 16 and not any(c in " ()\\\t\r\n" for c in delim):
+                    close_seq = f"){delim}\""
+                    end_idx = source.find(close_seq, paren_idx + 1)
+                    if end_idx != -1:
+                        out.append(source[i : end_idx + len(close_seq)])
+                        i = end_idx + len(close_seq)
+                        continue
+        ch = source[i]
+        if ch == '"':
+            in_string = True
+        elif ch == "'":
+            in_char = True
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+def _unescape_static_cpp_string(raw_inner: str) -> str | None:
+    """Return unescaped C++ string literal contents, or None if empty."""
+    i = 0
+    n = len(raw_inner)
+    chars: list[str] = []
+    while i < n:
+        ch = raw_inner[i]
+        if ch == "\\":
+            if i + 1 >= n:
+                return None
+            chars.append(raw_inner[i + 1])
+            i += 2
+        else:
+            chars.append(ch)
+            i += 1
+    value = "".join(chars).strip()
+    return value if value else None
+
+
+def _parse_cpp_suite_name(cleaned_cpp: str) -> str | None:
+    """Parse `kSuiteName` string literal from comment-stripped C++ source."""
+    match = _CPP_SUITE_NAME_RE.search(cleaned_cpp)
+    if not match:
+        return None
+    return _unescape_static_cpp_string(match.group(1))
+
+
+def discover_native_benchmark_suites(repo_root: str) -> dict[str, str]:
+    """Discover all `*/src/test/cpp/*_benchmark.cpp` native suites under repo_root.
+
+    Parses `kSuiteName` from comment-stripped C++ source (falling back to the file
+    stem if `kSuiteName` is absent so broken suites are still surfaced for validation).
+    Returns a sorted mapping of `{suite_name: relative_posix_path}`.
+    """
+    root = os.path.abspath(repo_root)
+    pattern = os.path.join(root, "*", "src", "test", "cpp", "*_benchmark.cpp")
+    matches = sorted(glob.glob(pattern))
+    suites: dict[str, str] = {}
+    for path in matches:
+        if not os.path.isfile(path):
+            continue
+        rel = os.path.relpath(path, root).replace(os.sep, "/")
+        fallback_name = os.path.splitext(os.path.basename(path))[0]
+        suite_name = fallback_name
+        try:
+            with open(path, encoding="utf-8") as fh:
+                cleaned = _strip_cpp_comments(fh.read())
+            parsed = _parse_cpp_suite_name(cleaned)
+            if parsed:
+                suite_name = parsed
+        except OSError:
+            pass
+        suites[suite_name] = rel
+    return dict(sorted(suites.items()))
+
+
+def extract_static_native_benchmark_metrics(source: str, default_suite: str) -> list[tuple[str, str]]:
+    """Extract statically resolvable `(suite, metric)` pairs from C++ `summarize_nanos()` calls."""
+    cleaned = _strip_cpp_comments(source)
+    seen: set[tuple[str, str]] = set()
+    results: list[tuple[str, str]] = []
+
+    for match in _CPP_SUMMARIZE_NANOS_RE.finditer(cleaned):
+        start = match.end()
+        depth = 1
+        i = start
+        n = len(cleaned)
+        in_string = False
+        in_char = False
+        escaped = False
+        while i < n and depth > 0:
+            ch = cleaned[i]
+            if in_string:
+                if escaped:
+                    escaped = False
+                elif ch == "\\":
+                    escaped = True
+                elif ch == '"':
+                    in_string = False
+            elif in_char:
+                if escaped:
+                    escaped = False
+                elif ch == "\\":
+                    escaped = True
+                elif ch == "'":
+                    in_char = False
+            else:
+                if ch == '"':
+                    in_string = True
+                elif ch == "'":
+                    in_char = True
+                elif ch == "(":
+                    depth += 1
+                elif ch == ")":
+                    depth -= 1
+            i += 1
+        if depth != 0:
+            continue
+
+        args = _split_top_level_args(cleaned[start : i - 1])
+        if len(args) < 2:
+            continue
+
+        suite_val = default_suite
+        first_lit = _PLAIN_STRING_LITERAL_RE.match(args[0])
+        if first_lit:
+            resolved_suite = _unescape_static_cpp_string(first_lit.group(1))
+            if resolved_suite:
+                suite_val = resolved_suite
+
+        metric_val: str | None = None
+        second_lit = _PLAIN_STRING_LITERAL_RE.match(args[1])
+        if second_lit:
+            metric_val = _unescape_static_cpp_string(second_lit.group(1))
+
+        if metric_val:
+            pair = (suite_val, metric_val)
+            if pair not in seen:
+                seen.add(pair)
+                results.append(pair)
+
+    return results
+
+
+def _mask_kotlin_strings(cleaned: str) -> str:
+    """Replace Kotlin string and char literal contents with spaces while preserving length and newlines."""
+    out: list[str] = []
+    i = 0
+    n = len(cleaned)
+    while i < n:
+        if cleaned[i : i + 3] == '"""':
+            out.append("   ")
+            i += 3
+            while i < n:
+                if cleaned[i : i + 3] == '"""':
+                    out.append("   ")
+                    i += 3
+                    break
+                out.append("\n" if cleaned[i] == "\n" else " ")
+                i += 1
+            continue
+        ch = cleaned[i]
+        if ch in ('"', "'"):
+            quote = ch
+            out.append(" ")
+            i += 1
+            escaped = False
+            while i < n:
+                c = cleaned[i]
+                out.append("\n" if c == "\n" else " ")
+                i += 1
+                if escaped:
+                    escaped = False
+                elif c == "\\":
+                    escaped = True
+                elif c == quote:
+                    break
+            continue
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+def _find_matching_delimiter(masked: str, open_idx: int, open_ch: str, close_ch: str) -> int:
+    """Return index of matching closing delimiter in masked Kotlin source, or -1 if unmatched."""
+    depth = 0
+    n = len(masked)
+    i = open_idx
+    while i < n:
+        ch = masked[i]
+        if ch == open_ch:
+            depth += 1
+        elif ch == close_ch:
+            depth -= 1
+            if depth == 0:
+                return i
+        i += 1
+    return -1
+
+
+def _has_test_annotation_before(masked: str, fun_start: int) -> bool:
+    """Return True if a @Test annotation immediately precedes the function declaration at fun_start."""
+    i = fun_start - 1
+    paren_depth = 0
+    bracket_depth = 0
+    while i >= 0:
+        ch = masked[i]
+        if ch == ")":
+            paren_depth += 1
+        elif ch == "(":
+            if paren_depth == 0:
+                break
+            paren_depth -= 1
+        elif ch == "]":
+            bracket_depth += 1
+        elif ch == "[":
+            if bracket_depth == 0:
+                break
+            bracket_depth -= 1
+        elif paren_depth == 0 and bracket_depth == 0 and ch in "{};":
+            break
+        i -= 1
+    prefix = masked[i + 1 : fun_start]
+    return bool(_KOTLIN_TEST_ANNOTATION_RE.search(prefix))
+
+
+def _extract_kotlin_functions(cleaned: str) -> tuple[list[tuple[str, str]], dict[str, list[str]]]:
+    """Extract `@Test` function bodies and same-file helper bodies from comment-stripped Kotlin source."""
+    masked = _mask_kotlin_strings(cleaned)
+    n = len(masked)
+    test_funcs: list[tuple[str, str]] = []
+    helper_bodies: dict[str, list[str]] = {}
+
+    for match in _KOTLIN_FUN_DECL_RE.finditer(masked):
+        name = match.group(1) or match.group(2)
+        if not name:
+            continue
+        is_test = _has_test_annotation_before(masked, match.start())
+        lparen_idx = match.end() - 1
+        rparen_idx = _find_matching_delimiter(masked, lparen_idx, "(", ")")
+        if rparen_idx < 0:
+            continue
+
+        # Scan past optional return type / where-clause to '{' or '=' at depth 0.
+        i = rparen_idx + 1
+        angle_depth = 0
+        paren_depth = 0
+        bracket_depth = 0
+        body_start = -1
+        body_kind = ""
+        while i < n:
+            ch = masked[i]
+            if ch == "<":
+                angle_depth += 1
+            elif ch == ">" and angle_depth > 0:
+                angle_depth -= 1
+            elif ch == "(":
+                paren_depth += 1
+            elif ch == ")" and paren_depth > 0:
+                paren_depth -= 1
+            elif ch == "[":
+                bracket_depth += 1
+            elif ch == "]" and bracket_depth > 0:
+                bracket_depth -= 1
+            elif angle_depth == 0 and paren_depth == 0 and bracket_depth == 0:
+                if ch == "{":
+                    body_start = i
+                    body_kind = "block"
+                    break
+                if ch == "=":
+                    body_start = i + 1
+                    body_kind = "expr"
+                    break
+                if ch in "};":
+                    break
+            i += 1
+
+        if body_start < 0:
+            continue
+
+        if body_kind == "block":
+            body_end = _find_matching_delimiter(masked, body_start, "{", "}")
+            if body_end < 0:
+                continue
+            body = cleaned[body_start : body_end + 1]
+        else:
+            # Expression body (e.g. `= runBlocking { ... }` or `= helper(...)`).
+            pos = body_start
+            b_depth = 0
+            p_depth = 0
+            k_depth = 0
+            while pos < n:
+                ch = masked[pos]
+                if ch == "{":
+                    b_depth += 1
+                elif ch == "}":
+                    if b_depth == 0:
+                        break
+                    b_depth -= 1
+                elif ch == "(":
+                    p_depth += 1
+                elif ch == ")" and p_depth > 0:
+                    p_depth -= 1
+                elif ch == "[":
+                    k_depth += 1
+                elif ch == "]" and k_depth > 0:
+                    k_depth -= 1
+                elif ch == "\n" and b_depth == 0 and p_depth == 0 and k_depth == 0:
+                    next_pos = pos + 1
+                    while next_pos < n and masked[next_pos] in " \t\r\n":
+                        next_pos += 1
+                    if next_pos >= n:
+                        pos = next_pos
+                        break
+                    line_end = masked.find("\n", next_pos)
+                    next_line = masked[next_pos:] if line_end < 0 else masked[next_pos:line_end]
+                    if _KOTLIN_TOP_LEVEL_BOUNDARY_RE.match(next_line):
+                        break
+                pos += 1
+            body = cleaned[body_start:pos]
+
+        if is_test:
+            test_funcs.append((name, body))
+        else:
+            helper_bodies.setdefault(name, []).append(body)
+
+    return test_funcs, helper_bodies
+
+
+def _test_body_records_metrics(body: str, helper_bodies: dict[str, list[str]]) -> bool:
+    """Return True if `body` or any transitively called same-file helper calls BenchmarkReporter.record*()."""
+    queue: list[str] = [body]
+    visited_helpers: set[str] = set()
+    while queue:
+        chunk = queue.pop()
+        if _BENCHMARK_REPORTER_RECORD_RE.search(chunk):
+            return True
+        if not helper_bodies:
+            continue
+        masked_chunk = _mask_kotlin_strings(chunk)
+        for call_match in _KOTLIN_CALL_RE.finditer(masked_chunk):
+            callee = call_match.group(1)
+            if callee in helper_bodies and callee not in visited_helpers:
+                visited_helpers.add(callee)
+                queue.extend(helper_bodies[callee])
+    return False
+
+
 def validate_benchmark_suite_sources(repo_root: str) -> list[dict[str, str]]:
-    """Verify every discovered `*BenchmarkTest.kt` records structured metrics via `BenchmarkReporter`."""
+    """Verify every discovered JVM (`*BenchmarkTest.kt`) and native C++ (`*_benchmark.cpp`) suite
+    records structured metrics and consumes outputs via a Blackhole."""
     root = os.path.abspath(repo_root)
     errors: list[dict[str, str]] = []
     for suite_name, rel_path in discover_jvm_benchmark_suites(root).items():
@@ -941,12 +1583,68 @@ def validate_benchmark_suite_sources(repo_root: str) -> list[dict[str, str]]:
         except OSError as exc:
             errors.append({"file": rel_path, "message": f"Unable to read benchmark suite '{suite_name}': {exc}"})
             continue
-        if not _BENCHMARK_REPORTER_RECORD_RE.search(content):
+        cleaned = _strip_kotlin_comments(content)
+        test_funcs, helper_bodies = _extract_kotlin_functions(cleaned)
+        if not test_funcs:
+            if not _BENCHMARK_REPORTER_RECORD_RE.search(cleaned):
+                errors.append({
+                    "file": rel_path,
+                    "message": (
+                        f"Benchmark suite '{suite_name}' does not record structured metrics via "
+                        f"BenchmarkReporter.record*(); add BenchmarkReporter.recordNanos/recordSamples/recordValue"
+                    ),
+                })
+            continue
+
+        for test_name, body in test_funcs:
+            if not _test_body_records_metrics(body, helper_bodies):
+                errors.append({
+                    "file": rel_path,
+                    "message": (
+                        f"Benchmark test '{suite_name}.{test_name}' does not record structured metrics via "
+                        f"BenchmarkReporter.record*(); add BenchmarkReporter.recordNanos/recordSamples/recordValue"
+                    ),
+                })
+
+        if not _BENCHMARK_BLACKHOLE_RE.search(cleaned):
             errors.append({
                 "file": rel_path,
                 "message": (
-                    f"Benchmark suite '{suite_name}' does not record structured metrics via "
-                    f"BenchmarkReporter.record*(); add BenchmarkReporter.recordNanos/recordSamples/recordValue"
+                    f"Benchmark suite '{suite_name}' does not use BenchmarkBlackhole to prevent "
+                    f"JIT dead-code elimination; consume timed outputs with BenchmarkBlackhole"
+                ),
+            })
+
+    for suite_name, rel_path in discover_native_benchmark_suites(root).items():
+        abs_path = os.path.join(root, rel_path)
+        try:
+            with open(abs_path, encoding="utf-8") as fh:
+                content = fh.read()
+        except OSError as exc:
+            errors.append({"file": rel_path, "message": f"Unable to read native benchmark suite '{suite_name}': {exc}"})
+            continue
+        cleaned = _strip_cpp_comments(content)
+        if _parse_cpp_suite_name(cleaned) is None:
+            errors.append({
+                "file": rel_path,
+                "message": (
+                    f"Native benchmark suite '{suite_name}' does not define a string literal kSuiteName"
+                ),
+            })
+        if not _CPP_BLACKHOLE_RE.search(cleaned):
+            errors.append({
+                "file": rel_path,
+                "message": (
+                    f"Native benchmark suite '{suite_name}' does not use linkpoint::bench::Blackhole to prevent "
+                    f"compiler dead-code elimination; consume timed outputs with linkpoint::bench::Blackhole"
+                ),
+            })
+        if not _CPP_WRITE_REPORT_RE.search(cleaned):
+            errors.append({
+                "file": rel_path,
+                "message": (
+                    f"Native benchmark suite '{suite_name}' does not emit JSON reports via "
+                    f"write_suite_report_json()"
                 ),
             })
     return errors
@@ -959,18 +1657,26 @@ def validate_benchmark_suite_completeness(
     baseline_doc: dict[str, Any] | None = None,
     require_static_metrics: bool = False,
 ) -> list[dict[str, str]]:
-    """Validate that all discovered `*BenchmarkTest.kt` suites emit BenchmarkReporter metrics and reports."""
-    suites = discover_jvm_benchmark_suites(repo_root)
+    """Validate that all discovered JVM and native C++ benchmark suites emit metrics and reports."""
+    jvm_suites = discover_jvm_benchmark_suites(repo_root)
+    native_suites = discover_native_benchmark_suites(repo_root)
+    suites = dict(sorted({**jvm_suites, **native_suites}.items()))
     errors = validate_benchmark_suite_sources(repo_root)
 
     if reported_suites is not None:
         for suite_name, rel_path in suites.items():
             if suite_name not in reported_suites:
+                is_native = suite_name in native_suites
+                runner_hint = (
+                    "ensure its native host benchmark binary runs and emits write_suite_report_json JSON"
+                    if is_native
+                    else "ensure its module benchmarkTest task runs and emits BenchmarkReporter JSON"
+                )
                 errors.append({
                     "file": rel_path,
                     "message": (
                         f"Benchmark suite '{suite_name}' produced no JSON benchmark report "
-                        f"(ensure its module benchmarkTest task runs and emits BenchmarkReporter JSON)"
+                        f"({runner_hint})"
                     ),
                 })
 
@@ -1007,7 +1713,12 @@ def validate_benchmark_suite_completeness(
                     content = fh.read()
             except OSError:
                 continue
-            for metric_suite, metric_name in extract_static_benchmark_metrics(content, suite_name):
+            extracted_metrics = (
+                extract_static_native_benchmark_metrics(content, suite_name)
+                if suite_name in native_suites
+                else extract_static_benchmark_metrics(content, suite_name)
+            )
+            for metric_suite, metric_name in extracted_metrics:
                 metric_key = f"{metric_suite}::{metric_name}"
                 if metric_key not in baseline_keys:
                     errors.append({
@@ -1207,6 +1918,12 @@ def validate_baseline_document(
             )
         if not isinstance(unit, str) or not unit.strip():
             raise ValueError(f"Baseline entry {key!r} missing required non-empty string 'unit'")
+        if unit not in unit_floors:
+            raise ValueError(
+                f"Baseline entry {key!r} uses unit {unit!r} which is absent from effective "
+                f"minDeltaAbsByUnit ({', '.join(sorted(unit_floors))}); "
+                f"add an explicit floor to defaults.minDeltaAbsByUnit or DEFAULT_MIN_DELTA_ABS_BY_UNIT."
+            )
         if not isinstance(direction, str) or direction not in ("lower_is_better", "higher_is_better"):
             raise ValueError(
                 f"Baseline entry {key!r} has invalid direction {direction!r} "
@@ -1424,78 +2141,6 @@ def validate_baseline_document(
     return data
 
 
-_WORKFLOW_INPUT_DEFAULT_RE = re.compile(r"^\s+default:\s*['\"]?([^'\"\s#]+)['\"]?\s*(?:#.*)?$")
-_WORKFLOW_ENV_FALLBACK_RE = re.compile(
-    r"^\s+([A-Z0-9_]+):\s*\$\{\{\s*inputs\.([a-z0-9_]+)\s*\|\|\s*['\"]([^'\"]+)['\"]\s*\}\}\s*(?:#.*)?$"
-)
-
-
-def parse_refresh_workflow_defaults(
-    workflow_path: str,
-    *,
-    job_names: tuple[str, ...] = (
-        "refresh-baseline",
-        "refresh-macrobenchmark-baseline",
-    ),
-) -> tuple[dict[str, str], dict[str, str]]:
-    """Extract workflow_dispatch input defaults and refresh job env fallbacks using stdlib only."""
-    if not os.path.isfile(workflow_path):
-        raise FileNotFoundError(f"Refresh workflow file not found: {workflow_path}")
-    with open(workflow_path, encoding="utf-8") as fh:
-        lines = fh.readlines()
-
-    input_defaults: dict[str, str] = {}
-    env_fallbacks: dict[str, str] = {}
-
-    in_workflow_dispatch = False
-    in_inputs = False
-    current_input: str | None = None
-
-    in_jobs = False
-    in_target_job = False
-
-    for raw_line in lines:
-        line = raw_line.rstrip("\r\n")
-        stripped = line.strip()
-        if not stripped or stripped.startswith("#"):
-            continue
-        indent = len(line) - len(line.lstrip(" "))
-
-        if indent == 0:
-            in_workflow_dispatch = False
-            in_inputs = False
-            current_input = None
-            in_jobs = stripped == "jobs:"
-            in_target_job = False
-            continue
-
-        if not in_jobs:
-            if indent == 2:
-                in_workflow_dispatch = stripped == "workflow_dispatch:"
-                in_inputs = False
-                current_input = None
-            elif in_workflow_dispatch and indent == 4:
-                in_inputs = stripped == "inputs:"
-                current_input = None
-            elif in_inputs and indent == 6 and stripped.endswith(":"):
-                current_input = stripped[:-1].strip()
-            elif in_inputs and current_input and indent == 8:
-                match = _WORKFLOW_INPUT_DEFAULT_RE.match(line)
-                if match:
-                    input_defaults[current_input] = match.group(1)
-        else:
-            if indent == 2 and stripped.endswith(":"):
-                job_name = stripped[:-1].strip()
-                in_target_job = job_name in job_names
-            elif in_target_job:
-                match = _WORKFLOW_ENV_FALLBACK_RE.match(line)
-                if match:
-                    env_name, _input_name, fallback_val = match.groups()
-                    env_fallbacks[env_name] = fallback_val
-
-    return input_defaults, env_fallbacks
-
-
 def validate_baseline_workflow_alignment(
     baseline_doc: dict[str, Any],
     workflow_path: str,
@@ -1503,10 +2148,6 @@ def validate_baseline_workflow_alignment(
     baseline_source: str = "<baseline>",
 ) -> None:
     """Verify baseline defaults match a baseline-refresh workflow's input defaults and env fallbacks."""
-    defaults = baseline_doc.get("defaults")
-    if not isinstance(defaults, dict):
-        raise ValueError(f"Baseline file {baseline_source!r} must contain a 'defaults' JSON object")
-
     is_opensim_baseline = "opensim" in os.path.basename(baseline_source).lower()
     if is_opensim_baseline:
         job_names: tuple[str, ...] = ("refresh-opensim-baseline",)
@@ -1536,62 +2177,15 @@ def validate_baseline_workflow_alignment(
             ("minSamples", "min_samples", "MIN_SAMPLES", int),
         )
 
-    input_defaults, env_fallbacks = parse_refresh_workflow_defaults(
+    validate_threshold_workflow_alignment(
+        baseline_doc,
         workflow_path,
-        job_names=job_names,
+        baseline_source=baseline_source,
+        job_id=job_names,
+        expected_mappings=required_mappings,
+        optional_mappings=optional_mappings,
+        job_label=job_label,
     )
-    expected_mappings = list(required_mappings)
-    for mapping in optional_mappings:
-        _, input_key, env_key, _ = mapping
-        if input_key in input_defaults or env_key in env_fallbacks:
-            expected_mappings.append(mapping)
-
-    mismatches: list[str] = []
-    for baseline_key, input_key, env_key, caster in expected_mappings:
-        if baseline_key not in defaults:
-            mismatches.append(f"{baseline_source} defaults.{baseline_key} is missing")
-            continue
-        baseline_val = caster(defaults[baseline_key])
-
-        raw_input_val = input_defaults.get(input_key)
-        if raw_input_val is None:
-            mismatches.append(f"{workflow_path} workflow_dispatch.inputs.{input_key}.default is missing")
-        else:
-            try:
-                parsed_input_val = caster(raw_input_val)
-            except ValueError:
-                mismatches.append(
-                    f"{workflow_path} workflow_dispatch.inputs.{input_key}.default={raw_input_val!r} is not a valid {caster.__name__}"
-                )
-            else:
-                if parsed_input_val != baseline_val:
-                    mismatches.append(
-                        f"defaults.{baseline_key}={baseline_val} != "
-                        f"workflow_dispatch.inputs.{input_key}.default={parsed_input_val}"
-                    )
-
-        raw_env_val = env_fallbacks.get(env_key)
-        if raw_env_val is None:
-            mismatches.append(f"{workflow_path} {job_label} env.{env_key} fallback is missing")
-        else:
-            try:
-                parsed_env_val = caster(raw_env_val)
-            except ValueError:
-                mismatches.append(
-                    f"{workflow_path} {job_label} env.{env_key} fallback={raw_env_val!r} is not a valid {caster.__name__}"
-                )
-            else:
-                if parsed_env_val != baseline_val:
-                    mismatches.append(
-                        f"defaults.{baseline_key}={baseline_val} != "
-                        f"{job_label} env.{env_key} fallback={parsed_env_val}"
-                    )
-
-    if mismatches:
-        raise ValueError(
-            f"Baseline defaults in {baseline_source!r} drifted from {workflow_path!r}: "
-            + "; ".join(mismatches)
-        )
 
 
 def load_baseline(
@@ -1650,6 +2244,7 @@ def compare_against_baseline(
     suites: list[str] | set[str] | None = None,
     require_gpu_backed: bool = False,
     fail_on_new: bool = False,
+    fail_on_new_renderer_traces: bool = False,
 ) -> dict[str, Any]:
     """Compare measured benchmark records against a baseline with two-tier median and p95 thresholds."""
     defaults = baseline.get("defaults", {}) if isinstance(baseline, dict) else {}
@@ -1726,6 +2321,7 @@ def compare_against_baseline(
     warnings: list[dict[str, str]] = []
     failures: list[dict[str, str]] = []
     unbaselined_renderer_trace_keys: list[str] = []
+    flagged_renderer_trace_cases: set[tuple[str, str]] = set()
 
     if isinstance(baseline, dict) and isinstance(baseline.get("commit"), dict) and isinstance(baseline.get("benchmarks"), dict):
         recorded_digest_raw = baseline["commit"].get("benchmarksSha256")
@@ -1817,7 +2413,22 @@ def compare_against_baseline(
         assert rec is not None
         if base is None:
             new_status = STATUS_NEW
-            if fail_on_new:
+            is_renderer_trace = _is_viewport_renderer_trace_metric(rec["metric"])
+            if fail_on_new_renderer_traces and is_renderer_trace:
+                new_status = STATUS_FAIL
+                case_name = str(rec["metric"]).split(".", 1)[0]
+                flagged_renderer_trace_cases.add((str(rec["suite"]), case_name))
+                failures.append({
+                    "key": key,
+                    "kind": "unbaselined_renderer_trace",
+                    "message": (
+                        f"Unbaselined 3D renderer trace metric {key} "
+                        f"(median={rec['median']:.4f} {rec['unit']}, p95={rec['p95']:.4f} {rec['unit']}) "
+                        f"is missing from the baseline file (--fail-on-new-renderer-traces is active); "
+                        f"promote calibrated renderer trace baselines before merging."
+                    ),
+                })
+            elif fail_on_new:
                 new_status = STATUS_FAIL
                 failures.append({
                     "key": key,
@@ -1828,7 +2439,7 @@ def compare_against_baseline(
                         f"is missing from the baseline file; add a calibrated baseline entry before merging."
                     ),
                 })
-            elif baseline is not None and _is_viewport_renderer_trace_metric(rec["metric"]):
+            elif baseline is not None and is_renderer_trace:
                 unbaselined_renderer_trace_keys.append(key)
             if rec["sampleCount"] < default_min_samples:
                 new_status = _merge_status(new_status, STATUS_WARN)
@@ -2163,6 +2774,34 @@ def compare_against_baseline(
                         f"required renderer-thread trace metric(s): {', '.join(missing_trace_metrics)}."
                     ),
                 })
+        if (
+            fail_on_new_renderer_traces
+            and baseline is not None
+            and case_name.startswith("viewport")
+            and (suite, case_name) not in flagged_renderer_trace_cases
+        ):
+            missing_baseline_keys = [
+                f"{suite}::{case_name}.{trace_metric}.{pct}"
+                for trace_metric in ALL_VIEWPORT_RENDERER_TRACE_METRICS
+                for pct in ("P50", "P95", "P99")
+                if f"{suite}::{case_name}.{trace_metric}.{pct}" not in baseline_map
+            ]
+            if missing_baseline_keys:
+                preview = ", ".join(missing_baseline_keys[:6])
+                suffix = (
+                    f" (and {len(missing_baseline_keys) - 6} more)"
+                    if len(missing_baseline_keys) > 6
+                    else ""
+                )
+                failures.append({
+                    "key": case_key,
+                    "kind": "unbaselined_renderer_trace",
+                    "message": (
+                        f"Viewport benchmark {case_key} is missing {len(missing_baseline_keys)} "
+                        f"required 3D renderer trace baseline entry/entries "
+                        f"(--fail-on-new-renderer-traces is active): {preview}{suffix}."
+                    ),
+                })
 
     return {
         "rows": rows,
@@ -2187,18 +2826,18 @@ def compare_against_baseline(
     }
 
 
-def extract_p95_only_rerun_suites(
+def extract_regression_rerun_suites(
     comparison: dict[str, Any],
     parse_errors: list[dict[str, str]],
     file_count: int,
 ) -> list[str]:
-    """Return sorted unique suite names when failures are exclusively tail regressions (p95 or p05)."""
+    """Return sorted unique suite names when failures are exclusively hard regressions (median, p95, or p05)."""
     if file_count == 0 or parse_errors:
         return []
     failures = comparison.get("failures") or []
     if not failures:
         return []
-    if any(item.get("kind") not in ("p95_regression", "p05_regression") for item in failures):
+    if any(item.get("kind") not in REGRESSION_FAILURE_KINDS for item in failures):
         return []
     rows_by_key = {row["key"]: row for row in (comparison.get("rows") or []) if "key" in row}
     suites: set[str] = set()
@@ -2209,6 +2848,15 @@ def extract_p95_only_rerun_suites(
         if suite:
             suites.add(suite)
     return sorted(suites)
+
+
+def extract_p95_only_rerun_suites(
+    comparison: dict[str, Any],
+    parse_errors: list[dict[str, str]],
+    file_count: int,
+) -> list[str]:
+    """Backward-compatible alias for extract_regression_rerun_suites."""
+    return extract_regression_rerun_suites(comparison, parse_errors, file_count)
 
 
 def extract_spread_rerun_suites(
@@ -2279,6 +2927,14 @@ def merge_rerun_suite_records(
     return merged
 
 
+def _optional_finite_float(val: Any) -> float | None:
+    if isinstance(val, (int, float)) and not isinstance(val, bool):
+        fval = float(val)
+        if math.isfinite(fval):
+            return fval
+    return None
+
+
 def apply_p95_confirmation(
     comparison: dict[str, Any],
     confirm_records: dict[str, dict[str, Any]],
@@ -2289,13 +2945,13 @@ def apply_p95_confirmation(
     min_delta_abs: float | None = None,
     min_delta_rel_cap: float | None = None,
 ) -> None:
-    """Reconcile pass-1 p95_regression failures against targeted confirmation rerun records.
+    """Reconcile pass-1 hard regression failures (median, p95, p05) against targeted confirmation rerun records.
 
-    Clears a pass-1 p95_regression to a WARN entry (recording both pass-1 and confirmation
-    values) only when the confirmation pass is below p95HardThresholdPct (or within the noise
-    floor) and does not introduce a hard median regression. Repeated p95 breaches, missing
-    confirmation reports, and non-p95 failures (hard median regressions, missing metrics)
-    remain FAIL.
+    Clears a pass-1 hard regression in REGRESSION_FAILURE_KINDS to a WARN entry (recording both
+    pass-1 and confirmation values) only when the confirmation record passes both median and tail
+    hard thresholds (or within their noise floors) for that metric. Repeated median or tail hard
+    breaches, missing confirmation reports, and non-regression failures (missing metrics,
+    unbaselined metrics, parse errors) remain FAIL.
     """
     failures = comparison.get("failures")
     if not failures:
@@ -2337,12 +2993,9 @@ def apply_p95_confirmation(
 
     for item in failures:
         failure_kind = item.get("kind")
-        if failure_kind not in ("p95_regression", "p05_regression"):
+        if failure_kind not in REGRESSION_FAILURE_KINDS:
             remaining_failures.append(item)
             continue
-
-        is_p05 = failure_kind == "p05_regression"
-        tail_label = "p05" if is_p05 else "p95"
 
         key = str(item.get("key") or "")
         row = rows_by_key.get(key)
@@ -2355,39 +3008,177 @@ def apply_p95_confirmation(
 
         unit = str(row.get("unit") or base.get("unit") or "")
         direction = str(row.get("direction") or base.get("direction") or "lower_is_better")
-        base_median = float(base.get("median", 0.0))
-        base_tail_raw = base.get(tail_label)
-        base_tail = (
-            float(base_tail_raw)
-            if isinstance(base_tail_raw, (int, float))
-            and not isinstance(base_tail_raw, bool)
-            and math.isfinite(float(base_tail_raw))
-            else None
-        )
+        # A healthy-looking number is not evidence that the failed metric recovered
+        # unless its measurement contract and sample reliability match the baseline.
+        if isinstance(confirm_rec, dict):
+            if (
+                confirm_rec.get("unit") != unit
+                or confirm_rec.get("direction") != direction
+                or base.get("unit") != unit
+                or base.get("direction") != direction
+            ):
+                remaining_failures.append({
+                    "key": key,
+                    "kind": failure_kind,
+                    "message": f"{item['message']} Confirmation metric metadata does not match baseline/pass 1 for {key}; keeping FAIL.",
+                })
+                continue
+            min_samples = int(base.get("minSamples", defaults.get("minSamples", DEFAULT_MIN_SAMPLES)))
+            sample_count = confirm_rec.get("sampleCount")
+            if not isinstance(sample_count, int) or isinstance(sample_count, bool) or sample_count < min_samples:
+                remaining_failures.append({
+                    "key": key,
+                    "kind": failure_kind,
+                    "message": (
+                        f"{item['message']} Confirmation sample count {sample_count!r} is below the required "
+                        f"minimum {min_samples} for {key}; keeping FAIL."
+                    ),
+                })
+                continue
+        base_median = _optional_finite_float(base.get("median"))
+        if base_median is None:
+            remaining_failures.append(item)
+            continue
+
+        hard_pct = float(base.get("hardThresholdPct", default_hard))
+        p95_hard_pct = float(base.get("p95HardThresholdPct", default_p95_hard))
+        metric_min_abs_override = float(base["minDeltaAbs"]) if "minDeltaAbs" in base else None
+        allow_uncapped = bool(base.get("allowUncappedNoiseFloor", False))
+
+        base_p05 = _optional_finite_float(base.get("p05"))
+        base_p95 = _optional_finite_float(base.get("p95"))
+
+        if failure_kind == "regression":
+            use_p05_tail = direction == "higher_is_better" and base_p05 is not None
+            tail_label = "p05" if use_p05_tail else ("p95" if base_p95 is not None else None)
+            base_tail = base_p05 if use_p05_tail else base_p95
+
+            confirm_median = _optional_finite_float(confirm_rec.get("median")) if isinstance(confirm_rec, dict) else None
+            if confirm_rec is None or confirm_median is None:
+                remaining_failures.append({
+                    "key": key,
+                    "kind": failure_kind,
+                    "message": (
+                        f"{item['message']} "
+                        f"Confirmation rerun did not produce a median report for {key}; keeping FAIL."
+                    ),
+                })
+                continue
+
+            confirm_tail: float | None = None
+            if tail_label is not None:
+                confirm_tail = _optional_finite_float(confirm_rec.get(tail_label))
+                if confirm_tail is None:
+                    remaining_failures.append({
+                        "key": key,
+                        "kind": failure_kind,
+                        "message": (
+                            f"{item['message']} "
+                            f"Confirmation rerun did not produce a {tail_label} report for {key}; keeping FAIL."
+                        ),
+                    })
+                    continue
+
+            median_noise_floor = resolve_noise_floor(
+                base_median,
+                unit,
+                metric_override=metric_min_abs_override,
+                default_min_abs=default_min_abs,
+                min_delta_abs_by_unit=unit_floors,
+                min_delta_rel_cap=default_min_rel_cap,
+                allow_uncapped=allow_uncapped,
+            )
+            confirm_med_abs_diff = abs(confirm_median - base_median)
+            confirm_med_reg = compute_regression_pct(confirm_median, base_median, direction)
+            confirm_med_delta = _raw_delta_pct(confirm_median, base_median)
+            confirm_med_breached = confirm_med_abs_diff >= median_noise_floor and confirm_med_reg >= hard_pct
+
+            row["confirmMedian"] = confirm_median
+            row["confirmMedianDeltaPct"] = confirm_med_delta
+
+            confirm_tail_breached = False
+            confirm_tail_reg = 0.0
+            if tail_label is not None and base_tail is not None and confirm_tail is not None:
+                tail_noise_floor = resolve_noise_floor(
+                    base_tail,
+                    unit,
+                    metric_override=metric_min_abs_override,
+                    default_min_abs=default_min_abs,
+                    min_delta_abs_by_unit=unit_floors,
+                    min_delta_rel_cap=default_min_rel_cap,
+                    allow_uncapped=allow_uncapped,
+                )
+                confirm_tail_abs_diff = abs(confirm_tail - base_tail)
+                confirm_tail_reg = compute_regression_pct(confirm_tail, base_tail, direction)
+                confirm_tail_delta = _raw_delta_pct(confirm_tail, base_tail)
+                confirm_tail_breached = (
+                    confirm_tail_abs_diff >= tail_noise_floor and confirm_tail_reg >= p95_hard_pct
+                )
+                if tail_label == "p05":
+                    row["confirmP05"] = confirm_tail
+                    row["confirmP05DeltaPct"] = confirm_tail_delta
+                else:
+                    row["confirmP95"] = confirm_tail
+                    row["confirmP95DeltaPct"] = confirm_tail_delta
+
+            pass1_med = row.get("actualMedian")
+            pass1_med_reg = row.get("regressionPct")
+            pass1_med_str = f"{float(pass1_med):.4f} {unit}".strip() if pass1_med is not None else "n/a"
+            pass1_med_reg_str = f"{float(pass1_med_reg):+.1f}%" if pass1_med_reg is not None else "n/a"
+
+            if not confirm_med_breached and not confirm_tail_breached:
+                cleared_keys.add(key)
+                warnings.append({
+                    "key": key,
+                    "kind": "median_confirmation_cleared",
+                    "message": (
+                        f"Transient median spike in {key} cleared on confirmation rerun: "
+                        f"pass1 median={pass1_med_str} ({pass1_med_reg_str}), "
+                        f"confirm median={confirm_median:.4f} {unit} ({confirm_med_reg:+.1f}%) "
+                        f"vs baseline median={base_median:.4f} {unit} (hard threshold={hard_pct:.1f}%)."
+                    ),
+                })
+            else:
+                reason = (
+                    f"confirm {tail_label}={confirm_tail:.4f} {unit} ({confirm_tail_reg:+.1f}%, hard threshold={p95_hard_pct:.1f}%)"
+                    if confirm_tail_breached and not confirm_med_breached and tail_label is not None and confirm_tail is not None
+                    else f"confirm median={confirm_median:.4f} {unit} ({confirm_med_reg:+.1f}%, hard threshold={hard_pct:.1f}%)"
+                )
+                remaining_failures.append({
+                    "key": key,
+                    "kind": failure_kind,
+                    "message": (
+                        f"Confirmed hard median regression in {key}: "
+                        f"pass1 median={pass1_med_str} ({pass1_med_reg_str}), "
+                        f"{reason} vs baseline median={base_median:.4f} {unit}."
+                    ),
+                })
+            continue
+
+        is_p05 = failure_kind == "p05_regression"
+        tail_label = "p05" if is_p05 else "p95"
+        base_tail = base_p05 if is_p05 else base_p95
         if base_tail is None:
             remaining_failures.append(item)
             continue
 
         pass1_tail = row.get("actualP05" if is_p05 else "actualP95")
         pass1_tail_reg = row.get("p05RegressionPct" if is_p05 else "p95RegressionPct")
-        hard_pct = float(base.get("hardThresholdPct", default_hard))
-        p95_hard_pct = float(base.get("p95HardThresholdPct", default_p95_hard))
-        metric_min_abs_override = float(base["minDeltaAbs"]) if "minDeltaAbs" in base else None
-        allow_uncapped = bool(base.get("allowUncappedNoiseFloor", False))
 
-        if confirm_rec is None or (is_p05 and confirm_rec.get("p05") is None):
+        confirm_tail = _optional_finite_float(confirm_rec.get(tail_label)) if isinstance(confirm_rec, dict) else None
+        confirm_median = _optional_finite_float(confirm_rec.get("median")) if isinstance(confirm_rec, dict) else None
+        if confirm_rec is None or confirm_tail is None or confirm_median is None:
+            missing_label = "median" if (confirm_rec is not None and confirm_tail is not None and confirm_median is None) else tail_label
             remaining_failures.append({
                 "key": key,
                 "kind": failure_kind,
                 "message": (
                     f"{item['message']} "
-                    f"Confirmation rerun did not produce a {tail_label} report for {key}; keeping FAIL."
+                    f"Confirmation rerun did not produce a {missing_label} report for {key}; keeping FAIL."
                 ),
             })
             continue
 
-        confirm_tail = float(confirm_rec[tail_label])
-        confirm_median = float(confirm_rec["median"])
         tail_noise_floor = resolve_noise_floor(
             base_tail,
             unit,
@@ -2411,7 +3202,10 @@ def apply_p95_confirmation(
         confirm_tail_delta = _raw_delta_pct(confirm_tail, base_tail)
         confirm_med_abs_diff = abs(confirm_median - base_median)
         confirm_med_reg = compute_regression_pct(confirm_median, base_median, direction)
+        confirm_med_delta = _raw_delta_pct(confirm_median, base_median)
 
+        row["confirmMedian"] = confirm_median
+        row["confirmMedianDeltaPct"] = confirm_med_delta
         if is_p05:
             row["confirmP05"] = confirm_tail
             row["confirmP05DeltaPct"] = confirm_tail_delta
@@ -2459,6 +3253,9 @@ def apply_p95_confirmation(
         row = rows_by_key.get(key)
         if row is not None and key not in remaining_failure_keys:
             row["status"] = STATUS_WARN
+
+
+apply_regression_confirmation = apply_p95_confirmation
 
 
 def build_baseline_document(
@@ -2622,6 +3419,8 @@ def build_baseline_document(
         for meta_key in ("environment", "notes"):
             if isinstance(existing_baseline.get(meta_key), str) and existing_baseline[meta_key].strip():
                 out_doc[meta_key] = existing_baseline[meta_key]
+    if _covers_canonical_workload_tiers(records, existing_baseline=existing_baseline):
+        out_doc["workloadContract"] = build_canonical_workload_contract()
     out_doc["defaults"] = defaults
     out_doc["commit"] = commit_meta
     out_doc["benchmarks"] = benchmarks
@@ -3004,11 +3803,13 @@ def build_arg_parser() -> argparse.ArgumentParser:
     )
     ap.add_argument(
         "--write-p95-rerun-suites",
+        "--write-regression-rerun-suites",
+        dest="write_p95_rerun_suites",
         default="",
         help=(
             "Write sorted suite names (one per line) to this path when hard failures are "
-            "exclusively p95_regression (with zero median regressions, missing metrics, or "
-            "parse errors); otherwise write an empty file."
+            "exclusively hard regressions (median, p95, or p05) with zero missing/unbaselined "
+            "metrics or parse errors; otherwise write an empty file."
         ),
     )
     ap.add_argument(
@@ -3026,8 +3827,8 @@ def build_arg_parser() -> argparse.ArgumentParser:
         default=[],
         help=(
             "Directory, JSON file, or glob pattern containing targeted confirmation rerun "
-            "reports (may be repeated). Clears pass-1 p95_regression failures to WARN only "
-            "when the confirmation pass is below p95HardThresholdPct."
+            "reports (may be repeated). Clears pass-1 median or tail hard regression failures "
+            "to WARN only when the confirmation pass passes both median and tail hard thresholds."
         ),
     )
     ap.add_argument(
@@ -3056,6 +3857,15 @@ def build_arg_parser() -> argparse.ArgumentParser:
         "--fail-on-new",
         action="store_true",
         help="Treat reported benchmark metrics absent from the baseline file as hard failures instead of non-failing STATUS_NEW.",
+    )
+    ap.add_argument(
+        "--fail-on-new-renderer-traces",
+        action="store_true",
+        help=(
+            "Treat unbaselined 3D viewport renderer trace metrics (rendererFrameDurationMs, "
+            "rendererRenderDurationMs, rendererGpuSubmitSwapDurationMs) or viewport cases "
+            "omitting renderer trace baselines as hard failures."
+        ),
     )
     ap.add_argument(
         "--check-suites-root",
@@ -3190,6 +4000,7 @@ def main(argv: list[str] | None = None) -> int:
         suites=args.suites,
         require_gpu_backed=args.require_gpu_backed,
         fail_on_new=args.fail_on_new,
+        fail_on_new_renderer_traces=args.fail_on_new_renderer_traces,
     )
 
     if args.check_suites_root and not upstream_failed and not args.suites:

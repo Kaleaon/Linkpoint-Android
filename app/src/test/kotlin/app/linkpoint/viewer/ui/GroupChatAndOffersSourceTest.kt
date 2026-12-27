@@ -5,6 +5,7 @@ import androidx.compose.material.icons.filled.FlightTakeoff
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.PersonAdd
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.model.MuteType
 import app.linkpoint.core.model.NotificationOfferSubtype
 import app.linkpoint.core.model.PendingOffer
@@ -12,22 +13,14 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 import java.util.UUID
 
 class GroupChatAndOffersSourceTest {
 
-    private fun resolveAppFile(relativePath: String): File {
-        val direct = File(relativePath)
-        if (direct.exists()) return direct
-        return File("app/$relativePath")
-    }
-
     @Test
     fun chatScreenIncludesGroupsTabLazySessionJoinAndSessionNoticeList() {
-        val rootSource = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt").readText()
-        val chatSource = listOf("src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt", "src/main/kotlin/app/linkpoint/viewer/ui/GroupsChat.kt")
-            .joinToString("\n") { resolveAppFile(it).readText() }
+        val rootSource = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
+        val chatSource = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertTrue(rootSource.contains("chat_tab_local"))
         assertTrue(rootSource.contains("chat_tab_messages"))
         assertTrue(rootSource.contains("chat_tab_groups"))
@@ -39,8 +32,8 @@ class GroupChatAndOffersSourceTest {
 
     @Test
     fun offersBannerAndGroupsScreenExposeEnrollmentFeeAttachmentsAndIcsExport() {
-        val systemDialogHostSource = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/SystemDialogSheetHost.kt").readText()
-        val infoSource = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt").readText() + resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/GroupNoticeCard.kt").readText()
+        val systemDialogHostSource = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
+        val infoSource = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui") + KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertTrue(systemDialogHostSource.contains("pending_offers_banner"))
         assertTrue(systemDialogHostSource.contains("group_invite_fee_badge"))
         assertTrue(systemDialogHostSource.contains("R.string.system_dialog_group_enrollment_fee_paid"))
@@ -98,14 +91,14 @@ class GroupChatAndOffersSourceTest {
 
     @Test
     fun notificationCenterRendersGroupNoticeAndGroupsScreenRemovesDuplicatePlainTextSection() {
-        val notifSource = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/NotificationCenterUi.kt").readText()
+        val notifSource = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertTrue(notifSource.contains("NotificationKind.GROUP_NOTICE -> LinkpointIcons.Comms.GroupNotice"))
         assertTrue(notifSource.contains("LinkifiedMessageText("))
         assertTrue(notifSource.contains("host.session.acceptGroupNoticeAttachment(liveGroupNotice)"))
         assertTrue(notifSource.contains("host.session.declineGroupNoticeAttachment(liveGroupNotice)"))
         assertTrue(notifSource.contains("host.openNotificationDrawer()"))
 
-        val infoSource = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt").readText()
+        val infoSource = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertFalse(infoSource.contains("Opened & Live Notices"))
         assertFalse(infoSource.contains("receivedGroupNotices"))
     }

@@ -8,7 +8,6 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -27,6 +26,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.BubbleChatActivity
 import app.linkpoint.viewer.MainActivity
@@ -184,8 +184,8 @@ class MaterialYouThemeRobolectricTest {
         assertNotNull(app.host.customTheme.value)
 
         composeRule.setContent {
-            val paletteKey by app.host.palette.collectAsState()
-            val customTheme by app.host.customTheme.collectAsState()
+            val paletteKey by app.host.palette.collectAsStateWithLifecycle()
+            val customTheme by app.host.customTheme.collectAsStateWithLifecycle()
             LinkpointTheme(
                 palette = Palettes.byKey(paletteKey),
                 layout = LayoutPacks.M3_EXPRESSIVE,
@@ -319,6 +319,126 @@ class MaterialYouThemeRobolectricTest {
             "Appearance Studio preview swatches must refresh after same-polarity wallpaper update",
             initialSwatchPrimary,
             refreshedSwatchPrimary,
+        )
+    }
+
+    @Test
+    fun themeStudioDynamicPreviewAndForkedThemeRefreshOnSamePolarityWallpaperAndHighContrastToggle() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        app.host.setLayout(LayoutPacks.M3_EXPRESSIVE.key)
+        app.host.setPalette(Palettes.MATERIAL_YOU_KEY)
+
+        val baseContext = composeRule.activity
+        val initialPrimaryArgb = 0xFF1E4E8C.toInt()
+        val colorOverrides = mutableMapOf(
+            android.R.color.system_accent1_500 to 0xFF2B6CB0.toInt(),
+            android.R.color.system_accent1_600 to initialPrimaryArgb,
+            android.R.color.system_primary_light to initialPrimaryArgb,
+            android.R.color.system_accent2_500 to 0xFF4A5568.toInt(),
+            android.R.color.system_accent2_600 to 0xFF2D3748.toInt(),
+            android.R.color.system_secondary_light to 0xFF2D3748.toInt(),
+            android.R.color.system_neutral1_500 to 0xFF718096.toInt(),
+        )
+        val mutableResources = MutableSystemColorsResources(baseContext.resources, colorOverrides)
+        val wrappedContext = object : ContextWrapper(baseContext) {
+            override fun getResources(): Resources = mutableResources
+        }
+
+        var configState by mutableStateOf(Configuration(baseContext.resources.configuration))
+        var highContrastState by mutableStateOf(false)
+        var observedScheme: ColorScheme? = null
+        var observedExtra: LinkpointColors? = null
+
+        composeRule.setContent {
+            val paletteKey by app.host.palette.collectAsStateWithLifecycle()
+            val customTheme by app.host.customTheme.collectAsStateWithLifecycle()
+            CompositionLocalProvider(
+                LocalContext provides wrappedContext,
+                LocalConfiguration provides configState,
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.byKey(paletteKey),
+                    layout = LayoutPacks.M3_EXPRESSIVE,
+                    customTheme = customTheme,
+                    highContrastOverride = highContrastState,
+                ) {
+                    observedScheme = MaterialTheme.colorScheme
+                    observedExtra = LocalLinkpoint.current
+                    AppearanceBottomSheet(host = app.host, onDismiss = {})
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Fork the initial dynamic Material You palette via Theme Studio Save.
+        val _ = composeRule.onNodeWithTag("theme_studio_save")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        val forkedWallpaperA = checkNotNull(app.host.customTheme.value)
+
+        // Return to live Material You so Theme Studio tracks live wallpaper updates again.
+        app.host.setPalette(Palettes.MATERIAL_YOU_KEY)
+        composeRule.waitForIdle()
+
+        // Same-polarity wallpaper update: uiMode unchanged, live system color resources change.
+        val updatedPrimaryArgb = 0xFF2F855A.toInt()
+        composeRule.runOnUiThread {
+            colorOverrides[android.R.color.system_accent1_500] = 0xFF38A169.toInt()
+            colorOverrides[android.R.color.system_accent1_600] = updatedPrimaryArgb
+            colorOverrides[android.R.color.system_primary_light] = updatedPrimaryArgb
+            colorOverrides[android.R.color.system_accent2_500] = 0xFF319795.toInt()
+            colorOverrides[android.R.color.system_accent2_600] = 0xFF2C7A7B.toInt()
+            colorOverrides[android.R.color.system_secondary_light] = 0xFF2C7A7B.toInt()
+            colorOverrides[android.R.color.system_neutral1_500] = 0xFF68786C.toInt()
+            configState = Configuration(configState).apply {
+                fontScale += 0.01f
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("theme_studio_save")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        val forkedWallpaperB = checkNotNull(app.host.customTheme.value)
+
+        assertNotEquals(
+            "Forked Material You custom theme primary token must refresh on same-polarity wallpaper update",
+            forkedWallpaperA.colors["pri"],
+            forkedWallpaperB.colors["pri"],
+        )
+
+        // Return to live Material You and toggle high-contrast mode on.
+        app.host.setPalette(Palettes.MATERIAL_YOU_KEY)
+        composeRule.waitForIdle()
+        composeRule.runOnUiThread {
+            highContrastState = true
+        }
+        composeRule.waitForIdle()
+
+        val hcScheme = checkNotNull(observedScheme)
+        val hcExtra = checkNotNull(observedExtra)
+        assertTrue(
+            "High-contrast LinkpointTheme dynamic ok token must meet WCAG AA against high-contrast surface",
+            ColorContrast.contrastRatio(hcExtra.ok, hcScheme.surface) + 1e-6 >= ColorContrast.WCAG_AA_TEXT,
+        )
+        assertTrue(
+            "High-contrast LinkpointTheme dynamic warn token must meet WCAG AA against high-contrast surface",
+            ColorContrast.contrastRatio(hcExtra.warn, hcScheme.surface) + 1e-6 >= ColorContrast.WCAG_AA_TEXT,
+        )
+        assertTrue(
+            "High-contrast LinkpointTheme dynamic info token must meet WCAG AA against high-contrast surface",
+            ColorContrast.contrastRatio(hcExtra.info, hcScheme.surface) + 1e-6 >= ColorContrast.WCAG_AA_TEXT,
+        )
+
+        val _ = composeRule.onNodeWithTag("theme_studio_save")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        val forkedHighContrast = checkNotNull(app.host.customTheme.value)
+
+        assertNotEquals(
+            "Forked Material You custom theme must update when high-contrast mode is toggled",
+            forkedWallpaperB.colors,
+            forkedHighContrast.colors,
         )
     }
 

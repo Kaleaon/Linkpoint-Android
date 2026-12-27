@@ -128,6 +128,15 @@ enum class HingeSafeOverlayVerticalAnchor {
     BOTTOM,
 }
 
+/** Horizontal anchor for non-blocking hinge-safe overlays in `BOOK` posture. */
+enum class HingeSafeOverlayHorizontalAnchor {
+    /** Start-aligned overlays: physical left pane in LTR, physical right pane in RTL. */
+    LEADING,
+
+    /** End-aligned or centered overlays: physical right pane in LTR, physical left pane in RTL. */
+    TRAILING,
+}
+
 /**
  * Pixel rectangle inside the host container representing the hinge-safe placement pane for modal
  * overlays (dialogs, bottom/side sheets, and system dialog sheets).
@@ -181,6 +190,10 @@ internal const val COMPACT_HEIGHT_MIN_DP = 480f
 internal const val COMPACT_MIN_CREASE_GAP_DP = 8f
 internal const val DESKTOP_SHEET_MIN_WIDTH_DP = 1024f
 internal const val HEADER_COLLAPSE_FONT_SCALE_THRESHOLD = 1.3f
+internal const val LARGE_FONT_COLLAPSE_SCALE_THRESHOLD = 1.5f
+internal val ADAPTIVE_TWO_COLUMN_MIN_WIDTH: Dp = 340.dp
+internal val COMPACT_AXIS_ROW_MIN_WIDTH: Dp = 360.dp
+internal val EXPANDED_TOOLBAR_HEADER_MIN_WIDTH: Dp = 680.dp
 internal const val DEFAULT_MIN_CREASE_GAP_DP = 16f
 internal const val DEFAULT_MIN_PANE_SIZE_DP = 120f
 internal const val DEFAULT_MIN_TABLETOP_IME_PANE_HEIGHT_DP = 200f
@@ -275,15 +288,23 @@ data class WindowLayoutClass(
      * Evaluates whether a hosted screen may open an internal horizontal two-pane split for
      * [containerWidthDp].
      *
-     * Returns `false` whenever [splitSelection] reports an active [NonWorldSplitHost] secondary
-     * pane so hosted screens fill the 56% primary pane cleanly instead of nesting a three-pane
-     * split. When the host split pane is collapsed or absent (`false` or `null`), delegates to
-     * [supportsTwoPaneForContainer].
+     * Returns `false` in [WindowPostureState.isBook] and [WindowPostureState.isTabletop] postures
+     * so non-hinge-aware internal rows never span a vertical or horizontal hinge, whenever
+     * [inSplitCockpitPane] is `true` so screens docked inside an [AdaptiveSplitCockpitPane] or
+     * secondary split pane stay single-column, and whenever [splitSelection] reports an active
+     * [NonWorldSplitHost] secondary pane so hosted screens fill the 56% primary pane cleanly
+     * instead of nesting a three-pane split. When the host split pane is collapsed or absent
+     * (`false` or `null`) outside `BOOK`/`TABLETOP` postures and not inside a split cockpit pane,
+     * delegates to [supportsTwoPaneForContainer].
      */
     fun canUseInternalTwoPaneSplit(
         containerWidthDp: Dp,
         splitSelection: NonWorldSplitSelectionState? = null,
+        inSplitCockpitPane: Boolean = false,
     ): Boolean = if (
+        posture.isBook ||
+        posture.isTabletop ||
+        inSplitCockpitPane ||
         splitSelection?.isSplitSecondaryPaneVisible == true ||
         splitSelection?.isSplitDetailPaneActive == true
     ) {
@@ -578,6 +599,57 @@ internal fun resolveSplitCockpitMode(
     }
 }
 
+internal const val PORTRAIT_STACKED_IME_FOCUSED_WEIGHT = 0.64f
+internal const val PORTRAIT_STACKED_IME_UNFOCUSED_WEIGHT = 0.36f
+
+internal data class SplitPaneWeights(
+    val primaryWeight: Float,
+    val secondaryWeight: Float,
+)
+
+/**
+ * Resolves live primary/secondary pane weights for vertical and horizontal split hosts
+ * ([RootSplitCockpitContent] and [NonWorldSplitHost]).
+ *
+ * When [SplitCockpitMode.PORTRAIT_STACKED] and the soft keyboard (IME) are both active, vertical
+ * allocation temporarily shifts in favor of the focused pane (`0.36f / 0.64f` when the secondary
+ * pane has focus or by default, `0.64f / 0.36f` when the primary pane has focus) so text inputs
+ * and action buttons remain unobstructed above the keyboard without altering structural
+ * [LocalWindowLayoutClass]. Other postures (`WIDE_HORIZONTAL`, `BOOK`, `TABLETOP`, `NONE`) and
+ * non-IME states retain `[defaultPrimaryWeight] / [defaultSecondaryWeight]`.
+ */
+internal fun resolveSplitPaneWeights(
+    splitMode: SplitCockpitMode,
+    imeVisible: Boolean,
+    primaryFocused: Boolean,
+    secondaryFocused: Boolean,
+    defaultPrimaryWeight: Float = SPLIT_COCKPIT_WORLD_WEIGHT,
+    defaultSecondaryWeight: Float = SPLIT_COCKPIT_DOCKED_WEIGHT,
+): SplitPaneWeights {
+    if (splitMode != SplitCockpitMode.PORTRAIT_STACKED || !imeVisible) {
+        return SplitPaneWeights(
+            primaryWeight = defaultPrimaryWeight,
+            secondaryWeight = defaultSecondaryWeight,
+        )
+    }
+    return when {
+        secondaryFocused -> SplitPaneWeights(
+            primaryWeight = PORTRAIT_STACKED_IME_UNFOCUSED_WEIGHT,
+            secondaryWeight = PORTRAIT_STACKED_IME_FOCUSED_WEIGHT,
+        )
+
+        primaryFocused -> SplitPaneWeights(
+            primaryWeight = PORTRAIT_STACKED_IME_FOCUSED_WEIGHT,
+            secondaryWeight = PORTRAIT_STACKED_IME_UNFOCUSED_WEIGHT,
+        )
+
+        else -> SplitPaneWeights(
+            primaryWeight = PORTRAIT_STACKED_IME_UNFOCUSED_WEIGHT,
+            secondaryWeight = PORTRAIT_STACKED_IME_FOCUSED_WEIGHT,
+        )
+    }
+}
+
 /**
  * Resolves the active [SplitCockpitMode] from container dimensions, current [WindowPostureState],
  * and whether Desktop Floaters mode is enabled.
@@ -831,13 +903,16 @@ internal fun resolveHingeSafeModalPane(
 }
 
 /**
- * Pure, JVM-testable resolver mapping [posture], container dimensions, [verticalAnchor], and
- * [layoutDirection] to the hinge-safe placement pane in container-local pixels for non-blocking
- * overlays (toasts, banners, floating chips, and snackbars).
+ * Pure, JVM-testable resolver mapping [posture], container dimensions, [verticalAnchor],
+ * [horizontalAnchor], and [layoutDirection] to the hinge-safe placement pane in container-local
+ * pixels for non-blocking overlays (toasts, banners, floating chips, HUD clusters, and snackbars).
  *
- * - In [DevicePostureKind.BOOK] posture, selects the trailing half-pane (physical right in
- *   [LayoutDirection.Ltr], physical left in [LayoutDirection.Rtl]) clear of the vertical hinge
- *   and [minHingeGapPx] (defaulting to `resolveMinHingeGapDp(posture) * density`).
+ * - In [DevicePostureKind.BOOK] posture, maps [HingeSafeOverlayHorizontalAnchor.LEADING] to the
+ *   leading half-pane (physical left in [LayoutDirection.Ltr], physical right in
+ *   [LayoutDirection.Rtl]) and [HingeSafeOverlayHorizontalAnchor.TRAILING] to the trailing
+ *   half-pane (physical right in [LayoutDirection.Ltr], physical left in [LayoutDirection.Rtl]),
+ *   clear of the vertical hinge and [minHingeGapPx] (defaulting to
+ *   `resolveMinHingeGapDp(posture) * density`).
  * - In [DevicePostureKind.TABLETOP] posture, selects the upper pane above the horizontal hinge
  *   for [HingeSafeOverlayVerticalAnchor.TOP] overlays and the lower pane below the horizontal
  *   hinge for [HingeSafeOverlayVerticalAnchor.BOTTOM] overlays.
@@ -851,6 +926,7 @@ internal fun resolveHingeSafeOverlayPane(
     containerWidthPx: Float,
     containerHeightPx: Float,
     verticalAnchor: HingeSafeOverlayVerticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
+    horizontalAnchor: HingeSafeOverlayHorizontalAnchor = HingeSafeOverlayHorizontalAnchor.TRAILING,
     layoutDirection: LayoutDirection = LayoutDirection.Ltr,
     density: Float = 1f,
     minHingeGapPx: Float = resolveMinHingeGapDp(posture) * density.coerceAtLeast(0f),
@@ -881,7 +957,11 @@ internal fun resolveHingeSafeOverlayPane(
                 minHingeGapPx = minHingeGapPx,
                 minPaneSizePx = minPaneSizePx,
             ) ?: return unconstrained
-            if (layoutDirection == LayoutDirection.Rtl) {
+            val targetPhysicalLeft = when (horizontalAnchor) {
+                HingeSafeOverlayHorizontalAnchor.LEADING -> layoutDirection == LayoutDirection.Ltr
+                HingeSafeOverlayHorizontalAnchor.TRAILING -> layoutDirection == LayoutDirection.Rtl
+            }
+            if (targetPhysicalLeft) {
                 ModalSafePanePx(
                     leftPx = 0f,
                     topPx = 0f,
@@ -985,8 +1065,6 @@ internal fun resolveHingeSafeModalConsumedInsetsPx(
 
     val safeContainerWidth = containerWidthPx.coerceAtLeast(0f)
     val safeContainerHeight = containerHeightPx.coerceAtLeast(0f)
-    val safeOriginX = containerOriginX.coerceAtLeast(0f)
-    val safeOriginY = containerOriginY.coerceAtLeast(0f)
     val safeWindowWidth = windowWidthPx.coerceAtLeast(0f)
     val safeWindowHeight = windowHeightPx.coerceAtLeast(0f)
 
@@ -995,32 +1073,31 @@ internal fun resolveHingeSafeModalConsumedInsetsPx(
     val rightCoveredPx = (safeContainerWidth - safePanePx.rightPx).coerceAtLeast(0f)
     val bottomCoveredPx = (safeContainerHeight - safePanePx.bottomPx).coerceAtLeast(0f)
 
-    val containerRightToWindowRightPx =
-        (safeWindowWidth - (safeOriginX + safeContainerWidth)).coerceAtLeast(0f)
-    val containerBottomToWindowBottomPx =
-        (safeWindowHeight - (safeOriginY + safeContainerHeight)).coerceAtLeast(0f)
+    // A translated or oversized host can extend beyond the window. Keep the signed
+    // origin and end offsets until transforming the pane edge to window coordinates.
+    // Clamping either offset independently over-consumes insets on that edge.
 
     val consumedLeftPx =
         if (leftCoveredPx >= 0.5f) {
-            (safeOriginX + leftCoveredPx).roundToInt().coerceAtLeast(0)
+            (containerOriginX + safePanePx.leftPx).coerceIn(0f, safeWindowWidth).roundToInt()
         } else {
             0
         }
     val consumedTopPx =
         if (topCoveredPx >= 0.5f) {
-            (safeOriginY + topCoveredPx).roundToInt().coerceAtLeast(0)
+            (containerOriginY + safePanePx.topPx).coerceIn(0f, safeWindowHeight).roundToInt()
         } else {
             0
         }
     val consumedRightPx =
         if (rightCoveredPx >= 0.5f) {
-            (rightCoveredPx + containerRightToWindowRightPx).roundToInt().coerceAtLeast(0)
+            (safeWindowWidth - (containerOriginX + safePanePx.rightPx)).coerceIn(0f, safeWindowWidth).roundToInt()
         } else {
             0
         }
     val consumedBottomPx =
         if (bottomCoveredPx >= 0.5f) {
-            (bottomCoveredPx + containerBottomToWindowBottomPx).roundToInt().coerceAtLeast(0)
+            (safeWindowHeight - (containerOriginY + safePanePx.bottomPx)).coerceIn(0f, safeWindowHeight).roundToInt()
         } else {
             0
         }
@@ -1088,8 +1165,194 @@ internal fun rememberLinkpointWindowClass(
 }
 
 /**
+ * Returns `true` when a two-column component grid should collapse to a single column because
+ * [containerWidth] is below [minTwoColumnWidth] or [effectiveFontScale] reaches
+ * [collapseFontScale] (default `1.5f`).
+ */
+internal fun shouldUseSingleColumnLayout(
+    containerWidth: Dp,
+    effectiveFontScale: Float,
+    minTwoColumnWidth: Dp = ADAPTIVE_TWO_COLUMN_MIN_WIDTH,
+    collapseFontScale: Float = LARGE_FONT_COLLAPSE_SCALE_THRESHOLD,
+): Boolean {
+    val safeWidth = containerWidth.coerceAtLeast(0.dp)
+    val safeScale = if (effectiveFontScale.isFinite()) effectiveFontScale.coerceAtLeast(0f) else 1.0f
+    return safeWidth < minTwoColumnWidth.coerceAtLeast(0.dp) || safeScale >= collapseFontScale
+}
+
+/**
+ * Resolves the column count for an adaptive multi-column component grid, collapsing to `1` when
+ * [shouldUseSingleColumnLayout] is `true` or [maxColumns] is at most `1`.
+ */
+internal fun resolveAdaptiveColumnCount(
+    containerWidth: Dp,
+    effectiveFontScale: Float,
+    maxColumns: Int = 2,
+    minTwoColumnWidth: Dp = ADAPTIVE_TWO_COLUMN_MIN_WIDTH,
+    collapseFontScale: Float = LARGE_FONT_COLLAPSE_SCALE_THRESHOLD,
+): Int {
+    if (maxColumns <= 1) return 1
+    return if (
+        shouldUseSingleColumnLayout(
+            containerWidth = containerWidth,
+            effectiveFontScale = effectiveFontScale,
+            minTwoColumnWidth = minTwoColumnWidth,
+            collapseFontScale = collapseFontScale,
+        )
+    ) {
+        1
+    } else {
+        maxColumns
+    }
+}
+
+/**
+ * Resolves the column count (1..[maxColumns]) for a width-driven adaptive tile grid.
+ *
+ * Collapses to `1` when [maxColumns] <= `1`, [effectiveFontScale] reaches [collapseFontScale]
+ * (default `1.5f`), or [containerWidth] is below [minColumnWidth] (or non-positive/non-finite).
+ * Otherwise computes the maximum number of [minColumnWidth] columns separated by
+ * [horizontalSpacing] that fit within [containerWidth], clamped to `1..maxColumns`.
+ */
+internal fun resolveAdaptiveTileColumnCount(
+    containerWidth: Dp,
+    effectiveFontScale: Float,
+    minColumnWidth: Dp,
+    horizontalSpacing: Dp = 0.dp,
+    maxColumns: Int = 4,
+    collapseFontScale: Float = LARGE_FONT_COLLAPSE_SCALE_THRESHOLD,
+): Int {
+    if (maxColumns <= 1) return 1
+    val safeScale = if (effectiveFontScale.isFinite()) effectiveFontScale.coerceAtLeast(0f) else 1.0f
+    val safeCollapseScale = if (collapseFontScale.isFinite()) {
+        collapseFontScale.coerceAtLeast(0f)
+    } else {
+        LARGE_FONT_COLLAPSE_SCALE_THRESHOLD
+    }
+    if (safeScale >= safeCollapseScale) return 1
+
+    val widthDp = containerWidth.value
+    val minColDp = minColumnWidth.value
+    if (!widthDp.isFinite() || widthDp <= 0f || !minColDp.isFinite() || minColDp <= 0f) {
+        return 1
+    }
+    if (widthDp < minColDp) return 1
+
+    val spacingDp = if (horizontalSpacing.value.isFinite()) horizontalSpacing.value.coerceAtLeast(0f) else 0f
+    val fittingColumns = ((widthDp + spacingDp) / (minColDp + spacingDp)).toInt()
+    return fittingColumns.coerceIn(1, maxColumns)
+}
+
+/**
+ * Returns `true` when an inline numeric/control row (such as Build Studio axis rows) has enough
+ * horizontal room ([containerWidth] >= [minInlineWidth]) and text scale is below
+ * [collapseFontScale] (default `1.5f`) to stay on a single horizontal line rather than stacking.
+ */
+internal fun shouldUseExpandedInlineRow(
+    containerWidth: Dp,
+    effectiveFontScale: Float,
+    minInlineWidth: Dp = COMPACT_AXIS_ROW_MIN_WIDTH,
+    collapseFontScale: Float = LARGE_FONT_COLLAPSE_SCALE_THRESHOLD,
+): Boolean {
+    val safeWidth = containerWidth.coerceAtLeast(0.dp)
+    val safeScale = if (effectiveFontScale.isFinite()) effectiveFontScale.coerceAtLeast(0f) else 1.0f
+    return safeWidth >= minInlineWidth.coerceAtLeast(0.dp) && safeScale < collapseFontScale
+}
+
+/**
+ * Returns `true` when a dense multi-action toolbar header should wrap into a compact two-row
+ * layout because [containerWidth] is below [minExpandedWidth] or [effectiveFontScale] exceeds
+ * [collapseFontScale] (default [HEADER_COLLAPSE_FONT_SCALE_THRESHOLD]).
+ */
+internal fun shouldUseCompactHeaderLayout(
+    containerWidth: Dp,
+    effectiveFontScale: Float,
+    minExpandedWidth: Dp = EXPANDED_TOOLBAR_HEADER_MIN_WIDTH,
+    collapseFontScale: Float = HEADER_COLLAPSE_FONT_SCALE_THRESHOLD,
+): Boolean {
+    val safeWidth = containerWidth.coerceAtLeast(0.dp)
+    val safeScale = if (effectiveFontScale.isFinite()) effectiveFontScale.coerceAtLeast(0f) else 1.0f
+    return safeWidth < minExpandedWidth.coerceAtLeast(0.dp) || safeScale > collapseFontScale
+}
+
+/**
+ * Composable wrapper around [shouldUseExpandedInlineRow] that reads [currentEffectiveFontScale].
+ */
+@Composable
+internal fun rememberShouldUseExpandedInlineRow(
+    containerWidth: Dp,
+    minInlineWidth: Dp = COMPACT_AXIS_ROW_MIN_WIDTH,
+    collapseFontScale: Float = LARGE_FONT_COLLAPSE_SCALE_THRESHOLD,
+): Boolean {
+    val effectiveScale = currentEffectiveFontScale()
+    return shouldUseExpandedInlineRow(
+        containerWidth = containerWidth,
+        effectiveFontScale = effectiveScale,
+        minInlineWidth = minInlineWidth,
+        collapseFontScale = collapseFontScale,
+    )
+}
+
+/**
+ * Composable wrapper around [shouldUseCompactHeaderLayout] that reads [currentEffectiveFontScale].
+ */
+@Composable
+internal fun rememberShouldUseCompactHeaderLayout(
+    containerWidth: Dp,
+    minExpandedWidth: Dp = EXPANDED_TOOLBAR_HEADER_MIN_WIDTH,
+    collapseFontScale: Float = HEADER_COLLAPSE_FONT_SCALE_THRESHOLD,
+): Boolean {
+    val effectiveScale = currentEffectiveFontScale()
+    return shouldUseCompactHeaderLayout(
+        containerWidth = containerWidth,
+        effectiveFontScale = effectiveScale,
+        minExpandedWidth = minExpandedWidth,
+        collapseFontScale = collapseFontScale,
+    )
+}
+
+/**
  * Returns the ambient [LocalLinkpointWindowClass] provided by [LinkpointApp], or computes a live
  * [LinkpointWindowClass] when rendered standalone (e.g. in isolated Compose tests or previews).
  */
 @Composable
 internal fun currentLinkpointWindowClass(): LinkpointWindowClass = LocalLinkpointWindowClass.current ?: rememberLinkpointWindowClass()
+
+/**
+ * Composable helper that checks [WindowLayoutClass.canUseInternalTwoPaneSplit] while automatically
+ * suppressing nested splits when hosted inside a docked split-cockpit pane
+ * ([LocalInSplitCockpitPane]).
+ */
+@Composable
+internal fun WindowLayoutClass.canUseInternalTwoPaneSplitInPane(
+    containerWidthDp: Dp,
+    splitSelection: NonWorldSplitSelectionState? = LocalNonWorldSplitSelection.current,
+): Boolean = canUseInternalTwoPaneSplit(
+    containerWidthDp = containerWidthDp,
+    splitSelection = splitSelection,
+    inSplitCockpitPane = LocalInSplitCockpitPane.current,
+)
+
+internal fun resolveOfflineBuildStudioSplitMode(
+    maxWidthDp: Float,
+    posture: WindowPostureState,
+    windowLayoutClass: WindowLayoutClass = WindowLayoutClass.DEFAULT,
+    splitSelection: NonWorldSplitSelectionState? = null,
+    inSplitCockpitPane: Boolean = false,
+): SplitCockpitMode = when {
+    inSplitCockpitPane ||
+        splitSelection?.isSplitSecondaryPaneVisible == true ||
+        splitSelection?.isSplitDetailPaneActive == true -> SplitCockpitMode.NONE
+
+    posture.isTabletop -> SplitCockpitMode.TABLETOP
+
+    posture.isBook -> SplitCockpitMode.BOOK
+
+    windowLayoutClass.canUseInternalTwoPaneSplit(
+        containerWidthDp = maxWidthDp.dp,
+        splitSelection = splitSelection,
+        inSplitCockpitPane = inSplitCockpitPane,
+    ) -> SplitCockpitMode.WIDE_HORIZONTAL
+
+    else -> SplitCockpitMode.NONE
+}

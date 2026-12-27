@@ -301,18 +301,20 @@ internal fun resolveStargateRadarTickColors(
     primary: Color,
     secondary: Color,
     reticleHalo: Color,
+    highContrast: Boolean = false,
 ): StargateRadarTickColors {
+    val chromeFloor = ColorContrast.chromeFloor(highContrast)
     val opaqueHalo = reticleHalo.copy(alpha = 1f)
     return StargateRadarTickColors(
         primaryTick = ColorContrast.ensureMinContrast(
             fg = primary,
             bg = opaqueHalo,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = chromeFloor,
         ),
         secondaryTick = ColorContrast.ensureMinContrast(
             fg = secondary,
             bg = opaqueHalo,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = chromeFloor,
         ),
         halo = opaqueHalo,
     )
@@ -335,13 +337,18 @@ internal fun resolveCyberpunkRadarColors(
     tertiary: Color,
     okColor: Color,
     radarSurfaceColor: Color,
+    highContrast: Boolean = false,
 ): CyberpunkRadarColors {
+    val chromeFloor = ColorContrast.chromeFloor(highContrast)
     val opaqueSurface = radarSurfaceColor.copy(alpha = 1f)
-    fun resolveStroke(tint: Color, preferredAlpha: Float): Color = ColorContrast.ensureMinContrast(
-        fg = ColorContrast.compositeOver(tint.copy(alpha = preferredAlpha), opaqueSurface),
-        bg = opaqueSurface,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
-    )
+    fun resolveStroke(tint: Color, preferredAlpha: Float): Color {
+        val effectiveAlpha = if (highContrast) 1f else preferredAlpha
+        return ColorContrast.ensureMinContrast(
+            fg = ColorContrast.compositeOver(tint.copy(alpha = effectiveAlpha), opaqueSurface),
+            bg = opaqueSurface,
+            minRatio = chromeFloor,
+        )
+    }
     return CyberpunkRadarColors(
         crosshair = resolveStroke(primary, 0.45f),
         perimeter = resolveStroke(primary, 0.55f),
@@ -352,6 +359,13 @@ internal fun resolveCyberpunkRadarColors(
         shoutRing = resolveStroke(tertiary, 0.45f),
     )
 }
+
+private val LIQUID_GLASS_PERIMETER_STROKE = Stroke(width = 3.5f)
+private val ORBITAL_INNER_PERIMETER_STROKE = Stroke(width = 3f)
+private val ORBITAL_OUTER_PERIMETER_STROKE = Stroke(width = 1.25f)
+private val RETRO_BEVEL_PERIMETER_STROKE = Stroke(width = 1.5f)
+private val GLOSS_SPECULAR_PERIMETER_STROKE = Stroke(width = 2.5f)
+private val XMB_SILK_PERIMETER_STROKE = Stroke(width = 1.25f)
 
 internal fun DrawScope.drawRadarTacticalPerimeter(
     navChrome: NavChrome,
@@ -367,6 +381,7 @@ internal fun DrawScope.drawRadarTacticalPerimeter(
     cyberpunkRadarColors: CyberpunkRadarColors? = null,
     pipBoyTokens: PipBoyRuntimeContrastTokens? = null,
     artDecoRadarColors: ArtDecoRadarColors? = null,
+    stargateTickColors: StargateRadarTickColors? = null,
 ) {
     when (LookResolver.radarChromeProfileFor(navChrome).perimeterStyle) {
         RadarPerimeterStyle.PIP_BOY_SCOPE -> {
@@ -381,7 +396,7 @@ internal fun DrawScope.drawRadarTacticalPerimeter(
         }
 
         RadarPerimeterStyle.STARGATE_CHEVRONS -> {
-            val tickColors = resolveStargateRadarTickColors(
+            val tickColors = stargateTickColors ?: resolveStargateRadarTickColors(
                 primary = primary,
                 secondary = secondary,
                 reticleHalo = reticleHalo,
@@ -418,7 +433,7 @@ internal fun DrawScope.drawRadarTacticalPerimeter(
                 color = reticleHalo,
                 radius = shoutRadius,
                 center = scopeCenter,
-                style = Stroke(width = 3.5f),
+                style = LIQUID_GLASS_PERIMETER_STROKE,
             )
         }
 
@@ -427,13 +442,13 @@ internal fun DrawScope.drawRadarTacticalPerimeter(
                 color = reticleHalo,
                 radius = shoutRadius,
                 center = scopeCenter,
-                style = Stroke(width = 3f),
+                style = ORBITAL_INNER_PERIMETER_STROKE,
             )
             drawCircle(
                 color = primary.copy(alpha = 0.35f),
                 radius = shoutRadius + 3f,
                 center = scopeCenter,
-                style = Stroke(width = 1.25f),
+                style = ORBITAL_OUTER_PERIMETER_STROKE,
             )
         }
 
@@ -450,7 +465,7 @@ internal fun DrawScope.drawRadarTacticalPerimeter(
                 color = primary.copy(alpha = 0.50f),
                 radius = shoutRadius,
                 center = scopeCenter,
-                style = Stroke(width = 1.5f),
+                style = RETRO_BEVEL_PERIMETER_STROKE,
             )
         }
 
@@ -459,7 +474,7 @@ internal fun DrawScope.drawRadarTacticalPerimeter(
                 color = specularHighlight.copy(alpha = 0.28f),
                 radius = shoutRadius,
                 center = scopeCenter,
-                style = Stroke(width = 2.5f),
+                style = GLOSS_SPECULAR_PERIMETER_STROKE,
             )
         }
 
@@ -468,7 +483,7 @@ internal fun DrawScope.drawRadarTacticalPerimeter(
                 color = primary.copy(alpha = 0.35f),
                 radius = shoutRadius,
                 center = scopeCenter,
-                style = Stroke(width = 1.25f),
+                style = XMB_SILK_PERIMETER_STROKE,
             )
         }
 

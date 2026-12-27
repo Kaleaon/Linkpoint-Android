@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.env.DynamicSH
 import app.linkpoint.core.scene.BeaconCategory
 import app.linkpoint.core.scene.FilamentRenderPolicy
@@ -60,29 +61,7 @@ class FilamentAtmosphereMaterialsTest {
         return file.readText()
     }
 
-    private fun readAppSource(relPath: String): String {
-        val candidates = listOf(File(relPath), File("app/$relPath"), File("../world/$relPath"), File("world/$relPath"))
-        val file = candidates.firstOrNull { it.isFile }
-            ?: throw AssertionError("$relPath missing; tried: ${candidates.joinToString()}")
-        val files = when (file.name) {
-            "WorldRenderer.kt" -> listOf(
-                file,
-                File(file.parentFile, "WorldRendererPolicies.kt"),
-                File(file.parentFile, "WorldRendererHelpers.kt"),
-                File(file.parentFile, "WorldRendererHudDelegate.kt"),
-                File(file.parentFile, "WorldRendererFrameLoopDelegate.kt"),
-                File(file.parentFile, "WorldRendererSceneSyncDelegate.kt"),
-                File(file.parentFile, "WorldRendererAvatarEffectsDelegate.kt"),
-                File(file.parentFile, "WorldRendererMaterialTextureDelegate.kt"),
-                File(file.parentFile, "WorldRendererEnvironmentDelegate.kt"),
-                File(file.parentFile, "WorldRendererParticleDelegate.kt"),
-                File(file.parentFile, "WorldRendererDiagnosticsDelegate.kt"),
-            )
-
-            else -> listOf(file)
-        }
-        return files.joinToString("\n") { it.readText() }
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     @Test
     fun `all sky and atmospheric dome shaders use world vertex domain with depthCulling true and depthWrite false`() {
@@ -90,7 +69,11 @@ class FilamentAtmosphereMaterialsTest {
         for (name in names) {
             val source = readCanonicalMat(name)
             val parsed = MatFileParser.parse(source)
-            assertTrue("$name must enable hardware depthCulling", parsed.depthCulling)
+            if (name == "god_rays.mat") {
+                assertFalse("$name must disable hardware depthCulling for foreground radial depth-occluded overlay", parsed.depthCulling)
+            } else {
+                assertTrue("$name must enable hardware depthCulling", parsed.depthCulling)
+            }
             assertEquals("$name must disable depthWrite", false, parsed.depthWrite)
             assertEquals("$name must use world vertex domain", "world", parsed.vertexDomain)
             val vertexCode = parsed.vertexCode
@@ -208,6 +191,13 @@ class FilamentAtmosphereMaterialsTest {
 
         val godRays = MatFileParser.parse(readCanonicalMat("god_rays.mat"))
         assertTrue(godRays.vertexCode!!.contains("getWorldCameraPosition() + p * 1030.0"))
+        assertFalse(godRays.depthCulling)
+        assertEquals(false, godRays.depthWrite)
+        assertEquals("add", godRays.blending)
+        assertTrue(godRays.parameters.any { it.name == "uSceneDepthMap" && it.type == "sampler2d" })
+        assertTrue(godRays.parameters.any { it.name == "uUseSceneDepth" })
+        assertTrue(godRays.parameters.any { it.name == "uDepthNear" })
+        assertTrue(godRays.parameters.any { it.name == "uDepthFar" })
         assertTrue(godRays.fragmentCode.contains("getNormalizedViewportCoord().xy"))
         assertTrue(godRays.fragmentCode.contains("if (materialParams.uRayStrength <= 0.005)"))
         assertTrue(godRays.fragmentCode.contains("0.0, 0.45"))
@@ -228,10 +218,12 @@ class FilamentAtmosphereMaterialsTest {
             "water.mat must premultiply RGB by alpha for Filament transparent blending",
             water.fragmentCode.contains("material.baseColor = vec4(color * alpha, alpha);"),
         )
-        assertFalse(
-            "water.mat must retain the Filament fog shader variant so distant water blends into horizon fog",
+        assertTrue(
+            "water.mat must strip the unused Filament fog shader variant because above-water aerial fog uses pbr_aerial_fog.glsl",
             water.variantFilter.any { it.equals("fog", ignoreCase = true) },
         )
+        assertTrue("Canonical water.mat must include pbr_aerial_fog_params.glsl", waterRaw.contains("//!include pbr_aerial_fog_params.glsl"))
+        assertTrue("Canonical water.mat must include pbr_aerial_fog.glsl", waterRaw.contains("//!include pbr_aerial_fog.glsl"))
         assertTrue(
             "water.mat must use Filament per-view getWorldCameraPosition()",
             "getWorldCameraPosition()" in water.fragmentCode,
@@ -276,7 +268,7 @@ class FilamentAtmosphereMaterialsTest {
 
     @Test
     fun `Materials loader uses precompiled filamat assets without preferSourceOverAsset overrides`() {
-        val materialsSrc = readAppSource("../world/src/main/kotlin/app/linkpoint/viewer/world/Materials.kt")
+        val materialsSrc = loadPackage("world", "app.linkpoint.viewer.world")
         assertFalse(
             "Materials.kt must not bypass precompiled .filamat assets with preferSourceOverAsset = true",
             materialsSrc.contains("preferSourceOverAsset = true"),
@@ -293,7 +285,7 @@ class FilamentAtmosphereMaterialsTest {
             val filamat = File(assetsMaterialsDir(), "${matFile.nameWithoutExtension}.filamat")
             assertTrue("Precompiled ${filamat.name} must exist in assets/materials/", filamat.isFile && filamat.length() > 0L)
         }
-        val worldRendererSrc = readAppSource("../world/src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
+        val worldRendererSrc = loadPackage("world", "app.linkpoint.viewer.world")
         assertTrue("WorldRenderer CAMERA_FAR must remain 1100f", worldRendererSrc.contains("const val CAMERA_FAR = 1100f"))
         assertTrue(FilamentRenderPolicy.SKY_DOME_RADIUS_METERS < 1100f)
         assertTrue(FilamentRenderPolicy.STARS_AURORA_DOME_RADIUS_METERS < FilamentRenderPolicy.SKY_DOME_RADIUS_METERS)
@@ -337,7 +329,7 @@ class FilamentAtmosphereMaterialsTest {
             "weather_precip.mat must use dropActive instead of reserved GLSL keyword active",
             parsed.vertexCode!!.contains("dropActive") && parsed.fragmentCode.contains("dropActive"),
         )
-        val materialsSrc = readAppSource("../world/src/main/kotlin/app/linkpoint/viewer/world/Materials.kt")
+        val materialsSrc = loadPackage("world", "app.linkpoint.viewer.world")
         assertTrue(
             "Materials.kt must load weather_precip via MobileMaterialCompiler.loadOrCompile",
             materialsSrc.contains("loadOrCompile(engine, context, \"weather_precip\", targetApi = targetApi)"),
@@ -387,12 +379,28 @@ class FilamentAtmosphereMaterialsTest {
                 "clamp(c.a, 0.0, 1.0)" in screenParticleFragment,
         )
 
-        val mirrorFragment = MatFileParser.parse(readCanonicalMat("prim_mirror.mat")).fragmentCode
+        val mirrorSource = readCanonicalMat("prim_mirror.mat")
+        val mirrorFragment = MatFileParser.parse(mirrorSource).fragmentCode
+        assertTrue("prim_mirror.mat must use shared aerial fog", "//!include pbr_aerial_fog.glsl" in mirrorSource)
+        assertTrue("prim_mirror.mat must resolve camera exposure", "float exposure = getExposure();" in mirrorFragment)
         assertTrue(
-            "prim_mirror.mat must scale reflected postAdd by getExposure() above water without scaling postLightingColor.a",
-            "float exposure = getExposure();" in mirrorFragment &&
-                "material.postLightingColor = vec4((postAdd * (1.0 - fogFactor) + fogColor * fogFactor) * exposure, fogFactor);" in mirrorFragment &&
-                "(postAdd * D + srgbToLinear(materialParams.uWaterFogColor) * L) * exposure," in mirrorFragment,
+            "prim_mirror.mat must expose aerial-fogged reflected RGB above water, while alpha remains fogFactor",
+            Regex(
+                """if\s*\(fragPos\.z > materialParams\.uWaterHeight\)\s*\{\s*material\.postLightingColor\s*=\s*vec4\(\(postAdd \* \(1\.0 - fogFactor\) \+ fogColor \* fogFactor\) \* exposure, fogFactor\);""",
+            ).find(mirrorFragment) != null,
+        )
+        assertTrue(
+            "prim_mirror.mat must expose underwater reflected RGB, while alpha remains clamped water transmittance",
+            Regex(
+                """material\.postLightingColor\s*=\s*vec4\(\s*\(postAdd \* D \+ srgbToLinear\(materialParams\.uWaterFogColor\) \* L\) \* exposure,\s*clamp\(1\.0 - D, 0\.0, 1\.0\)\s*\);""",
+            ).find(mirrorFragment) != null,
+        )
+        val aerialFog = readCanonicalMat("include/pbr_aerial_fog.glsl")
+        assertTrue(
+            "Without aerial fog density the above-water reflection must reduce to exposed postAdd with zero alpha",
+            "float fogFactor = 0.0;" in aerialFog &&
+                "if (aerialDensity > 1e-5)" in aerialFog &&
+                "fogFactor = clamp(1.0 - exp(-aerialEffDist * aerialDensity * aerialHeightAtten), 0.0, aerialMaxOpacity);" in aerialFog,
         )
 
         val flatFragment = MatFileParser.parse(readCanonicalMat("flat.mat")).fragmentCode

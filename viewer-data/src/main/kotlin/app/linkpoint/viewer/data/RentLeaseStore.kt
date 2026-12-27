@@ -147,6 +147,13 @@ class RentLeaseStore(
         loadAllLocked(dirForAccount(accountKey))
     }
 
+    /** Loads all persisted rent leases across canonical grid folders and legacy flat folders. */
+    fun loadAllPersisted(): List<RentLeaseRecord> = synchronized(lock) {
+        collectAllAccountDirsLocked()
+            .flatMap(::loadAllLocked)
+            .sortedWith(compareBy<RentLeaseRecord> { it.expiryTimeUtcMs }.thenBy { it.id })
+    }
+
     fun upsert(
         accountKey: String,
         lease: RentLeaseRecord,
@@ -271,7 +278,9 @@ class RentLeaseStore(
 
     private fun toDto(record: RentLeaseRecord): RentLeaseDto = RentLeaseDto(
         id = record.id,
-        rentBoxId = record.rentBoxId?.toString(),
+        rentBoxId = record.rentBoxId
+            ?.takeUnless { it.mostSignificantBits == 0L && it.leastSignificantBits == 0L }
+            ?.toString(),
         rentBoxName = record.rentBoxName,
         ownerName = record.ownerName,
         parcelName = record.parcelName,
@@ -296,6 +305,7 @@ class RentLeaseStore(
         if (id.isEmpty() || dto.expiryTimeUtcMs <= 0L) return null
         val parsedBoxId = dto.rentBoxId?.trim()?.takeIf { it.isNotEmpty() }?.let { raw ->
             runCatching { UUID.fromString(raw) }.getOrNull()
+                ?.takeUnless { it.mostSignificantBits == 0L && it.leastSignificantBits == 0L }
         }
         return RentLeaseRecord(
             id = id,

@@ -5,7 +5,6 @@ import android.content.ContentValues
 import android.content.Context
 import android.os.Environment
 import android.provider.MediaStore
-import android.text.format.Formatter
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
@@ -23,13 +22,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -55,7 +53,6 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -71,10 +68,6 @@ import app.linkpoint.core.net.TelemetryEntry
 import app.linkpoint.core.sim.LocalGridAccountInfo
 import app.linkpoint.core.sim.LocalGridServer
 import app.linkpoint.core.sim.LocalScenePrim
-import app.linkpoint.core.sim.OarImportResult
-import app.linkpoint.core.sim.OarLimitExceededException
-import app.linkpoint.core.sim.OarLimitType
-import app.linkpoint.core.sim.OarReadLimits
 import app.linkpoint.viewer.CacheOperationState
 import app.linkpoint.viewer.LocalGridRuntime
 import app.linkpoint.viewer.LocalGridStatus
@@ -118,6 +111,8 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.shouldUseFourColumnMetricStrip
+import app.linkpoint.viewer.ui.components.themedContainerOutlinedButtonBorder
+import app.linkpoint.viewer.ui.components.themedContainerOutlinedButtonColors
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -125,30 +120,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
-import java.io.InputStream
 import java.time.Instant
+import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
 import kotlin.math.roundToInt
-
-/**
- * Pure helper computing clamped `[0f, 1f]` prim usage ratio for [ParcelAdminScreen].
- */
-internal fun computePrimUsageFraction(totalPrims: Int?, maxPrims: Int?): Float {
-    if (totalPrims == null || maxPrims == null || maxPrims <= 0) return 0f
-    return (totalPrims.toFloat() / maxPrims.toFloat()).coerceIn(0f, 1f)
-}
-
-/**
- * Pure helper computing remaining prim capacity clamped at zero for [ParcelAdminScreen],
- * or `null` when either [totalPrims] or [maxPrims] is unavailable.
- */
-internal fun computeRemainingPrims(totalPrims: Int?, maxPrims: Int?): Int? {
-    if (totalPrims == null || maxPrims == null) return null
-    return (maxPrims - totalPrims).coerceAtLeast(0)
-}
 
 internal fun filterTransactionNotices(
     notices: List<PaymentNotice>,
@@ -798,7 +776,7 @@ fun TransactionsScreen(
     if (showClearConfirm) {
         ThemedAlertDialog(
             onDismissRequest = { showClearConfirm = false },
-            icon = { Icon(Icons.Filled.DeleteSweep, contentDescription = null, tint = cs.error) },
+            icon = { Icon(LinkpointIcons.Action.ClearList, contentDescription = null, tint = cs.error) },
             title = { Text(stringResource(R.string.transactions_clear_history_title)) },
             text = { Text(stringResource(R.string.transactions_clear_history_message)) },
             confirmButton = {
@@ -1426,15 +1404,9 @@ fun OfflineGridScreen(
                         gridX = LocalGridServer.REGION_X,
                         gridY = LocalGridServer.REGION_Y,
                         primCount = maxOf(imported.prims.size, updatedPrims.size),
-                        assetEntryCount = imported.assetEntryCount,
+                        assetEntryCount = imported.loadedAssetCount,
                     )
-                    oarNotice = ctx.resources.getQuantityString(
-                        R.plurals.shell_dest_oar_imported,
-                        imported.prims.size,
-                        imported.prims.size,
-                        imported.assetEntryCount,
-                        imported.regionName,
-                    )
+                    oarNotice = formatOarImportNotice(ctx, imported)
                 },
                 onFailure = { err ->
                     oarNotice = formatOarImportError(ctx, err)
@@ -2288,6 +2260,27 @@ internal object GridConsoleLogic {
         GridConsoleSeverity.ERROR -> R.string.dest_grid_console_severity_error
     }
 
+    fun formatDisplayTimestamp(
+        timestamp: String,
+        zoneId: ZoneId = ZoneId.systemDefault(),
+        locale: Locale = LocaleFormatters.defaultLocale(),
+    ): String {
+        val trimmed = timestamp.trim()
+        if (trimmed.isEmpty()) return ""
+        val instant = runCatching { Instant.parse(trimmed) }
+            .recoverCatching { OffsetDateTime.parse(trimmed).toInstant() }
+            .getOrNull()
+            ?: return trimmed
+        return LocaleFormatters.isolateLtr(
+            LocaleFormatters.formatLocalizedTime(
+                timestampMs = instant.toEpochMilli(),
+                zoneId = zoneId,
+                locale = locale,
+            ),
+            locale = locale,
+        )
+    }
+
     fun formatLogsForExport(logs: List<TelemetryEntry>): String = logs.joinToString("\n") { log ->
         val level = classifySeverity(log).name
         "[${log.timestamp}] [$level] [${log.code}] ${log.message}${log.details?.let { " $it" } ?: ""}"
@@ -2465,7 +2458,6 @@ fun GridConsoleScreen(
                 else -> stringResource(R.string.dest_grid_console_resume)
             }
             val monoFontFamily = LocalLinkpointLook.current.monoFontFamily
-            val emptyCardPadding = LocalLinkpointLook.current.densityTokens.cardPadding
 
             LazyColumn(
                 state = listState,
@@ -2587,7 +2579,7 @@ fun GridConsoleScreen(
                             variant = if (isPaused) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.OUTLINED,
                         ) {
                             Icon(
-                                imageVector = if (isPaused) LinkpointIcons.Media.Play else Icons.Filled.Pause,
+                                imageVector = if (isPaused) LinkpointIcons.Media.Play else LinkpointIcons.Media.Pause,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
                             )
@@ -2647,8 +2639,9 @@ fun GridConsoleScreen(
                             Spacer(Modifier.width(4.dp))
                             Text(stringResource(R.string.dest_grid_console_download))
                         }
+                        val clearEnabled = telemetryLogs.isNotEmpty() || displayedLogs.isNotEmpty()
                         ThemedButton(
-                            enabled = telemetryLogs.isNotEmpty() || displayedLogs.isNotEmpty(),
+                            enabled = clearEnabled,
                             onClick = {
                                 host.errorRecoveryManager.clearTelemetry()
                                 isPaused = false
@@ -2659,8 +2652,13 @@ fun GridConsoleScreen(
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("grid_console_clear_button"),
                             variant = ThemedButtonVariant.OUTLINED,
+                            colors = themedContainerOutlinedButtonColors(contentColor = cs.error),
+                            border = themedContainerOutlinedButtonBorder(
+                                borderColor = cs.error,
+                                enabled = clearEnabled,
+                            ),
                         ) {
-                            Icon(Icons.Filled.DeleteSweep, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(LinkpointIcons.Action.ClearList, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(4.dp))
                             Text(stringResource(R.string.dest_grid_console_clear))
                         }
@@ -2712,49 +2710,41 @@ fun GridConsoleScreen(
                                 R.string.dest_grid_console_empty_filter_no_match,
                             )
                         }
-                        ThemedCard(
-                            containerColor = cs.background,
-                            contentColor = lp.ok,
-                            modifier = Modifier.fillMaxWidth(),
-                            contentPadding = LocalLinkpointDensity.current.screenContentPadding,
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = LocalLinkpointDensity.current.cardPadding),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(emptyCardPadding),
-                                ) {
-                                    Text(
-                                        text = emptyMessage,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = cs.onSurfaceVariant,
-                                        textAlign = TextAlign.Center,
-                                        modifier = Modifier.testTag("grid_console_empty"),
-                                    )
-                                    if (emptyState != GridConsoleEmptyState.NO_LOGS) {
-                                        ThemedButton(
-                                            onClick = {
-                                                activeLevels = GridConsoleLogic.ALL_SEVERITIES
-                                                filterQuery = ""
-                                                host.subViews.select(ScreenSubViewRegistry.SCREEN_GRID_CONSOLE, "all")
-                                            },
-                                            modifier = Modifier
-                                                .defaultMinSize(minHeight = 48.dp)
-                                                .testTag("grid_console_clear_filter_button"),
-                                            variant = ThemedButtonVariant.PRIMARY,
-                                        ) {
-                                            Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                                            Spacer(Modifier.width(4.dp))
-                                            Text(stringResource(R.string.dest_grid_console_clear_filter))
-                                        }
-                                    }
+                        val isNoLogs = emptyState == GridConsoleEmptyState.NO_LOGS
+                        LinkpointStateBlock(
+                            kind = StateBlockKind.EMPTY,
+                            title = stringResource(
+                                if (isNoLogs) {
+                                    R.string.dest_grid_console_empty_title
+                                } else {
+                                    R.string.dest_grid_console_no_match_title
+                                },
+                            ),
+                            message = emptyMessage,
+                            icon = if (isNoLogs) {
+                                LinkpointIcons.System.DebugConsole
+                            } else {
+                                LinkpointIcons.Status.NoResults
+                            },
+                            actionLabel = if (!isNoLogs) {
+                                stringResource(R.string.dest_grid_console_clear_filter)
+                            } else {
+                                null
+                            },
+                            onAction = if (!isNoLogs) {
+                                {
+                                    activeLevels = GridConsoleLogic.ALL_SEVERITIES
+                                    filterQuery = ""
+                                    host.subViews.select(ScreenSubViewRegistry.SCREEN_GRID_CONSOLE, "all")
                                 }
-                            }
-                        }
+                            } else {
+                                null
+                            },
+                            scrollable = false,
+                            primaryActionTestTag = "grid_console_clear_filter_button",
+                            messageTestTag = "grid_console_empty",
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                     }
                 } else {
                     items(filtered, key = { it.id }) { log ->
@@ -2764,18 +2754,114 @@ fun GridConsoleScreen(
                             GridConsoleSeverity.WARN -> lp.warn
                             GridConsoleSeverity.INFO -> lp.ok
                         }
+                        val activeLocale = LocalConfiguration.current.locales.get(0) ?: LocaleFormatters.defaultLocale()
                         val severityLabel = stringResource(GridConsoleLogic.severityLabelRes(severity))
-                        Text(
-                            text = "[$severityLabel] [${log.code}] ${log.message}${log.details?.let { " $it" } ?: ""}",
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                color = rowColor,
-                                fontFamily = monoFontFamily,
-                            ),
+                        val formattedTime = GridConsoleLogic.formatDisplayTimestamp(log.timestamp, locale = activeLocale)
+                        val messageBody = "${log.message}${log.details?.let { " $it" } ?: ""}"
+                        val monoLabelStyle = MaterialTheme.typography.labelSmall.copy(fontFamily = monoFontFamily)
+                        val rowDensity = LocalLinkpointDensity.current
+                        val stackMessageBelow = currentEffectiveFontScale() >= 1.5f
+
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(cs.background)
-                                .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
-                        )
+                                .background(cs.background),
+                        ) {
+                            BoxWithConstraints(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = rowDensity.listSpacing, vertical = 6.dp),
+                            ) {
+                                val useStackedLayout = stackMessageBelow || maxWidth < 300.dp
+                                if (useStackedLayout) {
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalArrangement = Arrangement.spacedBy(rowDensity.microSpacing),
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(rowDensity.itemSpacing),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            if (formattedTime.isNotEmpty()) {
+                                                Text(
+                                                    text = "[$formattedTime]",
+                                                    style = monoLabelStyle,
+                                                    color = cs.onSurfaceVariant,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    softWrap = false,
+                                                )
+                                            }
+                                            Text(
+                                                text = severityLabel,
+                                                style = monoLabelStyle.copy(fontWeight = FontWeight.Bold),
+                                                color = rowColor,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                softWrap = false,
+                                                modifier = Modifier.widthIn(min = 52.dp),
+                                            )
+                                            Text(
+                                                text = log.code,
+                                                style = monoLabelStyle,
+                                                color = cs.primary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                        }
+                                        Text(
+                                            text = messageBody,
+                                            style = monoLabelStyle,
+                                            color = cs.onSurface,
+                                            modifier = Modifier.fillMaxWidth(),
+                                        )
+                                    }
+                                } else {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(rowDensity.itemSpacing),
+                                        verticalAlignment = Alignment.Top,
+                                    ) {
+                                        if (formattedTime.isNotEmpty()) {
+                                            Text(
+                                                text = "[$formattedTime]",
+                                                style = monoLabelStyle,
+                                                color = cs.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                softWrap = false,
+                                            )
+                                        }
+                                        Text(
+                                            text = severityLabel,
+                                            style = monoLabelStyle.copy(fontWeight = FontWeight.Bold),
+                                            color = rowColor,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            softWrap = false,
+                                            modifier = Modifier.widthIn(min = 52.dp),
+                                        )
+                                        Text(
+                                            text = log.code,
+                                            style = monoLabelStyle,
+                                            color = cs.primary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            softWrap = false,
+                                        )
+                                        Text(
+                                            text = messageBody,
+                                            style = monoLabelStyle,
+                                            color = cs.onSurface,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                    }
+                                }
+                            }
+                            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+                        }
                     }
                 }
             }
@@ -2818,57 +2904,4 @@ private fun GridConsoleSeverityToggleChip(
             overflow = TextOverflow.Ellipsis,
         )
     }
-}
-
-internal fun importOarFromStream(
-    context: Context,
-    input: InputStream,
-    limits: OarReadLimits = LocalGridRuntime.resolveDeviceTierDefaults(context).oarReadLimits,
-    importer: (InputStream, OarReadLimits) -> OarImportResult = LocalGridRuntime::importOar,
-): OarImportResult = importer(input, limits)
-
-internal fun formatOarImportError(context: Context, error: Throwable): String {
-    val limitEx = findOarLimitExceededException(error)
-    val detail = if (limitEx != null) {
-        when (limitEx.limitType) {
-            OarLimitType.MAX_ENTRIES -> context.getString(
-                R.string.shell_dest_oar_limit_entries,
-                LocaleFormatters.formatInteger(limitEx.limitValue.toInt()),
-            )
-
-            OarLimitType.MAX_ENTRY_BYTES -> context.getString(
-                R.string.shell_dest_oar_limit_entry_size,
-                Formatter.formatShortFileSize(context, limitEx.limitValue),
-            )
-
-            OarLimitType.MAX_TOTAL_DECOMPRESSED_BYTES -> context.getString(
-                R.string.shell_dest_oar_limit_total_size,
-                Formatter.formatShortFileSize(context, limitEx.limitValue),
-            )
-
-            OarLimitType.MAX_PRIMS -> context.getString(
-                R.string.shell_dest_oar_limit_prims,
-                LocaleFormatters.formatInteger(limitEx.limitValue.toInt()),
-            )
-        }
-    } else {
-        error.toUserFacingError(
-            context = context,
-            fallbackResId = R.string.shell_dest_unknown_error,
-            logTag = "LocalGridOar",
-        )
-    }
-    return context.getString(R.string.shell_dest_oar_import_failed, detail)
-}
-
-private fun findOarLimitExceededException(error: Throwable): OarLimitExceededException? {
-    val visited = HashSet<Throwable>()
-    var current: Throwable? = error
-    var depth = 0
-    while (current != null && depth < 6 && visited.add(current)) {
-        if (current is OarLimitExceededException) return current
-        current = current.cause
-        depth++
-    }
-    return null
 }

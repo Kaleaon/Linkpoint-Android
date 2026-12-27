@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -16,6 +17,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -45,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
@@ -118,11 +121,12 @@ private fun resolvePipBoyRowFill(
     preferredTint: Color,
     onSurface: Color,
     targetSeparation: Double,
+    textFloor: Double,
 ): Color {
     val opaquePreferred = preferredTint.copy(alpha = 1f)
     if (
         ColorContrast.contrastRatio(opaquePreferred, bg) >= targetSeparation &&
-        ColorContrast.contrastRatio(onSurface, opaquePreferred) >= ColorContrast.WCAG_AA_TEXT
+        ColorContrast.contrastRatio(onSurface, opaquePreferred) >= textFloor
     ) {
         return opaquePreferred
     }
@@ -131,28 +135,41 @@ private fun resolvePipBoyRowFill(
         bg = bg,
         minRatio = targetSeparation,
     )
-    if (ColorContrast.contrastRatio(onSurface, clamped) >= ColorContrast.WCAG_AA_TEXT) {
+    if (ColorContrast.contrastRatio(onSurface, clamped) >= textFloor) {
         return clamped
     }
-    return ColorContrast.ensureMinContrast(
+    val towardBg = ColorContrast.ensureMinContrast(
         fg = bg,
         bg = bg,
         minRatio = targetSeparation,
+    )
+    if (ColorContrast.contrastRatio(onSurface, towardBg) >= textFloor) {
+        return towardBg
+    }
+    return ColorContrast.ensureMinContrast(
+        fg = bg,
+        bg = onSurface,
+        minRatio = textFloor,
     )
 }
 
 /**
  * Resolves luminance-aware, contrast-verified [PipBoyRuntimeContrastTokens] for [colorScheme].
  *
- * Guarantees `>= 3.0:1` WCAG 2.1 AA non-text contrast for chat row borders, composer frames,
- * empty link gauge bars, and radar scope strokes, plus `>= 1.20:1` fill separation for outgoing
- * terminal rows while preserving the dark phosphor identity of dark Pip-Boy palettes.
+ * Guarantees `>= 3.0:1` (`>= 4.5:1` when [highContrast] is `true`) non-text contrast for chat
+ * row borders, composer frames, empty link gauge bars, and radar scope strokes, `>= 4.5:1`
+ * (`>= 7.0:1` in High Contrast) text contrast for timestamps and row fills, plus `>= 1.20:1`
+ * fill separation for outgoing terminal rows while preserving the dark phosphor identity of
+ * dark Pip-Boy palettes.
  */
 internal fun resolvePipBoyRuntimeContrastTokens(
     colorScheme: ColorScheme,
     isLight: Boolean = ColorContrast.relativeLuminance(colorScheme.background) > 0.35,
     trackOutline: Color = colorScheme.outlineVariant,
+    highContrast: Boolean,
 ): PipBoyRuntimeContrastTokens {
+    val chromeFloor = ColorContrast.chromeFloor(highContrast)
+    val textFloor = ColorContrast.textFloor(highContrast)
     val bg = colorScheme.background.copy(alpha = 1f)
     val surface = colorScheme.surface.copy(alpha = 1f)
     val primary = colorScheme.primary.copy(alpha = 1f)
@@ -166,19 +183,19 @@ internal fun resolvePipBoyRuntimeContrastTokens(
     val incomingRowBorder = ColorContrast.ensureMinContrast(
         fg = incomingBorderSeed,
         bg = bg,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
     val outgoingHistoricalBorderSeed = ColorContrast.blend(bg, primary, if (isLight) 0.82f else 0.52f)
     val outgoingHistoricalRowBorder = ColorContrast.ensureMinContrast(
         fg = outgoingHistoricalBorderSeed,
         bg = bg,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
     val outgoingLiveBorderSeed = ColorContrast.blend(bg, primary, if (isLight) 0.94f else 0.65f)
     val outgoingLiveRowBorder = ColorContrast.ensureMinContrast(
         fg = outgoingLiveBorderSeed,
         bg = bg,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
 
     val incomingHistoricalRowFill = ColorContrast.compositeOver(
@@ -190,27 +207,29 @@ internal fun resolvePipBoyRuntimeContrastTokens(
         preferredTint = ColorContrast.blend(bg, primaryContainer, if (isLight) 0.85f else 0.35f),
         onSurface = onSurface,
         targetSeparation = PIP_BOY_OUTGOING_FILL_MIN_SEPARATION,
+        textFloor = textFloor,
     )
     val outgoingLiveRowFill = resolvePipBoyRowFill(
         bg = bg,
         preferredTint = ColorContrast.blend(bg, primaryContainer, if (isLight) 1.0f else 0.50f),
         onSurface = onSurface,
         targetSeparation = PIP_BOY_OUTGOING_LIVE_FILL_MIN_SEPARATION,
+        textFloor = textFloor,
     )
 
     val timestampSurfaces = listOf(bg, incomingHistoricalRowFill, outgoingHistoricalRowFill, outgoingLiveRowFill)
     val timestampLiveColor = ColorContrast.ensureMinContrastAgainstAll(
         fg = primary,
         backgrounds = timestampSurfaces,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
+        minRatio = textFloor,
     )
     val timestampHistoricalColor = ColorContrast.ensureMinContrastAgainstAll(
         fg = ColorContrast.blend(bg, primary, if (isLight) 0.85f else 0.72f),
         backgrounds = timestampSurfaces,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
+        minRatio = textFloor,
     )
 
-    val gaugeTint = colorScheme.subtleContainerTint(ContainerTone.PRIMARY)
+    val gaugeTint = colorScheme.subtleContainerTint(ContainerTone.PRIMARY, highContrast = highContrast)
     val gaugeBackdrops = listOf(
         ColorContrast.compositeOver(gaugeTint, bg),
         ColorContrast.compositeOver(gaugeTint, surface),
@@ -224,7 +243,7 @@ internal fun resolvePipBoyRuntimeContrastTokens(
     val linkGaugeEmptyBar = ColorContrast.ensureMinContrastAgainstAll(
         fg = gaugeEmptySeed,
         backgrounds = gaugeBackdrops,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
 
     val mapTerrainScrim = pipBoyMapTerrainScrimColor(
@@ -237,17 +256,17 @@ internal fun resolvePipBoyRuntimeContrastTokens(
     val scopeCardinalTick = ColorContrast.ensureMinContrast(
         fg = primary,
         bg = scopeHalo,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
     val scopeMinorTick = ColorContrast.ensureMinContrast(
         fg = ColorContrast.compositeOver(trackOutline, scopeHalo),
         bg = scopeHalo,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
     val scopeCrosshair = ColorContrast.ensureMinContrast(
         fg = ColorContrast.compositeOver(trackOutline.copy(alpha = PIP_BOY_CROSSHAIR_ALPHA), scopeHalo),
         bg = scopeHalo,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
 
     val inactiveBorder = ColorContrast.ensureMinContrastAgainstAll(
@@ -257,7 +276,7 @@ internal fun resolvePipBoyRuntimeContrastTokens(
             fraction = if (isLight) 0.72f else 0.55f,
         ),
         backgrounds = chromeSurfaces,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
     val sectionDivider = ColorContrast.ensureMinContrastAgainstAll(
         fg = ColorContrast.blend(
@@ -266,7 +285,7 @@ internal fun resolvePipBoyRuntimeContrastTokens(
             fraction = if (isLight) 0.68f else 0.48f,
         ),
         backgrounds = chromeSurfaces,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
     val telemetryIdleBar = ColorContrast.ensureMinContrastAgainstAll(
         fg = ColorContrast.blend(
@@ -275,7 +294,7 @@ internal fun resolvePipBoyRuntimeContrastTokens(
             fraction = if (isLight) 0.68f else 0.45f,
         ),
         backgrounds = chromeSurfaces,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
     val badgeBorder = ColorContrast.ensureMinContrastAgainstAll(
         fg = ColorContrast.blend(
@@ -284,7 +303,7 @@ internal fun resolvePipBoyRuntimeContrastTokens(
             fraction = if (isLight) 0.72f else 0.60f,
         ),
         backgrounds = chromeSurfaces,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
 
     return PipBoyRuntimeContrastTokens(
@@ -515,16 +534,18 @@ internal fun DrawScope.drawPipBoyMapScopeOverlay(
 }
 
 /**
- * Resolves a WCAG 2.1 AA (`>= 3.0:1` non-text contrast) phosphor accent color for Pip-Boy
- * tactical panel brackets, dividers, and header telemetry rules over [surfaceBackground].
+ * Resolves a WCAG 2.1 contrast-verified (`>= 3.0:1` standard, `>= 4.5:1` High Contrast) phosphor
+ * accent color for Pip-Boy tactical panel brackets, dividers, and header telemetry rules over
+ * [surfaceBackground].
  */
 internal fun resolvePipBoyTacticalAccentColor(
     accentColor: Color,
     surfaceBackground: Color,
+    highContrast: Boolean,
 ): Color = ColorContrast.ensureMinContrast(
     fg = accentColor,
     bg = surfaceBackground.copy(alpha = 1f),
-    minRatio = ColorContrast.WCAG_AA_CHROME,
+    minRatio = ColorContrast.chromeFloor(highContrast),
 )
 
 /**
@@ -561,15 +582,21 @@ internal fun PipBoyHeaderTelemetryRule(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
-    val contrastTokens = resolvePipBoyRuntimeContrastTokens(
-        colorScheme = cs,
-        isLight = lp.isLight,
-        trackOutline = lp.trackOutline,
-    )
+    val highContrast = LocalHighContrastEnabled.current
+    val contrastTokens = remember(cs, lp.isLight, lp.trackOutline, highContrast) {
+        resolvePipBoyRuntimeContrastTokens(
+            colorScheme = cs,
+            isLight = lp.isLight,
+            trackOutline = lp.trackOutline,
+            highContrast = highContrast,
+        )
+    }
     val opaqueSurface = surfaceBackground.copy(alpha = 1f)
+    val chromeFloor = ColorContrast.chromeFloor(highContrast)
     val resolvedAccent = resolvePipBoyTacticalAccentColor(
         accentColor = accentColor,
         surfaceBackground = opaqueSurface,
+        highContrast = highContrast,
     )
     val dimAccent = ColorContrast.ensureMinContrast(
         fg = if (accentColor == cs.primary) {
@@ -582,7 +609,7 @@ internal fun PipBoyHeaderTelemetryRule(
             )
         },
         bg = opaqueSurface,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
     Canvas(modifier = modifier) {
         if (segmentCount <= 0 || size.width <= 0f || size.height <= 0f) return@Canvas
@@ -909,6 +936,7 @@ internal fun PipBoyTerminalLogRow(
     actionsRowTestTag: String,
     onOpenActions: () -> Unit,
     modifier: Modifier = Modifier,
+    border: BorderStroke? = null,
     badges: (@Composable RowScope.() -> Unit)? = null,
     bodyContent: @Composable () -> Unit,
 ) {
@@ -916,11 +944,14 @@ internal fun PipBoyTerminalLogRow(
     val lp = LocalLinkpoint.current
     val look = LocalLinkpointLook.current
     val densityTokens = look.densityTokens
-    val contrastTokens = resolvePipBoyRuntimeContrastTokens(
-        colorScheme = cs,
-        isLight = lp.isLight,
-        trackOutline = lp.trackOutline,
-    )
+    val contrastTokens = remember(cs, lp.isLight, lp.trackOutline, look.highContrast) {
+        resolvePipBoyRuntimeContrastTokens(
+            colorScheme = cs,
+            isLight = lp.isLight,
+            trackOutline = lp.trackOutline,
+            highContrast = look.highContrast,
+        )
+    }
     val effectiveContainerColor = when {
         isKeywordMatch -> containerColor
         isOutgoing && isHistorical -> contrastTokens.outgoingHistoricalRowFill
@@ -936,9 +967,23 @@ internal fun PipBoyTerminalLogRow(
         else -> contrastTokens.incomingRowBorder
     }
     val borderWidth = if (isActiveSearchMessage || isKeywordMatch) {
-        look.controlBorderWidth.coerceAtLeast(2.dp)
+        look.emphasisBorderWidth()
     } else {
         look.controlBorderWidth.coerceAtLeast(1.dp)
+    }
+    val effectiveBorder = border ?: if (!isActiveSearchMessage && !look.highContrast) {
+        look.borderStroke(
+            color = effectiveBorderColor,
+            width = borderWidth,
+            enforceContrast = false,
+        )
+    } else {
+        look.borderStroke(
+            color = effectiveBorderColor,
+            width = borderWidth,
+            containerColor = if (look.highContrast) effectiveContainerColor else null,
+            extraBackgrounds = if (look.highContrast) listOf(cs.background) else emptyList(),
+        )
     }
 
     val rowShape = if (look.navChrome == NavChrome.PIP_BOY) RectangleShape else look.cardShape
@@ -947,7 +992,7 @@ internal fun PipBoyTerminalLogRow(
         role = ThemedSurfaceRole.CARD,
         shape = rowShape,
         containerColor = effectiveContainerColor,
-        border = look.borderStroke(color = effectiveBorderColor, width = borderWidth),
+        border = effectiveBorder,
         modifier = modifier
             .fillMaxWidth()
             .clip(rowShape)
@@ -994,11 +1039,12 @@ internal fun PipBoyTerminalLogRow(
                         )
                         .testTag(actionsRowTestTag),
                 ) {
-                    Text(
-                        text = "[$formattedTime]",
+                    PipBoyBracketedLabel(
+                        label = formattedTime,
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontFamily = look.monoFontFamily,
                         ),
+                        fontWeight = null,
                         color = if (isHistorical) {
                             contrastTokens.timestampHistoricalColor
                         } else {

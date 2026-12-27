@@ -20,13 +20,14 @@ class NavigationAndSplitCockpitTest {
     }
 
     @Test
-    fun navDestination_hasCanonicalTwelveItemsAndSixCompactItems() {
-        assertEquals(12, NavDestination.ALL_ITEMS.size)
+    fun navDestination_hasCanonicalThirteenItemsAndSixCompactItems() {
+        assertEquals(13, NavDestination.ALL_ITEMS.size)
         assertEquals(
             listOf(
                 NavDestination.CHAT,
                 NavDestination.FRIENDS,
                 NavDestination.RADAR,
+                NavDestination.GROUPS,
                 NavDestination.MAP,
                 NavDestination.WORLD,
                 NavDestination.INVENTORY,
@@ -52,6 +53,7 @@ class NavigationAndSplitCockpitTest {
             ),
             NavDestination.COMPACT_ITEMS,
         )
+        assertFalse(NavDestination.GROUPS.isCompactPrimary)
 
         assertEquals(5, NavDestination.COMPACT_PIVOT_ITEMS.size)
         assertEquals(
@@ -72,7 +74,9 @@ class NavigationAndSplitCockpitTest {
             assertEquals(primary, primary.compactSelection())
         }
         assertEquals(NavDestination.FRIENDS, NavDestination.RADAR.compactSelection())
+        assertEquals(NavDestination.MORE, NavDestination.GROUPS.compactSelection())
         assertNull(NavDestination.RADAR.toCompatMoreSubscreen())
+        assertEquals("GROUPS", NavDestination.GROUPS.toCompatMoreSubscreen())
         assertNull(NavDestination.INVENTORY.toCompatMoreSubscreen())
         listOf(
             NavDestination.OUTFITS,
@@ -88,6 +92,7 @@ class NavigationAndSplitCockpitTest {
         assertEquals("CHAT", NavDestination.CHAT.toTelemetryTabName())
         assertEquals("PEOPLE", NavDestination.FRIENDS.toTelemetryTabName())
         assertEquals("PEOPLE", NavDestination.RADAR.toTelemetryTabName())
+        assertEquals("PEOPLE", NavDestination.GROUPS.toTelemetryTabName())
         assertEquals("MAP", NavDestination.MAP.toTelemetryTabName())
         assertEquals("WORLD", NavDestination.WORLD.toTelemetryTabName())
         assertEquals("MORE", NavDestination.INVENTORY.toTelemetryTabName())
@@ -97,9 +102,40 @@ class NavigationAndSplitCockpitTest {
     }
 
     @Test
+    fun navDestination_resolveCompactItemsAndLcarsCodesCoverAllDestinations() {
+        assertEquals(NavDestination.COMPACT_ITEMS, NavDestination.resolveCompactItems(null))
+        assertEquals(NavDestination.COMPACT_ITEMS, NavDestination.resolveCompactItems(NavDestination.MORE))
+        assertEquals(NavDestination.COMPACT_ITEMS, NavDestination.resolveCompactItems(NavDestination.WORLD))
+
+        val swappedMap = NavDestination.resolveCompactItems(NavDestination.MAP)
+        assertEquals(
+            listOf(
+                NavDestination.CHAT,
+                NavDestination.FRIENDS,
+                NavDestination.GROUPS,
+                NavDestination.WORLD,
+                NavDestination.INVENTORY,
+                NavDestination.MORE,
+            ),
+            swappedMap,
+        )
+        assertEquals(NavDestination.GROUPS, NavDestination.GROUPS.compactSelection(swappedMap))
+        assertEquals(NavDestination.MORE, NavDestination.MAP.compactSelection(swappedMap))
+
+        val swappedFriends = NavDestination.resolveCompactItems(NavDestination.FRIENDS)
+        assertEquals(NavDestination.MORE, NavDestination.RADAR.compactSelection(swappedFriends))
+
+        assertEquals(NavDestination.ALL_ITEMS.toSet(), LCARS_DESTINATION_CODES.keys)
+        assertEquals(NavDestination.ALL_ITEMS.size, LCARS_DESTINATION_CODES.values.toSet().size)
+        LCARS_DESTINATION_CODES.values.forEach { code -> assertTrue(code.isNotBlank()) }
+    }
+
+    @Test
     fun navDestination_fromRouteNameResolvesCanonicalAndLegacyAliases() {
         assertEquals(NavDestination.FRIENDS, NavDestination.fromRouteName("people"))
         assertEquals(NavDestination.FRIENDS, NavDestination.fromRouteName("FRIENDS"))
+        assertEquals(NavDestination.GROUPS, NavDestination.fromRouteName("GROUPS"))
+        assertEquals(NavDestination.GROUPS, NavDestination.fromRouteName("groups"))
         assertEquals(NavDestination.MUTE_LIST, NavDestination.fromRouteName("BLOCKED"))
         assertEquals(NavDestination.MUTE_LIST, NavDestination.fromRouteName("muted"))
         assertEquals(NavDestination.OBJECTS, NavDestination.fromRouteName("AREA_SEARCH"))
@@ -167,11 +203,66 @@ class NavigationAndSplitCockpitTest {
     }
 
     @Test
+    fun navigationLayoutProjection_defaultMatchesCanonicalStaticLists() {
+        val projection = NavigationLayoutProjection.DEFAULT
+        assertEquals(NavDestination.COMPACT_ITEMS, projection.compactItems)
+        assertEquals(NavDestination.ALL_ITEMS, projection.wideItems)
+        assertEquals(NavDestination.COMPACT_PIVOT_ITEMS, projection.pivotItems)
+        assertEquals(
+            NavDestination.ALL_ITEMS.filterNot { it in NavDestination.COMPACT_PIVOT_ITEMS },
+            projection.overflowItems,
+        )
+        NavDestination.ALL_ITEMS.forEach { dest ->
+            assertEquals(dest.compactSelection(), projection.compactSelectionFor(dest))
+        }
+    }
+
+    @Test
+    fun navigationLayoutProjection_compactSelectionForHandlesCustomAndHiddenDestinations() {
+        val promotedRadarAndOutfits = NavigationLayoutProjection(
+            compactItems = listOf(
+                NavDestination.WORLD,
+                NavDestination.CHAT,
+                NavDestination.RADAR,
+                NavDestination.OUTFITS,
+                NavDestination.MORE,
+            ),
+        )
+        assertEquals(NavDestination.RADAR, promotedRadarAndOutfits.compactSelectionFor(NavDestination.RADAR))
+        assertEquals(NavDestination.OUTFITS, promotedRadarAndOutfits.compactSelectionFor(NavDestination.OUTFITS))
+        assertEquals(NavDestination.MORE, promotedRadarAndOutfits.compactSelectionFor(NavDestination.FRIENDS))
+        assertEquals(NavDestination.MORE, promotedRadarAndOutfits.compactSelectionFor(NavDestination.PARCEL))
+
+        val withoutMore = NavigationLayoutProjection(
+            compactItems = listOf(NavDestination.WORLD, NavDestination.CHAT),
+        )
+        assertEquals(NavDestination.WORLD, withoutMore.compactSelectionFor(NavDestination.OUTFITS))
+        assertEquals(NavDestination.CHAT, withoutMore.compactSelectionFor(NavDestination.CHAT))
+
+        val customOrder = promotedRadarAndOutfits.compactItems
+        assertEquals(
+            NavDestination.OUTFITS,
+            stepCompactDestination(NavDestination.RADAR, step = 1, items = customOrder),
+        )
+        assertEquals(
+            NavDestination.CHAT,
+            stepCompactDestination(NavDestination.RADAR, step = -1, items = customOrder),
+        )
+    }
+
+    @Test
     fun allAppShellFiles_useCanonicalNavDestinationAndScrollableRails() {
-        listOf("Root.kt", "DesignPackShells.kt", "ClassicAppShells.kt").forEach { fileName ->
+        listOf(
+            "RootNavChromeShells.kt",
+            "RootLcarsShell.kt",
+            "RootOrbitalShell.kt",
+            "DesignPackShells.kt",
+            "ClassicAppShells.kt",
+            "CanonicalPackShells.kt",
+        ).forEach { fileName ->
             val src = uiSource(fileName)
-            assertTrue("$fileName must iterate NavDestination.ALL_ITEMS", src.contains("NavDestination.ALL_ITEMS"))
-            assertTrue("$fileName must project compact bars with NavDestination.COMPACT_ITEMS", src.contains("NavDestination.COMPACT_ITEMS"))
+            assertTrue("$fileName must iterate state.navLayout.wideItems", src.contains("state.navLayout.wideItems"))
+            assertTrue("$fileName must project compact bars with state.navLayout.compactItems", src.contains("state.navLayout.compactItems"))
             assertTrue(
                 "$fileName must enable verticalScroll or ScrollableShellRail on wide rails",
                 src.contains("verticalScroll(rememberScrollState())") || src.contains("ScrollableShellRail("),

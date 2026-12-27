@@ -1,11 +1,7 @@
 package app.linkpoint.viewer.ui
 
-import android.Manifest
 import android.content.Context
-import android.content.pm.PackageManager
 import android.view.SurfaceView
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -79,7 +75,7 @@ import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.metadataLineHeight
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.LocaleFormatters
-import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedModalDialog
@@ -132,8 +128,9 @@ internal fun ArSpatialInspectorSheet(
     subject: ArSpatialInspectorSubject,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    host: ViewerHost? = null,
     deviceTier: DeviceTier = DeviceTier.STANDARD,
-    memoryBudgetProfile: MemoryBudgetProfile = MemoryBudgetProfile.forDevice(
+    memoryBudgetProfile: MemoryBudgetProfile = host?.memoryBudgetProfile ?: MemoryBudgetProfile.forDevice(
         maxHeapBytes = 512L * 1024L * 1024L,
         totalDeviceRamBytes = 6L * 1024L * 1024L * 1024L,
         isLowRamDevice = false,
@@ -146,59 +143,91 @@ internal fun ArSpatialInspectorSheet(
     trimEventFlow: StateFlow<ViewerHost.MemoryTrimEvent>? = null,
     registerAsActiveEngine: ((RenderMemoryTrimmable) -> Unit)? = null,
     unregisterAsActiveEngine: ((RenderMemoryTrimmable) -> Unit)? = null,
+    prepareHostEnginesForLaunch: ((DeviceTier, MemoryBudgetProfile) -> Unit)? = null,
     availabilityProber: (suspend (Context) -> ArCoreAvailabilityStatus)? = null,
     initialPermissionGranted: Boolean? = null,
+    hasRequestedCameraPermission: (() -> Boolean)? = null,
+    markCameraPermissionRequested: (() -> Unit)? = null,
+    cameraPermissionRequester: CameraPermissionRequester? = null,
     enableNativeRenderer: Boolean = true,
     rendererFactory: ((Context, DeviceTier) -> ArSpatialInspectorViewportRenderer?)? = null,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val effectiveAssetCacheManager = assetCacheManager ?: host?.caches
+    val effectiveTrimEventFlow = trimEventFlow ?: host?.buildStudioTrimEvent
+    val effectiveRegisterAsActiveEngine: ((RenderMemoryTrimmable) -> Unit)? = registerAsActiveEngine
+        ?: remember(host) { host?.let { h -> { engine -> h.registerActiveRenderEngine(engine) } } }
+    val effectiveUnregisterAsActiveEngine: ((RenderMemoryTrimmable) -> Unit)? = unregisterAsActiveEngine
+        ?: remember(host) { host?.let { h -> { engine -> h.unregisterActiveRenderEngine(engine) } } }
+    val effectivePrepareHostEnginesForLaunch: ((DeviceTier, MemoryBudgetProfile) -> Unit)? = prepareHostEnginesForLaunch
+        ?: remember(host) {
+            host?.let { h ->
+                { tier, profile ->
+                    val _ = h.prepareForOverlayRenderEngine(deviceTier = tier, profile = profile)
+                }
+            }
+        }
+    val effectiveHasRequestedCameraPermission: (() -> Boolean)? = hasRequestedCameraPermission
+        ?: remember(host) { host?.let { h -> { h.hasRequestedCameraPermission() } } }
+    val effectiveMarkCameraPermissionRequested: (() -> Unit)? = markCameraPermissionRequested
+        ?: remember(host) { host?.let { h -> { h.markCameraPermissionRequested() } } }
 
     var state by remember(subject) {
         mutableStateOf(ArSpatialInspectorReducer.initial(subject, deviceTier = deviceTier))
     }
 
-    var cameraPermissionGranted by remember(context, initialPermissionGranted) {
-        mutableStateOf(
-            initialPermissionGranted ?: (
-                context.checkSelfPermission(Manifest.permission.CAMERA) ==
-                    PackageManager.PERMISSION_GRANTED
-                ),
-        )
-    }
-    var cameraPermissionRequested by remember(subject) { mutableStateOf(false) }
+    var localCameraPermissionRequested by remember { mutableStateOf(false) }
+    val defaultCameraPermissionRequester = rememberCameraPermissionRequester(
+        reason = CameraPermissionReason.AR_SPATIAL_INSPECTOR,
+        hasRequestedPermission = {
+            effectiveHasRequestedCameraPermission?.invoke() ?: localCameraPermissionRequested
+        },
+        markPermissionRequested = {
+            localCameraPermissionRequested = true
+            effectiveMarkCameraPermissionRequested?.invoke()
+        },
+        checkPermissionOverride = initialPermissionGranted?.let { granted -> { granted } },
+    )
+    val activeCameraPermissionRequester = cameraPermissionRequester ?: defaultCameraPermissionRequester
+    var autoCameraRequestAttempted by remember(subject) { mutableStateOf(false) }
+    var arCoreAvailability by remember(subject) { mutableStateOf<ArCoreAvailabilityStatus?>(null) }
 
-    val cameraPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission(),
-    ) { granted ->
-        cameraPermissionGranted = granted
-        if (!granted) {
-            state = ArSpatialInspectorReducer.onFallbackTo3DStudio(
-                state = state,
-                reason = ArSpatialFallbackReason.CAMERA_PERMISSION_DENIED,
-            )
-        }
+    val requestCameraPermission: () -> Unit = {
+        activeCameraPermissionRequester.request(
+            onGranted = {
+                state = ArSpatialInspectorReducer.onArModeReady(state)
+            },
+            onDenied = {
+                state = ArSpatialInspectorReducer.onFallbackTo3DStudio(
+                    state = state,
+                    reason = ArSpatialFallbackReason.CAMERA_PERMISSION_DENIED,
+                )
+            },
+        )
     }
 
     // Non-blocking ARCore capability probe; never stalls dialog opening.
-    LaunchedEffect(subject, context, cameraPermissionGranted, availabilityProber) {
+    LaunchedEffect(subject, context, availabilityProber, activeCameraPermissionRequester) {
         val status = if (availabilityProber != null) {
             availabilityProber(context)
         } else {
             ArCoreAvailabilityProber.probe(context)
         }
+        arCoreAvailability = status
         when (status) {
             ArCoreAvailabilityStatus.SUPPORTED_INSTALLED -> {
-                if (cameraPermissionGranted) {
+                if (activeCameraPermissionRequester.hasPermission()) {
                     state = ArSpatialInspectorReducer.onArModeReady(state)
-                } else if (!cameraPermissionRequested) {
-                    cameraPermissionRequested = true
-                    cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
                 } else {
                     state = ArSpatialInspectorReducer.onFallbackTo3DStudio(
                         state = state,
                         reason = ArSpatialFallbackReason.CAMERA_PERMISSION_DENIED,
                     )
+                    if (!autoCameraRequestAttempted) {
+                        autoCameraRequestAttempted = true
+                        requestCameraPermission()
+                    }
                 }
             }
 
@@ -235,25 +264,31 @@ internal fun ArSpatialInspectorSheet(
 
     val activeRenderer: ArSpatialInspectorViewportRenderer? = remember(
         subject,
-        memoryBudgetProfile,
-        assetCacheManager,
+        // Engine construction consumes only physical memory facts from the profile. Its
+        // tier-derived cache limits change with live tier selection but are not engine inputs.
+        memoryBudgetProfile.maxHeapBytes,
+        memoryBudgetProfile.totalDeviceRamBytes,
+        memoryBudgetProfile.isLowRamDevice,
+        effectiveAssetCacheManager,
         gridKey,
         preFlight,
         filamentApiPreference,
         rendererFactory,
     ) {
         if (rendererFactory != null) {
+            effectivePrepareHostEnginesForLaunch?.invoke(deviceTier, memoryBudgetProfile)
             rendererFactory(context, deviceTier)
         } else if (preFlight == null || !preFlight.isFilamentSupported) {
             null
         } else {
+            effectivePrepareHostEnginesForLaunch?.invoke(deviceTier, memoryBudgetProfile)
             runCatching {
                 ArSpatialInspectorRenderer(
                     context = context,
                     subject = subject,
                     deviceTier = deviceTier,
                     memoryBudgetProfile = memoryBudgetProfile,
-                    assetCacheManager = assetCacheManager,
+                    assetCacheManager = effectiveAssetCacheManager,
                     gridKey = gridKey,
                     requestedFilamentApi = FilamentBackendApi.OPENGL_ES,
                     filamentApiPreference = filamentApiPreference,
@@ -281,26 +316,29 @@ internal fun ArSpatialInspectorSheet(
         }
     }
 
-    DisposableEffect(activeRenderer, registerAsActiveEngine, unregisterAsActiveEngine) {
-        if (activeRenderer != null && registerAsActiveEngine != null) {
-            registerAsActiveEngine(activeRenderer)
+    DisposableEffect(activeRenderer, effectiveRegisterAsActiveEngine, effectiveUnregisterAsActiveEngine) {
+        if (activeRenderer != null && effectiveRegisterAsActiveEngine != null) {
+            effectiveRegisterAsActiveEngine(activeRenderer)
         }
         onDispose {
-            if (activeRenderer != null && unregisterAsActiveEngine != null) {
-                unregisterAsActiveEngine(activeRenderer)
+            if (activeRenderer != null && effectiveUnregisterAsActiveEngine != null) {
+                effectiveUnregisterAsActiveEngine(activeRenderer)
             }
         }
     }
 
     val currentRenderer by rememberUpdatedState(activeRenderer)
-    LaunchedEffect(trimEventFlow, registerAsActiveEngine) {
-        if (registerAsActiveEngine != null) return@LaunchedEffect
-        val events = trimEventFlow ?: return@LaunchedEffect
+    LaunchedEffect(effectiveTrimEventFlow, effectiveRegisterAsActiveEngine) {
+        if (effectiveRegisterAsActiveEngine != null) return@LaunchedEffect
+        val events = effectiveTrimEventFlow ?: return@LaunchedEffect
         events.drop(1).collect { event ->
             currentRenderer?.trimMemory(event.tier)
         }
     }
 
+    val currentArCoreAvailability by rememberUpdatedState(arCoreAvailability)
+    val currentCameraPermissionRequester by rememberUpdatedState(activeCameraPermissionRequester)
+    val currentState by rememberUpdatedState(state)
     DisposableEffect(lifecycleOwner, activeRenderer) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
@@ -308,7 +346,23 @@ internal fun ArSpatialInspectorSheet(
                 Lifecycle.Event.ON_STOP,
                 -> activeRenderer?.setPaused(true)
 
-                Lifecycle.Event.ON_RESUME -> activeRenderer?.setPaused(false)
+                Lifecycle.Event.ON_RESUME -> {
+                    activeRenderer?.setPaused(false)
+                    if (currentArCoreAvailability == ArCoreAvailabilityStatus.SUPPORTED_INSTALLED) {
+                        val hasCameraPermission = currentCameraPermissionRequester.hasPermission()
+                        if (hasCameraPermission &&
+                            !currentState.isArMode &&
+                            currentState.fallbackReason == ArSpatialFallbackReason.CAMERA_PERMISSION_DENIED
+                        ) {
+                            state = ArSpatialInspectorReducer.onArModeReady(currentState)
+                        } else if (!hasCameraPermission && currentState.isArMode) {
+                            state = ArSpatialInspectorReducer.onFallbackTo3DStudio(
+                                state = currentState,
+                                reason = ArSpatialFallbackReason.CAMERA_PERMISSION_DENIED,
+                            )
+                        }
+                    }
+                }
 
                 else -> Unit
             }
@@ -404,6 +458,7 @@ internal fun ArSpatialInspectorSheet(
             onReset3dView = {
                 activeRenderer?.reset3dCamera()
             },
+            onRetryCameraPermission = requestCameraPermission,
             modifier = modifier,
         )
     }
@@ -425,6 +480,7 @@ internal fun ArSpatialInspectorContent(
     onReanchor: () -> Unit,
     onReset3dView: () -> Unit,
     modifier: Modifier = Modifier,
+    onRetryCameraPermission: () -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -515,6 +571,7 @@ internal fun ArSpatialInspectorContent(
                     },
                 )
                 .pointerInput(state.isArMode) {
+                    // ui-audio-quiet: 3D AR viewport surface tap delegates anchor placement to caller
                     detectTapGestures(
                         onTap = { offset -> onTapAnchor(offset.x, offset.y) },
                     )
@@ -645,6 +702,7 @@ internal fun ArSpatialInspectorContent(
                     onToggleBoundsOverlay = onToggleBoundsOverlay,
                     onReanchor = onReanchor,
                     onReset3dView = onReset3dView,
+                    onRetryCameraPermission = onRetryCameraPermission,
                     modifier = Modifier
                         .safeBottomBarPadding()
                         .padding(
@@ -753,6 +811,7 @@ private fun ArInspectorMetricCallouts(
         modifier = modifier.padding(horizontal = density.cardPadding),
         contentAlignment = Alignment.Center,
     ) {
+        val density = LocalLinkpointLook.current.densityTokens
         val useCompactRow = isCompactHeight || maxHeight < 120.dp
         if (useCompactRow) {
             LinkpointHorizontalScrollStrip(
@@ -868,6 +927,7 @@ private fun ArInspectorBottomDock(
     onToggleBoundsOverlay: () -> Unit,
     onReanchor: () -> Unit,
     onReset3dView: () -> Unit,
+    onRetryCameraPermission: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -957,7 +1017,7 @@ private fun ArInspectorBottomDock(
                             }
                             val lodCd = stringResource(R.string.ar_inspector_lod_option_cd, label)
                             val isSelected = state.selectedLod == lod
-                            ThemedHudChip(
+                            ThemedChip(
                                 label = label,
                                 selected = isSelected,
                                 role = Role.RadioButton,
@@ -1005,6 +1065,16 @@ private fun ArInspectorBottomDock(
                         modifier = Modifier.testTag("ar_spatial_inspector_reanchor_btn"),
                     )
                 } else {
+                    if (state.fallbackReason == ArSpatialFallbackReason.CAMERA_PERMISSION_DENIED) {
+                        InspectorDockActionPill(
+                            label = stringResource(R.string.ar_inspector_action_retry_camera),
+                            contentDescriptionText = stringResource(R.string.ar_inspector_action_retry_camera_cd),
+                            icon = LinkpointIcons.Media.Camera,
+                            active = false,
+                            onClick = onRetryCameraPermission,
+                            modifier = Modifier.testTag("ar_spatial_inspector_retry_camera_btn"),
+                        )
+                    }
                     InspectorDockActionPill(
                         label = stringResource(R.string.ar_inspector_action_reset_view),
                         contentDescriptionText = stringResource(R.string.ar_inspector_action_reset_view_cd),
@@ -1028,7 +1098,7 @@ private fun InspectorDockActionPill(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    ThemedHudChip(
+    ThemedChip(
         label = label,
         icon = icon,
         active = active,

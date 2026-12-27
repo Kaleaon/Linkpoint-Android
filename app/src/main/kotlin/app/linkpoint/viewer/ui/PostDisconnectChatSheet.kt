@@ -49,14 +49,14 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.OverflowMenuAction
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -317,7 +317,7 @@ internal fun PostDisconnectChatSheet(
 
                     ThemedSurface(
                         shape = MaterialTheme.shapes.medium,
-                        containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
+                        containerColor = cs.themedSubtleContainerTint(ContainerTone.ERROR),
                         contentColor = cs.error,
                         border = LocalLinkpointLook.current.borderStroke(color = cs.error),
                         modifier = Modifier
@@ -396,7 +396,7 @@ internal fun PostDisconnectChatSheet(
                             ) {
                                 for (threadIndex in partitionedIm.inline) {
                                     val thread = imThreads[threadIndex]
-                                    ThemedHudChip(
+                                    ThemedChip(
                                         label = thread.title,
                                         icon = LinkpointIcons.Avatar.Profile,
                                         selected = thread.key == selectedImThreadKey,
@@ -442,7 +442,7 @@ internal fun PostDisconnectChatSheet(
                             ) {
                                 for (threadIndex in partitionedGroups.inline) {
                                     val thread = groupThreads[threadIndex]
-                                    ThemedHudChip(
+                                    ThemedChip(
                                         label = thread.title,
                                         icon = LinkpointIcons.Avatar.NearbyGroup,
                                         selected = thread.key == selectedGroupThreadKey,
@@ -544,16 +544,8 @@ internal fun PostDisconnectChatSheet(
                         copiedAnnouncement = copiedText
                     },
                     selfId = selfId,
-                    headerContent = {
-                        item(key = "post_disconnect_header") {
-                            headerChrome()
-                        }
-                    },
-                    footerContent = {
-                        item(key = "post_disconnect_footer") {
-                            footerChrome()
-                        }
-                    },
+                    headerContent = headerChrome,
+                    footerContent = footerChrome,
                     modifier = Modifier.fillMaxSize(),
                 )
             } else {

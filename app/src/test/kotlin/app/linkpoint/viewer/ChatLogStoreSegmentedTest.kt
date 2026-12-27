@@ -1,6 +1,7 @@
 package app.linkpoint.viewer
 
 import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.viewer.data.ChatLogRecord
 import app.linkpoint.viewer.data.ChatLogStore
 import org.junit.Assert.assertEquals
@@ -13,14 +14,6 @@ import java.nio.file.Files
 import java.util.UUID
 
 class ChatLogStoreSegmentedTest {
-    private fun resolveAppFile(relativePath: String): File {
-        val candidates = listOf(
-            File(relativePath),
-            File("app/$relativePath"),
-        )
-        return candidates.firstOrNull { it.exists() }
-            ?: error("Could not locate $relativePath from ${File(".").absolutePath}")
-    }
 
     @Test
     fun `appending 10000 700-byte lines rotates segments without rewriting and stays within tier ceiling plus active segment`() {
@@ -245,7 +238,7 @@ class ChatLogStoreSegmentedTest {
 
     @Test
     fun `ViewerHost and PresenceAndLogsUi wire IO notice logging, debounced background search, and FileProvider URI share`() {
-        val viewerHost = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt").readText()
+        val viewerHost = KotlinPackageSourceLookup.readPackageSource("viewer-host", "app.linkpoint.viewer")
         val noticeFnStart = viewerHost.indexOf("private fun startGroupNoticeChatLogging()")
         assertTrue("startGroupNoticeChatLogging must exist", noticeFnStart >= 0)
         val noticeFnSnippet = viewerHost.substring(noticeFnStart, (noticeFnStart + 180).coerceAtMost(viewerHost.length))
@@ -258,7 +251,7 @@ class ChatLogStoreSegmentedTest {
             viewerHost.contains("maxLogBytes = prefs.deviceTierDefaults.chatLogMaxBytes"),
         )
 
-        val presenceLogs = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/PresenceAndLogsUi.kt").readText()
+        val presenceLogs = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         val sheetStart = presenceLogs.indexOf("fun ChatLogHistorySheet(")
         assertTrue("ChatLogHistorySheet must exist", sheetStart >= 0)
         val sheetCode = presenceLogs.substring(sheetStart)

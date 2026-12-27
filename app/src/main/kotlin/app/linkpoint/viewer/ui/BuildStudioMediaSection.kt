@@ -12,10 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Public
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -44,12 +40,12 @@ import app.linkpoint.core.scene.ObjectMediaPlayback
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.viewer.R
-import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.input.WorldInput
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -81,7 +77,7 @@ internal fun BuildStudioMediaSection(
     isConnected: Boolean = backend.canMutate,
     canModifyObject: Boolean,
     readOnlyMsg: String,
-    host: ViewerHost? = null,
+    materialEnv: BuildMaterialEnvironment = BuildMaterialEnvironment.Offline(),
     onTextureEntryUpdated: (TextureEntry, TextureEntry) -> Unit,
     onStatus: (String, Boolean) -> Unit,
     onSceneVersionRefresh: () -> Unit,
@@ -304,7 +300,7 @@ internal fun BuildStudioMediaSection(
     )
 
     BuildStudioMediaGeneralControls(
-        host = host,
+        worldInput = materialEnv.worldInput,
         authoringEnabled = authoringEnabled,
         homeUrl = homeUrl,
         currentUrl = inspectedEntry?.currentUrl,
@@ -362,7 +358,7 @@ internal fun BuildStudioMediaSection(
     )
 
     BuildStudioMediaWhitelistAccordion(
-        host = host,
+        worldInput = materialEnv.worldInput,
         expanded = whitelistExpanded,
         authoringEnabled = authoringEnabled,
         whitelistEnable = whitelistEnable,
@@ -493,11 +489,11 @@ private fun BuildStudioMediaSummaryCard(
                     modifier = Modifier
                         .size(40.dp)
                         .clip(MaterialTheme.shapes.small)
-                        .background(cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f))
+                        .background(cs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f))
                         .themedBorder(color = cs.primaryContainer.copy(alpha = 0.45f), shape = MaterialTheme.shapes.small),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Public,
+                        imageVector = LinkpointIcons.World.PublicGlobe,
                         contentDescription = null,
                         tint = cs.primary,
                         modifier = Modifier.size(20.dp),
@@ -583,7 +579,7 @@ private fun BuildStudioMediaSummaryCard(
 
 @Composable
 private fun BuildStudioMediaGeneralControls(
-    host: ViewerHost?,
+    worldInput: WorldInput?,
     authoringEnabled: Boolean,
     homeUrl: String,
     currentUrl: String?,
@@ -620,7 +616,7 @@ private fun BuildStudioMediaGeneralControls(
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
         modifier = Modifier
             .fillMaxWidth()
-            .then(if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier)
+            .then(if (worldInput != null) Modifier.worldTextInputFocus(worldInput) else Modifier)
             .testTag("build_media_home_url"),
     )
 
@@ -667,7 +663,7 @@ private fun BuildStudioMediaGeneralControls(
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             modifier = Modifier
                 .weight(1f)
-                .then(if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier)
+                .then(if (worldInput != null) Modifier.worldTextInputFocus(worldInput) else Modifier)
                 .testTag("build_media_width"),
         )
         ThemedTextField(
@@ -680,7 +676,7 @@ private fun BuildStudioMediaGeneralControls(
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             modifier = Modifier
                 .weight(1f)
-                .then(if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier)
+                .then(if (worldInput != null) Modifier.worldTextInputFocus(worldInput) else Modifier)
                 .testTag("build_media_height"),
         )
     }
@@ -823,7 +819,7 @@ private fun BuildStudioMediaPermissionsAccordion(
                     modifier = Modifier.weight(1f),
                 )
                 Icon(
-                    imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                    imageVector = if (expanded) LinkpointIcons.Nav.ExpandLess else LinkpointIcons.Nav.ExpandMore,
                     contentDescription = null,
                     tint = cs.onSurfaceVariant,
                 )
@@ -886,7 +882,7 @@ private fun BuildStudioMediaPermissionsAccordion(
 
 @Composable
 private fun BuildStudioMediaWhitelistAccordion(
-    host: ViewerHost?,
+    worldInput: WorldInput?,
     expanded: Boolean,
     authoringEnabled: Boolean,
     whitelistEnable: Boolean,
@@ -935,7 +931,7 @@ private fun BuildStudioMediaWhitelistAccordion(
                     modifier = Modifier.weight(1f),
                 )
                 Icon(
-                    imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                    imageVector = if (expanded) LinkpointIcons.Nav.ExpandLess else LinkpointIcons.Nav.ExpandMore,
                     contentDescription = null,
                     tint = cs.onSurfaceVariant,
                 )
@@ -974,7 +970,7 @@ private fun BuildStudioMediaWhitelistAccordion(
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                             modifier = Modifier
                                 .weight(1f)
-                                .then(if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier)
+                                .then(if (worldInput != null) Modifier.worldTextInputFocus(worldInput) else Modifier)
                                 .testTag("build_media_whitelist_input"),
                         )
                         ThemedButton(

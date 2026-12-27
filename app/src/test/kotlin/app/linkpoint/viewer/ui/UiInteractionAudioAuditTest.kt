@@ -1,16 +1,20 @@
 package app.linkpoint.viewer.ui
 
 import app.linkpoint.core.UiInteractionAudioScanner
+import app.linkpoint.viewer.isExplicitSlimExport
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assume
 import org.junit.Test
+import java.io.File
 
 /**
  * Zero-raw static audit guardrail ensuring every interactive control in
- * `app/src/main/kotlin/app/linkpoint/viewer/ui/` routes through `Modifier.audioClickable`,
+ * `app/src/main/kotlin/app/linkpoint/viewer/` and `wear/src/main/kotlin/app/linkpoint/wear/ui/`
+ * routes through audio-aware modifiers/primitives (`Modifier.audioClickable`,
  * `Modifier.audioCombinedClickable`, `Modifier.audioSelectable`, `Modifier.audioToggleable`,
- * or shared `Themed*` audio primitives rather than raw `.clickable`, `.combinedClickable`,
- * `.selectable`, or `.toggleable`.
+ * `Themed*`, `WearAudio*`) and that discrete `detectTapGestures` / `.onKeyEvent` handlers emit
+ * UI interaction audio or carry an explicit reviewed quiet marker.
  */
 class UiInteractionAudioAuditTest {
 
@@ -20,16 +24,30 @@ class UiInteractionAudioAuditTest {
         val violations = UiInteractionAudioScanner.scanDirectory(viewerRoot)
 
         assertTrue(
-            "Raw .clickable/.combinedClickable/.selectable/.toggleable modifiers or raw Material 3 controls found in " +
-                "app/src/main/kotlin/app/linkpoint/viewer/ outside allowlisted audio primitives " +
-                "(${UiInteractionAudioScanner.ALLOWED_AUDIO_PRIMITIVE_FILES}):\n" +
+            "UI interaction audio violations found in app/src/main/kotlin/app/linkpoint/viewer/:\n" +
                 violations.joinToString("\n"),
             violations.isEmpty(),
         )
     }
 
     @Test
-    fun scannerRejectsRawModifiersInUiScreensAndAcceptsAudioModifiersAndAllowlistedPrimitives() {
+    fun zeroRawInteractiveControlsInWearUiScreens() {
+        Assume.assumeTrue(
+            "Full repository checkout required for optional :wear UI audio audit",
+            !isExplicitSlimExport(File(".")),
+        )
+        val wearUiRoot = UiInteractionAudioScanner.resolveWearUiRoot()
+        val violations = UiInteractionAudioScanner.scanWearDirectory(wearUiRoot)
+
+        assertTrue(
+            "Wear UI interaction audio violations found in wear/src/main/kotlin/app/linkpoint/wear/ui/:\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun scannerRejectsRawModifiersInUiScreensAndRequiresNarrowMarkersInPrimitiveFiles() {
         val screenWithViolations =
             """
             package app.linkpoint.viewer.ui
@@ -61,16 +79,47 @@ class UiInteractionAudioAuditTest {
             violations.map { it.modifierName },
         )
 
+        // Previously whole-file-exempt primitive files must now flag unannotated raw modifiers.
         for (allowedFile in UiInteractionAudioScanner.ALLOWED_AUDIO_PRIMITIVE_FILES) {
-            assertTrue(
-                "Allowlisted primitive $allowedFile must be exempt",
-                UiInteractionAudioScanner.scanSource(allowedFile, screenWithViolations).isEmpty(),
+            assertEquals(
+                "Unannotated raw modifiers inside primitive $allowedFile must be flagged",
+                listOf("clickable", "combinedClickable", "selectable", "toggleable"),
+                UiInteractionAudioScanner.scanSource(allowedFile, screenWithViolations).map { it.modifierName },
             )
         }
+
+        // Narrow line-scoped `// ui-audio-primitive:` markers are honored inside primitive files only.
+        val annotatedPrimitive =
+            """
+            package app.linkpoint.viewer.ui.components
+            import androidx.compose.ui.Modifier
+            fun PrimitiveWrapper() {
+                // ui-audio-primitive: wrapper dispatches UI audio
+                val a = Modifier.clickable(role = Role.Button) { }
+                // ui-audio-primitive: wrapper dispatches UI audio
+                Button(onClick = {}) {}
+            }
+            """.trimIndent()
+
+        for (allowedFile in UiInteractionAudioScanner.ALLOWED_AUDIO_PRIMITIVE_FILES) {
+            assertTrue(
+                "Line-annotated primitive $allowedFile must pass",
+                UiInteractionAudioScanner.scanSource(allowedFile, annotatedPrimitive).isEmpty(),
+            )
+            assertTrue(
+                "Line-annotated primitive ui/$allowedFile must pass",
+                UiInteractionAudioScanner.scanSource("ui/$allowedFile", annotatedPrimitive).isEmpty(),
+            )
+        }
+        assertEquals(
+            "ui-audio-primitive marker must NOT bypass scanner in non-primitive screen files",
+            listOf("clickable", "Button"),
+            UiInteractionAudioScanner.scanSource("RegularScreen.kt", annotatedPrimitive).map { it.modifierName },
+        )
     }
 
     @Test
-    fun scannerRejectsRawSwitchAndClickableSurfaceWhileAllowingNonClickableSurfaceAndPrimitives() {
+    fun scannerRejectsRawSwitchAndClickableOrToggleableSurfaceWhileAllowingNonInteractiveSurface() {
         val screenWithMaterialControls =
             """
             package app.linkpoint.viewer.ui
@@ -84,6 +133,12 @@ class UiInteractionAudioAuditTest {
                 )
                 Surface(
                     onClick = {},
+                    modifier = Modifier,
+                ) {
+                }
+                Surface(
+                    checked = true,
+                    onCheckedChange = {},
                     modifier = Modifier,
                 ) {
                 }
@@ -102,7 +157,7 @@ class UiInteractionAudioAuditTest {
                 )
                 // Switch(checked = false, onCheckedChange = {})
                 // Surface(onClick = {}) {}
-                val literal = "Switch(checked = true) Surface(onClick = {})"
+                val literal = "Switch(checked = true) Surface(onClick = {}) Surface(onCheckedChange = {})"
             }
             """.trimIndent()
 
@@ -111,6 +166,7 @@ class UiInteractionAudioAuditTest {
             listOf(
                 UiInteractionAudioScanner.RAW_SWITCH_VIOLATION,
                 UiInteractionAudioScanner.CLICKABLE_SURFACE_VIOLATION,
+                UiInteractionAudioScanner.TOGGLEABLE_SURFACE_VIOLATION,
             ),
             violations.map { it.modifierName },
         )
@@ -132,13 +188,6 @@ class UiInteractionAudioAuditTest {
             "Non-clickable Surface with audioSelectable modifier must not be flagged",
             UiInteractionAudioScanner.scanSource("DecorativeSurfaceScreen.kt", nonClickableSurfaceOnly).isEmpty(),
         )
-
-        for (allowedFile in UiInteractionAudioScanner.ALLOWED_AUDIO_PRIMITIVE_FILES) {
-            assertTrue(
-                "Allowlisted primitive $allowedFile must be exempt from Switch/Surface checks",
-                UiInteractionAudioScanner.scanSource(allowedFile, screenWithMaterialControls).isEmpty(),
-            )
-        }
     }
 
     @Test
@@ -154,10 +203,20 @@ class UiInteractionAudioAuditTest {
                 OutlinedButton(onClick = {}) {}
                 TextButton(onClick = {}) {}
                 FloatingActionButton(onClick = {}) {}
+                SmallFloatingActionButton(onClick = {}) {}
+                LargeFloatingActionButton(onClick = {}) {}
+                ExtendedFloatingActionButton(onClick = {}) {}
+                FilledIconToggleButton(checked = true, onCheckedChange = {}) {}
+                FilledTonalIconToggleButton(checked = true, onCheckedChange = {}) {}
+                OutlinedIconToggleButton(checked = true, onCheckedChange = {}) {}
                 Checkbox(checked = true, onCheckedChange = {})
                 RadioButton(selected = true, onClick = {})
                 FilterChip(selected = true, onClick = {}, label = {})
+                ElevatedFilterChip(selected = true, onClick = {}, label = {})
                 AssistChip(onClick = {}, label = {})
+                ElevatedAssistChip(onClick = {}, label = {})
+                ElevatedSuggestionChip(onClick = {}, label = {})
+                LeadingIconTab(selected = true, onClick = {}, text = {}, icon = {})
                 Slider(value = 0.5f, onValueChange = {})
                 DropdownMenu(expanded = true, onDismissRequest = {}) {}
                 DropdownMenuItem(text = {}, onClick = {})
@@ -166,6 +225,8 @@ class UiInteractionAudioAuditTest {
                 NavigationBarItem(selected = true, onClick = {}, icon = {})
                 NavigationRailItem(selected = true, onClick = {}, icon = {})
                 Card(onClick = {}, modifier = Modifier) {}
+                ElevatedCard(onClick = {}, modifier = Modifier) {}
+                OutlinedCard(onClick = {}, modifier = Modifier) {}
                 Popup(onDismissRequest = {}) {}
                 Dialog(onDismissRequest = {}) {}
                 SkinSlider(value = 0.5f, onValueChange = {})
@@ -181,10 +242,20 @@ class UiInteractionAudioAuditTest {
                 "OutlinedButton",
                 "TextButton",
                 "FloatingActionButton",
+                "SmallFloatingActionButton",
+                "LargeFloatingActionButton",
+                "ExtendedFloatingActionButton",
+                "FilledIconToggleButton",
+                "FilledTonalIconToggleButton",
+                "OutlinedIconToggleButton",
                 "Checkbox",
                 "RadioButton",
                 "FilterChip",
+                "ElevatedFilterChip",
                 "AssistChip",
+                "ElevatedAssistChip",
+                "ElevatedSuggestionChip",
+                "LeadingIconTab",
                 "Slider",
                 "DropdownMenu",
                 "DropdownMenuItem",
@@ -193,6 +264,8 @@ class UiInteractionAudioAuditTest {
                 "NavigationBarItem",
                 "NavigationRailItem",
                 UiInteractionAudioScanner.CLICKABLE_CARD_VIOLATION,
+                UiInteractionAudioScanner.CLICKABLE_ELEVATED_CARD_VIOLATION,
+                UiInteractionAudioScanner.CLICKABLE_OUTLINED_CARD_VIOLATION,
                 UiInteractionAudioScanner.RAW_POPUP_VIOLATION,
                 UiInteractionAudioScanner.RAW_DIALOG_VIOLATION,
                 UiInteractionAudioScanner.DIRECT_SKIN_SLIDER_VIOLATION,
@@ -200,26 +273,21 @@ class UiInteractionAudioAuditTest {
             violations.map { it.modifierName },
         )
         assertTrue(
-            "Every violation message must point to a Themed* replacement",
+            "Every violation message must point to a Themed* replacement: $violations",
             violations.all { it.toString().contains("Themed") },
         )
-
-        for (allowedFile in UiInteractionAudioScanner.ALLOWED_AUDIO_PRIMITIVE_FILES) {
-            assertTrue(
-                "Allowlisted primitive $allowedFile must be exempt from expanded control checks",
-                UiInteractionAudioScanner.scanSource(allowedFile, screenWithAllRawControls).isEmpty(),
-            )
-        }
     }
 
     @Test
-    fun scannerAllowsNonClickableCardSharedThemedWrappersAndMaskedCommentsOrStrings() {
+    fun scannerAllowsNonClickableCardsSharedThemedWrappersAndMaskedCommentsOrStrings() {
         val cleanScreen =
             """
             package app.linkpoint.viewer.ui
             import androidx.compose.ui.Modifier
             fun CleanScreen() {
                 Card(shape = MaterialTheme.shapes.medium) {}
+                ElevatedCard(shape = MaterialTheme.shapes.medium) {}
+                OutlinedCard(shape = MaterialTheme.shapes.medium) {}
                 Card(
                     shape = MaterialTheme.shapes.medium,
                     modifier = Modifier.audioClickable(onClick = {}),
@@ -256,8 +324,211 @@ class UiInteractionAudioAuditTest {
 
         val violations = UiInteractionAudioScanner.scanSource("CleanScreen.kt", cleanScreen)
         assertTrue(
-            "Clean screen with non-clickable Card, Themed* controls, and masked comments/strings must have zero violations: $violations",
+            "Clean screen with non-clickable Cards, Themed* controls, and masked comments/strings must have zero violations: $violations",
             violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun scannerFlagsSilentTapGesturesAndKeyEventsAndDoubleFiringChainsWhileAllowingDragAndTransform() {
+        val gestureSample =
+            """
+            package app.linkpoint.viewer.ui
+            import androidx.compose.ui.Modifier
+            fun GestureSample(performUiAudio: (UiInteractionSound) -> Unit) {
+                val silentTap = Modifier.pointerInput(Unit) {
+                    detectTapGestures(onTap = { doThing() })
+                }
+                val silentKey = Modifier.onKeyEvent { event ->
+                    doKey(event)
+                    true
+                }
+                val doubleFire = Modifier
+                    .pointerInput(Unit) {
+                        detectTapGestures { offset ->
+                            performUiAudio(UiInteractionSound.BUTTON_TAP)
+                            selectPoint(offset)
+                        }
+                    }
+                    .semantics { contentDescription = "Tile" }
+                    .audioClickable(onClick = { selectCenter() })
+                val reverseDoubleFire = Modifier
+                    .audioClickable(onClick = { selectCenter() })
+                    .pointerInput(Unit) {
+                        detectTapGestures { offset ->
+                            performUiAudio(UiInteractionSound.BUTTON_TAP)
+                            selectPoint(offset)
+                        }
+                    }
+                val audioWiredTap = Modifier.pointerInput(Unit) {
+                    detectTapGestures(onLongPress = {
+                        performUiAudio(UiInteractionSound.BUTTON_TAP)
+                        openMenu()
+                    })
+                }
+                val quietTap = Modifier.pointerInput(Unit) {
+                    // ui-audio-quiet: consumes interior modal taps
+                    detectTapGestures {}
+                }
+                val quietKey = Modifier
+                    // ui-audio-quiet: Escape returns focus to viewport
+                    .onKeyEvent { event -> returnFocus(event) }
+                val continuousDrag = Modifier.pointerInput(Unit) {
+                    detectDragGestures { _, _ -> }
+                }
+                val continuousTransform = Modifier.pointerInput(Unit) {
+                    detectTransformGestures { _, _, _, _ -> }
+                }
+            }
+            """.trimIndent()
+
+        val violations = UiInteractionAudioScanner.scanSource("GestureSample.kt", gestureSample)
+        assertEquals(
+            listOf(
+                UiInteractionAudioScanner.SILENT_TAP_GESTURE_VIOLATION,
+                UiInteractionAudioScanner.SILENT_KEY_EVENT_VIOLATION,
+                UiInteractionAudioScanner.DOUBLE_FIRING_GESTURE_VIOLATION,
+                UiInteractionAudioScanner.DOUBLE_FIRING_GESTURE_VIOLATION,
+            ),
+            violations.map { it.modifierName },
+        )
+    }
+
+    @Test
+    fun scannerRequiresActualAudioInvocationRatherThanAnEnumOrDispatcherReference() {
+        val sample = """
+            fun GestureSample() {
+                Modifier.pointerInput(Unit) {
+                    detectTapGestures { log(UiInteractionSound.BUTTON_TAP) }
+                }
+                Modifier.onKeyEvent { event ->
+                    val callback = LocalUiAudioFeedback.current
+                    doKey(event)
+                    true
+                }
+                Modifier.pointerInput(Unit) {
+                    detectTapGestures { latestPerformUiAudio(UiInteractionSound.BUTTON_TAP) }
+                }
+                Modifier.onKeyEvent {
+                    currentPerformUiAudio.invoke(UiInteractionSound.BUTTON_TAP)
+                    true
+                }
+                Modifier.pointerInput(Unit) {
+                    detectTapGestures { view.playSoundEffect(SoundEffectConstants.CLICK) }
+                }
+            }
+        """.trimIndent()
+
+        assertEquals(
+            listOf(
+                UiInteractionAudioScanner.SILENT_TAP_GESTURE_VIOLATION,
+                UiInteractionAudioScanner.SILENT_KEY_EVENT_VIOLATION,
+            ),
+            UiInteractionAudioScanner.scanSource("GestureSample.kt", sample).map { it.modifierName },
+        )
+    }
+
+    @Test
+    fun scannerOnlyHonorsRealScopedLineCommentsNotStringOrBlockCommentMarkers() {
+        val gestures = """
+            fun GestureSample() {
+                Modifier.pointerInput(Unit) {
+                    val quoted = "// ui-audio-quiet: merely a string"
+                    detectTapGestures {}
+                    /* // ui-audio-quiet: a nested block comment */
+                    detectTapGestures {}
+                    detectTapGestures { show("// ui-audio-quiet: same line string") }
+                    // ui-audio-quiet: deliberately consumes a tap
+                    detectTapGestures {}
+                    detectTapGestures {} // ui-audio-quiet: deliberately consumes this tap
+                    detectTapGestures {}
+                }
+            }
+        """.trimIndent()
+        val violations = UiInteractionAudioScanner.scanSource("GestureSample.kt", gestures)
+        assertEquals(listOf(4, 6, 7, 11), violations.map { it.lineNumber })
+        assertTrue(violations.all { it.modifierName == UiInteractionAudioScanner.SILENT_TAP_GESTURE_VIOLATION })
+
+        val primitive = """
+            fun PrimitiveSample() {
+                val quoted = "// ui-audio-primitive: merely a string"
+                Button(onClick = {}) {}
+                /* // ui-audio-primitive: block comment */
+                Button(onClick = {}) {}
+                // ui-audio-primitive: genuine wrapper
+                Button(onClick = {}) {}
+                Button(onClick = {}) {} // ui-audio-primitive: genuine wrapper
+                Button(onClick = {}) {}
+            }
+        """.trimIndent()
+        assertEquals(
+            listOf(3, 5, 9),
+            UiInteractionAudioScanner.scanSource("components/LinkpointUiAudio.kt", primitive).map { it.lineNumber },
+        )
+        assertEquals(
+            listOf(3, 5, 9),
+            UiInteractionAudioScanner.scanWearSource("WearUiAudio.kt", primitive).map { it.lineNumber },
+        )
+        for (nested in listOf("nested/WearUiAudio.kt", "ui/WearUiAudio.kt")) {
+            assertEquals(
+                listOf(3, 5, 7, 8, 9),
+                UiInteractionAudioScanner.scanWearSource(nested, primitive).map { it.lineNumber },
+            )
+        }
+    }
+
+    @Test
+    fun scannerEnforcesWearComposeRulesAndNarrowWearPrimitiveMarkers() {
+        val wearScreen =
+            """
+            package app.linkpoint.wear.ui
+            fun SampleWearScreen() {
+                Button(onClick = {}, label = {})
+                CompactButton(onClick = {}, label = {})
+                Chip(onClick = {}, label = {})
+                ToggleButton(checked = true, onCheckedChange = {}) {}
+                TitleCard(onClick = { refresh() }, title = {}) {}
+                TitleCard(onClick = {}, enabled = false, title = {}) {}
+                WearAudioButton(onClick = {}, label = {})
+                WearAudioCompactButton(onClick = {}, label = {})
+                WearAudioTitleCard(onClick = { refresh() }, title = {}) {}
+            }
+            """.trimIndent()
+
+        val violations = UiInteractionAudioScanner.scanWearSource("SampleWearScreen.kt", wearScreen)
+        assertEquals(
+            listOf(
+                "Button",
+                "CompactButton",
+                "Chip",
+                "ToggleButton",
+                UiInteractionAudioScanner.CLICKABLE_WEAR_TITLE_CARD_VIOLATION,
+            ),
+            violations.map { it.modifierName },
+        )
+        assertTrue(
+            "Wear violations must recommend WearAudio* wrappers: $violations",
+            violations.all { it.toString().contains("WearAudio") },
+        )
+
+        val unannotatedWearPrimitive = "fun WearAudioButton() { Button(onClick = {}, label = {}) }"
+        assertEquals(
+            "Unannotated Button inside WearUiAudio.kt must be flagged",
+            listOf("Button"),
+            UiInteractionAudioScanner.scanWearSource("WearUiAudio.kt", unannotatedWearPrimitive)
+                .map { it.modifierName },
+        )
+
+        val annotatedWearPrimitive =
+            """
+            fun WearAudioButton() {
+                // ui-audio-primitive: wraps Wear Button with click audio
+                Button(onClick = {}, label = {})
+            }
+            """.trimIndent()
+        assertTrue(
+            "Line-annotated WearUiAudio.kt primitive must pass",
+            UiInteractionAudioScanner.scanWearSource("WearUiAudio.kt", annotatedWearPrimitive).isEmpty(),
         )
     }
 
@@ -287,18 +558,10 @@ class UiInteractionAudioAuditTest {
             UiInteractionAudioScanner.scanSource("components/ParcelAudioBar.kt", bypassSample)
                 .map { it.modifierName },
         )
-        for (allowedFile in UiInteractionAudioScanner.ALLOWED_AUDIO_PRIMITIVE_FILES) {
-            assertTrue(
-                "Allowlisted primitive ui/$allowedFile must be exempt when scanning viewer root",
-                UiInteractionAudioScanner.scanSource("ui/$allowedFile", bypassSample).isEmpty(),
-            )
-        }
     }
 
     @Test
     fun scannerMasksCharacterLiteralsContainingQuotesWithoutInvertingSubsequentCode() {
-        // Modeled after LslScriptEditorDialog.kt:L3586-L3667 where an odd count of '"' char
-        // literals previously opened a bogus double-quoted string span and hid raw controls.
         val fixtureWithCharLiterals =
             """
             package app.linkpoint.viewer.ui

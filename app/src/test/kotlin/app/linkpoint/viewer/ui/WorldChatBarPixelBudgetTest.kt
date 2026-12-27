@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -98,6 +99,43 @@ class WorldChatBarPixelBudgetTest {
                 targetSize = targetSize,
                 stackedChipWidth = targetSize,
                 layoutDensity = density,
+            ),
+        )
+    }
+
+    @Test
+    fun nonFiniteMeasurementsPreserveSafeFallbacksAtRealDensity() {
+        assertFalse(shouldUseCompactChatBarForWidthBudget(Dp.Unspecified, 48.dp, layoutDensity = 1.5f))
+        assertFalse(shouldUseTwoRowCompactChatBarLayout(Dp.Unspecified, 48.dp, 48.dp, layoutDensity = 1.5f))
+        assertTrue(
+            shouldUseCompactChatBarForWidthBudget(
+                availableWidth = 500.dp,
+                targetSize = Dp.Unspecified,
+                inlineChromeWidth = Dp.Infinity,
+                layoutDensity = 1.5f,
+            ),
+        )
+        assertTrue(
+            shouldUseCompactChatBarForWidthBudget(
+                availableWidth = 500.dp,
+                targetSize = Dp.Infinity,
+                buttonCount = 1,
+                layoutDensity = 1.5f,
+            ),
+        )
+        assertEquals(
+            computeNonCompactChatBarMinWidthDp(48.dp, layoutDensity = 1.5f),
+            computeNonCompactChatBarMinWidthDp(Dp.Unspecified, rangeButtonWidth = Dp.Unspecified, layoutDensity = 1.5f),
+        )
+        assertEquals(
+            computeNonCompactChatBarMinWidthDp(48.dp),
+            computeNonCompactChatBarMinWidthDp(48.dp, layoutDensity = Float.NaN),
+        )
+        assertTrue(
+            shouldUseCompactChatBarForWidthBudget(
+                availableWidth = 500.dp,
+                targetSize = 1_000_000_000.dp,
+                layoutDensity = 1.5f,
             ),
         )
     }

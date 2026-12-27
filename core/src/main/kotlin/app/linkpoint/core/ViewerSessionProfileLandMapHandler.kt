@@ -2095,42 +2095,71 @@ internal class ViewerSessionProfileLandMapHandler(
      * to the region's `RenderMaterials` capability URL (preserved verbatim with its original
      * `http://` or `https://` scheme).
      *
-     * Rejects synthetic local-only texture UUIDs via
-     * [app.linkpoint.core.image.LocalTextureRegistry.containsSyntheticUuid], prevents concurrent
-     * overlapping commits via [ViewerSession.legacyMaterialEditInFlight], and updates or invalidates
-     * [legacyMaterialFetcher] cache entries on success.
+     * Delegates to [commitLegacyFaceMaterialsBatch] so single-prim and cross-prim callers share
+     * synthetic-UUID rejection, verbatim capability URL handling, [ViewerSession.legacyMaterialEditInFlight]
+     * single-flight guarding, and [legacyMaterialFetcher] cache updates.
      */
     suspend fun commitLegacyFaceMaterials(
         localId: Long,
         faceIndices: Collection<Int>,
         material: app.linkpoint.core.scene.LegacyMaterial?,
         legacyMaterialFetcher: app.linkpoint.core.scene.LegacyMaterialFetcher? = null,
+    ): Boolean = commitLegacyFaceMaterialsBatch(
+        entries = faceIndices.map { face ->
+            app.linkpoint.core.scene.LegacyMaterialPutEntry(
+                localId = localId,
+                face = face,
+                material = material,
+            )
+        },
+        legacyMaterialFetcher = legacyMaterialFetcher,
+    )
+
+    /**
+     * Commit a batch of legacy Blinn-Phong material updates across one or more prims via a single
+     * HTTP `PUT` (`FullMaterialsPerFace`) to the region's `RenderMaterials` capability URL
+     * (preserved verbatim with its original `http://` or `https://` scheme).
+     *
+     * Rejects any batch containing synthetic local-only texture UUIDs via
+     * [app.linkpoint.core.image.LocalTextureRegistry.containsSyntheticUuid], prevents concurrent
+     * overlapping commits via [ViewerSession.legacyMaterialEditInFlight], and updates or invalidates
+     * [legacyMaterialFetcher] cache entries on success.
+     */
+    suspend fun commitLegacyFaceMaterialsBatch(
+        entries: List<app.linkpoint.core.scene.LegacyMaterialPutEntry>,
+        legacyMaterialFetcher: app.linkpoint.core.scene.LegacyMaterialFetcher? = null,
     ): Boolean {
         with(session) {
-            if (material != null && app.linkpoint.core.image.LocalTextureRegistry.containsSyntheticUuid(material)) {
+            if (
+                entries.any { entry ->
+                    val mat = entry.material
+                    mat != null && app.linkpoint.core.image.LocalTextureRegistry.containsSyntheticUuid(mat)
+                }
+            ) {
                 return false
             }
             requireConnected()
             val capUrl = _capabilities.value["RenderMaterials"]?.takeIf { it.isNotBlank() } ?: return false
-            val validFaces = faceIndices.asSequence().filter { it >= 0 }.distinct().toList()
-            if (validFaces.isEmpty()) return false
+            val validEntries = entries.asSequence()
+                .filter { it.face >= 0 }
+                .distinctBy { it.localId to it.face }
+                .toList()
+            if (validEntries.isEmpty()) return false
             if (legacyMaterialEditInFlight) return false
             legacyMaterialEditInFlight = true
             return try {
-                val previousMaterialIds = scene.get(localId)?.textures?.let { te ->
-                    validFaces.map { face -> te.face(face).materialId }
+                val previousMaterialIds = if (legacyMaterialFetcher != null) {
+                    validEntries.asSequence()
+                        .mapNotNull { entry ->
+                            scene.get(entry.localId)?.textures?.face(entry.face)?.materialId
+                        }
                         .filter { it != app.linkpoint.core.scene.FaceAppearance.NULL_ID }
                         .distinct()
-                }.orEmpty()
-                val body = app.linkpoint.core.scene.LegacyMaterialCodec.encodePutRequest(
-                    validFaces.map { face ->
-                        app.linkpoint.core.scene.LegacyMaterialPutEntry(
-                            localId = localId,
-                            face = face,
-                            material = material,
-                        )
-                    },
-                )
+                        .toList()
+                } else {
+                    emptyList()
+                }
+                val body = app.linkpoint.core.scene.LegacyMaterialCodec.encodePutRequest(validEntries)
                 val resp = http.put(
                     capUrl,
                     body,
@@ -2168,22 +2197,21 @@ internal class ViewerSessionProfileLandMapHandler(
             val t = text.trim()
             if (t.isEmpty()) return
             recordUserActivity()
-            setImTyping(toId, false)
-            val sid = Messages.imSessionId(agentId, toId)
             val resolvedPeer = peerName?.takeIf { it.isNotBlank() }
                 ?: names[toId]?.takeIf { it.isNotBlank() }
                 ?: _friends.value.firstOrNull { it.id == toId }?.name?.takeIf { it.isNotBlank() }
+            if (!RlvaImGate.checkSendImOrNotice(this, toId, resolvedPeer)) return
+            setImTyping(toId, false)
+            val sid = Messages.imSessionId(agentId, toId)
             val chunks = ChatOutboundPipeline.prepareOutbound(t, channel = 0, options = chatOutboundOptionsBacking.copy(wrapOutgoingOoc = false))
             if (chunks.isEmpty()) return
             val emittedEntryIds = HashSet<Long>(chunks.size)
             val selfFullName = login!!.fullName
             for (chunk in chunks) {
                 circuit!!.send(Messages.instantMessage(agentId, sessionId, selfFullName, toId, chunk))
-                val entryId = nextId()
-                val _ = emittedEntryIds.add(entryId)
-                addChat(
+                val entryId = appendLiveChat { id ->
                     ChatEntry(
-                        id = entryId,
+                        id = id,
                         kind = ChatKind.IM,
                         fromId = toId,
                         fromName = selfFullName,
@@ -2193,8 +2221,9 @@ internal class ViewerSessionProfileLandMapHandler(
                         outgoing = true,
                         timestampMs = clock(),
                         peerName = resolvedPeer,
-                    ),
-                )
+                    )
+                }
+                val _ = emittedEntryIds.add(entryId)
             }
             if (resolvedPeer == null && toId != Messages.NULL_UUID) {
                 // Request only after the entry exists: a reply processed before
@@ -2232,11 +2261,7 @@ internal class ViewerSessionProfileLandMapHandler(
             if (toId == agentId) return
             val shouldSend = synchronized(outgoingTypingLock) {
                 if (typing) {
-                    if (!typingSettingsBacking.sendImTypingIndicators) {
-                        false
-                    } else {
-                        outgoingImTypingPeers.add(toId)
-                    }
+                    if (!typingSettingsBacking.sendImTypingIndicators || !RlvaImGate.canSendIm(rlva, toId, names[toId])) false else outgoingImTypingPeers.add(toId)
                 } else {
                     outgoingImTypingPeers.remove(toId)
                 }

@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -34,6 +35,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -65,6 +67,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -110,12 +113,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.SemanticsPropertyKey
-import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -171,6 +174,7 @@ import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedNavigationRailItem
 import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
 import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.chromeSurfaceUsesShaderBackdrop
@@ -204,6 +208,7 @@ internal val SHELL_TEXT_RAIL_MAX_BASE_WIDTH: Dp = 180.dp
 internal val SHELL_TEXT_RAIL_MAX_WIDTH: Dp = 220.dp
 
 private val LocalCompactNavBarScrollable = compositionLocalOf<Boolean?> { null }
+internal val LocalCompactNavBarAvailableWidth = compositionLocalOf<Dp?> { null }
 
 /**
  * Measured chrome insets for floating overlay shells (such as [LiquidGlassShell] and the floating
@@ -226,6 +231,49 @@ private val LocalCompactNavBarScrollable = compositionLocalOf<Boolean?> { null }
  *   double-count safe-area insets.
  */
 internal val LocalShellOverlayInsets = compositionLocalOf<PaddingValues> { PaddingValues(0.dp) }
+
+/**
+ * Measured pre-IME bottom chrome height in [Dp] reserved by the active docked navigation shell
+ * (such as [ShellScaffoldFrame], [LcarsSplitFrameShell], or the Zen soft-key scaffold).
+ *
+ * Floating overlay shells that do not shrink their content container for a docked bottom bar
+ * (such as [LiquidGlassShell], [OrbitalHudShell], and [PolishedGlassShell] when its floating pill
+ * dock is active) keep this at `0.dp` so split-pane scaffolds never double-count
+ * [LocalShellOverlayInsets].
+ *
+ * Docked shells hold the last non-IME measured height while the soft keyboard is visible so
+ * `hideBottomBarOnIme` never resets structural `TABLETOP` / `PORTRAIT_STACKED` pane height
+ * classifications mid-edit.
+ */
+internal val LocalShellBottomChromeHeightDp = compositionLocalOf<Dp> { 0.dp }
+
+private class PreImeBottomChromeHolder(var heightDp: Dp? = null)
+
+/**
+ * Tracks a scaffold's pre-IME bottom chrome height in [Dp], holding the last non-IME measurement
+ * while [imeVisible] is `true` so `hideBottomBarOnIme` does not reset structural bottom chrome to
+ * `0.dp` during typing, and resetting whenever [configKeys] change (such as layout pack, compact
+ * height policy, keypad mode, or density changes).
+ */
+@Composable
+internal fun rememberPreImeBottomChromeHeightDp(
+    measuredBottomPaddingDp: Dp,
+    imeVisible: Boolean,
+    vararg configKeys: Any?,
+): Dp {
+    val safeMeasured = measuredBottomPaddingDp.coerceAtLeast(0.dp)
+    val holder = remember(*configKeys) { PreImeBottomChromeHolder() }
+    SideEffect {
+        if (!imeVisible) {
+            holder.heightDp = safeMeasured
+        }
+    }
+    return if (imeVisible) {
+        holder.heightDp ?: safeMeasured
+    } else {
+        safeMeasured
+    }
+}
 
 /**
  * Indicates whether the active floating shell has constrained its bottom navigation dock strictly
@@ -331,12 +379,72 @@ internal fun rememberWindowHeightDp(): Dp {
     return with(density) { containerHeightPx.toDp() }
 }
 
+/**
+ * Resolves the available width in dp for compact navigation chrome, clamping to the logical
+ * leading BOOK pane when the window is in BOOK posture with valid split geometry so scrolling,
+ * overflow fades, and short-label thresholds match the clamped bar width.
+ */
 @Composable
-internal fun rememberShouldScrollCompactNavBar(): Boolean {
+internal fun rememberCompactNavBarAvailableWidthDp(
+    viewportWidthDp: Dp = rememberWindowWidthDp(),
+): Dp = rememberBookLeadingPaneWidthDp(viewportWidthDp = viewportWidthDp) ?: viewportWidthDp
+
+/**
+ * Resolves the [WindowInsetsSides] globally covered by floating overlay chrome so destination
+ * content does not double-count safe-area insets already included in [LocalShellOverlayInsets].
+ *
+ * When floating top or bottom chrome is clamped strictly to the leading book pane
+ * ([topCoversLeadingPaneOnly] / [bottomCoversLeadingPaneOnly]), `Top` and `Bottom` are excluded
+ * from global consumption so trailing-pane content retains status-bar, cutout, and gesture-bar
+ * insets while leading-pane split hosts still consume covered edges locally.
+ */
+internal fun resolveFloatingChromeCoveredSafeAreaSides(
+    hasTopOverlayInset: Boolean = false,
+    hasBottomOverlayInset: Boolean = false,
+    hasStartOverlayInset: Boolean = false,
+    topCoversLeadingPaneOnly: Boolean = false,
+    bottomCoversLeadingPaneOnly: Boolean = false,
+): WindowInsetsSides? {
+    var sides: WindowInsetsSides? = null
+    if (hasTopOverlayInset && !topCoversLeadingPaneOnly) {
+        sides = sides?.plus(WindowInsetsSides.Top) ?: WindowInsetsSides.Top
+    }
+    if (hasBottomOverlayInset && !bottomCoversLeadingPaneOnly) {
+        sides = sides?.plus(WindowInsetsSides.Bottom) ?: WindowInsetsSides.Bottom
+    }
+    if (hasStartOverlayInset) {
+        sides = sides?.plus(WindowInsetsSides.Start) ?: WindowInsetsSides.Start
+    }
+    return sides
+}
+
+/**
+ * Resolves the maximum width in [Dp] available to top canopy chrome inside the leading BOOK pane.
+ *
+ * Returns `null` when [bookLeadingPaneWidthDp] is `null` (not in BOOK posture with valid split
+ * geometry). When [useStartRail] is `true`, subtracts [startRailWidthDp] (and any outer
+ * [horizontalPadding]) so the canopy fits strictly between the start rail and the vertical hinge.
+ */
+internal fun resolveBookLeadingPaneCanopyMaxWidth(
+    bookLeadingPaneWidthDp: Dp?,
+    useStartRail: Boolean,
+    startRailWidthDp: Dp = 0.dp,
+    horizontalPadding: Dp = 0.dp,
+): Dp? {
+    if (bookLeadingPaneWidthDp == null) return null
+    val occupiedStartWidth = if (useStartRail) startRailWidthDp.coerceAtLeast(0.dp) else 0.dp
+    return (bookLeadingPaneWidthDp - occupiedStartWidth - horizontalPadding.coerceAtLeast(0.dp))
+        .coerceAtLeast(0.dp)
+}
+
+@Composable
+internal fun rememberShouldScrollCompactNavBar(
+    availableWidthDp: Dp? = null,
+): Boolean {
     val effectiveScale = currentEffectiveFontScale()
-    val windowWidthDp = rememberWindowWidthDp()
+    val widthDp = availableWidthDp ?: LocalCompactNavBarAvailableWidth.current ?: rememberCompactNavBarAvailableWidthDp()
     return shouldScrollCompactNavBar(
-        windowWidthDp = windowWidthDp,
+        windowWidthDp = widthDp,
         fontScale = effectiveScale,
     )
 }
@@ -508,13 +616,15 @@ internal fun AdaptiveCompactNavBar(
     ),
     verticalAlignment: Alignment.Vertical = Alignment.CenterVertically,
     forceScroll: Boolean = false,
+    availableWidthDp: Dp? = null,
     overflowFadeColor: Color = MaterialTheme.colorScheme.surface,
     overflowChevronInset: Dp = 0.dp,
     surfaceTreatment: SurfaceTreatment = LocalLinkpointLook.current.surfaceTreatment,
     overflowChevronTint: Color = Color.Unspecified,
     content: @Composable AdaptiveCompactNavBarScope.() -> Unit,
 ) {
-    val isScrollable = forceScroll || rememberShouldScrollCompactNavBar()
+    val resolvedAvailableWidthDp = availableWidthDp ?: LocalCompactNavBarAvailableWidth.current
+    val isScrollable = forceScroll || rememberShouldScrollCompactNavBar(availableWidthDp = resolvedAvailableWidthDp)
     val scrollState = rememberScrollState()
     val scope = rememberCoroutineScope()
     val showStartOverflow by remember(scrollState, isScrollable) {
@@ -534,7 +644,9 @@ internal fun AdaptiveCompactNavBar(
     )
 
     Row(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .height(IntrinsicSize.Min),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (showStartOverflow) {
@@ -588,7 +700,10 @@ internal fun AdaptiveCompactNavBar(
                     }
                 }
             }
-            CompositionLocalProvider(LocalCompactNavBarScrollable provides isScrollable) {
+            CompositionLocalProvider(
+                LocalCompactNavBarScrollable provides isScrollable,
+                LocalCompactNavBarAvailableWidth provides resolvedAvailableWidthDp,
+            ) {
                 navScope.content()
             }
         }
@@ -631,6 +746,7 @@ internal fun <T> AdaptiveCompactNavBar(
     verticalAlignment: Alignment.Vertical = Alignment.CenterVertically,
     minScrollItemWidth: Dp = 48.dp,
     forceScroll: Boolean = false,
+    availableWidthDp: Dp? = null,
     overflowFadeColor: Color = MaterialTheme.colorScheme.surface,
     overflowChevronInset: Dp = 0.dp,
     surfaceTreatment: SurfaceTreatment = LocalLinkpointLook.current.surfaceTreatment,
@@ -638,7 +754,8 @@ internal fun <T> AdaptiveCompactNavBar(
     leadingContent: (@Composable RowScope.() -> Unit)? = null,
     itemContent: @Composable RowScope.(item: T, itemModifier: Modifier, isScrollable: Boolean) -> Unit,
 ) {
-    val isScrollable = forceScroll || rememberShouldScrollCompactNavBar()
+    val resolvedAvailableWidthDp = availableWidthDp ?: LocalCompactNavBarAvailableWidth.current
+    val isScrollable = forceScroll || rememberShouldScrollCompactNavBar(availableWidthDp = resolvedAvailableWidthDp)
     val scrollState = rememberScrollState()
     val scope = rememberCoroutineScope()
     val showStartOverflow by remember(scrollState, isScrollable) {
@@ -658,7 +775,9 @@ internal fun <T> AdaptiveCompactNavBar(
     )
 
     Row(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .height(IntrinsicSize.Min),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (showStartOverflow) {
@@ -682,7 +801,10 @@ internal fun <T> AdaptiveCompactNavBar(
             horizontalArrangement = if (isScrollable) scrollHorizontalArrangement else horizontalArrangement,
             verticalAlignment = verticalAlignment,
         ) {
-            CompositionLocalProvider(LocalCompactNavBarScrollable provides isScrollable) {
+            CompositionLocalProvider(
+                LocalCompactNavBarScrollable provides isScrollable,
+                LocalCompactNavBarAvailableWidth provides resolvedAvailableWidthDp,
+            ) {
                 leadingContent?.invoke(this)
                 items.forEach { item ->
                     val isSelected = item == selectedItem
@@ -880,33 +1002,20 @@ private fun AdaptiveNavBarOverflowGutter(
         glassEnabled = glassEnabled,
         explicitTint = chevronTint,
     )
-    val startColors = listOf(
-        fadeColor.copy(alpha = 0.96f),
-        fadeColor.copy(alpha = 0.72f),
-        Color.Transparent,
-    )
-    val endColors = listOf(
-        Color.Transparent,
-        fadeColor.copy(alpha = 0.72f),
-        fadeColor.copy(alpha = 0.96f),
-    )
-
-    val gradientColors = if (isStart) {
-        if (isRtl) endColors else startColors
-    } else {
-        if (isRtl) startColors else endColors
-    }
+    val useFlatWireframeChrome = look.usesFlatWireframeOverflowChrome()
 
     Box(
         modifier = Modifier
-            .height(48.dp)
+            .fillMaxHeight()
             .width(gutterWidth)
-            .then(
-                if (useFrostedMask) {
-                    Modifier
-                } else {
-                    Modifier.background(Brush.horizontalGradient(gradientColors))
-                },
+            .adaptiveNavBarOverflowGutterDecoration(
+                isStart = isStart,
+                fadeColor = fadeColor,
+                useFrostedMask = useFrostedMask,
+                useFlatWireframeChrome = useFlatWireframeChrome,
+                isRtl = isRtl,
+                dividerColor = cs.outline,
+                dividerWidth = look.controlBorderWidth,
             )
             .testTag(if (isStart) "adaptive_nav_overflow_start" else "adaptive_nav_overflow_end"),
         contentAlignment = if (isStart) Alignment.CenterStart else Alignment.CenterEnd,
@@ -1151,6 +1260,10 @@ internal data class ShellCompactHeightPolicy(
  * - Separating tabletop foldables (`posture.isTabletop = true`) always suppress start rails and
  *   header-into-rail merging so vertical chrome never crosses the horizontal hinge, keeping bottom
  *   navigation visible while still collapsing the top header in compact height.
+ * - Separating narrow book foldables (`posture.isBook = true && windowWidthDp < 840.dp`) suppress
+ *   start rails and header-into-rail merging (matching [shouldUseWideNavChrome]) so the leading
+ *   split pane keeps the full left half beside the physical vertical hinge, keeping bottom
+ *   navigation visible while still collapsing the top header in compact height.
  */
 internal fun resolveShellCompactHeightPolicy(
     isWide: Boolean,
@@ -1159,7 +1272,9 @@ internal fun resolveShellCompactHeightPolicy(
     keypadActive: Boolean = false,
     posture: WindowPostureState = WindowPostureState.FLAT,
 ): ShellCompactHeightPolicy {
-    val suppressStartRail = keypadActive || posture.isTabletop
+    val suppressStartRail = keypadActive ||
+        posture.isTabletop ||
+        (posture.isBook && windowWidthDp < BOOK_WIDE_NAV_CHROME_MIN_WIDTH_DP.dp)
     val compactLandscapeRail = !suppressStartRail && isCompactHeight && windowWidthDp >= SHELL_COMPACT_HEIGHT_RAIL_MIN_WIDTH
     val useStartRail = !suppressStartRail && (isWide || compactLandscapeRail)
     val mergeHeaderIntoRail = !suppressStartRail && isWide && isCompactHeight
@@ -1260,6 +1375,35 @@ internal fun rememberShellCompactHeightPolicy(state: ShellChromeState): ShellCom
         posture = posture,
     )
 }
+
+/**
+ * Resolves whether a shell header should collapse to a single line to preserve viewport height.
+ *
+ * Collapses when [compactPolicy] requests compact-height single-line collapse, when [fontScale]
+ * reaches or exceeds [COMPACT_FONT_SCALE_BREAKPOINT] (`1.5f`), or when [isUltraCompactWidth] is
+ * `true`.
+ */
+internal fun shouldCollapseShellHeader(
+    compactPolicy: ShellCompactHeightPolicy,
+    fontScale: Float,
+    isUltraCompactWidth: Boolean,
+): Boolean = compactPolicy.collapseHeaderToSingleLine ||
+    fontScale >= COMPACT_FONT_SCALE_BREAKPOINT ||
+    isUltraCompactWidth
+
+/**
+ * Composable wrapper around [shouldCollapseShellHeader] reading [currentEffectiveFontScale] and
+ * [ShellChromeState.isUltraCompactWidth] so shells share one single-line header collapse policy.
+ */
+@Composable
+internal fun rememberShouldCollapseShellHeader(
+    compactPolicy: ShellCompactHeightPolicy,
+    state: ShellChromeState,
+): Boolean = shouldCollapseShellHeader(
+    compactPolicy = compactPolicy,
+    fontScale = currentEffectiveFontScale(),
+    isUltraCompactWidth = state.isUltraCompactWidth,
+)
 
 /**
  * Lightweight HUD telemetry snapshot passed through [ShellChromeState] for shells that display
@@ -1562,7 +1706,13 @@ internal data class ShellChromeState(
     val onLogout: () -> Unit,
     val selectedDestination: NavDestination,
     val onSelectDestination: (NavDestination) -> Unit,
+    val compactItems: List<NavDestination> = NavDestination.COMPACT_ITEMS,
+    val onOpenSettings: () -> Unit = {
+        host.openSettingsRequested.value = true
+        onSelectDestination(NavDestination.MORE)
+    },
     val dockedDestination: NavDestination? = null,
+    val navLayout: NavigationLayoutProjection = NavigationLayoutProjection(compactItems = compactItems),
     val layout: LayoutPack = LayoutPacks.DEFAULT,
     val look: ResolvedLook = LookResolver.default(),
     val packGeometry: LpPackGeometry = LpLayoutModel.geometryFor(layout.key),
@@ -1581,6 +1731,7 @@ internal data class ShellChromeState(
 
     fun badgeCount(destination: NavDestination): Int = (destinationBadges[destination] ?: 0).coerceAtLeast(0)
     fun isDestinationActive(destination: NavDestination): Boolean = selectedDestination == destination || dockedDestination == destination
+    fun compactSelectedDestination(): NavDestination = navLayout.compactSelectionFor(selectedDestination)
 }
 
 /**
@@ -1594,6 +1745,7 @@ internal fun resolveShellDestinationBadges(
 ): Map<NavDestination, Int> = mapOf(
     NavDestination.CHAT to chatUnread.totalCount.coerceAtLeast(0),
     NavDestination.FRIENDS to (unreadNotices.coerceAtLeast(0) + pendingOffersCount.coerceAtLeast(0)),
+    NavDestination.GROUPS to unreadNotices.coerceAtLeast(0),
 )
 
 /**
@@ -1678,7 +1830,7 @@ internal fun rememberCompactNavBarNeedsOverflowScroll(
     interTabSpacing: Dp,
     tabHorizontalPadding: Dp,
     activePrefix: String = "",
-    availableWidthDp: Dp = rememberWindowWidthDp(),
+    availableWidthDp: Dp = LocalCompactNavBarAvailableWidth.current ?: rememberCompactNavBarAvailableWidthDp(),
     useMonospaceShortLabelThreshold: Boolean = LocalLinkpointLayout.current.usesMonospaceCompactNavLabels(),
 ): Boolean {
     if (items.isEmpty() || availableWidthDp <= 0.dp) return false
@@ -1752,7 +1904,7 @@ internal fun Modifier.compactTabFullLabelSemantics(
     isScrollable: Boolean = LocalCompactNavBarScrollable.current ?: rememberShouldScrollCompactNavBar(),
     useMonospaceShortLabelThreshold: Boolean = LocalLinkpointLayout.current.usesMonospaceCompactNavLabels(),
 ): Modifier {
-    val windowWidthDp = rememberWindowWidthDp()
+    val windowWidthDp = LocalCompactNavBarAvailableWidth.current ?: rememberCompactNavBarAvailableWidthDp()
     if (destination.compactShortLabelRes == destination.labelRes ||
         !shouldUseCompactShortTabLabel(
             windowWidthDp = windowWidthDp,
@@ -1819,7 +1971,7 @@ internal fun localizedTabLabel(
     useRailLabel: Boolean = false,
     useMonospaceShortLabelThreshold: Boolean = LocalLinkpointLayout.current.usesMonospaceCompactNavLabels(),
 ): String {
-    val windowWidthDp = rememberWindowWidthDp()
+    val windowWidthDp = LocalCompactNavBarAvailableWidth.current ?: rememberCompactNavBarAvailableWidthDp()
     val isScrollable = LocalCompactNavBarScrollable.current ?: rememberShouldScrollCompactNavBar()
     val useCompactShortLabel = shouldUseCompactShortTabLabel(
         windowWidthDp = windowWidthDp,
@@ -1932,9 +2084,14 @@ internal fun ShellTabBadge(
     )
 
     ThemedSurface(
+        // A functional count must render the calibrated pair, not a decorative glass/card fill.
+        role = ThemedSurfaceRole.BADGE,
         shape = look.badgeShape,
         containerColor = badgeColors.container,
         contentColor = badgeColors.content,
+        applySurfaceTreatment = false,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
         modifier = modifier
             .defaultMinSize(minWidth = 16.dp, minHeight = 16.dp)
             .testTag(testTag)
@@ -1942,7 +2099,7 @@ internal fun ShellTabBadge(
     ) {
         Box(
             contentAlignment = Alignment.Center,
-            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
+            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.microSpacing, vertical = 1.dp),
         ) {
             Text(
                 text = label,
@@ -2108,6 +2265,34 @@ internal fun Modifier.safeStartRailPadding(): Modifier = safeAreaChromePadding(W
 internal fun Modifier.safeBottomBarPadding(): Modifier = safeAreaChromePadding(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
 
 /**
+ * Bottom-bar safe-area inset modifier for BOOK-posture leading-pane chrome, covering only the
+ * bottom and logical start edges so clamped bars sit cleanly against the leading pane's outer
+ * edge without adding trailing-edge insets beside the vertical hinge.
+ */
+@Composable
+internal fun Modifier.safeBookLeadingBottomBarPadding(): Modifier = safeAreaChromePadding(WindowInsetsSides.Bottom + WindowInsetsSides.Start)
+
+/**
+ * Returns the horizontal safe-area chrome inset width in dp matching [safeBottomBarPadding]
+ * ([WindowInsetsSides.Horizontal]) or [safeBookLeadingBottomBarPadding]
+ * ([WindowInsetsSides.Start] when [bookLeadingPaneOnly] is true).
+ */
+@Composable
+internal fun rememberSafeAreaChromeHorizontalInsetWidthDp(
+    bookLeadingPaneOnly: Boolean = false,
+): Dp {
+    val density = LocalDensity.current
+    val layoutDirection = LocalLayoutDirection.current
+    val sides = if (bookLeadingPaneOnly) WindowInsetsSides.Start else WindowInsetsSides.Horizontal
+    val insets = safeAreaChromeInsets().only(sides)
+    return with(density) {
+        (insets.getLeft(this, layoutDirection) + insets.getRight(this, layoutDirection))
+            .coerceAtLeast(0)
+            .toDp()
+    }
+}
+
+/**
  * Bottom-bar and IME safe-area inset modifier covering bottom and horizontal edges
  * (navigation bar, bottom/side display cutouts, and the soft keyboard).
  *
@@ -2223,8 +2408,12 @@ private fun DecoratedChromeSurface(
         contentColor = contentColor,
         shape = shape,
         border = border,
+        useDefaultBorder = false,
         tonalElevation = surfaceStyle.tonalElevation,
         shadowElevation = surfaceStyle.shadowElevation,
+        applySurfaceTreatment = false,
+        allowSurfaceTreatment = false,
+        allowNeutralCardFillNormalization = false,
         modifier = decoratedModifier,
     ) {
         FrostedBackdropScope(
@@ -2255,12 +2444,18 @@ internal fun resolveShellBottomBarBorder(
  * Draws the outer chrome background, shape, border, and elevation continuously behind the system
  * navigation bar, then applies [safeBottomBarPadding] BEFORE enforcing `heightIn(min = minHeight)`
  * on the inner content column so gesture insets never shrink the interactive bar area.
+ *
+ * When [clampToBookLeadingPane] is enabled and [LocalWindowPosture] reports a BOOK foldable with
+ * valid split geometry, the interactive container clamps to [rememberBookLeadingPaneWidthDp],
+ * aligns to logical [Alignment.BottomStart], and applies [safeBookLeadingBottomBarPadding] so
+ * navigation controls stay clear of the vertical hinge.
  */
 @Composable
 internal fun ShellBottomBarContainer(
     minHeight: Dp,
     color: Color,
     modifier: Modifier = Modifier,
+    contentColor: Color = MaterialTheme.colorScheme.onSurface,
     containerModifier: Modifier = Modifier,
     shape: Shape = RectangleShape,
     border: BorderStroke? = null,
@@ -2273,310 +2468,82 @@ internal fun ShellBottomBarContainer(
     cornerRadius: Dp? = null,
     verticalArrangement: Arrangement.Vertical = Arrangement.Top,
     horizontalAlignment: Alignment.Horizontal = Alignment.Start,
+    clampToBookLeadingPane: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    DecoratedChromeSurface(
-        color = color,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        shape = shape,
-        border = resolveShellBottomBarBorder(border, topDividerStyle),
-        tonalElevation = tonalElevation,
-        shadowElevation = shadowElevation,
-        applySurfaceTreatment = applySurfaceTreatment,
-        glassAlpha = glassAlpha,
-        cornerRadius = cornerRadius,
-        modifier = Modifier
-            .fillMaxWidth()
-            .then(containerModifier),
-    ) {
-        Column(
+    val windowWidthDp = rememberWindowWidthDp()
+    val bookLeadingPaneWidthDp = if (clampToBookLeadingPane) {
+        rememberBookLeadingPaneWidthDp(viewportWidthDp = windowWidthDp)
+    } else {
+        null
+    }
+    val horizontalInsetWidthDp = if (applySystemBarPadding) {
+        rememberSafeAreaChromeHorizontalInsetWidthDp(
+            bookLeadingPaneOnly = bookLeadingPaneWidthDp != null,
+        )
+    } else {
+        0.dp
+    }
+    val availableWidthDp = ((bookLeadingPaneWidthDp ?: windowWidthDp) - horizontalInsetWidthDp).coerceAtLeast(0.dp)
+    val surfaceContent: @Composable () -> Unit = {
+        DecoratedChromeSurface(
+            color = color,
+            contentColor = contentColor,
+            shape = shape,
+            border = resolveShellBottomBarBorder(border, topDividerStyle),
+            tonalElevation = tonalElevation,
+            shadowElevation = shadowElevation,
+            applySurfaceTreatment = applySurfaceTreatment,
+            glassAlpha = glassAlpha,
+            cornerRadius = cornerRadius,
             modifier = Modifier
+                .then(
+                    if (bookLeadingPaneWidthDp != null) {
+                        Modifier.widthIn(max = bookLeadingPaneWidthDp)
+                    } else {
+                        Modifier
+                    },
+                )
                 .fillMaxWidth()
-                .then(if (applySystemBarPadding) Modifier.safeBottomBarPadding() else Modifier)
-                .heightIn(min = minHeight)
-                .then(modifier),
-            verticalArrangement = verticalArrangement,
-            horizontalAlignment = horizontalAlignment,
-            content = content,
-        )
-    }
-}
-
-internal val SHELL_FIT_RAIL_DEFAULT_ITEM_HEIGHT = 52.dp
-internal val SHELL_FIT_RAIL_DEFAULT_SUB_ITEM_HEIGHT = 48.dp
-internal val SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT = 48.dp
-internal val SHELL_FIT_RAIL_DENSE_MIN_HEIGHT = 30.dp
-internal val SHELL_FIT_RAIL_MIN_GAP = 2.dp
-internal val SHELL_FIT_RAIL_MIN_HEADER_HEIGHT = 28.dp
-internal val SHELL_RAIL_OVERFLOW_CONTROL_HEIGHT = 24.dp
-
-/**
- * Fixed vertical chrome budget passed from wide-screen shells to [ScrollableShellRail] or
- * [DecoratedScrollableShellRail] so [computeFitRailMetrics] accounts for conditional merged
- * [ShellCompactRailHeaderSection] headers, dividers, uncounted `Column` spacing gaps, and optional
- * persistent header or wordmark chrome.
- */
-@Immutable
-internal data class ShellRailChromeBudget(
-    val baseHeaderHeight: Dp,
-    val minHeaderHeight: Dp,
-    val extraFixedHeight: Dp,
-)
-
-private fun sanitizeShellRailBudgetDp(value: Dp): Dp = if (value.isSpecified && value.isFinite) value.coerceAtLeast(0.dp) else 0.dp
-
-/**
- * Shared rail chrome budget resolver for wide-screen shells rendering a conditional
- * [ShellCompactRailHeaderSection] + [ThemedHorizontalDivider] and/or a persistent custom header
- * (such as [ShellStackedRailWordmark]).
- *
- * Negative, unspecified, or non-finite [Dp] inputs are clamped to `0.dp`, and non-finite or `< 1f`
- * [fontScale] values are clamped to `1f`.
- *
- * Because [computeFitRailMetrics] allocates at most 1 header slot (and therefore 1 header-to-item
- * gap), each additional fixed child rendered inside the rail `Column` when [mergeHeaderIntoRail]
- * is `true` adds 1 uncounted `Column` spacing gap to [ShellRailChromeBudget.extraFixedHeight]:
- * - With no persistent custom header and a merged divider (`hasMergedDivider = true`),
- *   `extraFixedHeight` includes `dividerThickness + baseGap`.
- * - With a persistent custom header and a merged divider, `extraFixedHeight` includes
- *   `dividerThickness + baseGap * 2`.
- */
-internal fun resolveShellRailChromeBudget(
-    baseGap: Dp,
-    mergeHeaderIntoRail: Boolean,
-    dividerThickness: Dp = 0.dp,
-    hasMergedDivider: Boolean = true,
-    customBaseHeaderHeight: Dp = 0.dp,
-    customMinHeaderHeight: Dp = 0.dp,
-    customMinHeaderFontScaledHeight: Dp = 0.dp,
-    baseExtraFixedHeight: Dp = 0.dp,
-    fontScale: Float = 1f,
-): ShellRailChromeBudget {
-    val safeGap = sanitizeShellRailBudgetDp(baseGap)
-    val safeDivider = sanitizeShellRailBudgetDp(dividerThickness)
-    val safeFontScale = if (fontScale.isFinite()) fontScale.coerceAtLeast(1f) else 1f
-    val safeBaseExtraFixed = sanitizeShellRailBudgetDp(baseExtraFixedHeight)
-
-    val safeCustomMinHeader = sanitizeShellRailBudgetDp(customMinHeaderHeight) +
-        sanitizeShellRailBudgetDp(customMinHeaderFontScaledHeight) * safeFontScale
-    val safeCustomBaseHeader = maxOf(
-        sanitizeShellRailBudgetDp(customBaseHeaderHeight),
-        safeCustomMinHeader,
-    )
-    val hasCustomHeader = safeCustomBaseHeader > 0.dp
-
-    if (!mergeHeaderIntoRail) {
-        return ShellRailChromeBudget(
-            baseHeaderHeight = safeCustomBaseHeader,
-            minHeaderHeight = if (hasCustomHeader) safeCustomMinHeader else SHELL_FIT_RAIL_MIN_HEADER_HEIGHT,
-            extraFixedHeight = safeBaseExtraFixed,
-        )
-    }
-
-    val uncountedGaps = (if (hasMergedDivider) 1 else 0) + (if (hasCustomHeader) 1 else 0)
-    val mergedDividerHeight = if (hasMergedDivider) safeDivider else 0.dp
-    return ShellRailChromeBudget(
-        baseHeaderHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT + safeCustomBaseHeader,
-        minHeaderHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT + safeCustomMinHeader,
-        extraFixedHeight = safeBaseExtraFixed + mergedDividerHeight + safeGap * uncountedGaps,
-    )
-}
-
-/**
- * Solved vertical layout budget for a wide-screen navigation rail produced by [computeFitRailMetrics].
- */
-internal data class FitRailMetrics(
-    val itemHeight: Dp,
-    val subItemHeight: Dp,
-    val headerHeight: Dp,
-    val itemSpacing: Dp,
-    val totalHeight: Dp,
-    val requiresScroll: Boolean,
-    val compressionPass: Int,
-)
-
-internal val ShellRailFitMetricsKey: SemanticsPropertyKey<FitRailMetrics> =
-    SemanticsPropertyKey("ShellRailFitMetrics")
-
-internal var SemanticsPropertyReceiver.shellRailFitMetrics: FitRailMetrics by ShellRailFitMetricsKey
-
-/**
- * Pure four-pass vertical rail height solver modeled on `fitRailHeights` in `linkpoint-design`
- * (`docs/react/src/components/ConsoleFrame.jsx`).
- *
- * When total content height exceeds [availableHeight]:
- * - Pass 1 scales item and sub-item heights proportionally down to [primaryItemMinHeight] /
- *   [primarySubItemMinHeight].
- * - Pass 2 reduces inter-item gap down to [minGap] (`2.dp`).
- * - Pass 3 reduces header or arm height down to [minHeaderHeight] (`28.dp`) when present.
- * - Pass 4 scales item and sub-item heights down to [secondaryItemMinHeight] /
- *   [secondarySubItemMinHeight] and sets [FitRailMetrics.requiresScroll] if content still overflows.
- */
-internal fun computeFitRailMetrics(
-    availableHeight: Dp,
-    itemCount: Int,
-    subItemCount: Int = 0,
-    baseItemHeight: Dp = SHELL_FIT_RAIL_DEFAULT_ITEM_HEIGHT,
-    baseSubItemHeight: Dp = SHELL_FIT_RAIL_DEFAULT_SUB_ITEM_HEIGHT,
-    baseHeaderHeight: Dp = 0.dp,
-    baseGap: Dp = 4.dp,
-    primaryItemMinHeight: Dp = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
-    primarySubItemMinHeight: Dp = 44.dp,
-    minGap: Dp = SHELL_FIT_RAIL_MIN_GAP,
-    minHeaderHeight: Dp = SHELL_FIT_RAIL_MIN_HEADER_HEIGHT,
-    secondaryItemMinHeight: Dp = primaryItemMinHeight,
-    secondarySubItemMinHeight: Dp = primarySubItemMinHeight,
-    extraFixedHeight: Dp = 0.dp,
-    pinnedPrimaryItemCount: Int = 0,
-): FitRailMetrics {
-    val safeItemCount = itemCount.coerceAtLeast(0)
-    val safeSubCount = subItemCount.coerceAtLeast(0)
-    val safePinnedCount = pinnedPrimaryItemCount.coerceIn(0, safeItemCount)
-    val compressibleItemCount = safeItemCount - safePinnedCount
-    val safeBaseItem = baseItemHeight.coerceAtLeast(0.dp)
-    val safeBaseSub = if (safeSubCount > 0) baseSubItemHeight.coerceAtLeast(0.dp) else 0.dp
-    val safeBaseHeader = baseHeaderHeight.coerceAtLeast(0.dp)
-    val safeBaseGap = baseGap.coerceAtLeast(0.dp)
-    val safeExtraFixed = extraFixedHeight.coerceAtLeast(0.dp)
-
-    val totalSlots = safeItemCount + safeSubCount + (if (safeBaseHeader > 0.dp) 1 else 0)
-    val gapCount = (totalSlots - 1).coerceAtLeast(0)
-
-    fun calcTotal(
-        itemH: Dp,
-        subH: Dp,
-        headerH: Dp,
-        gap: Dp,
-        pinnedItemH: Dp = itemH,
-    ): Dp = pinnedItemH * safePinnedCount +
-        itemH * compressibleItemCount +
-        subH * safeSubCount +
-        headerH +
-        gap * gapCount +
-        safeExtraFixed
-
-    var itemH = safeBaseItem
-    var subH = safeBaseSub
-    var headerH = safeBaseHeader
-    var gap = safeBaseGap
-    var total = calcTotal(itemH, subH, headerH, gap)
-
-    if (!availableHeight.isSpecified || !availableHeight.isFinite || total <= availableHeight) {
-        return FitRailMetrics(
-            itemHeight = itemH,
-            subItemHeight = subH,
-            headerHeight = headerH,
-            itemSpacing = gap,
-            totalHeight = total,
-            requiresScroll = false,
-            compressionPass = 0,
-        )
-    }
-
-    val targetHeight = availableHeight.coerceAtLeast(0.dp)
-
-    // Pass 1: proportionally compress item & sub-item heights down to primary floors.
-    val primaryItemFloor = minOf(safeBaseItem, primaryItemMinHeight.coerceAtLeast(0.dp))
-    val primarySubFloor = if (safeSubCount > 0) minOf(safeBaseSub, primarySubItemMinHeight.coerceAtLeast(0.dp)) else 0.dp
-    val pass1Fixed = headerH + gap * gapCount + safeExtraFixed
-    val pass1Budget = (targetHeight - pass1Fixed).coerceAtLeast(0.dp)
-    val baseItemsTotal = safeBaseItem * safeItemCount + safeBaseSub * safeSubCount
-    if (baseItemsTotal > 0.dp) {
-        val scale = (pass1Budget.value / baseItemsTotal.value).coerceIn(0f, 1f)
-        itemH = kotlin.math.floor((safeBaseItem * scale).value.toDouble()).toFloat().dp.coerceIn(primaryItemFloor, safeBaseItem)
-        if (safeSubCount > 0) {
-            subH = kotlin.math.floor((safeBaseSub * scale).value.toDouble()).toFloat().dp.coerceIn(primarySubFloor, safeBaseSub)
+                .then(containerModifier),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(
+                        if (applySystemBarPadding) {
+                            if (bookLeadingPaneWidthDp != null) {
+                                Modifier.safeBookLeadingBottomBarPadding()
+                            } else {
+                                Modifier.safeBottomBarPadding()
+                            }
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .heightIn(min = minHeight)
+                    .then(modifier),
+                verticalArrangement = verticalArrangement,
+                horizontalAlignment = horizontalAlignment,
+            ) {
+                CompositionLocalProvider(
+                    LocalCompactNavBarAvailableWidth provides availableWidthDp,
+                ) {
+                    content()
+                }
+            }
         }
     }
-    total = calcTotal(itemH, subH, headerH, gap)
-    if (total <= targetHeight) {
-        return FitRailMetrics(
-            itemHeight = itemH,
-            subItemHeight = subH,
-            headerHeight = headerH,
-            itemSpacing = gap,
-            totalHeight = total,
-            requiresScroll = false,
-            compressionPass = 1,
-        )
-    }
-
-    // Pass 2: compress inter-item gap down to minGap (default 2.dp).
-    val gapFloor = minOf(gap, minGap.coerceAtLeast(0.dp))
-    if (gapCount > 0 && gap > gapFloor) {
-        val excess = total - targetHeight
-        val reductionPerGap = excess / gapCount
-        gap = kotlin.math.floor((gap - reductionPerGap).value.toDouble()).toFloat().dp.coerceIn(gapFloor, gap)
-        total = calcTotal(itemH, subH, headerH, gap)
-    }
-    if (total <= targetHeight) {
-        return FitRailMetrics(
-            itemHeight = itemH,
-            subItemHeight = subH,
-            headerHeight = headerH,
-            itemSpacing = gap,
-            totalHeight = total,
-            requiresScroll = false,
-            compressionPass = 2,
-        )
-    }
-
-    // Pass 3: compress header / arm height down to minHeaderHeight (default 28.dp) when present.
-    val headerFloor = minOf(headerH, minHeaderHeight.coerceAtLeast(0.dp))
-    if (headerH > headerFloor) {
-        val excess = total - targetHeight
-        headerH = kotlin.math.floor((headerH - excess).value.toDouble()).toFloat().dp.coerceIn(headerFloor, headerH)
-        total = calcTotal(itemH, subH, headerH, gap)
-    }
-    if (total <= targetHeight) {
-        return FitRailMetrics(
-            itemHeight = itemH,
-            subItemHeight = subH,
-            headerHeight = headerH,
-            itemSpacing = gap,
-            totalHeight = total,
-            requiresScroll = false,
-            compressionPass = 3,
-        )
-    }
-
-    // Pass 4: proportionally compress non-pinned item & sub-item heights down to secondary minimum floors,
-    // keeping pinned active primary items budgeted at their Pass 1-3 floor height.
-    val pinnedItemH = itemH
-    val secondaryItemFloor = minOf(itemH, secondaryItemMinHeight.coerceAtLeast(0.dp))
-    val secondarySubFloor = if (safeSubCount > 0) minOf(subH, secondarySubItemMinHeight.coerceAtLeast(0.dp)) else 0.dp
-    val pass4Fixed = headerH + gap * gapCount + safeExtraFixed + pinnedItemH * safePinnedCount
-    val pass4Budget = (targetHeight - pass4Fixed).coerceAtLeast(0.dp)
-    val currentItemsTotal = itemH * compressibleItemCount + subH * safeSubCount
-    if (currentItemsTotal > 0.dp) {
-        val scale = (pass4Budget.value / currentItemsTotal.value).coerceIn(0f, 1f)
-        if (compressibleItemCount > 0) {
-            itemH = kotlin.math.floor((itemH * scale).value.toDouble()).toFloat().dp.coerceIn(secondaryItemFloor, itemH)
+    if (bookLeadingPaneWidthDp != null) {
+        Box(
+            modifier = Modifier.fillMaxWidth(),
+            contentAlignment = Alignment.BottomStart,
+        ) {
+            surfaceContent()
         }
-        if (safeSubCount > 0) {
-            subH = kotlin.math.floor((subH * scale).value.toDouble()).toFloat().dp.coerceIn(secondarySubFloor, subH)
-        }
+    } else {
+        surfaceContent()
     }
-    total = calcTotal(itemH, subH, headerH, gap, pinnedItemH = pinnedItemH)
-    if (total > targetHeight && compressibleItemCount > 0 && itemH > secondaryItemFloor) {
-        val excess = total - targetHeight
-        itemH = kotlin.math.floor((itemH - excess / compressibleItemCount).value.toDouble()).toFloat().dp.coerceIn(secondaryItemFloor, itemH)
-        total = calcTotal(itemH, subH, headerH, gap, pinnedItemH = pinnedItemH)
-    }
-    if (total > targetHeight && safeSubCount > 0 && subH > secondarySubFloor) {
-        val excess = total - targetHeight
-        subH = kotlin.math.floor((subH - excess / safeSubCount).value.toDouble()).toFloat().dp.coerceIn(secondarySubFloor, subH)
-        total = calcTotal(itemH, subH, headerH, gap, pinnedItemH = pinnedItemH)
-    }
-    return FitRailMetrics(
-        itemHeight = itemH,
-        subItemHeight = subH,
-        headerHeight = headerH,
-        itemSpacing = gap,
-        totalHeight = total,
-        requiresScroll = total > targetHeight,
-        compressionPass = 4,
-    )
 }
 
 /**
@@ -2611,36 +2578,22 @@ private fun AdaptiveRailOverflowButton(
     surfaceTreatment: SurfaceTreatment = LocalLinkpointLook.current.surfaceTreatment,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     val glassEnabled = LocalGlassEffectsEnabled.current
     val scope = rememberCoroutineScope()
+    val interactionSource = remember { MutableInteractionSource() }
     val stepPx = with(LocalDensity.current) { 144.dp.toPx() }
-    val chevronTint = cs.primary.copy(alpha = 0.88f)
     val isFrosted = surfaceTreatment == SurfaceTreatment.FROSTED
     val resolvedFadeBase = if (isFrosted) cs.surfaceContainerHigh else fadeColor
-    val edgeAlpha = when {
-        !isFrosted -> 0.94f
-        glassEnabled -> 0.32f
-        else -> 0.72f
-    }
-    val midAlpha = when {
-        !isFrosted -> 0.58f
-        glassEnabled -> 0.14f
-        else -> 0.38f
-    }
+    val chevronTint = resolveAdaptiveNavOverflowChevronTint(
+        colorScheme = cs,
+        look = look,
+        surfaceTreatment = surfaceTreatment,
+        fadeColor = resolvedFadeBase,
+        glassEnabled = glassEnabled,
+    )
+    val useFlatWireframeChrome = look.usesFlatWireframeOverflowChrome()
     val label = stringResource(if (isTop) R.string.shell_rail_scroll_up else R.string.shell_rail_scroll_down)
-    val colors = if (isTop) {
-        listOf(
-            resolvedFadeBase.copy(alpha = edgeAlpha),
-            resolvedFadeBase.copy(alpha = midAlpha),
-            Color.Transparent,
-        )
-    } else {
-        listOf(
-            Color.Transparent,
-            resolvedFadeBase.copy(alpha = midAlpha),
-            resolvedFadeBase.copy(alpha = edgeAlpha),
-        )
-    }
     val alignment = if (isTop) Alignment.TopCenter else Alignment.BottomCenter
     val tag = if (isTop) "adaptive_rail_overflow_top" else "adaptive_rail_overflow_bottom"
     val scrollDelta = if (isTop) -stepPx else stepPx
@@ -2650,7 +2603,15 @@ private fun AdaptiveRailOverflowButton(
             .fillMaxWidth()
             .minimumInteractiveComponentSize()
             .defaultMinSize(minHeight = 48.dp)
-            .audioClickable(role = Role.Button) {
+            .linkpointFocusRingIndicator(
+                interactionSource = interactionSource,
+                shape = look.navIndicatorShape,
+            )
+            .audioClickable(
+                interactionSource = interactionSource,
+                indication = ripple(),
+                role = Role.Button,
+            ) {
                 val _ = scope.launch { scrollState.animateScrollBy(scrollDelta) }
             }
             .testTag(tag),
@@ -2659,8 +2620,16 @@ private fun AdaptiveRailOverflowButton(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(SHELL_RAIL_OVERFLOW_CONTROL_HEIGHT)
-                .background(Brush.verticalGradient(colors)),
+                .heightIn(min = SHELL_RAIL_OVERFLOW_CONTROL_HEIGHT)
+                .adaptiveRailOverflowButtonDecoration(
+                    isTop = isTop,
+                    resolvedFadeBase = resolvedFadeBase,
+                    isFrosted = isFrosted,
+                    glassEnabled = glassEnabled,
+                    useFlatWireframeChrome = useFlatWireframeChrome,
+                    dividerColor = cs.outline,
+                    dividerWidth = look.controlBorderWidth,
+                ),
             contentAlignment = alignment,
         ) {
             Icon(
@@ -2702,6 +2671,7 @@ internal fun DecoratedScrollableShellRail(
     baseWidth: Dp? = null,
     packGeometry: LpPackGeometry? = null,
     shape: Shape = RectangleShape,
+    cornerRadius: Dp? = null,
     border: BorderStroke? = null,
     tonalElevation: Dp = 0.dp,
     shadowElevation: Dp = 0.dp,
@@ -2733,6 +2703,7 @@ internal fun DecoratedScrollableShellRail(
         color = color,
         contentColor = contentColor,
         shape = shape,
+        cornerRadius = cornerRadius,
         border = border,
         tonalElevation = tonalElevation,
         shadowElevation = shadowElevation,
@@ -2811,21 +2782,9 @@ internal fun ScrollableShellRail(
     }
     val scrollState = rememberScrollState()
     val coroutineScope = rememberCoroutineScope()
-    val overflowThresholdPx = with(LocalDensity.current) { 12.dp.roundToPx() }
-    val showTopOverflow by remember(scrollState, overflowThresholdPx) {
-        derivedStateOf {
-            scrollState.maxValue < Int.MAX_VALUE &&
-                scrollState.canScrollBackward &&
-                scrollState.value > overflowThresholdPx
-        }
-    }
-    val showBottomOverflow by remember(scrollState, overflowThresholdPx) {
-        derivedStateOf {
-            scrollState.maxValue < Int.MAX_VALUE &&
-                scrollState.canScrollForward &&
-                (scrollState.maxValue - scrollState.value) > overflowThresholdPx
-        }
-    }
+    val fontScale = currentEffectiveFontScale()
+    val defaultOverflowThresholdPx = with(LocalDensity.current) { 12.dp.roundToPx() }
+    val tightOverflowThresholdPx = with(LocalDensity.current) { 2.dp.roundToPx() }
 
     BoxWithConstraints(
         modifier = modifier
@@ -2859,7 +2818,27 @@ internal fun ScrollableShellRail(
             secondarySubItemMinHeight = secondarySubItemMinHeight,
             extraFixedHeight = extraFixedHeight,
             pinnedPrimaryItemCount = pinnedPrimaryItemCount,
+            fontScale = fontScale,
         )
+        val overflowThresholdPx = if (fitMetrics.requiresScroll) {
+            tightOverflowThresholdPx
+        } else {
+            defaultOverflowThresholdPx
+        }
+        val showTopOverflow by remember(scrollState, overflowThresholdPx) {
+            derivedStateOf {
+                scrollState.maxValue < Int.MAX_VALUE &&
+                    scrollState.canScrollBackward &&
+                    scrollState.value > overflowThresholdPx
+            }
+        }
+        val showBottomOverflow by remember(scrollState, overflowThresholdPx) {
+            derivedStateOf {
+                scrollState.maxValue < Int.MAX_VALUE &&
+                    scrollState.canScrollForward &&
+                    (scrollState.maxValue - scrollState.value) > overflowThresholdPx
+            }
+        }
         val resolvedArrangement = verticalArrangement ?: Arrangement.spacedBy(fitMetrics.itemSpacing)
         val isOverflowing = fitMetrics.requiresScroll || showTopOverflow || showBottomOverflow
         val maskOpaqueColor = overflowFadeColor.copy(alpha = 1f)
@@ -2938,6 +2917,7 @@ internal fun ScrollableShellRail(
                     modifier = Modifier
                         .fillMaxWidth()
                         .fillMaxHeight()
+                        .focusGroup()
                         .then(frostedFadeMaskModifier)
                         .verticalScroll(scrollState)
                         .padding(resolvedContentPadding)
@@ -2964,13 +2944,30 @@ internal fun ScrollableShellRail(
                         ): Modifier {
                             val bringIntoViewRequester = remember { BringIntoViewRequester() }
                             val isScrollable = scrollState.maxValue in 1 until Int.MAX_VALUE
+                            // Do not scroll on initial composition: bringing the initially
+                            // selected tab into view pushed merged rail headers/wordmarks
+                            // above the viewport. Only follow later selection changes.
+                            val previousSelected = remember { mutableStateOf<Boolean?>(null) }
                             LaunchedEffect(selected, isScrollable) {
-                                if (selected && isScrollable) {
+                                val wasSelected = previousSelected.value
+                                previousSelected.value = selected
+                                if (wasSelected == false && selected && isScrollable) {
                                     bringIntoViewRequester.bringIntoView()
                                 }
                             }
                             return this
-                                .then(if (applyMinHeight) Modifier.defaultMinSize(minHeight = minHeight) else Modifier)
+                                .then(
+                                    if (!applyMinHeight) {
+                                        Modifier
+                                    } else if (fitMetrics.compressionPass > 0 && !fitMetrics.requiresScroll) {
+                                        // Solver says the rail fits at minHeight: enforce it
+                                        // exactly, or intrinsic tab content taller than the
+                                        // allocation pushes the last destinations off-rail.
+                                        Modifier.heightIn(min = minHeight, max = minHeight)
+                                    } else {
+                                        Modifier.defaultMinSize(minHeight = minHeight)
+                                    },
+                                )
                                 .then(if (destination != null) Modifier.railTabFullLabelSemantics(destination = destination) else Modifier)
                                 .bringIntoViewRequester(bringIntoViewRequester)
                                 .onFocusChanged { focusState ->
@@ -3038,21 +3035,9 @@ internal fun AdaptiveM3NavigationRail(
     }
     val scrollState = rememberScrollState()
     val coroutineScope = rememberCoroutineScope()
-    val overflowThresholdPx = with(LocalDensity.current) { 12.dp.roundToPx() }
-    val showTopOverflow by remember(scrollState, overflowThresholdPx) {
-        derivedStateOf {
-            scrollState.maxValue < Int.MAX_VALUE &&
-                scrollState.canScrollBackward &&
-                scrollState.value > overflowThresholdPx
-        }
-    }
-    val showBottomOverflow by remember(scrollState, overflowThresholdPx) {
-        derivedStateOf {
-            scrollState.maxValue < Int.MAX_VALUE &&
-                scrollState.canScrollForward &&
-                (scrollState.maxValue - scrollState.value) > overflowThresholdPx
-        }
-    }
+    val fontScale = currentEffectiveFontScale()
+    val defaultOverflowThresholdPx = with(LocalDensity.current) { 12.dp.roundToPx() }
+    val tightOverflowThresholdPx = with(LocalDensity.current) { 2.dp.roundToPx() }
 
     NavigationRail(
         containerColor = containerColor,
@@ -3068,13 +3053,14 @@ internal fun AdaptiveM3NavigationRail(
                 .consumeWindowInsets(windowInsets)
                 .then(adaptiveWidthModifier),
         ) {
-            val availableHeight = if (maxHeight.isFinite) {
-                (maxHeight - topSpacerHeight).coerceAtLeast(0.dp)
+            val fullAvailableHeight = if (maxHeight.isFinite) {
+                maxHeight.coerceAtLeast(0.dp)
             } else {
                 Dp.Unspecified
             }
-            val fitMetrics = computeFitRailMetrics(
-                availableHeight = availableHeight,
+            val solvedM3Rail = resolveAdaptiveM3RailMetrics(
+                availableHeight = fullAvailableHeight,
+                topSpacerHeight = topSpacerHeight,
                 itemCount = itemCount,
                 baseItemHeight = baseItemHeight,
                 baseHeaderHeight = baseHeaderHeight,
@@ -3082,15 +3068,42 @@ internal fun AdaptiveM3NavigationRail(
                 primaryItemMinHeight = primaryItemMinHeight,
                 minHeaderHeight = minHeaderHeight,
                 extraFixedHeight = extraFixedHeight,
+                fontScale = fontScale,
             )
+            val fitMetrics = solvedM3Rail.fitMetrics
+            val appliedTopSpacerHeight = solvedM3Rail.appliedTopSpacerHeight
+            val overflowThresholdPx = if (fitMetrics.requiresScroll) {
+                tightOverflowThresholdPx
+            } else {
+                defaultOverflowThresholdPx
+            }
+            val showTopOverflow by remember(scrollState, overflowThresholdPx) {
+                derivedStateOf {
+                    scrollState.maxValue < Int.MAX_VALUE &&
+                        scrollState.canScrollBackward &&
+                        scrollState.value > overflowThresholdPx
+                }
+            }
+            val showBottomOverflow by remember(scrollState, overflowThresholdPx) {
+                derivedStateOf {
+                    scrollState.maxValue < Int.MAX_VALUE &&
+                        scrollState.canScrollForward &&
+                        (scrollState.maxValue - scrollState.value) > overflowThresholdPx
+                }
+            }
             val isOverflowing = fitMetrics.requiresScroll || showTopOverflow || showBottomOverflow
             val overflowClearance = if (showTopOverflow || showBottomOverflow) {
                 SHELL_RAIL_OVERFLOW_CONTROL_HEIGHT
             } else {
                 0.dp
             }
-            val remainingHeight = if (availableHeight.isSpecified && availableHeight.isFinite) {
-                (availableHeight - fitMetrics.totalHeight).coerceAtLeast(0.dp)
+            val effectiveAvailableHeight = if (fullAvailableHeight.isSpecified && fullAvailableHeight.isFinite) {
+                (fullAvailableHeight - appliedTopSpacerHeight).coerceAtLeast(0.dp)
+            } else {
+                Dp.Unspecified
+            }
+            val remainingHeight = if (effectiveAvailableHeight.isSpecified && effectiveAvailableHeight.isFinite) {
+                (effectiveAvailableHeight - fitMetrics.totalHeight).coerceAtLeast(0.dp)
             } else {
                 0.dp
             }
@@ -3117,15 +3130,13 @@ internal fun AdaptiveM3NavigationRail(
                         modifier = Modifier
                             .fillMaxWidth()
                             .fillMaxHeight()
+                            .focusGroup()
                             .verticalScroll(scrollState)
-                            .padding(bottom = overflowClearance)
+                            .padding(top = appliedTopSpacerHeight, bottom = overflowClearance)
                             .selectableGroup(),
                         verticalArrangement = Arrangement.spacedBy(fitMetrics.itemSpacing),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        if (topSpacerHeight > 0.dp && fitMetrics.compressionPass == 0) {
-                            androidx.compose.foundation.layout.Spacer(Modifier.height(topSpacerHeight))
-                        }
                         val columnScope: ColumnScope = this
                         val railScope = object : AdaptiveShellRailScope, ColumnScope by columnScope {
                             override val fitMetrics: FitRailMetrics = fitMetrics
@@ -3151,7 +3162,18 @@ internal fun AdaptiveM3NavigationRail(
                                     }
                                 }
                                 return this
-                                    .then(if (applyMinHeight) Modifier.defaultMinSize(minHeight = minHeight) else Modifier)
+                                    .then(
+                                        if (!applyMinHeight) {
+                                            Modifier
+                                        } else if (fitMetrics.compressionPass > 0 && !fitMetrics.requiresScroll) {
+                                            // Solver says the rail fits at minHeight: enforce it
+                                            // exactly, or intrinsic tab content taller than the
+                                            // allocation pushes the last destinations off-rail.
+                                            Modifier.heightIn(min = minHeight, max = minHeight)
+                                        } else {
+                                            Modifier.defaultMinSize(minHeight = minHeight)
+                                        },
+                                    )
                                     .then(if (destination != null) Modifier.railTabFullLabelSemantics(destination = destination) else Modifier)
                                     .bringIntoViewRequester(bringIntoViewRequester)
                                     .onFocusChanged { focusState ->
@@ -3175,6 +3197,163 @@ internal fun AdaptiveM3NavigationRail(
             }
         }
     }
+}
+
+/**
+ * Shared vertical rail item container stacking an optional [leadingChrome] slot, [icon], [label],
+ * and optional [trailingChrome] slot in a centered [Column] for both normal and compressed rail
+ * states so narrow-rail labels always retain the full inner rail width.
+ */
+@Composable
+internal fun ShellVerticalRailItemColumn(
+    isCompressed: Boolean,
+    icon: @Composable () -> Unit,
+    label: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    leadingChrome: (@Composable () -> Unit)? = null,
+    trailingChrome: (@Composable () -> Unit)? = null,
+    uncompressedVerticalSpacing: Dp = LocalLinkpointLook.current.densityTokens.microSpacing,
+    compressedVerticalSpacing: Dp = 0.dp,
+    verticalArrangement: Arrangement.Vertical = if (isCompressed) {
+        if (compressedVerticalSpacing > 0.dp) {
+            Arrangement.spacedBy(compressedVerticalSpacing, Alignment.CenterVertically)
+        } else {
+            Arrangement.Center
+        }
+    } else if (uncompressedVerticalSpacing > 0.dp) {
+        Arrangement.spacedBy(uncompressedVerticalSpacing, Alignment.CenterVertically)
+    } else {
+        Arrangement.Center
+    },
+) {
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = verticalArrangement,
+    ) {
+        leadingChrome?.invoke()
+        icon()
+        label()
+        trailingChrome?.invoke()
+    }
+}
+
+/**
+ * Shared vertical rail item content stacking an optional [leadingChrome] slot, a badged
+ * [ShellBadgedTabIcon], a centered `labelSmall` [Text] label, and an optional [trailingChrome]
+ * slot in a vertical [Column] across both normal and compressed rail states.
+ */
+@Composable
+internal fun ShellVerticalRailItemContent(
+    destination: NavDestination,
+    badgeCount: Int,
+    active: Boolean,
+    isCompressed: Boolean,
+    iconTint: Color,
+    labelText: String,
+    modifier: Modifier = Modifier,
+    iconModifier: Modifier = Modifier.testTag("nav_tab_icon_${destination.testTagKey}"),
+    labelModifier: Modifier = Modifier.testTag("nav_tab_label_${destination.testTagKey}"),
+    iconSize: Dp = if (isCompressed) 18.dp else 20.dp,
+    activeTabContainerColor: Color = Color.Unspecified,
+    labelColor: Color = Color.Unspecified,
+    labelStyle: TextStyle = MaterialTheme.typography.labelSmall,
+    labelFontWeight: FontWeight? = null,
+    labelMaxLines: Int = 2,
+    labelSoftWrap: Boolean = true,
+    labelOverflow: TextOverflow = TextOverflow.Ellipsis,
+    leadingChrome: (@Composable () -> Unit)? = null,
+    trailingChrome: (@Composable () -> Unit)? = null,
+    uncompressedVerticalSpacing: Dp = LocalLinkpointLook.current.densityTokens.microSpacing,
+    compressedVerticalSpacing: Dp = 0.dp,
+    verticalArrangement: Arrangement.Vertical = if (isCompressed) {
+        if (compressedVerticalSpacing > 0.dp) {
+            Arrangement.spacedBy(compressedVerticalSpacing, Alignment.CenterVertically)
+        } else {
+            Arrangement.Center
+        }
+    } else if (uncompressedVerticalSpacing > 0.dp) {
+        Arrangement.spacedBy(uncompressedVerticalSpacing, Alignment.CenterVertically)
+    } else {
+        Arrangement.Center
+    },
+    useRowWhenCompressed: Boolean = false,
+) {
+    if (isCompressed && useRowWhenCompressed) {
+        Row(
+            modifier = modifier,
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            leadingChrome?.invoke()
+            ShellBadgedTabIcon(
+                destination = destination,
+                badgeCount = badgeCount,
+                tint = iconTint,
+                modifier = iconModifier,
+                iconSize = iconSize,
+                active = active,
+                activeTabContainerColor = activeTabContainerColor,
+            )
+            Spacer(
+                Modifier.width(
+                    LocalLinkpointDensity.current.microSpacing.coerceAtMost(4.dp), // guardrail-allow-literal-padding: compressed row icon-to-label gap capped at 4dp so the label keeps its width budget
+                ),
+            )
+            Text(
+                text = labelText,
+                style = labelStyle,
+                fontWeight = labelFontWeight,
+                color = labelColor,
+                textAlign = TextAlign.Start,
+                softWrap = labelSoftWrap,
+                maxLines = 1,
+                overflow = labelOverflow,
+                modifier = labelModifier.weight(1f),
+            )
+            trailingChrome?.invoke()
+        }
+        return
+    }
+    ShellVerticalRailItemColumn(
+        isCompressed = isCompressed,
+        modifier = modifier,
+        leadingChrome = leadingChrome,
+        trailingChrome = trailingChrome,
+        uncompressedVerticalSpacing = uncompressedVerticalSpacing,
+        compressedVerticalSpacing = compressedVerticalSpacing,
+        verticalArrangement = verticalArrangement,
+        icon = {
+            ShellBadgedTabIcon(
+                destination = destination,
+                badgeCount = badgeCount,
+                tint = iconTint,
+                // Badge sits at the icon's top-end; shift badged icons start-ward so
+                // the badge clears the centered label below at enlarged font scales.
+                modifier = if (badgeCount > 0) {
+                    iconModifier.offset(x = if (LocalLayoutDirection.current == LayoutDirection.Rtl) 17.dp else (-17).dp)
+                } else {
+                    iconModifier
+                },
+                iconSize = iconSize,
+                active = active,
+                activeTabContainerColor = activeTabContainerColor,
+            )
+        },
+        label = {
+            Text(
+                text = labelText,
+                style = labelStyle,
+                fontWeight = labelFontWeight,
+                color = labelColor,
+                textAlign = TextAlign.Center,
+                softWrap = labelSoftWrap,
+                maxLines = if (isCompressed) 1 else labelMaxLines,
+                overflow = labelOverflow,
+                modifier = labelModifier,
+            )
+        },
+    )
 }
 
 /**
@@ -3224,6 +3403,7 @@ internal fun AdaptiveShellRailScope.AdaptiveM3NavigationRailItem(
             color = if (selected) indicatorColor else Color.Transparent,
             contentColor = resolvedContentColor,
             modifier = modifier
+                .fillMaxWidth()
                 .railItemModifier(
                     selected = selected,
                     minHeight = itemHeight,
@@ -3231,22 +3411,24 @@ internal fun AdaptiveShellRailScope.AdaptiveM3NavigationRailItem(
                 )
                 .heightIn(min = itemHeight)
                 .widthIn(min = 56.dp)
-                .padding(horizontal = 4.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.microSpacing.coerceAtMost(4.dp)), // guardrail-allow-literal-padding: rail indicator inset capped at 4dp optical offset so compressed rail glyphs stay centred
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing, Alignment.CenterHorizontally),
-                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-            ) {
-                icon()
-                ProvideTextStyle(
-                    MaterialTheme.typography.labelSmall.copy(
-                        color = resolvedContentColor,
-                    ),
-                ) {
-                    label()
-                }
-            }
+            ShellVerticalRailItemColumn(
+                isCompressed = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 2.dp, vertical = 2.dp),
+                icon = icon,
+                label = {
+                    ProvideTextStyle(
+                        MaterialTheme.typography.labelSmall.copy(
+                            color = resolvedContentColor,
+                        ),
+                    ) {
+                        label()
+                    }
+                },
+            )
         }
     }
 }
@@ -3527,6 +3709,7 @@ internal fun ShellTopBarFrame(
     contentModifier: Modifier = Modifier,
     applyStatusBarsPadding: Boolean = true,
     applySurfaceTreatment: Boolean = false,
+    bannerOutsideSurface: Boolean = false,
     containerColor: Color = Color.Unspecified,
     contentColor: Color = Color.Unspecified,
     shape: Shape = RectangleShape,
@@ -3560,6 +3743,37 @@ internal fun ShellTopBarFrame(
     val cs = MaterialTheme.colorScheme
     val fallbackColor = if (containerColor != Color.Unspecified) containerColor else cs.surfaceContainer
     val resolvedContentColor = if (contentColor != Color.Unspecified) contentColor else cs.onSurface
+    if (bannerOutsideSurface) {
+        Column(
+            modifier = modifier
+                .fillMaxWidth()
+                .then(if (applyStatusBarsPadding) Modifier.safeTopBarPadding() else Modifier),
+        ) {
+            ErrorRecoveryBanner(host)
+            DecoratedChromeSurface(
+                color = fallbackColor,
+                contentColor = resolvedContentColor,
+                shape = shape,
+                border = border,
+                tonalElevation = tonalElevation,
+                shadowElevation = shadowElevation,
+                applySurfaceTreatment = true,
+                glassAlpha = glassAlpha,
+                cornerRadius = cornerRadius ?: if (shape == RectangleShape) 0.dp else null,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(containerModifier),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(contentModifier),
+                    content = content,
+                )
+            }
+        }
+        return
+    }
     DecoratedChromeSurface(
         color = fallbackColor,
         contentColor = resolvedContentColor,
@@ -3608,7 +3822,26 @@ internal fun ShellTitleHeading(
     letterSpacing: TextUnit = TextUnit.Unspecified,
     maxLines: Int = 1,
     overflow: TextOverflow = TextOverflow.Ellipsis,
+    textAlign: TextAlign? = null,
+    contentDescription: String? = null,
+    semanticText: String? = null,
 ) {
+    val headingModifier = if (semanticText != null) {
+        modifier.clearAndSetSemantics {
+            heading()
+            this.text = AnnotatedString(semanticText)
+            if (contentDescription != null) {
+                this.contentDescription = contentDescription
+            }
+        }
+    } else {
+        modifier.semantics {
+            heading()
+            if (contentDescription != null) {
+                this.contentDescription = contentDescription
+            }
+        }
+    }
     Text(
         text = text,
         style = style,
@@ -3617,7 +3850,8 @@ internal fun ShellTitleHeading(
         letterSpacing = letterSpacing,
         maxLines = maxLines,
         overflow = overflow,
-        modifier = modifier.semantics { heading() },
+        textAlign = textAlign,
+        modifier = headingModifier,
     )
 }
 
@@ -3746,7 +3980,7 @@ internal fun MetroCompactPivotTab(
             LinkpointBadge(
                 count = badgeCount,
                 tag = "nav_badge_${dest.testTagKey}",
-                modifier = Modifier.padding(top = if (compactPhoneMode) 2.dp else 4.dp),
+                modifier = Modifier.padding(top = if (compactPhoneMode) 2.dp else LocalLinkpointDensity.current.microSpacing),
             )
         }
         Spacer(Modifier.height(if (compactPhoneMode) 2.dp else 3.dp))
@@ -3759,12 +3993,29 @@ internal fun MetroCompactPivotTab(
     }
 }
 
+/**
+ * Computes Metro secondary overflow destinations by subtracting the active [visiblePivotDestinations]
+ * from [NavDestination.ALL_ITEMS] so any destination absent from the pivot remains reachable.
+ */
+internal fun resolveMetroOverflowDestinations(
+    visiblePivotDestinations: List<NavDestination> = NavDestination.COMPACT_PIVOT_ITEMS,
+    allDestinations: List<NavDestination> = NavDestination.ALL_ITEMS,
+): List<NavDestination> = allDestinations.filterNot { it in visiblePivotDestinations }
+
 @Composable
 internal fun metroOverflowMenuActions(
     state: ShellChromeState,
     includeHeaderActions: Boolean,
+    pivotItems: List<NavDestination> = state.navLayout.pivotItems,
 ): List<OverflowMenuAction> {
-    val secondaryDestinations = NavDestination.ALL_ITEMS.filterNot { it in NavDestination.COMPACT_PIVOT_ITEMS }
+    val secondaryDestinations = if (pivotItems == state.navLayout.pivotItems) {
+        state.navLayout.overflowItems
+    } else {
+        resolveMetroOverflowDestinations(
+            visiblePivotDestinations = pivotItems,
+            allDestinations = state.navLayout.wideItems,
+        )
+    }
     val balanceLabel = "${state.balance} · ${stringResource(R.string.shell_root_refresh_balance)}"
     val profileLabel = stringResource(R.string.shell_root_my_profile)
     val appearanceLabel = stringResource(R.string.shell_root_theme_and_layout)
@@ -3839,12 +4090,13 @@ internal fun formatMetroCompactAppBarStatusText(
 internal fun MetroCompactAppBarRow(
     statusText: String,
     actions: List<OverflowMenuAction>,
+    overflowStateDescription: String? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = LocalLinkpointDensity.current.sectionSpacing, end = 4.dp),
+            .padding(start = LocalLinkpointDensity.current.sectionSpacing, end = LocalLinkpointDensity.current.microSpacing),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
@@ -3862,6 +4114,7 @@ internal fun MetroCompactAppBarRow(
             actions = actions,
             contentDescription = stringResource(R.string.tab_more),
             triggerTestTag = "metro_appbar_more_button",
+            stateDescription = overflowStateDescription,
         )
     }
 }
