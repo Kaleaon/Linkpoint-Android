@@ -1093,10 +1093,12 @@ class RegionSwitchTest {
                     assertFalse(s.locomotion.value.isRunning)
                     assertFalse(s.alwaysRun.value)
 
-                    val eastFlags = east.awaitState(what = "FLY-only AgentUpdate on east") {
-                        east.agentUpdates.lastOrNull()?.let(::controlFlagsOf)?.takeIf { it == AgentControl.FLY }
+                    val eastFlags = east.awaitState(what = "FLY + held fire AgentUpdate on east") {
+                        east.agentUpdates.lastOrNull()?.let(::controlFlagsOf)?.takeIf {
+                            it == (AgentControl.FLY or AgentControl.LBUTTON_DOWN)
+                        }
                     }
-                    assertEquals(AgentControl.FLY, eastFlags)
+                    assertEquals(AgentControl.FLY or AgentControl.LBUTTON_DOWN, eastFlags)
                     // Fresh destination simulator defaults to walking; do not emit redundant SetAlwaysRun(false).
                     delay(80)
                     assertEquals(emptyList<Boolean>(), alwaysRunFlags(east))
