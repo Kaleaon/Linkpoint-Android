@@ -52,6 +52,8 @@
     <string name="avatar_render_settings_open_button">Настройки отрисовки аватаров</string>
     <string name="avatar_render_settings_open_button_with_count">Настройки отрисовки аватаров (%1$d)</string>
     <string name="avatar_render_settings_search_placeholder">Поиск имени резидента или UUID</string>
+    <string name="avatar_render_settings_show_friends_only_summary">Скрывает аватары не-друзей и их вложения, оставляя видимыми вас, друзей и мир.</string>
+    <string name="avatar_render_settings_show_friends_only_title">Показывать только друзей</string>
     <plurals name="avatar_render_settings_updated_days_ago">
         <item quantity="one">Обновлено %1$d день назад</item>
         <item quantity="few">Обновлено %1$d дня назад</item>
@@ -584,6 +586,20 @@
         <item quantity="other">RLVa активен (%1$d ограничения)</item>
     </plurals>
     <string name="settings_advanced_subtitle_rlva_disabled">RLVa отключён</string>
+    <string name="settings_anti_spam_enabled_summary_off">Защита от флуда и спама переносами строк приостановлена</string>
+    <string name="settings_anti_spam_enabled_summary_on">Автокарантин при флуде в чате, ЛС, диалогах скриптов, предложениях и приглашениях телепорта</string>
+    <string name="settings_anti_spam_enabled_title">Включить защиту от спама</string>
+    <string name="settings_anti_spam_event_threshold_label">Лимит всплеска (события)</string>
+    <string name="settings_anti_spam_event_threshold_summary">Отправлять источник в карантин после этого числа сообщений, диалогов или предложений за окно</string>
+    <string name="settings_anti_spam_newline_cap_label">Макс. переносов строк в сообщении</string>
+    <string name="settings_anti_spam_newline_cap_summary">Блокировать сообщения чата или ЛС, превышающие это число переносов строк</string>
+    <string name="settings_anti_spam_own_objects_summary_off">Ваши объекты исключены из проверок антиспама</string>
+    <string name="settings_anti_spam_own_objects_summary_on">Применять лимиты антиспама к вашим объектам, кроме HUD</string>
+    <string name="settings_anti_spam_own_objects_title">Проверять свои объекты</string>
+    <string name="settings_anti_spam_section_title">Защита от спама</string>
+    <string name="settings_anti_spam_unblock_all_button">Разблокировать весь спам</string>
+    <string name="settings_anti_spam_window_seconds_label">Окно обнаружения (сек.)</string>
+    <string name="settings_anti_spam_window_seconds_summary">Скользящее окно времени для подсчёта быстрых всплесков</string>
     <string name="settings_appearance_badge_crt_off">CRT ВЫКЛЮЧЕН</string>
     <string name="settings_appearance_badge_crt_on">CRT ВКЛЮЧЁН</string>
     <string name="settings_appearance_badge_crt_paused">CRT НА ПАУЗЕ</string>
@@ -1446,8 +1462,14 @@
     <string name="settings_estate_pathfinding_character_cpu">%1$s мс</string>
     <string name="settings_estate_pathfinding_character_owner">Владелец: %1$s</string>
     <string name="settings_estate_pathfinding_character_return">Вернуть</string>
+    <string name="settings_estate_pathfinding_character_return_confirm_btn">Вернуть</string>
+    <string name="settings_estate_pathfinding_character_return_confirm_message">Вернуть «%1$s» (владелец: %2$s) в инвентарь владельца?</string>
+    <string name="settings_estate_pathfinding_character_return_confirm_title">Вернуть персонажа поиска пути</string>
     <string name="settings_estate_pathfinding_character_returned">Запрошен возврат для %1$s</string>
     <string name="settings_estate_pathfinding_character_take">Взять</string>
+    <string name="settings_estate_pathfinding_character_take_confirm_btn">Взять</string>
+    <string name="settings_estate_pathfinding_character_take_confirm_message">Взять «%1$s» (владелец: %2$s) в свой инвентарь?</string>
+    <string name="settings_estate_pathfinding_character_take_confirm_title">Взять персонажа поиска пути</string>
     <string name="settings_estate_pathfinding_character_taken">Запрошено взятие для %1$s</string>
     <string name="settings_estate_pathfinding_character_teleported">Телепортация к %1$s</string>
     <string name="settings_estate_pathfinding_character_tp">Телепортироваться к</string>
@@ -1472,6 +1494,9 @@
     <string name="settings_estate_pathfinding_linkset_updated">Обновлено: %1$s (ожидается перестроение навигационной сетки)</string>
     <string name="settings_estate_pathfinding_linksets_empty">Нет подходящих связок поиска пути.</string>
     <string name="settings_estate_pathfinding_rebake_btn">Перестроить регион</string>
+    <string name="settings_estate_pathfinding_rebake_confirm_btn">Перестроить регион</string>
+    <string name="settings_estate_pathfinding_rebake_confirm_message">Перестроить навигационную сетку региона сейчас? Это применит ожидающие изменения поиска пути ко всему региону.</string>
+    <string name="settings_estate_pathfinding_rebake_confirm_title">Перестроить навигационную сетку региона</string>
     <string name="settings_estate_pathfinding_rebake_failed">Не удалось запустить перестроение навигационной сетки.</string>
     <string name="settings_estate_pathfinding_rebake_started">Запрошено перестроение навигационной сетки.</string>
     <string name="settings_estate_pathfinding_rebaking_status">Запрос перестроения навигационной сетки…</string>
@@ -2724,6 +2749,7 @@
     <string name="settings_privacy_system_search_summary_off">Выключено. Все проиндексированные закладки, друзья и наряды удаляются из системного поиска Android.</string>
     <string name="settings_privacy_system_search_summary_on">Индексировать сохранённые закладки, друзей и наряды для системного поиска Android. Сообщения чата и учётные данные никогда не индексируются.</string>
     <string name="settings_privacy_system_search_title">Индексация в системном поиске</string>
+    <string name="settings_proxy_apply_running">Применение конфигурации прокси…</string>
     <string name="settings_proxy_auth_label">Аутентификация</string>
     <string name="settings_proxy_auth_none">Нет</string>
     <string name="settings_proxy_auth_user_pass">Имя пользователя и пароль</string>
@@ -2740,6 +2766,7 @@
     <string name="settings_proxy_other_summary">Выберите способ подключения для входа, возможностей и загрузки ресурсов</string>
     <string name="settings_proxy_password_label">Пароль</string>
     <string name="settings_proxy_port_label">Порт</string>
+    <string name="settings_proxy_rebind_failed_banner">Настройки прокси сохранены, но перепривязка активных подключений симулятора не удалась. Текущий трафик остался на прежнем транспорте.</string>
     <string name="settings_proxy_row_title">Настройки прокси</string>
     <string name="settings_proxy_save_apply">Сохранить и применить</string>
     <string name="settings_proxy_saved_banner">Настройки прокси сохранены и применены</string>

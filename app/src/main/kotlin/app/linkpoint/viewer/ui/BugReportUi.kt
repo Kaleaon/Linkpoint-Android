@@ -944,7 +944,7 @@ internal fun BugReportCard(
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(120.dp)
+                                    .heightIn(min = 120.dp)
                                     .padding(6.dp)
                                     .clip(MaterialTheme.shapes.small),
                                 contentAlignment = Alignment.Center,

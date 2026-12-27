@@ -972,6 +972,14 @@ private fun Messages.parseIncomingPrimaryOrNull(id: Int, r: WireReader): Incomin
         Incoming.ParcelObjectOwnersReply(owners)
     }
 
+    Msg.ParcelDwellReply -> {
+        r.uuid() // AgentID
+        val localId = r.s32()
+        val parcelId = r.uuid()
+        val dwell = r.f32()
+        Incoming.ParcelDwellReply(localId, parcelId, dwell)
+    }
+
     Msg.MuteListUpdate -> Incoming.MuteListUpdate(r.uuid(), r.str1())
 
     Msg.UseCachedMuteList -> Incoming.UseCachedMuteList(r.uuid())

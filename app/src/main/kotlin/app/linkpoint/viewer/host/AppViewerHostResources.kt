@@ -1105,6 +1105,8 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.SHELL_DESKTOP_SHORTCUT_PREFERENCES -> R.string.shell_desktop_shortcut_preferences
         ViewerHostStringKey.SHELL_DESKTOP_SHORTCUT_RADAR -> R.string.shell_desktop_shortcut_radar
         ViewerHostStringKey.SHELL_DESKTOP_SHORTCUT_SEARCH -> R.string.shell_desktop_shortcut_search
+        ViewerHostStringKey.AVATAR_RENDER_SETTINGS_SHOW_FRIENDS_ONLY_TITLE -> R.string.avatar_render_settings_show_friends_only_title
+        ViewerHostStringKey.SHELL_DESKTOP_SHORTCUT_SHOW_FRIENDS_ONLY -> R.string.shell_desktop_shortcut_show_friends_only
         ViewerHostStringKey.SHELL_DESKTOP_SHORTCUT_SIT_STAND -> R.string.shell_desktop_shortcut_sit_stand
         ViewerHostStringKey.SHELL_DESKTOP_SHORTCUT_TAKE_SNAPSHOT -> R.string.shell_desktop_shortcut_take_snapshot
         ViewerHostStringKey.SHELL_DESKTOP_SHORTCUT_TELEPORT -> R.string.shell_desktop_shortcut_teleport

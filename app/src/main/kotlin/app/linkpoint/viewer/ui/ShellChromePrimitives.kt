@@ -2422,6 +2422,25 @@ private fun DecoratedChromeSurface(
 }
 
 /**
+ * Computes the true inner capsule width for a floating bottom dock after subtracting the active
+ * horizontal safe-area inset and both outer horizontal margins from [bookDockWidthDp] (or
+ * [viewportWidthDp] when unclamped).
+ */
+@Composable
+internal fun rememberFloatingDockAvailableWidthDp(
+    outerHorizontalMarginDp: Dp,
+    bookDockWidthDp: Dp? = null,
+    viewportWidthDp: Dp? = null,
+): Dp {
+    val resolvedViewportWidthDp = viewportWidthDp ?: rememberWindowWidthDp()
+    val horizontalSafeInsetDp = rememberSafeAreaChromeHorizontalInsetWidthDp(
+        bookLeadingPaneOnly = bookDockWidthDp != null,
+    )
+    return ((bookDockWidthDp ?: resolvedViewportWidthDp) - horizontalSafeInsetDp - outerHorizontalMarginDp * 2)
+        .coerceAtLeast(0.dp)
+}
+
+/**
  * Resolves the outer [BorderStroke] for [ShellBottomBarContainer], omitting [chromeBorder] when
  * [topDividerStyle] is [ThemedDividerStyle.DOUBLE_EDITORIAL] so the double editorial hairline rule
  * owns the top separation without stacking a third outer border line.
@@ -2462,6 +2481,7 @@ internal fun ShellBottomBarContainer(
     verticalArrangement: Arrangement.Vertical = Arrangement.Top,
     horizontalAlignment: Alignment.Horizontal = Alignment.Start,
     clampToBookLeadingPane: Boolean = true,
+    availableWidthDpOverride: Dp? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val windowWidthDp = rememberWindowWidthDp()
@@ -2477,7 +2497,8 @@ internal fun ShellBottomBarContainer(
     } else {
         0.dp
     }
-    val availableWidthDp = ((bookLeadingPaneWidthDp ?: windowWidthDp) - horizontalInsetWidthDp).coerceAtLeast(0.dp)
+    val availableWidthDp = availableWidthDpOverride?.coerceAtLeast(0.dp)
+        ?: ((bookLeadingPaneWidthDp ?: windowWidthDp) - horizontalInsetWidthDp).coerceAtLeast(0.dp)
     val surfaceContent: @Composable () -> Unit = {
         DecoratedChromeSurface(
             color = color,

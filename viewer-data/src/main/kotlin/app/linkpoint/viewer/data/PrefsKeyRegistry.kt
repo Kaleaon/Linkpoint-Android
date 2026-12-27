@@ -125,6 +125,12 @@ object PrefsKeyRegistry {
         "mcp_relay_token",
         "external_routine_trigger_token",
         ProxyPrefs.KEY_PROXY_SOCKS5_PASSWORD,
+        FlickrAccountStore.KEY_ACCESS_TOKEN,
+        FlickrAccountStore.KEY_ACCESS_TOKEN_SECRET,
+        FlickrAccountStore.KEY_CONSUMER_KEY,
+        FlickrAccountStore.KEY_CONSUMER_SECRET,
+        FlickrAccountStore.KEY_USERNAME,
+        FlickrAccountStore.KEY_USER_NSID,
         // Security-critical trust, authentication, remote-control, and diagnostic-upload controls
         "rlva_enabled",
         "rlva_owner_verification_mode",
@@ -304,6 +310,8 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec(Prefs.KEY_LSL_PREPROC_LOCAL_INCLUDE_URI, SettingsCategory.APPEARANCE_UI, PrefValueType.STRING))
 
         // ---- Graphics & Phototools ----
+        add(ExactPrefKeySpec(FlickrAccountStore.KEY_DEFAULT_SAFETY_LEVEL, SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.STRING))
+        add(ExactPrefKeySpec(FlickrAccountStore.KEY_DEFAULT_INCLUDE_LOCATION, SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("render_engine_backend", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.STRING))
         add(ExactPrefKeySpec("filament_graphics_api", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.STRING))
         add(ExactPrefKeySpec("pbr_materials_enabled", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.BOOLEAN))
@@ -336,6 +344,7 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec("max_avatar_complexity", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.INT))
         add(ExactPrefKeySpec("avatar_physics_detail", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.FLOAT))
         add(ExactPrefKeySpec("always_show_friends", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec("render_friends_only", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("avatar_overrides_v1", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.STRING))
         add(ExactPrefKeySpec("stereo_preview_enabled", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("gpu_skinning_enabled", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.BOOLEAN))
@@ -508,6 +517,11 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec(Prefs.KEY_SCRIPT_DEBUG_MIRROR_LOCAL_CHAT, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_SCRIPT_DEBUG_CLEAR_ON_CLOSE, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_NOTIFY_INVENTORY_OFFERS, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec(Prefs.KEY_ANTI_SPAM_ENABLED, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec(Prefs.KEY_ANTI_SPAM_EVENT_THRESHOLD, SettingsCategory.SOCIAL_AO, PrefValueType.INT))
+        add(ExactPrefKeySpec(Prefs.KEY_ANTI_SPAM_WINDOW_SECONDS, SettingsCategory.SOCIAL_AO, PrefValueType.INT))
+        add(ExactPrefKeySpec(Prefs.KEY_ANTI_SPAM_NEWLINE_CAP, SettingsCategory.SOCIAL_AO, PrefValueType.INT))
+        add(ExactPrefKeySpec(Prefs.KEY_ANTI_SPAM_INCLUDE_OWN_OBJECTS, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_NOTIFY_WORLD_ALERTS, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_NOTIFY_RADAR_ALERTS, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_NOTIFY_MCP_APPROVALS, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))

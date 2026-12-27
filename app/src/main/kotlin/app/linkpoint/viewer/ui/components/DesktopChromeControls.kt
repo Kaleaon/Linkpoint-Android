@@ -86,6 +86,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.MacAquaAccessibilityPolicy
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
@@ -730,6 +731,7 @@ internal fun DesktopInlineChatInput(
         resolveDesktopChatSayAquaGelStyle(
             colorScheme = cs,
             specularHighlight = lp.specularHighlight,
+            policy = MacAquaAccessibilityPolicy.from(look, glassEnabled = glassEnabled),
         )
     } else {
         null
@@ -1045,12 +1047,13 @@ internal fun resolveDesktopTaskbarFocusIndicatorShape(look: ResolvedLook): Shape
 
 /**
  * Pure, JVM-testable resolver for the Mac OS Aqua desktop taskbar SAY pill button.
- * Delegates to [resolveMacAquaGelStyle] so highlight alpha is attenuated against
- * [macAquaGelSpecularPeak] to maintain WCAG 2.2 AA (`>= 4.5:1`) label contrast.
+ * Delegates to [resolveMacAquaGelStyle] using [policy] so highlight alpha is attenuated against
+ * [macAquaGelSpecularPeak] to maintain [MacAquaAccessibilityPolicy.textFloor] label contrast.
  */
 internal fun resolveDesktopChatSayAquaGelStyle(
     colorScheme: ColorScheme,
     specularHighlight: Color,
+    policy: MacAquaAccessibilityPolicy,
 ): MacAquaGelStyle = resolveMacAquaGelStyle(
     containerColor = colorScheme.primary,
     primary = colorScheme.primary,
@@ -1058,7 +1061,9 @@ internal fun resolveDesktopChatSayAquaGelStyle(
     specularHighlight = specularHighlight,
     foreground = colorScheme.onPrimary,
     alternateForeground = colorScheme.onSurface,
+    minContrastRatio = policy.textFloor,
     cornerRadius = 999.dp,
+    allowSpecular = policy.allowGelSpecular,
 )
 
 internal data class MacAquaControlGelColors(
@@ -1069,13 +1074,14 @@ internal data class MacAquaControlGelColors(
 
 /**
  * Pure, JVM-testable resolver for Mac OS Aqua liquid-gel active taskbar controls.
- * Delegates to [resolveMacAquaGelStyle] so light containers are grounded and specular highlight
- * alpha is attenuated against [macAquaGelSpecularPeak] to guarantee WCAG 2.2 AA (`>= 4.5:1`)
- * contrast for label and indicator content.
+ * Delegates to [resolveMacAquaGelStyle] using [policy] so light containers are grounded and
+ * specular highlight alpha is attenuated against [macAquaGelSpecularPeak] to guarantee
+ * [MacAquaAccessibilityPolicy.textFloor] contrast for label and indicator content.
  */
 internal fun resolveMacAquaControlGelColors(
     colorScheme: ColorScheme,
     specularHighlight: Color,
+    policy: MacAquaAccessibilityPolicy,
 ): MacAquaControlGelColors {
     val gel = resolveMacAquaGelStyle(
         containerColor = colorScheme.primaryContainer,
@@ -1084,7 +1090,9 @@ internal fun resolveMacAquaControlGelColors(
         specularHighlight = specularHighlight,
         foreground = colorScheme.onPrimaryContainer,
         alternateForeground = colorScheme.onPrimary,
+        minContrastRatio = policy.textFloor,
         cornerRadius = 999.dp,
+        allowSpecular = policy.allowGelSpecular,
     )
     return MacAquaControlGelColors(
         base = gel.base,
@@ -1095,13 +1103,18 @@ internal fun resolveMacAquaControlGelColors(
 
 /**
  * Resolves the default shape for [DesktopTaskbarWindowPill] and [DesktopTaskbarToggleButton]
- * from [look], using `look.desktopAdaptation.taskbar.buttonRadius` under [SurfaceTreatment.GLOSS]
- * and [SurfaceTreatment.FROSTED], and preserving [defaultShape] for other themes.
+ * from [look], using `look.desktopAdaptation.taskbar.buttonRadius` under [SurfaceTreatment.GLOSS],
+ * [SurfaceTreatment.AQUA_PORCELAIN], and [SurfaceTreatment.FROSTED], and preserving [defaultShape]
+ * for other themes.
  */
 internal fun resolveDesktopTaskbarControlShape(
     look: ResolvedLook,
     defaultShape: Shape,
-): Shape = if (look.surfaceTreatment == SurfaceTreatment.GLOSS || look.surfaceTreatment == SurfaceTreatment.FROSTED) {
+): Shape = if (
+    look.surfaceTreatment == SurfaceTreatment.GLOSS ||
+    look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN ||
+    look.surfaceTreatment == SurfaceTreatment.FROSTED
+) {
     RoundedCornerShape(look.desktopAdaptation.taskbar.buttonRadius)
 } else {
     defaultShape
@@ -1259,7 +1272,15 @@ internal fun DesktopTaskbarWindowPill(
     val hasCustomFrameModifier = frameModifier != null
     val isSharpBevel = LookResolver.isSharpBevel(layout)
     val useAquaGel = look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN && isFocused && !hasCustomFrameModifier
-    val aquaGel = if (useAquaGel) resolveMacAquaControlGelColors(cs, lp.specularHighlight) else null
+    val aquaGel = if (useAquaGel) {
+        resolveMacAquaControlGelColors(
+            colorScheme = cs,
+            specularHighlight = lp.specularHighlight,
+            policy = MacAquaAccessibilityPolicy.from(look, glassEnabled = glassEnabled),
+        )
+    } else {
+        null
+    }
     val useFrostedGlass = frameModifier == null &&
         look.surfaceTreatment == SurfaceTreatment.FROSTED &&
         glassEnabled
@@ -1485,7 +1506,15 @@ internal fun DesktopTaskbarToggleButton(
     val hasCustomFrameModifier = frameModifier != null
     val isSharpBevel = LookResolver.isSharpBevel(layout)
     val useAquaGel = look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN && active && !hasCustomFrameModifier
-    val aquaGel = if (useAquaGel) resolveMacAquaControlGelColors(cs, lp.specularHighlight) else null
+    val aquaGel = if (useAquaGel) {
+        resolveMacAquaControlGelColors(
+            colorScheme = cs,
+            specularHighlight = lp.specularHighlight,
+            policy = MacAquaAccessibilityPolicy.from(look, glassEnabled = glassEnabled),
+        )
+    } else {
+        null
+    }
     val useFrostedGlass = frameModifier == null &&
         look.surfaceTreatment == SurfaceTreatment.FROSTED &&
         glassEnabled

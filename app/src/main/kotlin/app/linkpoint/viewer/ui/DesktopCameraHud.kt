@@ -18,6 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -39,6 +40,7 @@ import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.theme.CardStyle
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.DesktopAdaptationCameraHudTokens
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -52,6 +54,7 @@ import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.ThemedIconButton
@@ -220,12 +223,25 @@ internal fun DesktopCameraHud(
                         sound = UiInteractionSound.DRAWER_CLOSE,
                     )
                 }
+                val cs = MaterialTheme.colorScheme
+                val pinstripeTitleColor = if (isMacAqua) {
+                    ColorContrast.bestOnMacAquaPinstripeColor(
+                        base = cs.surfaceContainerHigh,
+                        stripeColor = cs.onSurface,
+                        preferred = cs.onSurface,
+                        alternate = cs.onBackground,
+                        minRatio = look.textFloor,
+                    )
+                } else {
+                    Color.Unspecified
+                }
                 Text(
                     text = if (layout.uppercaseHeaders) hudTitle.uppercase() else hudTitle,
                     style = MaterialTheme.typography.labelSmall,
                     fontFamily = layout.displayFontFamily,
                     fontWeight = FontWeight.SemiBold,
                     letterSpacing = layout.headerLetterSpacing.sp,
+                    color = pinstripeTitleColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
@@ -250,6 +266,12 @@ internal fun DesktopCameraHud(
                         )
                     }
                 }
+            }
+
+            if (isMacAqua) {
+                ThemedHorizontalDivider(
+                    modifier = Modifier.testTag("desktop_camera_hud_header_divider"),
+                )
             }
 
             Column(

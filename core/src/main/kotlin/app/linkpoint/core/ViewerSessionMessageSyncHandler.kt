@@ -150,6 +150,7 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
             ) {
                 return
             }
+            if (isChatBlockedByAntiSpam(m)) return
             if (m.chatType == ChatType.DEBUG_MSG) {
                 val nowMs = clock()
                 val pos = Vec3(
@@ -256,6 +257,7 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
 
         is Incoming.ScriptQuestion -> {
             if (isMuted(m.taskId, m.objectName) || isMuted(null, m.objectOwner)) return
+            if (isScriptDialogBlockedByAntiSpam(m.taskId, null, m.objectName, m.objectOwner)) return
             val experienceId = m.experienceId?.takeIf { it != Messages.NULL_UUID }
             if (experienceId != null) {
                 onExperiencePermissionRequest(
@@ -303,6 +305,7 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
         is Incoming.ScriptDialog -> {
             val ownerName = listOf(m.ownerFirstName, m.ownerLastName).filter { it.isNotBlank() }.joinToString(" ")
             if (isMuted(m.objectId, m.objectName) || isMuted(m.ownerId, ownerName)) return
+            if (isScriptDialogBlockedByAntiSpam(m.objectId, m.ownerId, m.objectName, ownerName)) return
             val now = clock()
             val replacedDialogs = ArrayList<ScriptDialog>()
             var queuedDialog = ScriptDialog(
@@ -1063,6 +1066,26 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
             val groupIds = resolved.filter { it.isGroupOwned && it.name.isBlank() }.map { it.ownerId }
             if (residentIds.isNotEmpty()) requestNames(residentIds)
             if (groupIds.isNotEmpty()) requestGroupNames(groupIds)
+        }
+
+        is Incoming.ParcelDwellReply -> {
+            if (m.dwell.isFinite() && m.dwell >= 0f) {
+                _parcel.update { cur ->
+                    if (cur == null) {
+                        null
+                    } else {
+                        val localIdMatches = cur.localId == m.localId
+                        val parcelIdMatches = cur.parcelId != null &&
+                            cur.parcelId != Messages.NULL_UUID &&
+                            cur.parcelId == m.parcelId
+                        if (localIdMatches || parcelIdMatches) {
+                            cur.copy(dwell = m.dwell)
+                        } else {
+                            cur
+                        }
+                    }
+                }
+            }
         }
 
         is Incoming.MuteListUpdate -> onMuteListUpdate(m)

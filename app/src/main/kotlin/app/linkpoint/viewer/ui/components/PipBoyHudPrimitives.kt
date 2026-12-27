@@ -26,7 +26,6 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.customActions
@@ -556,6 +555,10 @@ internal fun PipBoyTerminalLogRow(
     }
 
     val rowShape = if (look.navChrome == NavChrome.PIP_BOY) RectangleShape else look.cardShape
+    val messageCustomAction = audioCustomAccessibilityAction(label = messageActionLabel) {
+        onOpenActions()
+        true
+    }
 
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
@@ -569,12 +572,7 @@ internal fun PipBoyTerminalLogRow(
                 if (isKeywordMatch) {
                     stateDescription = keywordAlertStateA11y
                 }
-                customActions = listOf(
-                    CustomAccessibilityAction(label = messageActionLabel) {
-                        onOpenActions()
-                        true
-                    },
-                )
+                customActions = listOf(messageCustomAction)
             }
             .testTag(rowTestTag),
     ) {

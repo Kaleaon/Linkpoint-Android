@@ -122,6 +122,7 @@ fun ThemedHoldActionButton(
             useDefaultBorder = false,
             tonalElevation = resolvedTonalElevation,
             shadowElevation = resolvedShadowElevation,
+            bevelRaised = !(active || pointerHeld || keyboardHeld),
             modifier = modifier
                 .defaultMinSize(
                     minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,

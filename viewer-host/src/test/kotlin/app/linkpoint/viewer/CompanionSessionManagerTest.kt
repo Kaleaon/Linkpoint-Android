@@ -192,6 +192,7 @@ class CompanionSessionManagerTest {
         reconnectBaseDelayMs: Long = CompanionSessionManager.DEFAULT_RECONNECT_BASE_DELAY_MS,
         reconnectMaxDelayMs: Long = CompanionSessionManager.DEFAULT_RECONNECT_MAX_DELAY_MS,
         reconnectDelayCalculator: ((attempt: Int) -> Long)? = null,
+        monotonicClock: () -> Long = android.os.SystemClock::elapsedRealtime,
         loginAction: suspend (
             grid: Grid,
             profile: SavedAccountProfile,
@@ -235,6 +236,7 @@ class CompanionSessionManagerTest {
         reconnectBaseDelayMs = reconnectBaseDelayMs,
         reconnectMaxDelayMs = reconnectMaxDelayMs,
         reconnectDelayCalculator = reconnectDelayCalculator,
+        monotonicClock = monotonicClock,
     )
 
     @Test
@@ -1561,6 +1563,92 @@ class CompanionSessionManagerTest {
                 listOf(earlierDeadlineLargerDelay, sameDeadlineSmallerDelay),
             ),
         )
+    }
+
+    @Test
+    fun wakeScheduledAutoReconnectsAndAwaitWakesOnlyDueCompanionWhileNonAwaitingWakesAll() = runTest(StandardTestDispatcher()) {
+        val monitor = BasicNetworkMonitor(initialOnline = true)
+        val sessions = LinkedHashMap<String, ViewerSession>()
+        val elapsed = java.util.concurrent.atomic.AtomicLong(100_000L)
+        val loginCallsByAccount = LinkedHashMap<String, Int>()
+        val ariaScope = profileAria.normalizedIdentity()
+        val kaiScope = profileKai.normalizedIdentity()
+
+        val manager = createManager(
+            testScope = this,
+            createdSessions = sessions,
+            networkMonitor = monitor,
+            credentialsProvider = {
+                CompanionReconnectCredentials(Grid.AGNI, "secret", "", true)
+            },
+            loginAction = { _, profile, _, _, _ ->
+                val scope = profile.normalizedIdentity()
+                loginCallsByAccount[scope] = (loginCallsByAccount[scope] ?: 0) + 1
+                fakeLoginResult()
+            },
+            connectAction = { session, _, _, _ ->
+                setSessionFlow(session, "_state", ConnectionState.CONNECTED)
+            },
+            completePendingPauseAction = {},
+            reconnectDelayCalculator = { 20_000L },
+            monotonicClock = elapsed::get,
+        )
+
+        val _ = manager.startCompanion(profileAria, Grid.AGNI, "secret", "", true)
+        val _ = manager.startCompanion(profileKai, Grid.AGNI, "secret", "", true)
+        runCurrent()
+        assertEquals(1, loginCallsByAccount[ariaScope])
+        assertEquals(1, loginCallsByAccount[kaiScope])
+
+        val ariaSession = requireNotNull(sessions[ariaScope])
+        val kaiSession = requireNotNull(sessions[kaiScope])
+
+        // Disconnect Aria at t=100_000ms (deadline = 120_000ms) and Kai at t=110_000ms (deadline = 130_000ms).
+        setSessionFlow(ariaSession, "_state", ConnectionState.DISCONNECTED)
+        runCurrent()
+        elapsed.set(110_000L)
+        setSessionFlow(kaiSession, "_state", ConnectionState.DISCONNECTED)
+        runCurrent()
+
+        val earliestScheduled = manager.companionAutoReconnectState.value as AutoReconnectState.Scheduled
+        assertEquals(120_000L, earliestScheduled.scheduledDeadlineElapsedMs)
+
+        // Before either deadline elapses (t=115_000ms), alarm wake must return false and keep both Scheduled.
+        elapsed.set(115_000L)
+        assertFalse(manager.wakeScheduledAutoReconnectsAndAwait(timeoutMs = 3_500L))
+        runCurrent()
+        assertEquals(1, loginCallsByAccount[ariaScope])
+        assertEquals(1, loginCallsByAccount[kaiScope])
+
+        // At Aria's deadline (t=120_000ms), only Aria wakes and reconnects; Kai remains Scheduled at 130_000ms.
+        elapsed.set(120_000L)
+        assertTrue(manager.wakeScheduledAutoReconnectsAndAwait(timeoutMs = 3_500L))
+        runCurrent()
+        assertEquals(2, loginCallsByAccount[ariaScope])
+        assertEquals(1, loginCallsByAccount[kaiScope])
+        assertEquals(
+            ConnectionState.CONNECTED,
+            manager.companionAlts.value.first { it.accountScope == ariaScope }.connectionState,
+        )
+        assertEquals(
+            ConnectionState.RECONNECTING,
+            manager.companionAlts.value.first { it.accountScope == kaiScope }.connectionState,
+        )
+        val remainingScheduled = manager.companionAutoReconnectState.value as AutoReconnectState.Scheduled
+        assertEquals(130_000L, remainingScheduled.scheduledDeadlineElapsedMs)
+
+        // Non-awaiting wakeScheduledAutoReconnects() (Doze exit / foreground) still wakes Kai immediately.
+        elapsed.set(122_000L)
+        manager.wakeScheduledAutoReconnects()
+        runCurrent()
+        assertEquals(2, loginCallsByAccount[kaiScope])
+        assertEquals(
+            ConnectionState.CONNECTED,
+            manager.companionAlts.value.first { it.accountScope == kaiScope }.connectionState,
+        )
+        assertFalse(manager.hasActiveAutoReconnect())
+
+        manager.disconnectAll()
     }
 
     @Test

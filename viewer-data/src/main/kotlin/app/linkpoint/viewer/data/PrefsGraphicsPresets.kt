@@ -36,6 +36,11 @@ var Prefs.alwaysShowFriends: Boolean
     get() = sp.getBoolean("always_show_friends", false)
     set(v) = editPrefs { putBoolean("always_show_friends", v) }
 
+/** Hide all non-self, non-friend avatars and their body attachments locally (off by default). */
+var Prefs.renderFriendsOnly: Boolean
+    get() = sp.getBoolean("render_friends_only", false)
+    set(v) = editPrefs { putBoolean("render_friends_only", v) }
+
 /** OpenXR-ready stereoscopic side-by-side preview toggle (off by default). */
 var Prefs.stereoPreviewEnabled: Boolean
     get() = sp.getBoolean("stereo_preview_enabled", false)

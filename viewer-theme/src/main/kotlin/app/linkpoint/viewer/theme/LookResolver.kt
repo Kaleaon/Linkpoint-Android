@@ -57,8 +57,9 @@ object LookResolver {
 
     /**
      * Resolves the effective [SurfaceTreatment] for [layout] respecting [highContrast].
-     * When [highContrast] is `true`, translucent/glossed treatments (`FROSTED` and `GLOSS`)
-     * downgrade to [SurfaceTreatment.STANDARD] so surfaces collapse to opaque containers.
+     * When [highContrast] is `true`, translucent/glossed/porcelain treatments (`FROSTED`, `GLOSS`,
+     * and `AQUA_PORCELAIN`) downgrade to [SurfaceTreatment.STANDARD] so surfaces collapse to
+     * opaque containers.
      */
     fun effectiveSurfaceTreatment(
         layout: LayoutPack,
@@ -66,7 +67,11 @@ object LookResolver {
     ): SurfaceTreatment {
         val requested = surfaceTreatmentFor(layout)
         return if (
-            highContrast && (requested == SurfaceTreatment.FROSTED || requested == SurfaceTreatment.GLOSS)
+            highContrast && (
+                requested == SurfaceTreatment.FROSTED ||
+                    requested == SurfaceTreatment.GLOSS ||
+                    requested == SurfaceTreatment.AQUA_PORCELAIN
+                )
         ) {
             SurfaceTreatment.STANDARD
         } else {

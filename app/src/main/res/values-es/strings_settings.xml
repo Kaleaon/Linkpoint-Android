@@ -49,6 +49,8 @@
     <string name="avatar_render_settings_open_button">Ajustes de renderizado de avatares</string>
     <string name="avatar_render_settings_open_button_with_count">Ajustes de renderizado de avatares (%1$d)</string>
     <string name="avatar_render_settings_search_placeholder">Buscar nombre de residente o UUID</string>
+    <string name="avatar_render_settings_show_friends_only_summary">Oculta los avatares que no son amigos y sus accesorios mientras mantiene visibles a tu avatar, amigos y el mundo.</string>
+    <string name="avatar_render_settings_show_friends_only_title">Mostrar solo amigos</string>
     <plurals name="avatar_render_settings_updated_days_ago">
         <item quantity="one">Actualizado hace %1$d día</item>
         <item quantity="many">Actualizado hace %1$d días</item>
@@ -575,6 +577,20 @@
         <item quantity="other">RLVa activo (%1$d restricciones)</item>
     </plurals>
     <string name="settings_advanced_subtitle_rlva_disabled">RLVa desactivado</string>
+    <string name="settings_anti_spam_enabled_summary_off">La protección contra inundaciones y bombas de saltos de línea está pausada</string>
+    <string name="settings_anti_spam_enabled_summary_on">Poner en cuarentena automática inundaciones de chat, MI, diálogos, ofertas y teletransportes</string>
+    <string name="settings_anti_spam_enabled_title">Activar protección antispam</string>
+    <string name="settings_anti_spam_event_threshold_label">Límite de ráfaga (eventos)</string>
+    <string name="settings_anti_spam_event_threshold_summary">Poner en cuarentena una fuente tras tantos mensajes, diálogos u ofertas en una ventana</string>
+    <string name="settings_anti_spam_newline_cap_label">Máx. saltos de línea por mensaje</string>
+    <string name="settings_anti_spam_newline_cap_summary">Bloquear mensajes de chat o MI que superen esta cantidad de saltos de línea</string>
+    <string name="settings_anti_spam_own_objects_summary_off">Tus objetos propios están exentos de los límites antispam</string>
+    <string name="settings_anti_spam_own_objects_summary_on">Aplicar límites antispam a tus objetos que no sean HUD</string>
+    <string name="settings_anti_spam_own_objects_title">Comprobar objetos propios</string>
+    <string name="settings_anti_spam_section_title">Protección antispam</string>
+    <string name="settings_anti_spam_unblock_all_button">Desbloquear todo el spam</string>
+    <string name="settings_anti_spam_window_seconds_label">Ventana de detección (segundos)</string>
+    <string name="settings_anti_spam_window_seconds_summary">Ventana móvil usada para contar ráfagas rápidas de comunicación</string>
     <string name="settings_appearance_badge_crt_off">CRT DESACTIVADO</string>
     <string name="settings_appearance_badge_crt_on">CRT ACTIVADO</string>
     <string name="settings_appearance_badge_crt_paused">CRT PAUSADO</string>
@@ -1416,8 +1432,14 @@
     <string name="settings_estate_pathfinding_character_cpu">%1$s mseg</string>
     <string name="settings_estate_pathfinding_character_owner">Propietario: %1$s</string>
     <string name="settings_estate_pathfinding_character_return">Devolver</string>
+    <string name="settings_estate_pathfinding_character_return_confirm_btn">Devolver</string>
+    <string name="settings_estate_pathfinding_character_return_confirm_message">¿Devolver «%1$s», propiedad de %2$s, al inventario de su propietario?</string>
+    <string name="settings_estate_pathfinding_character_return_confirm_title">Devolver personaje de trazado de rutas</string>
     <string name="settings_estate_pathfinding_character_returned">Devolución solicitada para %1$s</string>
     <string name="settings_estate_pathfinding_character_take">Tomar</string>
+    <string name="settings_estate_pathfinding_character_take_confirm_btn">Tomar</string>
+    <string name="settings_estate_pathfinding_character_take_confirm_message">¿Tomar «%1$s», propiedad de %2$s, en tu inventario?</string>
+    <string name="settings_estate_pathfinding_character_take_confirm_title">Tomar personaje de trazado de rutas</string>
     <string name="settings_estate_pathfinding_character_taken">Toma solicitada para %1$s</string>
     <string name="settings_estate_pathfinding_character_teleported">Teletransportando a %1$s</string>
     <string name="settings_estate_pathfinding_character_tp">Teletransportarse a</string>
@@ -1442,6 +1464,9 @@
     <string name="settings_estate_pathfinding_linkset_updated">%1$s actualizado (reconstrucción de malla de navegación pendiente)</string>
     <string name="settings_estate_pathfinding_linksets_empty">No hay conjuntos enlazados de trazado de rutas que coincidan.</string>
     <string name="settings_estate_pathfinding_rebake_btn">Reconstruir región</string>
+    <string name="settings_estate_pathfinding_rebake_confirm_btn">Reconstruir región</string>
+    <string name="settings_estate_pathfinding_rebake_confirm_message">¿Reconstruir la malla de navegación de la región ahora? Esto aplica los cambios pendientes de trazado de rutas en toda la región.</string>
+    <string name="settings_estate_pathfinding_rebake_confirm_title">Reconstruir malla de navegación de la región</string>
     <string name="settings_estate_pathfinding_rebake_failed">No se pudo iniciar la reconstrucción de la malla de navegación.</string>
     <string name="settings_estate_pathfinding_rebake_started">Reconstrucción de la malla de navegación solicitada.</string>
     <string name="settings_estate_pathfinding_rebaking_status">Solicitando reconstrucción de la malla de navegación…</string>
@@ -2664,6 +2689,7 @@
     <string name="settings_privacy_system_search_summary_off">Desactivado. Se borran todos los hitos, amigos y atuendos indexados de la búsqueda de Android.</string>
     <string name="settings_privacy_system_search_summary_on">Indexa hitos guardados, amigos y atuendos para la búsqueda de Android. Nunca se indexan mensajes de chat ni credenciales.</string>
     <string name="settings_privacy_system_search_title">Indexación en búsqueda del sistema</string>
+    <string name="settings_proxy_apply_running">Aplicando configuración de proxy…</string>
     <string name="settings_proxy_auth_label">Autenticación</string>
     <string name="settings_proxy_auth_none">Ninguna</string>
     <string name="settings_proxy_auth_user_pass">Usuario y contraseña</string>
@@ -2680,6 +2706,7 @@
     <string name="settings_proxy_other_summary">Elige cómo se conectan el inicio de sesión, las capacidades y las descargas de recursos</string>
     <string name="settings_proxy_password_label">Contraseña</string>
     <string name="settings_proxy_port_label">Puerto</string>
+    <string name="settings_proxy_rebind_failed_banner">Se guardaron los ajustes de proxy, pero falló la revinculación de las conexiones activas del simulador. El tráfico en vivo permaneció en el transporte anterior.</string>
     <string name="settings_proxy_row_title">Ajustes de proxy</string>
     <string name="settings_proxy_save_apply">Guardar y aplicar</string>
     <string name="settings_proxy_saved_banner">Configuración de proxy guardada y aplicada</string>

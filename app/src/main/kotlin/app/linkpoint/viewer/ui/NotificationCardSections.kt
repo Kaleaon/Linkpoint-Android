@@ -54,6 +54,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
 import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
@@ -331,22 +332,22 @@ internal fun NotificationCardActiveActions(card: NotificationCardContext) {
                 }
 
                 NotificationKind.WEB_LINK -> {
-                    Row(
+                    AdaptiveActionButtonGroup(
                         modifier = Modifier.fillMaxWidth().padding(top = LocalLinkpointDensity.current.microSpacing),
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    ) {
+                        horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                    ) { itemModifier ->
                         ThemedButton(
                             onClick = {
                                 host.session.markNotificationRead(item.id)
                                 host.openWebLinkCaution(item)
                             },
-                            modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
+                            modifier = itemModifier.defaultMinSize(minHeight = 48.dp),
                         ) {
                             Text(stringResource(R.string.shell_notification_center_open_link))
                         }
                         ThemedButton(
                             onClick = { host.session.dismissNotification(item.id) },
-                            modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
+                            modifier = itemModifier.defaultMinSize(minHeight = 48.dp),
                             variant = ThemedButtonVariant.OUTLINED,
                         ) {
                             Text(stringResource(R.string.shell_notification_center_dismiss))
@@ -380,10 +381,10 @@ internal fun NotificationCardActiveActions(card: NotificationCardContext) {
                     val sessionUuid = notificationIdentityUuid(item.voiceSessionId)
                     val callerUuid = notificationIdentityUuid(item.senderId)
                     if (sessionUuid != null) {
-                        Row(
+                        AdaptiveActionButtonGroup(
                             modifier = Modifier.fillMaxWidth().padding(top = LocalLinkpointDensity.current.microSpacing),
-                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                        ) {
+                            horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                        ) { itemModifier ->
                             ThemedButton(
                                 onClick = {
                                     host.callBackMissedVoiceCall(
@@ -394,8 +395,7 @@ internal fun NotificationCardActiveActions(card: NotificationCardContext) {
                                         notificationId = item.id,
                                     )
                                 },
-                                modifier = Modifier
-                                    .weight(1f)
+                                modifier = itemModifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("notif_missed_call_callback"),
                             ) {
@@ -403,7 +403,7 @@ internal fun NotificationCardActiveActions(card: NotificationCardContext) {
                             }
                             ThemedButton(
                                 onClick = { host.session.dismissNotification(item.id) },
-                                modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
+                                modifier = itemModifier.defaultMinSize(minHeight = 48.dp),
                                 variant = ThemedButtonVariant.OUTLINED,
                             ) {
                                 Text(stringResource(R.string.shell_notification_center_dismiss))
@@ -680,34 +680,33 @@ private fun NotificationScriptDialogActions(
                         sent
                     },
                 )
-                Row(
+                AdaptiveActionButtonGroup(
                     modifier = Modifier.fillMaxWidth().padding(top = LocalLinkpointDensity.current.microSpacing),
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
+                    horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                ) { itemModifier ->
                     ThemedButton(
                         onClick = { reopenedInline = false },
-                        modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
+                        modifier = itemModifier.defaultMinSize(minHeight = 48.dp),
                         variant = ThemedButtonVariant.OUTLINED,
                     ) {
                         Text(stringResource(R.string.script_dialog_history_close_preview))
                     }
                     ThemedButton(
                         onClick = { host.session.dismissNotification(item.id) },
-                        modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
+                        modifier = itemModifier.defaultMinSize(minHeight = 48.dp),
                         variant = ThemedButtonVariant.OUTLINED,
                     ) {
                         Text(stringResource(R.string.shell_notification_center_dismiss))
                     }
                 }
             } else {
-                Row(
+                AdaptiveActionButtonGroup(
                     modifier = Modifier.fillMaxWidth().padding(top = LocalLinkpointDensity.current.microSpacing),
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
+                    horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                ) { itemModifier ->
                     ThemedButton(
                         onClick = { reopenedInline = true },
-                        modifier = Modifier
-                            .weight(1f)
+                        modifier = itemModifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("notif_script_dialog_reopen_${item.id}"),
                         variant = ThemedButtonVariant.TONAL,
@@ -716,7 +715,7 @@ private fun NotificationScriptDialogActions(
                     }
                     ThemedButton(
                         onClick = { host.session.dismissNotification(item.id) },
-                        modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
+                        modifier = itemModifier.defaultMinSize(minHeight = 48.dp),
                         variant = ThemedButtonVariant.OUTLINED,
                     ) {
                         Text(stringResource(R.string.shell_notification_center_dismiss))

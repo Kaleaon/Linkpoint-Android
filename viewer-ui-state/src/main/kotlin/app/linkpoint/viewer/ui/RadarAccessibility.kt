@@ -17,6 +17,7 @@ import app.linkpoint.core.scene.AreaSearchItem
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostPluralKey
 import app.linkpoint.viewer.host.ViewerHostStringKey
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import java.util.UUID
 import kotlin.math.atan2
 import kotlin.math.floor
@@ -452,6 +453,7 @@ object RadarAccessibility {
         onSelectNearestObject: ((AreaSearchItem) -> Unit)? = null,
         onActivateCenter: (() -> Unit)? = null,
         labels: RadarCanvasSemanticsLabels = RadarCanvasSemanticsLabels.DEFAULT,
+        performUiAudio: (UiInteractionSound) -> Unit = {},
     ): SemanticsPropertyReceiver.() -> Unit = {
         contentDescription = summary
         val actions = buildList {
@@ -459,7 +461,7 @@ object RadarAccessibility {
                 if (nearestObject != null && onSelectNearestObject != null) {
                     val objName = nearestObject.name.takeIf { it.isNotBlank() } ?: labels.nearestObjectFallback
                     add(
-                        CustomAccessibilityAction(labels.formatSelectTarget(objName)) {
+                        radarAudioAccessibilityAction(labels.formatSelectTarget(objName), performUiAudio) {
                             onSelectNearestObject(nearestObject)
                             true
                         },
@@ -473,7 +475,7 @@ object RadarAccessibility {
                         nearestAvatar.name?.takeIf { it.isNotBlank() } ?: labels.nearestResidentFallback
                     }
                     add(
-                        CustomAccessibilityAction(labels.formatSelectTarget(targetName)) {
+                        radarAudioAccessibilityAction(labels.formatSelectTarget(targetName), performUiAudio) {
                             onSelectNearest(nearestAvatar)
                             true
                         },
@@ -486,7 +488,7 @@ object RadarAccessibility {
                         labels.walkToCenter
                     }
                     add(
-                        CustomAccessibilityAction(centerLabel) {
+                        radarAudioAccessibilityAction(centerLabel, performUiAudio) {
                             onActivateCenter()
                             true
                         },
@@ -503,6 +505,18 @@ object RadarAccessibility {
             customActions = actions
         } else {
             role = Role.Image
+        }
+    }
+
+    private fun radarAudioAccessibilityAction(
+        label: String,
+        performUiAudio: (UiInteractionSound) -> Unit,
+        action: () -> Boolean,
+    ): CustomAccessibilityAction {
+        // ui-audio-primitive: radarAudioAccessibilityAction delegates to CustomAccessibilityAction with UI audio
+        return CustomAccessibilityAction(label = label) {
+            performUiAudio(UiInteractionSound.BUTTON_TAP)
+            action()
         }
     }
 

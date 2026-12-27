@@ -2,6 +2,8 @@ package app.linkpoint.viewer.ui
 
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.image.LocalTextureRegistry
+import app.linkpoint.core.model.BulkContentPermissionsProgress
+import app.linkpoint.core.model.BulkContentPermissionsResult
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.ObjectPermissionsLogic
@@ -12,6 +14,7 @@ import app.linkpoint.core.model.PrimPreset
 import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.net.Caps
 import app.linkpoint.core.net.Messages
+import app.linkpoint.core.rezFoliage
 import app.linkpoint.core.scene.AlignAxis
 import app.linkpoint.core.scene.AlignEdge
 import app.linkpoint.core.scene.AlignMode
@@ -27,6 +30,7 @@ import app.linkpoint.core.scene.LightImageParams
 import app.linkpoint.core.scene.LightParams
 import app.linkpoint.core.scene.MediaEntry
 import app.linkpoint.core.scene.ObjectPhysicsData
+import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PlanarAlignResult
 import app.linkpoint.core.scene.PlanarTextureAlignSolver
 import app.linkpoint.core.scene.PrimAlignSolver
@@ -39,6 +43,7 @@ import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
+import kotlinx.coroutines.CancellationException
 import java.util.UUID
 
 /**
@@ -109,6 +114,22 @@ class LiveSessionBuildBackend(
             onDisconnected = onError,
         ) {
             rezzed = session.rezPrim(preset)
+        }
+        return executed && rezzed
+    }
+
+    override fun rezFoliage(
+        pcode: Int,
+        speciesId: Int?,
+        onError: (String) -> Unit,
+    ): Boolean {
+        var rezzed = false
+        val executed = runConnectedSessionAction(
+            session = session,
+            disconnectedMessage = disconnectedMessage,
+            onDisconnected = onError,
+        ) {
+            rezzed = session.rezFoliage(pcode = pcode, speciesId = speciesId)
         }
         return executed && rezzed
     }
@@ -269,7 +290,10 @@ class LiveSessionBuildBackend(
         params: PrimParams,
         onError: (String) -> Unit,
     ): Boolean {
-        if (session.scene.get(localId)?.sculpt?.kind == SculptKind.MESH) return false
+        val existing = session.scene.get(localId)
+        if (existing?.sculpt?.kind == SculptKind.MESH || (existing != null && PCode.isFoliage(existing.pcode))) {
+            return false
+        }
         return runConnectedSessionAction(
             session = session,
             disconnectedMessage = disconnectedMessage,
@@ -284,7 +308,8 @@ class LiveSessionBuildBackend(
         sculpt: SculptInfo?,
         onError: (String) -> Unit,
     ): Boolean {
-        if (sculpt?.kind == SculptKind.MESH || session.scene.get(localId)?.sculpt?.kind == SculptKind.MESH) {
+        val existing = session.scene.get(localId)
+        if (sculpt?.kind == SculptKind.MESH || existing?.sculpt?.kind == SculptKind.MESH || (existing != null && PCode.isFoliage(existing.pcode))) {
             return false
         }
         return runConnectedSessionAction(
@@ -736,6 +761,42 @@ class LiveSessionBuildBackend(
         onError: (String) -> Unit,
     ): Boolean = runConnectedTaskAction(onError = onError) {
         session.updateTaskInventoryItemPermissions(localId, objectId, item, desiredNextOwnerMask)
+    }
+
+    override suspend fun bulkUpdateTaskInventoryPermissions(
+        selectedLocalId: Long,
+        includeLinkset: Boolean,
+        assetTypes: Set<Int>,
+        desiredNextOwnerMask: Long,
+        shareWithGroup: Boolean,
+        allowEveryoneCopy: Boolean,
+        onProgress: (BulkContentPermissionsProgress) -> Unit,
+        onError: (String) -> Unit,
+    ): BulkContentPermissionsResult? {
+        if (!session.isConnected()) {
+            onError(disconnectedMessage)
+            return null
+        }
+        return try {
+            session.bulkUpdateTaskInventoryPermissions(
+                selectedLocalId = selectedLocalId,
+                includeLinkset = includeLinkset,
+                assetTypes = assetTypes,
+                desiredNextOwnerMask = desiredNextOwnerMask,
+                shareWithGroup = shareWithGroup,
+                allowEveryoneCopy = allowEveryoneCopy,
+                onProgress = onProgress,
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: IllegalArgumentException) {
+            // Raw exception text must not reach the UI (UiErrorMapping guardrail).
+            onError(DEFAULT_TASK_PERMISSION_ERROR_MESSAGE)
+            null
+        } catch (_: IllegalStateException) {
+            onError(disconnectedMessage)
+            null
+        }
     }
 
     companion object {

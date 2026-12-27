@@ -11,6 +11,7 @@ import app.linkpoint.core.net.*
 import app.linkpoint.core.net.Circuit
 import app.linkpoint.core.parcel.ParcelOverlaySnapshot
 import app.linkpoint.core.parcel.ParcelPropertiesSessionState
+import app.linkpoint.core.scene.GriefGuardCoordinator
 import app.linkpoint.core.scene.MaterialWriter
 import app.linkpoint.core.scene.PhysicsLocomotionResolver
 import app.linkpoint.core.scene.Vec3
@@ -46,6 +47,8 @@ internal class ViewerSessionWorldState(
     val pendingPostRezLock = Any()
     val pendingPostRezPermissions = ArrayDeque<PendingPostRezPermissions>()
     val appliedPostRezLocalIds = HashSet<Long>()
+
+    @Volatile var griefGuard: GriefGuardCoordinator? = null
 
     val ids = AtomicLong(1)
     val pingSeq = java.util.concurrent.atomic.AtomicInteger(0)

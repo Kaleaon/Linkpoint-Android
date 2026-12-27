@@ -43,6 +43,8 @@
     <string name="avatar_render_settings_open_button">아바타 렌더링 설정</string>
     <string name="avatar_render_settings_open_button_with_count">아바타 렌더링 설정 (%1$d)</string>
     <string name="avatar_render_settings_search_placeholder">거주자 이름 또는 UUID 검색</string>
+    <string name="avatar_render_settings_show_friends_only_summary">자신, 친구, 월드는 유지한 채 친구가 아닌 아바타와 부착물을 숨깁니다.</string>
+    <string name="avatar_render_settings_show_friends_only_title">친구만 표시</string>
     <plurals name="avatar_render_settings_updated_days_ago">
         <item quantity="other">%1$d일 전 업데이트됨</item>
     </plurals>
@@ -557,6 +559,20 @@
         <item quantity="other">RLVa 활성화됨 (%1$d개 제한)</item>
     </plurals>
     <string name="settings_advanced_subtitle_rlva_disabled">RLVa 비활성화됨</string>
+    <string name="settings_anti_spam_enabled_summary_off">도배 및 줄바꿈 폭탄 보호가 일시 중지되었습니다</string>
+    <string name="settings_anti_spam_enabled_summary_on">채팅, IM, 스크립트 대화상자, 제안 및 텔레포트 초대 도배를 자동 격리합니다</string>
+    <string name="settings_anti_spam_enabled_title">스팸 방지 보호 사용</string>
+    <string name="settings_anti_spam_event_threshold_label">연속 이벤트 한도</string>
+    <string name="settings_anti_spam_event_threshold_summary">한 시간 창 내에서 이 횟수 이상의 메시지, 대화상자 또는 제안이 오면 격리합니다</string>
+    <string name="settings_anti_spam_newline_cap_label">메시지당 최대 줄바꿈 수</string>
+    <string name="settings_anti_spam_newline_cap_summary">이 줄바꿈 수를 초과하는 채팅 또는 IM 메시지를 차단합니다</string>
+    <string name="settings_anti_spam_own_objects_summary_off">내가 소유한 오브젝트는 스팸 방지 제한에서 제외됩니다</string>
+    <string name="settings_anti_spam_own_objects_summary_on">HUD가 아닌 내가 소유한 오브젝트에도 스팸 방지 제한을 적용합니다</string>
+    <string name="settings_anti_spam_own_objects_title">내 오브젝트도 검사</string>
+    <string name="settings_anti_spam_section_title">스팸 방지 보호</string>
+    <string name="settings_anti_spam_unblock_all_button">모든 스팸 차단 해제</string>
+    <string name="settings_anti_spam_window_seconds_label">감지 시간 창(초)</string>
+    <string name="settings_anti_spam_window_seconds_summary">빠른 도배를 계산하는 롤링 시간 창</string>
     <string name="settings_appearance_badge_crt_off">CRT 꺼짐</string>
     <string name="settings_appearance_badge_crt_on">CRT 켜짐</string>
     <string name="settings_appearance_badge_crt_paused">CRT 일시 중지</string>
@@ -1356,8 +1372,14 @@
     <string name="settings_estate_pathfinding_character_cpu">%1$s 밀리초</string>
     <string name="settings_estate_pathfinding_character_owner">소유자: %1$s</string>
     <string name="settings_estate_pathfinding_character_return">반환</string>
+    <string name="settings_estate_pathfinding_character_return_confirm_btn">반환</string>
+    <string name="settings_estate_pathfinding_character_return_confirm_message">%2$s 소유의 “%1$s”을(를) 소유자의 인벤토리로 반환하시겠습니까?</string>
+    <string name="settings_estate_pathfinding_character_return_confirm_title">패스파인딩 캐릭터 반환</string>
     <string name="settings_estate_pathfinding_character_returned">%1$s 반환을 요청했습니다</string>
     <string name="settings_estate_pathfinding_character_take">가져오기</string>
+    <string name="settings_estate_pathfinding_character_take_confirm_btn">가져오기</string>
+    <string name="settings_estate_pathfinding_character_take_confirm_message">%2$s 소유의 “%1$s”을(를) 내 인벤토리로 가져오시겠습니까?</string>
+    <string name="settings_estate_pathfinding_character_take_confirm_title">패스파인딩 캐릭터 가져오기</string>
     <string name="settings_estate_pathfinding_character_taken">%1$s 가져오기를 요청했습니다</string>
     <string name="settings_estate_pathfinding_character_teleported">%1$s(으)로 텔레포트 중</string>
     <string name="settings_estate_pathfinding_character_tp">텔레포트</string>
@@ -1382,6 +1404,9 @@
     <string name="settings_estate_pathfinding_linkset_updated">%1$s 업데이트됨(내비메시 다시 굽기 대기 중)</string>
     <string name="settings_estate_pathfinding_linksets_empty">일치하는 패스파인딩 링크셋이 없습니다.</string>
     <string name="settings_estate_pathfinding_rebake_btn">리전 다시 굽기</string>
+    <string name="settings_estate_pathfinding_rebake_confirm_btn">리전 다시 굽기</string>
+    <string name="settings_estate_pathfinding_rebake_confirm_message">지금 리전 내비메시를 다시 구축하시겠습니까? 보류 중인 패스파인딩 변경 사항이 리전 전체에 적용됩니다.</string>
+    <string name="settings_estate_pathfinding_rebake_confirm_title">리전 내비메시 다시 굽기</string>
     <string name="settings_estate_pathfinding_rebake_failed">내비메시 다시 굽기를 시작할 수 없습니다.</string>
     <string name="settings_estate_pathfinding_rebake_started">내비메시 다시 굽기를 요청했습니다.</string>
     <string name="settings_estate_pathfinding_rebaking_status">내비메시 다시 굽기 요청 중…</string>
@@ -2544,6 +2569,7 @@
     <string name="settings_privacy_system_search_summary_off">꺼짐. 인덱싱된 모든 랜드마크, 친구, 의상이 Android 시스템 검색에서 삭제됩니다.</string>
     <string name="settings_privacy_system_search_summary_on">저장된 랜드마크, 친구, 의상을 Android 시스템 검색에 인덱싱합니다. 채팅 내용과 자격 증명은 절대 인덱싱되지 않습니다.</string>
     <string name="settings_privacy_system_search_title">시스템 검색 인덱싱</string>
+    <string name="settings_proxy_apply_running">프록시 구성 적용 중…</string>
     <string name="settings_proxy_auth_label">인증</string>
     <string name="settings_proxy_auth_none">없음</string>
     <string name="settings_proxy_auth_user_pass">사용자 이름 및 비밀번호</string>
@@ -2560,6 +2586,7 @@
     <string name="settings_proxy_other_summary">로그인, 기능 및 에셋 다운로드 연결 방식을 선택합니다</string>
     <string name="settings_proxy_password_label">비밀번호</string>
     <string name="settings_proxy_port_label">포트</string>
+    <string name="settings_proxy_rebind_failed_banner">프록시 설정이 저장되었지만 활성 시뮬레이터 연결을 다시 바인딩하지 못했습니다. 실시간 트래픽은 이전 전송 경로에 유지되었습니다.</string>
     <string name="settings_proxy_row_title">프록시 설정</string>
     <string name="settings_proxy_save_apply">저장 및 적용</string>
     <string name="settings_proxy_saved_banner">프록시 구성이 저장 및 적용되었습니다</string>

@@ -92,6 +92,7 @@ import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleModalOverlayHost
+import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveActionItem
 import app.linkpoint.viewer.ui.components.AdaptiveHeaderActionBar
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
@@ -1825,10 +1826,10 @@ internal fun ScriptPermissionNotificationActions(
         modifier = Modifier.fillMaxWidth().padding(top = LocalLinkpointDensity.current.microSpacing),
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
     ) {
-        Row(
+        AdaptiveActionButtonGroup(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(listSpacing),
-        ) {
+            horizontalSpacing = listSpacing,
+        ) { itemModifier ->
             if (isCautionCard) {
                 ThemedButton(
                     onClick = {
@@ -1837,8 +1838,7 @@ internal fun ScriptPermissionNotificationActions(
                         }
                     },
                     enabled = isConnected,
-                    modifier = Modifier
-                        .weight(1f)
+                    modifier = itemModifier
                         .defaultMinSize(minHeight = 48.dp)
                         .semantics {
                             contentDescription = grantPermCd
@@ -1859,8 +1859,7 @@ internal fun ScriptPermissionNotificationActions(
                         containerColor = cs.error,
                         contentColor = cs.onError,
                     ),
-                    modifier = Modifier
-                        .weight(1f)
+                    modifier = itemModifier
                         .defaultMinSize(minHeight = 48.dp)
                         .semantics {
                             contentDescription = denyPermCd
@@ -1877,8 +1876,7 @@ internal fun ScriptPermissionNotificationActions(
                         }
                     },
                     enabled = isConnected,
-                    modifier = Modifier
-                        .weight(1f)
+                    modifier = itemModifier
                         .defaultMinSize(minHeight = 48.dp)
                         .semantics {
                             contentDescription = denyPermCd
@@ -1895,8 +1893,7 @@ internal fun ScriptPermissionNotificationActions(
                         }
                     },
                     enabled = isConnected,
-                    modifier = Modifier
-                        .weight(1f)
+                    modifier = itemModifier
                         .defaultMinSize(minHeight = 48.dp)
                         .semantics {
                             contentDescription = grantPermCd

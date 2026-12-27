@@ -29,7 +29,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
@@ -53,7 +52,6 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.hudRecessedOverlaySurface
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
-import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -64,8 +62,8 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioCombinedClickable
+import app.linkpoint.viewer.ui.components.audioCustomAccessibilityAction
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import java.util.UUID
 
@@ -399,7 +397,6 @@ private fun GestureSoundboardTile(
     customizeTag: String,
 ) {
     val density = LocalLinkpointLook.current.densityTokens
-    val performUiAudio = LocalUiAudioFeedback.current
     val fallbackName = stringResource(
         R.string.world_gestures_fallback_name,
         gesture.itemId.toString().take(8),
@@ -410,6 +407,14 @@ private fun GestureSoundboardTile(
     val playActionLabel = stringResource(R.string.world_gestures_play_cd, gestureName)
     val customizeActionLabel = stringResource(R.string.world_gestures_soundboard_customize_tile_cd, gestureName)
     val favoriteStateDescription = stringResource(R.string.world_gestures_soundboard_favorite_state)
+    val disabledCustomizeAction = if (!playEnabled) {
+        audioCustomAccessibilityAction(label = customizeActionLabel) {
+            onCustomize()
+            true
+        }
+    } else {
+        null
+    }
 
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
@@ -424,14 +429,8 @@ private fun GestureSoundboardTile(
                 if (isFavorite) {
                     stateDescription = favoriteStateDescription
                 }
-                if (!playEnabled) {
-                    customActions = listOf(
-                        CustomAccessibilityAction(label = customizeActionLabel) {
-                            performUiAudio(UiInteractionSound.BUTTON_TAP)
-                            onCustomize()
-                            true
-                        },
-                    )
+                if (disabledCustomizeAction != null) {
+                    customActions = listOf(disabledCustomizeAction)
                 }
             }
             .audioCombinedClickable(

@@ -3708,6 +3708,21 @@ class LocalGridServerTest {
                 rejectedSeqs += sendMsg(Messages.moveInventoryFolder(bogusAgentId, bogusSessionId, notecardsFolder.id, spoofTargetFolderId))
                 rejectedSeqs += sendMsg(Messages.removeInventoryFolder(bogusAgentId, bogusSessionId, notecardsFolder.id))
                 rejectedSeqs += sendMsg(Messages.purgeInventoryDescendents(bogusAgentId, bogusSessionId, notecardsFolder.id))
+                rejectedSeqs += sendMsg(
+                    Messages.createInventoryItem(
+                        agentId = bogusAgentId,
+                        sessionId = bogusSessionId,
+                        folderId = notecardsFolder.id,
+                        transactionId = UUID.randomUUID(),
+                        callbackId = 88_001L,
+                        nextOwnerMask = app.linkpoint.core.model.InventoryItem.PERM_ALL,
+                        assetType = 7,
+                        invType = 7,
+                        wearableType = 0,
+                        name = "CREATED_BY_SPOOF",
+                        description = "spoof",
+                    ),
+                )
                 rejectedSeqs += sendMsg(Messages.moveInventoryItem(bogusAgentId, bogusSessionId, starterNote.id, spoofTargetFolderId, "MOVED_BY_SPOOF"))
                 rejectedSeqs += sendMsg(
                     Messages.updateInventoryItem(
@@ -8287,6 +8302,471 @@ class LocalGridServerTest {
                     yawOf(afterWalk.rotation),
                     0.05f,
                 )
+            }
+        } finally {
+            server.close()
+            val _ = dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun udpCreateInventoryItemSupportsAllAssetTypesAndRejectsMissingFolders(): Unit = runBlocking {
+        val dir = Files.createTempDirectory("linkpoint-local-grid-inv-create").toFile()
+        val server = LocalGridServer(
+            dir.resolve("residents.properties"),
+            advertisedHost = "127.0.0.1",
+            httpPort = 0,
+            udpPort = 0,
+            bindAddress = "127.0.0.1",
+        ).start()
+        val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        val grid = Grid("local", "Local Region", server.endpoint.loginUrl)
+        try {
+            val login = LoginClient.login(http, LoginRequest(grid, "Ada Resident", "local", deviceId = "inv-create"))
+            val agentId = UUID.fromString(login.agentId)
+            val sessionId = UUID.fromString(login.sessionId)
+            val rootFolderId = UUID.fromString(login.inventoryRootId)
+            val target = InetAddress.getByName(login.simIp)
+
+            val seedRes = http.post(
+                login.seedCapability,
+                app.linkpoint.core.llsd.Llsd.toXml(listOf("FetchInventoryDescendents2")).toByteArray(Charsets.UTF_8),
+                "application/llsd+xml",
+            )
+            val caps = app.linkpoint.core.llsd.Llsd.parseXml(seedRes.body) as Map<*, *>
+            val fetchDescendents2Url = caps["FetchInventoryDescendents2"] as String
+
+            suspend fun fetchHttpFolder(folderId: UUID): Map<*, *> {
+                val reqXml = app.linkpoint.core.llsd.Llsd.toXml(
+                    mapOf(
+                        "folders" to listOf(
+                            mapOf(
+                                "folder_id" to folderId,
+                                "owner_id" to agentId,
+                                "fetch_folders" to true,
+                                "fetch_items" to true,
+                                "sort_order" to 0,
+                            ),
+                        ),
+                    ),
+                )
+                val res = http.post(fetchDescendents2Url, reqXml.toByteArray(Charsets.UTF_8), "application/llsd+xml")
+                val parsed = app.linkpoint.core.llsd.Llsd.parseXml(res.body) as Map<*, *>
+                val folders = parsed["folders"] as List<*>
+                return folders.single() as Map<*, *>
+            }
+
+            DatagramSocket().use { socket ->
+                socket.soTimeout = 1_500
+                var seq = 1
+                fun sendMsg(message: Outgoing): Int {
+                    val sentSeq = seq++
+                    val flags = if (message.reliable) PacketFlags.RELIABLE else 0
+                    val bytes = PacketCodec.encode(sentSeq, flags, message.id, message.body)
+                    socket.send(DatagramPacket(bytes, bytes.size, target, login.simPort))
+                    return sentSeq
+                }
+
+                val buf = ByteArray(65_507)
+                fun awaitPacketAck(expectedSeq: Int) {
+                    val deadline = System.currentTimeMillis() + 3_000L
+                    while (System.currentTimeMillis() < deadline) {
+                        val dp = DatagramPacket(buf, buf.size)
+                        socket.receive(dp)
+                        val p = PacketCodec.decode(buf, dp.length)
+                        if (p.messageId == Msg.PacketAck) {
+                            val r = WireReader(p.body)
+                            repeat(r.u8()) {
+                                if (r.u32().toInt() == expectedSeq) return
+                            }
+                        }
+                    }
+                    throw AssertionError("Timed out waiting for PacketAck($expectedSeq)")
+                }
+
+                fun awaitInventoryDescendents(expectedFolderId: UUID): Incoming.InventoryDescendents {
+                    val deadline = System.currentTimeMillis() + 3_000L
+                    while (System.currentTimeMillis() < deadline) {
+                        val dp = DatagramPacket(buf, buf.size)
+                        socket.receive(dp)
+                        val p = PacketCodec.decode(buf, dp.length)
+                        if (p.messageId == Msg.InventoryDescendents) {
+                            val decoded = Messages.parse(p.messageId, p.body) as Incoming.InventoryDescendents
+                            if (decoded.folderId == expectedFolderId) return decoded
+                        }
+                    }
+                    throw AssertionError("Timed out waiting for InventoryDescendents($expectedFolderId)")
+                }
+
+                fun awaitAckAndUpdateCreateReply(
+                    expectedSeq: Int,
+                    expectedCallbackId: Long,
+                ): Incoming.UpdateCreateInventoryItem {
+                    var acked = false
+                    var reply: Incoming.UpdateCreateInventoryItem? = null
+                    val deadline = System.currentTimeMillis() + 3_000L
+                    while (System.currentTimeMillis() < deadline && (!acked || reply == null)) {
+                        val dp = DatagramPacket(buf, buf.size)
+                        socket.receive(dp)
+                        val p = PacketCodec.decode(buf, dp.length)
+                        when (p.messageId) {
+                            Msg.PacketAck -> {
+                                val r = WireReader(p.body)
+                                repeat(r.u8()) {
+                                    if (r.u32().toInt() == expectedSeq) acked = true
+                                }
+                            }
+
+                            Msg.UpdateCreateInventoryItem -> {
+                                val decoded = Messages.parse(p.messageId, p.body) as Incoming.UpdateCreateInventoryItem
+                                if (expectedCallbackId in decoded.callbackIds) {
+                                    reply = decoded
+                                }
+                            }
+                        }
+                    }
+                    assertTrue("Expected PacketAck($expectedSeq) for CreateInventoryItem", acked)
+                    return requireNotNull(reply) {
+                        "Timed out waiting for UpdateCreateInventoryItem(callbackId=$expectedCallbackId)"
+                    }
+                }
+
+                val circuitSeq = sendMsg(Messages.useCircuitCode(login.circuitCode, sessionId, agentId))
+                awaitPacketAck(circuitSeq)
+
+                val _ = sendMsg(Messages.fetchInventoryDescendents(agentId, sessionId, rootFolderId, ownerId = agentId))
+                val rootDesc = awaitInventoryDescendents(rootFolderId)
+                val notecardsFolder = rootDesc.folders.first { it.name == "Notecards" }
+
+                val _ = sendMsg(Messages.fetchInventoryDescendents(agentId, sessionId, notecardsFolder.id, ownerId = agentId))
+                var expectedVersion = awaitInventoryDescendents(notecardsFolder.id).version
+                assertEquals(expectedVersion, (fetchHttpFolder(notecardsFolder.id)["version"] as Number).toInt())
+
+                data class CreateSpec(
+                    val name: String,
+                    val description: String,
+                    val assetType: Int,
+                    val invType: Int,
+                    val wearableType: Int,
+                    val expectedFlags: Int,
+                    val nextOwnerMask: Long,
+                )
+
+                val specs = listOf(
+                    CreateSpec("New Notecard", "Local note", 7, 7, 0, 0, app.linkpoint.core.model.InventoryItem.PERM_ALL),
+                    CreateSpec("New Script", "Local script", 10, 10, 0, 0, app.linkpoint.core.model.InventoryItem.PERM_COPY),
+                    CreateSpec("New Gesture", "Local gesture", 21, 21, 0, 0, app.linkpoint.core.model.InventoryItem.PERM_TRANSFER),
+                    CreateSpec("New Shirt", "Local wearable", 5, 18, 4, 4, app.linkpoint.core.model.InventoryItem.PERM_ALL),
+                    CreateSpec("New Landmark", "Local landmark", 3, 3, 0, 0, app.linkpoint.core.model.InventoryItem.PERM_COPY),
+                    CreateSpec("New Material", "Local PBR material", 57, 25, 0, 0, app.linkpoint.core.model.InventoryItem.PERM_ALL),
+                )
+
+                val createdIds = ArrayList<UUID>(specs.size)
+                specs.forEachIndexed { index, spec ->
+                    val txId = if (spec.invType == 18) Messages.NULL_UUID else UUID.randomUUID()
+                    val callbackId = 9_100L + index
+                    val createSeq = sendMsg(
+                        Messages.createInventoryItem(
+                            agentId = agentId,
+                            sessionId = sessionId,
+                            folderId = notecardsFolder.id,
+                            transactionId = txId,
+                            callbackId = callbackId,
+                            nextOwnerMask = spec.nextOwnerMask,
+                            assetType = spec.assetType,
+                            invType = spec.invType,
+                            wearableType = spec.wearableType,
+                            name = spec.name,
+                            description = spec.description,
+                        ),
+                    )
+                    val reply = awaitAckAndUpdateCreateReply(createSeq, callbackId)
+                    assertTrue("CreateInventoryItem for ${spec.name} should be approved", reply.simApproved)
+                    assertEquals(agentId, reply.agentId)
+                    assertEquals(txId, reply.transactionId)
+                    assertEquals(listOf(callbackId), reply.callbackIds)
+
+                    val created = reply.items.single()
+                    assertNotEquals(Messages.NULL_UUID, created.id)
+                    assertTrue("Expected non-null assetId for ${spec.name}", created.assetId != null && created.assetId != Messages.NULL_UUID)
+                    assertEquals(notecardsFolder.id, created.parentId)
+                    assertEquals(spec.name, created.name)
+                    assertEquals(spec.description, created.description)
+                    assertEquals(spec.assetType, created.assetType)
+                    assertEquals(spec.invType, created.invType)
+                    assertEquals(spec.expectedFlags, created.flags)
+                    assertEquals(spec.nextOwnerMask, created.nextOwnerMask)
+                    assertEquals(created.computeCrc32(), created.crc32)
+                    createdIds += created.id
+
+                    expectedVersion += 1
+                    val _ = sendMsg(Messages.fetchInventoryDescendents(agentId, sessionId, notecardsFolder.id, ownerId = agentId))
+                    val udpAfter = awaitInventoryDescendents(notecardsFolder.id)
+                    assertEquals(expectedVersion, udpAfter.version)
+                    assertTrue("UDP fetch should include ${spec.name}", udpAfter.items.any { it.id == created.id })
+
+                    val httpAfter = fetchHttpFolder(notecardsFolder.id)
+                    assertEquals(expectedVersion, (httpAfter["version"] as Number).toInt())
+                    val httpItems = httpAfter["items"] as List<*>
+                    assertTrue(
+                        "HTTP FetchInventoryDescendents2 should include ${spec.name}",
+                        httpItems.any { (it as Map<*, *>)["item_id"] == created.id },
+                    )
+                }
+
+                // Creating an item in a nonexistent folder must return simApproved=false and leave inventory unchanged.
+                val missingFolderId = UUID.randomUUID()
+                val missingTxId = UUID.randomUUID()
+                val missingCallbackId = 9_999L
+                val missingSeq = sendMsg(
+                    Messages.createInventoryItem(
+                        agentId = agentId,
+                        sessionId = sessionId,
+                        folderId = missingFolderId,
+                        transactionId = missingTxId,
+                        callbackId = missingCallbackId,
+                        nextOwnerMask = app.linkpoint.core.model.InventoryItem.PERM_ALL,
+                        assetType = 7,
+                        invType = 7,
+                        wearableType = 0,
+                        name = "Should Fail",
+                        description = "Missing folder",
+                    ),
+                )
+                val rejected = awaitAckAndUpdateCreateReply(missingSeq, missingCallbackId)
+                assertFalse("CreateInventoryItem for missing folder must be rejected", rejected.simApproved)
+                assertEquals(missingTxId, rejected.transactionId)
+                assertEquals(Messages.NULL_UUID, rejected.items.single().id)
+                assertEquals(missingFolderId, rejected.items.single().parentId)
+
+                val _ = sendMsg(Messages.fetchInventoryDescendents(agentId, sessionId, notecardsFolder.id, ownerId = agentId))
+                val afterRejectedUdp = awaitInventoryDescendents(notecardsFolder.id)
+                assertEquals(expectedVersion, afterRejectedUdp.version)
+                assertEquals(createdIds.size + 1, afterRejectedUdp.items.size)
+            }
+        } finally {
+            server.close()
+            val _ = dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun udpInventoryFolderAndItemMutationsIncrementVersionsAndGuardTreeIntegrity(): Unit = runBlocking {
+        val dir = Files.createTempDirectory("linkpoint-local-grid-inv-mutations").toFile()
+        val server = LocalGridServer(
+            dir.resolve("residents.properties"),
+            advertisedHost = "127.0.0.1",
+            httpPort = 0,
+            udpPort = 0,
+            bindAddress = "127.0.0.1",
+        ).start()
+        val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        val grid = Grid("local", "Local Region", server.endpoint.loginUrl)
+        try {
+            val login = LoginClient.login(http, LoginRequest(grid, "Ada Resident", "local", deviceId = "inv-mut"))
+            val agentId = UUID.fromString(login.agentId)
+            val sessionId = UUID.fromString(login.sessionId)
+            val rootFolderId = UUID.fromString(login.inventoryRootId)
+            val target = InetAddress.getByName(login.simIp)
+
+            val seedRes = http.post(
+                login.seedCapability,
+                app.linkpoint.core.llsd.Llsd.toXml(listOf("FetchInventoryDescendents2")).toByteArray(Charsets.UTF_8),
+                "application/llsd+xml",
+            )
+            val caps = app.linkpoint.core.llsd.Llsd.parseXml(seedRes.body) as Map<*, *>
+            val fetchDescendents2Url = caps["FetchInventoryDescendents2"] as String
+
+            suspend fun fetchHttpFolder(folderId: UUID): Map<*, *> {
+                val reqXml = app.linkpoint.core.llsd.Llsd.toXml(
+                    mapOf(
+                        "folders" to listOf(
+                            mapOf(
+                                "folder_id" to folderId,
+                                "owner_id" to agentId,
+                                "fetch_folders" to true,
+                                "fetch_items" to true,
+                                "sort_order" to 0,
+                            ),
+                        ),
+                    ),
+                )
+                val res = http.post(fetchDescendents2Url, reqXml.toByteArray(Charsets.UTF_8), "application/llsd+xml")
+                val parsed = app.linkpoint.core.llsd.Llsd.parseXml(res.body) as Map<*, *>
+                val folders = parsed["folders"] as List<*>
+                return folders.single() as Map<*, *>
+            }
+
+            DatagramSocket().use { socket ->
+                socket.soTimeout = 1_500
+                var seq = 1
+                fun sendMsg(message: Outgoing): Int {
+                    val sentSeq = seq++
+                    val flags = if (message.reliable) PacketFlags.RELIABLE else 0
+                    val bytes = PacketCodec.encode(sentSeq, flags, message.id, message.body)
+                    socket.send(DatagramPacket(bytes, bytes.size, target, login.simPort))
+                    return sentSeq
+                }
+
+                val buf = ByteArray(65_507)
+                fun awaitPacketAck(expectedSeq: Int) {
+                    val deadline = System.currentTimeMillis() + 3_000L
+                    while (System.currentTimeMillis() < deadline) {
+                        val dp = DatagramPacket(buf, buf.size)
+                        socket.receive(dp)
+                        val p = PacketCodec.decode(buf, dp.length)
+                        if (p.messageId == Msg.PacketAck) {
+                            val r = WireReader(p.body)
+                            repeat(r.u8()) {
+                                if (r.u32().toInt() == expectedSeq) return
+                            }
+                        }
+                    }
+                    throw AssertionError("Timed out waiting for PacketAck($expectedSeq)")
+                }
+
+                fun awaitInventoryDescendents(expectedFolderId: UUID): Incoming.InventoryDescendents {
+                    val deadline = System.currentTimeMillis() + 3_000L
+                    while (System.currentTimeMillis() < deadline) {
+                        val dp = DatagramPacket(buf, buf.size)
+                        socket.receive(dp)
+                        val p = PacketCodec.decode(buf, dp.length)
+                        if (p.messageId == Msg.InventoryDescendents) {
+                            val decoded = Messages.parse(p.messageId, p.body) as Incoming.InventoryDescendents
+                            if (decoded.folderId == expectedFolderId) return decoded
+                        }
+                    }
+                    throw AssertionError("Timed out waiting for InventoryDescendents($expectedFolderId)")
+                }
+
+                suspend fun fetchBothAndAssertMatchingVersion(folderId: UUID): Incoming.InventoryDescendents {
+                    val _ = sendMsg(Messages.fetchInventoryDescendents(agentId, sessionId, folderId, ownerId = agentId))
+                    val udp = awaitInventoryDescendents(folderId)
+                    val httpFolder = fetchHttpFolder(folderId)
+                    assertEquals(
+                        "UDP and HTTP folder versions must match for $folderId",
+                        udp.version,
+                        (httpFolder["version"] as Number).toInt(),
+                    )
+                    return udp
+                }
+
+                val circuitSeq = sendMsg(Messages.useCircuitCode(login.circuitCode, sessionId, agentId))
+                awaitPacketAck(circuitSeq)
+
+                val baselineRoot = fetchBothAndAssertMatchingVersion(rootFolderId)
+                var rootVersion = baselineRoot.version
+                val notecardsFolder = baselineRoot.folders.first { it.name == "Notecards" }
+                val baselineNotecards = fetchBothAndAssertMatchingVersion(notecardsFolder.id)
+                var notecardsVersion = baselineNotecards.version
+                val starterNote = baselineNotecards.items.first { it.name == "Welcome" }
+
+                // 1. CreateInventoryFolder increments parent folder version.
+                val folderA = UUID.randomUUID()
+                val folderB = UUID.randomUUID()
+                val childOfA = UUID.randomUUID()
+                awaitPacketAck(sendMsg(Messages.createInventoryFolder(agentId, sessionId, folderA, rootFolderId, "Folder A")))
+                rootVersion += 1
+                assertEquals(rootVersion, fetchBothAndAssertMatchingVersion(rootFolderId).version)
+
+                awaitPacketAck(sendMsg(Messages.createInventoryFolder(agentId, sessionId, folderB, rootFolderId, "Folder B")))
+                rootVersion += 1
+                assertEquals(rootVersion, fetchBothAndAssertMatchingVersion(rootFolderId).version)
+
+                var folderAVersion = fetchBothAndAssertMatchingVersion(folderA).version
+                var folderBVersion = fetchBothAndAssertMatchingVersion(folderB).version
+                awaitPacketAck(sendMsg(Messages.createInventoryFolder(agentId, sessionId, childOfA, folderA, "Child A")))
+                folderAVersion += 1
+                assertEquals(folderAVersion, fetchBothAndAssertMatchingVersion(folderA).version)
+
+                // 2. UpdateInventoryFolder increments both the updated folder and its parent folder version.
+                awaitPacketAck(sendMsg(Messages.updateInventoryFolder(agentId, sessionId, folderA, rootFolderId, "Folder A Renamed")))
+                rootVersion += 1
+                folderAVersion += 1
+                val rootAfterRename = fetchBothAndAssertMatchingVersion(rootFolderId)
+                assertEquals(rootVersion, rootAfterRename.version)
+                assertEquals("Folder A Renamed", rootAfterRename.folders.first { it.id == folderA }.name)
+                assertEquals(folderAVersion, fetchBothAndAssertMatchingVersion(folderA).version)
+
+                // 3. MoveInventoryFolder increments source parent, destination parent, and moved folder versions.
+                val childVersionBeforeMove = fetchBothAndAssertMatchingVersion(childOfA).version
+                awaitPacketAck(sendMsg(Messages.moveInventoryFolder(agentId, sessionId, childOfA, folderB)))
+                folderAVersion += 1
+                folderBVersion += 1
+                val folderAAfterMove = fetchBothAndAssertMatchingVersion(folderA)
+                val folderBAfterMove = fetchBothAndAssertMatchingVersion(folderB)
+                val childAfterMove = fetchBothAndAssertMatchingVersion(childOfA)
+                assertEquals(folderAVersion, folderAAfterMove.version)
+                assertEquals(folderBVersion, folderBAfterMove.version)
+                assertEquals(childVersionBeforeMove + 1, childAfterMove.version)
+                assertFalse(folderAAfterMove.folders.any { it.id == childOfA })
+                assertTrue(folderBAfterMove.folders.any { it.id == childOfA })
+
+                // 4. MoveInventoryItem increments both source and destination folder versions.
+                awaitPacketAck(sendMsg(Messages.moveInventoryItem(agentId, sessionId, starterNote.id, folderB, "Moved Welcome")))
+                notecardsVersion += 1
+                folderBVersion += 1
+                val notecardsAfterMove = fetchBothAndAssertMatchingVersion(notecardsFolder.id)
+                val folderBAfterItemMove = fetchBothAndAssertMatchingVersion(folderB)
+                assertEquals(notecardsVersion, notecardsAfterMove.version)
+                assertEquals(folderBVersion, folderBAfterItemMove.version)
+                assertFalse(notecardsAfterMove.items.any { it.id == starterNote.id })
+                assertTrue(folderBAfterItemMove.items.any { it.id == starterNote.id && it.name == "Moved Welcome" })
+
+                // 5. RemoveInventoryItem increments containing folder version.
+                awaitPacketAck(sendMsg(Messages.removeInventoryItem(agentId, sessionId, starterNote.id)))
+                folderBVersion += 1
+                val folderBAfterRemoveItem = fetchBothAndAssertMatchingVersion(folderB)
+                assertEquals(folderBVersion, folderBAfterRemoveItem.version)
+                assertFalse(folderBAfterRemoveItem.items.any { it.id == starterNote.id })
+
+                // 6. PurgeInventoryDescendents removes descendants and increments purged folder version.
+                awaitPacketAck(sendMsg(Messages.purgeInventoryDescendents(agentId, sessionId, folderB)))
+                folderBVersion += 1
+                val folderBAfterPurge = fetchBothAndAssertMatchingVersion(folderB)
+                assertEquals(folderBVersion, folderBAfterPurge.version)
+                assertTrue("Purged folder must have no child folders", folderBAfterPurge.folders.isEmpty())
+                assertTrue("Purged folder must have no child items", folderBAfterPurge.items.isEmpty())
+
+                // 7. RemoveInventoryFolder removes folder and increments parent folder version.
+                awaitPacketAck(sendMsg(Messages.removeInventoryFolder(agentId, sessionId, folderB)))
+                rootVersion += 1
+                val rootAfterRemoveB = fetchBothAndAssertMatchingVersion(rootFolderId)
+                assertEquals(rootVersion, rootAfterRemoveB.version)
+                assertFalse(rootAfterRemoveB.folders.any { it.id == folderB })
+
+                // 8. Guard against invalid MoveInventoryFolder operations (root, self, missing target, descendant cycle).
+                val subOfA = UUID.randomUUID()
+                val grandChildOfA = UUID.randomUUID()
+                awaitPacketAck(sendMsg(Messages.createInventoryFolder(agentId, sessionId, subOfA, folderA, "Sub Of A")))
+                folderAVersion += 1
+                var subOfAVersion = fetchBothAndAssertMatchingVersion(subOfA).version
+                awaitPacketAck(sendMsg(Messages.createInventoryFolder(agentId, sessionId, grandChildOfA, subOfA, "Grandchild Of A")))
+                subOfAVersion += 1
+                val grandChildVersion = fetchBothAndAssertMatchingVersion(grandChildOfA).version
+
+                awaitPacketAck(sendMsg(Messages.moveInventoryFolder(agentId, sessionId, rootFolderId, folderA)))
+                awaitPacketAck(sendMsg(Messages.moveInventoryFolder(agentId, sessionId, folderA, folderA)))
+                awaitPacketAck(sendMsg(Messages.moveInventoryFolder(agentId, sessionId, folderA, UUID.randomUUID())))
+                awaitPacketAck(sendMsg(Messages.moveInventoryFolder(agentId, sessionId, folderA, subOfA)))
+                awaitPacketAck(sendMsg(Messages.moveInventoryFolder(agentId, sessionId, folderA, grandChildOfA)))
+
+                // 9. Guard against PurgeInventoryDescendents targeting root.
+                awaitPacketAck(sendMsg(Messages.purgeInventoryDescendents(agentId, sessionId, rootFolderId)))
+
+                // Tree and versions must be completely unchanged by all rejected operations.
+                val rootFinal = fetchBothAndAssertMatchingVersion(rootFolderId)
+                val folderAFinal = fetchBothAndAssertMatchingVersion(folderA)
+                val subOfAFinal = fetchBothAndAssertMatchingVersion(subOfA)
+                val grandChildFinal = fetchBothAndAssertMatchingVersion(grandChildOfA)
+                assertEquals(rootVersion, rootFinal.version)
+                assertEquals(folderAVersion, folderAFinal.version)
+                assertEquals(subOfAVersion, subOfAFinal.version)
+                assertEquals(grandChildVersion, grandChildFinal.version)
+                assertTrue("Root must still contain Folder A", rootFinal.folders.any { it.id == folderA })
+                assertTrue("Root must still contain Notecards", rootFinal.folders.any { it.id == notecardsFolder.id })
+                assertTrue("Folder A must still contain Sub Of A", folderAFinal.folders.any { it.id == subOfA })
+                assertTrue("Sub Of A must still contain Grandchild Of A", subOfAFinal.folders.any { it.id == grandChildOfA })
             }
         } finally {
             server.close()

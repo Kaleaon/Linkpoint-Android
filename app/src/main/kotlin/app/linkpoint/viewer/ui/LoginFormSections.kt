@@ -52,6 +52,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
+import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -1132,15 +1133,14 @@ internal fun ColumnScope.LoginSubmitAndFooterSection(
         }
     }
     if (working) {
-        Row(
+        AdaptiveActionButtonGroup(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
-        ) {
+            horizontalSpacing = LocalLinkpointLook.current.densityTokens.sectionSpacing,
+        ) { itemModifier ->
             ThemedButton(
                 onClick = {},
                 enabled = false,
-                modifier = Modifier
-                    .weight(1f)
+                modifier = itemModifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("login_submit_button"),
             ) {
@@ -1155,8 +1155,7 @@ internal fun ColumnScope.LoginSubmitAndFooterSection(
             }
             ThemedButton(
                 onClick = { host.cancelLogin() },
-                modifier = Modifier
-                    .weight(1f)
+                modifier = itemModifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("login_cancel_button"),
                 variant = ThemedButtonVariant.OUTLINED,
@@ -1248,17 +1247,15 @@ internal fun ColumnScope.LoginSubmitAndFooterSection(
         Text(stringResource(R.string.shell_login_offline_build_studio))
     }
     if (registerUrl != null || helpUrl != null) {
-        Row(
+        AdaptiveActionButtonGroup(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+            horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+        ) { itemModifier ->
             if (registerUrl != null) {
                 ThemedButton(
                     onClick = { val _ = runCatching { uriHandler.openUri(registerUrl) } },
                     enabled = !working,
-                    modifier = Modifier
-                        .weight(1f)
+                    modifier = itemModifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("login_create_account_button"),
                     variant = ThemedButtonVariant.OUTLINED,
@@ -1274,8 +1271,7 @@ internal fun ColumnScope.LoginSubmitAndFooterSection(
                 ThemedButton(
                     onClick = { val _ = runCatching { uriHandler.openUri(helpUrl) } },
                     enabled = !working,
-                    modifier = Modifier
-                        .weight(1f)
+                    modifier = itemModifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("login_help_button"),
                     variant = ThemedButtonVariant.TEXT,

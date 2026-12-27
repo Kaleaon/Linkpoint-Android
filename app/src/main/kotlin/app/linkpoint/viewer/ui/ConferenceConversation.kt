@@ -42,6 +42,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.InlineTranscriptSearchBar
@@ -122,14 +123,13 @@ internal fun ConferenceInvitationBanner(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Row(
+            AdaptiveActionButtonGroup(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
+                horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+            ) { itemModifier ->
                 ThemedButton(
                     onClick = onJoin,
-                    modifier = Modifier
-                        .weight(1f)
+                    modifier = itemModifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("conference_invite_join_${invite.sessionId}"),
                 ) {
@@ -138,8 +138,7 @@ internal fun ConferenceInvitationBanner(
                 ThemedButton(
                     onClick = onDecline,
                     variant = ThemedButtonVariant.OUTLINED,
-                    modifier = Modifier
-                        .weight(1f)
+                    modifier = itemModifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("conference_invite_decline_${invite.sessionId}"),
                 ) {

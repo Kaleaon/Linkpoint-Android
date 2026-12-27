@@ -17,12 +17,14 @@ import app.linkpoint.core.scene.BuildCoordinateFrame
 import app.linkpoint.core.scene.BuildGridSettings
 import app.linkpoint.core.scene.BuildTransformGridSolver
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.FoliageMeshGenerator
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.LinksetRules
 import app.linkpoint.core.scene.LocalScenePrimMapper
 import app.linkpoint.core.scene.MaterialOverride
 import app.linkpoint.core.scene.OfflineLandImpactEstimator
+import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.ParcelBudgetEvaluation
 import app.linkpoint.core.scene.ParcelBudgetPreset
 import app.linkpoint.core.scene.PrimAlignSolver
@@ -608,6 +610,72 @@ class OfflineBuildStudioState(
         sceneGeometryVersion++
         markSceneMutated()
         return storedPrim
+    }
+
+    fun createFoliage(
+        pcode: Int,
+        speciesId: Int,
+        position: Vec3? = null,
+        scale: Vec3? = null,
+    ): SimObject {
+        require(PCode.isFoliage(pcode)) { "Expected foliage PCode (TREE/NEW_TREE/GRASS), got $pcode" }
+        val isGrass = PCode.isGrass(pcode)
+        val wirePcode = if (isGrass) PCode.GRASS else PCode.TREE
+        val resolvedSpecies = FoliageMeshGenerator.normalizedSpeciesId(wirePcode, speciesId)
+        val speciesLabel = if (isGrass) {
+            FoliageMeshGenerator.grassSpecies(resolvedSpecies).name
+        } else {
+            FoliageMeshGenerator.treeSpecies(resolvedSpecies).name
+        }
+        val localId = nextLocalId++
+        val index = (localId - FIRST_LOCAL_ID).toInt()
+        val rawPosition = position ?: Vec3(
+            x = DEFAULT_ORIGIN_X + (index % 8) * DEFAULT_SPAWN_SPACING,
+            y = DEFAULT_ORIGIN_Y + (index / 8) * DEFAULT_SPAWN_SPACING,
+            z = DEFAULT_ORIGIN_Z,
+        )
+        val finalPosition = if (gridSettings.snapEnabled) {
+            BuildTransformGridSolver.snapVec3(rawPosition, gridSettings)
+        } else {
+            rawPosition
+        }
+        val defaultScale = if (isGrass) DEFAULT_GRASS_SCALE else DEFAULT_TREE_SCALE
+        val finalScale = BuildTransformGridSolver.snapSize(scale ?: defaultScale, gridSettings)
+        val foliage = SimObject(
+            localId = localId,
+            fullId = UUID(0L, localId),
+            pcode = wirePcode,
+            treeSpecies = resolvedSpecies,
+            position = finalPosition,
+            scale = finalScale,
+            rotation = Quat.IDENTITY,
+        )
+        val beforeSelected = selectedLocalIds
+        val beforeReference = referenceLocalId
+        val beforeFaceIndex = selectedFaceIndex
+        scene.putObject(foliage)
+        val storedObj = scene.get(localId) ?: foliage
+        committedSnapshots[localId] = storedObj
+        selectedLocalIds = listOf(localId)
+        selectedFaceIndex = ALL_FACES_INDEX
+        if (referenceLocalId == null) {
+            referenceLocalId = localId
+        }
+        recordHistoryEntry(
+            kind = OfflineSceneEditKind.CREATE,
+            beforeObjects = emptyMap(),
+            afterObjects = mapOf(localId to storedObj),
+            beforeSelectedLocalIds = beforeSelected,
+            afterSelectedLocalIds = selectedLocalIds,
+            beforeReferenceLocalId = beforeReference,
+            afterReferenceLocalId = referenceLocalId,
+            beforeSelectedFaceIndex = beforeFaceIndex,
+            afterSelectedFaceIndex = selectedFaceIndex,
+            label = speciesLabel,
+        )
+        sceneGeometryVersion++
+        markSceneMutated()
+        return storedObj
     }
 
     val primarySelectedId: Long?
@@ -1438,6 +1506,8 @@ class OfflineBuildStudioState(
         const val MIN_PRIM_FOCUS_RADIUS: Float = 0.6f
         val DEFAULT_SPAWN_ORIGIN: Vec3 = Vec3(DEFAULT_ORIGIN_X, DEFAULT_ORIGIN_Y, DEFAULT_ORIGIN_Z)
         val DEFAULT_PRIM_SCALE: Vec3 = Vec3(0.5f, 0.5f, 0.5f)
+        val DEFAULT_TREE_SCALE: Vec3 = Vec3(4.0f, 4.0f, 6.0f)
+        val DEFAULT_GRASS_SCALE: Vec3 = Vec3(10.0f, 10.0f, 1.5f)
 
         fun computePrimFocusRadius(prim: SimObject): Float {
             val hx = max(prim.scale.x * 0.5f, 0.1f)

@@ -170,7 +170,7 @@ internal fun WorldLagMeterOverlay(
     val maxWidthCeiling = computePerfOverlayMaxWidthCeiling(clampedScale)
         .coerceAtLeast(HUD_PERF_OVERLAY_MIN_WIDTH)
     val effectiveMaxWidth = maxWidth.coerceIn(HUD_PERF_OVERLAY_MIN_WIDTH, maxWidthCeiling)
-    val isCompactBudget = maxHeight != Dp.Unspecified && maxHeight <= 140.dp
+    val isCompactBudget = isCompactHudOverlayHeightBudget(maxHeight)
     val scaledCardPadding = if (isCompactBudget) {
         (8f * clampedScale).dp.coerceAtMost(10.dp)
     } else {

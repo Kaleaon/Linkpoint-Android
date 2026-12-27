@@ -480,6 +480,13 @@ internal fun Messages.parcelObjectOwnersRequestImpl(agentId: UUID, sessionId: UU
     zeroCoded = true,
 )
 
+internal fun Messages.parcelDwellRequestImpl(agentId: UUID, sessionId: UUID, localId: Int, parcelId: UUID) = Outgoing(
+    Msg.ParcelDwellRequest,
+    agentData(agentId, sessionId).s32(localId).uuid(parcelId).toByteArray(),
+    reliable = true,
+    zeroCoded = false,
+)
+
 internal fun Messages.parcelSetOtherCleanTimeImpl(agentId: UUID, sessionId: UUID, localId: Int, otherCleanTime: Int) = Outgoing(
     Msg.ParcelSetOtherCleanTime,
     agentData(agentId, sessionId).s32(localId).s32(otherCleanTime.coerceAtLeast(0)).toByteArray(),
@@ -1179,7 +1186,9 @@ internal fun Messages.updateTaskInventoryImpl(
     localId: Long,
     item: TaskInventoryItem,
     nextOwnerMask: Long,
-    key: Int,
+    groupMask: Long = item.groupMask,
+    everyoneMask: Long = item.everyoneMask,
+    key: Int = 0,
 ): Outgoing {
     val effectiveCreator = item.creatorId?.takeIf { it != NULL_UUID } ?: agentId
     val effectiveGroup = item.groupId?.takeIf { it != NULL_UUID } ?: NULL_UUID
@@ -1199,8 +1208,8 @@ internal fun Messages.updateTaskInventoryImpl(
         groupId = effectiveGroup,
         baseMask = item.baseMask,
         ownerMask = item.ownerMask,
-        everyoneMask = item.everyoneMask,
-        groupMask = item.groupMask,
+        everyoneMask = everyoneMask,
+        groupMask = groupMask,
         nextOwnerMask = nextOwnerMask,
         assetId = effectiveAssetId,
         assetType = item.assetType,
@@ -1222,8 +1231,8 @@ internal fun Messages.updateTaskInventoryImpl(
         .uuid(effectiveGroup)
         .u32(item.baseMask and 0xFFFFFFFFL)
         .u32(item.ownerMask and 0xFFFFFFFFL)
-        .u32(item.groupMask and 0xFFFFFFFFL)
-        .u32(item.everyoneMask and 0xFFFFFFFFL)
+        .u32(groupMask and 0xFFFFFFFFL)
+        .u32(everyoneMask and 0xFFFFFFFFL)
         .u32(nextOwnerMask and 0xFFFFFFFFL)
         .bool(item.groupOwned)
         .uuid(NULL_UUID) // TransactionID (NULL_UUID for existing inventory items)

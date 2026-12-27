@@ -6,6 +6,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import java.util.IdentityHashMap
 
 /**
  * Contract tests for the Filament `.mat` shader additions supporting:
@@ -85,8 +86,8 @@ class WaterInteractiveMaterialsTest {
                 src.contains("{ type : float,  name : uUnderwaterCausticsStrength, default : 0.0 }"),
             )
             assertTrue(
-                "$name: uUnderwaterCausticsTime declared with default 0.0",
-                src.contains("{ type : float,  name : uUnderwaterCausticsTime, default : 0.0 }"),
+                "$name: uUnderwaterCausticsTime declared with live sentinel default -1.0",
+                src.contains("{ type : float,  name : uUnderwaterCausticsTime, default : -1.0 }"),
             )
             assertTrue(
                 "$name: uUnderwaterCausticsColor declared",
@@ -95,6 +96,11 @@ class WaterInteractiveMaterialsTest {
             assertTrue(
                 "$name: caustics gated on uUnderwaterCausticsStrength > 0.001",
                 src.contains("if (materialParams.uUnderwaterCausticsStrength > 0.001)"),
+            )
+            assertTrue(
+                "$name: unfrozen caustics read Filament getUserTime().x with >= 0.0 freeze override",
+                src.contains("materialParams.uUnderwaterCausticsTime >= 0.0") &&
+                    src.contains("getUserTime().x"),
             )
             assertTrue(
                 "$name: Beer-Lambert RGB absorption replaces scalar pow(0.98, l * kd)",
@@ -114,8 +120,8 @@ class WaterInteractiveMaterialsTest {
             paramsSrc.contains("{ type : float,  name : uUnderwaterCausticsStrength, default : 0.0 }"),
         )
         assertTrue(
-            "pbr_water_fog_params declares uUnderwaterCausticsTime with default 0.0",
-            paramsSrc.contains("{ type : float,  name : uUnderwaterCausticsTime, default : 0.0 }"),
+            "pbr_water_fog_params declares uUnderwaterCausticsTime with live sentinel default -1.0",
+            paramsSrc.contains("{ type : float,  name : uUnderwaterCausticsTime, default : -1.0 }"),
         )
         assertTrue(
             "pbr_water_fog_params declares uUnderwaterCausticsColor",
@@ -139,6 +145,11 @@ class WaterInteractiveMaterialsTest {
         assertTrue(
             "pbr_water_fog gates caustics on uUnderwaterCausticsStrength > 0.001",
             fogSrc.contains("if (materialParams.uUnderwaterCausticsStrength > 0.001)"),
+        )
+        assertTrue(
+            "pbr_water_fog reads Filament getUserTime().x when unfrozen with >= 0.0 freeze override",
+            fogSrc.contains("materialParams.uUnderwaterCausticsTime >= 0.0") &&
+                fogSrc.contains("getUserTime().x"),
         )
         assertTrue(
             "pbr_water_fog applies spectralTint to baseColor, emissive, and postAdd",
@@ -245,27 +256,113 @@ class WaterInteractiveMaterialsTest {
         assertFalse(cache.updateIfChanged(0f, 0f, 0f, 0f, 0f))
         assertFalse(cache.updateIfChanged(0.0005f, 1.0f, 0.5f, 0.6f, 0.7f))
         assertEquals(0f, cache.strength, 1e-6f)
+        assertEquals(UnderwaterCausticsStateCache.LIVE_TIME_SENTINEL, cache.timeSeconds, 1e-6f)
 
-        // Enabling updates cached values and triggers broadcast.
+        // Enabling while unfrozen writes LIVE_TIME_SENTINEL (-1f) and triggers one broadcast.
         assertTrue(cache.updateIfChanged(0.65f, 2.5f, 0.2f, 0.7f, 0.9f))
         assertTrue(cache.ready)
         assertEquals(0.65f, cache.strength, 1e-6f)
-        assertEquals(2.5f, cache.timeSeconds, 1e-6f)
+        assertEquals(UnderwaterCausticsStateCache.LIVE_TIME_SENTINEL, cache.timeSeconds, 1e-6f)
         assertEquals(0.2f, cache.color[0], 1e-6f)
         assertEquals(0.7f, cache.color[1], 1e-6f)
         assertEquals(0.9f, cache.color[2], 1e-6f)
 
-        // Identical frame within epsilon skips broadcast.
+        // Identical frame or advancing unfrozen time skips broadcast.
         assertFalse(cache.updateIfChanged(0.65f, 2.5f, 0.2f, 0.7f, 0.9f))
+        assertFalse(cache.updateIfChanged(0.65f, 2.55f, 0.2f, 0.7f, 0.9f))
 
-        // Advancing time triggers broadcast.
-        assertTrue(cache.updateIfChanged(0.65f, 2.55f, 0.2f, 0.7f, 0.9f))
-        assertEquals(2.55f, cache.timeSeconds, 1e-6f)
+        // Changing tint color or strength triggers a broadcast.
+        assertTrue(cache.updateIfChanged(0.65f, 2.60f, 0.3f, 0.7f, 0.9f))
+        assertEquals(0.3f, cache.color[0], 1e-6f)
+        assertTrue(cache.updateIfChanged(0.45f, 2.65f, 0.3f, 0.7f, 0.9f))
+        assertEquals(0.45f, cache.strength, 1e-6f)
 
         // Transitioning back to disabled triggers exactly one zeroing broadcast, then stays silent.
         assertTrue(cache.updateIfChanged(0f, 3.0f, 0f, 0f, 0f))
         assertEquals(0f, cache.strength, 1e-6f)
+        assertEquals(UnderwaterCausticsStateCache.LIVE_TIME_SENTINEL, cache.timeSeconds, 1e-6f)
         assertFalse(cache.updateIfChanged(0f, 3.1f, 0f, 0f, 0f))
         assertFalse(cache.updateIfChanged(0f, 3.2f, 0f, 0f, 0f))
+    }
+
+    @Test
+    fun underwaterCausticsStateCacheBroadcastsOnceAcross100UnfrozenDaytimeFrames() {
+        val cache = UnderwaterCausticsStateCache()
+        var broadcasts = 0
+        for (frame in 0 until 100) {
+            val envTimeSeconds = frame * (1f / 60f)
+            val changed = cache.updateIfChanged(
+                strength = 0.65f,
+                timeSeconds = envTimeSeconds,
+                colorR = 0.25f,
+                colorG = 0.72f,
+                colorB = 0.95f,
+                frozen = false,
+            )
+            if (frame == 0) {
+                assertTrue("First unfrozen daytime frame must broadcast initial caustics state", changed)
+            } else {
+                assertFalse("Subsequent unfrozen frame $frame must not invalidate caustics cache", changed)
+            }
+            if (changed) broadcasts++
+        }
+        assertEquals(1, broadcasts)
+        assertEquals(UnderwaterCausticsStateCache.LIVE_TIME_SENTINEL, cache.timeSeconds, 1e-6f)
+    }
+
+    @Test
+    fun underwaterCausticsStateCacheFreezeFrameTransitionsBroadcastOnce() {
+        val cache = UnderwaterCausticsStateCache()
+
+        // Start in live unfrozen mode.
+        assertTrue(cache.updateIfChanged(0.65f, 10.0f, 0.2f, 0.7f, 0.9f, frozen = false))
+        assertEquals(UnderwaterCausticsStateCache.LIVE_TIME_SENTINEL, cache.timeSeconds, 1e-6f)
+
+        // Toggling freeze frame ON broadcasts once with the frozen timestamp.
+        assertTrue(cache.updateIfChanged(0.65f, 10.5f, 0.2f, 0.7f, 0.9f, frozen = true))
+        assertEquals(10.5f, cache.timeSeconds, 1e-6f)
+
+        // Subsequent frames while frozen trigger zero broadcasts.
+        repeat(10) {
+            assertFalse(cache.updateIfChanged(0.65f, 10.5f, 0.2f, 0.7f, 0.9f, frozen = true))
+        }
+
+        // Toggling freeze frame OFF broadcasts once back to live sentinel, then stays silent.
+        assertTrue(cache.updateIfChanged(0.65f, 10.516f, 0.2f, 0.7f, 0.9f, frozen = false))
+        assertEquals(UnderwaterCausticsStateCache.LIVE_TIME_SENTINEL, cache.timeSeconds, 1e-6f)
+        repeat(10) { i ->
+            assertFalse(cache.updateIfChanged(0.65f, 10.55f + i * 0.016f, 0.2f, 0.7f, 0.9f, frozen = false))
+        }
+
+        // Freezing at timestamp 0.0f is still distinct from LIVE_TIME_SENTINEL (-1.0f).
+        assertTrue(cache.updateIfChanged(0.65f, 0f, 0.2f, 0.7f, 0.9f, frozen = true))
+        assertEquals(0f, cache.timeSeconds, 1e-6f)
+        assertFalse(cache.updateIfChanged(0.65f, 0f, 0.2f, 0.7f, 0.9f, frozen = true))
+        assertTrue(cache.updateIfChanged(0.65f, 0.016f, 0.2f, 0.7f, 0.9f, frozen = false))
+        assertEquals(UnderwaterCausticsStateCache.LIVE_TIME_SENTINEL, cache.timeSeconds, 1e-6f)
+    }
+
+    @Test
+    fun resolveUnderwaterCausticsSupportCachesCapabilityPerMaterialIdentity() {
+        val cache = IdentityHashMap<Any, Boolean>()
+        val litMat = Any()
+        val unlitMat = Any()
+        var jniQueries = 0
+
+        repeat(64) {
+            assertTrue(
+                resolveUnderwaterCausticsSupport(cache, litMat) { param ->
+                    jniQueries++
+                    param == "uUnderwaterCausticsStrength"
+                },
+            )
+            assertFalse(
+                resolveUnderwaterCausticsSupport(cache, unlitMat) { _ ->
+                    jniQueries++
+                    false
+                },
+            )
+        }
+        assertEquals("hasParameter must be queried at most once per Material identity", 2, jniQueries)
     }
 }

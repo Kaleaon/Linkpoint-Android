@@ -197,6 +197,7 @@ internal fun GraphicsSettingsPanel(
     val shadowDetail by host.shadowDetail.collectAsStateWithLifecycle()
     val shadowScale by host.shadowResolutionScale.collectAsStateWithLifecycle()
     val gpuSkinning by host.gpuSkinningEnabled.collectAsStateWithLifecycle()
+    val renderFriendsOnly by host.renderFriendsOnly.collectAsStateWithLifecycle()
     val alwaysShowFriends by host.alwaysShowFriends.collectAsStateWithLifecycle()
     val avatarOverrides by host.avatarOverrides.collectAsStateWithLifecycle()
     val glowOn by host.glowOn.collectAsStateWithLifecycle()
@@ -834,6 +835,13 @@ internal fun GraphicsSettingsPanel(
                     valueRange = 0f..1f,
                     unit = SliderValueUnit.PERCENT,
                     sliderModifier = Modifier.testTag("settings_avatar_physics_slider"),
+                )
+                ThemedSwitchRow(
+                    title = stringResource(R.string.avatar_render_settings_show_friends_only_title),
+                    summary = stringResource(R.string.avatar_render_settings_show_friends_only_summary),
+                    checked = renderFriendsOnly,
+                    onCheckedChange = host::setRenderFriendsOnly,
+                    modifier = Modifier.testTag("settings_show_friends_only_toggle"),
                 )
                 val friendsSummary = if (maxArc > 0) {
                     val arcLabel = "${(maxArc / 1_000f).roundToInt()}k"

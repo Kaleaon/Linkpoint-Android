@@ -31,7 +31,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -412,8 +411,10 @@ fun LinkifiedMessageText(
                 }
                 customActions =
                     listOf(
-                        CustomAccessibilityAction(label = copyMenuA11yLabel) {
-                            currentPerformUiAudio(UiInteractionSound.BUTTON_TAP)
+                        audioCustomAccessibilityAction(
+                            label = copyMenuA11yLabel,
+                            performUiAudio = { currentPerformUiAudio(it) },
+                        ) {
                             menuExpanded = true
                             true
                         },

@@ -100,7 +100,7 @@ internal fun PolishedGlassShell(
     val panelGap = packGeometry.panelGapDp.dp
     val dockBarHeight = packGeometry.dockBarHeightDp.dp
     val chromeBorder = state.look.panelBorder
-    val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth)
+    val chromeRuleWidth = maxOf(resolveShellRuleWidth(state.layout.borderWidth), state.look.controlBorderWidth)
     val chromeElevation = resolveShellChromeElevation(
         shadowPolicy = state.look.shadowPolicy,
         cardElevation = state.look.cardElevation,
@@ -122,8 +122,13 @@ internal fun PolishedGlassShell(
     val showBottomDock = !compactPolicy.hideBottomBar && !imeVisible
     val bookLeadingPaneWidthDp = rememberBookLeadingPaneWidthDp(state.viewportWidthDp)
     val bookDockWidthDp = if (!compactPolicy.useStartRail) bookLeadingPaneWidthDp else null
+    val dockAvailableWidthDp = rememberFloatingDockAvailableWidthDp(
+        outerHorizontalMarginDp = panelGap,
+        bookDockWidthDp = bookDockWidthDp,
+        viewportWidthDp = state.viewportWidthDp,
+    )
     val forceScrollBookDock = bookDockWidthDp != null && shouldScrollCompactNavBar(
-        windowWidthDp = bookDockWidthDp,
+        windowWidthDp = dockAvailableWidthDp,
         fontScale = currentEffectiveFontScale(),
     )
     var bottomDockHeightPx by remember { mutableIntStateOf(0) }
@@ -178,7 +183,8 @@ internal fun PolishedGlassShell(
                         color = resolveLiquidGlassRailDividerColor(
                             colorScheme = cs,
                             look = state.look,
-                            glassEnabled = glassEnabled,
+                            glassEnabled = isFrosted,
+                            surfaceColor = cs.surfaceContainer,
                         ),
                         modifier = Modifier.testTag("shell_polished_rail_header_divider"),
                     )
@@ -222,7 +228,10 @@ internal fun PolishedGlassShell(
                     )
                 }
             }
-            ThemedVerticalDivider(thickness = chromeRuleWidth)
+            ThemedVerticalDivider(
+                thickness = chromeRuleWidth,
+                modifier = Modifier.testTag("shell_polished_rail_edge_divider"),
+            )
         }
         ShellScaffoldFrame(
             state = state,
@@ -237,53 +246,76 @@ internal fun PolishedGlassShell(
                     contentColor = chromeFg,
                 ) {
                     val subscreenHeader = state.subscreenHeader
-                    ShellHeaderRow(
-                        state = state,
-                        titleText = subscreenHeader?.title ?: state.title,
-                        subtitleText = if (subscreenHeader != null) "" else state.subtitle,
-                        titleStyle = MaterialTheme.typography.titleMedium,
-                        titleColor = chromeFg,
-                        titleLetterSpacing = state.layout.headerLetterSpacing.sp,
-                        subtitleStyle = MaterialTheme.typography.labelSmall,
-                        subtitleColor = chromeSecondaryFg,
-                        leadingContent = if (subscreenHeader != null) {
-                            {
-                                ThemedIconButton(
-                                    onClick = subscreenHeader.onBack,
-                                    modifier = Modifier
-                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                        .testTag("more_back_button"),
-                                ) {
-                                    Icon(
-                                        LinkpointIcons.Nav.Back,
-                                        stringResource(R.string.shell_more_back_cd),
-                                    )
-                                }
-                            }
-                        } else {
-                            null
-                        },
-                        trailingActions = {
-                            if (subscreenHeader?.returnToTabLabel != null && subscreenHeader.onReturnToTab != null) {
-                                ThemedChip(
-                                    onClick = subscreenHeader.onReturnToTab,
-                                    label = { Text(subscreenHeader.returnToTabLabel) },
-                                    respectLookChips = true,
-                                    modifier = Modifier
-                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                        .testTag("more_return_tab_chip"),
+                    val showTopBarBottomRule = !isFrosted || state.look.highContrast
+                    val topBarRuleColor = if (showTopBarBottomRule) {
+                        ColorContrast.ensureMinContrastAgainstAll(
+                            fg = cs.outlineVariant,
+                            backgrounds = listOf(cs.surfaceContainer, cs.background),
+                            minRatio = state.look.chromeFloor,
+                        )
+                    } else {
+                        Color.Transparent
+                    }
+                    ShellHeaderWithBottomRule(
+                        overlayRule = compactPolicy.collapseHeaderToSingleLine,
+                        rule = {
+                            if (showTopBarBottomRule) {
+                                ThemedHorizontalDivider(
+                                    thickness = chromeRuleWidth,
+                                    color = topBarRuleColor,
+                                    modifier = Modifier.testTag("shell_polished_top_bar_divider"),
                                 )
-                            } else {
-                                HeaderActionIcons(state)
                             }
                         },
-                        minHeight = packGeometry.toolbarHeightDp.dp,
-                        collapseToSingleLine = rememberShouldCollapseShellHeader(compactPolicy, state),
-                        modifier = Modifier.padding(
-                            start = if (subscreenHeader != null) LocalLinkpointDensity.current.microSpacing else LocalLinkpointDensity.current.screenPadding,
-                            end = LocalLinkpointDensity.current.microSpacing,
-                        ),
-                    )
+                    ) {
+                        ShellHeaderRow(
+                            state = state,
+                            titleText = subscreenHeader?.title ?: state.title,
+                            subtitleText = if (subscreenHeader != null) "" else state.subtitle,
+                            titleStyle = MaterialTheme.typography.titleMedium,
+                            titleColor = chromeFg,
+                            titleLetterSpacing = state.layout.headerLetterSpacing.sp,
+                            subtitleStyle = MaterialTheme.typography.labelSmall,
+                            subtitleColor = chromeSecondaryFg,
+                            leadingContent = if (subscreenHeader != null) {
+                                {
+                                    ThemedIconButton(
+                                        onClick = subscreenHeader.onBack,
+                                        modifier = Modifier
+                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                            .testTag("more_back_button"),
+                                    ) {
+                                        Icon(
+                                            LinkpointIcons.Nav.Back,
+                                            stringResource(R.string.shell_more_back_cd),
+                                        )
+                                    }
+                                }
+                            } else {
+                                null
+                            },
+                            trailingActions = {
+                                if (subscreenHeader?.returnToTabLabel != null && subscreenHeader.onReturnToTab != null) {
+                                    ThemedChip(
+                                        onClick = subscreenHeader.onReturnToTab,
+                                        label = { Text(subscreenHeader.returnToTabLabel) },
+                                        respectLookChips = true,
+                                        modifier = Modifier
+                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                            .testTag("more_return_tab_chip"),
+                                    )
+                                } else {
+                                    HeaderActionIcons(state)
+                                }
+                            },
+                            minHeight = packGeometry.toolbarHeightDp.dp,
+                            collapseToSingleLine = rememberShouldCollapseShellHeader(compactPolicy, state),
+                            modifier = Modifier.padding(
+                                start = if (subscreenHeader != null) LocalLinkpointDensity.current.microSpacing else LocalLinkpointDensity.current.screenPadding,
+                                end = LocalLinkpointDensity.current.microSpacing,
+                            ),
+                        )
+                    }
                 }
             },
             bottomBar = null,
@@ -400,6 +432,7 @@ internal fun PolishedGlassShell(
                                 applySurfaceTreatment = true,
                                 verticalArrangement = Arrangement.Center,
                                 clampToBookLeadingPane = false,
+                                availableWidthDpOverride = dockAvailableWidthDp,
                                 containerModifier = Modifier.testTag("shell_polished_dock"),
                             ) {
                                 val activeDockTabColors = cs.opaqueContainerColors(ContainerTone.PRIMARY)

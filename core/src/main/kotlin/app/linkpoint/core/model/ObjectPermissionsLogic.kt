@@ -32,6 +32,9 @@ object ObjectPermissionsLogic {
     // Standard Group Share mask in Second Life (Move + Modify + Copy)
     const val GROUP_SHARE_MASK: Long = PERM_MOVE or PERM_MODIFY or PERM_COPY
 
+    // Second Life LLAssetType::AT_SETTINGS (EEP environment settings)
+    const val ASSET_TYPE_SETTINGS: Int = 56
+
     /** Eligibility outcome for deeding an in-world object to its assigned group. */
     enum class DeedEligibility {
         ELIGIBLE,
@@ -130,7 +133,9 @@ object ObjectPermissionsLogic {
     /**
      * Enforce Second Life Next Owner permission rules:
      * 1. Next Owner cannot grant any permission bit missing from [ownerMask].
-     * 2. Next Owner must keep either Copy ([PERM_COPY]) or Transfer ([PERM_TRANSFER]) enabled.
+     * 2. For `AT_SETTINGS` items ([assetType] == [ASSET_TYPE_SETTINGS]), [PERM_COPY] is always
+     *    enforced whenever the owner holds [PERM_COPY], matching Firestorm `llfloaterbulkpermission.cpp`.
+     * 3. Next Owner must keep either Copy ([PERM_COPY]) or Transfer ([PERM_TRANSFER]) enabled.
      *    If the resident turns off one while the other is off, the complementary bit is enabled
      *    (when allowed by [ownerMask]), matching `LLPanelPermissions::onCommitPerm`.
      */
@@ -138,9 +143,14 @@ object ObjectPermissionsLogic {
         ownerMask: Long,
         desiredNextOwnerMask: Long,
         toggledBit: Long? = null,
+        assetType: Int? = null,
     ): Long {
         val allowedOwner = if (ownerMask == 0L) PERM_ALL else ownerMask
         var sanitized = desiredNextOwnerMask and allowedOwner
+
+        if (assetType == ASSET_TYPE_SETTINGS && (allowedOwner and PERM_COPY) != 0L) {
+            sanitized = sanitized or PERM_COPY
+        }
 
         val hasCopy = (sanitized and PERM_COPY) != 0L
         val hasTransfer = (sanitized and PERM_TRANSFER) != 0L
@@ -186,6 +196,23 @@ object ObjectPermissionsLogic {
     }
 
     /**
+     * Compute a sanitized task-inventory Group mask, strictly clamping every bit to [ownerMask]
+     * so no permission bit missing from the item's owner mask is ever granted.
+     */
+    fun sanitizeTaskItemGroupMask(ownerMask: Long, shareWithGroup: Boolean): Long {
+        val allowedOwner = if (ownerMask == 0L) PERM_ALL else ownerMask
+        return sanitizeGroupMask(ownerMask, shareWithGroup) and allowedOwner
+    }
+
+    /**
+     * Sanitize an explicit desired Group mask for a task inventory item against [ownerMask].
+     */
+    fun sanitizeTaskItemGroupMask(ownerMask: Long, desiredGroupMask: Long): Long {
+        val allowedOwner = if (ownerMask == 0L) PERM_ALL else ownerMask
+        return (desiredGroupMask and GROUP_SHARE_MASK) and allowedOwner
+    }
+
+    /**
      * Compute a sanitized Everyone mask (Everyone Copy requires owner Copy).
      */
     fun sanitizeEveryoneMask(
@@ -199,6 +226,27 @@ object ObjectPermissionsLogic {
         if (allowMove) mask = mask or PERM_MOVE
         return mask
     }
+
+    /**
+     * Compute a sanitized task-inventory Everyone mask, strictly clamping every bit to [ownerMask].
+     */
+    fun sanitizeTaskItemEveryoneMask(
+        ownerMask: Long,
+        allowCopy: Boolean,
+        allowMove: Boolean = false,
+    ): Long {
+        val allowedOwner = if (ownerMask == 0L) PERM_ALL else ownerMask
+        return sanitizeEveryoneMask(ownerMask, allowCopy = allowCopy, allowMove = allowMove) and allowedOwner
+    }
+
+    /**
+     * Sanitize an explicit desired Everyone mask for a task inventory item against [ownerMask].
+     */
+    fun sanitizeTaskItemEveryoneMask(ownerMask: Long, desiredEveryoneMask: Long): Long = sanitizeTaskItemEveryoneMask(
+        ownerMask = ownerMask,
+        allowCopy = (desiredEveryoneMask and PERM_COPY) != 0L,
+        allowMove = (desiredEveryoneMask and PERM_MOVE) != 0L,
+    )
 
     /**
      * Determines whether the current resident has modify permission for the selected object.

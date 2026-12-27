@@ -316,6 +316,8 @@ object Msg {
     val ParcelAccessListRequest = low(215)
     val ParcelAccessListReply = low(216)
     val ParcelAccessListUpdate = low(217)
+    val ParcelDwellRequest = low(218)
+    val ParcelDwellReply = low(219)
     val UUIDNameRequest = low(235)
     val UUIDNameReply = low(236)
     val UUIDGroupNameRequest = low(237)

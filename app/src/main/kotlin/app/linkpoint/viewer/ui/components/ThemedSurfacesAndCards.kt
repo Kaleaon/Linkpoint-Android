@@ -1052,6 +1052,19 @@ fun ThemedCard(
         null
     }
     val effectiveCardContent = frostedCardSpec?.contentColor ?: resolvedContent
+    val clickInteractionSource = if (onClick != null) {
+        remember { MutableInteractionSource() }
+    } else {
+        null
+    }
+    val isPressed = if (
+        clickInteractionSource != null &&
+        (look.usesRetroBevelChrome() || look.usesSkeuomorphTactileBevel())
+    ) {
+        clickInteractionSource.collectIsPressedAsState().value
+    } else {
+        false
+    }
     val cardTreatmentModifier = if (!nestedInFrostedHost) {
         Modifier.themedSurfaceTreatment(
             surfaceTreatment = look.surfaceTreatment,
@@ -1071,6 +1084,7 @@ fun ThemedCard(
             bottomCornerRadius = effectiveBottomCornerRadius,
             drawRim = surfacePolicy.surfaceBorder == null,
             doubleBevel = look.retroControlBevel.doubleBevel,
+            bevelRaised = !isPressed,
             cornerRadii = asymmetricCornerRadii,
         )
     } else {
@@ -1101,9 +1115,8 @@ fun ThemedCard(
         }
     }
 
-    if (onClick != null) {
+    if (onClick != null && clickInteractionSource != null) {
         val performUiAudio = rememberUiAudioPerformer()
-        val interactionSource = remember { MutableInteractionSource() }
         CompositionLocalProvider(LocalFocusRingShape provides resolvedShape) {
             // ui-audio-primitive: ThemedClickableSurface wraps clickable Surface with UI audio
             Surface(
@@ -1115,8 +1128,8 @@ fun ThemedCard(
                 },
                 modifier = modifier
                     .defaultMinSize(minHeight = 48.dp)
-                    .themedInteractiveState(interactionSource = interactionSource, shape = resolvedShape)
-                    .linkpointFocusRingIndicator(interactionSource)
+                    .themedInteractiveState(interactionSource = clickInteractionSource, shape = resolvedShape)
+                    .linkpointFocusRingIndicator(clickInteractionSource)
                     .semantics { role = Role.Button },
                 shape = resolvedShape,
                 color = surfacePolicy.surfaceColor,
@@ -1124,7 +1137,7 @@ fun ThemedCard(
                 tonalElevation = surfacePolicy.tonalElevation,
                 shadowElevation = surfacePolicy.shadowElevation,
                 border = surfacePolicy.surfaceBorder,
-                interactionSource = interactionSource,
+                interactionSource = clickInteractionSource,
                 content = {
                     CompositionLocalProvider(LocalFocusRingShape provides look.tileShape) {
                         body()
@@ -1188,7 +1201,7 @@ fun ThemedClickableSurface(
     val stateTokens = rememberThemedControlStateTokens()
     val performUiAudio = rememberUiAudioPerformer()
     val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
-    val isPressed = if (look.usesSkeuomorphTactileBevel()) {
+    val isPressed = if (look.usesSkeuomorphTactileBevel() || look.usesRetroBevelChrome()) {
         resolvedInteractionSource.collectIsPressedAsState().value
     } else {
         false

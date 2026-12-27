@@ -8,6 +8,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.stateDescription
 import app.linkpoint.core.model.ParcelSelectionBounds
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import kotlin.math.ceil
 import kotlin.math.floor
 
@@ -110,43 +111,56 @@ object ParcelGridAccessibility {
         onZoomOut: () -> Unit,
         onSelect: () -> Unit,
         onReset: () -> Unit,
+        performUiAudio: (UiInteractionSound) -> Unit = {},
     ): SemanticsPropertyReceiver.() -> Unit = {
         contentDescription = canvasDescription
         stateDescription = canvasState
         customActions = listOf(
-            CustomAccessibilityAction(panNorthLabel) {
+            parcelAudioAccessibilityAction(panNorthLabel, performUiAudio) {
                 onPanNorth()
                 true
             },
-            CustomAccessibilityAction(panSouthLabel) {
+            parcelAudioAccessibilityAction(panSouthLabel, performUiAudio) {
                 onPanSouth()
                 true
             },
-            CustomAccessibilityAction(panEastLabel) {
+            parcelAudioAccessibilityAction(panEastLabel, performUiAudio) {
                 onPanEast()
                 true
             },
-            CustomAccessibilityAction(panWestLabel) {
+            parcelAudioAccessibilityAction(panWestLabel, performUiAudio) {
                 onPanWest()
                 true
             },
-            CustomAccessibilityAction(zoomInLabel) {
+            parcelAudioAccessibilityAction(zoomInLabel, performUiAudio) {
                 onZoomIn()
                 true
             },
-            CustomAccessibilityAction(zoomOutLabel) {
+            parcelAudioAccessibilityAction(zoomOutLabel, performUiAudio) {
                 onZoomOut()
                 true
             },
-            CustomAccessibilityAction(selectLabel) {
+            parcelAudioAccessibilityAction(selectLabel, performUiAudio) {
                 onSelect()
                 true
             },
-            CustomAccessibilityAction(resetLabel) {
+            parcelAudioAccessibilityAction(resetLabel, performUiAudio) {
                 onReset()
                 true
             },
         )
+    }
+
+    private fun parcelAudioAccessibilityAction(
+        label: String,
+        performUiAudio: (UiInteractionSound) -> Unit,
+        action: () -> Boolean,
+    ): CustomAccessibilityAction {
+        // ui-audio-primitive: parcelAudioAccessibilityAction delegates to CustomAccessibilityAction with UI audio
+        return CustomAccessibilityAction(label = label) {
+            performUiAudio(UiInteractionSound.BUTTON_TAP)
+            action()
+        }
     }
 
     /** Handle keyboard/D-pad events on the parcel grid canvas (ignores non-KeyDown events). */

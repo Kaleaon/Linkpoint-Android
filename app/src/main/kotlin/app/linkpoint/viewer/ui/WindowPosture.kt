@@ -20,6 +20,32 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 
+internal val NARROW_CARD_STACK_MIN_WIDTH: Dp = 280.dp
+internal val COMPACT_ACTION_ROW_STACK_MIN_WIDTH: Dp = 300.dp
+internal val COMPACT_ROSTER_ROW_MIN_WIDTH: Dp = 220.dp
+internal val COMPACT_MODERATION_ROSTER_ROW_MIN_WIDTH: Dp = 260.dp
+internal val COMPACT_STRIP_MAX_WIDTH: Dp = 360.dp
+internal val WIDE_DIAGRAM_MIN_WIDTH: Dp = 520.dp
+internal val LOGIN_TOP_BAR_WRAP_MIN_WIDTH: Dp = 480.dp
+internal val WIDE_MESH_UPLOAD_SPLIT_MIN_WIDTH: Dp = 820.dp
+internal val MAP_ZOOM_VERTICAL_MAX_WIDTH: Dp = 224.dp
+internal val MAP_ZOOM_HORIZONTAL_MAX_WIDTH: Dp = 300.dp
+internal val PLANET_UPPER_DOCK_TWO_ROW_MAX_WIDTH: Dp = 400.dp
+internal val COMPACT_WORLD_OVERLAY_MIN_WIDTH: Dp = 340.dp
+internal val COMPACT_WORLD_OVERLAY_MIN_HEIGHT: Dp = 420.dp
+internal val COMPACT_ALT_MONITOR_FEED_MIN_HEIGHT: Dp = 380.dp
+internal val COMPACT_INSPECTOR_CALLOUT_ROW_MIN_HEIGHT: Dp = 120.dp
+internal val COMPACT_FOOTER_FOLD_MIN_HEIGHT: Dp = 420.dp
+internal val COMPACT_LOCAL_TRANSCRIPT_HEADER_FOLD_MIN_HEIGHT: Dp = 280.dp
+internal val COMPACT_GROUP_DETAIL_BOTTOM_ACTIONS_FOLD_MIN_HEIGHT: Dp = 280.dp
+internal val COMPACT_DESTINATIONS_SCROLL_MIN_HEIGHT: Dp = 460.dp
+internal val COMPACT_SCRIPT_EDITOR_BODY_SCROLL_MIN_HEIGHT: Dp = 280.dp
+internal val COMPACT_MAP_SEARCH_HUD_SIDE_BY_SIDE_MAX_HEIGHT: Dp = 220.dp
+internal val COMPACT_MAP_SEARCH_HUD_MIN_WIDTH: Dp = 340.dp
+internal val COMPACT_DISCONNECT_LIST_MIN_HEIGHT: Dp = 360.dp
+internal val COMPACT_HUD_OVERLAY_MAX_HEIGHT_BUDGET: Dp = 140.dp
+internal val COMPACT_DPAD_TOOLBAR_MIN_HEIGHT: Dp = 400.dp
+
 /**
  * Remembers the leading (logical start) book-pane width in dp for floating shells using
  * [LocalWindowPosture], [LocalDensity], and [LocalLayoutDirection].
@@ -261,4 +287,265 @@ internal fun resolveOfflineBuildStudioSplitMode(
     ) -> SplitCockpitMode.WIDE_HORIZONTAL
 
     else -> SplitCockpitMode.NONE
+}
+
+/**
+ * Returns `true` when card action buttons should stack full-width instead of pairing two actions
+ * on the first row, because [containerWidth] is below [minPairWidth] or [effectiveFontScale]
+ * reaches [collapseFontScale].
+ */
+internal fun shouldStackCardActionRows(
+    containerWidth: Dp,
+    effectiveFontScale: Float,
+    minPairWidth: Dp = COMPACT_ACTION_ROW_STACK_MIN_WIDTH,
+    collapseFontScale: Float = HEADER_COLLAPSE_FONT_SCALE_THRESHOLD,
+): Boolean {
+    val safeWidth = containerWidth.coerceAtLeast(0.dp)
+    val safeScale = if (effectiveFontScale.isFinite()) effectiveFontScale.coerceAtLeast(0f) else 1.0f
+    return safeWidth < minPairWidth.coerceAtLeast(0.dp) || safeScale >= collapseFontScale
+}
+
+/**
+ * Returns `true` when inline roster row actions should stack below member metadata.
+ */
+internal fun shouldStackCompactRosterActions(
+    containerWidth: Dp,
+    canModerate: Boolean,
+): Boolean {
+    val safeWidth = containerWidth.coerceAtLeast(0.dp)
+    val minWidth = if (canModerate) COMPACT_MODERATION_ROSTER_ROW_MIN_WIDTH else COMPACT_ROSTER_ROW_MIN_WIDTH
+    return safeWidth < minWidth
+}
+
+/**
+ * Returns `true` when a compact horizontal readout strip (such as the Classic Winamp EQ strip)
+ * should tighten its bar count and padding for narrow widths (`<= 360.dp`).
+ */
+internal fun shouldUseCompactStripLayout(containerWidth: Dp): Boolean = containerWidth <= COMPACT_STRIP_MAX_WIDTH
+
+/**
+ * Returns `true` when a wide diagram container has enough width (`>= 520.dp`) and is not in a
+ * compact-height window.
+ */
+internal fun WindowLayoutClass.supportsWideDiagramForContainer(containerWidth: Dp): Boolean = !isCompactHeight && containerWidth >= WIDE_DIAGRAM_MIN_WIDTH
+
+/**
+ * Returns `true` when a stacked destination message layout should activate due to explicit
+ * stacking or narrow width (`< 300.dp`).
+ */
+internal fun shouldUseStackedDestinationCard(
+    containerWidth: Dp,
+    stackMessageBelow: Boolean,
+): Boolean = stackMessageBelow || containerWidth < COMPACT_ACTION_ROW_STACK_MIN_WIDTH
+
+/**
+ * Returns `true` when the login top bar should wrap onto multiple rows for large text or
+ * narrow container width (`< 480.dp`).
+ */
+internal fun shouldWrapLoginTopBar(
+    containerWidth: Dp,
+    effectiveFontScale: Float,
+): Boolean {
+    val safeScale = if (effectiveFontScale.isFinite()) effectiveFontScale.coerceAtLeast(0f) else 1.0f
+    return safeScale >= HEADER_COLLAPSE_FONT_SCALE_THRESHOLD || containerWidth < LOGIN_TOP_BAR_WRAP_MIN_WIDTH
+}
+
+/**
+ * Returns `true` when the Mesh Upload dialog can open its wide two-pane layout (`>= 820.dp`).
+ */
+@Composable
+internal fun WindowLayoutClass.canUseWideMeshUploadSplitInPane(
+    containerWidth: Dp,
+    splitSelection: NonWorldSplitSelectionState? = LocalNonWorldSplitSelection.current,
+): Boolean = canUseInternalTwoPaneSplitInPane(containerWidth, splitSelection) &&
+    containerWidth >= WIDE_MESH_UPLOAD_SPLIT_MIN_WIDTH
+
+/**
+ * Returns `true` when the Planet HUD upper dock should split into two rows on narrow viewports
+ * (`< 400.dp`) while flying or at large text scale.
+ */
+internal fun shouldUseTwoRowPlanetUpperDock(
+    containerWidth: Dp,
+    effectiveFontScale: Float,
+    fly: Boolean,
+): Boolean {
+    val safeScale = if (effectiveFontScale.isFinite()) effectiveFontScale.coerceAtLeast(0f) else 1.0f
+    return containerWidth < PLANET_UPPER_DOCK_TWO_ROW_MAX_WIDTH &&
+        (fly || safeScale > HEADER_COLLAPSE_FONT_SCALE_THRESHOLD)
+}
+
+/**
+ * Returns `true` when an in-world viewport is too compact in both width (`< 340.dp`) and height
+ * (`< 420.dp`) to host inline sub-view overlays cleanly.
+ */
+internal fun isCompactWorldOverlayViewport(
+    containerWidth: Dp,
+    containerHeight: Dp,
+): Boolean = containerWidth < COMPACT_WORLD_OVERLAY_MIN_WIDTH &&
+    containerHeight < COMPACT_WORLD_OVERLAY_MIN_HEIGHT
+
+/**
+ * Resolves the effective [MapScreenAccessibility.MapZoomStackLayout] when narrow map canvas
+ * widths require stepping down from a 2x2 grid.
+ */
+internal fun resolveMapZoomStackLayoutForWidth(
+    resolvedLayout: MapScreenAccessibility.MapZoomStackLayout,
+    availableWidth: Dp,
+): MapScreenAccessibility.MapZoomStackLayout = when {
+    resolvedLayout == MapScreenAccessibility.MapZoomStackLayout.GRID_2X2 &&
+        availableWidth < MAP_ZOOM_VERTICAL_MAX_WIDTH -> MapScreenAccessibility.MapZoomStackLayout.VERTICAL
+
+    resolvedLayout == MapScreenAccessibility.MapZoomStackLayout.GRID_2X2 &&
+        availableWidth < MAP_ZOOM_HORIZONTAL_MAX_WIDTH -> MapScreenAccessibility.MapZoomStackLayout.HORIZONTAL
+
+    else -> resolvedLayout
+}
+
+/**
+ * Returns `true` when the floating map search bar and coordinate HUD should sit side-by-side
+ * inside a short landscape canvas (`< 220.dp` tall and `>= 340.dp` usable width).
+ */
+internal fun shouldPlaceMapSearchAndHudSideBySide(
+    availableWidth: Dp,
+    availableHeight: Dp,
+): Boolean = availableHeight < COMPACT_MAP_SEARCH_HUD_SIDE_BY_SIDE_MAX_HEIGHT &&
+    availableWidth >= COMPACT_MAP_SEARCH_HUD_MIN_WIDTH
+
+/**
+ * Returns `true` when Theme Studio tabs should omit icons on narrow windows (`< 360.dp`) or
+ * large font scales (`>= 1.5f`).
+ */
+internal fun shouldUseCompactThemeStudioTabs(
+    windowClass: LinkpointWindowClass,
+    effectiveFontScale: Float,
+): Boolean {
+    val safeScale = if (effectiveFontScale.isFinite()) effectiveFontScale.coerceAtLeast(0f) else 1.0f
+    return safeScale >= LARGE_FONT_COLLAPSE_SCALE_THRESHOLD ||
+        windowClass.widthDp.dp < COMPACT_AXIS_ROW_MIN_WIDTH
+}
+
+/**
+ * Returns `true` when a world mode banner should switch to compact layout for large font scales,
+ * narrow windows (`< 340.dp`), or short viewports below [shortViewportMaxHeight].
+ */
+internal fun shouldUseCompactWorldBanner(
+    windowClass: LinkpointWindowClass,
+    effectiveFontScale: Float,
+    shortViewportMaxHeight: Dp,
+): Boolean {
+    val safeScale = if (effectiveFontScale.isFinite()) effectiveFontScale.coerceAtLeast(0f) else 1.0f
+    val heightDp = windowClass.heightDp.dp
+    return safeScale >= LARGE_FONT_COLLAPSE_SCALE_THRESHOLD ||
+        windowClass.widthDp.dp < ADAPTIVE_TWO_COLUMN_MIN_WIDTH ||
+        (heightDp > 0.dp && heightDp < shortViewportMaxHeight)
+}
+
+/**
+ * Returns `true` when the top-center world banner slot needs extra start clearance for compact
+ * widths (`< 340.dp`) or large font scales (`>= 1.5f`).
+ */
+internal fun shouldUseCompactTopBannerStartPadding(
+    windowClass: LinkpointWindowClass,
+    effectiveFontScale: Float,
+): Boolean {
+    val safeScale = if (effectiveFontScale.isFinite()) effectiveFontScale.coerceAtLeast(0f) else 1.0f
+    return safeScale >= LARGE_FONT_COLLAPSE_SCALE_THRESHOLD ||
+        windowClass.widthDp.dp < ADAPTIVE_TWO_COLUMN_MIN_WIDTH
+}
+
+/**
+ * Returns `true` when Alt Monitor tabs should scroll together with the feed in bounded short
+ * sheet viewports (`< 380.dp`).
+ */
+internal fun shouldScrollAltMonitorTabsWithFeed(
+    hasBoundedHeight: Boolean,
+    availableHeight: Dp,
+): Boolean = hasBoundedHeight && availableHeight < COMPACT_ALT_MONITOR_FEED_MIN_HEIGHT
+
+/**
+ * Returns `true` when AR spatial inspector callout metrics should render in a compact horizontal
+ * strip due to compact window height or tight callout slot height (`< 120.dp`).
+ */
+internal fun shouldUseCompactInspectorCalloutRow(
+    isCompactHeight: Boolean,
+    availableHeight: Dp,
+): Boolean = isCompactHeight || availableHeight < COMPACT_INSPECTOR_CALLOUT_ROW_MIN_HEIGHT
+
+/**
+ * Returns `true` when a settings screen footer should fold into the scrolling list on short
+ * containers (`< 420.dp`) or large font scales (`>= 1.5f`).
+ */
+internal fun shouldFoldSettingsFooterIntoList(
+    availableHeight: Dp,
+    effectiveFontScale: Float,
+): Boolean {
+    val safeScale = if (effectiveFontScale.isFinite()) effectiveFontScale.coerceAtLeast(0f) else 1.0f
+    return availableHeight < COMPACT_FOOTER_FOLD_MIN_HEIGHT ||
+        safeScale >= LARGE_FONT_COLLAPSE_SCALE_THRESHOLD
+}
+
+/**
+ * Returns `true` when local chat top chrome should fold into the scrolling transcript in very
+ * short containers (`< 280.dp`).
+ */
+internal fun shouldFoldChatTopChromeIntoTranscript(availableHeight: Dp): Boolean = availableHeight < COMPACT_LOCAL_TRANSCRIPT_HEADER_FOLD_MIN_HEIGHT
+
+/**
+ * Returns `true` when group detail bottom actions should fold into the scrolling list in very
+ * short containers (`< 280.dp`).
+ */
+internal fun shouldFoldGroupDetailBottomActionsIntoList(availableHeight: Dp): Boolean = availableHeight < COMPACT_GROUP_DETAIL_BOTTOM_ACTIONS_FOLD_MIN_HEIGHT
+
+/**
+ * Returns `true` when Destinations Guide should manage its own vertical scroll because the
+ * container is short (`< 460.dp`) or text scale is large (`>= 1.5f`).
+ */
+internal fun shouldUseOwnDestinationsScroll(
+    unifiedScroll: Boolean,
+    availableHeight: Dp,
+    effectiveFontScale: Float,
+): Boolean {
+    val safeScale = if (effectiveFontScale.isFinite()) effectiveFontScale.coerceAtLeast(0f) else 1.0f
+    return !unifiedScroll &&
+        (safeScale >= LARGE_FONT_COLLAPSE_SCALE_THRESHOLD || availableHeight < COMPACT_DESTINATIONS_SCROLL_MIN_HEIGHT)
+}
+
+/**
+ * Returns `true` when the LSL script editor body should enable outer vertical scroll in short
+ * IME-reduced containers (`< 280.dp`).
+ */
+internal fun shouldUseCompactScriptEditorBodyScroll(availableHeight: Dp): Boolean = availableHeight < COMPACT_SCRIPT_EDITOR_BODY_SCROLL_MIN_HEIGHT
+
+/**
+ * Returns `true` when the post-disconnect chat sheet should render a unified compact list in
+ * short containers (`< 360.dp`).
+ */
+internal fun shouldUseUnifiedCompactDisconnectList(availableHeight: Dp): Boolean = availableHeight < COMPACT_DISCONNECT_LIST_MIN_HEIGHT
+
+/**
+ * Returns `true` when a HUD telemetry overlay (Lag Meter / Performance Overlay) is constrained
+ * to a compact vertical budget (`<= 140.dp`).
+ */
+internal fun isCompactHudOverlayHeightBudget(availableHeight: Dp): Boolean = availableHeight != Dp.Unspecified && availableHeight <= COMPACT_HUD_OVERLAY_MAX_HEIGHT_BUDGET
+
+/**
+ * Returns `true` when the world D-pad toolbar should use compact layout in short containers
+ * (`0.dp < availableHeight < 400.dp`).
+ */
+internal fun shouldUseCompactDpadToolbar(availableHeight: Dp): Boolean = availableHeight > 0.dp && availableHeight < COMPACT_DPAD_TOOLBAR_MIN_HEIGHT
+
+/** Height threshold (dp) below which OfflineBuildStudioScreen switches to unified compact scroll. */
+internal const val OFFLINE_BUILD_STUDIO_COMPACT_SCROLL_MAX_HEIGHT_DP = 440f
+
+/**
+ * Returns `true` when [OfflineBuildStudioScreen] should switch to unified compact scroll based on
+ * structural window height (`< 440.dp`) or large font scale (`>= 1.5x`).
+ */
+internal fun shouldUseOfflineBuildStudioCompactScroll(
+    structuralHeightDp: Float,
+    fontScale: Float,
+): Boolean {
+    val safeScale = if (fontScale.isFinite()) fontScale.coerceAtLeast(0f) else 1.0f
+    return structuralHeightDp < OFFLINE_BUILD_STUDIO_COMPACT_SCROLL_MAX_HEIGHT_DP ||
+        safeScale >= LARGE_FONT_COLLAPSE_SCALE_THRESHOLD
 }

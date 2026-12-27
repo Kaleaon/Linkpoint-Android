@@ -46,6 +46,8 @@
     <string name="avatar_render_settings_open_button">Avatar-Render-Einstellungen</string>
     <string name="avatar_render_settings_open_button_with_count">Avatar-Render-Einstellungen (%1$d)</string>
     <string name="avatar_render_settings_search_placeholder">Bewohnername oder UUID suchen</string>
+    <string name="avatar_render_settings_show_friends_only_summary">Avatare von Nicht-Freunden und deren Anhänge ausblenden, während du selbst, Freunde und die Welt sichtbar bleiben.</string>
+    <string name="avatar_render_settings_show_friends_only_title">Nur Freunde anzeigen</string>
     <plurals name="avatar_render_settings_updated_days_ago">
         <item quantity="one">Vor %1$d Tag aktualisiert</item>
         <item quantity="other">Vor %1$d Tagen aktualisiert</item>
@@ -566,6 +568,20 @@
         <item quantity="other">RLVa aktiv (%1$d Einschränkungen)</item>
     </plurals>
     <string name="settings_advanced_subtitle_rlva_disabled">RLVa deaktiviert</string>
+    <string name="settings_anti_spam_enabled_summary_off">Schutz vor Kommunikationsfluten und Zeilenumbruch-Bomben pausiert</string>
+    <string name="settings_anti_spam_enabled_summary_on">Chat-, IM-, Skriptdialog-, Angebots- und Teleport-Fluten automatisch isolieren</string>
+    <string name="settings_anti_spam_enabled_title">Anti-Spam-Schutz aktivieren</string>
+    <string name="settings_anti_spam_event_threshold_label">Burst-Limit (Ereignisse)</string>
+    <string name="settings_anti_spam_event_threshold_summary">Quelle nach dieser Anzahl Nachrichten, Dialoge oder Angebote in einem Zeitfenster isolieren</string>
+    <string name="settings_anti_spam_newline_cap_label">Max. Zeilenumbrüche pro Nachricht</string>
+    <string name="settings_anti_spam_newline_cap_summary">Chat- oder IM-Nachrichten blockieren, die diese Anzahl Zeilenumbrüche überschreiten</string>
+    <string name="settings_anti_spam_own_objects_summary_off">Eigene Objekte sind von Anti-Spam-Limits ausgenommen</string>
+    <string name="settings_anti_spam_own_objects_summary_on">Anti-Spam-Limits auch auf eigene Nicht-HUD-Objekte anwenden</string>
+    <string name="settings_anti_spam_own_objects_title">Eigene Objekte prüfen</string>
+    <string name="settings_anti_spam_section_title">Anti-Spam-Schutz</string>
+    <string name="settings_anti_spam_unblock_all_button">Allen Spam entsperren</string>
+    <string name="settings_anti_spam_window_seconds_label">Erkennungsfenster (Sekunden)</string>
+    <string name="settings_anti_spam_window_seconds_summary">Gleitendes Zeitfenster zum Zählen schneller Kommunikationsstöße</string>
     <string name="settings_appearance_badge_crt_off">CRT AUS</string>
     <string name="settings_appearance_badge_crt_on">CRT EIN</string>
     <string name="settings_appearance_badge_crt_paused">CRT PAUSIERT</string>
@@ -1386,8 +1402,14 @@
     <string name="settings_estate_pathfinding_character_cpu">%1$s Millisek.</string>
     <string name="settings_estate_pathfinding_character_owner">Eigentümer: %1$s</string>
     <string name="settings_estate_pathfinding_character_return">Zurückgeben</string>
+    <string name="settings_estate_pathfinding_character_return_confirm_btn">Zurückgeben</string>
+    <string name="settings_estate_pathfinding_character_return_confirm_message">„%1$s“ von %2$s an das Inventar des Eigentümers zurückgeben?</string>
+    <string name="settings_estate_pathfinding_character_return_confirm_title">Wegfindungs-Charakter zurückgeben</string>
     <string name="settings_estate_pathfinding_character_returned">Rückgabe für %1$s angefordert</string>
     <string name="settings_estate_pathfinding_character_take">Nehmen</string>
+    <string name="settings_estate_pathfinding_character_take_confirm_btn">Nehmen</string>
+    <string name="settings_estate_pathfinding_character_take_confirm_message">„%1$s“ von %2$s in dein Inventar nehmen?</string>
+    <string name="settings_estate_pathfinding_character_take_confirm_title">Wegfindungs-Charakter nehmen</string>
     <string name="settings_estate_pathfinding_character_taken">Übernahme für %1$s angefordert</string>
     <string name="settings_estate_pathfinding_character_teleported">Teleportiere zu %1$s</string>
     <string name="settings_estate_pathfinding_character_tp">Teleportieren zu</string>
@@ -1412,6 +1434,9 @@
     <string name="settings_estate_pathfinding_linkset_updated">%1$s aktualisiert (Navmesh-Neuberechnung ausstehend)</string>
     <string name="settings_estate_pathfinding_linksets_empty">Keine passenden Wegfindungs-Linksets.</string>
     <string name="settings_estate_pathfinding_rebake_btn">Region neu berechnen</string>
+    <string name="settings_estate_pathfinding_rebake_confirm_btn">Region neu berechnen</string>
+    <string name="settings_estate_pathfinding_rebake_confirm_message">Regions-Navmesh jetzt neu berechnen? Dadurch werden ausstehende Wegfindungs-Änderungen in der gesamten Region angewendet.</string>
+    <string name="settings_estate_pathfinding_rebake_confirm_title">Regions-Navmesh neu berechnen</string>
     <string name="settings_estate_pathfinding_rebake_failed">Navmesh-Neuberechnung konnte nicht gestartet werden.</string>
     <string name="settings_estate_pathfinding_rebake_started">Navmesh-Neuberechnung angefordert.</string>
     <string name="settings_estate_pathfinding_rebaking_status">Navmesh-Neuberechnung wird angefordert…</string>
@@ -2604,6 +2629,7 @@
     <string name="settings_privacy_system_search_summary_off">Aus. Alle indizierten Landmarken, Freunde und Outfits werden aus der Android-Systemsuche gelöscht.</string>
     <string name="settings_privacy_system_search_summary_on">Gespeicherte Landmarken, Freunde und Outfits für die Android-Systemsuche indizieren. Chatnachrichten und Zugangsdaten werden nie indiziert.</string>
     <string name="settings_privacy_system_search_title">Systemsuch-Indizierung</string>
+    <string name="settings_proxy_apply_running">Proxy-Konfiguration wird angewendet…</string>
     <string name="settings_proxy_auth_label">Authentifizierung</string>
     <string name="settings_proxy_auth_none">Keine</string>
     <string name="settings_proxy_auth_user_pass">Benutzername &amp; Passwort</string>
@@ -2620,6 +2646,7 @@
     <string name="settings_proxy_other_summary">Wähle, wie Anmeldung, Fähigkeiten und Asset-Downloads verbunden werden</string>
     <string name="settings_proxy_password_label">Passwort</string>
     <string name="settings_proxy_port_label">Port</string>
+    <string name="settings_proxy_rebind_failed_banner">Proxy-Einstellungen wurden gespeichert, aber das erneute Binden aktiver Simulatorverbindungen ist fehlgeschlagen. Der laufende Datenverkehr blieb auf dem vorherigen Transport.</string>
     <string name="settings_proxy_row_title">Proxy-Einstellungen</string>
     <string name="settings_proxy_save_apply">Speichern &amp; Anwenden</string>
     <string name="settings_proxy_saved_banner">Proxy-Konfiguration gespeichert &amp; angewendet</string>

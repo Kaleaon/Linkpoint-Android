@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.DEFAULT_AWAIT_TIMEOUT_MS
 import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.awaitIdle
 import app.linkpoint.core.diagnostics.RenderDebugFilter
@@ -57,6 +58,7 @@ import org.junit.Test
 import java.nio.ByteBuffer
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
 /**
@@ -654,7 +656,10 @@ class FilamentSharedCoreTest {
 
         val renderThread = Thread {
             try {
-                startGate.await()
+                assertTrue(
+                    "Timed out waiting for startGate",
+                    startGate.await(DEFAULT_AWAIT_TIMEOUT_MS, TimeUnit.MILLISECONDS),
+                )
                 var nowNanos = 1_000_000_000L
                 val remotePool = (1..12).map { idx ->
                     SimObject(
@@ -690,7 +695,10 @@ class FilamentSharedCoreTest {
 
         val uiThread = Thread {
             try {
-                startGate.await()
+                assertTrue(
+                    "Timed out waiting for startGate",
+                    startGate.await(DEFAULT_AWAIT_TIMEOUT_MS, TimeUnit.MILLISECONDS),
+                )
                 for (i in 0 until iterations) {
                     if (i % 15 == 14) {
                         coordinator.requestSelfSkeletonReset(selfId)

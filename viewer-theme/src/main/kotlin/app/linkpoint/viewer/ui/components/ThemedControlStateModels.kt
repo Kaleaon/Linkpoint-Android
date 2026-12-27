@@ -901,6 +901,60 @@ fun resolveThemedTabRowStyle(
             showIndicator = showIndicator,
         )
     }
+    if (look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN) {
+        val opaqueContainer = containerColor.copy(alpha = 1f)
+        val isLightBackdrop = ColorContrast.isLightSurface(opaqueContainer)
+        val porcelainHighlight = if (colorScheme != null) {
+            ColorContrast.aquaPorcelainHighlightFor(
+                colorScheme = colorScheme,
+                isLightBackdrop = isLightBackdrop,
+                specularHighlight = look.specularHighlight,
+            )
+        } else if (isLightBackdrop) {
+            ColorContrast.WHITE
+        } else {
+            look.specularHighlight
+        }
+        val porcelainShadow = colorScheme?.scrim ?: ColorContrast.BLACK
+        val porcelainEnvelope = ColorContrast.aquaPorcelainCompositeEnvelope(
+            base = opaqueContainer,
+            highlight = porcelainHighlight,
+            shadow = porcelainShadow,
+            isLightBackdrop = isLightBackdrop,
+        )
+        val contentColor = ColorContrast.bestOnAquaPorcelainColor(
+            base = opaqueContainer,
+            highlight = porcelainHighlight,
+            shadow = porcelainShadow,
+            preferred = look.textButtonContent,
+            alternate = look.cardContentColor,
+            isLightBackdrop = isLightBackdrop,
+            minRatio = look.textFloor,
+        )
+        val unselectedContentColor = ColorContrast.bestOnAquaPorcelainColor(
+            base = opaqueContainer,
+            highlight = porcelainHighlight,
+            shadow = porcelainShadow,
+            preferred = look.segInactiveContent,
+            alternate = look.cardContentColor,
+            isLightBackdrop = isLightBackdrop,
+            minRatio = look.textFloor,
+        )
+        val dividerColor = ColorContrast.ensureMinContrastAgainstAll(
+            fg = dividerStyle.color,
+            backgrounds = porcelainEnvelope,
+            minRatio = look.chromeFloor,
+        )
+        return ThemedTabRowStyle(
+            containerColor = containerColor,
+            contentColor = contentColor,
+            unselectedContentColor = unselectedContentColor,
+            dividerColor = dividerColor,
+            dividerThickness = dividerStyle.thickness,
+            indicatorShape = look.navIndicatorShape,
+            showIndicator = showIndicator,
+        )
+    }
     val contentColor = ColorContrast.ensureMinContrast(
         look.textButtonContent,
         containerColor,

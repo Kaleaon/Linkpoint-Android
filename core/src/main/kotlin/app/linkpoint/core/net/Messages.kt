@@ -1093,6 +1093,9 @@ object Messages {
     /** Request per-owner prim counts for a parcel (`ParcelObjectOwnersRequest`, Low 56). */
     fun parcelObjectOwnersRequest(agentId: UUID, sessionId: UUID, localId: Int) = parcelObjectOwnersRequestImpl(agentId, sessionId, localId)
 
+    /** Request live parcel dwell / traffic score (`ParcelDwellRequest`, Low 218). */
+    fun parcelDwellRequest(agentId: UUID, sessionId: UUID, localId: Int, parcelId: UUID = NULL_UUID) = parcelDwellRequestImpl(agentId, sessionId, localId, parcelId)
+
     /** Set parcel auto-return timer in minutes (`ParcelSetOtherCleanTime`, Low 200; 0 disables). */
     fun parcelSetOtherCleanTime(agentId: UUID, sessionId: UUID, localId: Int, otherCleanTime: Int) = parcelSetOtherCleanTimeImpl(agentId, sessionId, localId, otherCleanTime)
 
@@ -1384,7 +1387,7 @@ object Messages {
     ): Outgoing = updateTaskInventoryImpl(agentId, sessionId, localId, item, key)
 
     /**
-     * Update an existing in-world prim task inventory item's metadata or next-owner permissions
+     * Update an existing in-world prim task inventory item's metadata or permission masks
      * (`UpdateTaskInventory`, Low 286), preserving provenance and sale fields for valid CRC32.
      */
     fun updateTaskInventory(
@@ -1393,8 +1396,10 @@ object Messages {
         localId: Long,
         item: TaskInventoryItem,
         nextOwnerMask: Long = item.nextOwnerMask,
+        groupMask: Long = item.groupMask,
+        everyoneMask: Long = item.everyoneMask,
         key: Int = 0,
-    ): Outgoing = updateTaskInventoryImpl(agentId, sessionId, localId, item, nextOwnerMask, key)
+    ): Outgoing = updateTaskInventoryImpl(agentId, sessionId, localId, item, nextOwnerMask, groupMask, everyoneMask, key)
 
     fun removeTaskInventory(agentId: UUID, sessionId: UUID, localId: Long, itemId: UUID): Outgoing = removeTaskInventoryImpl(agentId, sessionId, localId, itemId)
 

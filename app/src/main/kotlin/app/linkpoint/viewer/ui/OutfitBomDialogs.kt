@@ -89,6 +89,7 @@ internal fun SaveOutfitDialogHost(
     scope: CoroutineScope,
     onDismiss: () -> Unit,
     onStatus: (OutfitStatusMessage) -> Unit,
+    confirmEnabled: Boolean = true,
 ) {
     if (!visible) return
     val context = LocalContext.current
@@ -96,8 +97,10 @@ internal fun SaveOutfitDialogHost(
     SaveOutfitDialog(
         host = host,
         candidateThumbnail = pendingThumb,
+        confirmEnabled = confirmEnabled,
         onDismiss = onDismiss,
         onSave = { outfitName, saveThumb ->
+            if (!confirmEnabled) return@SaveOutfitDialog
             onDismiss()
             scope.launch {
                 try {
@@ -139,6 +142,7 @@ fun SaveOutfitDialog(
     onDismiss: () -> Unit,
     onSave: (name: String, saveThumbnail: Boolean) -> Unit,
     candidateThumbnail: Bitmap? = null,
+    confirmEnabled: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
     var name by remember { mutableStateOf("") }
@@ -151,8 +155,13 @@ fun SaveOutfitDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
             ThemedButton(
-                enabled = name.trim().isNotEmpty(),
-                onClick = { onSave(name.trim(), saveThumbnail && imageBitmap != null) },
+                enabled = confirmEnabled && name.trim().isNotEmpty(),
+                onClick = {
+                    val trimmed = name.trim()
+                    if (confirmEnabled && trimmed.isNotEmpty()) {
+                        onSave(trimmed, saveThumbnail && imageBitmap != null)
+                    }
+                },
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("save_outfit_confirm"),
             ) { Text(stringResource(R.string.settings_outfit_bom_dialogs_save_outfit)) }
         },
@@ -275,6 +284,7 @@ fun AttachmentPointPickerDialog(
     onDismiss: () -> Unit,
     onSelect: (encodedAttachmentPt: Int, pointName: String, add: Boolean) -> Unit,
     pointBlockReason: ((attachmentPt: Int, add: Boolean) -> String?)? = null,
+    selectionEnabled: Boolean = true,
 ) {
     var addMode by remember { mutableStateOf(true) }
     ThemedDialog(
@@ -327,7 +337,7 @@ fun AttachmentPointPickerDialog(
         ) {
             items(AttachmentPoints.ALL, key = { it.first }) { (ptId, ptName) ->
                 val blockReason = pointBlockReason?.invoke(ptId, addMode)
-                val pointEnabled = blockReason == null
+                val pointEnabled = selectionEnabled && blockReason == null
                 SafeListItem(
                     headlineContent = { Text(ptName) },
                     supportingContent = blockReason?.let { reason ->
@@ -337,6 +347,7 @@ fun AttachmentPointPickerDialog(
                         .defaultMinSize(minHeight = 48.dp)
                         .themedEnabledState(pointEnabled)
                         .audioClickable(enabled = pointEnabled, role = Role.Button) {
+                            if (!pointEnabled) return@audioClickable
                             val encoded = InventoryActionLogic.encodeAttachmentPoint(ptId, add = addMode)
                             onSelect(encoded, ptName, addMode)
                         }

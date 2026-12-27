@@ -205,7 +205,9 @@ internal object BulkUploadRunner {
                         } catch (ce: CancellationException) {
                             throw ce
                         } catch (err: Exception) {
-                            val message = err.message?.takeIf { it.isNotBlank() } ?: defaultFailureMessage
+                            // Raw exception text must not reach the UI (UiErrorMapping guardrail);
+                            // the caller supplies the localized failure message.
+                            val message = defaultFailureMessage
                             mutex.withLock {
                                 // A post-commit UI/progress callback may fail after success was
                                 // recorded. Do not overwrite the authoritative result.

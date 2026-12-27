@@ -1484,20 +1484,28 @@ private fun LslScriptEditorDialogContent(
         }
     }
 
-    val effectiveHasLoadedSource = hasLoadedSource && !missingRestoredDraft
-    val isDirty = !readOnly && LslScriptEditorLogic.isDirty(
-        hasLoadedSource = effectiveHasLoadedSource,
-        loadError = loadError,
-        source = source,
-        baselineFingerprint = baselineFingerprint,
+    val experienceController = rememberTaskScriptExperienceController(
+        host = host,
+        objectId = objectId,
+        itemId = itemId,
+        isConnected = isConnected,
     )
+    val effectiveHasLoadedSource = hasLoadedSource && !missingRestoredDraft
+    val isDirty = !readOnly && (
+        LslScriptEditorLogic.isDirty(
+            hasLoadedSource = effectiveHasLoadedSource,
+            loadError = loadError,
+            source = source,
+            baselineFingerprint = baselineFingerprint,
+        ) || experienceController.state.isDirty
+        )
     val canSave = LslScriptEditorLogic.canSave(
         saving = saving,
         loading = loading,
         loadError = loadError,
         hasLoadedSource = effectiveHasLoadedSource,
         readOnly = readOnly,
-    )
+    ) && !experienceController.state.blocksSave
     val dismissAction = LslScriptEditorLogic.dismissAction(saving = saving, isDirty = isDirty)
     val requestDismiss = {
         when (dismissAction) {
@@ -1955,10 +1963,17 @@ private fun LslScriptEditorDialogContent(
                     onSelectTarget = selectScriptTarget,
                 )
             }
+            if (objectId != null) {
+                LslExperienceHeaderChip(
+                    state = experienceController.state,
+                    cachedSummaries = experienceController.cachedSummaries,
+                    onClick = experienceController.onToggleStrip,
+                )
+            }
         },
     ) {
         BoxWithConstraints(Modifier.fillMaxSize().imePadding()) {
-            val useCompactBodyScroll = maxHeight < 280.dp
+            val useCompactBodyScroll = shouldUseCompactScriptEditorBodyScroll(maxHeight)
             Column(
                 modifier = if (useCompactBodyScroll) {
                     Modifier
@@ -2046,6 +2061,19 @@ private fun LslScriptEditorDialogContent(
                             onUpdateConfig = { host.updateLslPreprocessorConfig(it) },
                         )
                     }
+                }
+
+                if (objectId != null) {
+                    LslExperienceBindingStrip(
+                        state = experienceController.state,
+                        cachedSummaries = experienceController.cachedSummaries,
+                        readOnly = readOnly,
+                        isConnected = isConnected,
+                        onToggleUseExperience = experienceController.onToggleUseExperience,
+                        onSelectExperience = experienceController.onSelectExperience,
+                        onOpenProfile = experienceController.onOpenProfile,
+                        onRetryMetadata = experienceController.onRetryMetadata,
+                    )
                 }
 
                 AnimatedVisibility(visible = showSearchToolbar && canShowEditorTools) {
@@ -2414,6 +2442,7 @@ private fun LslScriptEditorDialogContent(
                     statusIsError = false
                     scope.launch {
                         try {
+                            val selectedExperienceId = experienceController.state.effectiveExperienceId
                             val res = if (objectId != null) {
                                 host.session.saveTaskScript(
                                     taskId = objectId,
@@ -2424,6 +2453,7 @@ private fun LslScriptEditorDialogContent(
                                     scriptName = scriptName,
                                     preprocess = isLslTarget,
                                     preprocessorConfig = preprocConfig,
+                                    experienceId = selectedExperienceId,
                                 )
                             } else {
                                 host.session.saveAgentScript(
@@ -2439,6 +2469,9 @@ private fun LslScriptEditorDialogContent(
                             compilePreprocessorDiagnostics = res.preprocessorDiagnostics
                             if (res.compiled) {
                                 baselineFingerprint = LslScriptEditorLogic.sourceFingerprint(sourceToSave)
+                                if (objectId != null && experienceController.state.capabilitiesAvailable) {
+                                    experienceController.onMarkSaved(selectedExperienceId)
+                                }
                                 statusIsError = false
                                 statusText = when {
                                     isTaskScript && res.running ->
@@ -2791,86 +2824,13 @@ private fun LslScriptEditorDialogContent(
             dismissTestTag = "lsl_file_overwrite_cancel",
         )
     }
-}
 
-@Composable
-private fun ScriptTargetSelectorChip(
-    scriptTarget: ScriptTarget,
-    vmLabel: String,
-    supportsSlua: Boolean,
-    onSelectTarget: (ScriptTarget) -> Unit,
-) {
-    val cs = MaterialTheme.colorScheme
-    var expanded by remember { mutableStateOf(false) }
-    val targetSelectorCd = stringResource(R.string.world_lsl_script_editor_target_selector_cd, vmLabel)
-    Box {
-        ThemedChip(
-            selected = scriptTarget == ScriptTarget.SLUA || scriptTarget == ScriptTarget.MONO,
-            onClick = { expanded = true },
-            label = {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                ) {
-                    Text(vmLabel)
-                    Icon(
-                        imageVector = LinkpointIcons.Nav.ArrowDropDown,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                    )
-                }
-            },
-            modifier = Modifier
-                .semantics { contentDescription = targetSelectorCd }
-                .testTag("lsl_target_selector"),
-        )
-        ThemedDropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false },
-            modifier = Modifier.testTag("lsl_target_menu"),
-        ) {
-            ThemedDropdownMenuItem(
-                text = { Text(stringResource(R.string.world_lsl_script_editor_target_mono)) },
-                onClick = {
-                    expanded = false
-                    onSelectTarget(ScriptTarget.MONO)
-                },
-                selected = scriptTarget == ScriptTarget.MONO,
-                modifier = Modifier.testTag("lsl_target_mono"),
-            )
-            ThemedDropdownMenuItem(
-                text = { Text(stringResource(R.string.world_lsl_script_editor_target_lsl2)) },
-                onClick = {
-                    expanded = false
-                    onSelectTarget(ScriptTarget.LSL2)
-                },
-                selected = scriptTarget == ScriptTarget.LSL2,
-                modifier = Modifier.testTag("lsl_target_lsl2"),
-            )
-            ThemedDropdownMenuItem(
-                text = {
-                    Column {
-                        Text(stringResource(R.string.world_lsl_script_editor_target_slua))
-                        if (!supportsSlua) {
-                            Text(
-                                text = stringResource(R.string.world_lsl_script_editor_slua_unavailable),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = cs.onSurfaceVariant,
-                                modifier = Modifier.testTag("lsl_target_slua_unavailable"),
-                            )
-                        }
-                    }
-                },
-                enabled = supportsSlua,
-                selected = scriptTarget == ScriptTarget.SLUA,
-                onClick = {
-                    expanded = false
-                    onSelectTarget(ScriptTarget.SLUA)
-                },
-                modifier = Modifier.testTag("lsl_target_slua"),
-            )
-        }
-    }
+    LslExperienceProfileSheet(
+        host = host,
+        experienceId = experienceController.profileExperienceId,
+        state = experienceController.state,
+        onDismiss = experienceController.onDismissProfile,
+    )
 }
 
 @Composable

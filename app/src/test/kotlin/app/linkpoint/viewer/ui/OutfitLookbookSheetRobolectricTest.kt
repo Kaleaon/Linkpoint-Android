@@ -18,6 +18,7 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -193,6 +194,76 @@ class OutfitLookbookSheetRobolectricTest {
         assertTrue(dismissed)
         assertTrue(reportedStatus?.isError == true)
         assertTrue(reportedStatus?.text?.isNotBlank() == true)
+    }
+
+    @Test
+    fun saveOutfitDialogDisablesConfirmAndPreservesInputWhenConfirmDisabled() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var confirmEnabled by mutableStateOf(false)
+        var dismissed = false
+        var savedName: String? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                SaveOutfitDialog(
+                    host = app.host,
+                    candidateThumbnail = null,
+                    confirmEnabled = confirmEnabled,
+                    onDismiss = { dismissed = true },
+                    onSave = { name, _ -> savedName = name },
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("save_outfit_name_input").performTextInput("Rainy Day Trench")
+        val _ = composeRule.onNodeWithTag("save_outfit_confirm").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("save_outfit_confirm").performClick()
+        composeRule.waitForIdle()
+
+        assertNull(savedName)
+        assertFalse(dismissed)
+        val _ = composeRule.onNodeWithTag("save_outfit_name_input").assertTextContains("Rainy Day Trench")
+
+        confirmEnabled = true
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("save_outfit_confirm").assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+
+        assertEquals("Rainy Day Trench", savedName)
+    }
+
+    @Test
+    fun saveOutfitDialogHostBlocksDismissAndPreservesInputWhenConfirmDisabled() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var dismissed = false
+        var reportedStatus: OutfitStatusMessage? = null
+
+        composeRule.setContent {
+            val scope = rememberCoroutineScope()
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                SaveOutfitDialogHost(
+                    visible = true,
+                    host = app.host,
+                    candidateThumbnail = null,
+                    scope = scope,
+                    confirmEnabled = false,
+                    onDismiss = { dismissed = true },
+                    onStatus = { reportedStatus = it },
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("save_outfit_name_input").performTextInput("Evening Coat")
+        val _ = composeRule.onNodeWithTag("save_outfit_confirm").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("save_outfit_confirm").performClick()
+        composeRule.waitForIdle()
+
+        assertFalse(dismissed)
+        assertNull(reportedStatus)
+        val _ = composeRule.onNodeWithTag("save_outfit_name_input")
+            .assertIsDisplayed()
+            .assertTextContains("Evening Coat")
     }
 
     @Test

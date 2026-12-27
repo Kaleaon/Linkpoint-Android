@@ -153,6 +153,13 @@ object DesktopShortcutCatalog {
             floaterId = "parcel",
         ),
         DesktopShortcutEntry(
+            action = DesktopMenuAction.ToggleShowFriendsOnly,
+            labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.AVATAR_RENDER_SETTINGS_SHOW_FRIENDS_ONLY_TITLE),
+            chord = KeyChord(KeyEvent.KEYCODE_F, shift = true, ctrl = true, alt = true),
+            sheetGroup = DesktopShortcutSheetGroup.DESKTOP_MENU,
+            sheetLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_SHORTCUT_SHOW_FRIENDS_ONLY),
+        ),
+        DesktopShortcutEntry(
             action = DesktopMenuAction.Logout,
             labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_FILE_LOGOUT),
             chord = KeyChord(KeyEvent.KEYCODE_Q, ctrl = true),

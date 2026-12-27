@@ -146,6 +146,7 @@ class UiSemanticTokenGuardrailTest {
         val verifiedContainerAlphaExemptionFiles: Set<String>,
         val selfTintedSemanticFillHelperExemptFiles: Set<String>,
         val rawDisabledModifierAlphaExemptFiles: Set<String>,
+        val windowContainerSizeBreakpointExemptFiles: Set<String>,
         val trackedLiveRegressionBudgets: Map<String, Int>,
     )
 
@@ -186,6 +187,7 @@ class UiSemanticTokenGuardrailTest {
             verifiedContainerAlphaExemptionFiles = root.requireStringSet("verified_container_alpha_exemption_files"),
             selfTintedSemanticFillHelperExemptFiles = root.requireStringSet("self_tinted_semantic_fill_helper_exempt_files"),
             rawDisabledModifierAlphaExemptFiles = root.requireStringSet("raw_disabled_modifier_alpha_exempt_files"),
+            windowContainerSizeBreakpointExemptFiles = root.requireStringSet("window_container_size_breakpoint_exempt_files"),
             trackedLiveRegressionBudgets = root.requireIntMap("tracked_live_regression_budgets"),
         )
     }
@@ -242,6 +244,7 @@ class UiSemanticTokenGuardrailTest {
             "raw_disabled_modifier_alpha_exempt_files",
             "self_tinted_semantic_fill_helper_exempt_files",
             "verified_container_alpha_exemption_files",
+            "window_container_size_breakpoint_exempt_files",
         )
         for (key in requiredUiFileListKeys) {
             val entries = manifest.rawMap.requireStringSet(key)
@@ -3751,6 +3754,18 @@ class UiSemanticTokenGuardrailTest {
     private val adHocMaxWidthBreakpointRegex = Regex(
         """\bmaxWidth\s*(?:>=|<=|<|>)\s*(\d+(?:\.\d+)?)\.dp\b""",
     )
+    private val adHocMaxHeightBreakpointRegex = Regex(
+        """\bmaxHeight\s*(?:>=|<=|<|>)\s*(\d+(?:\.\d+)?)f?\.dp\b""",
+    )
+    private val windowContainerSizeVarRegex = Regex(
+        """\bval\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*LocalWindowInfo\.current\.containerSize\b""",
+    )
+    private val windowContainerSizeDirectDpCmpRegex = Regex(
+        """\bcontainerSize\.(?:width|height)\.toDp\(\)(?:\.value)?\s*(?:>=|<=|<|>)\s*(\d+(?:\.\d+)?)(?:\.dp\b|f\b|\b)""",
+    )
+    private val valDeclRegex = Regex(
+        """\bval\s+([A-Za-z_][A-Za-z0-9_]*)\s*=""",
+    )
     private val fixedWidthDpModifierRegex = Regex(
         """\.width\s*\(\s*(\d+(?:\.\d+)?)\.dp\s*\)""",
     )
@@ -3829,6 +3844,111 @@ class UiSemanticTokenGuardrailTest {
                 hits += (lineIdx + 1) to trimmed
             }
         }
+        return hits
+    }
+
+    private fun findAdHocMaxHeightBreakpoints(
+        relPath: String,
+        lines: List<String>,
+    ): List<Pair<Int, String>> {
+        if (relPath == "WindowPosture.kt" || lines.isEmpty()) return emptyList()
+        val source = lines.joinToString("\n")
+        if (!source.contains("maxHeight")) return emptyList()
+        val code = stripCommentsPreservingOffsets(source)
+        val lineStartOffsets = computeLineStartOffsets(lines)
+        val hits = mutableListOf<Pair<Int, String>>()
+        generateSequence(adHocMaxHeightBreakpointRegex.find(code)) { it.next() }.forEach { match ->
+            val threshold = match.groupValues[1].toDoubleOrNull() ?: return@forEach
+            if (threshold == 0.0) return@forEach
+            val lineIdx = lineIndexForOffset(lineStartOffsets, match.range.first)
+            val trimmed = lines[lineIdx].trim()
+            if (!trimmed.startsWith("//") && !trimmed.startsWith("*")) {
+                hits += (lineIdx + 1) to trimmed
+            }
+        }
+        return hits
+    }
+
+    private fun findRawWindowContainerSizeBreakpoints(
+        relPath: String,
+        lines: List<String>,
+        exemptFiles: Set<String> = sharedManifest.windowContainerSizeBreakpointExemptFiles,
+    ): List<Pair<Int, String>> {
+        if (relPath in exemptFiles || lines.isEmpty()) return emptyList()
+        val source = lines.joinToString("\n")
+        if (!source.contains("LocalWindowInfo") || !source.contains("containerSize")) return emptyList()
+        val code = stripCommentsPreservingOffsets(source)
+        val codeLines = code.split("\n")
+        val lineStartOffsets = computeLineStartOffsets(lines)
+        val hits = mutableListOf<Pair<Int, String>>()
+        val seenLines = mutableSetOf<Int>()
+
+        fun record(lineIdx: Int) {
+            if (!seenLines.add(lineIdx)) return
+            val trimmed = lines[lineIdx].trim()
+            if (!trimmed.startsWith("//") && !trimmed.startsWith("*")) {
+                hits += (lineIdx + 1) to trimmed
+            }
+        }
+
+        generateSequence(windowContainerSizeDirectDpCmpRegex.find(code)) { it.next() }.forEach { match ->
+            val threshold = match.groupValues[1].toDoubleOrNull() ?: return@forEach
+            if (threshold != 0.0) {
+                record(lineIndexForOffset(lineStartOffsets, match.range.first))
+            }
+        }
+
+        val sizeVars = generateSequence(windowContainerSizeVarRegex.find(code)) { it.next() }
+            .map { it.groupValues[1] }
+            .toSortedSet()
+        val sizeVarGroup = sizeVars.joinToString("|") { Regex.escape(it) }
+        if (sizeVarGroup.isNotEmpty()) {
+            val sizeVarDirectRegex = Regex(
+                """\b(?:$sizeVarGroup)\.(?:width|height)\.toDp\(\)(?:\.value)?\s*(?:>=|<=|<|>)\s*(\d+(?:\.\d+)?)(?:\.dp\b|f\b|\b)""",
+            )
+            generateSequence(sizeVarDirectRegex.find(code)) { it.next() }.forEach { match ->
+                val threshold = match.groupValues[1].toDoubleOrNull() ?: return@forEach
+                if (threshold != 0.0) {
+                    record(lineIndexForOffset(lineStartOffsets, match.range.first))
+                }
+            }
+        }
+
+        val containerRef = if (sizeVarGroup.isNotEmpty()) {
+            """(?:LocalWindowInfo\.current\.containerSize|$sizeVarGroup)"""
+        } else {
+            """LocalWindowInfo\.current\.containerSize"""
+        }
+        val toDpRegex = Regex("""\b$containerRef\.(?:width|height)\.toDp\(\)""")
+
+        val dpVars = mutableSetOf<String>()
+        for (idx in codeLines.indices) {
+            val decl = valDeclRegex.find(codeLines[idx]) ?: continue
+            val end = minOf(codeLines.size, idx + 4)
+            val window = codeLines.subList(idx, end).joinToString("\n")
+            if (toDpRegex.containsMatchIn(window)) {
+                dpVars += decl.groupValues[1]
+            }
+        }
+
+        if (dpVars.isNotEmpty()) {
+            val dpVarGroup = dpVars.sorted().joinToString("|") { Regex.escape(it) }
+            val dpCmpRegex = Regex(
+                """\b(?:$dpVarGroup)\s*(?:>=|<=|<|>)\s*(\d+(?:\.\d+)?)(?:\.dp\b|f\b|\b)""",
+            )
+            val dpRevCmpRegex = Regex(
+                """\b(\d+(?:\.\d+)?)(?:\.dp|f)\s*(?:>=|<=|<|>)\s*(?:$dpVarGroup)\b""",
+            )
+            for (rx in listOf(dpCmpRegex, dpRevCmpRegex)) {
+                generateSequence(rx.find(code)) { it.next() }.forEach { match ->
+                    val threshold = match.groupValues[1].toDoubleOrNull() ?: return@forEach
+                    if (threshold != 0.0) {
+                        record(lineIndexForOffset(lineStartOffsets, match.range.first))
+                    }
+                }
+            }
+        }
+
         return hits
     }
 
@@ -3913,6 +4033,40 @@ class UiSemanticTokenGuardrailTest {
         assertTrue(
             "Ad-hoc `maxWidth` breakpoint guardrail violations under viewer/ui/ " +
                 "(use shared font-scale-aware helpers in WindowPosture.kt instead of literal maxWidth dp checks):\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun noAdHocMaxHeightBreakpointsOutsideWindowPosture() {
+        val uiDir = resolveUiDir()
+        val violations = mutableListOf<String>()
+        for ((relPath, file) in listUiKotlinFiles(uiDir)) {
+            for ((lineNo, trimmed) in findAdHocMaxHeightBreakpoints(relPath, readSourceLines(file))) {
+                violations += "$relPath:$lineNo (ad-hoc maxHeight breakpoint): $trimmed"
+            }
+        }
+        assertTrue(
+            "Ad-hoc `maxHeight` breakpoint guardrail violations under viewer/ui/ " +
+                "(use LocalWindowLayoutClass.current.isCompactHeight or named WindowPosture.kt helpers):\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun noRawWindowContainerSizeDpBreakpointsOutsideExemptPrimitives() {
+        val uiDir = resolveUiDir()
+        val violations = mutableListOf<String>()
+        for ((relPath, file) in listUiKotlinFiles(uiDir)) {
+            for ((lineNo, trimmed) in findRawWindowContainerSizeBreakpoints(relPath, readSourceLines(file))) {
+                violations += "$relPath:$lineNo (raw LocalWindowInfo.current.containerSize dp breakpoint): $trimmed"
+            }
+        }
+        assertTrue(
+            "Raw `LocalWindowInfo.current.containerSize` dp breakpoint violations under viewer/ui/ " +
+                "(use LocalWindowLayoutClass.current or WindowPosture.kt helpers):\n" +
                 violations.joinToString("\n"),
             violations.isEmpty(),
         )
@@ -4009,6 +4163,55 @@ class UiSemanticTokenGuardrailTest {
         assertEquals(
             emptyList<Pair<Int, String>>(),
             findAdHocMaxWidthBreakpoints("WindowPosture.kt", maxWidthSample),
+        )
+
+        val maxHeightSample = listOf(
+            "if (maxHeight < 480.dp) {",
+            "if (maxHeight > 0.dp) {",
+            "if (LocalWindowLayoutClass.current.isCompactHeight) {",
+            "// if (maxHeight < 360.dp)",
+            "/* maxHeight <= 140.dp */",
+        )
+        assertEquals(
+            listOf(1 to "if (maxHeight < 480.dp) {"),
+            findAdHocMaxHeightBreakpoints("SampleScreen.kt", maxHeightSample),
+        )
+        assertEquals(
+            emptyList<Pair<Int, String>>(),
+            findAdHocMaxHeightBreakpoints("WindowPosture.kt", maxHeightSample),
+        )
+
+        val containerSizeViolationSample = listOf(
+            "val density = LocalDensity.current",
+            "val windowWidthDp = with(density) {",
+            "    LocalWindowInfo.current.containerSize.width.toDp()",
+            "}",
+            "val isWide = windowWidthDp >= 600.dp",
+            "val directWide = with(density) { LocalWindowInfo.current.containerSize.width.toDp() >= 840.dp }",
+            "val positiveGuard = windowWidthDp > 0.dp",
+            "// if (windowWidthDp >= 600.dp)",
+        )
+        assertEquals(
+            listOf(
+                5 to "val isWide = windowWidthDp >= 600.dp",
+                6 to "val directWide = with(density) { LocalWindowInfo.current.containerSize.width.toDp() >= 840.dp }",
+            ),
+            findRawWindowContainerSizeBreakpoints("SampleScreen.kt", containerSizeViolationSample).sortedBy { it.first },
+        )
+        assertEquals(
+            emptyList<Pair<Int, String>>(),
+            findRawWindowContainerSizeBreakpoints("WindowPosture.kt", containerSizeViolationSample),
+        )
+        val containerSizeSafeHelperSample = listOf(
+            "val density = LocalDensity.current",
+            "val containerSize = LocalWindowInfo.current.containerSize",
+            "val windowWidthDp = with(density) { containerSize.width.toDp() }",
+            "val windowHeightDp = with(density) { containerSize.height.toDp() }",
+            "val bounds = resolveTabletModalBounds(windowWidthDp = windowWidthDp, windowHeightDp = windowHeightDp)",
+        )
+        assertEquals(
+            emptyList<Pair<Int, String>>(),
+            findRawWindowContainerSizeBreakpoints("SampleDialog.kt", containerSizeSafeHelperSample),
         )
 
         val fixedSizeSample = listOf(

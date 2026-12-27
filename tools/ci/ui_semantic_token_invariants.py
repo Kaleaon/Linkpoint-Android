@@ -75,6 +75,7 @@ class UiTokenExemptionManifest:
     verified_container_alpha_exemption_files: frozenset[str]
     decorative_or_glass_gated_surface_fill_counts: Mapping[str, int]
     tracked_live_regression_budgets: Mapping[str, int] = None  # type: ignore[assignment]
+    window_container_size_breakpoint_exempt_files: frozenset[str] = frozenset()
 
     def __post_init__(self) -> None:
         if self.tracked_live_regression_budgets is None:
@@ -100,6 +101,7 @@ _REQUIRED_MANIFEST_STRING_LIST_KEYS = (
     "raw_disabled_modifier_alpha_exempt_files",
     "self_tinted_semantic_fill_helper_exempt_files",
     "verified_container_alpha_exemption_files",
+    "window_container_size_breakpoint_exempt_files",
 )
 
 
@@ -235,6 +237,17 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
             "components/SkinNativeControls.kt": 6,
         },
         tracked_live_regression_budgets={},
+        window_container_size_breakpoint_exempt_files=frozenset(
+            {
+                "GridSplashPanel.kt",
+                "ShellChromePrimitives.kt",
+                "SystemDialogSheetHost.kt",
+                "WindowPosture.kt",
+                "components/HingeSafeModalFrame.kt",
+                "components/ThemedBottomSheet.kt",
+                "components/ThemedDialog.kt",
+            }
+        ),
     )
 
 
@@ -335,6 +348,9 @@ def load_ui_token_exemption_manifest(
         ),
         decorative_or_glass_gated_surface_fill_counts=counts,
         tracked_live_regression_budgets=budgets,
+        window_container_size_breakpoint_exempt_files=frozenset(
+            parsed_lists["window_container_size_breakpoint_exempt_files"]
+        ),
     )
     return manifest, errors
 
@@ -2656,6 +2672,14 @@ _DECLARATION_LINE_RE = re.compile(
 _FIXED_WIDTH_DP_MODIFIER_RE = re.compile(r"\.width\s*\(\s*(\d+(?:\.\d+)?)\.dp\s*\)")
 _FIXED_HEIGHT_DP_MODIFIER_RE = re.compile(r"\.height\s*\(\s*(\d+(?:\.\d+)?)\.dp\s*\)")
 _AD_HOC_MAX_WIDTH_BREAKPOINT_RE = re.compile(r"\bmaxWidth\s*(?:>=|<=|<|>)\s*(\d+(?:\.\d+)?)\.dp\b")
+_AD_HOC_MAX_HEIGHT_BREAKPOINT_RE = re.compile(r"\bmaxHeight\s*(?:>=|<=|<|>)\s*(\d+(?:\.\d+)?)f?\.dp\b")
+_WINDOW_CONTAINER_SIZE_VAR_RE = re.compile(
+    r"\bval\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*LocalWindowInfo\.current\.containerSize\b"
+)
+_WINDOW_CONTAINER_SIZE_DIRECT_DP_CMP_RE = re.compile(
+    r"\bcontainerSize\.(?:width|height)\.toDp\(\)(?:\.value)?\s*(?:>=|<=|<|>)\s*(\d+(?:\.\d+)?)(?:\.dp\b|f\b|\b)"
+)
+_VAL_DECL_RE = re.compile(r"\bval\s+([A-Za-z_][A-Za-z0-9_]*)\s*=")
 
 _PADDING_CALL_START_RE = re.compile(r"\.padding\s*\(")
 _CONTENT_PADDING_CALL_START_RE = re.compile(r"\bcontentPadding\s*=\s*PaddingValues\s*\(")
@@ -2895,6 +2919,123 @@ def find_ad_hoc_max_width_breakpoint_violations(
                 f"{display_path}:{line_idx + 1}: ad-hoc maxWidth breakpoint "
                 f"(use WindowPosture.kt helpers): {trimmed}"
             )
+    return violations
+
+
+def find_ad_hoc_max_height_breakpoint_violations(
+    source: str,
+    display_path: str,
+    *,
+    rel_ui: str,
+) -> list[str]:
+    """Find ad-hoc non-zero maxHeight <op> <N>.dp breakpoint checks outside WindowPosture.kt."""
+    if rel_ui == "WindowPosture.kt" or "maxHeight" not in source:
+        return []
+    code = mask_kotlin_strings_and_comments_fast(source)
+    raw_lines = _get_raw_lines(source)
+    line_starts = _get_line_starts(source)
+    violations: list[str] = []
+    for match in _AD_HOC_MAX_HEIGHT_BREAKPOINT_RE.finditer(code):
+        try:
+            threshold = float(match.group(1))
+        except ValueError:
+            continue
+        if threshold == 0.0:
+            continue
+        line_idx = _line_index_for_offset(line_starts, match.start())
+        trimmed = raw_lines[line_idx].strip()
+        if not trimmed.startswith("//") and not trimmed.startswith("*"):
+            violations.append(
+                f"{display_path}:{line_idx + 1}: ad-hoc maxHeight breakpoint "
+                f"(use WindowLayoutClass / WindowPosture.kt helpers): {trimmed}"
+            )
+    return violations
+
+
+def find_raw_window_container_size_breakpoint_violations(
+    source: str,
+    display_path: str,
+    *,
+    rel_ui: str,
+    exempt_files: frozenset[str],
+) -> list[str]:
+    """Find raw LocalWindowInfo.current.containerSize dp threshold comparisons outside exempt primitives."""
+    if rel_ui in exempt_files or "LocalWindowInfo" not in source or "containerSize" not in source:
+        return []
+    code = mask_kotlin_strings_and_comments_fast(source)
+    raw_lines = _get_raw_lines(source)
+    code_lines = code.splitlines()
+    line_starts = _get_line_starts(source)
+    violations: list[str] = []
+    seen_lines: set[int] = set()
+
+    def _record(line_idx: int) -> None:
+        if line_idx in seen_lines:
+            return
+        trimmed = raw_lines[line_idx].strip()
+        if not trimmed.startswith("//") and not trimmed.startswith("*"):
+            seen_lines.add(line_idx)
+            violations.append(
+                f"{display_path}:{line_idx + 1}: raw LocalWindowInfo.current.containerSize dp breakpoint "
+                f"(use WindowLayoutClass / WindowPosture.kt helpers): {trimmed}"
+            )
+
+    for match in _WINDOW_CONTAINER_SIZE_DIRECT_DP_CMP_RE.finditer(code):
+        try:
+            threshold = float(match.group(1))
+        except ValueError:
+            continue
+        if threshold != 0.0:
+            _record(_line_index_for_offset(line_starts, match.start()))
+
+    size_vars = {m.group(1) for m in _WINDOW_CONTAINER_SIZE_VAR_RE.finditer(code)}
+    size_var_group = "|".join(re.escape(v) for v in sorted(size_vars)) if size_vars else ""
+    if size_var_group:
+        size_var_direct_re = re.compile(
+            rf"\b(?:{size_var_group})\.(?:width|height)\.toDp\(\)(?:\.value)?"
+            rf"\s*(?:>=|<=|<|>)\s*(\d+(?:\.\d+)?)(?:\.dp\b|f\b|\b)"
+        )
+        for match in size_var_direct_re.finditer(code):
+            try:
+                threshold = float(match.group(1))
+            except ValueError:
+                continue
+            if threshold != 0.0:
+                _record(_line_index_for_offset(line_starts, match.start()))
+
+    container_ref = (
+        rf"(?:LocalWindowInfo\.current\.containerSize|{size_var_group})"
+        if size_var_group
+        else r"LocalWindowInfo\.current\.containerSize"
+    )
+    to_dp_re = re.compile(rf"\b{container_ref}\.(?:width|height)\.toDp\(\)")
+
+    dp_vars: set[str] = set()
+    for idx, line in enumerate(code_lines):
+        decl = _VAL_DECL_RE.search(line)
+        if not decl:
+            continue
+        window = "\n".join(code_lines[idx : min(len(code_lines), idx + 4)])
+        if to_dp_re.search(window):
+            dp_vars.add(decl.group(1))
+
+    if dp_vars:
+        dp_var_group = "|".join(re.escape(v) for v in sorted(dp_vars))
+        dp_cmp_re = re.compile(
+            rf"\b(?:{dp_var_group})\s*(?:>=|<=|<|>)\s*(\d+(?:\.\d+)?)(?:\.dp\b|f\b|\b)"
+        )
+        dp_rev_cmp_re = re.compile(
+            rf"\b(\d+(?:\.\d+)?)(?:\.dp|f)\s*(?:>=|<=|<|>)\s*(?:{dp_var_group})\b"
+        )
+        for rx in (dp_cmp_re, dp_rev_cmp_re):
+            for match in rx.finditer(code):
+                try:
+                    threshold = float(match.group(1))
+                except ValueError:
+                    continue
+                if threshold != 0.0:
+                    _record(_line_index_for_offset(line_starts, match.start()))
+
     return violations
 
 
@@ -3458,9 +3599,19 @@ def check_ui_semantic_token_invariants(
         # Fixed .chunked(2) grid
         violations.extend(find_fixed_chunked_two_grid_violations(source, display))
 
-        # Promoted zero-allowlist checks: literal CornerRadius(<n>.dp.toPx()) and fixed .width(>=100.dp)
+        # Promoted zero-allowlist checks: literal CornerRadius(<n>.dp.toPx()), fixed .width(>=100.dp),
+        # ad-hoc maxHeight breakpoints, and raw LocalWindowInfo.current.containerSize dp breakpoints
         violations.extend(find_literal_corner_radius_violations(source, display))
         violations.extend(find_fixed_width_container_violations(source, display))
+        violations.extend(find_ad_hoc_max_height_breakpoint_violations(source, display, rel_ui=rel_ui))
+        violations.extend(
+            find_raw_window_container_size_breakpoint_violations(
+                source,
+                display,
+                rel_ui=rel_ui,
+                exempt_files=manifest.window_container_size_breakpoint_exempt_files,
+            )
+        )
 
         # Promoted ratcheted checks: spacing, responsive layout, drawRoundRect, multi-button rows, inline overrides
         pad_hits = find_literal_padding_violations(source, display)

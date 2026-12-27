@@ -4,6 +4,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPack
+import app.linkpoint.viewer.theme.MacAquaAccessibilityPolicy
 import app.linkpoint.viewer.ui.components.resolveMacAquaGelStyle
 
 data class MacAquaTabGelStyle(
@@ -20,14 +21,16 @@ fun resolveMacAquaTabGelStyle(
     primary: Color,
     specularHighlight: Color,
     onPrimaryContainer: Color,
+    policy: MacAquaAccessibilityPolicy,
     onPrimary: Color = ColorContrast.WHITE,
     scrim: Color = ColorContrast.BLACK,
     baseAlpha: Float = 1f,
 ): MacAquaTabGelStyle {
-    val containerWithAlpha = if (baseAlpha < 1f) {
-        primaryContainer.copy(alpha = baseAlpha) // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
+    val effectiveAlpha = if (policy.forceOpaqueContainer) 1f else baseAlpha
+    val containerWithAlpha = if (effectiveAlpha < 1f) {
+        primaryContainer.copy(alpha = effectiveAlpha) // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
     } else {
-        primaryContainer
+        primaryContainer.copy(alpha = 1f)
     }
     val gel = resolveMacAquaGelStyle(
         containerColor = containerWithAlpha,
@@ -36,12 +39,14 @@ fun resolveMacAquaTabGelStyle(
         specularHighlight = specularHighlight,
         foreground = onPrimaryContainer,
         alternateForeground = onPrimary,
+        minContrastRatio = policy.textFloor,
         cornerRadius = layout.navIndicatorRadius.topStart,
+        allowSpecular = policy.allowGelSpecular,
     )
     val activeDotColor = ColorContrast.ensureMinContrast(
         fg = primary,
         bg = gel.base.copy(alpha = 1f),
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = policy.chromeFloor,
     )
     return MacAquaTabGelStyle(
         base = gel.base,

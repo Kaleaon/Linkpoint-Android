@@ -47,6 +47,7 @@ import app.linkpoint.viewer.audio.AppAudioFocusCoordinator
 import app.linkpoint.viewer.audio.SystemAudioPolicyGate
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDiscardChangesDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -927,16 +928,15 @@ private fun MicSoundRecorderDialogContent(
             }
         }
 
-        Row(
+        AdaptiveActionButtonGroup(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-        ) {
+            horizontalSpacing = density.listSpacing,
+        ) { itemModifier ->
             if (isRecording) {
                 ThemedButton(
                     onClick = onStopRecording,
                     playInteractionSound = false,
-                    modifier = Modifier
-                        .weight(1f)
+                    modifier = itemModifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("mic_record_stop_btn"),
                 ) {
@@ -949,8 +949,7 @@ private fun MicSoundRecorderDialogContent(
                     enabled = !isEncodingWav,
                     onClick = onStartRecording,
                     playInteractionSound = false,
-                    modifier = Modifier
-                        .weight(1f)
+                    modifier = itemModifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("mic_record_start_btn"),
                 ) {
@@ -976,8 +975,7 @@ private fun MicSoundRecorderDialogContent(
                     },
                     variant = ThemedButtonVariant.OUTLINED,
                     playInteractionSound = false,
-                    modifier = Modifier
-                        .weight(1f)
+                    modifier = itemModifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("mic_record_play_btn"),
                 ) {

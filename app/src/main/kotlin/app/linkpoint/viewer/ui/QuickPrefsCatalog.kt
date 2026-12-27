@@ -296,6 +296,14 @@ object QuickPrefsCatalog {
             ),
         ),
         catalogEntry(
+            prefKey = "render_friends_only",
+            titleRes = R.string.avatar_render_settings_show_friends_only_title,
+            control = simpleToggle(
+                read = { host -> host.renderFriendsOnly.collectAsStateWithLifecycle().value },
+                write = { host, v -> host.setRenderFriendsOnly(v) },
+            ),
+        ),
+        catalogEntry(
             prefKey = "always_show_friends",
             titleRes = R.string.avatar_render_settings_always_show_friends_title,
             control = simpleToggle(

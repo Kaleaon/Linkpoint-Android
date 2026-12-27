@@ -1325,6 +1325,7 @@ fun Modifier.themedSurfaceTreatment(
             cornerRadius = cornerRadius,
             bottomCornerRadius = bottomCornerRadius,
             cornerRadii = cornerRadii,
+            containerColor = resolvedContainer,
         )
 
         surfaceTreatment == SurfaceTreatment.FROSTED && useShaderBackdrop && glassEnabled -> {

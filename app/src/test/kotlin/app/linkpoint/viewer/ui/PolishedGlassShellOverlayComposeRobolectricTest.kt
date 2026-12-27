@@ -39,6 +39,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -71,6 +72,7 @@ import app.linkpoint.core.model.GroupParcelsState
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.layout.LpLayoutModel
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -511,7 +513,10 @@ class PolishedGlassShellOverlayComposeRobolectricTest {
         val navRadiusDp = polishedPack.navIndicatorRadius.topStart.value
         assertEquals("POLISHED navIndicatorRadius must remain 12.dp", 12f, navRadiusDp, 0.01f)
 
-        composeRule.onNodeWithTag("adaptive_nav_overflow_start").assertDoesNotExist()
+        // 360dp viewport minus 24dp outer panelGap margins gives a 336dp inner dock width (< 360dp),
+        // activating horizontal scrolling. Because MORE is selected at the end, the start overflow
+        // indicator is displayed while the end overflow indicator is absent.
+        val _ = composeRule.onNodeWithTag("adaptive_nav_overflow_start").assertIsDisplayed()
         composeRule.onNodeWithTag("adaptive_nav_overflow_end").assertDoesNotExist()
 
         for (dest in NavDestination.COMPACT_ITEMS) {
@@ -531,10 +536,8 @@ class PolishedGlassShellOverlayComposeRobolectricTest {
                 tabBounds.height.value >= 48f - 0.5f,
             )
             assertTrue(
-                "Tab ${dest.testTagKey} bounds ($tabBounds) must stay inside outer dock ($dockBounds)",
-                tabBounds.left.value >= dockBounds.left.value - 0.5f &&
-                    tabBounds.right.value <= dockBounds.right.value + 0.5f &&
-                    tabBounds.top.value >= dockBounds.top.value - 0.5f &&
+                "Tab ${dest.testTagKey} vertical bounds ($tabBounds) must stay inside outer dock ($dockBounds)",
+                tabBounds.top.value >= dockBounds.top.value - 0.5f &&
                     tabBounds.bottom.value <= dockBounds.bottom.value + 0.5f,
             )
             assertTrue(
@@ -544,13 +547,20 @@ class PolishedGlassShellOverlayComposeRobolectricTest {
                     badgeBounds.top.value >= tabBounds.top.value - 0.5f &&
                     badgeBounds.bottom.value <= tabBounds.bottom.value + 0.5f,
             )
-            assertTrue(
-                "Badge on ${dest.testTagKey} ($badgeBounds) must sit inside outer dock bounds ($dockBounds)",
-                badgeBounds.left.value >= dockBounds.left.value - 0.5f &&
-                    badgeBounds.right.value <= dockBounds.right.value + 0.5f &&
-                    badgeBounds.top.value >= dockBounds.top.value - 0.5f &&
-                    badgeBounds.bottom.value <= dockBounds.bottom.value + 0.5f,
-            )
+            if (dest == NavDestination.MORE) {
+                assertTrue(
+                    "Selected tab ${dest.testTagKey} bounds ($tabBounds) must stay inside outer dock ($dockBounds)",
+                    tabBounds.left.value >= dockBounds.left.value - 0.5f &&
+                        tabBounds.right.value <= dockBounds.right.value + 0.5f,
+                )
+                assertTrue(
+                    "Badge on selected ${dest.testTagKey} ($badgeBounds) must sit inside outer dock bounds ($dockBounds)",
+                    badgeBounds.left.value >= dockBounds.left.value - 0.5f &&
+                        badgeBounds.right.value <= dockBounds.right.value + 0.5f &&
+                        badgeBounds.top.value >= dockBounds.top.value - 0.5f &&
+                        badgeBounds.bottom.value <= dockBounds.bottom.value + 0.5f,
+                )
+            }
 
             // Verify the rounded badge pill (radius = badgeHeight / 2) clears the concentric 999dp tab capsule top-right arc.
             val tabRadiusDp = tabBounds.height.value / 2f
@@ -572,19 +582,15 @@ class PolishedGlassShellOverlayComposeRobolectricTest {
             }
         }
 
-        // Verify 12dp outer margins, 4dp inner bar padding (32dp total horizontal overhead), and
-        // that first and last concentric 999dp tab capsules clear the outer 999dp dock end caps.
-        val firstTab = composeRule
-            .onNodeWithTag("nav_tab_${NavDestination.COMPACT_ITEMS.first().testTagKey}")
-            .getUnclippedBoundsInRoot()
+        // Verify 12dp outer margins, 4dp inner end bar padding, and that the snapped last concentric
+        // 999dp tab capsule clears the outer 999dp dock end cap.
         val lastTab = composeRule
             .onNodeWithTag("nav_tab_${NavDestination.COMPACT_ITEMS.last().testTagKey}")
             .getUnclippedBoundsInRoot()
         val outerStartMarginDp = dockBounds.left.value
         val outerEndMarginDp = viewportWidth.value - dockBounds.right.value
-        val startInsetDp = firstTab.left.value - dockBounds.left.value
         val endInsetDp = dockBounds.right.value - lastTab.right.value
-        val topInsetDp = firstTab.top.value - dockBounds.top.value
+        val topInsetDp = lastTab.top.value - dockBounds.top.value
         assertEquals(
             "Outer start margin must match 12.dp panelGap",
             12f,
@@ -598,37 +604,16 @@ class PolishedGlassShellOverlayComposeRobolectricTest {
             0.75f,
         )
         assertEquals(
-            "Inner start bar padding must match 4.dp",
-            4f,
-            startInsetDp,
-            0.75f,
-        )
-        assertEquals(
             "Inner end bar padding must match 4.dp",
             4f,
             endInsetDp,
             0.75f,
         )
-        assertEquals(
-            "Total horizontal dock chrome overhead on 360dp phone must be 32.dp",
-            32f,
-            outerStartMarginDp + outerEndMarginDp + startInsetDp + endInsetDp,
-            1.5f,
-        )
-        val firstTabRadiusDp = firstTab.height.value / 2f
         val lastTabRadiusDp = lastTab.height.value / 2f
-        val firstCornerReach = hypot(
-            dockRadiusDp - (startInsetDp + firstTabRadiusDp),
-            dockRadiusDp - (topInsetDp + firstTabRadiusDp),
-        ) + firstTabRadiusDp
         val lastCornerReach = hypot(
             dockRadiusDp - (endInsetDp + lastTabRadiusDp),
             dockRadiusDp - (topInsetDp + lastTabRadiusDp),
         ) + lastTabRadiusDp
-        assertTrue(
-            "First tab concentric capsule reach (${"%.2f".format(firstCornerReach)}dp) must clear outer capsule radius (${"%.2f".format(dockRadiusDp)}dp)",
-            firstCornerReach <= dockRadiusDp + 0.5f,
-        )
         assertTrue(
             "Last tab concentric capsule reach (${"%.2f".format(lastCornerReach)}dp) must clear outer capsule radius (${"%.2f".format(dockRadiusDp)}dp)",
             lastCornerReach <= dockRadiusDp + 0.5f,
@@ -2219,6 +2204,165 @@ class PolishedGlassShellOverlayComposeRobolectricTest {
     }
 
     @Test
+    fun bookFoldable760With20dpHingeActivatesScrollingAndRendersUnclippedLabels() {
+        RuntimeEnvironment.setQualifiers("w760dp-h600dp-land")
+        RuntimeEnvironment.setFontScale(1.0f)
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val viewportWidthInt = 760
+        val hingeHalfWidthDp = 10f
+        val hingeLeftDp = viewportWidthInt / 2f - hingeHalfWidthDp
+        val hingeRightDp = viewportWidthInt / 2f + hingeHalfWidthDp
+
+        composeRule.setContent {
+            val density = LocalDensity.current
+            val hingeLeftPx = with(density) { hingeLeftDp.dp.roundToPx() }
+            val hingeRightPx = with(density) { hingeRightDp.dp.roundToPx() }
+            val heightPx = with(density) { 600.dp.roundToPx() }
+            val bookPosture = WindowPostureState(
+                kind = DevicePostureKind.BOOK,
+                isSeparating = true,
+                occlusionType = FoldingFeature.OcclusionType.FULL,
+                foldState = FoldingFeature.State.HALF_OPENED,
+                hingeBoundsPx = HingeBoundsPx(
+                    left = hingeLeftPx,
+                    top = 0,
+                    right = hingeRightPx,
+                    bottom = heightPx,
+                ),
+            )
+            val isWide = shouldUseWideNavChrome(
+                availWidthDp = viewportWidthInt.toFloat(),
+                posture = bookPosture,
+            )
+            assertFalse("760dp BOOK posture must remain in compact bottom-dock mode", isWide)
+            CompositionLocalProvider(LocalWindowPosture provides bookPosture) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = polishedPack) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.BOTTOM_DOCK,
+                        state = makeState(
+                            isWide = isWide,
+                            viewportWidthDp = viewportWidthInt.dp,
+                            selected = NavDestination.WORLD,
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val dockBounds = composeRule.onNodeWithTag("shell_polished_dock").getUnclippedBoundsInRoot()
+        assertEquals(
+            "760dp BOOK leading pane (370dp) minus 24dp panelGap margins must produce a 346dp dock capsule",
+            346f,
+            dockBounds.width.value,
+            1.5f,
+        )
+        assertTrue(
+            "760dp BOOK dock ($dockBounds) must stay strictly left of the 20dp hinge ($hingeLeftDp)",
+            dockBounds.right.value <= hingeLeftDp + 1f,
+        )
+        val _ = composeRule.onNodeWithTag("adaptive_nav_overflow_end").assertIsDisplayed()
+
+        for (dest in NavDestination.COMPACT_ITEMS) {
+            val expectedFullLabel = app.getString(dest.labelRes)
+            val tabNode = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}").fetchSemanticsNode()
+            val labelTexts = tabNode.config[SemanticsProperties.Text].map { it.text }
+            assertTrue(
+                "Scrollable 760dp BOOK dock tab ${dest.testTagKey} must render full label '$expectedFullLabel', got $labelTexts",
+                expectedFullLabel in labelTexts,
+            )
+            val textLayoutResults = mutableListOf<TextLayoutResult>()
+            val _ = tabNode.config[SemanticsActions.GetTextLayoutResult].action?.invoke(textLayoutResults)
+            assertTrue(
+                "Expected TextLayoutResult for tab ${dest.testTagKey}",
+                textLayoutResults.isNotEmpty(),
+            )
+            for (layoutResult in textLayoutResults) {
+                assertFalse(
+                    "Tab ${dest.testTagKey} label '${layoutResult.layoutInput.text}' must not visually overflow on 760dp BOOK dock",
+                    layoutResult.hasVisualOverflow,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun phone412dpFloatingDockUsesShortLabelsAt1xAndScrollsAt1_3xFontScale() {
+        RuntimeEnvironment.setQualifiers("w412dp-h915dp-port")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val viewportWidth = 412.dp
+        val viewportHeight = 915.dp
+        val inventoryShortLabel = app.getString(NavDestination.INVENTORY.compactShortLabelRes)
+        val inventoryFullLabel = app.getString(NavDestination.INVENTORY.labelRes)
+        var fontScale by mutableStateOf(1.0f)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides androidx.compose.ui.unit.Density(
+                    density = baseDensity.density,
+                    fontScale = fontScale,
+                ),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = polishedPack) {
+                    Box(Modifier.size(width = viewportWidth, height = viewportHeight)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.BOTTOM_DOCK,
+                            state = makeState(
+                                viewportWidthDp = viewportWidth,
+                                selected = NavDestination.WORLD,
+                            ),
+                        ) {
+                            Box(Modifier.fillMaxSize())
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // 1.0x font scale: 412dp - 24dp = 388dp inner dock width (>= 360dp, < 400dp) ->
+        // non-scrollable with short labels.
+        composeRule.onNodeWithTag("adaptive_nav_overflow_start").assertDoesNotExist()
+        composeRule.onNodeWithTag("adaptive_nav_overflow_end").assertDoesNotExist()
+        val nonScrollableInvTexts = composeRule
+            .onNodeWithTag("nav_tab_${NavDestination.INVENTORY.testTagKey}")
+            .fetchSemanticsNode()
+            .config[SemanticsProperties.Text]
+            .map { it.text }
+        assertTrue(
+            "412dp phone at 1.0x font scale (388dp inner width) must use short label '$inventoryShortLabel', got $nonScrollableInvTexts",
+            inventoryShortLabel in nonScrollableInvTexts && inventoryFullLabel !in nonScrollableInvTexts,
+        )
+
+        // 1.3x font scale: 388dp inner dock width (< 400dp) and fontScale >= 1.15f ->
+        // activates horizontal scrolling with full unclipped labels.
+        composeRule.runOnUiThread { fontScale = 1.3f }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("adaptive_nav_overflow_end").assertIsDisplayed()
+        val scrollableInvNode = composeRule
+            .onNodeWithTag("nav_tab_${NavDestination.INVENTORY.testTagKey}")
+            .fetchSemanticsNode()
+        val scrollableInvTexts = scrollableInvNode.config[SemanticsProperties.Text].map { it.text }
+        assertTrue(
+            "412dp phone at 1.3x font scale (388dp inner width) must scroll with full label '$inventoryFullLabel', got $scrollableInvTexts",
+            inventoryFullLabel in scrollableInvTexts,
+        )
+        val textLayoutResults = mutableListOf<TextLayoutResult>()
+        val _ = scrollableInvNode.config[SemanticsActions.GetTextLayoutResult].action?.invoke(textLayoutResults)
+        assertTrue("Expected TextLayoutResult for Inventory tab at 1.3x font scale", textLayoutResults.isNotEmpty())
+        for (layoutResult in textLayoutResults) {
+            assertFalse(
+                "Scrollable Inventory label at 1.3x font scale must not visually overflow",
+                layoutResult.hasVisualOverflow,
+            )
+        }
+    }
+
+    @Test
     fun bookFoldable640PolishedDockAnchorsToLogicalStartInRtl() {
         verifyBookPolishedDock(
             viewportWidthInt = 640,
@@ -2728,6 +2872,7 @@ class PolishedGlassShellOverlayComposeRobolectricTest {
                         colorScheme = scheme,
                         look = look,
                         glassEnabled = false,
+                        surfaceColor = scheme.surfaceContainer,
                     )
                     val dividerBitmap = captureNodeBitmap(rootView, "shell_polished_rail_header_divider")
                     val dividerSample = Color(
@@ -2757,6 +2902,138 @@ class PolishedGlassShellOverlayComposeRobolectricTest {
                 )
             }
         }
+    }
+
+    @Test
+    fun polishedGlassShellHighContrastAndGlassDisabledDividersAndTopBarRule() {
+        val palette = Palettes.ALL.first { !it.light }
+        var highContrast by mutableStateOf(false)
+        var glassEnabled by mutableStateOf(true)
+        var isWide by mutableStateOf(false)
+        var isCompactHeight by mutableStateOf(false)
+        var hasSubscreen by mutableStateOf(false)
+        lateinit var rootView: View
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            val boxWidth = if (isWide) 640.dp else 411.dp
+            val boxHeight = if (isCompactHeight) 360.dp else 800.dp
+            LinkpointTheme(
+                palette = palette,
+                layout = polishedPack,
+                glassEffectsEnabled = glassEnabled,
+                highContrastOverride = highContrast,
+            ) {
+                Box(Modifier.size(width = boxWidth, height = boxHeight)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.BOTTOM_DOCK,
+                        state = makeState(
+                            isWide = isWide,
+                            isCompactHeight = isCompactHeight,
+                            viewportWidthDp = boxWidth,
+                            selected = NavDestination.WORLD,
+                            subscreenHeader = if (hasSubscreen) {
+                                ShellSubscreenHeader(
+                                    title = "Settings",
+                                    onBack = {},
+                                )
+                            } else {
+                                null
+                            },
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
+                    }
+                }
+            }
+        }
+
+        val scheme = buildLinkpointColorScheme(palette, polishedPack, highContrast = false)
+        val extra = buildLinkpointExtraColors(palette, polishedPack, highContrast = false)
+        val hcScheme = buildLinkpointColorScheme(palette, polishedPack, highContrast = true)
+        val hcExtra = buildLinkpointExtraColors(palette, polishedPack, highContrast = true)
+        val standardLook = LookResolver.resolve(polishedPack, scheme, extra, palette.effects, highContrast = false)
+        val highContrastLook = LookResolver.resolve(polishedPack, hcScheme, hcExtra, palette.effects, highContrast = true)
+
+        // 1. Standard frosted portrait: top bar omits bottom rule.
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("shell_polished_top_bar_divider").assertDoesNotExist()
+
+        // 2. Standard glass-disabled portrait: 1dp contrast-verified top bar bottom rule is visible.
+        composeRule.runOnUiThread { glassEnabled = false }
+        composeRule.waitForIdle()
+        val glassOffTopDivider = composeRule.onNodeWithTag("shell_polished_top_bar_divider")
+        val _ = glassOffTopDivider.assertIsDisplayed()
+        assertEquals(1f, glassOffTopDivider.getUnclippedBoundsInRoot().height.value, 0.25f)
+        val expectedGlassOffTopColor = ColorContrast.ensureMinContrastAgainstAll(
+            fg = scheme.outlineVariant,
+            backgrounds = listOf(scheme.surfaceContainer, scheme.background),
+            minRatio = standardLook.chromeFloor,
+        )
+        val glassOffTopBitmap = captureNodeBitmap(rootView, "shell_polished_top_bar_divider")
+        val glassOffTopSample = Color(glassOffTopBitmap.getPixel(glassOffTopBitmap.width / 2, glassOffTopBitmap.height / 2))
+        assertTrue(
+            "Glass-disabled top bar divider ($glassOffTopSample) must match calibrated color ($expectedGlassOffTopColor)",
+            colorDistance(glassOffTopSample, expectedGlassOffTopColor) <= 0.08f,
+        )
+
+        // 3. High Contrast portrait (even with glassEnabled = true): 2dp 4.5:1 top bar bottom rule.
+        composeRule.runOnUiThread {
+            glassEnabled = true
+            highContrast = true
+        }
+        composeRule.waitForIdle()
+        val hcTopDivider = composeRule.onNodeWithTag("shell_polished_top_bar_divider")
+        val _ = hcTopDivider.assertIsDisplayed()
+        assertEquals(2f, hcTopDivider.getUnclippedBoundsInRoot().height.value, 0.25f)
+        val expectedHcTopColor = ColorContrast.ensureMinContrastAgainstAll(
+            fg = hcScheme.outlineVariant,
+            backgrounds = listOf(hcScheme.surfaceContainer, hcScheme.background),
+            minRatio = highContrastLook.chromeFloor,
+        )
+        val hcTopBitmap = captureNodeBitmap(rootView, "shell_polished_top_bar_divider")
+        val hcTopSample = Color(hcTopBitmap.getPixel(hcTopBitmap.width / 2, hcTopBitmap.height / 2))
+        assertTrue(
+            "High Contrast top bar divider ($hcTopSample) must match calibrated 4.5:1 color ($expectedHcTopColor)",
+            colorDistance(hcTopSample, expectedHcTopColor) <= 0.08f,
+        )
+
+        // 4. Compact-height portrait with High Contrast bottom rule preserves 48dp interactive targets.
+        composeRule.runOnUiThread {
+            isWide = false
+            isCompactHeight = true
+            hasSubscreen = true
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("shell_polished_top_bar_divider").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("more_back_button")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+
+        // 5. Compact-height landscape merged rail: 2dp dividers in High Contrast, 1dp in standard mode.
+        composeRule.runOnUiThread {
+            hasSubscreen = false
+            isWide = true
+            isCompactHeight = true
+            highContrast = true
+            glassEnabled = true
+        }
+        composeRule.waitForIdle()
+        val hcRailHeaderDivider = composeRule.onNodeWithTag("shell_polished_rail_header_divider")
+        val hcRailEdgeDivider = composeRule.onNodeWithTag("shell_polished_rail_edge_divider")
+        val _ = hcRailHeaderDivider.assertIsDisplayed()
+        val _ = hcRailEdgeDivider.assertIsDisplayed()
+        assertEquals(2f, hcRailHeaderDivider.getUnclippedBoundsInRoot().height.value, 0.25f)
+        assertEquals(2f, hcRailEdgeDivider.getUnclippedBoundsInRoot().width.value, 0.25f)
+
+        composeRule.runOnUiThread {
+            highContrast = false
+            glassEnabled = true
+        }
+        composeRule.waitForIdle()
+        assertEquals(1f, composeRule.onNodeWithTag("shell_polished_rail_header_divider").getUnclippedBoundsInRoot().height.value, 0.25f)
+        assertEquals(1f, composeRule.onNodeWithTag("shell_polished_rail_edge_divider").getUnclippedBoundsInRoot().width.value, 0.25f)
     }
 
     private fun rectsIntersect(a: DpRect, b: DpRect): Boolean = a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top

@@ -1076,7 +1076,7 @@ private fun WorldScreenState.rememberWorldInlineSubViewLayout(
     val inlineGfxStripMode = resolveWorldInlineGfxStripMode(
         availableVerticalClearanceDp = availableInlineVerticalClearance,
     )
-    val showInlineSubViewOverlay = !(base.maxWidth < 340.dp && base.maxHeight < 420.dp) &&
+    val showInlineSubViewOverlay = !isCompactWorldOverlayViewport(base.maxWidth, base.maxHeight) &&
         shouldShowWorldInlineSubViewOverlay(
             showInlineCamGfxOverlay = hudVisibility.showInlineCamGfxOverlay,
             zenMode = zenMode,

@@ -46,6 +46,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
+import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -534,10 +535,9 @@ internal fun BuildStudioPbrSection(
                 )
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
+            AdaptiveActionButtonGroup(
+                horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+            ) { buttonModifier ->
                 ThemedButton(
                     enabled = isConnected && !pbrCommitInFlight,
                     onClick = {
@@ -551,11 +551,8 @@ internal fun BuildStudioPbrSection(
                         baseMatUuidError = null
                         applyBaseMaterial(parsed)
                     },
-                    modifier =
-                    Modifier
-                        .weight(
-                            1f,
-                        ).defaultMinSize(minHeight = 48.dp)
+                    modifier = buttonModifier
+                        .defaultMinSize(minHeight = 48.dp)
                         .testTag("build_pbr_apply_material"),
                 ) {
                     Text(stringResource(R.string.world_build_studio_pbr_apply_material))
@@ -609,11 +606,8 @@ internal fun BuildStudioPbrSection(
                             }
                         }
                     },
-                    modifier =
-                    Modifier
-                        .weight(
-                            1f,
-                        ).defaultMinSize(minHeight = 48.dp)
+                    modifier = buttonModifier
+                        .defaultMinSize(minHeight = 48.dp)
                         .testTag("build_pbr_clear_override"),
                 ) {
                     Text(stringResource(R.string.world_build_studio_pbr_clear_override))

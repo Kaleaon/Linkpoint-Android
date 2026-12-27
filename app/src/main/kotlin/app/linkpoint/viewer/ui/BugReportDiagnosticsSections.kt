@@ -6,7 +6,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
@@ -60,9 +59,11 @@ import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
 import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
+import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
@@ -337,10 +338,10 @@ internal fun BugReportingSettingsCard(state: DiagnosticsSectionsState) {
                     .fillMaxWidth()
                     .testTag("bug_endpoint_input"),
             )
-            Row(
+            AdaptiveActionButtonGroup(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-            ) {
+                horizontalSpacing = density.listSpacing,
+            ) { itemModifier ->
                 ThemedButton(
                     onClick = {
                         if (endpointDraft.isBlank() || AutoBugReporter.isValidEndpoint(endpointDraft)) {
@@ -348,8 +349,7 @@ internal fun BugReportingSettingsCard(state: DiagnosticsSectionsState) {
                             statusNotice = ctx.getString(if (endpointDraft.isBlank()) R.string.shell_bug_report_endpoint_cleared else R.string.shell_bug_report_endpoint_saved)
                         }
                     },
-                    modifier = Modifier
-                        .weight(1f)
+                    modifier = itemModifier
                         .heightIn(min = 48.dp)
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("bug_save_endpoint"),
@@ -367,8 +367,7 @@ internal fun BugReportingSettingsCard(state: DiagnosticsSectionsState) {
                         )
                         statusNotice = ctx.getString(R.string.shell_bug_report_captured_test)
                     },
-                    modifier = Modifier
-                        .weight(1f)
+                    modifier = itemModifier
                         .heightIn(min = 48.dp)
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("bug_test_capture"),
@@ -562,7 +561,7 @@ internal fun ManualBugReportCard(state: DiagnosticsSectionsState) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(120.dp)
+                                    .heightIn(min = 120.dp)
                                     .clip(MaterialTheme.shapes.small),
                                 contentAlignment = Alignment.Center,
                             ) {
@@ -710,10 +709,10 @@ internal fun ManualBugReportSubmitActions(state: DiagnosticsSectionsState) {
 @Composable
 internal fun ManualBugReportExportActions(state: DiagnosticsSectionsState) {
     with(state) {
-        Row(
+        AdaptiveActionButtonGroup(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-        ) {
+            horizontalSpacing = density.listSpacing,
+        ) { itemModifier ->
             ThemedButton(
                 enabled = !submittingManualReport,
                 onClick = {
@@ -753,8 +752,7 @@ internal fun ManualBugReportExportActions(state: DiagnosticsSectionsState) {
                         }
                     }
                 },
-                modifier = Modifier
-                    .weight(1f)
+                modifier = itemModifier
                     .heightIn(min = 48.dp)
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .semantics { contentDescription = ctx.getString(R.string.shell_bug_report_save_manual_downloads_cd) }
@@ -808,8 +806,7 @@ internal fun ManualBugReportExportActions(state: DiagnosticsSectionsState) {
                         }
                     }
                 },
-                modifier = Modifier
-                    .weight(1f)
+                modifier = itemModifier
                     .heightIn(min = 48.dp)
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("manual_bug_submit"),
@@ -824,63 +821,62 @@ internal fun ManualBugReportExportActions(state: DiagnosticsSectionsState) {
 @Composable
 internal fun BugReportsFilterHeader(state: DiagnosticsSectionsState) {
     with(state) {
-        Row(
+        AdaptiveContentActionRow(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            ThemedSectionTitle(stringResource(R.string.shell_bug_report_captured_section, filteredReports.size), Modifier.weight(1f))
-            if (reports.isNotEmpty()) {
-                ThemedButton(
-                    onClick = {
-                        statusNotice = bugReportDownloadsNotice(ctx, host.bugReporter.saveAllReportsToDownloads(ctx))
-                    },
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .semantics { contentDescription = ctx.getString(R.string.shell_bug_report_save_all_downloads_cd) }
-                        .testTag("bug_export_all_downloads"),
-                    variant = ThemedButtonVariant.TEXT,
-                ) {
-                    Icon(LinkpointIcons.Action.Download, contentDescription = null)
-                    Spacer(Modifier.width(4.dp))
-                    Text(stringResource(R.string.shell_bug_report_save_all))
-                }
-                ThemedButton(
-                    onClick = {
-                        scope.launch {
-                            val handle = host.bugReporter.clearAllForUndoAsync()
-                            if (!handle.stagingSucceeded) {
-                                statusNotice = ctx.getString(R.string.shell_bug_report_clear_staging_failed)
-                                return@launch
-                            }
-                            val clearedCount = handle.clearedCount
-                            val msg = ctx.resources.getQuantityString(
-                                R.plurals.shell_bug_report_cleared_undo,
-                                clearedCount,
-                                clearedCount,
-                            )
-                            val undoLabel = ctx.getString(R.string.shell_undo_action)
-                            val undone = showUndoSnackbar(snack, msg, undoLabel) {}
-                            if (undone) {
-                                if (!host.bugReporter.restoreClearedReportsAsync(handle)) {
-                                    statusNotice = ctx.getString(R.string.shell_bug_report_restore_staging_failed)
+            content = { ThemedSectionTitle(stringResource(R.string.shell_bug_report_captured_section, filteredReports.size)) },
+            actions = {
+                if (reports.isNotEmpty()) {
+                    ThemedButton(
+                        onClick = {
+                            statusNotice = bugReportDownloadsNotice(ctx, host.bugReporter.saveAllReportsToDownloads(ctx))
+                        },
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .semantics { contentDescription = ctx.getString(R.string.shell_bug_report_save_all_downloads_cd) }
+                            .testTag("bug_export_all_downloads"),
+                        variant = ThemedButtonVariant.TEXT,
+                    ) {
+                        Icon(LinkpointIcons.Action.Download, contentDescription = null)
+                        Spacer(Modifier.width(4.dp))
+                        Text(stringResource(R.string.shell_bug_report_save_all))
+                    }
+                    ThemedButton(
+                        onClick = {
+                            scope.launch {
+                                val handle = host.bugReporter.clearAllForUndoAsync()
+                                if (!handle.stagingSucceeded) {
+                                    statusNotice = ctx.getString(R.string.shell_bug_report_clear_staging_failed)
+                                    return@launch
                                 }
-                            } else {
-                                host.bugReporter.discardUndoClear(handle)
+                                val clearedCount = handle.clearedCount
+                                val msg = ctx.resources.getQuantityString(
+                                    R.plurals.shell_bug_report_cleared_undo,
+                                    clearedCount,
+                                    clearedCount,
+                                )
+                                val undoLabel = ctx.getString(R.string.shell_undo_action)
+                                val undone = showUndoSnackbar(snack, msg, undoLabel) {}
+                                if (undone) {
+                                    if (!host.bugReporter.restoreClearedReportsAsync(handle)) {
+                                        statusNotice = ctx.getString(R.string.shell_bug_report_restore_staging_failed)
+                                    }
+                                } else {
+                                    host.bugReporter.discardUndoClear(handle)
+                                }
                             }
-                        }
-                    },
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("bug_clear_all"),
-                    variant = ThemedButtonVariant.TEXT,
-                ) {
-                    Text(stringResource(R.string.shell_bug_report_clear_all), color = cs.error)
+                        },
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("bug_clear_all"),
+                        variant = ThemedButtonVariant.TEXT,
+                    ) {
+                        Text(stringResource(R.string.shell_bug_report_clear_all), color = cs.error)
+                    }
                 }
-            }
-        }
+            },
+        )
         Spacer(Modifier.height(6.dp))
         ThemedFlowActionRow(
             modifier = Modifier.selectableGroup(),
