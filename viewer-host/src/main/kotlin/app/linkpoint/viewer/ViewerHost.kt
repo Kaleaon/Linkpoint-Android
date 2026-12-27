@@ -6830,6 +6830,7 @@ class ViewerHost(
                 }
             }
         }
+        appearanceBomPreview.attachDraftLifecycleObserver(appearanceDraft.state)
         scope.launch {
             var previousSyncState: AppearanceSyncState = session.appearanceSyncState.value
             session.appearanceSyncState.collect { syncState ->

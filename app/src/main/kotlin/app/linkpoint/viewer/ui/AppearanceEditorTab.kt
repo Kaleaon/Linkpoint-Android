@@ -21,7 +21,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -154,12 +153,7 @@ internal fun AppearanceEditorTab(
         val dirtyWearableTypes = host.appearanceDraft.state.value.dirtySlots
             .mapTo(LinkedHashSet()) { it.first }
         if (dirtyWearableTypes.isNotEmpty()) {
-            host.appearanceBomPreview.previewWearableChannels(dirtyWearableTypes)
-        }
-    }
-    DisposableEffect(host) {
-        onDispose {
-            host.appearanceBomPreview.clearAll()
+            host.appearanceBomPreview.reconcileMissingPreviews(dirtyWearableTypes)
         }
     }
     val cs = MaterialTheme.colorScheme
