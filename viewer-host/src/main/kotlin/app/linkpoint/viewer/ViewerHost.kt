@@ -1742,6 +1742,7 @@ class ViewerHost(
         onNotecardCached = { assetId ->
             val _ = recordCachedNotecardAsync(assetId)
         },
+        initialLocalMeshMaxTotalBytes = memoryBudgetProfile.localMeshCacheBytes,
     ).apply {
         lslPreprocessorConfigProvider = { lslPreprocessorConfig.value }
         lslLocalIncludeReader = { folderUri, includeName -> lslFolders.readSafLslInclude(includeName, folderUri) }
@@ -9999,6 +10000,7 @@ class ViewerHost(
         backgroundCache.updateCacheLimits(profile.backgroundPendingWriteBytes)
         streamingCache.updateCacheLimits(profile.coilMemoryCacheBytes)
         mapTileLoader.updateCacheLimits(maxMemoryBytes = profile.mapTileCacheBytes)
+        localMeshController.syncLocalMeshBudget(deviceTier)
     }
 
     private fun mapTileMaxDimensionPx(tier: DeviceTier): Int = if (tier == DeviceTier.CONSTRAINED) {
@@ -12429,7 +12431,6 @@ class ViewerHost(
         appSearchSyncController.resetCachedSnapshots()
         session.applyDeviceTier(newTier, syncLocalMeshBudget = false)
         localTextureController.syncStudioLocalAssetStoreBudget(newTier)
-        localMeshController.syncLocalMeshBudget(newTier)
         (assetHttp as? OkHttpViewerHttp)?.updateConcurrencyLimits(
             maxRequestsPerHost = if (newTier == DeviceTier.CONSTRAINED) {
                 ASSET_HTTP_MAX_REQUESTS_PER_HOST_CONSTRAINED
@@ -12481,6 +12482,7 @@ class ViewerHost(
             vramBudgetMb.value = resolvedVramMb
         }
         applyRenderMemoryBudget(resolvedVramMb)
+        localMeshController.syncLocalMeshBudget(newTier)
         mapTileLoader.updateCacheLimits(
             maxMemoryEntries = nextDefaults.worldMapTileBitmapCacheEntries,
             maxMemoryBytes = memoryBudgetProfile.mapTileCacheBytes,
