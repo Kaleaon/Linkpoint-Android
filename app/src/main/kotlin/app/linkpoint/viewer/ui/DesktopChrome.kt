@@ -72,6 +72,8 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -112,6 +114,7 @@ import app.linkpoint.viewer.ui.components.FrostedBackdropScope
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalWorldInputController
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.RetroBevelPolarity
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
@@ -127,6 +130,8 @@ import app.linkpoint.viewer.ui.components.macAquaPinstripe
 import app.linkpoint.viewer.ui.components.macAquaPorcelainSurface
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveDesktopBarForegroundColors
+import app.linkpoint.viewer.ui.components.resolveRetroBevelPolarity
+import app.linkpoint.viewer.ui.components.retroBevelChrome
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import java.util.Locale
@@ -1517,18 +1522,15 @@ internal fun DesktopTaskbar(
                                 size = DESKTOP_MIN_TARGET_SIZE,
                             )
                         } else if (isWin95Classic) {
-                            val startSelected = if (state.isWide) {
-                                state.isDestinationActive(NavDestination.MORE)
-                            } else {
-                                state.navLayout.compactSelectionFor(state.selectedDestination) == NavDestination.MORE
-                            }
+                            val startSelected = if (state.isWide) state.isDestinationActive(NavDestination.MORE) else state.navLayout.compactSelectionFor(state.selectedDestination) == NavDestination.MORE
                             val startInteractionSource = remember { MutableInteractionSource() }
                             Row(
                                 modifier = Modifier
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                     .clip(RectangleShape)
                                     .background(cs.surface)
-                                    .bevel3DFrame(sunken = startSelected)
+                                    .retroBevelChrome(state.look, resolveRetroBevelPolarity(selectedOrChecked = startSelected))
+                                    .semantics { selected = startSelected }
                                     .shellTabFocusRing(startInteractionSource, RectangleShape)
                                     .audioClickable(
                                         interactionSource = startInteractionSource,
@@ -1542,12 +1544,7 @@ internal fun DesktopTaskbar(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(3.dp), // guardrail-allow-literal-spacing: tight micro-gap between Start icon and label
                             ) {
-                                Icon(
-                                    imageVector = LinkpointIcons.Nav.TilesGrid,
-                                    contentDescription = stringResource(R.string.shell_classic_start_menu),
-                                    tint = cs.primary,
-                                    modifier = Modifier.size(14.dp),
-                                )
+                                Icon(LinkpointIcons.Nav.TilesGrid, stringResource(R.string.shell_classic_start_menu), Modifier.size(14.dp), tint = cs.primary)
                                 Text(
                                     text = stringResource(R.string.shell_classic_start),
                                     style = MaterialTheme.typography.labelSmall,
@@ -1571,12 +1568,10 @@ internal fun DesktopTaskbar(
                                 maxWidth = widthCaps.chatMaxWidth,
                                 height = DESKTOP_CHAT_INPUT_HEIGHT,
                                 shape = quickChatShape,
-                                submitFrameModifier = if (isSharpBevel) {
-                                    Modifier.bevel3DFrame(
-                                        sunken = false,
-                                        doubleBevel = false,
-                                        cornerRadius = 0.dp,
-                                    )
+                                submitFrameModifier = if (state.look.retroControlBevel.enabled) {
+                                    Modifier.retroBevelChrome(state.look, RetroBevelPolarity.RAISED)
+                                } else if (isSharpBevel) {
+                                    Modifier.bevel3DFrame(sunken = false, doubleBevel = false, cornerRadius = 0.dp) // guardrail-allow-raw-bevel3d: non-retro sharp-bevel fallback
                                 } else {
                                     Modifier
                                 },
@@ -1596,9 +1591,7 @@ internal fun DesktopTaskbar(
 
                         // 2. Open & minimized floater window pills
                         val isDesktopFloatersMode = state.splitMode == SplitCockpitMode.DESKTOP_FLOATERS
-                        val openFloaters = remember(desktop.floaters) {
-                            desktop.floaters.filter { it.isOpen }
-                        }
+                        val openFloaters = remember(desktop.floaters) { desktop.floaters.filter { it.isOpen } }
                         DesktopTaskbarOverflowStrip(
                             containerModifier = Modifier.weight(1f),
                             fillStripWidth = true,

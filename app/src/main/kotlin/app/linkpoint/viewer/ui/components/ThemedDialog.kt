@@ -110,6 +110,39 @@ private const val MODAL_FROSTED_GLASS_REFRACTION = 0.95f
 
 val DEFAULT_DIALOG_MAX_WIDTH: Dp = 460.dp
 
+internal const val THEMED_DIALOG_EDITORIAL_FOOTER_DIVIDER_TAG = "themed_dialog_editorial_footer_divider"
+internal const val THEMED_DIALOG_BRUTALIST_FOOTER_DIVIDER_TAG = "themed_dialog_brutalist_footer_divider"
+internal const val THEMED_DIALOG_FOOTER_ACTION_ROW_TAG = "themed_dialog_footer_action_row"
+
+@Immutable
+internal data class ThemedDialogFooterChrome(
+    val showDivider: Boolean,
+    val dividerTestTag: String?,
+    val backgroundColor: Color,
+)
+
+internal fun resolveThemedDialogFooterChrome(
+    headStyle: HeadStyle,
+    chromeProfile: ChromeProfile,
+    colorScheme: ColorScheme,
+): ThemedDialogFooterChrome {
+    val isEditorial = headStyle == HeadStyle.EDITORIAL
+    val isBrutalist = chromeProfile == ChromeProfile.BRUTALIST
+    return ThemedDialogFooterChrome(
+        showDivider = isEditorial || isBrutalist,
+        dividerTestTag = when {
+            isEditorial -> THEMED_DIALOG_EDITORIAL_FOOTER_DIVIDER_TAG
+            isBrutalist -> THEMED_DIALOG_BRUTALIST_FOOTER_DIVIDER_TAG
+            else -> null
+        },
+        backgroundColor = if (isBrutalist) {
+            Color.Transparent
+        } else {
+            colorScheme.surfaceDim.copy(alpha = 0.22f)
+        },
+    )
+}
+
 /**
  * Resolves WCAG 2.2 AA verified modal chrome tokens (`>= 4.5:1` text, `>= 3.0:1` border and
  * drag-handle contrast) from [panelChromeStyle] and [ResolvedLook] for any palette × layout pair.
@@ -428,7 +461,7 @@ internal fun modalChromeTokens(
 
         pack.look.card == CardStyle.BEVEL -> resolved.panelBorder
 
-        pack.look.card == CardStyle.TONAL -> null
+        pack.look.card == CardStyle.TONAL -> resolved.panelBorder
 
         else -> BorderStroke(borderWidth, borderColor)
     }
@@ -1245,14 +1278,20 @@ internal fun ThemedDialog(
                             }
 
                             if (dismissButton != null || confirmButton != null) {
-                                if (pack.look.head == HeadStyle.EDITORIAL) {
+                                val footerChrome = resolveThemedDialogFooterChrome(
+                                    headStyle = pack.look.head,
+                                    chromeProfile = resolvedLook.chromeProfile,
+                                    colorScheme = cs,
+                                )
+                                if (footerChrome.showDivider) {
                                     val footerRule = resolveThemedDividerStyle(
                                         look = resolvedLook,
                                         style = ThemedDividerStyle.SINGLE,
                                         surfaceColor = tokens.opaqueSurfaceRef,
+                                        highContrast = resolvedLook.highContrast,
                                     )
                                     ThemedHorizontalDivider(
-                                        modifier = Modifier.testTag("themed_dialog_editorial_footer_divider"),
+                                        modifier = footerChrome.dividerTestTag?.let { Modifier.testTag(it) } ?: Modifier,
                                         thickness = footerRule.thickness,
                                         color = footerRule.color,
                                     )
@@ -1261,7 +1300,14 @@ internal fun ThemedDialog(
                                 ThemedFlowActionRow(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .background(cs.surfaceDim.copy(alpha = 0.22f))
+                                        .testTag(THEMED_DIALOG_FOOTER_ACTION_ROW_TAG)
+                                        .then(
+                                            if (footerChrome.backgroundColor != Color.Transparent) {
+                                                Modifier.background(footerChrome.backgroundColor)
+                                            } else {
+                                                Modifier
+                                            },
+                                        )
                                         .padding(
                                             PaddingValues(
                                                 start = dialogPad + 2.dp,

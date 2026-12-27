@@ -152,10 +152,11 @@ import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarFocusIndicatorSha
 import app.linkpoint.viewer.world.FakeWorldRenderEngine
 import app.linkpoint.viewer.world.RenderBackendStatus
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
+import java.util.concurrent.Executors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -454,17 +455,47 @@ class DesktopChromeComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("desktop_taskbar").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("win95_start_button").assertIsDisplayed()
 
-        // Start button satisfies 48dp touch target, focus ring traversal, and selects MORE
-        val startBounds = composeRule.onNodeWithTag("win95_start_button").getUnclippedBoundsInRoot()
+        // Start button satisfies 48dp touch target, 2dp double bevel, focus ring traversal, and selects MORE
+        val startNode = composeRule.onNodeWithTag("win95_start_button")
+        val startBounds = startNode.getUnclippedBoundsInRoot()
         assertTrue("win95_start_button width ${startBounds.width} >= 48.dp", startBounds.width >= 47.5.dp)
         assertTrue("win95_start_button height ${startBounds.height} >= 48.dp", startBounds.height >= 47.5.dp)
-        val _ = composeRule.onNodeWithTag("win95_start_button").performSemanticsAction(SemanticsActions.RequestFocus)
-        composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("win95_start_button").assertIsFocused()
+        val _ = startNode.assertIsNotSelected()
+        val startIdleBevels = startNode.fetchSemanticsNode()
+            .layoutInfo
+            .getModifierInfo()
+            .mapNotNull { it.modifier as? Bevel3DFrameElement }
+        assertEquals("win95_start_button must apply exactly one Bevel3DFrameElement", 1, startIdleBevels.size)
+        assertEquals("win95_start_button bevel thickness must be 2dp", 2.dp, startIdleBevels.single().strokeWidth)
+        assertTrue("win95_start_button must use doubleBevel", startIdleBevels.single().doubleBevel)
+        assertFalse("Unselected win95_start_button bevel must be raised", startIdleBevels.single().sunken)
 
-        val _ = composeRule.onNodeWithTag("win95_start_button").performClick()
+        val _ = startNode.performSemanticsAction(SemanticsActions.RequestFocus)
+        composeRule.waitForIdle()
+        val _ = startNode.assertIsFocused()
+
+        val _ = startNode.performClick()
         composeRule.waitForIdle()
         assertEquals(NavDestination.MORE, selectedDestination)
+        val _ = startNode.assertIsSelected()
+        val startSelectedBevels = startNode.fetchSemanticsNode()
+            .layoutInfo
+            .getModifierInfo()
+            .mapNotNull { it.modifier as? Bevel3DFrameElement }
+        assertEquals("Selected win95_start_button must apply exactly one Bevel3DFrameElement", 1, startSelectedBevels.size)
+        assertEquals("Selected win95_start_button bevel thickness must be 2dp", 2.dp, startSelectedBevels.single().strokeWidth)
+        assertTrue("Selected win95_start_button must use doubleBevel", startSelectedBevels.single().doubleBevel)
+        assertTrue("Selected win95_start_button bevel must invert to sunken", startSelectedBevels.single().sunken)
+
+        val sayBevels = composeRule.onNodeWithTag("desktop_taskbar_chat_say")
+            .fetchSemanticsNode()
+            .layoutInfo
+            .getModifierInfo()
+            .mapNotNull { it.modifier as? Bevel3DFrameElement }
+        assertEquals("Win95 SAY button must apply exactly one Bevel3DFrameElement", 1, sayBevels.size)
+        assertEquals("Win95 SAY button bevel thickness must be 2dp", 2.dp, sayBevels.single().strokeWidth)
+        assertTrue("Win95 SAY button must use doubleBevel", sayBevels.single().doubleBevel)
+        assertFalse("Win95 SAY button bevel must be raised", sayBevels.single().sunken)
 
         // Menu headers and taskbar controls support keyboard focus traversal
         val _ = composeRule.onNodeWithTag("desktop_menu_header_world").performSemanticsAction(SemanticsActions.RequestFocus)
@@ -3558,9 +3589,25 @@ class DesktopChromeComposeRobolectricTest {
                 .layoutInfo
                 .getModifierInfo()
                 .map { it.modifier }
-            assertTrue(
-                "${pack.key} SAY button must install Bevel3DFrameElement",
-                modifiers.any { it is Bevel3DFrameElement },
+            val bevels = modifiers.filterIsInstance<Bevel3DFrameElement>()
+            assertEquals(
+                "${pack.key} SAY button must install exactly one Bevel3DFrameElement",
+                1,
+                bevels.size,
+            )
+            assertEquals(
+                "${pack.key} SAY button bevel thickness",
+                if (pack == LayoutPacks.WIN95) 2.dp else 1.25.dp,
+                bevels.single().strokeWidth,
+            )
+            assertEquals(
+                "${pack.key} SAY button doubleBevel",
+                pack == LayoutPacks.WIN95,
+                bevels.single().doubleBevel,
+            )
+            assertFalse(
+                "${pack.key} SAY button bevel must be raised",
+                bevels.single().sunken,
             )
             assertTrue(
                 "${pack.key} SAY button must install zero RoundedTactileBevelElement",
@@ -7354,7 +7401,11 @@ class DesktopChromeComposeRobolectricTest {
         val dispatched = mutableListOf<Triple<String, Int, Int>>()
         val dir = kotlin.io.path.createTempDirectory("desktop-quick-chat-dispatch").toFile()
         val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        // Executor-backed dispatcher, not a real dispatcher (guardrail).
+        val ioExecutor = Executors.newFixedThreadPool(4) { runnable ->
+            Thread(runnable, "test-desktop-session-io").apply { isDaemon = true }
+        }
+        val scope = CoroutineScope(SupervisorJob() + ioExecutor.asCoroutineDispatcher())
         val session = ViewerSession(
             http = http,
             scope = scope,
@@ -7431,6 +7482,7 @@ class DesktopChromeComposeRobolectricTest {
             }
         } finally {
             scope.cancel()
+            ioExecutor.shutdownNow()
             dir.deleteRecursively()
         }
     }

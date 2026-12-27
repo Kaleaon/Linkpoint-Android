@@ -789,11 +789,12 @@ class LiveSessionBuildBackend(
             )
         } catch (e: CancellationException) {
             throw e
-        } catch (e: IllegalArgumentException) {
-            onError(e.message?.takeIf { it.isNotBlank() } ?: DEFAULT_TASK_PERMISSION_ERROR_MESSAGE)
+        } catch (_: IllegalArgumentException) {
+            // Raw exception text must not reach the UI (UiErrorMapping guardrail).
+            onError(DEFAULT_TASK_PERMISSION_ERROR_MESSAGE)
             null
-        } catch (e: IllegalStateException) {
-            onError(e.message?.takeIf { it.isNotBlank() } ?: disconnectedMessage)
+        } catch (_: IllegalStateException) {
+            onError(disconnectedMessage)
             null
         }
     }

@@ -202,7 +202,7 @@ private fun WorldScreenState.WorldDockedBottomCenterColumn(
                                 containerColor = standButtonColors.container,
                                 contentColor = standButtonColors.content,
                             ),
-                            border = if (look.look.card == CardStyle.TONAL) {
+                            border = if (look.look.card == CardStyle.TONAL && !look.highContrast) {
                                 null
                             } else {
                                 look.borderStroke(

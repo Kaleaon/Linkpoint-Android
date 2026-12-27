@@ -70,6 +70,10 @@ import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.audio.AudioSettings
+import app.linkpoint.viewer.audio.ParcelAudioState
+import app.linkpoint.viewer.audio.StreamMeta
+import app.linkpoint.viewer.audio.StreamStatus
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -411,17 +415,39 @@ class Win95ControlBevelComposeRobolectricTest {
             .assertWidthIsAtLeast(48.dp)
             .assertHeightIsAtLeast(48.dp)
 
-        val squareBounds = composeRule
+        val squareNode = composeRule
             .onNodeWithTag("tool_panel_close_bevel_square", useUnmergedTree = true)
-            .getUnclippedBoundsInRoot()
+        val squareBounds = squareNode.getUnclippedBoundsInRoot()
         assertEquals("Win95 beveled close square width must be 28dp", 28.dp, squareBounds.width)
         assertEquals("Win95 beveled close square height must be 28dp", 28.dp, squareBounds.height)
+
+        fun closeSquareBevel(): Bevel3DFrameElement {
+            val bevels = squareNode
+                .fetchSemanticsNode()
+                .layoutInfo
+                .getModifierInfo()
+                .mapNotNull { it.modifier as? Bevel3DFrameElement }
+            assertEquals("Win95 close square must apply exactly one Bevel3DFrameElement", 1, bevels.size)
+            return bevels.single()
+        }
+
+        val idleBevel = closeSquareBevel()
+        assertEquals("Win95 close square bevel thickness must be 2dp", 2.dp, idleBevel.strokeWidth)
+        assertTrue("Win95 close square must use doubleBevel", idleBevel.doubleBevel)
+        assertFalse("Idle Win95 close square bevel must be raised", idleBevel.sunken)
 
         // Exercise pressed state inversion and release click
         outer.performTouchInput { down(center) }
         composeRule.waitForIdle()
+        val pressedBevel = closeSquareBevel()
+        assertEquals("Pressed Win95 close square bevel thickness must remain 2dp", 2.dp, pressedBevel.strokeWidth)
+        assertTrue("Pressed Win95 close square must keep doubleBevel", pressedBevel.doubleBevel)
+        assertTrue("Pressed Win95 close square bevel must invert to sunken", pressedBevel.sunken)
+
         outer.performTouchInput { up() }
         composeRule.waitForIdle()
+        val releasedBevel = closeSquareBevel()
+        assertFalse("Released Win95 close square bevel must return to raised", releasedBevel.sunken)
         assertEquals("Press and release on Win95 close button must invoke onClose", 1, closeClicks)
     }
 
@@ -2509,6 +2535,184 @@ class Win95ControlBevelComposeRobolectricTest {
             composeRule.waitForIdle()
             assertEquals("$packKey disabled ThemedHudIconButton must not invoke onClick", 0, disabledClicks)
         }
+    }
+
+    @Test
+    fun parcelAudioBarRendersRetroBevelTokensAcrossWin95AndWinamp() {
+        var activePackKey by mutableStateOf("win95")
+        val audioState = ParcelAudioState(
+            activeMusicUrl = "https://radio.example.com/live",
+            music = StreamStatus.PLAYING,
+            musicMeta = StreamMeta(nowPlaying = "Track", station = "Station"),
+        )
+        val audioSettings = AudioSettings(musicOn = true, musicVolume = 0.6f)
+
+        composeRule.setContent {
+            val paletteKey = if (activePackKey == "winamp") "winamp_classic" else "win95_classic"
+            LinkpointTheme(
+                palette = Palettes.byKey(paletteKey),
+                layout = LayoutPacks.byKey(activePackKey),
+            ) {
+                ParcelAudioBarContent(
+                    audioState = audioState,
+                    audioSettings = audioSettings,
+                    compact = false,
+                    onPrimaryAction = {},
+                    onToggleMusicMute = {},
+                    onVolumeChange = {},
+                )
+            }
+        }
+
+        for (packKey in listOf("win95", "winamp")) {
+            activePackKey = packKey
+            composeRule.waitForIdle()
+            val expectedThickness = if (packKey == "win95") 2.dp else 1.25.dp
+            val expectedDoubleBevel = packKey == "win95"
+
+            val barBevels = composeRule.onNodeWithTag("parcel_audio_bar", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+                .layoutInfo
+                .getModifierInfo()
+                .mapNotNull { it.modifier as? Bevel3DFrameElement }
+            assertEquals("$packKey parcel_audio_bar must apply exactly one Bevel3DFrameElement", 1, barBevels.size)
+            assertEquals("$packKey parcel_audio_bar bevel thickness", expectedThickness, barBevels.single().strokeWidth)
+            assertEquals("$packKey parcel_audio_bar doubleBevel", expectedDoubleBevel, barBevels.single().doubleBevel)
+            assertFalse("$packKey parcel_audio_bar bevel must be raised", barBevels.single().sunken)
+        }
+    }
+
+    @Test
+    fun win95ClassicShellChromeResolvesCanonical2DpDoubleBevelsAndPolarityInversion() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var selectedDestination by mutableStateOf(NavDestination.WORLD)
+        var compactHeight by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("win95_classic"),
+                layout = LayoutPacks.WIN95,
+            ) {
+                Box(Modifier.size(width = 411.dp, height = if (compactHeight) 360.dp else 800.dp)) {
+                    val state = ShellChromeState(
+                        title = "World",
+                        subtitle = "Welcome Island",
+                        balance = "L$1,000",
+                        isWide = false,
+                        isCompactHeight = compactHeight,
+                        snack = remember { SnackbarHostState() },
+                        host = app.host,
+                        onOpenBalance = {},
+                        onOpenMyProfile = {},
+                        onOpenAppearance = {},
+                        onLogout = {},
+                        selectedDestination = selectedDestination,
+                        onSelectDestination = { selectedDestination = it },
+                        layout = LocalLinkpointLayout.current,
+                        look = LocalLinkpointLook.current,
+                    )
+                    Win95ClassicShell(state = state) {
+                        Text("Win95 Shell Body")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        fun bevelOnTag(tag: String): Bevel3DFrameElement {
+            val bevels = composeRule.onNodeWithTag(tag, useUnmergedTree = true)
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+                .layoutInfo
+                .getModifierInfo()
+                .mapNotNull { it.modifier as? Bevel3DFrameElement }
+            assertEquals("$tag must apply exactly one Bevel3DFrameElement", 1, bevels.size)
+            return bevels.single()
+        }
+
+        // Standard layout: top bar, 18dp single-bevel titlebar icon, taskbar, Start, tabs, menu trigger
+        val topBarBevel = bevelOnTag("shell_win95_top_bar")
+        assertEquals(2.dp, topBarBevel.strokeWidth)
+        assertTrue(topBarBevel.doubleBevel)
+        assertFalse(topBarBevel.sunken)
+
+        val titleIconBevel = bevelOnTag("shell_win95_titlebar_icon")
+        assertEquals(2.dp, titleIconBevel.strokeWidth)
+        assertFalse("18dp Win95 titlebar icon box must remain single-bevel", titleIconBevel.doubleBevel)
+        assertFalse(titleIconBevel.sunken)
+
+        val taskbarBevel = bevelOnTag("shell_win95_taskbar")
+        assertEquals(2.dp, taskbarBevel.strokeWidth)
+        assertTrue(taskbarBevel.doubleBevel)
+        assertFalse(taskbarBevel.sunken)
+
+        val startIdleBevel = bevelOnTag("win95_start_button")
+        assertEquals(2.dp, startIdleBevel.strokeWidth)
+        assertTrue(startIdleBevel.doubleBevel)
+        assertFalse(startIdleBevel.sunken)
+        val _ = composeRule.onNodeWithTag("win95_start_button").assertIsNotSelected()
+
+        val activeTabBevel = bevelOnTag("nav_tab_world")
+        assertEquals(2.dp, activeTabBevel.strokeWidth)
+        assertTrue(activeTabBevel.doubleBevel)
+        assertTrue("Selected taskbar tab must be sunken", activeTabBevel.sunken)
+
+        val inactiveTabBevel = bevelOnTag("nav_tab_chat")
+        assertEquals(2.dp, inactiveTabBevel.strokeWidth)
+        assertTrue(inactiveTabBevel.doubleBevel)
+        assertFalse("Unselected taskbar tab must be raised", inactiveTabBevel.sunken)
+
+        // Menu trigger starts raised, inverts to sunken when expanded
+        val menuCollapsedBevel = bevelOnTag("win95_menu_file")
+        assertEquals(2.dp, menuCollapsedBevel.strokeWidth)
+        assertTrue(menuCollapsedBevel.doubleBevel)
+        assertFalse(menuCollapsedBevel.sunken)
+
+        val _ = composeRule.onNodeWithTag("win95_menu_file").performClick()
+        composeRule.waitForIdle()
+        val menuExpandedBevel = bevelOnTag("win95_menu_file")
+        assertEquals(2.dp, menuExpandedBevel.strokeWidth)
+        assertTrue(menuExpandedBevel.doubleBevel)
+        assertTrue("Expanded Win95 menu trigger must invert to sunken", menuExpandedBevel.sunken)
+
+        // Selecting MORE sinks Start button and marks it selected
+        selectedDestination = NavDestination.MORE
+        composeRule.waitForIdle()
+        val startSelectedBevel = bevelOnTag("win95_start_button")
+        assertEquals(2.dp, startSelectedBevel.strokeWidth)
+        assertTrue(startSelectedBevel.doubleBevel)
+        assertTrue("Selected Start button must invert to sunken", startSelectedBevel.sunken)
+        val _ = composeRule.onNodeWithTag("win95_start_button").assertIsSelected()
+
+        // Compact-height layout: compact rail, rail tabs, compact action tray, and 18dp titlebar icon
+        selectedDestination = NavDestination.WORLD
+        compactHeight = true
+        composeRule.waitForIdle()
+
+        val railBevel = bevelOnTag("shell_win95_compact_rail")
+        assertEquals(2.dp, railBevel.strokeWidth)
+        assertTrue(railBevel.doubleBevel)
+        assertFalse(railBevel.sunken)
+
+        val railActiveTabBevel = bevelOnTag("nav_tab_world")
+        assertEquals(2.dp, railActiveTabBevel.strokeWidth)
+        assertTrue(railActiveTabBevel.doubleBevel)
+        assertTrue("Active compact rail tab must be sunken", railActiveTabBevel.sunken)
+
+        val railInactiveTabBevel = bevelOnTag("nav_tab_chat")
+        assertEquals(2.dp, railInactiveTabBevel.strokeWidth)
+        assertTrue(railInactiveTabBevel.doubleBevel)
+        assertFalse("Inactive compact rail tab must be raised", railInactiveTabBevel.sunken)
+
+        val actionTrayBevel = bevelOnTag("shell_win95_compact_action_tray")
+        assertEquals(2.dp, actionTrayBevel.strokeWidth)
+        assertTrue(actionTrayBevel.doubleBevel)
+        assertFalse(actionTrayBevel.sunken)
+
+        val compactTitleIconBevel = bevelOnTag("shell_win95_titlebar_icon")
+        assertEquals(2.dp, compactTitleIconBevel.strokeWidth)
+        assertFalse("Compact 18dp Win95 titlebar icon box must remain single-bevel", compactTitleIconBevel.doubleBevel)
     }
 
     private fun collectInteractiveOverlayDrawBorderFlags(
